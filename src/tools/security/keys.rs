@@ -226,7 +226,7 @@ fn key_paths(args: &Args, base: &str, format: &str) -> Result<(PathBuf, PathBuf)
             return Ok((private, public));
         }
     }
-    Err(invalid("could not find a free file name for the key"))
+    Err(anyhow!("could not find a free file name for the key"))
 }
 
 fn create(path: &Path, private: bool) -> Result<fs::File> {

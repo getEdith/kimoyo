@@ -18,7 +18,7 @@ mod rename;
 mod tars;
 mod zips;
 
-pub use super::security::invalid;
+pub use super::security::{invalid, unsupported};
 
 pub fn tools() -> Vec<Tool> {
     let mut tools = Vec::new();

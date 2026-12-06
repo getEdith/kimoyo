@@ -7,7 +7,7 @@ use anyhow::{Context, Result};
 use regex::Regex;
 use serde_json::{Value, json};
 
-use super::invalid;
+use super::{invalid, unsupported};
 use crate::output::Output;
 use crate::progress::Tracker;
 use crate::registry::{Category, Tool, alias, example};
@@ -495,7 +495,7 @@ fn secret_scanner(args: &Args) -> Result<Output> {
             .with_context(|| format!("failed to read {}", path.display()))?
             .len();
         if size > MAX_FILE {
-            return Err(invalid(format!(
+            return Err(unsupported(format!(
                 "{} is {} MB; scan files up to {} MB",
                 path.display(),
                 size / 1024 / 1024,

@@ -17,7 +17,7 @@ use x509_cert::ext::{Extension, Extensions};
 use x509_cert::request::{CertReq, ExtensionReq};
 use x509_cert::spki::SubjectPublicKeyInfoOwned;
 
-use super::invalid;
+use super::unsupported;
 use crate::output::Output;
 use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, file};
@@ -307,10 +307,10 @@ fn parse(bytes: &[u8]) -> Result<Parsed> {
             let start = text.find("-----BEGIN CERTIFICATE-----").unwrap_or(0);
             let chain = Certificate::load_pem_chain(text.get(start..).unwrap_or(text).as_bytes())
                 .map_err(|error| {
-                invalid(format!("the PEM certificate is malformed: {error}"))
+                unsupported(format!("the PEM certificate is malformed: {error}"))
             })?;
             if chain.is_empty() {
-                return Err(invalid("the file holds no certificates"));
+                return Err(unsupported("the file holds no certificates"));
             }
             return Ok(Parsed::Certificates(chain));
         }
@@ -323,10 +323,10 @@ fn parse(bytes: &[u8]) -> Result<Parsed> {
                 .unwrap_or(text)
                 .replace("NEW CERTIFICATE", "CERTIFICATE");
             let request = CertReq::from_pem(pem.as_bytes())
-                .map_err(|error| invalid(format!("the PEM request is malformed: {error}")))?;
+                .map_err(|error| unsupported(format!("the PEM request is malformed: {error}")))?;
             return Ok(Parsed::Request(Box::new(request)));
         }
-        return Err(invalid(
+        return Err(unsupported(
             "the PEM file holds no CERTIFICATE or CERTIFICATE REQUEST block (private keys are not inspected)",
         ));
     }
@@ -336,7 +336,7 @@ fn parse(bytes: &[u8]) -> Result<Parsed> {
     if let Ok(request) = CertReq::from_der(bytes) {
         return Ok(Parsed::Request(Box::new(request)));
     }
-    Err(invalid(
+    Err(unsupported(
         "not an X.509 certificate or certificate signing request in PEM or DER form",
     ))
 }
@@ -347,7 +347,7 @@ fn certificate_inspector(args: &Args) -> Result<Output> {
         .with_context(|| format!("failed to read {}", path.display()))?
         .len();
     if size > MAX_BYTES {
-        return Err(invalid(format!(
+        return Err(unsupported(format!(
             "{} is {size} bytes; certificates and requests are far smaller than 4 MiB",
             path.display()
         )));
@@ -508,7 +508,7 @@ a81mtjYoK28GAiEAwMfrSFQIWa5y17vp5uF65curhXKZ7g4YAX3bqhFAtLs=
         ] {
             let error = inspect(bad).unwrap_err();
             assert!(
-                error.downcast_ref::<crate::spec::Invalid>().is_some(),
+                error.downcast_ref::<crate::spec::Unsupported>().is_some(),
                 "{error:#}"
             );
         }

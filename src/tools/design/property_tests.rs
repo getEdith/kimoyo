@@ -21,6 +21,20 @@ fn save(dir: &Path, name: &str, image: RgbaImage) -> PathBuf {
     path
 }
 
+fn run_unsupported(name: &str, args: serde_json::Value) -> String {
+    let found = crate::registry::find(name).unwrap();
+    let mut map = args.as_object().cloned().unwrap();
+    found.apply_preset(&mut map);
+    let error = crate::spec::validate(found.tool.params, map)
+        .and_then(|args| (found.tool.run)(&args))
+        .unwrap_err();
+    assert!(
+        error.downcast_ref::<crate::spec::Unsupported>().is_some(),
+        "{name}: not Unsupported: {error:#}"
+    );
+    error.to_string()
+}
+
 fn colorful(width: u32, height: u32) -> RgbaImage {
     RgbaImage::from_fn(width, height, |x, y| {
         Rgba([(x * 40 % 256) as u8, (y * 60 % 256) as u8, 200, 255])
@@ -58,8 +72,8 @@ fn bad_svgs_and_huge_renders_are_refused() {
     let dir = tempfile::tempdir().unwrap();
     let broken = dir.path().join("broken.svg");
     fs::write(&broken, "<svg xmlns=\"http://www.w3.org/2000/svg\"><rect").unwrap();
-    run_invalid("svg-to-png", json!({ "input": [text(&broken)] }));
-    run_invalid("svg-inspector", json!({ "input": text(&broken) }));
+    run_unsupported("svg-to-png", json!({ "input": [text(&broken)] }));
+    run_unsupported("svg-inspector", json!({ "input": text(&broken) }));
     let icon = dir.path().join("icon.svg");
     fs::write(&icon, ICON).unwrap();
     let error = run_invalid(
@@ -195,10 +209,10 @@ fn corrupt_fonts_and_images_give_clean_errors() {
     let dir = tempfile::tempdir().unwrap();
     let font = dir.path().join("broken.ttf");
     fs::write(&font, b"\0\x01\0\0not really a font").unwrap();
-    run_invalid("font-inspector", json!({ "input": text(&font) }));
+    run_unsupported("font-inspector", json!({ "input": text(&font) }));
     let photo = dir.path().join("photo.jpg");
     fs::write(&photo, [0xFF, 0xD8, 0xFF, 0xE0, 0, 16]).unwrap();
-    run_invalid("profile-picture-maker", json!({ "input": text(&photo) }));
-    run_invalid("favicon-generator", json!({ "input": text(&photo) }));
-    run_invalid("sprite-sheet-generator", json!({ "input": [text(&photo)] }));
+    run_unsupported("profile-picture-maker", json!({ "input": text(&photo) }));
+    run_unsupported("favicon-generator", json!({ "input": text(&photo) }));
+    run_unsupported("sprite-sheet-generator", json!({ "input": [text(&photo)] }));
 }

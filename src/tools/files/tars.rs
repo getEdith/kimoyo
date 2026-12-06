@@ -10,7 +10,7 @@ use tar::{Archive, Builder, EntryType, Header};
 use super::compress::{Encoder, Format, open_any};
 use super::{
     apply_mode, collect_sources, create_new, inside, invalid, is_root_entry, iso, mode_of,
-    output_folder, safe_relative,
+    output_folder, safe_relative, unsupported,
 };
 use crate::output::{self, Output, human_bytes};
 use crate::registry::{Category, Tool, alias, example};
@@ -81,7 +81,7 @@ fn open(path: &Path) -> Result<Archive<Box<dyn Read>>> {
 }
 
 fn bad_tar(error: &io::Error) -> anyhow::Error {
-    invalid(format!("not a readable tar archive: {error}"))
+    unsupported(format!("not a readable tar archive: {error}"))
 }
 
 fn finish_builder<W: Write>(builder: Builder<W>) -> Result<W> {
@@ -249,7 +249,7 @@ fn tar_extract(args: &Args) -> Result<Output> {
                 continue;
             }
             let relative = safe_relative(&raw).ok_or_else(|| {
-                invalid(format!(
+                unsupported(format!(
                     "refusing to extract: entry `{raw}` points outside the destination folder"
                 ))
             })?;
@@ -298,7 +298,7 @@ fn tar_extract(args: &Args) -> Result<Output> {
             continue;
         }
         let Some(relative) = safe_relative(&raw) else {
-            return Err(invalid(format!("refusing to extract `{raw}`")));
+            return Err(unsupported(format!("refusing to extract `{raw}`")));
         };
         let kind = entry.header().entry_type();
         let target = root.join(&relative);
@@ -444,6 +444,7 @@ mod tests {
         )
         .unwrap_err();
         assert!(error.to_string().contains("outside the destination"));
+        assert!(error.downcast_ref::<crate::spec::Unsupported>().is_some());
         assert!(!dir.path().join("escape.txt").exists());
     }
 }

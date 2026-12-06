@@ -28,6 +28,10 @@ pub fn invalid(message: impl Into<String>) -> anyhow::Error {
     anyhow::Error::new(crate::spec::Invalid(message.into()))
 }
 
+pub fn unsupported(message: impl Into<String>) -> anyhow::Error {
+    crate::spec::unsupported(message)
+}
+
 pub fn random_bytes(len: usize) -> anyhow::Result<Vec<u8>> {
     let mut bytes = vec![0u8; len];
     getrandom::fill(&mut bytes)

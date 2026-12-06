@@ -168,7 +168,7 @@ fn zip_round_trip_and_listing() {
     );
     let not_zip = dir.path().join("fake.zip");
     fs::write(&not_zip, "plain text").unwrap();
-    assert_eq!(kimoyo(&["zip-list", &text(&not_zip)]).code, 2);
+    assert_eq!(kimoyo(&["zip-list", &text(&not_zip)]).code, 3);
 }
 
 #[test]
@@ -466,7 +466,7 @@ fn zip_extract_refuses_absolute_and_parent_paths() {
         writer.finish().unwrap();
         let dest = dir.path().join(format!("dest-{index}"));
         let run = kimoyo(&["zip-extract", &text(&archive), "-o", &text(&dest)]);
-        assert_eq!(run.code, 2, "{evil}: {}{}", run.stdout, run.stderr);
+        assert_eq!(run.code, 3, "{evil}: {}{}", run.stdout, run.stderr);
         assert!(
             run.stderr.contains("outside the destination"),
             "{}",
@@ -531,7 +531,7 @@ fn tar_round_trips_every_compression() {
     ]);
     let bytes = fs::read(&broken).unwrap();
     fs::write(&broken, &bytes[..bytes.len() / 2]).unwrap();
-    assert_eq!(kimoyo(&["tar-list", &text(&broken)]).code, 2);
+    assert_eq!(kimoyo(&["tar-list", &text(&broken)]).code, 3);
 }
 
 #[test]
@@ -587,7 +587,7 @@ fn compress_and_decompress_single_files() {
         fs::write(&cut, &bytes[..bytes.len() - 9]).unwrap();
         let target = dir.path().join(format!("cut-{format}.txt"));
         let run = kimoyo(&["decompress-file", &text(&cut), "-o", &text(&target)]);
-        assert_eq!(run.code, 2, "{format}: {}", run.stderr);
+        assert_eq!(run.code, 3, "{format}: {}", run.stderr);
         assert!(!target.exists());
     }
     let empty = dir.path().join("empty.dat");
@@ -601,7 +601,7 @@ fn compress_and_decompress_single_files() {
     ]);
     assert_eq!(data["original_bytes"], 0);
     assert_eq!(fs::read(dir.path().join("empty-back.dat")).unwrap(), b"");
-    assert_eq!(kimoyo(&["decompress-file", &text(&file)]).code, 2);
+    assert_eq!(kimoyo(&["decompress-file", &text(&file)]).code, 3);
     assert_eq!(
         kimoyo(&["compress-file", &text(&file), "--format", "lz4"]).code,
         2
@@ -694,7 +694,7 @@ fn encrypted_files_resist_wrong_passwords_and_truncation() {
             "-o",
             &text(&target),
         ]);
-        assert_eq!(run.code, 2, "cut at {cut}: {}", run.stderr);
+        assert!(matches!(run.code, 2 | 3), "cut at {cut}: {}", run.stderr);
         assert!(!target.exists());
     }
     json(&[
@@ -787,7 +787,7 @@ AiEAzq7qmYFPUavZ17MzeD8qbliZGlktx9zpcJOe2NPuEkU=
     fs::write(&truncated, &pem[..400]).unwrap();
     assert_eq!(
         kimoyo(&["certificate-inspector", &text(&truncated)]).code,
-        2
+        3
     );
     let key = dir.path().join("key.pem");
     fs::write(
@@ -796,6 +796,6 @@ AiEAzq7qmYFPUavZ17MzeD8qbliZGlktx9zpcJOe2NPuEkU=
     )
     .unwrap();
     let run = kimoyo(&["x509-decoder", &text(&key)]);
-    assert_eq!(run.code, 2);
+    assert_eq!(run.code, 3);
     assert!(run.stderr.contains("private keys are not inspected"));
 }

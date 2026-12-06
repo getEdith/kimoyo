@@ -9,7 +9,7 @@ use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 use super::{
     apply_mode, collect_sources, create_new, from_local, inside, invalid, local_parts, mode_of,
-    output_folder, read_head, safe_relative,
+    output_folder, read_head, safe_relative, unsupported,
 };
 use crate::output::{self, Output, human_bytes};
 use crate::registry::{Category, Tool, alias, example};
@@ -147,7 +147,7 @@ pub fn incompressible(path: &Path, len: u64) -> bool {
 fn bad_zip(error: zip::result::ZipError) -> anyhow::Error {
     match error {
         zip::result::ZipError::Io(error) => anyhow!(error),
-        other => invalid(format!("not a readable ZIP archive: {other}")),
+        other => unsupported(format!("not a readable ZIP archive: {other}")),
     }
 }
 
@@ -355,12 +355,12 @@ fn zip_extract(args: &Args) -> Result<Output> {
         let relative = safe_relative(&name)
             .filter(|_| entry.enclosed_name().is_some())
             .ok_or_else(|| {
-                invalid(format!(
+                unsupported(format!(
                     "refusing to extract: entry `{name}` points outside the destination folder"
                 ))
             })?;
         if entry.encrypted() {
-            return Err(invalid(format!(
+            return Err(unsupported(format!(
                 "entry `{name}` is password-protected; encrypted ZIP entries are not supported"
             )));
         }
@@ -421,7 +421,7 @@ fn zip_extract(args: &Args) -> Result<Output> {
         }
         let mut out = create_new(&target, overwrite)?;
         bytes += io::copy(&mut entry, &mut out).map_err(|error| {
-            invalid(format!(
+            unsupported(format!(
                 "entry `{}` is corrupt: {error}",
                 plan.relative.display()
             ))
@@ -640,6 +640,6 @@ pub mod tests {
             json!({ "input": not_zip.display().to_string() }),
         )
         .unwrap_err();
-        assert!(error.downcast_ref::<crate::spec::Invalid>().is_some());
+        assert!(error.downcast_ref::<crate::spec::Unsupported>().is_some());
     }
 }

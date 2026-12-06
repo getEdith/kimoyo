@@ -10,7 +10,7 @@ use resvg::usvg;
 use roxmltree::{Document, Node, NodeType, ParsingOptions};
 use serde_json::json;
 
-use super::render::{self, RASTER, Rgba, invalid};
+use super::render::{self, RASTER, Rgba, unsupported};
 use crate::output::{self, Output};
 use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, file, files, float, int, out, short};
@@ -340,10 +340,10 @@ pub fn minify(text: &str, precision: usize) -> Result<(String, usize)> {
             ..ParsingOptions::default()
         },
     )
-    .map_err(|error| invalid(format!("not valid SVG XML: {error}")))?;
+    .map_err(|error| unsupported(format!("not valid SVG XML: {error}")))?;
     let root = document.root_element();
     if root.tag_name().name() != "svg" {
-        return Err(invalid("the root element is not <svg>"));
+        return Err(unsupported("the root element is not <svg>"));
     }
     let mut minifier = Minifier {
         precision,
@@ -365,7 +365,7 @@ pub fn minify(text: &str, precision: usize) -> Result<(String, usize)> {
 fn read_svg(path: &Path) -> Result<String> {
     let bytes = fs::read(path).with_context(|| format!("failed to read {}", path.display()))?;
     String::from_utf8(bytes)
-        .map_err(|_| invalid(format!("{} is not UTF-8 SVG text", path.display())))
+        .map_err(|_| unsupported(format!("{} is not UTF-8 SVG text", path.display())))
 }
 
 fn svg_optimizer(args: &Args) -> Result<Output> {
@@ -485,10 +485,10 @@ fn svg_inspector(args: &Args) -> Result<Output> {
             ..ParsingOptions::default()
         },
     )
-    .map_err(|error| invalid(format!("not valid SVG XML: {error}")))?;
+    .map_err(|error| unsupported(format!("not valid SVG XML: {error}")))?;
     let root = document.root_element();
     if root.tag_name().name() != "svg" {
-        return Err(invalid("the root element is not <svg>"));
+        return Err(unsupported("the root element is not <svg>"));
     }
     let mut counts: BTreeMap<String, usize> = BTreeMap::new();
     let mut colors = BTreeSet::new();
