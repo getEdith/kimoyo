@@ -36,17 +36,32 @@ if [ -d "$manifest_path" ]; then
   echo "submit-winget: WinGet already has $id $version"
   exit 0
 fi
-open_pr="$(gh pr list --repo "$upstream" --author pulkitxm --state open --search "$id in:title" --json number,headRefName \
-  --jq "[.[] | select(.headRefName == \"$branch\")][0].number // empty")"
-if [ -n "$open_pr" ]; then
-  echo "submit-winget: already submitted as https://github.com/$upstream/pull/$open_pr"
-  exit 0
-fi
-
 kind="New version"
 if [ ! -d manifests/p/Pulkitxm/Kimoyo ]; then
   kind="New package"
 fi
+title="$kind: $id version $version"
+body="Kimoyo $version from https://github.com/$source_repo/releases/tag/$tag, a portable x64 executable checked against the release's SHA256SUMS."
+pending="$(gh pr list --repo "$upstream" --author pulkitxm --state open --search "$id in:title" --json number,headRefName,title \
+  --jq '[.[] | select(.headRefName | startswith("pulkitxm-kimoyo-"))][0] // empty | "\(.number) \(.headRefName) \(.title | capture("version (?<v>[0-9.]+)$").v)"')"
+if [ -n "$pending" ]; then
+  read -r number head previous <<<"$pending"
+  if [ "$previous" = "$version" ]; then
+    echo "submit-winget: already submitted as https://github.com/$upstream/pull/$number"
+    exit 0
+  fi
+  git fetch --quiet --depth=1 "https://github.com/$fork.git" "$head"
+  git switch --quiet -c "$head" FETCH_HEAD
+  git rm -rq "manifests/p/Pulkitxm/Kimoyo/$previous"
+  mkdir -p "$manifest_path"
+  cp "$work"/manifests/*.yaml "$manifest_path/"
+  git add "$manifest_path"
+  pukbot commit create --repo "$fork" --branch "$head" --message "$title" --json ${dry[@]+"${dry[@]}"}
+  pukbot pr edit "$number" --repo "$upstream" --title "$title" --body "$body" --json ${dry[@]+"${dry[@]}"}
+  echo "submit-winget: moved https://github.com/$upstream/pull/$number from $previous to $version"
+  exit 0
+fi
+
 if [ "$mode" != --dry-run ]; then
   gh api -X POST "repos/$fork/merge-upstream" -f branch=master --jq .message
 fi
@@ -57,8 +72,5 @@ git switch --quiet -c "$branch"
 mkdir -p "$manifest_path"
 cp "$work"/manifests/*.yaml "$manifest_path/"
 git add "$manifest_path"
-pukbot commit create --repo "$fork" --branch "$branch" --message "$kind: $id version $version" --json ${dry[@]+"${dry[@]}"}
-pukbot pr create --repo "$upstream" --head "pulkitxm:$branch" --base master \
-  --title "$kind: $id version $version" \
-  --body "Kimoyo $version from https://github.com/$source_repo/releases/tag/$tag, a portable x64 executable checked against the release's SHA256SUMS." \
-  --json ${dry[@]+"${dry[@]}"}
+pukbot commit create --repo "$fork" --branch "$branch" --message "$title" --json ${dry[@]+"${dry[@]}"}
+pukbot pr create --repo "$upstream" --head "pulkitxm:$branch" --base master --title "$title" --body "$body" --json ${dry[@]+"${dry[@]}"}
