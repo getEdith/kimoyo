@@ -252,10 +252,13 @@ fn collect(found: &Found, matches: &ArgMatches) -> Result<Map<String, Value>> {
 }
 
 pub fn run_tool(found: &Found, map: Map<String, Value>) -> Result<Output> {
+    let started = std::time::Instant::now();
     let mut map = map;
     found.apply_preset(&mut map);
     let args = spec::validate(found.tool.params, map)?;
-    (found.tool.run)(&args)
+    let mut output = (found.tool.run)(&args)?;
+    output.finish(started.elapsed());
+    Ok(output)
 }
 
 fn print(text: &str) -> Result<()> {
@@ -357,6 +360,28 @@ pub fn describe_value(found: &Found) -> Value {
         "writesFiles": tool.writes,
         "inputSchema": spec::input_schema(tool.params),
     });
+    let examples: Vec<Value> = tool
+        .examples
+        .iter()
+        .filter_map(|example| {
+            let arguments = crate::examples::display_args(example).ok()?;
+            let mut item = json!({
+                "title": example.title,
+                "arguments": arguments,
+                "cli": crate::examples::cli(tool, example).ok()?,
+            });
+            if let (false, Some(object)) = (example.expect.is_empty(), item.as_object_mut()) {
+                drop(object.insert(
+                    "outputIncludes".to_owned(),
+                    Value::String(example.expect.to_owned()),
+                ));
+            }
+            Some(item)
+        })
+        .collect();
+    if let (false, Some(object)) = (examples.is_empty(), value.as_object_mut()) {
+        drop(object.insert("examples".to_owned(), Value::Array(examples)));
+    }
     if let (Some(alias), Some(object)) = (found.alias, value.as_object_mut()) {
         drop(object.insert("aliasOf".to_owned(), Value::String(tool.name.to_owned())));
         let preset: Map<String, Value> = alias
@@ -466,7 +491,16 @@ fn dispatch(matches: &ArgMatches) -> Result<()> {
             if json {
                 print_json(&output.data)
             } else {
-                print(&output.text)
+                print(&output.text)?;
+                if output.files.is_empty() && io::stderr().is_terminal() {
+                    let mut stderr = io::stderr().lock();
+                    drop(writeln!(
+                        stderr,
+                        "\x1b[2mdone in {}\x1b[0m",
+                        crate::output::elapsed(output.elapsed)
+                    ));
+                }
+                Ok(())
             }
         }
     }

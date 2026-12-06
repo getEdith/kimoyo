@@ -352,6 +352,7 @@ fn tar_extract(args: &Args) -> Result<Output> {
             "skipped": skipped,
         }),
         files: vec![dest],
+        elapsed: std::time::Duration::ZERO,
     })
 }
 

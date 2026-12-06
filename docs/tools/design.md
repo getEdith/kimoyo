@@ -118,7 +118,7 @@ kimoyo clamp-generator --min-size 1 --max-size 1
 | --- | --- | --- | --- | --- |
 | `min_size` | number, 0.01 to 2000 | yes |  | Size at the smallest viewport |
 | `max_size` | number, 0.01 to 2000 | yes |  | Size at the largest viewport |
-| `unit` | one of: px, rem | no | `px` | Unit of min_size and max_size |
+| `unit` | one of: px, rem | no | `px` | Unit of min\_size and max\_size |
 | `min_viewport` | number, 100 to 10000 | no | `375` | Viewport width in px where scaling starts |
 | `max_viewport` | number, 100 to 10000 | no | `1440` | Viewport width in px where scaling stops |
 | `root` | number, 1 to 100 | no | `16` | Root font size in px that 1rem equals |
@@ -282,7 +282,7 @@ kimoyo css-gradient a b c
 | `shape` | one of: circle, ellipse | no | `circle` | Radial gradient shape |
 | `position` | one of: center, top, bottom, left, right, top-left, top-right, bottom-left, bottom-right | no | `center` | Center for radial and conic gradients |
 | `interpolation` | one of: srgb, oklab, oklch, hsl | no | `srgb` | Color space to blend in |
-| `repeating` | boolean | no | `false` | Use the repeating-* form of the gradient |
+| `repeating` | boolean | no | `false` | Use the repeating-\* form of the gradient |
 
 Aliases: `css-gradient-generator`, `linear-gradient`, `radial-gradient`, `conic-gradient`.
 

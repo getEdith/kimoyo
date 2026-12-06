@@ -1,5 +1,6 @@
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use anyhow::{Context, Result};
 use serde_json::{Value, json};
@@ -11,6 +12,7 @@ pub struct Output {
     pub text: String,
     pub data: Value,
     pub files: Vec<PathBuf>,
+    pub elapsed: Duration,
 }
 
 impl Output {
@@ -20,6 +22,7 @@ impl Output {
             data: json!({ "result": text }),
             text,
             files: Vec::new(),
+            elapsed: Duration::ZERO,
         }
     }
 
@@ -28,6 +31,7 @@ impl Output {
             text: text.into(),
             data,
             files: Vec::new(),
+            elapsed: Duration::ZERO,
         }
     }
 
@@ -67,7 +71,44 @@ impl Output {
             text,
             data,
             files: files.to_vec(),
+            elapsed: Duration::ZERO,
         }
+    }
+}
+
+impl Output {
+    pub fn finish(&mut self, elapsed: Duration) {
+        self.elapsed = elapsed;
+        let millis = (elapsed.as_secs_f64() * 100_000.0).round() / 100.0;
+        if let Some(object) = self.data.as_object_mut() {
+            drop(object.insert("elapsed_ms".to_owned(), json!(millis)));
+        }
+        if self.files.is_empty() || !self.text.starts_with("Wrote ") {
+            return;
+        }
+        let took = format!(" in {}", elapsed_text(elapsed));
+        let end = self.text.find('\n').unwrap_or(self.text.len());
+        let insert_at = if self.text[..end].ends_with(':') {
+            end - 1
+        } else {
+            end
+        };
+        self.text.insert_str(insert_at, &took);
+    }
+}
+
+pub fn elapsed(duration: Duration) -> String {
+    elapsed_text(duration)
+}
+
+fn elapsed_text(duration: Duration) -> String {
+    let millis = duration.as_secs_f64() * 1000.0;
+    if millis < 10.0 {
+        format!("{millis:.1}ms")
+    } else if millis < 1000.0 {
+        format!("{millis:.0}ms")
+    } else {
+        format!("{:.2}s", millis / 1000.0)
     }
 }
 
@@ -98,7 +139,12 @@ pub fn write(path: &Path, bytes: &[u8]) -> Result<()> {
 }
 
 fn unique(path: PathBuf) -> PathBuf {
-    if !path.exists() {
+    unique_among(path, &std::collections::HashSet::new())
+}
+
+fn unique_among(path: PathBuf, taken: &std::collections::HashSet<PathBuf>) -> PathBuf {
+    let free = |candidate: &PathBuf| !candidate.exists() && !taken.contains(candidate);
+    if free(&path) {
         return path;
     }
     let stem = path
@@ -112,7 +158,7 @@ fn unique(path: PathBuf) -> PathBuf {
     let parent = path.parent().map(Path::to_path_buf).unwrap_or_default();
     (2..10_000)
         .map(|index| parent.join(format!("{stem}-{index}{ext}")))
-        .find(|candidate| !candidate.exists())
+        .find(|candidate| free(candidate))
         .unwrap_or(path)
 }
 
@@ -159,12 +205,15 @@ pub fn targets(
             .collect();
     }
     let folder = args.opt_path("output");
+    let mut taken = std::collections::HashSet::new();
     inputs
         .iter()
         .map(|input| {
             let (default_folder, name) = derived(Some(input), "output", suffix, &ext(input));
             let folder = folder.clone().unwrap_or(default_folder);
-            unique(folder.join(name))
+            let path = unique_among(folder.join(name), &taken);
+            taken.insert(path.clone());
+            path
         })
         .collect()
 }
@@ -172,6 +221,52 @@ pub fn targets(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn batch_names_never_collide() {
+        let dir = tempfile::tempdir().unwrap();
+        let first = dir.path().join("a").join("photo.jpg");
+        let second = dir.path().join("b").join("photo.jpg");
+        let out = dir.path().join("out");
+        let mut map = serde_json::Map::new();
+        drop(map.insert(
+            "output".to_owned(),
+            Value::String(out.display().to_string()),
+        ));
+        let args = Args::from_map(map);
+        let paths = targets(&args, &[first.clone(), second, first], "small", &|_| {
+            "jpg".to_owned()
+        });
+        assert_eq!(paths[0], out.join("photo-small.jpg"));
+        assert_eq!(paths[1], out.join("photo-small-2.jpg"));
+        assert_eq!(paths[2], out.join("photo-small-3.jpg"));
+    }
+
+    #[test]
+    fn appends_elapsed_time() {
+        let dir = tempfile::tempdir().unwrap();
+        let one = dir.path().join("a.png");
+        fs::write(&one, b"x").unwrap();
+        let mut output = Output::written(std::slice::from_ref(&one), Value::Null);
+        output.finish(Duration::from_millis(98));
+        assert!(
+            output.text.starts_with("Wrote ") && output.text.ends_with(" in 98ms"),
+            "{}",
+            output.text
+        );
+        assert_eq!(output.data["elapsed_ms"], 98.0);
+        let mut many = Output::written(&[one.clone(), one], Value::Null);
+        many.finish(Duration::from_millis(3_390));
+        assert!(
+            many.text.starts_with("Wrote 2 files in 3.39s:"),
+            "{}",
+            many.text
+        );
+        let mut text = Output::text("hi");
+        text.finish(Duration::from_micros(400));
+        assert_eq!(text.text, "hi");
+        assert_eq!(elapsed(Duration::from_micros(400)), "0.4ms");
+    }
 
     #[test]
     fn formats_sizes() {

@@ -771,7 +771,7 @@ kimoyo pdf-sign <file>
 | `width` | number, 20 to 600 | no | `160` | Signature width in points |
 | `margin` | number, 6 to 300 | no | `54` | Distance from the page edge in points |
 | `color` | text, 3 to 7 characters | no | `#1a2f6b` | Text color as hex, like #333333 |
-| `date` | boolean | no | `false` | Add a 'Signed <date>' line under the signature |
+| `date` | boolean | no | `false` | Add a 'Signed \<date>' line under the signature |
 | `date_text` | text, 1 to 60 characters | no |  | Date to print (default: today) |
 | `line` | boolean | no | `false` | Draw a signature line |
 | `output` | output path | no |  | Output PDF file, or a folder |

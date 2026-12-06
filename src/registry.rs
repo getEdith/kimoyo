@@ -107,6 +107,27 @@ impl Alias {
 }
 
 #[derive(Debug, Clone, Copy)]
+pub struct Example {
+    pub title: &'static str,
+    pub args: &'static str,
+    pub expect: &'static str,
+}
+
+pub const fn example(title: &'static str, args: &'static str) -> Example {
+    Example {
+        title,
+        args,
+        expect: "",
+    }
+}
+
+impl Example {
+    pub const fn expect(self, expect: &'static str) -> Self {
+        Self { expect, ..self }
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
 pub struct Tool {
     pub name: &'static str,
     pub category: Category,
@@ -115,6 +136,7 @@ pub struct Tool {
     pub run: Runner,
     pub writes: bool,
     pub aliases: &'static [Alias],
+    pub examples: &'static [Example],
 }
 
 impl Tool {
@@ -133,6 +155,7 @@ impl Tool {
             run,
             writes: false,
             aliases: &[],
+            examples: &[],
         }
     }
 
@@ -145,6 +168,10 @@ impl Tool {
 
     pub const fn aliases(self, aliases: &'static [Alias]) -> Self {
         Self { aliases, ..self }
+    }
+
+    pub const fn examples(self, examples: &'static [Example]) -> Self {
+        Self { examples, ..self }
     }
 
     pub fn param(&self, name: &str) -> Option<&Param> {

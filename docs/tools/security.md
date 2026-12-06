@@ -197,8 +197,27 @@ Aliases: `random-hex`, `random-base64`, `api-key-generator`.
 
 Mask emails, phone numbers, card numbers, IPs, URLs and custom words in text
 
+Redact a file:
+
 ```bash
-kimoyo text-redact "..."
+kimoyo text-redact --text-file notes.txt
+```
+
+Redact names:
+
+```bash
+kimoyo text-redact 'Ask Ada or Linus' --words Ada Linus --mask '***'
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "text-redact",
+  "arguments": {
+    "text_file": "notes.txt"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |

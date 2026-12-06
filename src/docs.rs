@@ -31,6 +31,26 @@ fn example(tool: &Tool) -> String {
     parts.join(" ").trim().to_owned()
 }
 
+fn cell(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 8);
+    let mut in_code = false;
+    for c in text.chars() {
+        match c {
+            '`' => {
+                in_code = !in_code;
+                out.push(c);
+            }
+            '|' => out.push_str("\\|"),
+            '*' | '_' | '<' | '[' | ']' if !in_code => {
+                out.push('\\');
+                out.push(c);
+            }
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
 fn page(category: Category) -> String {
     let tools: Vec<&Tool> = registry::tools()
         .iter()
@@ -40,12 +60,33 @@ fn page(category: Category) -> String {
     for tool in &tools {
         text.push_str(&format!(
             "- [`{}`](#{}): {}\n",
-            tool.name, tool.name, tool.summary
+            tool.name,
+            tool.name,
+            cell(tool.summary)
         ));
     }
     for tool in tools {
-        text.push_str(&format!("\n## {}\n\n{}\n\n", tool.name, tool.summary));
-        text.push_str(&format!("```bash\n{}\n```\n\n", example(tool)));
+        text.push_str(&format!("\n## {}\n\n{}\n\n", tool.name, cell(tool.summary)));
+        if tool.examples.is_empty() {
+            text.push_str(&format!("```bash\n{}\n```\n\n", example(tool)));
+        } else {
+            for sample in tool.examples {
+                if let Ok(line) = crate::examples::cli(tool, sample) {
+                    text.push_str(&format!("{}:\n\n```bash\n{line}\n```\n\n", sample.title));
+                }
+            }
+            if let Some(first) = tool.examples.first() {
+                if let Ok(args) = crate::examples::display_args(first) {
+                    text.push_str(&format!(
+                        "Over MCP (`run_tool`):\n\n```json\n{}\n```\n\n",
+                        serde_json::to_string_pretty(
+                            &json!({ "name": tool.name, "arguments": args })
+                        )
+                        .unwrap_or_default()
+                    ));
+                }
+            }
+        }
         if tool.params.is_empty() {
             text.push_str("Takes no arguments.\n");
         } else {
@@ -58,13 +99,13 @@ fn page(category: Category) -> String {
                 }
                 text.push_str(&format!(
                     "| {name} | {} | {} | {} | {} |\n",
-                    param.type_label().replace('|', "\\|"),
+                    cell(&param.type_label()),
                     if param.required { "yes" } else { "no" },
                     param
                         .default
                         .map(|value| format!("`{value}`"))
                         .unwrap_or_default(),
-                    param.help.replace('|', "\\|"),
+                    cell(param.help),
                 ));
             }
         }

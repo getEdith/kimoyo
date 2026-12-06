@@ -46,7 +46,7 @@
 - [`roman-numerals`](#roman-numerals): Convert numbers 1 to 3999 to Roman numerals and Roman numerals back to numbers
 - [`rule-of-72`](#rule-of-72): Years to double money at a rate, or the rate needed to double in a number of years, with the exact answer
 - [`savings-goal`](#savings-goal): Monthly saving needed to reach a goal by a deadline, or how long a monthly saving takes to reach it
-- [`scientific-calculator`](#scientific-calculator): Evaluate math safely: + - * / % ^ !, parentheses, sin cos tan and inverses, logs, roots, nCr, constants pi e tau phi, degrees or radians, and variables across lines
+- [`scientific-calculator`](#scientific-calculator): Evaluate math safely: + - \* / % ^ !, parentheses, sin cos tan and inverses, logs, roots, nCr, constants pi e tau phi, degrees or radians, and variables across lines
 - [`simple-interest`](#simple-interest): Simple interest I = P x r x t and the final amount
 - [`sip-calculator`](#sip-calculator): Future value of a monthly SIP (systematic investment plan) with optional yearly step-up
 - [`timezone-converter`](#timezone-converter): Convert a date-time from one time zone to others (IANA zones, city names or offsets)
@@ -303,7 +303,7 @@ kimoyo duration-calculator "..."
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `expression` | text, 1 to 2000 characters | yes |  | Durations joined by + or -: 1h 30m, 2:20:00 (h:mm:ss), 1:30 (h:mm), PT1H30M, 2 days; a term may end in * n or / n |
+| `expression` | text, 1 to 2000 characters | yes |  | Durations joined by + or -: 1h 30m, 2:20:00 (h:mm:ss), 1:30 (h:mm), PT1H30M, 2 days; a term may end in \* n or / n |
 
 Aliases: `time-calculator`, `hours-calculator`, `iso-8601-duration`.
 
@@ -363,7 +363,7 @@ kimoyo fraction-calculator "..."
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `expression` | text, 1 to 2000 characters | yes |  | Expression such as 1/2 + 3/4 * (2/3)^2; decimals like 0.25 are exact |
+| `expression` | text, 1 to 2000 characters | yes |  | Expression such as 1/2 + 3/4 \* (2/3)^2; decimals like 0.25 are exact |
 
 Aliases: `fraction-simplifier`, `decimal-to-fraction`.
 
@@ -495,7 +495,7 @@ kimoyo mortgage-calculator --price 1 --rate 1
 | `price` | number, 1 to 1000000000000 | yes |  | Home price |
 | `rate` | number, 0 to 100 | yes |  | Annual interest rate in percent |
 | `years` | integer, 1 to 50 | no | `30` | Loan term in years |
-| `down_payment` | number, 0 to 1000000000000 | no |  | Down payment amount (or give down_percent) |
+| `down_payment` | number, 0 to 1000000000000 | no |  | Down payment amount (or give down\_percent) |
 | `down_percent` | number, 0 to 100 | no |  | Down payment as a percent of the price; 20 when neither is given |
 | `property_tax` | number, 0 to 20 | no | `0` | Property tax per year, percent of the price |
 | `insurance` | number, 0 to 1000000000 | no | `0` | Home insurance per year |
@@ -804,7 +804,7 @@ Aliases: `savings-goal-calculator`.
 
 ## scientific-calculator
 
-Evaluate math safely: + - * / % ^ !, parentheses, sin cos tan and inverses, logs, roots, nCr, constants pi e tau phi, degrees or radians, and variables across lines
+Evaluate math safely: + - \* / % ^ !, parentheses, sin cos tan and inverses, logs, roots, nCr, constants pi e tau phi, degrees or radians, and variables across lines
 
 ```bash
 kimoyo scientific-calculator "..."
@@ -812,7 +812,7 @@ kimoyo scientific-calculator "..."
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `expression` or `expression_file` | text, 1 to 10000 characters | yes |  | Expression such as 2^10 + sqrt(16) * sin(30); separate several with ; or new lines and assign with x = ... |
+| `expression` or `expression_file` | text, 1 to 10000 characters | yes |  | Expression such as 2^10 + sqrt(16) \* sin(30); separate several with ; or new lines and assign with x = ... |
 | `angle` | one of: deg, rad, grad | no | `deg` | Angle unit for trigonometry |
 
 Aliases: `scientific-calculator-pro`, `calculator`, `math-evaluator`.

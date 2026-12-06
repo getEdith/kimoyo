@@ -74,17 +74,17 @@ kimoyo business-document --seller '{...}' --items '{...}'
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `kind` | one of: invoice, receipt, quote, bill, expense-report, packing-slip, timesheet, purchase-order, proforma, credit-note | no | `invoice` | Document type |
-| `seller` | JSON value | yes |  | Issuer: {"name", "address", "email", "phone", "tax_id", "website", "contact"}; address may be a string with newlines or a list of lines |
+| `seller` | JSON value | yes |  | Issuer: {"name", "address", "email", "phone", "tax\_id", "website", "contact"}; address may be a string with newlines or a list of lines |
 | `client` | JSON value | no |  | Recipient, same fields as seller (optional for expense reports) |
 | `ship_to` | JSON value | no |  | Shipping address, same fields as seller |
-| `items` | JSON value | yes |  | Line items: [{"description", "quantity" or "hours", "unit_price" or "rate", "unit", "sku", "date", "category", "tax_rate", "note"}] |
+| `items` | JSON value | yes |  | Line items: \[{"description", "quantity" or "hours", "unit\_price" or "rate", "unit", "sku", "date", "category", "tax\_rate", "note"}\] |
 | `number` | text, 1 to 60 characters | no |  | Document number (default: prefix and date, like INV-20260131) |
 | `date` | text, 10 to 10 characters | no |  | Issue date as YYYY-MM-DD (default: today) |
 | `due_date` | text, 10 to 10 characters | no |  | Due or expiry date as YYYY-MM-DD |
 | `due_days` | integer, 0 to 3650 | no |  | Due this many days after the date |
 | `reference` | text, 1 to 100 characters | no |  | Purchase order or project reference |
 | `currency` | text, 3 to 3 characters | no | `USD` | ISO currency code, like USD, EUR, GBP or INR |
-| `tax_rate` | number, 0 to 100 | no | `0` | Tax percent applied to items without their own tax_rate |
+| `tax_rate` | number, 0 to 100 | no | `0` | Tax percent applied to items without their own tax\_rate |
 | `tax_label` | text, 1 to 40 characters | no | `Tax` | Name of the tax, like VAT or GST |
 | `discount` | number, 0 to 100 | no | `0` | Discount percent on the subtotal |
 | `discount_amount` | number, 0 to 1000000000000 | no |  | Fixed discount amount instead of a percent |

@@ -4,6 +4,8 @@ mod calc;
 mod data;
 mod design;
 mod dev;
+#[cfg(test)]
+pub mod example_tests;
 mod files;
 pub mod fonts;
 mod image;

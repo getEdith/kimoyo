@@ -2,7 +2,7 @@
 
 31 tools.
 
-- [`case`](#case): Convert text between camelCase, snake_case, kebab-case, Title Case and other cases
+- [`case`](#case): Convert text between camelCase, snake\_case, kebab-case, Title Case and other cases
 - [`dedupe-lines`](#dedupe-lines): Remove repeated lines, keeping the first of each
 - [`duplicate-words`](#duplicate-words): Find accidental doubled words like "the the"
 - [`extract`](#extract): Pull URLs, emails, numbers, phone numbers, hashtags, mentions or IP addresses out of text
@@ -36,10 +36,30 @@
 
 ## case
 
-Convert text between camelCase, snake_case, kebab-case, Title Case and other cases
+Convert text between camelCase, snake\_case, kebab-case, Title Case and other cases
+
+To snake_case:
 
 ```bash
-kimoyo case "..." --to camel
+kimoyo case 'Hello Big World' --to snake
+```
+
+To Title Case:
+
+```bash
+kimoyo case 'the quick brown fox' --to title
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "case",
+  "arguments": {
+    "text": "Hello Big World",
+    "to": "snake"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -53,8 +73,22 @@ Aliases: `case-converter`, `camel-case`, `pascal-case`, `snake-case`, `kebab-cas
 
 Remove repeated lines, keeping the first of each
 
+Drop repeated lines:
+
 ```bash
-kimoyo dedupe-lines "..."
+kimoyo dedupe-lines $'b\na\nb\nA' --ignore-case
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "dedupe-lines",
+  "arguments": {
+    "text": "b\na\nb\nA",
+    "ignore_case": true
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -69,8 +103,21 @@ Aliases: `remove-duplicate-lines`.
 
 Find accidental doubled words like "the the"
 
+Find doubles:
+
 ```bash
-kimoyo duplicate-words "..."
+kimoyo duplicate-words 'This is the the end'
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "duplicate-words",
+  "arguments": {
+    "text": "This is the the end"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -83,8 +130,28 @@ Aliases: `duplicate-word-finder`.
 
 Pull URLs, emails, numbers, phone numbers, hashtags, mentions or IP addresses out of text
 
+Emails from a file:
+
 ```bash
-kimoyo extract "..." --kind urls
+kimoyo extract --kind emails --text-file notes.txt
+```
+
+Unique URLs:
+
+```bash
+kimoyo extract 'see https://a.com and https://a.com' --kind urls --unique
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "extract",
+  "arguments": {
+    "text_file": "notes.txt",
+    "kind": "emails"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -99,8 +166,29 @@ Aliases: `extract-urls`, `extract-emails`, `extract-numbers`, `extract-phone-num
 
 Find and replace text with plain or regular-expression search
 
+Plain replace:
+
 ```bash
-kimoyo find-replace "..." --find "..."
+kimoyo find-replace 'cat and cat' --find cat --replace dog
+```
+
+Regex with groups:
+
+```bash
+kimoyo find-replace 2026-12-06 --find '(\d+)-(\d+)-(\d+)' --replace '$3/$2/$1' --regex
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "find-replace",
+  "arguments": {
+    "text": "cat and cat",
+    "find": "cat",
+    "replace": "dog"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -116,8 +204,21 @@ kimoyo find-replace "..." --find "..."
 
 Convert HTML to clean Markdown
 
+Convert a page:
+
 ```bash
-kimoyo html-to-markdown "..."
+kimoyo html-to-markdown --text-file page.html
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "html-to-markdown",
+  "arguments": {
+    "text_file": "page.html"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -128,8 +229,27 @@ kimoyo html-to-markdown "..."
 
 Add or remove line numbers
 
+Number lines:
+
 ```bash
-kimoyo line-numbers "..."
+kimoyo line-numbers $'alpha\nbeta'
+```
+
+Remove numbers:
+
+```bash
+kimoyo line-numbers $'1. alpha\n2. beta' --mode remove
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "line-numbers",
+  "arguments": {
+    "text": "alpha\nbeta"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -143,8 +263,25 @@ kimoyo line-numbers "..."
 
 Generate placeholder words, sentences or paragraphs
 
+Three paragraphs:
+
 ```bash
 kimoyo lorem-ipsum
+```
+
+Ten words:
+
+```bash
+kimoyo lorem-ipsum --unit words --count 10
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "lorem-ipsum",
+  "arguments": {}
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -156,8 +293,21 @@ kimoyo lorem-ipsum
 
 Reformat Markdown consistently: headings, lists, emphasis, code fences and tables
 
+Normalize Markdown:
+
 ```bash
-kimoyo markdown-format "..."
+kimoyo markdown-format $'Title\n=====\n\n* a\n* b'
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "markdown-format",
+  "arguments": {
+    "text": "Title\n=====\n\n* a\n* b"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -170,8 +320,21 @@ Aliases: `markdown-formatter`.
 
 List every link and image in a Markdown document
 
+List links:
+
 ```bash
-kimoyo markdown-links "..."
+kimoyo markdown-links --text-file notes.md
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "markdown-links",
+  "arguments": {
+    "text_file": "notes.md"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -184,8 +347,27 @@ Aliases: `markdown-link-extractor`.
 
 Convert Markdown (with tables, task lists and footnotes) to HTML
 
+Render a file:
+
 ```bash
-kimoyo markdown-to-html "..."
+kimoyo markdown-to-html --text-file notes.md
+```
+
+Full page:
+
+```bash
+kimoyo markdown-to-html '# Hi' --document
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "markdown-to-html",
+  "arguments": {
+    "text_file": "notes.md"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -199,8 +381,21 @@ Aliases: `markdown-preview`.
 
 Generate a linked table of contents from Markdown headings
 
+Table of contents:
+
 ```bash
-kimoyo markdown-toc "..."
+kimoyo markdown-toc --text-file notes.md
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "markdown-toc",
+  "arguments": {
+    "text_file": "notes.md"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -213,8 +408,27 @@ kimoyo markdown-toc "..."
 
 Convert text to Morse code or Morse code back to text
 
+Encode:
+
 ```bash
-kimoyo morse-code "..."
+kimoyo morse-code SOS
+```
+
+Decode:
+
+```bash
+kimoyo morse-code '... --- ...'
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "morse-code",
+  "arguments": {
+    "text": "SOS"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -226,8 +440,21 @@ kimoyo morse-code "..."
 
 Turn Unicode-styled text (bold, italic, circled, small caps...) back into normal letters
 
+Unstyle text:
+
 ```bash
-kimoyo plain-text "..."
+kimoyo plain-text '𝐇𝐢'
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "plain-text",
+  "arguments": {
+    "text": "𝐇𝐢"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -240,8 +467,27 @@ Aliases: `fancy-to-plain-text`.
 
 Turn curly quotes and apostrophes into straight ones, or the reverse
 
+Straighten quotes:
+
 ```bash
-kimoyo quotes "..."
+kimoyo quotes '“hello” it’s'
+```
+
+Curl quotes:
+
+```bash
+kimoyo quotes '"hi"' --to curly
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "quotes",
+  "arguments": {
+    "text": "“hello” it’s"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -255,8 +501,21 @@ Aliases: `smart-quotes`.
 
 Delete blank and whitespace-only lines
 
+Drop blank lines:
+
 ```bash
-kimoyo remove-empty-lines "..."
+kimoyo remove-empty-lines $'a\n\n  \nb'
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "remove-empty-lines",
+  "arguments": {
+    "text": "a\n\n  \nb"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -267,8 +526,21 @@ kimoyo remove-empty-lines "..."
 
 Collapse runs of spaces and tabs into one space
 
+Collapse spaces:
+
 ```bash
-kimoyo remove-extra-spaces "..."
+kimoyo remove-extra-spaces 'too    many   spaces'
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "remove-extra-spaces",
+  "arguments": {
+    "text": "too    many   spaces"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -279,8 +551,22 @@ kimoyo remove-extra-spaces "..."
 
 Find phrases of two or more words that appear more than once
 
+Repeated phrases:
+
 ```bash
-kimoyo repeated-phrases "..."
+kimoyo repeated-phrases 'we will win. we will win again' --min-words 2
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "repeated-phrases",
+  "arguments": {
+    "text": "we will win. we will win again",
+    "min_words": 2
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -295,8 +581,21 @@ Aliases: `repeated-phrase-finder`.
 
 Reverse the order of lines
 
+Reverse order:
+
 ```bash
-kimoyo reverse-lines "..."
+kimoyo reverse-lines $'1\n2\n3'
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "reverse-lines",
+  "arguments": {
+    "text": "1\n2\n3"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -307,8 +606,27 @@ kimoyo reverse-lines "..."
 
 Reverse text by characters or by words
 
+Reverse characters:
+
 ```bash
-kimoyo reverse-text "..."
+kimoyo reverse-text kimoyo
+```
+
+Reverse words:
+
+```bash
+kimoyo reverse-text 'one two three' --by words
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "reverse-text",
+  "arguments": {
+    "text": "kimoyo"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -320,8 +638,27 @@ kimoyo reverse-text "..."
 
 Rotate letters by 13 (or any shift), the classic Caesar cipher
 
+ROT13:
+
 ```bash
-kimoyo rot13 "..."
+kimoyo rot13 Hello
+```
+
+Caesar shift 3:
+
+```bash
+kimoyo rot13 abc --shift 3
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "rot13",
+  "arguments": {
+    "text": "Hello"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -335,8 +672,21 @@ Aliases: `caesar-cipher`.
 
 Randomize the order of lines
 
+Shuffle a list:
+
 ```bash
-kimoyo shuffle-lines "..."
+kimoyo shuffle-lines $'red\ngreen\nblue'
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "shuffle-lines",
+  "arguments": {
+    "text": "red\ngreen\nblue"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -347,8 +697,27 @@ kimoyo shuffle-lines "..."
 
 Turn a title into a clean URL slug
 
+URL slug:
+
 ```bash
-kimoyo slug "..."
+kimoyo slug 'Héllo, Wörld! 2026'
+```
+
+Underscore and limit:
+
+```bash
+kimoyo slug 'A very long title for a post' --separator _ --max-length 12
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "slug",
+  "arguments": {
+    "text": "Héllo, Wörld! 2026"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -363,8 +732,27 @@ Aliases: `slug-generator`.
 
 Sort lines alphabetically, naturally, numerically or by length
 
+Natural sort:
+
 ```bash
-kimoyo sort-lines "..."
+kimoyo sort-lines $'file10\nfile2\nfile1'
+```
+
+Longest first:
+
+```bash
+kimoyo sort-lines $'bb\na\nccc' --order length --reverse
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "sort-lines",
+  "arguments": {
+    "text": "file10\nfile2\nfile1"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -379,8 +767,21 @@ kimoyo sort-lines "..."
 
 Remove HTML tags and decode entities, leaving plain text
 
+Plain text from HTML:
+
 ```bash
-kimoyo strip-html "..."
+kimoyo strip-html --text-file page.html
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "strip-html",
+  "arguments": {
+    "text_file": "page.html"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -393,8 +794,22 @@ Aliases: `strip-html-tags`.
 
 Clean pasted text: normalize line endings, remove invisible characters, collapse spaces and blank lines
 
+Clean pasted text:
+
 ```bash
-kimoyo text-clean "..."
+kimoyo text-clean $'  Hello​   world\r\n\r\n\r\nnext ' --join-lines
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "text-clean",
+  "arguments": {
+    "text": "  Hello​   world\r\n\r\n\r\nnext ",
+    "join_lines": true
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -410,8 +825,28 @@ Aliases: `text-cleaner`.
 
 Compare two texts and show the differences as a unified diff
 
+Line diff:
+
 ```bash
-kimoyo text-diff --before "..." --after "..."
+kimoyo text-diff --before $'a\nb\n' --after $'a\nc\n'
+```
+
+Word diff:
+
+```bash
+kimoyo text-diff --before 'the red car' --after 'the blue car' --by words
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "text-diff",
+  "arguments": {
+    "before": "a\nb\n",
+    "after": "a\nc\n"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -427,8 +862,27 @@ Aliases: `diff-checker`, `markdown-diff`.
 
 Count words, characters, bytes, lines, sentences and paragraphs, with reading time and readability
 
+Count a file:
+
 ```bash
-kimoyo text-stats "..."
+kimoyo text-stats --text-file notes.txt
+```
+
+Use a slower reading speed:
+
+```bash
+kimoyo text-stats 'One two three. Four five.' --wpm 120
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "text-stats",
+  "arguments": {
+    "text_file": "notes.txt"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -442,8 +896,21 @@ Aliases: `word-counter`, `character-counter`, `reading-time`, `sentence-counter`
 
 Remove spaces and tabs at the start and/or end of every line
 
+Trim both sides:
+
 ```bash
-kimoyo trim-whitespace "..."
+kimoyo trim-whitespace $'  a  \n\tb '
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "trim-whitespace",
+  "arguments": {
+    "text": "  a  \n\tb "
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -455,8 +922,21 @@ kimoyo trim-whitespace "..."
 
 Reveal tabs, non-breaking spaces, zero-width and other invisible characters
 
+Show invisibles:
+
 ```bash
-kimoyo whitespace-visualizer "..."
+kimoyo whitespace-visualizer $'a\tb c'
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "whitespace-visualizer",
+  "arguments": {
+    "text": "a\tb c"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -467,8 +947,22 @@ kimoyo whitespace-visualizer "..."
 
 Most used words, with common stop words optionally ignored
 
+Top words:
+
 ```bash
-kimoyo word-frequency "..."
+kimoyo word-frequency --top 5 --text-file notes.txt
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "word-frequency",
+  "arguments": {
+    "text_file": "notes.txt",
+    "top": 5
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |

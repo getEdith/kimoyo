@@ -26,10 +26,11 @@ jobs:
           - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl, asset: kimoyo-linux-aarch64 }
           - { os: windows-latest, target: x86_64-pc-windows-msvc, asset: kimoyo-windows-x86_64.exe }
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           ref: ${{ inputs.tag || github.ref }}
-      - uses: dtolnay/rust-toolchain@stable
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
         with:
           targets: ${{ matrix.target }}
       - if: contains(matrix.target, 'musl')
@@ -37,12 +38,15 @@ jobs:
       - run: cargo build --release --locked --target ${{ matrix.target }}
       - name: Stage binary
         shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+          ASSET: ${{ matrix.asset }}
         run: |
           mkdir -p dist
-          if [[ "${{ matrix.target }}" == *windows* ]]; then
-            cp "target/${{ matrix.target }}/release/kimoyo.exe" "dist/${{ matrix.asset }}"
+          if [[ "$TARGET" == *windows* ]]; then
+            cp "target/$TARGET/release/kimoyo.exe" "dist/$ASSET"
           else
-            cp "target/${{ matrix.target }}/release/kimoyo" "dist/${{ matrix.asset }}"
+            cp "target/$TARGET/release/kimoyo" "dist/$ASSET"
           fi
       - if: "!contains(matrix.target, 'windows') && !contains(matrix.target, 'x86_64-apple')"
         name: Smoke test
@@ -51,7 +55,7 @@ jobs:
           "dist/${{ matrix.asset }}" --version
           "dist/${{ matrix.asset }}" list --json > /dev/null
           echo "hello world" | "dist/${{ matrix.asset }}" kebab-case
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: ${{ matrix.asset }}
           path: dist/${{ matrix.asset }}
@@ -63,7 +67,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
         with:
           path: dist
           merge-multiple: true
@@ -85,12 +89,14 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           ref: ${{ inputs.tag || github.ref }}
-      - uses: actions/setup-node@v5
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
         with:
           node-version: 24
+          package-manager-cache: false
           registry-url: https://registry.npmjs.org
       - name: Publish packages
         env:
@@ -105,10 +111,11 @@ jobs:
     needs: release
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           ref: ${{ inputs.tag || github.ref }}
-      - uses: dtolnay/rust-toolchain@stable
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
       - name: Publish crate
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
