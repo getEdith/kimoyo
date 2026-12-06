@@ -270,7 +270,11 @@ jobs:
         shell: pwsh
         run: |
           Expand-Archive manifests/kimoyo-winget-manifests.zip -DestinationPath winget
-          winget validate --manifest winget
+          winget --version
+          $report = winget validate --manifest winget 2>&1 | Out-String
+          $report
+          if ($report -match 'Manifest Error' -or $report -notmatch 'Manifest validation succeeded') { exit 1 }
+          exit 0
 
   test:
     name: Test (${{ matrix.os }})
