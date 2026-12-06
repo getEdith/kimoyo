@@ -267,7 +267,7 @@ fn reencode(
         };
         picture.limited(color).scaled(width, height)
     };
-    let segments = clip.run(&jobs, workers, &|index, frames: &mut Frames| {
+    let segments = clip.run(&jobs, workers, &|index, frames: &mut Frames<'_>| {
         encode_segment(frames, &encode, parts.path(index)?, &shape)
     })?;
     if let Some(parent) = target

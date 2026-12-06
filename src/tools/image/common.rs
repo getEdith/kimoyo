@@ -220,7 +220,7 @@ pub fn detect(path: &Path) -> Result<Format> {
 }
 
 fn unsupported(path: &Path) -> anyhow::Error {
-    invalid(format!(
+    crate::spec::unsupported(format!(
         "{} is not a supported image ({READABLE})",
         path.display()
     ))

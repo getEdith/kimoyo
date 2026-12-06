@@ -1,5 +1,6 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::io::{self, BufRead as _, Write as _};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 
@@ -8,6 +9,7 @@ use clap::{Arg, ArgAction, ArgMatches, Command};
 use serde_json::{Map, Value, json};
 
 use crate::cli::{describe_value, run_tool};
+use crate::progress;
 use crate::registry::{self, Category, Found, Tool};
 use crate::spec::{self, Invalid};
 
@@ -228,13 +230,9 @@ fn result_from(outcome: Result<crate::output::Output>) -> Value {
             result
         }
         Err(error) => {
-            let prefix = if error.downcast_ref::<Invalid>().is_some() {
-                "Invalid arguments: "
-            } else {
-                "Failed: "
-            };
+            let kind = spec::ErrorKind::of(&error);
             json!({
-                "content": [{ "type": "text", "text": format!("{prefix}{error:#}") }],
+                "content": [{ "type": "text", "text": format!("{}: {error:#}", kind.label()) }],
                 "isError": true,
             })
         }
@@ -373,6 +371,7 @@ fn lookup(arguments: &Map<String, Value>) -> Result<Found> {
 struct Server {
     selection: Selection,
     stdout: Mutex<io::Stdout>,
+    running: Mutex<HashMap<String, Arc<AtomicBool>>>,
 }
 
 impl Server {
@@ -383,6 +382,47 @@ impl Server {
         stdout.write_all(text.as_bytes())?;
         stdout.flush()?;
         Ok(())
+    }
+
+    fn notified(&self, method: &str, params: &Value) {
+        if method == "notifications/cancelled" {
+            let Some(id) = params.get("requestId") else {
+                return;
+            };
+            if let Some(flag) = self
+                .running
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .get(&id.to_string())
+            {
+                flag.store(true, Ordering::Relaxed);
+            }
+        }
+    }
+
+    fn progress_sink(self: &Arc<Self>, params: &Value) -> Option<progress::Notify> {
+        let token = params
+            .get("_meta")
+            .and_then(|meta| meta.get("progressToken"))
+            .filter(|token| token.is_string() || token.is_number())?
+            .clone();
+        let server = Arc::clone(self);
+        Some(Arc::new(move |done, total, message| {
+            let mut params = json!({ "progressToken": token, "progress": done });
+            if let Some(object) = params.as_object_mut() {
+                if let Some(total) = total {
+                    drop(object.insert("total".to_owned(), json!(total)));
+                }
+                if let Some(message) = message {
+                    drop(object.insert("message".to_owned(), json!(message)));
+                }
+            }
+            drop(server.send(&json!({
+                "jsonrpc": "2.0",
+                "method": "notifications/progress",
+                "params": params,
+            })));
+        }))
     }
 
     fn list(&self) -> Value {
@@ -460,6 +500,7 @@ fn serve(selection: Selection) -> Result<()> {
     let server = Arc::new(Server {
         selection,
         stdout: Mutex::new(io::stdout()),
+        running: Mutex::new(HashMap::new()),
     });
     let mut calls: Vec<thread::JoinHandle<()>> = Vec::new();
     for line in io::stdin().lock().lines() {
@@ -475,23 +516,49 @@ fn serve(selection: Selection) -> Result<()> {
             }))?;
             continue;
         };
-        let (Some(id), Some(method)) = (
-            message.get("id").cloned(),
-            message.get("method").and_then(Value::as_str),
-        ) else {
+        let Some(method) = message.get("method").and_then(Value::as_str) else {
+            continue;
+        };
+        let Some(id) = message.get("id").cloned() else {
+            server.notified(method, message.get("params").unwrap_or(&Value::Null));
             continue;
         };
         let params = message.get("params").cloned().unwrap_or(Value::Null);
         if method == "tools/call" {
             let server = Arc::clone(&server);
             calls.retain(|call| !call.is_finished());
+            let key = id.to_string();
+            let cancel = Arc::new(AtomicBool::new(false));
+            drop(
+                server
+                    .running
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .insert(key.clone(), Arc::clone(&cancel)),
+            );
             calls.push(
                 thread::Builder::new()
                     .name("kimoyo-call".to_owned())
                     .stack_size(16 * 1024 * 1024)
                     .spawn(move || {
-                        let result = server.call(&params);
-                        drop(server.send(&json!({ "jsonrpc": "2.0", "id": id, "result": result })));
+                        let reporter = progress::Reporter::new(
+                            Arc::clone(&cancel),
+                            server.progress_sink(&params),
+                        );
+                        let result = progress::scope(reporter, || server.call(&params));
+                        drop(
+                            server
+                                .running
+                                .lock()
+                                .unwrap_or_else(PoisonError::into_inner)
+                                .remove(&key),
+                        );
+                        if !cancel.load(Ordering::Relaxed) {
+                            drop(
+                                server
+                                    .send(&json!({ "jsonrpc": "2.0", "id": id, "result": result })),
+                            );
+                        }
                     })
                     .context("failed to start a tool call")?,
             );
@@ -523,6 +590,7 @@ mod tests {
         Server {
             selection,
             stdout: Mutex::new(io::stdout()),
+            running: Mutex::new(HashMap::new()),
         }
     }
 

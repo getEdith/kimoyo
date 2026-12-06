@@ -524,14 +524,14 @@ pub fn main() -> ExitCode {
     match dispatch(&matches) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            let invalid = error.downcast_ref::<Invalid>().is_some();
+            let kind = spec::ErrorKind::of(&error);
             if matches.get_flag("json") {
                 drop(print_json(&json!({ "error": format!("{error:#}") })));
             } else {
                 let mut stderr = io::stderr().lock();
                 drop(writeln!(stderr, "error: {error:#}"));
             }
-            ExitCode::from(if invalid { 2 } else { 1 })
+            ExitCode::from(kind.exit_code())
         }
     }
 }

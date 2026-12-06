@@ -346,8 +346,68 @@ impl fmt::Display for Invalid {
 
 impl std::error::Error for Invalid {}
 
-fn invalid(message: impl Into<String>) -> anyhow::Error {
+#[derive(Debug)]
+pub struct Unsupported(pub String);
+
+impl fmt::Display for Unsupported {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for Unsupported {}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ErrorKind {
+    Invalid,
+    Unsupported,
+    Cancelled,
+    Failed,
+}
+
+impl ErrorKind {
+    pub fn of(error: &anyhow::Error) -> Self {
+        if error.downcast_ref::<crate::progress::Cancelled>().is_some() {
+            Self::Cancelled
+        } else if error.downcast_ref::<Unsupported>().is_some() {
+            Self::Unsupported
+        } else if error.downcast_ref::<Invalid>().is_some() {
+            Self::Invalid
+        } else {
+            Self::Failed
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Invalid => "Invalid arguments",
+            Self::Unsupported => "Unsupported input",
+            Self::Cancelled => "Cancelled",
+            Self::Failed => "Failed",
+        }
+    }
+
+    #[cfg(test)]
+    pub const fn is_clean(self) -> bool {
+        !matches!(self, Self::Failed)
+    }
+
+    pub const fn exit_code(self) -> u8 {
+        match self {
+            Self::Invalid => 2,
+            Self::Unsupported => 3,
+            Self::Cancelled => 130,
+            Self::Failed => 1,
+        }
+    }
+}
+
+pub fn invalid(message: impl Into<String>) -> anyhow::Error {
     anyhow::Error::new(Invalid(message.into()))
+}
+
+pub fn unsupported(message: impl Into<String>) -> anyhow::Error {
+    anyhow::Error::new(Unsupported(message.into()))
 }
 
 fn parse_default(param: &Param, raw: &str) -> Result<Value> {

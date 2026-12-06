@@ -6,7 +6,7 @@ use super::super::decode::Source;
 use super::super::mp4::{self, GENERATED, Layout, Node, OutTrack, Sample};
 use super::{pcm_trak, tools};
 use crate::output::Output;
-use crate::spec::{Invalid, validate};
+use crate::spec::validate;
 
 fn run(name: &str, args: Value) -> anyhow::Result<Output> {
     let tool = tools().into_iter().find(|tool| tool.name == name).unwrap();
@@ -19,7 +19,7 @@ fn ok(name: &str, args: Value) -> Output {
 }
 
 fn is_invalid(name: &str, args: Value) -> bool {
-    run(name, args).is_err_and(|error| error.downcast_ref::<Invalid>().is_some())
+    run(name, args).is_err_and(|error| crate::spec::ErrorKind::of(&error).is_clean())
 }
 
 fn video_trak(id: u32, timescale: u32, width: u16, height: u16) -> Node {
@@ -428,7 +428,7 @@ fn damaged_movies_give_clean_errors() {
     let truncated = dir.path().join("truncated.mov");
     std::fs::write(&truncated, &bytes[..bytes.len() / 2]).unwrap();
     let info = run("video-inspector", json!({ "input": truncated }));
-    assert!(info.is_ok() || info.is_err_and(|error| error.downcast_ref::<Invalid>().is_some()));
+    assert!(info.is_ok() || info.is_err_and(|error| crate::spec::ErrorKind::of(&error).is_clean()));
     for (name, args) in [
         ("mute-video", json!({ "input": truncated })),
         ("video-trim", json!({ "input": truncated, "start": 0.5 })),
@@ -442,7 +442,7 @@ fn damaged_movies_give_clean_errors() {
     }
     let result = run("extract-audio", json!({ "input": truncated }));
     if let Err(error) = result {
-        assert!(error.downcast_ref::<Invalid>().is_some(), "{error:#}");
+        assert!(crate::spec::ErrorKind::of(&error).is_clean(), "{error:#}");
     }
     let header_only = dir.path().join("header.mov");
     std::fs::write(&header_only, &bytes[..24]).unwrap();

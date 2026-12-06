@@ -8,7 +8,7 @@ use super::frames::{clock, parse_time};
 use super::h264::{Clip, Frames, Picture, annexb_nals, avcc_record, video_trak};
 use super::mp4::{self, GENERATED, Layout, Node, OutTrack, Sample};
 use crate::output::Output;
-use crate::spec::{Invalid, validate};
+use crate::spec::validate;
 
 const WIDTH: usize = 192;
 const HEIGHT: usize = 108;
@@ -26,7 +26,7 @@ fn ok(name: &str, args: Value) -> Output {
 
 fn invalid_message(name: &str, args: Value) -> String {
     let error = run(name, args).unwrap_err();
-    assert!(error.downcast_ref::<Invalid>().is_some(), "{error:#}");
+    assert!(crate::spec::ErrorKind::of(&error).is_clean(), "{error:#}");
     format!("{error:#}")
 }
 
@@ -230,7 +230,7 @@ fn decode_all(path: &Path) -> Vec<(usize, Picture)> {
     let clip = Clip::open(path).unwrap();
     let jobs = clip.range_jobs(&clip.order, 3, false).unwrap();
     let parts = clip
-        .run(&jobs, 1, &|_, frames: &mut Frames| {
+        .run(&jobs, 1, &|_, frames: &mut Frames<'_>| {
             let mut out = Vec::new();
             while let Some(item) = frames.next()? {
                 out.push(item);

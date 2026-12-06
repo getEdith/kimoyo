@@ -157,7 +157,7 @@ fn rejects_bad_arguments_with_exit_code_two() {
     let bogus = dir.path().join("bogus.mp3");
     std::fs::write(&bogus, b"this is not audio").unwrap();
     let (code, _, err) = run(&["audio-inspector", text(&bogus)]);
-    assert_eq!(code, 2, "{err}");
+    assert_eq!(code, 3, "{err}");
     let (code, _, err) = run(&["video-inspector", text(&input)]);
     assert_eq!(code, 2, "{err}");
     let (code, _, err) = run(&[
@@ -274,7 +274,7 @@ fn new_audio_tools_reject_bad_input_with_exit_code_two() {
             args.extend(["--mode", "lowpass"]);
         }
         let (code, _, err) = run(&args);
-        assert_eq!(code, 2, "{tool}: {err}");
+        assert_eq!(code, 3, "{tool}: {err}");
     }
     let (code, _, err) = run(&["video-concat", text(&input), text(&input)]);
     assert_eq!(code, 2, "{err}");

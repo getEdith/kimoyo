@@ -337,14 +337,18 @@ pub struct Job {
     pub emit: Vec<usize>,
 }
 
-pub struct Frames {
+pub struct Frames<'a> {
     rx: Receiver<Result<(usize, Picture)>>,
+    tracker: &'a crate::progress::Tracker,
 }
 
-impl Frames {
+impl Frames<'_> {
     pub fn next(&mut self) -> Result<Option<(usize, Picture)>> {
         match self.rx.recv() {
-            Ok(Ok(item)) => Ok(Some(item)),
+            Ok(Ok(item)) => {
+                self.tracker.advance(1)?;
+                Ok(Some(item))
+            }
             Ok(Err(error)) => Err(error),
             Err(_) => Ok(None),
         }
@@ -832,9 +836,12 @@ impl Clip {
         &self,
         jobs: &[Job],
         workers: usize,
-        work: &(dyn Fn(usize, &mut Frames) -> Result<R> + Sync),
+        work: &(dyn Fn(usize, &mut Frames<'_>) -> Result<R> + Sync),
     ) -> Result<Vec<R>> {
         let next = AtomicUsize::new(0);
+        let total: usize = jobs.iter().map(|job| job.emit.len()).sum();
+        let tracker = crate::progress::Tracker::new(total as u64, "frames");
+        let tracker = &tracker;
         let results: Mutex<Vec<(usize, R)>> = Mutex::new(Vec::new());
         let failure: Mutex<Option<anyhow::Error>> = Mutex::new(None);
         let failed = || failure.lock().map_or(true, |slot| slot.is_some());
@@ -853,7 +860,7 @@ impl Clip {
                                     drop(tx.send(Err(error)));
                                 }
                             });
-                            let mut frames = Frames { rx };
+                            let mut frames = Frames { rx, tracker };
                             let result = work(index, &mut frames);
                             drop(frames);
                             match decoder.join() {
@@ -966,7 +973,7 @@ impl Drop for Parts {
 }
 
 pub fn encode_segment(
-    frames: &mut Frames,
+    frames: &mut Frames<'_>,
     settings: &Settings,
     part: &Path,
     shape: &(dyn Fn(Picture) -> Result<Picture> + Sync),

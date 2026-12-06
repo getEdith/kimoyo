@@ -76,7 +76,7 @@ pub struct Source {
 }
 
 fn invalid(path: &Path, error: impl std::fmt::Display) -> anyhow::Error {
-    anyhow::Error::new(Invalid(format!(
+    anyhow::Error::new(crate::spec::Unsupported(format!(
         "cannot read {} as audio: {error}",
         path.display()
     )))

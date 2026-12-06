@@ -6,7 +6,7 @@ use serde_json::{Map, Value, json};
 
 use super::decode::Source;
 use crate::output::Output;
-use crate::spec::{Invalid, validate};
+use crate::spec::validate;
 
 fn run(name: &str, args: Value) -> anyhow::Result<Output> {
     let tool = super::tools()
@@ -22,7 +22,7 @@ fn ok(name: &str, args: Value) -> Output {
 }
 
 fn is_invalid(name: &str, args: Value) -> bool {
-    run(name, args).is_err_and(|error| error.downcast_ref::<Invalid>().is_some())
+    run(name, args).is_err_and(|error| crate::spec::ErrorKind::of(&error).is_clean())
 }
 
 fn write_wav(path: &Path, rate: u32, channels: u16, bits: u16, samples: &[f32]) {
@@ -577,7 +577,7 @@ fn ok_or_invalid(name: &str, args: Value) -> Option<Output> {
         Ok(output) => Some(output),
         Err(error) => {
             assert!(
-                error.downcast_ref::<Invalid>().is_some(),
+                crate::spec::ErrorKind::of(&error).is_clean(),
                 "{name} {args}: unexpected error {error:#}"
             );
             None
