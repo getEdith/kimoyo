@@ -77,7 +77,7 @@ pub fn tools() -> Vec<Tool> {
             Category::Media,
             "Mix several audio files on top of each other, with a gain and start time for each",
             params![
-                files("inputs", "Audio files to mix").len(2, 16).pos(),
+                files("input", "Audio files to mix").len(2, 16).pos(),
                 list("gains", "Gain in dB for each input, in order, like 0,-12").len(1, 16).item_len(12).optional(),
                 list("offsets", "Start time in seconds for each input, in order, like 0,2.5").len(1, 16).item_len(16).optional(),
                 choice("length", "End with the longest input, the shortest, or the first", &["longest", "shortest", "first"]).default("longest"),
@@ -92,9 +92,9 @@ pub fn tools() -> Vec<Tool> {
         )
         .writes()
         .examples(examples![
-            example("Lay a voice over a quieter tone", r##"{"inputs":["{wav}","{wav2}"],"gains":["-6","0"],"output":"{out}/mix.wav"}"##).expect("channels: 2"),
-            example("Start the second file after one second", r##"{"inputs":["{wav}","{wav2}"],"offsets":["0","1"],"output":"{out}/later.wav"}"##).expect("duration: 2.6"),
-            example("Stop when the shortest input ends", r##"{"inputs":["{wav}","{wav2}"],"length":"shortest","channels":"mono","output":"{out}/short.flac"}"##).expect("duration: 1.0"),
+            example("Lay a voice over a quieter tone", r##"{"input":["{wav}","{wav2}"],"gains":["-6","0"],"output":"{out}/mix.wav"}"##).expect("channels: 2"),
+            example("Start the second file after one second", r##"{"input":["{wav}","{wav2}"],"offsets":["0","1"],"output":"{out}/later.wav"}"##).expect("duration: 2.6"),
+            example("Stop when the shortest input ends", r##"{"input":["{wav}","{wav2}"],"length":"shortest","channels":"mono","output":"{out}/short.flac"}"##).expect("duration: 1.0"),
         ])
         .aliases(aliases![
             alias("audio-overlay", "Overlay one recording on another"),
@@ -412,7 +412,7 @@ fn numbers(args: &Args, key: &str, count: usize, low: f64, high: f64) -> Result<
 }
 
 fn audio_mix(args: &Args) -> Result<Output> {
-    let inputs = args.paths("inputs");
+    let inputs = args.paths("input");
     let gains = numbers(args, "gains", inputs.len(), -60.0, 24.0)?;
     let offsets = numbers(args, "offsets", inputs.len(), 0.0, SECONDS_MAX)?;
     let length = args.str("length")?.to_owned();
@@ -514,6 +514,6 @@ fn audio_mix(args: &Args) -> Result<Output> {
     empty_check(&summary)?;
     Ok(written(
         &summary,
-        json!({ "inputs": inputs.len(), "length": length }),
+        json!({ "input_count": inputs.len(), "length": length }),
     ))
 }

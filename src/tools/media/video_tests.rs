@@ -332,7 +332,7 @@ fn concatenates_movies_losslessly() {
     let source = decode(&input);
     let joined = ok(
         "video-concat",
-        json!({ "inputs": [input, input], "output": dir.path().join("twice.mov").to_string_lossy() }),
+        json!({ "input": [input, input], "output": dir.path().join("twice.mov").to_string_lossy() }),
     );
     assert_eq!(joined.data["duration"], json!(6.0));
     assert_eq!(joined.data["input_durations"], json!([3.0, 3.0]));
@@ -370,7 +370,7 @@ fn concatenates_movies_losslessly() {
         .clone();
     let mixed = ok(
         "video-concat",
-        json!({ "inputs": [cut, input], "output": dir.path().join("mixed.mov").to_string_lossy() }),
+        json!({ "input": [cut, input], "output": dir.path().join("mixed.mov").to_string_lossy() }),
     );
     assert_eq!(mixed.data["duration"], json!(4.0));
     let movie = mp4::read(&mixed.files[0]).unwrap();
@@ -385,11 +385,11 @@ fn concatenates_movies_losslessly() {
     let muted = ok("mute-video", json!({ "input": input })).files[0].clone();
     assert!(is_invalid(
         "video-concat",
-        json!({ "inputs": [input, muted] })
+        json!({ "input": [input, muted] })
     ));
     assert!(is_invalid(
         "video-concat",
-        json!({ "inputs": [input, input], "output": input })
+        json!({ "input": [input, input], "output": input })
     ));
 }
 
@@ -415,7 +415,7 @@ fn videos_without_audio_are_handled() {
     );
     assert_eq!(cut.data["tracks"], json!(1));
     assert_eq!(inspect(&cut.files[0])["tracks"][0]["frames"], json!(30));
-    let joined = ok("video-concat", json!({ "inputs": [muted, muted] }));
+    let joined = ok("video-concat", json!({ "input": [muted, muted] }));
     assert_eq!(inspect(&joined.files[0])["tracks"][0]["frames"], json!(180));
 }
 
@@ -435,7 +435,7 @@ fn damaged_movies_give_clean_errors() {
             "video-speed",
             json!({ "input": truncated, "speed": 2.0, "audio": "drop" }),
         ),
-        ("video-concat", json!({ "inputs": [input, truncated] })),
+        ("video-concat", json!({ "input": [input, truncated] })),
     ] {
         assert!(is_invalid(name, args.clone()), "{name} {args}");
     }
@@ -474,7 +474,7 @@ fn unicode_movie_paths_work() {
     assert_eq!(trimmed.files[0], folder.join("клип 🎬-trimmed.mov"));
     let joined = ok(
         "video-concat",
-        json!({ "inputs": [input, trimmed.files[0]] }),
+        json!({ "input": [input, trimmed.files[0]] }),
     );
     assert_eq!(joined.files[0], folder.join("клип 🎬-joined.mov"));
     assert_eq!(joined.data["duration"], json!(5.0));

@@ -319,10 +319,7 @@ fn every_audio_writer_can_write_lossy_files() {
     );
     assert_eq!(trimmed.data["duration"], json!(0.5));
     assert_eq!(decode_all(&path_of(&trimmed)).2.len(), 44_100);
-    let joined = ok(
-        "audio-joiner",
-        json!({ "inputs": [a, b], "format": "opus" }),
-    );
+    let joined = ok("audio-joiner", json!({ "input": [a, b], "format": "opus" }));
     assert_eq!(joined.data["duration"], json!(1.5));
     assert_eq!(decode_all(&path_of(&joined)).2.len(), 72_000 * 2);
     let tone = ok(
@@ -333,7 +330,7 @@ fn every_audio_writer_can_write_lossy_files() {
     assert_eq!(samples.len(), rate as usize * channels);
     let mixed = ok(
         "audio-mix",
-        json!({ "inputs": [a, b], "output": dir.path().join("mix.m4a") }),
+        json!({ "input": [a, b], "output": dir.path().join("mix.m4a") }),
     );
     assert_eq!(mixed.data["duration"], json!(1.0));
     let parts = ok(

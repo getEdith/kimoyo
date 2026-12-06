@@ -169,13 +169,13 @@ pub fn tools() -> Vec<Tool> {
             Category::Media,
             "Join videos end to end losslessly into MP4 or MOV; every file must share the same codecs and encoding settings",
             params![
-                files("inputs", "Videos to join, in order").len(2, 100).pos(),
+                files("input", "Videos to join, in order").len(2, 100).pos(),
                 VIDEO_OUT,
             ],
             video_concat,
         )
         .examples(examples![
-            example("Join two clips", r##"{"inputs":["{video}","{video}"],"output":"{out}/joined.mov"}"##).expect("duration: 6.0"),
+            example("Join two clips", r##"{"input":["{video}","{video}"],"output":"{out}/joined.mov"}"##).expect("duration: 6.0"),
         ])
         .writes()
         .aliases(aliases![
@@ -1442,7 +1442,7 @@ fn push_edit(
 }
 
 fn video_concat(args: &Args) -> Result<Output> {
-    let inputs = args.paths("inputs");
+    let inputs = args.paths("input");
     let first_input = inputs
         .first()
         .ok_or_else(|| invalid("give at least two videos"))?;
@@ -1579,7 +1579,7 @@ fn video_concat(args: &Args) -> Result<Output> {
     Ok(Output::written(
         &[path],
         json!({
-            "inputs": inputs.len(),
+            "input_count": inputs.len(),
             "duration": seconds(total as f64 / f64::from(out_scale)),
             "input_durations": Value::Array(durations),
             "tracks": outs.len(),

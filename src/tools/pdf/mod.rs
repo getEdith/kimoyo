@@ -69,14 +69,14 @@ pub fn tools() -> Vec<Tool> {
             Category::Pdf,
             "Combine several PDFs into one, in the order given",
             params![
-                files("inputs", "PDF files to merge, in order").len(2, 500).pos(),
+                files("input", "PDF files to merge, in order").len(2, 500).pos(),
                 out("Output PDF file"),
             ],
             assemble::merge,
         )
         .examples(examples![
-            example("Merge two PDFs", r##"{"inputs":["{pdf}","{pdf2}"],"output":"{out}/merged.pdf"}"##).expect("pages: 5"),
-            example("Sandwich a report between cover pages", r##"{"inputs":["{pdf2}","{pdf}","{pdf2}"],"output":"{out}/bundle.pdf"}"##).expect("files_merged: 3"),
+            example("Merge two PDFs", r##"{"input":["{pdf}","{pdf2}"],"output":"{out}/merged.pdf"}"##).expect("pages: 5"),
+            example("Sandwich a report between cover pages", r##"{"input":["{pdf2}","{pdf}","{pdf2}"],"output":"{out}/bundle.pdf"}"##).expect("files_merged: 3"),
         ])
         .writes()
         .aliases(aliases![
@@ -308,11 +308,11 @@ pub fn tools() -> Vec<Tool> {
             "pdf-page-count",
             Category::Pdf,
             "Count the pages of one or many PDFs",
-            params![files("inputs", "PDF files").len(1, 1000).pos()],
+            params![files("input", "PDF files").len(1, 1000).pos()],
             inspect::page_count,
         )
         .examples(examples![
-            example("Count pages in several PDFs", r##"{"inputs":["{pdf}","{pdf2}"]}"##).expect("Total: 5"),
+            example("Count pages in several PDFs", r##"{"input":["{pdf}","{pdf2}"]}"##).expect("Total: 5"),
         ])
         .aliases(aliases![alias("pdf-page-counter", "Count pages in PDFs")]),
         Tool::new(
@@ -969,7 +969,7 @@ pub fn tools() -> Vec<Tool> {
             Category::Pdf,
             "Combine images into a PDF, one per page; JPEGs are embedded without re-encoding",
             params![
-                files("inputs", "Images (JPG, PNG, WebP, GIF, BMP, TIFF, TGA, PNM, HDR, DDS, ICO, QOI, farbfeld)").len(1, 1000).pos(),
+                files("input", "Images (JPG, PNG, WebP, GIF, BMP, TIFF, TGA, PNM, HDR, DDS, ICO, QOI, farbfeld)").len(1, 1000).pos(),
                 choice("page_size", "Page size; fit makes each page the size of its image", &["fit", "a3", "a4", "a5", "letter", "legal", "tabloid"]).default("fit"),
                 choice("orientation", "Orientation for paper sizes; auto follows each image", &["auto", "portrait", "landscape"]).default("auto"),
                 float("margin", "Margin in points", 0.0, 144.0).default("0"),
@@ -979,8 +979,8 @@ pub fn tools() -> Vec<Tool> {
             images::images_to_pdf,
         )
         .examples(examples![
-            example("Combine images into a PDF", r##"{"inputs":["{image}","{photo}"],"output":"{out}/album.pdf"}"##).expect("pages: 2"),
-            example("A photo on an A4 page with margins", r##"{"inputs":["{photo}"],"page_size":"a4","margin":36,"output":"{out}/a4-photo.pdf"}"##).expect("pages: 1"),
+            example("Combine images into a PDF", r##"{"input":["{image}","{photo}"],"output":"{out}/album.pdf"}"##).expect("pages: 2"),
+            example("A photo on an A4 page with margins", r##"{"input":["{photo}"],"page_size":"a4","margin":36,"output":"{out}/a4-photo.pdf"}"##).expect("pages: 1"),
         ])
         .writes()
         .aliases(aliases![

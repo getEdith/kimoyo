@@ -336,7 +336,7 @@ impl Fixtures {
                 let images = [text_of(&self.path("photo")), text_of(&self.path("image"))];
                 run_named(
                     "images-to-pdf",
-                    json!({ "inputs": images, "page_size": "a4", "margin": 36, "output": text_of(&path) }),
+                    json!({ "input": images, "page_size": "a4", "margin": 36, "output": text_of(&path) }),
                 );
             }
             "guide_pdf" => {

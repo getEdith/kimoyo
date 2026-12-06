@@ -371,23 +371,23 @@ fn joins_with_gaps_crossfades_and_resampling() {
     let c = mono_fixture(dir.path(), "c.wav", 22_050, 550.0, 1.0, 0.5);
     let (_, _, samples) = read(&path_of(&ok(
         "audio-joiner",
-        json!({ "inputs": [a, b], "gap": 0.5 }),
+        json!({ "input": [a, b], "gap": 0.5 }),
     )));
     assert_eq!(samples.len(), 154_350);
     assert_eq!(peak(&samples[44_100..66_150]), 0.0);
     let (_, _, samples) = read(&path_of(&ok(
         "audio-joiner",
-        json!({ "inputs": [a, b], "crossfade": 0.25 }),
+        json!({ "input": [a, b], "crossfade": 0.25 }),
     )));
     assert_eq!(samples.len(), 121_275);
-    let output = ok("audio-joiner", json!({ "inputs": [a, c, b] }));
+    let output = ok("audio-joiner", json!({ "input": [a, c, b] }));
     let (rate, _, samples) = read(&path_of(&output));
     assert_eq!(rate, 44_100);
     assert_eq!(samples.len(), 176_400);
     assert!((dominant(&samples[44_100..88_200], 44_100) - 550.0).abs() < 1.0);
     assert!(is_invalid(
         "audio-joiner",
-        json!({ "inputs": [a, b], "gap": 1.0, "crossfade": 1.0 })
+        json!({ "input": [a, b], "gap": 1.0, "crossfade": 1.0 })
     ));
 }
 
@@ -790,12 +790,12 @@ fn tiny_inputs_never_panic() {
             ),
             (
                 "audio-joiner",
-                json!({ "inputs": [input, input], "crossfade": 1.0 }),
+                json!({ "input": [input, input], "crossfade": 1.0 }),
             ),
             ("audio-split", json!({ "input": input, "segment": 0.1 })),
             ("audio-split", json!({ "input": input, "mode": "silence" })),
             ("audio-loop", json!({ "input": input, "times": 3 })),
-            ("audio-mix", json!({ "inputs": [input, input] })),
+            ("audio-mix", json!({ "input": [input, input] })),
             ("audio-silence-detect", json!({ "input": input })),
             ("audio-bpm", json!({ "input": input })),
             ("audio-filter", json!({ "input": input, "mode": "lowpass" })),
@@ -1137,7 +1137,7 @@ fn mixes_with_gains_offsets_and_lengths() {
     let b = read(Path::new(&b_path)).2;
     let mixed = read(&path_of(&ok(
         "audio-mix",
-        json!({ "inputs": [a_path, b_path] }),
+        json!({ "input": [a_path, b_path] }),
     )))
     .2;
     assert_eq!(mixed.len(), 8_000);
@@ -1147,7 +1147,7 @@ fn mixes_with_gains_offsets_and_lengths() {
     }
     let late = read(&path_of(&ok(
         "audio-mix",
-        json!({ "inputs": [a_path, b_path], "offsets": ["0", "0.75"] }),
+        json!({ "input": [a_path, b_path], "offsets": ["0", "0.75"] }),
     )))
     .2;
     assert_eq!(late.len(), 10_000);
@@ -1155,17 +1155,17 @@ fn mixes_with_gains_offsets_and_lengths() {
     assert!((late[9_000] - b[3_000]).abs() < 1e-4);
     let shortest = ok(
         "audio-mix",
-        json!({ "inputs": [a_path, b_path], "length": "shortest" }),
+        json!({ "input": [a_path, b_path], "length": "shortest" }),
     );
     assert_eq!(shortest.data["frames"], json!(4_000));
     let first = ok(
         "audio-mix",
-        json!({ "inputs": [a_path, b_path], "offsets": ["0", "0.75"], "length": "first" }),
+        json!({ "input": [a_path, b_path], "offsets": ["0", "0.75"], "length": "first" }),
     );
     assert_eq!(first.data["frames"], json!(8_000));
     let half = read(&path_of(&ok(
         "audio-mix",
-        json!({ "inputs": [a_path, b_path], "gains": ["-6.0206", "-60"] }),
+        json!({ "input": [a_path, b_path], "gains": ["-6.0206", "-60"] }),
     )))
     .2;
     assert!((half[100] - (a[100] * 0.5 + b[100] * 0.001)).abs() < 1e-4);
@@ -1177,24 +1177,24 @@ fn mixes_with_gains_offsets_and_lengths() {
         16,
         &interleave(2, &sine(16_000, 200.0, 0.25, 0.3)),
     );
-    let wide = ok("audio-mix", json!({ "inputs": [a_path, text_of(&stereo)] }));
+    let wide = ok("audio-mix", json!({ "input": [a_path, text_of(&stereo)] }));
     assert_eq!(wide.data["channels"], json!(2));
     assert_eq!(wide.data["sample_rate"], json!(16_000));
     assert_eq!(wide.data["frames"], json!(16_000));
     assert!(is_invalid(
         "audio-mix",
-        json!({ "inputs": [a_path, b_path], "gains": ["0"] })
+        json!({ "input": [a_path, b_path], "gains": ["0"] })
     ));
     assert!(is_invalid(
         "audio-mix",
-        json!({ "inputs": [a_path, b_path], "gains": ["0", "loud"] })
+        json!({ "input": [a_path, b_path], "gains": ["0", "loud"] })
     ));
     assert!(is_invalid(
         "audio-mix",
-        json!({ "inputs": [a_path, b_path], "offsets": ["0", "-1"] })
+        json!({ "input": [a_path, b_path], "offsets": ["0", "-1"] })
     ));
     assert!(is_invalid(
         "audio-mix",
-        json!({ "inputs": [a_path, b_path], "output": a_path })
+        json!({ "input": [a_path, b_path], "output": a_path })
     ));
 }

@@ -166,7 +166,7 @@ fn write_picks(
 }
 
 pub fn merge(args: &Args) -> Result<Output> {
-    let inputs = args.paths("inputs");
+    let inputs = args.paths("input");
     if inputs.len() < 2 {
         return Err(invalid("give at least two PDF files to merge"));
     }

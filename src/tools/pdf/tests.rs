@@ -207,7 +207,7 @@ fn merges_in_order() {
     let out = dir.path().join("m.pdf");
     let result = run(
         "pdf-merge",
-        json!({ "inputs": [s(&a), s(&b)], "output": s(&out) }),
+        json!({ "input": [s(&a), s(&b)], "output": s(&out) }),
     );
     assert_eq!(result.data["pages"], 5);
     assert_eq!(
@@ -748,7 +748,7 @@ fn handles_images() {
     let out = dir.path().join("i.pdf");
     let result = run(
         "images-to-pdf",
-        json!({ "inputs": [s(&png), s(&jpg)], "page_size": "a4", "margin": 36, "output": s(&out) }),
+        json!({ "input": [s(&png), s(&jpg)], "page_size": "a4", "margin": 36, "output": s(&out) }),
     );
     assert_eq!(result.data["pages"], 2);
     let mb = media_box(&out, 1);
@@ -1099,7 +1099,7 @@ fn encrypted_inputs_need_the_right_password() {
     );
     let message = invalid_message(try_run(
         "pdf-merge",
-        json!({ "inputs": [s(&locked), s(&plain)], "output": s(&dir.path().join("m.pdf")) }),
+        json!({ "input": [s(&locked), s(&plain)], "output": s(&dir.path().join("m.pdf")) }),
     ));
     assert!(message.contains("password"), "{message}");
     let message = invalid_message(try_run(
@@ -1183,7 +1183,7 @@ fn corrupt_and_truncated_files_fail_cleanly() {
     }
     let message = unsupported_message(try_run(
         "pdf-merge",
-        json!({ "inputs": [s(&good), s(&text)], "output": s(&out) }),
+        json!({ "input": [s(&good), s(&text)], "output": s(&out) }),
     ));
     assert!(message.contains("not a PDF"), "{message}");
 }
@@ -1210,7 +1210,7 @@ fn unicode_paths_work() {
     let merged = folder.join("合并 ✓.pdf");
     run(
         "pdf-merge",
-        json!({ "inputs": [s(&result.files[2]), s(&input)], "output": s(&merged) }),
+        json!({ "input": [s(&result.files[2]), s(&input)], "output": s(&merged) }),
     );
     assert_eq!(
         page_texts(&merged),
@@ -1680,7 +1680,7 @@ fn images_to_pdf_reads_formats_without_magic_bytes() {
     let out = dir.path().join("all.pdf");
     let result = run(
         "images-to-pdf",
-        json!({ "inputs": inputs, "output": s(&out) }),
+        json!({ "input": inputs, "output": s(&out) }),
     );
     assert_eq!(result.data["pages"], 6);
     let doc = Document::load(&out).unwrap();
@@ -1694,7 +1694,7 @@ fn images_to_pdf_reads_formats_without_magic_bytes() {
     std::fs::write(&renamed, b"not an image at all").unwrap();
     let message = unsupported_message(try_run(
         "images-to-pdf",
-        json!({ "inputs": [s(&renamed)], "output": s(&out) }),
+        json!({ "input": [s(&renamed)], "output": s(&out) }),
     ));
     assert!(message.contains("not a supported image"), "{message}");
 }

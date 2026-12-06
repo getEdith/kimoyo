@@ -405,7 +405,7 @@ pub fn structure(args: &Args) -> Result<Output> {
 }
 
 pub fn page_count(args: &Args) -> Result<Output> {
-    let inputs = args.paths("inputs");
+    let inputs = args.paths("input");
     let mut files = Vec::new();
     let mut total = 0;
     let mut lines = Vec::new();

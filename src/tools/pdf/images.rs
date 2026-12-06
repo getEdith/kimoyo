@@ -218,7 +218,7 @@ pub fn embed_pixels(doc: &mut Document, image: &DynamicImage) -> ObjectId {
 }
 
 pub fn images_to_pdf(args: &Args) -> Result<Output> {
-    let inputs = args.paths("inputs");
+    let inputs = args.paths("input");
     let paper = args.str("page_size")?;
     let margin = args.f64("margin")?;
     let dpi = args.int("dpi")? as f64;

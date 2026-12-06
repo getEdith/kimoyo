@@ -321,7 +321,7 @@ pub fn tools() -> Vec<Tool> {
             Category::Media,
             "Join several audio files into one, with gaps or crossfades, resampling to a common rate",
             params![
-                files("inputs", "Audio files to join, in order").len(2, 100).pos(),
+                files("input", "Audio files to join, in order").len(2, 100).pos(),
                 float("gap", "Silence between files in seconds", 0.0, 60.0).default("0"),
                 float("crossfade", "Overlap between files in seconds, with an equal-power crossfade", 0.0, 30.0).default("0"),
                 int("rate", "Output sample rate in Hz; defaults to the highest input rate", 8_000, 192_000).optional(),
@@ -334,8 +334,8 @@ pub fn tools() -> Vec<Tool> {
             audio_joiner,
         )
         .examples(examples![
-            example("Join with a half-second gap", r##"{"inputs":["{wav}","{wav2}"],"gap":0.5,"output":"{out}/joined.wav"}"##).expect("duration: 4.1"),
-            example("Crossfade into the next file", r##"{"inputs":["{wav}","{wav2}"],"crossfade":0.5,"output":"{out}/crossfaded.flac"}"##).expect("duration: 3.1"),
+            example("Join with a half-second gap", r##"{"input":["{wav}","{wav2}"],"gap":0.5,"output":"{out}/joined.wav"}"##).expect("duration: 4.1"),
+            example("Crossfade into the next file", r##"{"input":["{wav}","{wav2}"],"crossfade":0.5,"output":"{out}/crossfaded.flac"}"##).expect("duration: 3.1"),
         ])
         .writes()
         .aliases(aliases![
@@ -737,7 +737,7 @@ fn audio_converter(args: &Args) -> Result<Output> {
 }
 
 fn audio_joiner(args: &Args) -> Result<Output> {
-    let inputs = args.paths("inputs");
+    let inputs = args.paths("input");
     let gap = args.f64("gap")?;
     let crossfade = args.f64("crossfade")?;
     if gap > 0.0 && crossfade > 0.0 {
@@ -869,6 +869,6 @@ fn audio_joiner(args: &Args) -> Result<Output> {
     empty_check(&summary)?;
     Ok(written(
         &summary,
-        json!({ "inputs": inputs.len(), "input_durations": Value::Array(lengths) }),
+        json!({ "input_count": inputs.len(), "input_durations": Value::Array(lengths) }),
     ))
 }

@@ -407,11 +407,11 @@
     "frames": [
       "number"
     ],
+    "input_count": [
+      "number"
+    ],
     "input_durations": [
       "array"
-    ],
-    "inputs": [
-      "number"
     ],
     "peak_dbfs": [
       "number"
@@ -471,7 +471,7 @@
     "frames": [
       "number"
     ],
-    "inputs": [
+    "input_count": [
       "number"
     ],
     "length": [
@@ -9020,11 +9020,11 @@
     "files": [
       "array"
     ],
+    "input_count": [
+      "number"
+    ],
     "input_durations": [
       "array"
-    ],
-    "inputs": [
-      "number"
     ],
     "re_encoded": [
       "boolean"
