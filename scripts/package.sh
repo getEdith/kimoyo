@@ -60,6 +60,10 @@ for manifest in "$root"/packaging/winget/*.yaml; do
   render "$manifest" "$assets/winget/$(basename "$manifest")"
 done
 (cd "$assets/winget" && zip -q -X -9 "$out/kimoyo-winget-manifests.zip" ./*.yaml)
+mkdir -p "$assets/chocolatey/tools"
+render "$root/packaging/chocolatey/kimoyo.nuspec" "$assets/chocolatey/kimoyo.nuspec"
+render "$root/packaging/chocolatey/tools/chocolateyinstall.ps1" "$assets/chocolatey/tools/chocolateyinstall.ps1"
+(cd "$assets/chocolatey" && zip -q -X -9 -r "$out/kimoyo-chocolatey.zip" kimoyo.nuspec tools)
 
 for pair in x86_64:amd64 aarch64:arm64; do
   arch="${pair%%:*}"
@@ -77,6 +81,6 @@ done
 cd "$out"
 {
   grep -E ' \*?kimoyo-(macos|linux)-(aarch64|x86_64)$| \*?kimoyo-windows-x86_64\.exe$' "$assets/SHA256SUMS"
-  digest kimoyo-x86_64.* kimoyo-aarch64.* kimoyo.rb kimoyo.json kimoyo-winget-manifests.zip
+  digest kimoyo-x86_64.* kimoyo-aarch64.* kimoyo.rb kimoyo.json kimoyo-winget-manifests.zip kimoyo-chocolatey.zip
 } | sort -k2 >SHA256SUMS
 ls -l "$out"

@@ -18,6 +18,8 @@ export const installGroups: InstallGroup[] = [
   {
     id: "windows",
     options: [
+      { id: "winget", install: "winget install Pulkitxm.Kimoyo" },
+      { id: "choco", install: "choco install kimoyo" },
       { id: "powershell", install: 'powershell -c "irm https://kimoyo.pulkit.page/install.ps1 | iex"' },
       { id: "scoop", install: "scoop bucket add pulkitxm https://github.com/pulkitxm/scoop-bucket; scoop install kimoyo" },
     ],
@@ -40,6 +42,15 @@ export const installGroups: InstallGroup[] = [
         id: "apk",
         install: "wget -qO /etc/apk/keys/kimoyo.rsa.pub https://kimoyo.pulkit.page/apk/kimoyo.rsa.pub\necho https://kimoyo.pulkit.page/apk >> /etc/apk/repositories\napk add kimoyo",
       },
+      { id: "snap", install: "sudo snap install kimoyo" },
+    ],
+  },
+  {
+    id: "python",
+    options: [
+      { id: "uvx", install: "uvx kimoyo --help", runner: { command: "uvx", args: ["kimoyo", "mcp"] } },
+      { id: "uv", install: "uv tool install kimoyo" },
+      { id: "pipx", install: "pipx install kimoyo" },
     ],
   },
   {
@@ -52,7 +63,7 @@ export const installGroups: InstallGroup[] = [
   {
     id: "more",
     options: [
-      { id: "docker", install: 'docker run --rm -v "$PWD:/work" ghcr.io/pulkitxm/kimoyo --help', runner: { command: "docker", args: ["run", "--rm", "-i", "ghcr.io/pulkitxm/kimoyo", "mcp"] } },
+      { id: "docker", install: 'docker run --rm -v "$PWD:/work" pulkitxm/kimoyo --help', runner: { command: "docker", args: ["run", "--rm", "-i", "pulkitxm/kimoyo", "mcp"] } },
       { id: "nix", install: "nix profile install github:pulkitxm/kimoyo" },
       { id: "mise", install: "mise use -g github:pulkitxm/kimoyo" },
     ],

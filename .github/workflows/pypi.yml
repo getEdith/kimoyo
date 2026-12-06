@@ -1,0 +1,45 @@
+name: PyPI
+
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to publish, such as v0.2.0
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Publish wheels
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+      - name: Build the wheels from the release binaries
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          tag="${TAG:-$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)}"
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir release \
+            --pattern 'kimoyo-macos-*' --pattern kimoyo-linux-x86_64 --pattern kimoyo-linux-aarch64 \
+            --pattern kimoyo-windows-x86_64.exe --pattern SHA256SUMS
+          (cd release && sha256sum --check --ignore-missing SHA256SUMS)
+          python3 scripts/build-wheels.py "$tag" release dist
+          uvx --from twine twine check --strict dist/*.whl
+          uvx --from "$(ls dist/*manylinux*x86_64*.whl)" kimoyo --version
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086
+        with:
+          skip-existing: true

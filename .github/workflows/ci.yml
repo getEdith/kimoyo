@@ -209,6 +209,7 @@ jobs:
             dist/kimoyo.rb
             dist/kimoyo.json
             dist/kimoyo-winget-manifests.zip
+            dist/kimoyo-chocolatey.zip
 
   homebrew:
     name: Homebrew formula
@@ -239,6 +240,65 @@ jobs:
           kimoyo update --check --json | tee update.json
           jq -e '.method == "homebrew" and .status == "up_to_date"' update.json
           kimoyo update
+
+  snap:
+    name: Snap
+    needs: dev-binary
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          name: dev-Linux
+          path: dev
+      - name: Build, install and check the snap
+        run: |
+          sudo snap install snapcraft --classic
+          scripts/build-snap.sh "$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)" dev/kimoyo amd64 snaps
+          sudo snap install --dangerous snaps/*.snap
+          kimoyo --version
+          test "$(echo Hello World | kimoyo kebab-case)" = hello-world
+          kimoyo update --check --json | tee update.json
+          jq -e '.method == "snap" and .status == "up_to_date"' update.json
+
+  python:
+    name: Python wheels
+    needs: dev-binary
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          name: dev-Linux
+          path: dev
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+      - name: Wheels for every platform of the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir release --pattern 'kimoyo-macos-*' \
+            --pattern kimoyo-linux-x86_64 --pattern kimoyo-linux-aarch64 --pattern kimoyo-windows-x86_64.exe
+          python3 scripts/build-wheels.py "$tag" release wheels
+          uvx --from twine twine check --strict wheels/*.whl
+          uvx --from "$(ls wheels/*manylinux*x86_64*.whl)" kimoyo --version
+      - name: kimoyo update through uv tool, uvx, pipx and pip
+        run: |
+          mkdir -p devbin
+          cp dev/kimoyo devbin/kimoyo-linux-x86_64
+          python3 scripts/build-wheels.py "$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)" devbin devwheel --only kimoyo-linux-x86_64
+          wheel="$(ls devwheel/*.whl)"
+          expect() { jq -e --arg slug "$1" '.method == $slug and .status == "up_to_date"' "$2"; }
+          uvx --from "$wheel" kimoyo update --check --json > uvx.json && expect uvx uvx.json
+          uv tool install "$wheel" && kimoyo update --check --json > uv-tool.json && expect uv-tool uv-tool.json
+          uv tool uninstall kimoyo
+          pipx install "$wheel" && kimoyo update --check --json > pipx.json && expect pipx pipx.json
+          pipx uninstall kimoyo
+          python3 -m venv venv && venv/bin/pip install "$wheel" && venv/bin/kimoyo update --check --json > pip.json && expect pip pip.json
 
   scoop:
     name: Scoop and WinGet manifests
@@ -275,6 +335,21 @@ jobs:
           $report
           if ($report -match 'Manifest Error' -or $report -notmatch 'Manifest validation succeeded') { exit 1 }
           exit 0
+      - name: Install with Chocolatey
+        shell: pwsh
+        run: |
+          Expand-Archive manifests/kimoyo-chocolatey.zip -DestinationPath chocolatey
+          Push-Location chocolatey
+          choco pack kimoyo.nuspec --out "$PWD"
+          choco install kimoyo --source "$PWD" --yes --no-progress
+          Pop-Location
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $env:Path = "$env:ChocolateyInstall\bin;$env:Path"
+          kimoyo --version
+          Copy-Item -Force dev\kimoyo.exe "$env:ChocolateyInstall\lib\kimoyo\tools\kimoyo.exe"
+          $update = kimoyo update --check --json | ConvertFrom-Json
+          $update | Format-List
+          if ($update.method -ne 'chocolatey' -or $update.status -ne 'up_to_date') { exit 1 }
 
   test:
     name: Test (${{ matrix.os }})
