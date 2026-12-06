@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "kimoyo": {
+      "command": "kimoyo",
+      "args": ["mcp"]
+    }
+  }
+}
