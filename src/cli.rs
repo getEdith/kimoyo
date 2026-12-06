@@ -189,7 +189,7 @@ fn root() -> Command {
     command
 }
 
-const BUILTINS: [&str; 6] = ["list", "search", "describe", "mcp", "update", "docs"];
+const BUILTINS: [&str; 7] = ["list", "search", "describe", "mcp", "update", "docs", CHILD];
 
 fn root_for(args: &[OsString]) -> Command {
     let mut words = args.iter().skip(1).map(|arg| arg.to_str());
@@ -798,6 +798,41 @@ mod tests {
         call("file-hash", json!({ "input": note, "output": data })).unwrap();
         let value: Value = serde_json::from_slice(&std::fs::read(&data).unwrap()).unwrap();
         assert!(value.is_object());
+    }
+
+    #[test]
+    fn every_built_in_command_skips_the_full_tree() {
+        for command in base().get_subcommands() {
+            let name = command.get_name();
+            assert!(
+                BUILTINS.contains(&name) || name == "completions",
+                "`{name}` is missing from BUILTINS"
+            );
+        }
+    }
+
+    #[test]
+    fn the_small_tree_parses_like_the_full_tree() {
+        let args = |line: &str| -> Vec<OsString> { line.split(' ').map(OsString::from).collect() };
+        for line in [
+            "kimoyo kebab-case hello",
+            "kimoyo --json uuid",
+            "kimoyo jpg-to-png photo.jpg -o out.png",
+            "kimoyo list pdf",
+            "kimoyo __call uuid",
+        ] {
+            let small = root_for(&args(line))
+                .try_get_matches_from(args(line))
+                .unwrap();
+            let full = root().try_get_matches_from(args(line)).unwrap();
+            assert_eq!(small.subcommand_name(), full.subcommand_name(), "{line}");
+            assert_eq!(small.get_flag("json"), full.get_flag("json"), "{line}");
+        }
+        assert!(
+            root_for(&args("kimoyo kebab-case"))
+                .find_subcommand("uuid")
+                .is_none()
+        );
     }
 
     #[test]
