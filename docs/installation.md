@@ -1,50 +1,22 @@
 # Installation
 
-Kimoyo is a single native binary, about 19 MB, with every tool and the MCP server built in. Pick whichever route fits your machine: Homebrew, a JavaScript package manager, a one-line installer for macOS, Linux or Windows, Scoop, a native Linux package, Cargo, a container image, a GitHub release tool such as mise, or the plain binary from a GitHub release. Every route installs the same Rust binary, and it needs no other software at runtime: no ffmpeg, ImageMagick, Ghostscript, qpdf, Python or Node.
-
-## Quick reference
-
-| Platform | Command |
-| --- | --- |
-| macOS, Linux | `brew install pulkitxm/tap/kimoyo` |
-| macOS, Linux | `curl -fsSL https://kimoyo.pulkit.page/install.sh \| sh` |
-| Windows | `powershell -c "irm https://kimoyo.pulkit.page/install.ps1 \| iex"` |
-| Windows | `scoop install https://github.com/pulkitxm/kimoyo/releases/latest/download/kimoyo.json` |
-| Debian, Ubuntu | `curl -fsSLO https://github.com/pulkitxm/kimoyo/releases/latest/download/kimoyo-$(uname -m).deb && sudo apt install ./kimoyo-$(uname -m).deb` |
-| Fedora, RHEL | `sudo dnf install https://github.com/pulkitxm/kimoyo/releases/latest/download/kimoyo-$(uname -m).rpm` |
-| Arch Linux | `curl -fsSLO https://github.com/pulkitxm/kimoyo/releases/latest/download/kimoyo-$(uname -m).pkg.tar.zst && sudo pacman -U ./kimoyo-$(uname -m).pkg.tar.zst` |
-| Alpine | `wget https://github.com/pulkitxm/kimoyo/releases/latest/download/kimoyo-$(uname -m).apk && apk add --allow-untrusted ./kimoyo-$(uname -m).apk` |
-| Any, with Node | `npm i -g kimoyo` (or bun, pnpm, yarn, deno) |
-| Any, with Rust | `cargo binstall kimoyo` or `cargo install kimoyo --locked` |
-| Any, with Docker | `docker run --rm -v "$PWD:/work" ghcr.io/pulkitxm/kimoyo --help` |
-| Any, with mise | `mise use -g github:pulkitxm/kimoyo` |
-| Any, with eget | `eget pulkitxm/kimoyo --to ~/.local/bin` |
+Kimoyo is a single native binary, about 19 MB, with every tool and the MCP server built in. You can install it with a JavaScript package manager, with a one-line shell installer, with Cargo, or by downloading the binary from a GitHub release. Whichever route you pick, the program that runs is the same Rust binary, and it needs no other software at runtime: no ffmpeg, ImageMagick, Ghostscript, qpdf, Python or Node.
 
 ## Supported platforms
 
-| Platform | Release asset | npm package | Linux packages |
-| --- | --- | --- | --- |
-| macOS, Apple silicon | `kimoyo-macos-aarch64` | `kimoyo-darwin-arm64` | |
-| macOS, Intel | `kimoyo-macos-x86_64` | `kimoyo-darwin-x64` | |
-| Linux x86_64 (static, musl) | `kimoyo-linux-x86_64` | `kimoyo-linux-x64` | `kimoyo-x86_64.deb`, `.rpm`, `.apk`, `.pkg.tar.zst` |
-| Linux arm64 (static, musl) | `kimoyo-linux-aarch64` | `kimoyo-linux-arm64` | `kimoyo-aarch64.deb`, `.rpm`, `.apk`, `.pkg.tar.zst` |
-| Windows x86_64 | `kimoyo-windows-x86_64.exe` | `kimoyo-win32-x64` | |
+| Platform | Release asset | npm package |
+| --- | --- | --- |
+| macOS, Apple silicon | `kimoyo-macos-aarch64` | `kimoyo-darwin-arm64` |
+| macOS, Intel | `kimoyo-macos-x86_64` | `kimoyo-darwin-x64` |
+| Linux x86_64 (static, musl) | `kimoyo-linux-x86_64` | `kimoyo-linux-x64` |
+| Linux arm64 (static, musl) | `kimoyo-linux-aarch64` | `kimoyo-linux-arm64` |
+| Windows x86_64 | `kimoyo-windows-x86_64.exe` | `kimoyo-win32-x64` |
 
-The Linux binaries are statically linked against musl, so they run on glibc distributions and on Alpine alike. Windows on Arm runs the x86_64 build through emulation. On any other platform, build from source with [Cargo](#cargo).
+The Linux binaries are statically linked against musl, so they run on glibc distributions and on Alpine alike. On any other platform, build from source with [Cargo](#cargo).
 
-## Homebrew
+## Package managers
 
-On macOS or Linux:
-
-```bash
-brew install pulkitxm/tap/kimoyo
-```
-
-The formula lives in the [pulkitxm/homebrew-tap](https://github.com/pulkitxm/homebrew-tap) tap. It downloads the release binary for your platform, checks its SHA-256 and installs `kimoyo` under `brew --prefix`. Every release updates the formula, so `brew upgrade kimoyo` picks up new versions.
-
-## JavaScript package managers
-
-All five install the same `kimoyo` package from npm.
+All four package managers install the same `kimoyo` package from npm.
 
 ### npm
 
@@ -74,14 +46,6 @@ yarn global add kimoyo
 
 `yarn global` exists in Yarn 1 (Classic) only. With Yarn 2 or later, use npm for the global install or run Kimoyo with `yarn dlx`.
 
-### deno
-
-```bash
-deno install -g -A -n kimoyo npm:kimoyo
-```
-
-Deno puts a `kimoyo` launcher in `~/.deno/bin`. By default Deno skips npm versions published less than 24 hours ago, so right after a release it installs the previous version; pass `--min-dep-age 0` to take the newest one immediately.
-
 ### Run without installing
 
 Each package manager can fetch and run Kimoyo in one step. The first run downloads the package, later runs use the cache.
@@ -91,7 +55,6 @@ npx -y kimoyo image-resize photo.jpg --width 1200
 bunx kimoyo image-resize photo.jpg --width 1200
 pnpm dlx kimoyo image-resize photo.jpg --width 1200
 yarn dlx kimoyo image-resize photo.jpg --width 1200
-deno run -A npm:kimoyo image-resize photo.jpg --width 1200
 ```
 
 This is also the easiest way to give an AI agent Kimoyo without a global install: point the client at `npx -y kimoyo mcp`. See [MCP server](mcp.md).
@@ -139,140 +102,25 @@ curl -fsSL https://kimoyo.pulkit.page/install.sh | KIMOYO_INSTALL_DIR=/usr/local
 
 A system folder such as `/usr/local/bin` may need `sudo sh` instead of `sh`.
 
-## Windows
-
-### PowerShell installer
-
-```powershell
-powershell -c "irm https://kimoyo.pulkit.page/install.ps1 | iex"
-```
-
-The script downloads `kimoyo-windows-x86_64.exe` and `SHA256SUMS` from the latest GitHub release, checks the SHA-256, installs the binary as `kimoyo.exe` in `%LOCALAPPDATA%\Programs\kimoyo`, and adds that folder to your user `PATH` and to the current session. It works in Windows PowerShell 5.1 and PowerShell 7, needs no administrator rights, and runs on x64 and on Arm (through emulation). Set `KIMOYO_INSTALL_DIR` first to install elsewhere:
-
-```powershell
-$env:KIMOYO_INSTALL_DIR = "C:\tools\kimoyo"; irm https://kimoyo.pulkit.page/install.ps1 | iex
-```
-
-Run the same line again to update.
-
-### Scoop
-
-```powershell
-scoop install https://github.com/pulkitxm/kimoyo/releases/latest/download/kimoyo.json
-```
-
-Every release publishes a Scoop manifest, `kimoyo.json`, with that release's checksum. Scoop remembers where the manifest came from, so `scoop update kimoyo` follows new releases.
-
-### npm
-
-The JavaScript route works on Windows the same way as elsewhere:
-
-```powershell
-npm i -g kimoyo
-```
-
-### By hand
-
-Download `kimoyo-windows-x86_64.exe`, save it as `kimoyo.exe` in a folder of your own and add that folder to your user `PATH`. In PowerShell:
-
-```powershell
-$dir = "$env:LOCALAPPDATA\Programs\kimoyo"
-New-Item -ItemType Directory -Force -Path $dir | Out-Null
-Invoke-WebRequest -Uri https://github.com/pulkitxm/kimoyo/releases/latest/download/kimoyo-windows-x86_64.exe -OutFile "$dir\kimoyo.exe"
-Get-FileHash "$dir\kimoyo.exe" -Algorithm SHA256
-$userPath = [Environment]::GetEnvironmentVariable("Path", "User")
-[Environment]::SetEnvironmentVariable("Path", "$userPath;$dir", "User")
-```
-
-Compare the hash that `Get-FileHash` prints with the `kimoyo-windows-x86_64.exe` line of `SHA256SUMS` from the same release. The new `PATH` applies to terminals opened afterwards, so open a new PowerShell window before running `kimoyo`.
-
-## Linux packages
-
-Every release carries native packages for x86_64 and arm64, named by the architecture that `uname -m` prints, so the commands below pick the right one on either. Each package installs the static binary as `/usr/bin/kimoyo` and its license, and has no dependencies. The packages are not signed by a repository key; the release's `SHA256SUMS` lists their checksums.
-
-### Debian and Ubuntu
-
-```bash
-curl -fsSLO https://github.com/pulkitxm/kimoyo/releases/latest/download/kimoyo-$(uname -m).deb
-sudo apt install ./kimoyo-$(uname -m).deb
-```
-
-### Fedora, RHEL, CentOS Stream and Amazon Linux
-
-```bash
-sudo dnf install https://github.com/pulkitxm/kimoyo/releases/latest/download/kimoyo-$(uname -m).rpm
-```
-
-### Arch Linux and Manjaro
-
-```bash
-curl -fsSLO https://github.com/pulkitxm/kimoyo/releases/latest/download/kimoyo-$(uname -m).pkg.tar.zst
-sudo pacman -U ./kimoyo-$(uname -m).pkg.tar.zst
-```
-
-### Alpine
-
-```bash
-wget https://github.com/pulkitxm/kimoyo/releases/latest/download/kimoyo-$(uname -m).apk
-apk add --allow-untrusted ./kimoyo-$(uname -m).apk
-```
-
-Run `apk add` as root, or with `doas` or `sudo`.
-
 ## Cargo
 
-### cargo-binstall
-
-With [cargo-binstall](https://github.com/cargo-bins/cargo-binstall), Cargo downloads the release binary for your platform instead of compiling:
-
 ```bash
-cargo binstall kimoyo
+cargo install kimoyo
 ```
 
-The crate's metadata maps every released macOS, Linux and Windows target to its GitHub release asset, so this takes seconds. It installs into `~/.cargo/bin` like `cargo install`.
+This builds the `kimoyo` crate from crates.io. It needs Rust 1.88 or later (the crate uses the 2024 edition); update with `rustup update stable` if Cargo complains about the edition or the version. Every dependency is pure Rust, so no C compiler, system libraries or `pkg-config` are needed beyond what Rust itself requires. The release profile uses fat LTO and a single codegen unit, so the build takes several minutes and a fair amount of memory.
 
-### From crates.io
+Add `--locked` to build with the exact dependency versions the release was tested with:
 
 ```bash
 cargo install kimoyo --locked
 ```
 
-This builds the `kimoyo` crate from crates.io. It needs Rust 1.88 or later (the crate uses the 2024 edition); update with `rustup update stable` if Cargo complains about the edition or the version. Every dependency is pure Rust, so no C compiler, system libraries or `pkg-config` are needed beyond what Rust itself requires. The release profile uses fat LTO and a single codegen unit, so the build takes several minutes and a fair amount of memory. `--locked` builds with the exact dependency versions the release was tested with.
-
-### From the latest source
-
-```bash
-cargo install --git https://github.com/pulkitxm/kimoyo --locked
-```
-
 Cargo puts the binary in `~/.cargo/bin`, which `rustup` normally adds to your `PATH`.
-
-## Docker
-
-A multi-architecture image (linux/amd64 and linux/arm64) is published to the GitHub Container Registry with every release, tagged with the version and `latest`. Mount the folder you want to work on at `/work`, the image's working directory:
-
-```bash
-docker run --rm -v "$PWD:/work" ghcr.io/pulkitxm/kimoyo image-resize photo.jpg --width 1200
-echo "Hello World" | docker run --rm -i ghcr.io/pulkitxm/kimoyo kebab-case
-```
-
-The image holds only the static binary on a distroless base. Files it writes belong to root on Linux; add `--user "$(id -u):$(id -g)"` to keep your own ownership. Podman takes the same commands. For an MCP client, use `docker` as the command with `run --rm -i ghcr.io/pulkitxm/kimoyo mcp` as its arguments, and add a `-v` mount for the folders the agent should reach.
-
-## mise, eget and ubi
-
-Tools that install binaries straight from GitHub releases work with Kimoyo without any extra setup:
-
-```bash
-mise use -g github:pulkitxm/kimoyo
-eget pulkitxm/kimoyo --to ~/.local/bin
-ubi --project pulkitxm/kimoyo --in ~/.local/bin
-```
-
-Each one picks the asset for your OS and CPU from the latest release. `mise` waits a day before it offers a new release by default; name a version, such as `github:pulkitxm/kimoyo@0.2.0`, to take it sooner.
 
 ## Prebuilt binaries
 
-Every [GitHub release](https://github.com/pulkitxm/kimoyo/releases) carries the five binaries from the [platform table](#supported-platforms), the Linux packages, the Homebrew formula, the Scoop manifest and a `SHA256SUMS` file that covers all of them. The binaries are plain executables, not archives.
+Every [GitHub release](https://github.com/pulkitxm/kimoyo/releases) carries the five binaries from the [platform table](#supported-platforms) and a `SHA256SUMS` file. The assets are plain executables, not archives.
 
 ```bash
 asset=kimoyo-linux-x86_64
@@ -286,9 +134,30 @@ mv "$asset" ~/.local/bin/kimoyo
 
 On macOS, use `shasum -a 256 -c -` in place of `sha256sum -c -`. If you downloaded the macOS binary with a web browser rather than `curl`, remove the quarantine flag before the first run, as described in [Troubleshooting](troubleshooting.md#macos-blocks-a-downloaded-binary).
 
+## Windows
+
+The npm route works on Windows the same way as elsewhere:
+
+```powershell
+npm i -g kimoyo
+```
+
+The shell installer does not support Windows. To install the binary by hand, download `kimoyo-windows-x86_64.exe`, save it as `kimoyo.exe` in a folder of your own and add that folder to your user `PATH`. In PowerShell:
+
+```powershell
+$dir = "$env:LOCALAPPDATA\Programs\kimoyo"
+New-Item -ItemType Directory -Force -Path $dir | Out-Null
+Invoke-WebRequest -Uri https://github.com/pulkitxm/kimoyo/releases/latest/download/kimoyo-windows-x86_64.exe -OutFile "$dir\kimoyo.exe"
+Get-FileHash "$dir\kimoyo.exe" -Algorithm SHA256
+$userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+[Environment]::SetEnvironmentVariable("Path", "$userPath;$dir", "User")
+```
+
+Compare the hash that `Get-FileHash` prints with the `kimoyo-windows-x86_64.exe` line of `SHA256SUMS` from the same release. The new `PATH` applies to terminals opened afterwards, so open a new PowerShell window before running `kimoyo`.
+
 ## Add the install folder to PATH
 
-The shell installer uses `~/.local/bin`, Cargo and cargo-binstall use `~/.cargo/bin`, Deno uses `~/.deno/bin`, and npm uses its global prefix (`npm prefix -g` prints it; the binaries are in its `bin` folder on macOS and Linux). If `kimoyo` is not found after installing, add the folder to `PATH`.
+The shell installer uses `~/.local/bin`, Cargo uses `~/.cargo/bin`, and npm uses its global prefix (`npm prefix -g` prints it; the binaries are in its `bin` folder on macOS and Linux). If `kimoyo` is not found after installing, add the folder to `PATH`.
 
 bash (`~/.bashrc`):
 
@@ -389,18 +258,9 @@ Open a new shell to load the completions.
 | bun | `bun add -g kimoyo@latest` |
 | pnpm | `pnpm add -g kimoyo@latest` |
 | yarn | `yarn global add kimoyo@latest` |
-| deno | `deno install -g -A -f -n kimoyo npm:kimoyo` |
-| `npx`, `bunx`, `pnpm dlx`, `yarn dlx`, `deno run` | Use `kimoyo@latest` in the command, for example `npx -y kimoyo@latest` |
-| Homebrew | `brew upgrade kimoyo` |
+| `npx`, `bunx`, `pnpm dlx`, `yarn dlx` | Use `kimoyo@latest` in the command, for example `npx -y kimoyo@latest` |
 | Shell installer | Run the same `curl ... \| sh` line again; it replaces the binary |
-| PowerShell installer | Run the same `irm ... \| iex` line again |
-| Scoop | `scoop update kimoyo` |
-| apt, dnf, pacman, apk | Download the new package and install it with the same command |
 | Cargo | `cargo install kimoyo --locked` (installs only when a newer version exists; add `--force` to rebuild the same version) |
-| cargo-binstall | `cargo binstall kimoyo` |
-| Docker | `docker pull ghcr.io/pulkitxm/kimoyo` |
-| mise | `mise upgrade github:pulkitxm/kimoyo` |
-| eget, ubi | Run the same command again |
 | Prebuilt binary | Download the new asset and replace the old file |
 
 MCP entries written by `kimoyo mcp install` point at `kimoyo` on your `PATH` when the running binary is the one on `PATH`, so they keep working after an update. If the entry holds an absolute path (because `kimoyo` was not on `PATH` when you ran the installer) and the binary moved, run `kimoyo mcp install` again.
@@ -415,19 +275,9 @@ Remove the binary with the command for your install method:
 | bun | `bun remove -g kimoyo` |
 | pnpm | `pnpm remove -g kimoyo` |
 | yarn | `yarn global remove kimoyo` |
-| deno | `deno uninstall -g kimoyo` |
-| Homebrew | `brew uninstall kimoyo` |
 | Shell installer | `rm ~/.local/bin/kimoyo` (or the file in your `KIMOYO_INSTALL_DIR`) |
-| PowerShell installer | Delete `%LOCALAPPDATA%\Programs\kimoyo` and remove it from your user `PATH` |
-| Scoop | `scoop uninstall kimoyo` |
-| apt | `sudo apt remove kimoyo` |
-| dnf | `sudo dnf remove kimoyo` |
-| pacman | `sudo pacman -R kimoyo` |
-| apk | `apk del kimoyo` |
-| Cargo, cargo-binstall | `cargo uninstall kimoyo` |
-| Docker | `docker rmi ghcr.io/pulkitxm/kimoyo` |
-| mise | `mise uninstall github:pulkitxm/kimoyo` and remove it from your mise config |
-| eget, ubi, prebuilt binary | Delete the file, and on Windows remove its folder from your user `PATH` |
+| Cargo | `cargo uninstall kimoyo` |
+| Prebuilt binary | Delete the file, and on Windows remove its folder from your user `PATH` |
 
 The npm route also removes the platform package. `npx` and the other runners keep a cache that their own cache commands clear (for example `npm cache clean --force`).
 
