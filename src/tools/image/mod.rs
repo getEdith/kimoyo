@@ -3,6 +3,7 @@ use crate::spec::{Param, file, files};
 
 mod animate;
 mod animation;
+mod avif_meta;
 mod captions;
 mod common;
 mod compose;

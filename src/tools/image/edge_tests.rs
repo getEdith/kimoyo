@@ -20,7 +20,6 @@ pub const MINE: &[&str] = &[
     "image-metadata",
     "exif-viewer",
     "remove-metadata",
-    "exif-remover",
     "image-resize",
     "image-crop",
     "image-rotate",

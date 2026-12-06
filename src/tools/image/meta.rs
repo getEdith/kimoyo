@@ -85,26 +85,20 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "remove-metadata",
             Category::Image,
-            "Remove EXIF, XMP, IPTC, comments and text chunks from images without re-encoding JPEG, PNG, WebP or GIF pixels",
+            "Remove EXIF (GPS location, camera serials, dates), XMP, IPTC, comments and text chunks from images before sharing them, without re-encoding JPEG, PNG, WebP, GIF or AVIF pixels; the orientation tag and color profile are kept unless you ask",
             strip_params,
             remove_metadata,
         )
         .examples(examples![
             example("Strip a JPEG without re-encoding", r##"{"input":["{photo}"],"output":"{out}/clean.jpg"}"##).expect("lossless: true"),
             example("Clean a batch, color profiles too", r##"{"input":["{photo}","{image}"],"strip_icc":true,"output":"{out}"}"##).expect("Wrote 2 files"),
-        ])
-        .writes(),
-        Tool::new(
-            "exif-remover",
-            Category::Security,
-            "Strip GPS location, camera serials and all other EXIF/XMP metadata from photos losslessly before sharing them",
-            strip_params,
-            remove_metadata,
-        )
-        .examples(examples![
             example("Make a photo safe to share", r##"{"input":["{photo}"],"output":"{out}/shareable.jpg"}"##).expect("removed: [\"EXIF\"]"),
         ])
-        .writes(),
+        .writes()
+        .aliases(crate::aliases![crate::registry::alias(
+            "exif-remover",
+            "Strip GPS location, camera serials and all other EXIF/XMP metadata from photos losslessly before sharing them"
+        )]),
     ]
 }
 
@@ -545,11 +539,7 @@ pub fn strip(
         | Format::Hdr
         | Format::Farbfeld
         | Format::Dds => (bytes.to_vec(), true),
-        Format::Avif => {
-            return Err(invalid(
-                "metadata cannot be removed from AVIF files in place; convert them with avif-to-png or avif-to-jpg first",
-            ));
-        }
+        Format::Avif => (super::avif_meta::strip(bytes, keep_icc)?, true),
         Format::Tiff => {
             let image = image::load_from_memory_with_format(bytes, image::ImageFormat::Tiff)
                 .map_err(|error| invalid(format!("cannot decode TIFF: {error}")))?;

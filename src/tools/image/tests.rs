@@ -1252,3 +1252,47 @@ fn gif_frames_and_gif_maker_round_trip_timing() {
     );
     assert!(message.contains("one delay per frame"), "{message}");
 }
+
+#[test]
+fn removes_exif_and_xmp_from_avif_without_reencoding() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/exif.avif");
+    let original = fs::read(&source).unwrap();
+    let found = super::meta::blocks(&original, super::common::Format::Avif);
+    assert!(
+        found.contains(&"EXIF") && found.contains(&"XMP"),
+        "{found:?}"
+    );
+    let target = dir.path().join("clean.avif");
+    let output = ok(
+        "remove-metadata",
+        json!({ "input": [path_str(&source)], "output": path_str(&target) }),
+    );
+    assert_eq!(output.data["removed"], json!(["EXIF", "XMP"]));
+    assert_eq!(output.data["lossless"], true);
+    let cleaned = fs::read(&target).unwrap();
+    assert_eq!(
+        super::meta::blocks(&cleaned, super::common::Format::Avif),
+        Vec::<&str>::new()
+    );
+    assert!(!cleaned.windows(8).any(|window| window == b"AuditCam"));
+    assert!(original.windows(8).any(|window| window == b"AuditCam"));
+    let decoded = super::common::load_rgba(&target).unwrap();
+    let reference = super::common::load_rgba(&source).unwrap();
+    assert_eq!(decoded.dimensions(), (32, 24));
+    assert_eq!(decoded.as_raw(), reference.as_raw());
+    let again = ok(
+        "exif-remover",
+        json!({ "input": [path_str(&target)], "output": path_str(&dir.path().join("again.avif")) }),
+    );
+    assert_eq!(again.data["removed"], json!([]));
+    let plain = avif_sample(dir.path(), "quad.avif");
+    let untouched = ok(
+        "remove-metadata",
+        json!({ "input": [path_str(&plain)], "output": path_str(&dir.path().join("quad-clean.avif")) }),
+    );
+    assert_eq!(
+        fs::read(written(&untouched)).unwrap(),
+        fs::read(&plain).unwrap()
+    );
+}
