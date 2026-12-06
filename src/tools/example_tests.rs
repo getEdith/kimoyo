@@ -319,6 +319,18 @@ pub fn resolve_example(tool: &Tool, index: usize) -> Map<String, Value> {
     resolved.as_object().cloned().unwrap()
 }
 
+fn selected(tool: &Tool) -> bool {
+    std::env::var("KIMOYO_ONLY").map_or(true, |only| {
+        only.split(',')
+            .map(str::trim)
+            .any(|item| item == tool.name || item == tool.category.slug())
+    })
+}
+
+fn chosen() -> impl Iterator<Item = &'static Tool> {
+    registry::tools().iter().filter(|tool| selected(tool))
+}
+
 fn workers() -> usize {
     std::thread::available_parallelism().map_or(2, |count| count.get().min(4))
 }
@@ -365,7 +377,7 @@ fn placeholders_all_build() {
 #[test]
 fn examples_are_well_formed() {
     let mut problems = Vec::new();
-    for tool in registry::tools() {
+    for tool in chosen() {
         for (index, example) in tool.examples.iter().enumerate() {
             if let Err(error) = parse(example) {
                 problems.push(format!("{}: {error:#}", tool.name));
@@ -385,8 +397,7 @@ fn examples_are_well_formed() {
 
 #[test]
 fn every_example_runs() {
-    let cases: Vec<(&'static Tool, usize)> = registry::tools()
-        .iter()
+    let cases: Vec<(&'static Tool, usize)> = chosen()
         .flat_map(|tool| (0..tool.examples.len()).map(move |index| (tool, index)))
         .collect();
     let failures = parallel(&cases, &|(tool, index)| {
