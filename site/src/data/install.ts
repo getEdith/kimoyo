@@ -2,8 +2,6 @@ export type Runner = { command: string; args: string[] };
 export type InstallOption = { id: string; install: string; runner?: Runner };
 export type InstallGroup = { id: string; options: InstallOption[] };
 
-const latest = "https://github.com/pulkitxm/kimoyo/releases/latest/download";
-
 export const installGroups: InstallGroup[] = [
   {
     id: "js",
@@ -21,16 +19,27 @@ export const installGroups: InstallGroup[] = [
     id: "windows",
     options: [
       { id: "powershell", install: 'powershell -c "irm https://kimoyo.pulkit.page/install.ps1 | iex"' },
-      { id: "scoop", install: `scoop install ${latest}/kimoyo.json` },
+      { id: "scoop", install: "scoop bucket add pulkitxm https://github.com/pulkitxm/scoop-bucket; scoop install kimoyo" },
     ],
   },
   {
     id: "linux",
     options: [
-      { id: "apt", install: `curl -fsSLO ${latest}/kimoyo-$(uname -m).deb && sudo apt install ./kimoyo-$(uname -m).deb` },
-      { id: "dnf", install: `sudo dnf install ${latest}/kimoyo-$(uname -m).rpm` },
-      { id: "pacman", install: `curl -fsSLO ${latest}/kimoyo-$(uname -m).pkg.tar.zst && sudo pacman -U ./kimoyo-$(uname -m).pkg.tar.zst` },
-      { id: "apk", install: `wget ${latest}/kimoyo-$(uname -m).apk && apk add --allow-untrusted ./kimoyo-$(uname -m).apk` },
+      {
+        id: "apt",
+        install: [
+          "sudo install -d -m 0755 /etc/apt/keyrings",
+          "curl -fsSL https://kimoyo.pulkit.page/apt/kimoyo.asc | sudo tee /etc/apt/keyrings/kimoyo.asc >/dev/null",
+          'echo "deb [signed-by=/etc/apt/keyrings/kimoyo.asc] https://kimoyo.pulkit.page/apt stable main" | sudo tee /etc/apt/sources.list.d/kimoyo.list >/dev/null',
+          "sudo apt update && sudo apt install kimoyo",
+        ].join("\n"),
+      },
+      { id: "dnf", install: "sudo curl -fsSLo /etc/yum.repos.d/kimoyo.repo https://kimoyo.pulkit.page/rpm/kimoyo.repo\nsudo dnf install kimoyo" },
+      { id: "zypper", install: "sudo zypper addrepo https://kimoyo.pulkit.page/rpm/kimoyo.repo\nsudo zypper install kimoyo" },
+      {
+        id: "apk",
+        install: "wget -qO /etc/apk/keys/kimoyo.rsa.pub https://kimoyo.pulkit.page/apk/kimoyo.rsa.pub\necho https://kimoyo.pulkit.page/apk >> /etc/apk/repositories\napk add kimoyo",
+      },
     ],
   },
   {
@@ -44,8 +53,8 @@ export const installGroups: InstallGroup[] = [
     id: "more",
     options: [
       { id: "docker", install: 'docker run --rm -v "$PWD:/work" ghcr.io/pulkitxm/kimoyo --help', runner: { command: "docker", args: ["run", "--rm", "-i", "ghcr.io/pulkitxm/kimoyo", "mcp"] } },
+      { id: "nix", install: "nix profile install github:pulkitxm/kimoyo" },
       { id: "mise", install: "mise use -g github:pulkitxm/kimoyo" },
-      { id: "eget", install: "eget pulkitxm/kimoyo --to ~/.local/bin" },
     ],
   },
 ];
