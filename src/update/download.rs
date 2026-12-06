@@ -15,16 +15,12 @@ const USER_AGENT: &str = concat!("kimoyo/", env!("CARGO_PKG_VERSION"));
 pub enum Downloader {
     Curl,
     Wget,
-    PowerShell,
     Native,
 }
 
 impl Downloader {
     pub fn detect() -> Self {
         if cfg!(windows) {
-            if available("powershell", &["-NoProfile", "-Command", "exit 0"]) {
-                return Self::PowerShell;
-            }
             return Self::Native;
         }
         if available("curl", &["--version"]) {
@@ -83,23 +79,9 @@ impl Downloader {
                 ]);
                 wget
             }
-            Self::PowerShell => {
-                let mut shell = Command::new("powershell");
-                shell.args([
-                    "-NoLogo",
-                    "-NoProfile",
-                    "-NonInteractive",
-                    "-Command",
-                    "$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; Invoke-WebRequest -UseBasicParsing -Uri $args[1] -OutFile $args[0] -TimeoutSec $args[3] -Headers @{'User-Agent'=$args[2]}",
-                ]);
-                shell
-            }
         };
         command.arg(target.as_os_str());
-        match self {
-            Self::PowerShell => command.args([url, USER_AGENT, TIMEOUT_SECONDS]),
-            Self::Curl | Self::Wget | Self::Native => command.arg(url),
-        };
+        command.arg(url);
         let output = command
             .stdin(Stdio::null())
             .output()

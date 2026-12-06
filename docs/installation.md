@@ -432,7 +432,7 @@ Updated kimoyo from 0.2.0 to 0.3.0 with npm
 
 `status` is `up_to_date`, `available` or `updated`. `method` is `npm`, `bun`, `pnpm`, `yarn`, `deno`, `homebrew`, `mise`, `cargo-binstall`, `cargo`, `standalone`, `apt`, `dnf`, `zypper`, `yum`, `apk`, `pacman`, `scoop`, `winget`, `nix`, `docker`, `npx`, `bunx`, `pnpm-dlx`, `yarn-dlx`, `deno-run` or `project`. Kimoyo never runs `sudo` or an elevated command itself.
 
-Downloads use `curl`, or `wget` where `curl` is missing, and PowerShell on Windows; with none of them, as in the container image, Kimoyo downloads over its own HTTPS client. A standalone binary in a folder you cannot write to, such as `/usr/local/bin`, needs `sudo kimoyo update`.
+Downloads use `curl`, or `wget` where `curl` is missing. On Windows, and where neither is installed, as in the container image, Kimoyo downloads over its own HTTPS client. A standalone binary in a folder you cannot write to, such as `/usr/local/bin`, needs `sudo kimoyo update`.
 
 MCP entries written by `kimoyo mcp install` point at `kimoyo` on your `PATH` when the running binary is the one on `PATH`, so they keep working after an update. If the entry holds an absolute path (because `kimoyo` was not on `PATH` when you ran the installer) and the binary moved, run `kimoyo mcp install` again.
 
