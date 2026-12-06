@@ -114,7 +114,7 @@ fn list_search_and_describe() {
     let (code, out, _) = run(&["describe", "case", "--json"], None);
     assert_eq!(code, 0);
     let schema: Value = serde_json::from_str(&out).unwrap();
-    assert_eq!(schema["inputSchema"]["additionalProperties"], false);
+    assert_eq!(schema["input_schema"]["additionalProperties"], false);
 }
 
 #[test]
@@ -153,6 +153,24 @@ impl Session {
         let mut line = String::new();
         self.reader.read_line(&mut line).unwrap();
         serde_json::from_str(&line).unwrap()
+    }
+
+    fn initialize(&mut self, capabilities: Value) -> Value {
+        let init = self.request(
+            0,
+            "initialize",
+            json!({ "protocolVersion": "2025-06-18", "capabilities": capabilities, "clientInfo": { "name": "test", "version": "1" } }),
+        );
+        self.send(&json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }));
+        init
+    }
+
+    fn run_tool(&mut self, id: u64, name: &str, arguments: Value) -> Value {
+        self.request(
+            id,
+            "tools/call",
+            json!({ "name": "run_tool", "arguments": { "name": name, "arguments": arguments } }),
+        )
     }
 
     fn request(&mut self, id: u64, method: &str, params: Value) -> Value {
@@ -206,7 +224,7 @@ fn mcp_compact_session() {
         json!({ "name": "describe_tool", "arguments": { "name": "slug" } }),
     );
     assert_eq!(
-        described["result"]["structuredContent"]["inputSchema"]["type"],
+        described["result"]["structuredContent"]["input_schema"]["type"],
         "object"
     );
     let ran = session.request(
@@ -235,6 +253,7 @@ fn mcp_compact_session() {
 #[test]
 fn mcp_direct_tools() {
     let mut session = Session::start(&["--tools", "text"]);
+    session.initialize(json!({}));
     let list = session.request(1, "tools/list", json!({}));
     let tools = list["result"]["tools"].as_array().unwrap();
     assert!(tools.iter().any(|tool| tool["name"] == "text_stats"));
@@ -262,6 +281,12 @@ fn mcp_answers_every_call_before_exit() {
         .unwrap();
     {
         let mut stdin = child.stdin.take().unwrap();
+        writeln!(
+            stdin,
+            "{}",
+            json!({ "jsonrpc": "2.0", "id": "init", "method": "initialize", "params": { "protocolVersion": "2025-06-18", "capabilities": {} } })
+        )
+        .unwrap();
         for id in 0..20 {
             let message = json!({ "jsonrpc": "2.0", "id": id, "method": "tools/call", "params": { "name": "run_tool", "arguments": { "name": "case", "arguments": { "text": "x y", "to": "kebab" } } } });
             writeln!(stdin, "{message}").unwrap();
@@ -269,5 +294,100 @@ fn mcp_answers_every_call_before_exit() {
     }
     let output = child.wait_with_output().unwrap();
     let replies = String::from_utf8(output.stdout).unwrap();
-    assert_eq!(replies.lines().count(), 20);
+    assert_eq!(replies.lines().count(), 21);
+    assert!(!replies.contains("\"error\""), "{replies}");
+}
+
+#[test]
+fn mcp_requires_initialize_first() {
+    let mut session = Session::start(&[]);
+    let early = session.request(1, "tools/list", json!({}));
+    assert_eq!(early["error"]["code"], -32002);
+    let ping = session.request(2, "ping", json!({}));
+    assert!(ping["result"].is_object());
+}
+
+#[test]
+fn mcp_resolves_relative_paths_against_the_client_root() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("note.txt"), "hello root").unwrap();
+    let mut session = Session::start(&[]);
+    session.initialize(json!({ "roots": { "listChanged": true } }));
+    let ask = session.receive();
+    assert_eq!(ask["method"], "roots/list");
+    let uri = format!("file://{}", dir.path().display());
+    session.send(&json!({ "jsonrpc": "2.0", "id": ask["id"], "result": { "roots": [{ "uri": uri, "name": "project" }] } }));
+    let ran = session.run_tool(1, "file-hash", json!({ "input": "note.txt" }));
+    assert_eq!(ran["result"]["isError"], false, "{ran}");
+}
+
+#[test]
+fn mcp_spills_large_results_to_a_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let big = dir.path().join("big.txt");
+    std::fs::write(&big, "word ".repeat(40_000)).unwrap();
+    let mut session = Session::start(&[]);
+    session.initialize(json!({}));
+    let ran = session.run_tool(1, "case", json!({ "text_file": big, "to": "upper" }));
+    let result = &ran["result"];
+    assert_eq!(result["isError"], false);
+    assert_eq!(result["structuredContent"]["truncated"], true);
+    let full = result["structuredContent"]["full_result"].as_str().unwrap();
+    assert_eq!(std::fs::read_to_string(full).unwrap().len(), 200_000);
+    assert!(result["content"][0]["text"].as_str().unwrap().len() < 8_000);
+    std::fs::remove_file(full).unwrap();
+}
+
+#[test]
+fn mcp_previews_written_images() {
+    let dir = tempfile::tempdir().unwrap();
+    let svg = dir.path().join("dot.svg");
+    std::fs::write(
+        &svg,
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20" fill="teal"/></svg>"#,
+    )
+    .unwrap();
+    let mut session = Session::start(&[]);
+    session.initialize(json!({}));
+    let ran = session.run_tool(1, "svg-to-png", json!({ "input": svg }));
+    let content = ran["result"]["content"].as_array().unwrap();
+    let image = content
+        .iter()
+        .find(|block| block["type"] == "image")
+        .unwrap();
+    assert_eq!(image["mimeType"], "image/jpeg");
+    assert!(image["data"].as_str().unwrap().len() > 100);
+    let quiet = session.request(
+        2,
+        "tools/call",
+        json!({ "name": "run_tool", "arguments": { "name": "svg-to-png", "arguments": { "input": svg }, "preview": false } }),
+    );
+    assert!(
+        quiet["result"]["content"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|block| block["type"] != "image")
+    );
+}
+
+#[test]
+fn mcp_serves_resources_and_prompts() {
+    let mut session = Session::start(&[]);
+    session.initialize(json!({}));
+    let list = session.request(1, "resources/list", json!({}));
+    assert!(list["result"]["resources"].as_array().unwrap().len() >= 15);
+    let guide = session.request(2, "resources/read", json!({ "uri": "kimoyo://guide" }));
+    assert!(
+        guide["result"]["contents"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("overwrite")
+    );
+    let missing = session.request(3, "resources/read", json!({ "uri": "kimoyo://nope" }));
+    assert!(missing["error"].is_object());
+    let prompts = session.request(4, "prompts/list", json!({}));
+    assert_eq!(prompts["result"]["prompts"].as_array().unwrap().len(), 3);
+    let level = session.request(5, "logging/setLevel", json!({ "level": "info" }));
+    assert!(level["result"].is_object());
 }

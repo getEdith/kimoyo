@@ -12,6 +12,7 @@ pub mod fonts;
 mod image;
 mod media;
 mod pdf;
+pub mod preview;
 mod security;
 mod style;
 mod term;

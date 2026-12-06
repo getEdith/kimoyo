@@ -349,8 +349,8 @@ pub fn describe_value(found: &Found) -> Value {
         "name": found.alias.map_or(tool.name, |alias| alias.name),
         "category": tool.category.slug(),
         "summary": found.alias.map_or(tool.summary, |alias| alias.summary),
-        "writesFiles": tool.writes,
-        "inputSchema": spec::input_schema(tool.params),
+        "writes_files": tool.writes,
+        "input_schema": alias_schema(found),
     });
     let examples: Vec<Value> = tool
         .examples
@@ -364,7 +364,7 @@ pub fn describe_value(found: &Found) -> Value {
             });
             if let (false, Some(object)) = (example.expect.is_empty(), item.as_object_mut()) {
                 drop(object.insert(
-                    "outputIncludes".to_owned(),
+                    "output_includes".to_owned(),
                     Value::String(example.expect.to_owned()),
                 ));
             }
@@ -374,16 +374,24 @@ pub fn describe_value(found: &Found) -> Value {
     if let (false, Some(object)) = (examples.is_empty(), value.as_object_mut()) {
         drop(object.insert("examples".to_owned(), Value::Array(examples)));
     }
-    if let (Some(alias), Some(object)) = (found.alias, value.as_object_mut()) {
-        drop(object.insert("aliasOf".to_owned(), Value::String(tool.name.to_owned())));
-        let preset: Map<String, Value> = alias
-            .preset
-            .iter()
-            .map(|(key, raw)| ((*key).to_owned(), Value::String((*raw).to_owned())))
-            .collect();
-        drop(object.insert("preset".to_owned(), Value::Object(preset)));
+    if let (Some(_), Some(object)) = (found.alias, value.as_object_mut()) {
+        drop(object.insert("alias_of".to_owned(), Value::String(tool.name.to_owned())));
+        drop(object.insert("preset".to_owned(), Value::Object(found.preset_values())));
     }
     value
+}
+
+fn alias_schema(found: &Found) -> Value {
+    let mut schema = spec::input_schema(found.tool.params);
+    let preset = found.preset_values();
+    if let Some(properties) = schema.get_mut("properties").and_then(Value::as_object_mut) {
+        for (key, value) in preset {
+            if let Some(property) = properties.get_mut(&key).and_then(Value::as_object_mut) {
+                drop(property.insert("default".to_owned(), value));
+            }
+        }
+    }
+    schema
 }
 
 fn describe(name: &str, json: bool) -> Result<()> {

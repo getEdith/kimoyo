@@ -231,21 +231,30 @@ pub struct Found {
 }
 
 impl Found {
-    pub fn apply_preset(&self, map: &mut Map<String, Value>) {
+    pub fn preset_values(&self) -> Map<String, Value> {
         let Some(alias) = self.alias else {
-            return;
+            return Map::new();
         };
-        for (key, raw) in alias.preset {
-            if map.contains_key(*key) {
-                continue;
+        alias
+            .preset
+            .iter()
+            .map(|(key, raw)| {
+                let value = match self.tool.param(key).map(|param| param.kind) {
+                    Some(Kind::Int { .. }) => raw.parse::<i64>().map_or(Value::Null, Value::from),
+                    Some(Kind::Float { .. }) => raw.parse::<f64>().map_or(Value::Null, Value::from),
+                    Some(Kind::Bool) => Value::Bool(*raw == "true"),
+                    _ => Value::String((*raw).to_owned()),
+                };
+                ((*key).to_owned(), value)
+            })
+            .collect()
+    }
+
+    pub fn apply_preset(&self, map: &mut Map<String, Value>) {
+        for (key, value) in self.preset_values() {
+            if !map.contains_key(&key) {
+                drop(map.insert(key, value));
             }
-            let value = match self.tool.param(key).map(|param| param.kind) {
-                Some(Kind::Int { .. }) => raw.parse::<i64>().map_or(Value::Null, Value::from),
-                Some(Kind::Float { .. }) => raw.parse::<f64>().map_or(Value::Null, Value::from),
-                Some(Kind::Bool) => Value::Bool(*raw == "true"),
-                _ => Value::String((*raw).to_owned()),
-            };
-            drop(map.insert((*key).to_owned(), value));
         }
     }
 }

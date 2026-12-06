@@ -13,17 +13,25 @@ use crate::progress;
 use crate::registry::{self, Category, Found, Tool};
 use crate::spec::{self, Invalid};
 
+mod content;
 mod install;
 
 const PROTOCOL_VERSIONS: &[&str] = &["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const SEARCH: &str = "search_tools";
 const DESCRIBE: &str = "describe_tool";
 const RUN: &str = "run_tool";
+const ROOTS_REQUEST: &str = "kimoyo-roots";
 
 pub fn command() -> Command {
     Command::new("mcp")
         .about("Serve the tools to an AI agent over the Model Context Protocol (stdio)")
         .arg(tools_arg())
+        .arg(
+            Arg::new("no_previews")
+                .long("no-previews")
+                .action(ArgAction::SetTrue)
+                .help("Do not attach image previews of images, SVGs and PDFs that tools write"),
+        )
         .subcommand(install::command())
 }
 
@@ -43,7 +51,7 @@ pub fn run(matches: &ArgMatches, json: bool) -> Result<()> {
         return install::run(sub, json);
     }
     let selection = Selection::parse(matches.get_one::<String>("tools").map(String::as_str))?;
-    serve(selection)
+    serve(selection, !matches.get_flag("no_previews"))
 }
 
 #[derive(Debug, Clone)]
@@ -112,20 +120,49 @@ impl Selection {
 }
 
 fn instructions() -> String {
-    let (tools, aliases) = registry::count_names();
+    let agent_tools: Vec<&Tool> = registry::tools()
+        .iter()
+        .filter(|tool| tool.for_agents())
+        .collect();
+    let aliases: usize = agent_tools.iter().map(|tool| tool.aliases.len()).sum();
+    let base = std::env::current_dir()
+        .map(|dir| dir.display().to_string())
+        .unwrap_or_else(|_| ".".to_owned());
+    let network: Vec<&str> = agent_tools
+        .iter()
+        .filter(|tool| tool.network)
+        .map(|tool| tool.name)
+        .collect();
     let mut text = format!(
-        "Kimoyo runs {tools} local tools (plus {aliases} aliases) for images, PDFs, audio, video containers, \
-         CSV and JSON, text, encoding, hashing, keys, colors, QR codes, calculators and more. Everything runs \
-         offline on this machine; nothing is uploaded. Paths are relative to the folder the agent started in. \
-         Tools that write files take an optional `output` path and report every file they wrote. \
-         Arguments are validated strictly against each tool's JSON schema: unknown keys, wrong types, \
-         out-of-range numbers and over-long strings are rejected with a message that says how to fix them. \
-         Any long text argument can instead be read from a file by passing `<name>_file`.\nCategories: "
+        "Kimoyo runs {} local tools (plus {aliases} aliases) for images, PDFs, audio, video, CSV and JSON, \
+         text, encoding, hashing, keys, colors, QR codes, archives, calculators and more. Tools run on this \
+         machine and upload nothing",
+        agent_tools.len()
     );
+    if network.is_empty() {
+        text.push_str(".\n");
+    } else {
+        text.push_str(&format!(
+            "; only {} make network requests, and only to the URLs you give them.\n",
+            network.join(", ")
+        ));
+    }
+    text.push_str(&format!(
+        "Relative paths start at {base}; absolute paths, ~/ and file:// URIs work too. A file-list argument \
+         such as `input` takes one path, a list, a folder or a glob like photos/*.jpg.\n\
+         Tools that write files take an optional `output` and never replace an existing file unless \
+         `overwrite` is true. Read-only tools also take `output` to save their result (.json saves the \
+         structured result). Results over about 24 KB are saved to a temp file and summarized, and the first \
+         image, SVG or PDF a tool writes comes back as an image preview.\n\
+         Arguments are validated strictly against each tool's JSON schema; errors say `Invalid arguments` \
+         (fix the call), `Unsupported input` (the file cannot be handled) or `Failed`. Any long text \
+         argument can instead be read from a file by passing `<name>_file`. The kimoyo://guide resource \
+         explains all of this.\nCategories: "
+    ));
     let parts: Vec<String> = Category::ALL
         .iter()
         .map(|category| {
-            let count = registry::tools()
+            let count = agent_tools
                 .iter()
                 .filter(|tool| tool.category == *category)
                 .count();
@@ -170,17 +207,18 @@ fn compact_tools() -> Vec<Value> {
         json!({
             "name": RUN,
             "title": "Run a Kimoyo tool",
-            "description": "Run a Kimoyo tool with arguments that match the schema from describe_tool. Returns the tool's text result plus structured JSON, including the paths of any files written.",
+            "description": "Run a Kimoyo tool with arguments that match the schema from describe_tool. Returns the tool's text result plus structured JSON, including the paths of any files written, and an image preview of the first image, SVG or PDF written. Results over about 24 KB are saved to a file and summarized.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "name": { "type": "string", "minLength": 1, "maxLength": 64, "description": "Tool name, such as pdf-merge" },
-                    "arguments": { "type": "object", "description": "Arguments for the tool, exactly as its inputSchema describes" }
+                    "arguments": { "type": "object", "description": "Arguments for the tool, exactly as its inputSchema describes" },
+                    "preview": { "type": "boolean", "description": "Attach a small image preview of the first image, SVG or PDF the tool writes (default true). Set true on a read-only tool such as image-metadata to see its input image." }
                 },
                 "required": ["name"],
                 "additionalProperties": false
             },
-            "annotations": { "readOnlyHint": false, "destructiveHint": false, "openWorldHint": registry::tools().iter().any(|tool| tool.network && tool.for_agents()) }
+            "annotations": { "readOnlyHint": false, "destructiveHint": true, "openWorldHint": registry::tools().iter().any(|tool| tool.network && tool.for_agents()) }
         }),
     ]
 }
@@ -193,17 +231,150 @@ fn direct_tool(tool: &Tool) -> Value {
         "inputSchema": spec::input_schema(tool.params),
         "annotations": {
             "readOnlyHint": !tool.writes,
-            "destructiveHint": false,
+            "destructiveHint": tool.writes,
             "idempotentHint": !tool.writes,
             "openWorldHint": tool.network,
         }
     })
 }
 
-fn result_from(outcome: Result<crate::output::Output>) -> Value {
-    match outcome {
+const INLINE_LIMIT: usize = 24_000;
+const PREVIEW_TEXT: usize = 6_000;
+const PREVIEW_ITEMS: usize = 20;
+const PREVIEW_STRING: usize = 500;
+
+#[derive(Debug, Clone, Default)]
+struct Call {
+    tool: String,
+    previews: bool,
+    inputs: Vec<std::path::PathBuf>,
+}
+
+fn spill_dir() -> Result<std::path::PathBuf> {
+    let dir = std::env::temp_dir().join("kimoyo-results");
+    std::fs::create_dir_all(&dir).with_context(|| format!("failed to create {}", dir.display()))?;
+    Ok(dir)
+}
+
+fn text_only(data: &Value) -> bool {
+    data.as_object().is_some_and(|object| {
+        object.contains_key("result")
+            && object
+                .keys()
+                .all(|key| key == "result" || key == "elapsed_ms")
+    })
+}
+
+fn head(text: &str, limit: usize) -> &str {
+    if text.len() <= limit {
+        return text;
+    }
+    let mut end = limit;
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    text[..end]
+        .rfind('\n')
+        .map_or(&text[..end], |line| &text[..line])
+}
+
+fn shrink(value: &Value) -> Value {
+    match value {
+        Value::String(text) if text.len() > PREVIEW_STRING => {
+            Value::String(format!("{}...", head(text, PREVIEW_STRING)))
+        }
+        Value::Array(items) => {
+            let mut kept: Vec<Value> = items.iter().take(PREVIEW_ITEMS).map(shrink).collect();
+            if items.len() > PREVIEW_ITEMS {
+                kept.push(Value::String(format!(
+                    "... {} more items",
+                    items.len() - PREVIEW_ITEMS
+                )));
+            }
+            Value::Array(kept)
+        }
+        Value::Object(object) => Value::Object(
+            object
+                .iter()
+                .map(|(key, value)| (key.clone(), shrink(value)))
+                .collect(),
+        ),
+        other => other.clone(),
+    }
+}
+
+fn bound(call: &Call, mut output: crate::output::Output) -> Result<crate::output::Output> {
+    let structured = serde_json::to_string(&output.data)?;
+    if output.text.len() + structured.len() <= INLINE_LIMIT {
+        return Ok(output);
+    }
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|time| time.as_millis())
+        .unwrap_or_default();
+    let as_text = text_only(&output.data);
+    let name = if call.tool.is_empty() {
+        "result"
+    } else {
+        call.tool.as_str()
+    };
+    let path = spill_dir()?.join(format!(
+        "{name}-{stamp}.{}",
+        if as_text { "txt" } else { "json" }
+    ));
+    let bytes = if as_text {
+        output.text.clone().into_bytes()
+    } else {
+        serde_json::to_vec_pretty(&output.data)?
+    };
+    crate::output::write(&path, &bytes)?;
+    let size = crate::output::human_bytes(bytes.len() as u64);
+    let shown = head(&output.text, PREVIEW_TEXT);
+    output.text = format!(
+        "{shown}\n\n[Truncated: showing {} of {} characters. The full result ({size}) is in {}. Read that file, or pass `output` to save results like this where you want them.]",
+        shown.len(),
+        output.text.len(),
+        path.display()
+    );
+    let mut preview = shrink(&output.data);
+    if serde_json::to_string(&preview).map_or(true, |text| text.len() > INLINE_LIMIT / 2) {
+        preview = Value::Null;
+    }
+    let mut data = json!({
+        "truncated": true,
+        "full_result": path.display().to_string(),
+        "full_bytes": bytes.len(),
+    });
+    if let (Some(object), false) = (data.as_object_mut(), preview.is_null()) {
+        drop(object.insert("preview".to_owned(), preview));
+    }
+    output.data = data;
+    Ok(output)
+}
+
+fn preview_block(call: &Call, files: &[std::path::PathBuf]) -> Option<Value> {
+    if !call.previews {
+        return None;
+    }
+    let path = files
+        .iter()
+        .chain(&call.inputs)
+        .find(|path| crate::tools::preview::previewable(path))?;
+    let (bytes, mime) = crate::tools::preview::encode(path).ok()?;
+    Some(json!({
+        "type": "image",
+        "data": base64::Engine::encode(&base64::engine::general_purpose::STANDARD, bytes),
+        "mimeType": mime,
+    }))
+}
+
+fn result_from(call: &Call, outcome: Result<crate::output::Output>) -> Value {
+    match outcome.and_then(|output| bound(call, output)) {
         Ok(output) => {
             let mut content = vec![json!({ "type": "text", "text": output.text })];
+            if let Some(block) = preview_block(call, &output.files) {
+                content.push(block);
+            }
             for path in &output.files {
                 let absolute = std::path::absolute(path).unwrap_or_else(|_| path.clone());
                 let name = absolute
@@ -324,6 +495,9 @@ fn lookup(arguments: &Map<String, Value>) -> Result<Found> {
 }
 
 struct Server {
+    initialized: AtomicBool,
+    roots: AtomicBool,
+    previews: bool,
     selection: Selection,
     stdout: Mutex<io::Stdout>,
     running: Mutex<HashMap<String, Arc<AtomicBool>>>,
@@ -340,6 +514,10 @@ impl Server {
     }
 
     fn notified(&self, method: &str, params: &Value) {
+        if method == "notifications/initialized" || method == "notifications/roots/list_changed" {
+            self.ask_roots();
+            return;
+        }
         if method == "notifications/cancelled" {
             let Some(id) = params.get("requestId") else {
                 return;
@@ -394,31 +572,66 @@ impl Server {
             .and_then(Value::as_str)
             .unwrap_or_default();
         let arguments = object_arg(params, "arguments");
+        let mut call = Call {
+            tool: name.to_owned(),
+            previews: false,
+            inputs: Vec::new(),
+        };
         let outcome = match (&self.selection, name) {
             (Selection::Compact, SEARCH) => search_tool(arguments),
             (Selection::Compact, DESCRIBE) => lookup(&arguments).map(|found| {
                 let value = describe_value(&found);
                 crate::output::Output::with(
-                    serde_json::to_string_pretty(&value).unwrap_or_default(),
+                    serde_json::to_string(&value).unwrap_or_default(),
                     value,
                 )
             }),
-            (Selection::Compact, RUN) => lookup(&arguments).and_then(|found| {
-                let inner = object_arg(&Value::Object(arguments), "arguments");
-                run_tool(&found, inner)
-            }),
+            (Selection::Compact, RUN) => {
+                let preview = arguments.get("preview").and_then(Value::as_bool);
+                lookup(&arguments).and_then(|found| {
+                    let inner = object_arg(&Value::Object(arguments), "arguments");
+                    call = self.plan(&found, &inner, preview);
+                    run_tool(&found, inner)
+                })
+            }
             (Selection::Direct(tools), name) => tools
                 .iter()
                 .find(|tool| tool.mcp_name() == name || tool.name == name)
                 .map(|tool| Found { tool, alias: None })
                 .ok_or_else(|| not_found(name))
-                .and_then(|found| run_tool(&found, arguments)),
+                .and_then(|found| {
+                    call = self.plan(&found, &arguments, None);
+                    run_tool(&found, arguments)
+                }),
             (Selection::Compact, other) => Err(not_found(other)),
         };
-        result_from(outcome)
+        result_from(&call, outcome)
     }
 
-    fn answer(&self, method: &str, params: &Value) -> Option<Value> {
+    fn plan(&self, found: &Found, arguments: &Map<String, Value>, preview: Option<bool>) -> Call {
+        let inputs = if preview == Some(true) && !found.tool.writes {
+            match arguments.get("input") {
+                Some(Value::String(path)) => {
+                    vec![std::path::PathBuf::from(spec::normalize_path(path))]
+                }
+                Some(Value::Array(items)) => items
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(|path| std::path::PathBuf::from(spec::normalize_path(path)))
+                    .collect(),
+                _ => Vec::new(),
+            }
+        } else {
+            Vec::new()
+        };
+        Call {
+            tool: found.tool.name.to_owned(),
+            previews: preview.unwrap_or(self.previews),
+            inputs,
+        }
+    }
+
+    fn answer(&self, method: &str, params: &Value) -> std::result::Result<Value, (i64, String)> {
         match method {
             "initialize" => {
                 let requested = params
@@ -430,9 +643,21 @@ impl Server {
                     .find(|version| **version == requested)
                     .copied()
                     .unwrap_or(PROTOCOL_VERSIONS[0]);
-                Some(json!({
+                let roots = params
+                    .get("capabilities")
+                    .and_then(|capabilities| capabilities.get("roots"))
+                    .is_some_and(|roots| !roots.is_null());
+                self.roots.store(roots, Ordering::Relaxed);
+                self.initialized.store(true, Ordering::Relaxed);
+                Ok(json!({
                     "protocolVersion": version,
-                    "capabilities": { "tools": { "listChanged": false } },
+                    "capabilities": {
+                        "tools": { "listChanged": false },
+                        "resources": { "listChanged": false, "subscribe": false },
+                        "prompts": { "listChanged": false },
+                        "completions": {},
+                        "logging": {},
+                    },
                     "serverInfo": {
                         "name": "kimoyo",
                         "title": "Kimoyo",
@@ -441,18 +666,76 @@ impl Server {
                     "instructions": instructions(),
                 }))
             }
-            "ping" => Some(json!({})),
-            "tools/list" => Some(self.list()),
-            "resources/list" => Some(json!({ "resources": [] })),
-            "resources/templates/list" => Some(json!({ "resourceTemplates": [] })),
-            "prompts/list" => Some(json!({ "prompts": [] })),
-            _ => None,
+            "ping" => Ok(json!({})),
+            _ if !self.initialized.load(Ordering::Relaxed) => Err((
+                -32002,
+                "the server is not initialized; send initialize first".to_owned(),
+            )),
+            "tools/list" => Ok(self.list()),
+            "resources/list" => Ok(content::list_resources()),
+            "resources/templates/list" => Ok(content::list_templates()),
+            "resources/read" => {
+                let uri = params
+                    .get("uri")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default();
+                content::read_resource(uri)
+                    .ok_or_else(|| (-32002, format!("resource not found: {uri}")))
+            }
+            "prompts/list" => Ok(content::list_prompts()),
+            "prompts/get" => content::get_prompt(params).ok_or_else(|| {
+                (
+                    -32602,
+                    format!(
+                        "unknown prompt: {}",
+                        params
+                            .get("name")
+                            .and_then(Value::as_str)
+                            .unwrap_or_default()
+                    ),
+                )
+            }),
+            "completion/complete" => Ok(content::complete(params)),
+            "logging/setLevel" => Ok(json!({})),
+            _ => Err((-32601, format!("method not found: {method}"))),
+        }
+    }
+
+    fn ask_roots(&self) {
+        if self.roots.load(Ordering::Relaxed) {
+            drop(self.send(&json!({
+                "jsonrpc": "2.0",
+                "id": ROOTS_REQUEST,
+                "method": "roots/list",
+            })));
+        }
+    }
+
+    fn answered(message: &Value) {
+        if message.get("id").and_then(Value::as_str) != Some(ROOTS_REQUEST) {
+            return;
+        }
+        let folder = message
+            .get("result")
+            .and_then(|result| result.get("roots"))
+            .and_then(Value::as_array)
+            .and_then(|roots| roots.first())
+            .and_then(|root| root.get("uri"))
+            .and_then(Value::as_str)
+            .map(spec::normalize_path)
+            .map(std::path::PathBuf::from)
+            .filter(|path| path.is_dir());
+        if let Some(folder) = folder {
+            drop(std::env::set_current_dir(folder));
         }
     }
 }
 
-fn serve(selection: Selection) -> Result<()> {
+fn serve(selection: Selection, previews: bool) -> Result<()> {
     let server = Arc::new(Server {
+        initialized: AtomicBool::new(false),
+        roots: AtomicBool::new(false),
+        previews,
         selection,
         stdout: Mutex::new(io::stdout()),
         running: Mutex::new(HashMap::new()),
@@ -472,6 +755,7 @@ fn serve(selection: Selection) -> Result<()> {
             continue;
         };
         let Some(method) = message.get("method").and_then(Value::as_str) else {
+            Server::answered(&message);
             continue;
         };
         let Some(id) = message.get("id").cloned() else {
@@ -479,7 +763,7 @@ fn serve(selection: Selection) -> Result<()> {
             continue;
         };
         let params = message.get("params").cloned().unwrap_or(Value::Null);
-        if method == "tools/call" {
+        if method == "tools/call" && server.initialized.load(Ordering::Relaxed) {
             let server = Arc::clone(&server);
             calls.retain(|call| !call.is_finished());
             let key = id.to_string();
@@ -519,16 +803,14 @@ fn serve(selection: Selection) -> Result<()> {
             );
             continue;
         }
-        let reply = server.answer(method, &params).map_or_else(
-            || {
-                json!({
-                    "jsonrpc": "2.0",
-                    "id": id,
-                    "error": { "code": -32601, "message": format!("method not found: {method}") },
-                })
-            },
-            |result| json!({ "jsonrpc": "2.0", "id": id, "result": result }),
-        );
+        let reply = match server.answer(method, &params) {
+            Ok(result) => json!({ "jsonrpc": "2.0", "id": id, "result": result }),
+            Err((code, message)) => json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "error": { "code": code, "message": message },
+            }),
+        };
         server.send(&reply)?;
     }
     for call in calls {
@@ -543,6 +825,9 @@ mod tests {
 
     fn server(selection: Selection) -> Server {
         Server {
+            initialized: AtomicBool::new(true),
+            roots: AtomicBool::new(false),
+            previews: true,
             selection,
             stdout: Mutex::new(io::stdout()),
             running: Mutex::new(HashMap::new()),
@@ -586,6 +871,7 @@ mod tests {
         let reply = server(Selection::Compact)
             .answer("initialize", &json!({ "protocolVersion": "2025-06-18" }))
             .unwrap();
+        assert!(reply["capabilities"]["resources"].is_object());
         assert_eq!(reply["protocolVersion"], "2025-06-18");
     }
 }
