@@ -87,9 +87,9 @@ Kimoyo never starts another program to do its work. Every format is handled by a
 | Codes | `qrcode` and `rqrr` for QR codes, `barcoders` |
 | Time | `jiff` with the time zone database bundled |
 
-The only external program Kimoyo ever runs is `claude`, during `kimoyo mcp install`, to register itself with Claude Code. There is no network client in the binary.
+Kimoyo runs another program only to manage itself: `claude` during `kimoyo mcp install`, and the package manager it was installed with during `kimoyo update`. The HTTP tools and `kimoyo update` use a built-in HTTPS client.
 
-The limits of this approach are real: there is no mature pure-Rust H.264 or HEVC decoder yet, so video stays at the container level. See [Limitations](limitations.md).
+The limits of this approach are real: a format is supported only when a mature pure-Rust implementation exists, so some video profiles and audio codecs are not decoded. See [Limitations](limitations.md).
 
 ## Testing
 

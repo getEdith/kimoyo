@@ -37,6 +37,7 @@ export const docGroups: DocGroup[] = [
     title: "Project",
     pages: [
       { slug: "benchmarks", title: "Benchmarks", description: "How fast Kimoyo is: startup time, binary size and task timings, how they are measured and how to reproduce them." },
+      { slug: "performance", title: "Performance", description: "Why Kimoyo starts in milliseconds and stays small: native in-process work, an optimized build, lossless edits, streaming and a compact MCP surface." },
       { slug: "architecture", title: "Architecture", description: "How Kimoyo is built: one registry declaration feeds the CLI, the MCP server, the docs and the tests, on a pure-Rust stack." },
       { slug: "limitations", title: "Limitations", description: "What Kimoyo does not do yet, from video re-encoding to AVIF input, and why." },
       { slug: "faq", title: "FAQ", description: "Answers to common questions about Kimoyo: privacy, size, speed, platforms, aliases, scripting, agents and licensing." },
