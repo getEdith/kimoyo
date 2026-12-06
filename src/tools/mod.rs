@@ -16,6 +16,7 @@ mod security;
 mod style;
 mod term;
 mod text;
+mod web;
 
 pub fn all() -> Vec<Tool> {
     let mut tools = Vec::new();
@@ -32,6 +33,7 @@ pub fn all() -> Vec<Tool> {
     tools.extend(clock::tools());
     tools.extend(style::tools());
     tools.extend(term::tools());
+    tools.extend(web::tools());
     tools
 }
 
