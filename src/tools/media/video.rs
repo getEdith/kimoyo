@@ -19,7 +19,11 @@ use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, Param, choice, file, files, flag, float, out};
 use crate::{aliases, examples, params};
 
-const VIDEO: Param = file("input", "Video file: MP4, MOV, M4V or 3GP").pos();
+const VIDEO: Param = file(
+    "input",
+    "Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM or AVI",
+)
+.pos();
 const VIDEO_OUT: Param = out("Output video file, or a folder");
 const VIDEO_EXTS: [&str; 4] = ["mp4", "mov", "m4v", "3gp"];
 
@@ -28,7 +32,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "video-inspector",
             Category::Media,
-            "Show an MP4/MOV video's duration, tracks, codecs, resolution, frame rate, bitrate, rotation and creation time",
+            "Show a video's (MP4, MOV, MKV, WebM, AVI) duration, tracks, codecs, resolution, frame rate, bitrate, rotation and creation time",
             params![VIDEO],
             video_inspector,
         )
@@ -79,7 +83,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "mute-video",
             Category::Media,
-            "Remove the audio from an MP4/MOV video losslessly, without re-encoding",
+            "Remove the audio from a video (MP4, MOV, MKV, WebM, AVI) losslessly into MP4 or MOV, without re-encoding",
             params![VIDEO, VIDEO_OUT],
             mute_video,
         )
@@ -94,7 +98,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "video-rotate",
             Category::Media,
-            "Rotate or mirror an MP4/MOV video losslessly by setting its display matrix",
+            "Rotate or mirror a video losslessly by setting its display matrix (MP4 or MOV output)",
             params![
                 VIDEO,
                 choice("rotate", "Clockwise rotation in degrees", &["0", "90", "180", "270"]).default("90"),
@@ -117,7 +121,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "video-trim",
             Category::Media,
-            "Cut a clip out of an MP4/MOV video losslessly, without re-encoding",
+            "Cut a clip out of a video (MP4, MOV, MKV, WebM, AVI) losslessly into MP4 or MOV, without re-encoding",
             params![
                 VIDEO,
                 float("start", "Start time in seconds", 0.0, SECONDS_MAX).default("0"),
@@ -141,7 +145,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "video-speed",
             Category::Media,
-            "Speed up or slow down an MP4/MOV video by rescaling its timestamps; the audio is time-stretched with its pitch kept",
+            "Speed up or slow down a video by rescaling its timestamps (MP4 or MOV output); the audio is time-stretched with its pitch kept",
             params![
                 VIDEO,
                 float("speed", "Speed factor; 2 is twice as fast", 0.25, 4.0),
@@ -163,7 +167,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "video-concat",
             Category::Media,
-            "Join MP4/MOV videos end to end losslessly; every file must share the same codecs and encoding settings",
+            "Join videos end to end losslessly into MP4 or MOV; every file must share the same codecs and encoding settings",
             params![
                 files("inputs", "Videos to join, in order").len(2, 100).pos(),
                 VIDEO_OUT,
@@ -183,13 +187,42 @@ pub fn tools() -> Vec<Tool> {
 }
 
 fn open_movie(path: &Path) -> Result<Movie> {
-    if !mp4::is_mp4(path) {
-        return Err(super::common::unsupported(format!(
-            "{} is not an MP4, MOV, M4V or 3GP file; other video formats need a decoder, which Kimoyo does not include",
-            path.display()
-        )));
+    super::demux::open(path)
+}
+
+fn check_copyable(movie: &Movie, tracks: &[OutTrack]) -> Result<()> {
+    let stsd = |node: &Node| {
+        node.find(&[b"mdia", b"minf", b"stbl", b"stsd"])
+            .map(|stsd| stsd.payload.clone())
+    };
+    for out in tracks {
+        let Some(wanted) = stsd(&out.node) else {
+            continue;
+        };
+        if let Some(track) = movie
+            .tracks
+            .iter()
+            .find(|track| !track.copyable && stsd(&track.node).as_ref() == Some(&wanted))
+        {
+            let codec = track
+                .source_codec
+                .clone()
+                .unwrap_or_else(|| mp4::codec_name(track.codec).to_owned());
+            let hint = if track.is_video() && super::h264::decodable(track.codec) {
+                "re-encode it with video-converter instead"
+            } else if track.is_video() {
+                "Kimoyo cannot decode this codec, so it cannot re-encode it either"
+            } else {
+                "remove it with mute-video, or re-encode the video with video-converter and `audio` drop"
+            };
+            return Err(crate::spec::unsupported(format!(
+                "the {} track ({codec}) in this {} file cannot be copied into an MP4 or MOV file without re-encoding; {hint}",
+                track_kind(track),
+                container_name(movie)
+            )));
+        }
     }
-    mp4::read(path)
+    Ok(())
 }
 
 fn input_ext(path: &Path) -> String {
@@ -215,6 +248,18 @@ fn video_target(
 }
 
 fn container_name(movie: &Movie) -> String {
+    if let Some(name) = movie.container {
+        return name.to_owned();
+    }
+    let name = container_brand(movie);
+    if movie.fragmented {
+        format!("{name}, fragmented")
+    } else {
+        name
+    }
+}
+
+fn container_brand(movie: &Movie) -> String {
     match movie.brand.as_str() {
         "qt" => "QuickTime (MOV)".to_owned(),
         "M4A" | "M4B" => format!("MPEG-4 audio ({})", movie.brand),
@@ -297,7 +342,15 @@ fn video_inspector(args: &Args) -> Result<Output> {
         let mut add = |key: &str, value: Value| drop(entry.insert(key.to_owned(), value));
         add("id", json!(track.id));
         add("type", json!(track_kind(track)));
-        add("codec", json!(mp4::kind_text(track.codec)));
+        add(
+            "codec",
+            json!(
+                track
+                    .source_codec
+                    .clone()
+                    .unwrap_or_else(|| mp4::kind_text(track.codec))
+            ),
+        );
         add("codec_name", json!(mp4::codec_name(track.codec)));
         add("duration", seconds(track_seconds));
         add(
@@ -451,6 +504,7 @@ fn remux(
             }
         }
     }
+    check_copyable(movie, tracks)?;
     let mut moov = movie.moov.clone();
     let next_id = tracks
         .iter()
@@ -664,7 +718,7 @@ fn timing(track: &Track, movie_timescale: u32) -> Timing {
     } else {
         0
     };
-    let end = empty + track.presented_seconds(movie_timescale);
+    let end = track.presented_end(movie_timescale);
     Timing {
         empty,
         media_time,

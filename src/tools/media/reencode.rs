@@ -41,7 +41,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "video-crop",
             Category::Media,
-            "Crop an H.264 video to a rectangle or an aspect ratio (1:1, 9:16, 4:5, 16:9) and re-encode it as H.264 MP4",
+            "Crop a video (H.264, HEVC or AV1) to a rectangle or an aspect ratio (1:1, 9:16, 4:5, 16:9) and re-encode it as H.264 MP4",
             params![
                 VIDEO,
                 choice("aspect", "Crop to this aspect ratio, keeping as much of the picture as possible", &["1:1", "9:16", "4:5", "16:9", "4:3", "3:4"]).optional(),
@@ -70,7 +70,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "video-resize",
             Category::Media,
-            "Scale an H.264 video to a new width, height or percentage and re-encode it as H.264 MP4",
+            "Scale a video (H.264, HEVC or AV1) to a new width, height or percentage and re-encode it as H.264 MP4",
             params![
                 VIDEO,
                 int("width", "Target width in pixels", 16, 7_680).optional(),
@@ -97,7 +97,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "video-compress",
             Category::Media,
-            "Shrink an H.264 video by re-encoding it at a lower quality or bitrate, optionally at a smaller size",
+            "Shrink a video (H.264, HEVC or AV1) by re-encoding it at a lower quality or bitrate, optionally at a smaller size",
             params![
                 VIDEO,
                 choice("quality", "Target size: best keeps about 85% of the original video bitrate, high 70%, medium 50%, low 30%", &["best", "high", "medium", "low"]).default("medium"),
@@ -123,7 +123,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "video-converter",
             Category::Media,
-            "Convert an MP4/MOV video to H.264 MP4 or MOV (copying the audio losslessly), or to an animated GIF or WebP",
+            "Convert a video (H.264, HEVC or AV1 in MP4, MOV, MKV, WebM or AVI) to H.264 MP4 or MOV (copying the audio losslessly), or to an animated GIF or WebP",
             params![
                 VIDEO,
                 choice("format", "Output format (default: from the output name, else mp4)", &["mp4", "mov", "gif", "webp"]).optional(),
@@ -302,7 +302,7 @@ fn reencode(
             "video_kbps": kbps,
             "container": ext,
             "audio": audio_note,
-            "source": format!("{}x{} H.264 {}", clip.width, clip.height, clip.profile()),
+            "source": format!("{}x{} {}", clip.width, clip.height, clip.profile()),
             "input_bytes": input_bytes,
             "output_bytes": output_bytes,
             "re_encoded": true,

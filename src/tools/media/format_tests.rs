@@ -1,0 +1,211 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use serde_json::{Map, Value, json};
+
+use super::h264::Clip;
+use super::mp4;
+use crate::output::Output;
+use crate::spec::{Unsupported, validate};
+
+fn run(name: &str, args: Value) -> anyhow::Result<Output> {
+    let found = crate::registry::find(name).unwrap();
+    let mut map: Map<String, Value> = args.as_object().cloned().unwrap();
+    found.apply_preset(&mut map);
+    (found.tool.run)(&validate(found.tool.params, map)?)
+}
+
+fn ok(name: &str, args: Value) -> Output {
+    run(name, args).unwrap()
+}
+
+fn unsupported(name: &str, args: Value) -> String {
+    let error = run(name, args).unwrap_err();
+    assert!(
+        error.downcast_ref::<Unsupported>().is_some(),
+        "not Unsupported: {error:#}"
+    );
+    error.to_string()
+}
+
+fn fixture(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures")
+        .join(name)
+}
+
+fn text(path: &Path) -> String {
+    path.display().to_string()
+}
+
+fn all_frames(input: &Path, folder: &Path) -> Vec<image::GrayImage> {
+    let output = ok(
+        "video-frames",
+        json!({ "input": text(input), "every_frame": 1, "format": "png", "output": format!("{}/", folder.display()) }),
+    );
+    output
+        .files
+        .iter()
+        .map(|path| image::open(path).unwrap().to_luma8())
+        .collect()
+}
+
+fn difference(a: &image::GrayImage, b: &image::GrayImage) -> f64 {
+    assert_eq!(a.dimensions(), b.dimensions());
+    let total: u64 = a
+        .as_raw()
+        .iter()
+        .zip(b.as_raw())
+        .map(|(x, y)| u64::from(x.abs_diff(*y)))
+        .sum();
+    total as f64 / a.as_raw().len() as f64
+}
+
+#[test]
+fn every_container_and_codec_decodes_frames_in_display_order() {
+    let dir = tempfile::tempdir().unwrap();
+    let reference = all_frames(&fixture("tiny-h264.mp4"), &dir.path().join("reference"));
+    assert_eq!(reference.len(), 20);
+    let moving = difference(&reference[4], &reference[5]);
+    assert!(moving > 3.0, "the test pattern should move: {moving}");
+    for (name, profile) in [
+        ("tiny-hevc.mp4", "HEVC Main"),
+        ("tiny-av1.mp4", "AV1 Main"),
+        ("tiny-h264-flac.mkv", "H.264 High"),
+        ("tiny-fragmented.mp4", "H.264 High"),
+    ] {
+        let clip = Clip::open(&fixture(name)).unwrap();
+        assert_eq!(clip.profile(), profile, "{name}");
+        assert_eq!((clip.width, clip.height), (160, 96), "{name}");
+        assert_eq!(clip.order.len(), 20, "{name}");
+        let frames = all_frames(&fixture(name), &dir.path().join(name));
+        assert_eq!(frames.len(), 20, "{name}");
+        for (index, (frame, expected)) in frames.iter().zip(&reference).enumerate() {
+            let error = difference(frame, expected);
+            assert!(
+                error < moving / 2.0,
+                "{name} frame {index} differs from the reference by {error}"
+            );
+        }
+    }
+}
+
+#[test]
+fn sparse_hevc_frames_start_from_a_usable_keyframe() {
+    let dir = tempfile::tempdir().unwrap();
+    let reference = all_frames(&fixture("tiny-h264.mp4"), &dir.path().join("reference"));
+    let output = ok(
+        "video-frames",
+        json!({ "input": text(&fixture("tiny-hevc.mp4")), "at": ["0.7", "1.5"], "format": "png", "output": format!("{}/", dir.path().join("sparse").display()) }),
+    );
+    assert_eq!(output.files.len(), 2);
+    for (path, index) in output.files.iter().zip([7, 15]) {
+        let frame = image::open(path).unwrap().to_luma8();
+        assert!(difference(&frame, &reference[index]) < 3.0, "frame {index}");
+    }
+}
+
+#[test]
+fn inspector_reads_matroska_webm_avi_and_fragmented_mp4() {
+    for (name, container, video, audio) in [
+        (
+            "tiny-h264-flac.mkv",
+            "Matroska (MKV)",
+            "H.264 / AVC",
+            "FLAC",
+        ),
+        ("tiny-vp9.webm", "WebM", "VP9", "Opus"),
+        ("tiny-mpeg4.avi", "AVI", "MPEG-4 Part 2", "MP3"),
+        (
+            "tiny-fragmented.mp4",
+            "MPEG-4 (iso5), fragmented",
+            "H.264 / AVC",
+            "AAC",
+        ),
+    ] {
+        let output = ok("video-inspector", json!({ "input": text(&fixture(name)) }));
+        let data = &output.data;
+        assert_eq!(data["container"], container, "{name}");
+        assert_eq!(data["video_codec"], video, "{name}");
+        assert_eq!(data["audio_codec"], audio, "{name}");
+        assert_eq!(data["width"], 160, "{name}");
+        assert_eq!(data["height"], 96, "{name}");
+        let duration = data["duration"].as_f64().unwrap();
+        assert!((1.9..2.4).contains(&duration), "{name}: {duration}");
+        let frames = data["tracks"][0]["frames"].as_u64().unwrap();
+        assert!((19..=21).contains(&frames), "{name}: {frames}");
+        assert!(!output.text.contains("does not include"), "{}", output.text);
+    }
+}
+
+#[test]
+fn matroska_is_rewrapped_into_mp4_when_its_codecs_fit() {
+    let dir = tempfile::tempdir().unwrap();
+    let cut = dir.path().join("cut.mp4");
+    ok(
+        "video-trim",
+        json!({ "input": text(&fixture("tiny-h264-flac.mkv")), "start": 0.5, "end": 1.5, "output": text(&cut) }),
+    );
+    let movie = mp4::read(&cut).unwrap();
+    assert_eq!(movie.tracks.len(), 2);
+    assert_eq!(&movie.tracks[1].codec, b"fLaC");
+    let clip = Clip::open(&cut).unwrap();
+    assert!((clip.duration() - 1.0).abs() < 0.11, "{}", clip.duration());
+    let fragments = dir.path().join("frag.mp4");
+    ok(
+        "mute-video",
+        json!({ "input": text(&fixture("tiny-fragmented.mp4")), "output": text(&fragments) }),
+    );
+    let muted = mp4::read(&fragments).unwrap();
+    assert!(!muted.fragmented);
+    assert_eq!(muted.tracks.len(), 1);
+    assert_eq!(muted.tracks[0].samples.len(), 20);
+    let refused = unsupported(
+        "video-trim",
+        json!({ "input": text(&fixture("tiny-vp9.webm")), "start": 0.5, "output": text(&dir.path().join("x.mp4")) }),
+    );
+    assert!(refused.contains("V_VP9"), "{refused}");
+}
+
+#[test]
+fn reencoding_reads_hevc_and_matroska_input() {
+    let dir = tempfile::tempdir().unwrap();
+    for name in ["tiny-hevc.mp4", "tiny-h264-flac.mkv"] {
+        let target = dir.path().join(format!("{name}.mp4"));
+        let output = ok(
+            "video-resize",
+            json!({ "input": text(&fixture(name)), "width": 80, "output": text(&target) }),
+        );
+        assert_eq!(output.data["frames"], 20, "{name}");
+        let clip = Clip::open(&target).unwrap();
+        assert_eq!((clip.width, clip.height), (80, 48));
+    }
+}
+
+#[test]
+fn undecodable_and_truncated_videos_fail_as_unsupported() {
+    let dir = tempfile::tempdir().unwrap();
+    let message = unsupported(
+        "video-thumbnails",
+        json!({ "input": text(&fixture("tiny-vp9.webm")) }),
+    );
+    assert!(message.contains("VP9"), "{message}");
+    let bytes = fs::read(fixture("tiny-h264.mp4")).unwrap();
+    let moov = bytes
+        .windows(4)
+        .position(|window| window == b"moov")
+        .unwrap();
+    let cut = dir.path().join("cut.mp4");
+    let end = if moov > bytes.len() / 2 {
+        moov - 4
+    } else {
+        bytes.len() * 3 / 4
+    };
+    fs::write(&cut, &bytes[..end]).unwrap();
+    let message = unsupported("video-inspector", json!({ "input": text(&cut) }));
+    assert!(message.contains("moov"), "{message}");
+    let short = dir.path().join("short.mkv");
+    let mkv = fs::read(fixture("tiny-h264-flac.mkv")).unwrap();
+    fs::write(&short, &mkv[..200]).unwrap();
+    unsupported("video-inspector", json!({ "input": text(&short) }));
+}

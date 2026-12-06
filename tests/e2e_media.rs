@@ -281,7 +281,7 @@ fn new_audio_tools_reject_bad_input_with_exit_code_two() {
 }
 
 #[test]
-fn video_codec_tools_reject_non_h264_input_with_exit_code_two() {
+fn video_codec_tools_reject_undecodable_input_with_exit_code_three() {
     let dir = tempfile::tempdir().unwrap();
     let wave = dir.path().join("a.wav");
     wav(&wave, 8_000, 0.5, 300.0);
@@ -306,9 +306,9 @@ fn video_codec_tools_reject_non_h264_input_with_exit_code_two() {
                 args.extend(["--width", "64"]);
             }
             let (code, _, err) = run(&args);
-            assert_eq!(code, 2, "{tool}: {err}");
+            assert_eq!(code, 3, "{tool}: {err}");
         }
     }
     let (code, _, err) = run(&["video-crop", text(&fake), "--aspect", "1:1"]);
-    assert_eq!(code, 2, "{err}");
+    assert_eq!(code, 3, "{err}");
 }

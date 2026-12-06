@@ -95,22 +95,47 @@ pub struct Color {
 }
 
 impl Color {
-    fn of(info: &SpsInfo) -> Self {
-        let (kr, kb) = match info.matrix {
+    fn new(matrix: u8, full: bool, height: usize) -> Self {
+        let (kr, kb) = match matrix {
             1 => (0.2126, 0.0722),
             4 => (0.30, 0.11),
             5 | 6 => (0.299, 0.114),
             7 => (0.212, 0.087),
             9 | 10 => (0.2627, 0.0593),
-            _ if info.height >= 720 => (0.2126, 0.0722),
+            _ if height >= 720 => (0.2126, 0.0722),
             _ => (0.299, 0.114),
         };
-        Self {
-            kr,
-            kb,
-            full: info.full_range,
-        }
+        Self { kr, kb, full }
     }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Signal {
+    pub primaries: u8,
+    pub transfer: u8,
+    pub matrix: u8,
+}
+
+enum Stream {
+    H264 {
+        avcc: Vec<u8>,
+        length_size: usize,
+        info: SpsInfo,
+    },
+    Hevc(super::codecs::HevcConfig),
+    Av1,
+}
+
+enum Engine {
+    H264(Box<OrderedDecoder<usize>>, usize),
+    Hevc(Box<super::codecs::Hevc>),
+    Av1(Box<super::codecs::Av1>),
+}
+
+pub const DECODABLE: &str = "H.264, HEVC (H.265) and AV1";
+
+pub fn decodable(codec: [u8; 4]) -> bool {
+    matches!(&codec, b"avc1" | b"avc3" | b"hvc1" | b"hev1" | b"av01")
 }
 
 #[derive(Debug, Clone)]
@@ -331,6 +356,64 @@ impl Picture {
     }
 }
 
+struct Reorder {
+    emit: Vec<usize>,
+    wanted: HashMap<usize, usize>,
+    next: usize,
+    pending: HashMap<usize, Picture>,
+}
+
+impl Reorder {
+    fn new(emit: &[usize]) -> Self {
+        Self {
+            emit: emit.to_vec(),
+            wanted: emit
+                .iter()
+                .enumerate()
+                .map(|(position, index)| (*index, position))
+                .collect(),
+            next: 0,
+            pending: HashMap::new(),
+        }
+    }
+
+    fn done(&self) -> bool {
+        self.next >= self.emit.len()
+    }
+
+    fn push(&mut self, index: usize, picture: Picture) -> Vec<(usize, Picture)> {
+        let mut out = Vec::new();
+        match self.wanted.get(&index) {
+            Some(position) if *position >= self.next => {
+                self.pending.insert(index, picture);
+            }
+            _ => return out,
+        }
+        while let Some(&index) = self.emit.get(self.next) {
+            if let Some(picture) = self.pending.remove(&index) {
+                out.push((index, picture));
+                self.next += 1;
+            } else if self.pending.len() > 32 {
+                self.next += 1;
+            } else {
+                break;
+            }
+        }
+        out
+    }
+
+    fn drain(&mut self) -> Vec<(usize, Picture)> {
+        let mut out = Vec::new();
+        while let Some(&index) = self.emit.get(self.next) {
+            if let Some(picture) = self.pending.remove(&index) {
+                out.push((index, picture));
+            }
+            self.next += 1;
+        }
+        out
+    }
+}
+
 pub struct Job {
     pub first: usize,
     pub last: usize,
@@ -359,9 +442,11 @@ pub struct Clip {
     pub path: PathBuf,
     pub movie: Movie,
     pub track: usize,
-    avcc: Vec<u8>,
-    length_size: usize,
-    pub info: SpsInfo,
+    stream: Stream,
+    coded: (usize, usize),
+    depth: usize,
+    profile: String,
+    pub signal: Signal,
     pub pts: Vec<f64>,
     pub order: Vec<usize>,
     pub end: f64,
@@ -391,33 +476,295 @@ fn profile_name(profile: u8) -> String {
 
 fn check_stream(info: &SpsInfo) -> Result<()> {
     if !matches!(info.profile, 66 | 77 | 100 | 110 | 122) {
-        return Err(invalid(format!(
-            "the video uses the H.264 {} profile, which Kimoyo cannot decode; {SUPPORTED} are supported",
+        return Err(unsupported(format!(
+            "the video uses the H.264 {} profile, which no pure-Rust decoder Kimoyo includes can decode; H.264 {SUPPORTED} are supported",
             profile_name(info.profile)
         )));
     }
     if info.chroma_format > 2 {
-        return Err(invalid(format!(
-            "the video uses 4:4:4 chroma ({} profile), which Kimoyo cannot decode",
+        return Err(unsupported(format!(
+            "the video uses H.264 4:4:4 chroma ({} profile), which no pure-Rust decoder Kimoyo includes can decode; H.264 {SUPPORTED} are supported",
             profile_name(info.profile)
         )));
     }
     if info.bit_depth_luma > 10 || info.bit_depth_chroma > 10 {
-        return Err(invalid(format!(
+        return Err(unsupported(format!(
             "the video uses {}-bit samples, which Kimoyo cannot decode; 8-bit and 10-bit are supported",
             info.bit_depth_luma.max(info.bit_depth_chroma)
         )));
     }
-    let (width, height) = (info.width as usize, info.height as usize);
+    check_size(info.width as usize, info.height as usize)
+}
+
+fn check_size(width: usize, height: usize) -> Result<()> {
     if width == 0 || height == 0 {
-        return Err(invalid("the video reports a zero picture size"));
+        return Err(unsupported("the video reports a zero picture size"));
     }
     if width > SIDE_MAX || height > SIDE_MAX || width * height > PIXELS_MAX {
-        return Err(invalid(format!(
+        return Err(unsupported(format!(
             "the video is {width}x{height}; at most 8192x4352 pixels can be decoded"
         )));
     }
     Ok(())
+}
+
+fn unsupported(message: impl Into<String>) -> anyhow::Error {
+    crate::spec::unsupported(message)
+}
+
+struct Opened {
+    stream: Stream,
+    coded: (usize, usize),
+    depth: usize,
+    profile: String,
+    signal: Signal,
+    color: Color,
+}
+
+fn open_h264(path: &Path, video: &Track) -> Result<Opened> {
+    let avcc = sample_entry(video)
+        .and_then(|entry| entry.get(78..))
+        .and_then(|children| child_box(children, *b"avcC"))
+        .map(<[u8]>::to_vec)
+        .ok_or_else(|| {
+            unsupported("the H.264 track has no decoder configuration (avcC); the file is damaged")
+        })?;
+    let config = parse_avcc_config(&avcc)
+        .map_err(|error| unsupported(format!("the H.264 configuration is damaged: {error}")))?;
+    let length_size = config.length_size;
+    let mut info = config
+        .sps_nals
+        .first()
+        .map(parse_sps_info)
+        .transpose()
+        .map_err(|error| unsupported(format!("the H.264 parameters are damaged: {error}")))?;
+    if info.is_none() {
+        let mut file = BufReader::new(File::open(path)?);
+        let mut bytes = Vec::new();
+        read_sample(&mut file, &video.samples[0], &mut bytes)?;
+        info = parse_avcc(&bytes, length_size)
+            .iter()
+            .find(|nal| nal.nal_unit_type == NalUnitType::Sps)
+            .map(parse_sps_info)
+            .transpose()
+            .map_err(|error| unsupported(format!("the H.264 parameters are damaged: {error}")))?;
+    }
+    let info = info.ok_or_else(|| unsupported("the H.264 track has no sequence parameter set"))?;
+    check_stream(&info)?;
+    Ok(Opened {
+        coded: (info.width as usize, info.height as usize),
+        depth: info.coded_width as usize * info.coded_height as usize,
+        profile: format!("H.264 {}", profile_name(info.profile)),
+        signal: Signal {
+            primaries: info.primaries,
+            transfer: info.transfer,
+            matrix: info.matrix,
+        },
+        color: Color::new(info.matrix, info.full_range, info.height as usize),
+        stream: Stream::H264 {
+            avcc,
+            length_size,
+            info,
+        },
+    })
+}
+
+fn probe(path: &Path, video: &Track, stream: Stream) -> Result<Opened> {
+    let mut file = BufReader::new(File::open(path)?);
+    let mut bytes = Vec::new();
+    let mut engine = engine(&stream)?;
+    let mut first = None;
+    for (index, sample) in video.samples.iter().enumerate().take(64) {
+        read_sample(&mut file, sample, &mut bytes)?;
+        let (pictures, error) = feed(&mut engine, &bytes, index);
+        if let Some((picture, _)) = pictures.into_iter().next() {
+            first = Some(picture);
+            break;
+        }
+        if let Some(error) = error {
+            return Err(unsupported(format!(
+                "the {} video could not be decoded: {error}",
+                stream_name(&stream)
+            )));
+        }
+        if index == 0 {
+            if let Ok(rest) = finish(&mut engine) {
+                if let Some((picture, _)) = rest.into_iter().next() {
+                    first = Some(picture);
+                    break;
+                }
+            }
+            engine = self::engine(&stream)?;
+            read_sample(&mut file, sample, &mut bytes)?;
+            drop(feed(&mut engine, &bytes, index));
+        }
+    }
+    let picture = first.ok_or_else(|| {
+        unsupported(format!(
+            "the {} video produced no picture; the file is damaged or uses a feature Kimoyo does not support",
+            stream_name(&stream)
+        ))
+    })?;
+    let (width, height) = (picture.width, picture.height);
+    check_size(width, height)?;
+    let (signal, full, profile) = match (&stream, &engine) {
+        (Stream::Hevc(config), _) => (
+            Signal {
+                primaries: 2,
+                transfer: 2,
+                matrix: 2,
+            },
+            false,
+            format!("HEVC {}", super::codecs::hevc_profile(config.profile)),
+        ),
+        (_, Engine::Av1(decoder)) => {
+            let (primaries, transfer, matrix, full, profile) =
+                decoder.sequence().unwrap_or((2, 2, 2, false, 0));
+            let name = match profile {
+                0 => "Main",
+                1 => "High",
+                _ => "Professional",
+            };
+            (
+                Signal {
+                    primaries,
+                    transfer,
+                    matrix,
+                },
+                full,
+                format!("AV1 {name}"),
+            )
+        }
+        _ => (
+            Signal {
+                primaries: 2,
+                transfer: 2,
+                matrix: 2,
+            },
+            false,
+            String::new(),
+        ),
+    };
+    Ok(Opened {
+        coded: (width, height),
+        depth: width.next_multiple_of(64) * height.next_multiple_of(64),
+        profile,
+        color: Color::new(signal.matrix, full, height),
+        signal,
+        stream,
+    })
+}
+
+fn convert(ready: Vec<(Frame, usize)>, out: &mut Vec<(Picture, usize)>) -> Result<()> {
+    for (frame, index) in ready {
+        if index != usize::MAX {
+            out.push((Picture::from_frame(frame)?, index));
+        }
+    }
+    Ok(())
+}
+
+fn undecodable_reason(codec: [u8; 4]) -> &'static str {
+    match &codec {
+        b"vp09" | b"vp08" => "; no VP8 or VP9 decoder is included yet",
+        b"mp4v" => "; no MPEG-4 Part 2 (Xvid, DivX) decoder is included",
+        b"apch" | b"apcn" | b"apcs" | b"apco" | b"ap4h" | b"ap4x" => {
+            "; no Apple ProRes decoder is included"
+        }
+        _ => "",
+    }
+}
+
+fn stream_name(stream: &Stream) -> &'static str {
+    match stream {
+        Stream::H264 { .. } => "H.264",
+        Stream::Hevc(_) => "HEVC",
+        Stream::Av1 => "AV1",
+    }
+}
+
+fn engine(stream: &Stream) -> Result<Engine> {
+    Ok(match stream {
+        Stream::H264 {
+            avcc,
+            info,
+            length_size,
+        } => {
+            let depth = info
+                .max_reorder_frames
+                .map_or(16, |frames| frames as usize + 2)
+                .clamp(2, 16);
+            let mut decoder: OrderedDecoder<usize> = OrderedDecoder::with_max_depth(depth);
+            let config = parse_avcc_config(avcc).map_err(|error| {
+                unsupported(format!("the H.264 configuration is damaged: {error}"))
+            })?;
+            for nal in config.sps_nals.iter().chain(&config.pps_nals) {
+                drop(
+                    decoder
+                        .decode_nal_with_meta(nal, usize::MAX)
+                        .map_err(|error| {
+                            unsupported(format!("the H.264 parameters are damaged: {error}"))
+                        })?,
+                );
+            }
+            Engine::H264(Box::new(decoder), *length_size)
+        }
+        Stream::Hevc(config) => {
+            Engine::Hevc(Box::new(super::codecs::Hevc::new(config).map_err(
+                |error| unsupported(format!("the HEVC parameters are damaged: {error}")),
+            )?))
+        }
+        Stream::Av1 => {
+            Engine::Av1(Box::new(super::codecs::Av1::new().map_err(|error| {
+                anyhow!("the AV1 decoder could not start: {error}")
+            })?))
+        }
+    })
+}
+
+fn feed(
+    engine: &mut Engine,
+    bytes: &[u8],
+    index: usize,
+) -> (Vec<(Picture, usize)>, Option<String>) {
+    match engine {
+        Engine::H264(decoder, length_size) => {
+            let mut out = Vec::new();
+            for nal in parse_avcc(bytes, *length_size) {
+                match decoder.decode_nal_with_meta(&nal, index) {
+                    Ok(ready) => {
+                        if let Err(error) = convert(ready, &mut out) {
+                            return (out, Some(error.to_string()));
+                        }
+                    }
+                    Err(error) => return (out, Some(error.to_string())),
+                }
+            }
+            (out, None)
+        }
+        Engine::Hevc(decoder) => match decoder.feed(bytes, index) {
+            Ok(out) => (out, None),
+            Err((error, out)) => (out, Some(error.to_string())),
+        },
+        Engine::Av1(decoder) => match decoder.feed(bytes, index) {
+            Ok(out) => (out, None),
+            Err(error) => (Vec::new(), Some(error.to_string())),
+        },
+    }
+}
+
+fn finish(engine: &mut Engine) -> Result<Vec<(Picture, usize)>> {
+    match engine {
+        Engine::H264(decoder, _) => {
+            let mut out = Vec::new();
+            convert(decoder.flush_with_meta(), &mut out)?;
+            Ok(out)
+        }
+        Engine::Hevc(decoder) => decoder.flush(),
+        Engine::Av1(decoder) => decoder
+            .flush()
+            .map_err(|error| unsupported(format!("the AV1 video could not be decoded: {error}"))),
+    }
 }
 
 fn sample_entry(track: &Track) -> Option<&[u8]> {
@@ -461,7 +808,7 @@ fn presentation(track: &Track, movie_timescale: u32) -> (Vec<f64>, f64, f64) {
     } else {
         0
     };
-    let end = empty + track.presented_seconds(movie_timescale);
+    let end = track.presented_end(movie_timescale);
     let scale = f64::from(track.timescale);
     let mut dts = 0i64;
     let pts = track
@@ -491,71 +838,66 @@ pub fn workers_cap() -> usize {
 
 impl Clip {
     pub fn open(path: &Path) -> Result<Self> {
-        if !mp4::is_mp4(path) {
-            return Err(invalid(format!(
-                "{} is not an MP4 or MOV file; Kimoyo decodes H.264 video in MP4, MOV, M4V and 3GP files",
-                path.display()
-            )));
-        }
-        let movie = mp4::read(path)?;
+        let movie = super::demux::open(path)?;
         let track = movie
             .tracks
             .iter()
             .position(|track| track.is_video() && !track.samples.is_empty())
-            .ok_or_else(|| invalid(format!("{} has no video track", path.display())))?;
+            .ok_or_else(|| unsupported(format!("{} has no video track", path.display())))?;
         let video = &movie.tracks[track];
-        if !matches!(&video.codec, b"avc1" | b"avc3") {
-            return Err(invalid(format!(
-                "the video is {} ({}); only H.264 video can be decoded",
-                mp4::codec_name(video.codec),
-                mp4::kind_text(video.codec).trim()
-            )));
-        }
-        let avcc = sample_entry(video)
-            .and_then(|entry| entry.get(78..))
-            .and_then(|children| child_box(children, *b"avcC"))
-            .map(<[u8]>::to_vec)
-            .ok_or_else(|| {
-                invalid("the H.264 track has no decoder configuration (avcC); the file is damaged")
-            })?;
-        let config = parse_avcc_config(&avcc)
-            .map_err(|error| invalid(format!("the H.264 configuration is damaged: {error}")))?;
-        let length_size = config.length_size;
-        let mut info = config
-            .sps_nals
-            .first()
-            .map(parse_sps_info)
-            .transpose()
-            .map_err(|error| invalid(format!("the H.264 parameters are damaged: {error}")))?;
-        if info.is_none() {
-            let mut file = BufReader::new(File::open(path)?);
-            let mut bytes = Vec::new();
-            read_sample(&mut file, &video.samples[0], &mut bytes)?;
-            info = parse_avcc(&bytes, length_size)
-                .iter()
-                .find(|nal| nal.nal_unit_type == NalUnitType::Sps)
-                .map(parse_sps_info)
-                .transpose()
-                .map_err(|error| invalid(format!("the H.264 parameters are damaged: {error}")))?;
-        }
-        let info = info.ok_or_else(|| invalid("the H.264 track has no sequence parameter set"))?;
-        check_stream(&info)?;
+        let opened = match &video.codec {
+            b"avc1" | b"avc3" => open_h264(path, video)?,
+            b"hvc1" | b"hev1" => {
+                let config = sample_entry(video)
+                    .and_then(|entry| entry.get(78..))
+                    .and_then(|children| child_box(children, *b"hvcC"))
+                    .and_then(super::codecs::hevc_config)
+                    .ok_or_else(|| {
+                        unsupported("the HEVC track has no usable decoder configuration (hvcC); the file is damaged")
+                    })?;
+                if config.chroma == 2 || config.chroma == 0 {
+                    return Err(unsupported(format!(
+                        "the HEVC video uses {} chroma, which the pure-Rust HEVC decoder does not support; 4:2:0 and 4:4:4 are supported",
+                        if config.chroma == 2 {
+                            "4:2:2"
+                        } else {
+                            "monochrome"
+                        }
+                    )));
+                }
+                probe(path, video, Stream::Hevc(config))?
+            }
+            b"av01" => probe(path, video, Stream::Av1)?,
+            other => {
+                return Err(unsupported(format!(
+                    "the video is {} ({}); Kimoyo decodes {DECODABLE} video{}",
+                    video
+                        .source_codec
+                        .clone()
+                        .unwrap_or_else(|| mp4::codec_name(*other).to_owned()),
+                    mp4::kind_text(*other),
+                    undecodable_reason(*other)
+                )));
+            }
+        };
         let (pts, start, end) = presentation(video, movie.timescale);
         let mut order: Vec<usize> = (0..pts.len())
             .filter(|&index| pts[index] >= start - 1e-6 && pts[index] < end - 1e-6)
             .collect();
         order.sort_by(|a, b| pts[*a].total_cmp(&pts[*b]));
         if order.is_empty() {
-            return Err(invalid("the video has no frames to show"));
+            return Err(unsupported("the video has no frames to show"));
         }
         let orient = Orient::from_matrix(&video.matrix);
-        let (width, height) = orient.size(info.width as usize, info.height as usize);
+        let (width, height) = orient.size(opened.coded.0, opened.coded.1);
         Ok(Self {
             path: path.to_path_buf(),
-            avcc,
-            length_size,
-            color: Color::of(&info),
-            info,
+            stream: opened.stream,
+            coded: opened.coded,
+            depth: opened.depth,
+            profile: opened.profile,
+            signal: opened.signal,
+            color: opened.color,
             pts,
             order,
             end,
@@ -590,7 +932,7 @@ impl Clip {
     }
 
     pub fn profile(&self) -> String {
-        profile_name(self.info.profile)
+        self.profile.clone()
     }
 
     pub fn frame_at(&self, time: f64) -> usize {
@@ -623,38 +965,63 @@ impl Clip {
                 return Ok(*known);
             }
         }
-        let mut position = sample.offset;
-        let end = sample.offset + u64::from(sample.size);
-        let mut found = false;
-        let mut head = [0u8; 5];
-        while position + (self.length_size as u64) < end {
-            file.seek(SeekFrom::Start(position))?;
-            let wanted = self.length_size + 1;
-            file.read_exact(&mut head[..wanted]).map_err(|_| {
-                invalid("the video is truncated: a frame runs past the end of the file")
-            })?;
-            let length = head[..self.length_size]
-                .iter()
-                .fold(0u64, |total, byte| (total << 8) | u64::from(*byte));
-            match head[self.length_size] & 0x1f {
-                5 => {
-                    found = true;
-                    break;
-                }
-                1 => break,
-                _ => {}
+        let found = match &self.stream {
+            Stream::H264 { length_size, .. } => Self::h264_idr(file, &sample, *length_size)?,
+            Stream::Hevc(config) => {
+                let mut bytes = Vec::new();
+                read_sample(file, &sample, &mut bytes)?;
+                super::codecs::hevc_kind(&bytes, config.length_size)
+                    .is_some_and(rust_h265::NalUnitType::is_irap)
             }
-            position += self.length_size as u64 + length;
-        }
+            Stream::Av1 => true,
+        };
         if let Ok(mut cache) = self.idr.lock() {
             cache.insert(index, found);
         }
         Ok(found)
     }
 
+    fn h264_idr(file: &mut BufReader<File>, sample: &Sample, length_size: usize) -> Result<bool> {
+        let mut position = sample.offset;
+        let end = sample.offset + u64::from(sample.size);
+        let mut head = [0u8; 5];
+        while position + (length_size as u64) < end {
+            file.seek(SeekFrom::Start(position))?;
+            let wanted = length_size + 1;
+            file.read_exact(&mut head[..wanted]).map_err(|_| {
+                unsupported("the video is truncated: a frame runs past the end of the file")
+            })?;
+            let length = head[..length_size]
+                .iter()
+                .fold(0u64, |total, byte| (total << 8) | u64::from(*byte));
+            match head[length_size] & 0x1f {
+                5 => return Ok(true),
+                1 => return Ok(false),
+                _ => {}
+            }
+            position += length_size as u64 + length;
+        }
+        Ok(false)
+    }
+
+    fn rasl(&self, file: &mut BufReader<File>, index: usize) -> Result<bool> {
+        let Stream::Hevc(config) = &self.stream else {
+            return Ok(false);
+        };
+        let mut bytes = Vec::new();
+        read_sample(file, &self.video().samples[index], &mut bytes)?;
+        Ok(super::codecs::hevc_kind(&bytes, config.length_size)
+            .is_some_and(super::codecs::hevc_rasl))
+    }
+
     fn entry_point(&self, file: &mut BufReader<File>, index: usize) -> Result<usize> {
+        let mut skip = self.rasl(file, index)?;
         for candidate in (0..=index).rev() {
             if self.is_idr(file, candidate)? {
+                if skip && candidate > 0 {
+                    skip = false;
+                    continue;
+                }
                 return Ok(candidate);
             }
         }
@@ -745,88 +1112,70 @@ impl Clip {
     }
 
     pub fn workers(&self, jobs: usize) -> usize {
-        let frame = self.info.coded_width as usize * self.info.coded_height as usize * 4;
+        let frame = self.depth * 4;
         let by_memory = (MEMORY_BUDGET / (frame * 40).max(1)).max(1);
         workers_cap().min(by_memory).min(jobs).max(1)
     }
 
-    fn damaged(
-        &self,
-        error: &rust_h264::error::DecodeError,
-        index: Option<usize>,
-    ) -> anyhow::Error {
+    fn damaged(&self, error: &str, index: Option<usize>) -> anyhow::Error {
         let at = index
             .and_then(|index| self.pts.get(index))
             .map(|time| format!(" at {:.2} s", time.max(0.0)))
             .unwrap_or_default();
-        invalid(format!(
-            "the H.264 video could not be decoded{at}: {error}; the file is damaged or uses a feature Kimoyo does not support"
+        unsupported(format!(
+            "the {} video could not be decoded{at}: {error}; the file is damaged or uses a feature Kimoyo does not support",
+            stream_name(&self.stream)
         ))
     }
 
     fn decode_job(&self, job: &Job, tx: &SyncSender<Result<(usize, Picture)>>) -> Result<()> {
-        let mut wanted = job.emit.clone();
-        wanted.sort_unstable();
-        let mut remaining = wanted.len();
         let mut file = self.reader()?;
-        let depth = self
-            .info
-            .max_reorder_frames
-            .map_or(16, |frames| frames as usize + 2)
-            .clamp(2, 16);
-        let mut decoder: OrderedDecoder<usize> = OrderedDecoder::with_max_depth(depth);
-        let config = parse_avcc_config(&self.avcc)
-            .map_err(|error| invalid(format!("the H.264 configuration is damaged: {error}")))?;
-        for nal in config.sps_nals.iter().chain(&config.pps_nals) {
-            drop(
-                decoder
-                    .decode_nal_with_meta(nal, usize::MAX)
-                    .map_err(|error| self.damaged(&error, None))?,
-            );
-        }
+        let mut engine = engine(&self.stream)?;
+        let mut queue = Reorder::new(&job.emit);
         let samples = &self.video().samples;
         let mut bytes = Vec::new();
         let last = job.last.min(samples.len().saturating_sub(1));
         for (index, sample) in samples.iter().enumerate().take(last + 1).skip(job.first) {
             read_sample(&mut file, sample, &mut bytes)?;
-            for nal in parse_avcc(&bytes, self.length_size) {
-                let ready = decoder
-                    .decode_nal_with_meta(&nal, index)
-                    .map_err(|error| self.damaged(&error, Some(index)))?;
-                if !self.deliver(ready, &wanted, &mut remaining, tx)? {
-                    return Ok(());
-                }
+            let (pictures, error) = feed(&mut engine, &bytes, index);
+            if !self.deliver(pictures, &mut queue, tx)? {
+                return Ok(());
             }
-            if remaining == 0 {
+            if let Some(error) = error {
+                return Err(self.damaged(&error, Some(index)));
+            }
+            if queue.done() {
                 return Ok(());
             }
         }
-        let rest = decoder.flush_with_meta();
-        self.deliver(rest, &wanted, &mut remaining, tx)?;
+        let rest = finish(&mut engine)?;
+        if self.deliver(rest, &mut queue, tx)? {
+            for (index, picture) in queue.drain() {
+                if tx.send(Ok((index, picture))).is_err() {
+                    break;
+                }
+            }
+        }
         Ok(())
     }
 
     fn deliver(
         &self,
-        ready: Vec<(Frame, usize)>,
-        wanted: &[usize],
-        remaining: &mut usize,
+        ready: Vec<(Picture, usize)>,
+        queue: &mut Reorder,
         tx: &SyncSender<Result<(usize, Picture)>>,
     ) -> Result<bool> {
-        for (frame, index) in ready {
-            if wanted.binary_search(&index).is_err() {
-                continue;
-            }
-            if (frame.width, frame.height) != (self.info.width, self.info.height) {
-                return Err(invalid(format!(
+        for (picture, index) in ready {
+            if (picture.width, picture.height) != self.coded {
+                return Err(unsupported(format!(
                     "the video changes size mid-stream ({}x{} to {}x{}), which is not supported",
-                    self.info.width, self.info.height, frame.width, frame.height
+                    self.coded.0, self.coded.1, picture.width, picture.height
                 )));
             }
-            let picture = Picture::from_frame(frame)?.oriented(self.orient);
-            *remaining = remaining.saturating_sub(1);
-            if tx.send(Ok((index, picture))).is_err() {
-                return Ok(false);
+            for (index, picture) in queue.push(index, picture) {
+                if tx.send(Ok((index, picture.oriented(self.orient)))).is_err() {
+                    return Ok(false);
+                }
             }
         }
         Ok(true)
@@ -1161,7 +1510,7 @@ pub fn video_trak(
     )
 }
 
-fn colr_box(info: &SpsInfo, mov: bool) -> Option<Vec<u8>> {
+fn colr_box(info: Signal, mov: bool) -> Option<Vec<u8>> {
     if info.matrix == 2 && info.primaries == 2 && info.transfer == 2 {
         return None;
     }
@@ -1312,7 +1661,7 @@ pub fn write_movie(
             size.0,
             size.1,
             avcc,
-            colr_box(&clip.info, mov),
+            colr_box(clip.signal, mov),
             mov,
         ),
         samples,

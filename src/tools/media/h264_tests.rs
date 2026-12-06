@@ -254,7 +254,7 @@ fn fixture_round_trips_through_the_decoder() {
     let clip = Clip::open(&path).unwrap();
     assert_eq!((clip.width, clip.height), (WIDTH, HEIGHT));
     assert_eq!(clip.order.len(), FRAMES);
-    assert_eq!(clip.profile(), "High");
+    assert_eq!(clip.profile(), "H.264 High");
     assert!((clip.fps() - 25.0).abs() < 0.01);
     let jobs = clip.range_jobs(&clip.order, 4, false).unwrap();
     assert_eq!(jobs.len(), 4);

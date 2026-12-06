@@ -38,6 +38,7 @@ ab_glyph = { version = "0.2", default-features = false, features = ["std"] }
 aes-gcm = { version = "0.11", default-features = false, features = ["aes"] }
 anyhow = "1.0"
 argon2 = { version = "0.6", default-features = false, features = ["alloc", "password-hash"] }
+av1oxide = { version = "0.6", default-features = false, features = ["std"] }
 av1oxide-image = "0.2"
 barcoders = { version = "2.0", default-features = false, features = ["std"] }
 base64 = "0.23"
@@ -151,6 +152,7 @@ rsa = { version = "0.10", default-features = false, features = ["encoding", "std
 rubato = { version = "5.1", default-features = false }
 rust-stemmers = "1.2"
 rust_h264 = { version = "0.6", default-features = false, features = ["std"] }
+rust_h265 = { version = "0.4", default-features = false }
 rustfft = "6.4"
 rusty_aac = { version = "2.3", default-features = false }
 rustls = { version = "0.23", default-features = false, features = ["std", "tls12"] }

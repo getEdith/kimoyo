@@ -20,7 +20,11 @@ use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, Param, choice, file, float, int, list, out, short};
 use crate::{aliases, examples, params};
 
-pub const VIDEO: Param = file("input", "H.264 video: MP4, MOV, M4V or 3GP").pos();
+pub const VIDEO: Param = file(
+    "input",
+    "Video (H.264, HEVC or AV1) in MP4, MOV, M4V, 3GP, MKV, WebM or AVI",
+)
+.pos();
 const IMAGE_EXTS: [&str; 4] = ["png", "jpg", "jpeg", "webp"];
 const CANVAS_SIDE_MAX: u32 = 16_384;
 const ANIMATION_BYTES_MAX: usize = 1 << 30;
@@ -31,7 +35,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "video-frames",
             Category::Media,
-            "Save frames of an H.264 video as PNG, JPEG or WebP images: every N seconds, at given times, or every Nth frame",
+            "Save frames of a video (H.264, HEVC or AV1) as PNG, JPEG or WebP images: every N seconds, at given times, or every Nth frame",
             params![
                 VIDEO,
                 float("every", "Save one frame every this many seconds (the default is every second)", 0.04, 3_600.0).optional(),
@@ -63,7 +67,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "video-thumbnails",
             Category::Media,
-            "Make a contact sheet: a grid of evenly spaced frames from an H.264 video, with their times",
+            "Make a contact sheet: a grid of evenly spaced frames from a video (H.264, HEVC or AV1), with their times",
             params![
                 VIDEO,
                 int("columns", "Thumbnails per row", 1, 12).default("4"),
@@ -91,7 +95,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "video-to-gif",
             Category::Media,
-            "Turn a clip of an H.264 video into an animated GIF with an optimized palette, dithering and frame differencing",
+            "Turn a clip of a video (H.264, HEVC or AV1) into an animated GIF with an optimized palette, dithering and frame differencing",
             params![
                 VIDEO,
                 float("start", "Start time in seconds", 0.0, SECONDS_MAX).default("0"),

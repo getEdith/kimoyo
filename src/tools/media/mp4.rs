@@ -240,6 +240,8 @@ pub struct Track {
     pub pcm_frame: Option<u32>,
     pub edit: Edit,
     pub ctts_signed: bool,
+    pub source_codec: Option<String>,
+    pub copyable: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -253,6 +255,8 @@ pub struct Movie {
     pub tracks: Vec<Track>,
     pub file_size: u64,
     pub moov_start: u64,
+    pub container: Option<&'static str>,
+    pub fragmented: bool,
 }
 
 fn full_box(payload: &[u8]) -> Result<(u8, Cursor<'_>)> {
@@ -274,7 +278,7 @@ fn language(code: u16) -> String {
 }
 
 impl Track {
-    fn parse(node: &Node) -> Result<Self> {
+    fn parse(node: &Node, fragmented: bool) -> Result<Self> {
         let tkhd = node
             .child(*b"tkhd")
             .ok_or_else(|| anyhow!("track without tkhd"))?;
@@ -345,12 +349,19 @@ impl Track {
             cursor.skip(6)?;
             sample_rate = Some(cursor.u32()? >> 16);
         }
-        let (samples, pcm_frame, ctts_signed) = expand(stbl, handler)?;
-        let edit = node
+        let (samples, pcm_frame, ctts_signed) = match expand(stbl, handler) {
+            Ok(expanded) => expanded,
+            Err(_) if fragmented => (Vec::new(), None, false),
+            Err(error) => return Err(error),
+        };
+        let mut edit = node
             .find(&[b"edts", b"elst"])
             .map(|elst| parse_edit(&elst.payload))
             .transpose()?
             .unwrap_or_default();
+        if fragmented && edit.duration == Some(0) {
+            edit.duration = None;
+        }
         Ok(Self {
             node: node.clone(),
             id,
@@ -368,6 +379,8 @@ impl Track {
             pcm_frame,
             edit,
             ctts_signed,
+            source_codec: None,
+            copyable: true,
         })
     }
 
@@ -401,6 +414,20 @@ impl Track {
                 self.total_duration().saturating_sub(start) as f64 / f64::from(self.timescale)
             }
         }
+    }
+
+    pub fn presented_end(&self, movie_timescale: u32) -> f64 {
+        let empty = self.edit.empty as f64 / f64::from(movie_timescale.max(1));
+        if self.edit.duration.is_some() {
+            return empty + self.presented_seconds(movie_timescale);
+        }
+        let mut dts = 0i64;
+        let mut last = 0i64;
+        for sample in &self.samples {
+            last = last.max(dts + i64::from(sample.cts) + i64::from(sample.duration));
+            dts += i64::from(sample.duration);
+        }
+        empty + last.max(dts) as f64 / f64::from(self.timescale.max(1))
     }
 
     pub fn rotation(&self) -> i64 {
@@ -601,6 +628,7 @@ pub fn read(path: &Path) -> Result<Movie> {
     let mut moov_bytes = None;
     let mut moov_start = 0;
     let mut fragmented = false;
+    let mut fragments = Vec::new();
     while position + 8 <= file_size {
         file.seek(SeekFrom::Start(position))?;
         let mut header = [0u8; 16];
@@ -624,7 +652,7 @@ pub fn read(path: &Path) -> Result<Movie> {
             if &kind == b"mdat" || &kind == b"free" || &kind == b"skip" {
                 break;
             }
-            return Err(invalid(format!(
+            return Err(unsupported(format!(
                 "{} is not a valid MP4/MOV file (bad box size at byte {position})",
                 path.display()
             )));
@@ -645,32 +673,34 @@ pub fn read(path: &Path) -> Result<Movie> {
                 moov_bytes = Some(bytes);
                 moov_start = position + head;
             }
-            b"moof" => fragmented = true,
+            b"moof" => {
+                if size > MOOV_MAX {
+                    return Err(unsupported("an MP4 fragment index (moof) is too large"));
+                }
+                fragmented = true;
+                fragments.push((position, size));
+            }
             _ => {}
         }
         position += size;
     }
     if ftyp.is_none() && moov_bytes.is_none() {
-        return Err(invalid(format!(
+        return Err(unsupported(format!(
             "{} is not an MP4 or MOV file",
             path.display()
         )));
     }
-    if fragmented {
-        return Err(invalid(
-            "fragmented MP4 files (fMP4/DASH/CMAF) are not supported",
-        ));
-    }
-    let moov_bytes = moov_bytes
-        .ok_or_else(|| invalid("the file has no moov box (index); it may be truncated"))?;
-    let moov = Node::parent(
+    let moov_bytes = moov_bytes.ok_or_else(|| {
+        unsupported("the file has no moov box (index), so it cannot be played; it is probably truncated or still being recorded")
+    })?;
+    let mut moov = Node::parent(
         *b"moov",
         Node::parse_all(&moov_bytes, 0)
-            .map_err(|error| invalid(format!("damaged MP4 index: {error}")))?,
+            .map_err(|error| unsupported(format!("damaged MP4 index: {error}")))?,
     );
     let mvhd = moov
         .child(*b"mvhd")
-        .ok_or_else(|| invalid("the MP4 index has no mvhd box"))?;
+        .ok_or_else(|| unsupported("the MP4 index has no mvhd box"))?;
     let (version, mut cursor) = full_box(&mvhd.payload)?;
     let (created, timescale, duration) = if version == 1 {
         let created = cursor.u64()?;
@@ -684,8 +714,55 @@ pub fn read(path: &Path) -> Result<Movie> {
     let mut tracks = Vec::new();
     for node in moov.children.iter().filter(|node| &node.kind == b"trak") {
         tracks.push(
-            Track::parse(node).map_err(|error| invalid(format!("damaged MP4 track: {error}")))?,
+            Track::parse(node, fragmented)
+                .map_err(|error| unsupported(format!("damaged MP4 track: {error}")))?,
         );
+    }
+    let mut duration = duration;
+    if fragmented {
+        let defaults = trex_defaults(&moov);
+        for (start, size) in fragments {
+            let mut bytes = vec![0u8; size as usize];
+            file.seek(SeekFrom::Start(start))?;
+            file.read_exact(&mut bytes)?;
+            let header = if u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]) == 1 {
+                16
+            } else {
+                8
+            };
+            add_fragment(
+                &mut tracks,
+                &defaults,
+                bytes.get(header..).unwrap_or_default(),
+                start,
+            )
+            .map_err(|error| unsupported(format!("damaged MP4 fragment: {error}")))?;
+        }
+        for track in &tracks {
+            for sample in &track.samples {
+                if sample.offset + u64::from(sample.size) > file_size {
+                    return Err(unsupported(
+                        "the video is truncated: a fragment's media data runs past the end of the file",
+                    ));
+                }
+            }
+        }
+        for track in &mut tracks {
+            if track.edit.duration.is_none() && track.edit.media_time != 0 {
+                let media = track
+                    .total_duration()
+                    .saturating_sub(track.edit.media_time.max(0) as u64);
+                track.edit.duration = Some(scale(media, track.timescale, timescale.max(1)));
+            }
+        }
+        moov.children.retain(|node| &node.kind != b"mvex");
+        if duration == 0 {
+            duration = tracks
+                .iter()
+                .map(|track| scale(track.total_duration(), track.timescale, timescale.max(1)))
+                .max()
+                .unwrap_or(0);
+        }
     }
     let brand = ftyp
         .as_ref()
@@ -702,7 +779,148 @@ pub fn read(path: &Path) -> Result<Movie> {
         tracks,
         file_size,
         moov_start,
+        container: None,
+        fragmented,
     })
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+struct TrackDefaults {
+    duration: u32,
+    size: u32,
+    flags: u32,
+}
+
+fn trex_defaults(moov: &Node) -> Vec<(u32, TrackDefaults)> {
+    let Some(mvex) = moov.child(*b"mvex") else {
+        return Vec::new();
+    };
+    mvex.children
+        .iter()
+        .filter(|node| &node.kind == b"trex")
+        .filter_map(|node| {
+            let (_, mut cursor) = full_box(&node.payload).ok()?;
+            let id = cursor.u32().ok()?;
+            cursor.skip(4).ok()?;
+            Some((
+                id,
+                TrackDefaults {
+                    duration: cursor.u32().ok()?,
+                    size: cursor.u32().ok()?,
+                    flags: cursor.u32().ok()?,
+                },
+            ))
+        })
+        .collect()
+}
+
+fn add_fragment(
+    tracks: &mut [Track],
+    defaults: &[(u32, TrackDefaults)],
+    moof: &[u8],
+    moof_start: u64,
+) -> Result<()> {
+    for traf in Node::parse_all(moof, 0)?
+        .into_iter()
+        .filter(|node| &node.kind == b"traf")
+    {
+        let children = Node::parse_all(&traf.payload, 0)?;
+        let tfhd = children
+            .iter()
+            .find(|node| &node.kind == b"tfhd")
+            .ok_or_else(|| anyhow!("track fragment without tfhd"))?;
+        let (_, mut cursor) = full_box(&tfhd.payload)?;
+        let flags = u32::from_be_bytes([0, tfhd.payload[1], tfhd.payload[2], tfhd.payload[3]]);
+        let id = cursor.u32()?;
+        let mut fallback = defaults
+            .iter()
+            .find(|(track, _)| *track == id)
+            .map(|(_, values)| *values)
+            .unwrap_or_default();
+        let mut base = moof_start;
+        if flags & 0x1 != 0 {
+            base = cursor.u64()?;
+        }
+        if flags & 0x2 != 0 {
+            cursor.skip(4)?;
+        }
+        if flags & 0x8 != 0 {
+            fallback.duration = cursor.u32()?;
+        }
+        if flags & 0x10 != 0 {
+            fallback.size = cursor.u32()?;
+        }
+        if flags & 0x20 != 0 {
+            fallback.flags = cursor.u32()?;
+        }
+        let Some(track) = tracks.iter_mut().find(|track| track.id == id) else {
+            continue;
+        };
+        let mut next_offset = base;
+        for trun in children.iter().filter(|node| &node.kind == b"trun") {
+            let (version, mut cursor) = full_box(&trun.payload)?;
+            let run_flags =
+                u32::from_be_bytes([0, trun.payload[1], trun.payload[2], trun.payload[3]]);
+            let count = cursor.u32()?;
+            let mut offset = if run_flags & 0x1 != 0 {
+                base.checked_add_signed(i64::from(cursor.i32()?))
+                    .ok_or_else(|| anyhow!("bad fragment data offset"))?
+            } else {
+                next_offset
+            };
+            let first_flags = if run_flags & 0x4 != 0 {
+                Some(cursor.u32()?)
+            } else {
+                None
+            };
+            for index in 0..count {
+                let duration = if run_flags & 0x100 != 0 {
+                    cursor.u32()?
+                } else {
+                    fallback.duration
+                };
+                let size = if run_flags & 0x200 != 0 {
+                    cursor.u32()?
+                } else {
+                    fallback.size
+                };
+                let sample_flags = if run_flags & 0x400 != 0 {
+                    cursor.u32()?
+                } else if index == 0 {
+                    first_flags.unwrap_or(fallback.flags)
+                } else {
+                    fallback.flags
+                };
+                let cts = if run_flags & 0x800 != 0 {
+                    let raw = cursor.u32()?;
+                    if version == 0 && raw > i32::MAX as u32 {
+                        i32::MAX
+                    } else {
+                        raw as i32
+                    }
+                } else {
+                    0
+                };
+                if version == 1 && cts < 0 {
+                    track.ctts_signed = true;
+                }
+                track.samples.push(Sample {
+                    offset,
+                    size,
+                    duration,
+                    cts,
+                    sync: track.handler != *b"vide" || sample_flags & 0x0001_0000 == 0,
+                });
+                offset += u64::from(size);
+            }
+            next_offset = offset;
+        }
+    }
+    Ok(())
+}
+
+fn unsupported(message: impl Into<String>) -> anyhow::Error {
+    crate::spec::unsupported(message)
 }
 
 pub fn is_mp4(path: &Path) -> bool {
