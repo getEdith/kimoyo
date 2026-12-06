@@ -1,0 +1,23 @@
+---
+import Docs from "../../../layouts/Docs.astro";
+import { aliasCount, categoryCounts, toolCount, version } from "../../../lib/catalog";
+
+const description = `Reference for all ${toolCount} Kimoyo tools and ${aliasCount} aliases in ${categoryCounts.length} categories, generated from the registry with every argument, type, range and default.`;
+---
+<Docs title="Tool reference | Kimoyo docs" description={description} source="docs/tools/README.md">
+  <h1>Tool reference</h1>
+  <p>Generated from the registry by <code>kimoyo docs</code> for version {version}: {toolCount} tools and {aliasCount} aliases. Each page lists every tool in a category with its arguments, types, ranges, defaults and examples. The same information is available offline with <code>kimoyo &lt;tool&gt; --help</code> and <code>kimoyo describe &lt;tool&gt; --json</code>.</p>
+  <table>
+    <thead><tr><th>Category</th><th>Tools</th><th>Highlights</th></tr></thead>
+    <tbody>
+      {categoryCounts.map((category) => (
+        <tr>
+          <td><a href={`/docs/tools/${category.slug}/`}>{category.label}</a></td>
+          <td>{category.count}</td>
+          <td>{category.blurb}</td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+  <p>Machine-readable versions: <a href="/catalog.json">catalog.json</a> lists every tool with its category, summary and aliases, and <a href="/llms.txt">llms.txt</a> is a plain-text index for language models.</p>
+</Docs>

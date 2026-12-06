@@ -1,0 +1,21 @@
+---
+import type { GetStaticPaths } from "astro";
+import { getCollection, render } from "astro:content";
+import Docs from "../../../layouts/Docs.astro";
+import { categoryCounts } from "../../../lib/catalog";
+
+export const getStaticPaths = (async () => {
+  const entries = await getCollection("reference");
+  return categoryCounts.flatMap((category) => {
+    const entry = entries.find((item) => item.id === category.slug);
+    return entry ? [{ params: { category: category.slug }, props: { category, entry } }] : [];
+  });
+}) satisfies GetStaticPaths;
+
+const { category, entry } = Astro.props;
+const { Content, headings } = await render(entry);
+const description = `Kimoyo ${category.label.toLowerCase()} reference: ${category.count} local tools for ${category.blurb.charAt(0).toLowerCase()}${category.blurb.slice(1)}. Arguments, defaults and examples.`;
+---
+<Docs title={`${category.label} tools | Kimoyo docs`} description={description} headings={headings} source={`docs/tools/${category.slug}.md`}>
+  <Content />
+</Docs>

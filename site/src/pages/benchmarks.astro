@@ -1,0 +1,121 @@
+---
+import { getEntry, render } from "astro:content";
+import Base from "../layouts/Base.astro";
+import { areas, benchmarks, platforms, primaryPlatform, type Task } from "../lib/benchmarks";
+import { duration, kilobytes, megabytes, megabytesPrecise } from "../lib/format";
+
+const notes = await getEntry("docs", "benchmarks");
+const rendered = notes ? await render(notes) : undefined;
+const Notes = rendered?.Content;
+
+const slowest = Math.max(...benchmarks.tasks.map((task) => task.median_ms));
+const width = (task: Task) => `${Math.max(2, (Math.log10(task.median_ms + 1) / Math.log10(slowest + 1)) * 100).toFixed(1)}%`;
+const fastest = [...benchmarks.tasks].sort((a, b) => a.median_ms - b.median_ms)[0];
+
+const description = `Kimoyo benchmarks: a ${megabytes(primaryPlatform.bytes)} binary that starts in ${duration(benchmarks.startup_ms)}, with timings and peak memory for ${benchmarks.tasks.length} real image, PDF, audio, video, data and file tasks.`;
+
+const mcpRows = [
+  ["initialize handshake", duration(benchmarks.mcp.initialize_ms)],
+  ["tools/list", duration(benchmarks.mcp.list_ms)],
+  ["search_tools call", duration(benchmarks.mcp.search_ms)],
+  ["run_tool on a text tool", duration(benchmarks.mcp.run_text_ms)],
+  ["tools/list payload (compact mode)", kilobytes(benchmarks.mcp.tools_list_bytes)],
+];
+---
+<Base title="Benchmarks | Kimoyo" description={description} type="article">
+  <div class="wrap bench">
+    <header class="bench-head">
+      <p class="eyebrow">Benchmarks</p>
+      <h1>Fast enough that you stop noticing.</h1>
+      <p class="lede">Kimoyo {benchmarks.version} on a {benchmarks.machine}, measured {benchmarks.date}. {benchmarks.method}.</p>
+    </header>
+
+    <div class="summary">
+      <div><b>{megabytes(primaryPlatform.bytes)}</b><span>binary, {primaryPlatform.name}</span></div>
+      <div><b>{duration(benchmarks.startup_ms)}</b><span>startup</span></div>
+      <div><b>{duration(benchmarks.mcp.initialize_ms)}</b><span>MCP handshake</span></div>
+      <div><b>{duration(fastest.median_ms)}</b><span>fastest task: {fastest.task}</span></div>
+    </div>
+
+    <section aria-labelledby="tasks">
+      <h2 id="tasks">Tasks</h2>
+      <p class="muted">Median wall time per task, including process start, and peak resident memory. Bars use a log scale.</p>
+      <div class="table-scroll">
+        <table class="data-table tasks">
+          <thead><tr><th>Task</th><th class="num">Median</th><th class="bar-col"><span class="visually-hidden">Relative time</span></th><th class="num">Peak memory</th></tr></thead>
+          <tbody>
+            {areas.flatMap((area) => [
+              <tr class="group"><th colspan="4" scope="rowgroup">{area}</th></tr>,
+              ...benchmarks.tasks.filter((task) => task.area === area).map((task) => (
+                <tr>
+                  <td>{task.task}</td>
+                  <td class="num">{duration(task.median_ms)}</td>
+                  <td class="bar-col"><span class="bar" style={`width:${width(task)}`}></span></td>
+                  <td class="num">{task.peak_mb} MB</td>
+                </tr>
+              )),
+            ])}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <div class="pair">
+      <section aria-labelledby="size">
+        <h2 id="size">Binary size</h2>
+        <p class="muted">One self-contained file per platform. Linux builds are static.</p>
+        <div class="table-scroll">
+          <table class="data-table">
+            <thead><tr><th>Platform</th><th class="num">Size</th><th class="num">Bytes</th></tr></thead>
+            <tbody>
+              {platforms.map((platform) => (
+                <tr><td>{platform.name}</td><td class="num">{megabytesPrecise(platform.bytes)}</td><td class="num">{platform.bytes.toLocaleString("en-US")}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section aria-labelledby="mcp">
+        <h2 id="mcp">MCP server</h2>
+        <p class="muted">Round trips over stdio against <code>kimoyo mcp</code> in compact mode.</p>
+        <div class="table-scroll">
+          <table class="data-table">
+            <thead><tr><th>Measurement</th><th class="num">Result</th></tr></thead>
+            <tbody>
+              {mcpRows.map(([label, value]) => <tr><td>{label}</td><td class="num">{value}</td></tr>)}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    {Notes && (
+      <section class="prose notes" aria-label="Methodology">
+        <Notes />
+      </section>
+    )}
+  </div>
+</Base>
+
+<style>
+  .bench { padding-top: 56px; padding-bottom: 72px; }
+  .bench-head h1 { font-size: clamp(34px, 6vw, 56px); letter-spacing: -0.045em; line-height: 1.04; margin: 0 0 16px; font-weight: 700; max-width: 16ch; }
+  .lede { color: var(--muted); font-size: 17px; max-width: 720px; margin: 0; }
+  .summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-top: 1px solid var(--line); border-left: 1px solid var(--line); margin: 40px 0 56px; }
+  @media (min-width: 820px) { .summary { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+  .summary div { padding: 20px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .summary b { font-size: clamp(28px, 4.5vw, 40px); letter-spacing: -0.04em; line-height: 1; font-weight: 650; }
+  .summary span { color: var(--muted); font-size: 14px; }
+  h2 { font-size: 24px; letter-spacing: -0.025em; margin: 0 0 6px; font-weight: 600; }
+  .muted { color: var(--muted); margin: 0 0 16px; font-size: 14px; }
+  .muted code { font-size: 0.92em; }
+  .tasks tr.group th { padding-top: 18px; color: var(--text); font-size: 12px; background: var(--bg-2); }
+  .bar-col { width: 28%; min-width: 90px; }
+  @media (max-width: 639px) { .bar-col { display: none; } }
+  .bar { display: block; height: 8px; border-radius: 4px; background: var(--text); opacity: 0.85; margin-top: 7px; }
+  .pair { display: grid; gap: 40px; margin-top: 56px; grid-template-columns: minmax(0, 1fr); }
+  @media (min-width: 900px) { .pair { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+  .notes { margin-top: 24px; max-width: 760px; }
+  .notes :global(h1) { display: none; }
+  .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+</style>

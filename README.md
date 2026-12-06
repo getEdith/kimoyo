@@ -50,7 +50,7 @@ echo "Hello World" | kimoyo kebab-case
 
 ```text
 $ kimoyo image-resize photo.jpg --width 1200
-Wrote photo-resized.jpg (298.3 KB)
+Wrote photo-resized.jpg (298.3 KB) in 241ms
 width: 1200
 height: 675
 format: jpeg
@@ -67,7 +67,9 @@ format: jpeg
 - Exit codes: `0` success, `1` the tool failed, `2` invalid arguments.
 
 The [tool reference](docs/tools/README.md) is generated from the registry and
-lists every tool with its arguments, types, ranges and defaults.
+lists every tool with its arguments, types, ranges and defaults. The
+[documentation](docs/README.md) covers installation, the CLI conventions, MCP
+and agent setup, recipes, supported formats, benchmarks and architecture.
 
 ## Use it from AI agents
 

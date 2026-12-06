@@ -1,0 +1,16 @@
+{
+  "name": "kimoyo-site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "reference": "node scripts/reference.mjs",
+    "dev": "node scripts/reference.mjs && astro dev",
+    "build": "node scripts/reference.mjs && astro build",
+    "preview": "astro preview"
+  },
+  "dependencies": {
+    "@astrojs/markdown-satteri": "0.4.10",
+    "@astrojs/sitemap": "3.7.7",
+    "astro": "7.4.14"
+  }
+}

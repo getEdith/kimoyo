@@ -1,0 +1,22 @@
+---
+import type { GetStaticPaths } from "astro";
+import { getCollection, render } from "astro:content";
+import Docs from "../../layouts/Docs.astro";
+import { docPages, standalonePages } from "../../data/docs";
+
+export const getStaticPaths = (async () => {
+  const entries = await getCollection("docs");
+  return docPages
+    .filter((page) => page.slug && !standalonePages[page.slug])
+    .flatMap((page) => {
+      const entry = entries.find((item) => item.id === page.slug);
+      return entry ? [{ params: { slug: page.slug }, props: { page, entry } }] : [];
+    });
+}) satisfies GetStaticPaths;
+
+const { page, entry } = Astro.props;
+const { Content, headings } = await render(entry);
+---
+<Docs title={`${page.title} | Kimoyo docs`} description={page.description} headings={headings} source={`docs/${page.slug}.md`}>
+  <Content />
+</Docs>

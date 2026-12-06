@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.astro/
+.wrangler/
+src/generated/
+public/catalog.json
+public/llms.txt
+public/install.sh
