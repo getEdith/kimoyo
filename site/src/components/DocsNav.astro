@@ -2,6 +2,8 @@
 import { navGroups } from "../lib/nav";
 
 const path = Astro.url.pathname;
+const active = (href: string) =>
+  href === path || (href.startsWith("/docs/tools/") && href !== "/docs/tools/" && path.startsWith(href));
 ---
 <nav aria-label="Documentation">
   {navGroups.map((group) => (
@@ -10,7 +12,7 @@ const path = Astro.url.pathname;
       <ul>
         {group.links.map((link) => (
           <li>
-            <a href={link.href} aria-current={link.href === path ? "page" : undefined}>
+            <a href={link.href} aria-current={active(link.href) ? "page" : undefined}>
               <span>{link.label}</span>
               {link.count !== undefined && <span class="count">{link.count}</span>}
             </a>

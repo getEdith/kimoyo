@@ -1,0 +1,38 @@
+---
+import type { GetStaticPaths } from "astro";
+import Docs from "../../../../layouts/Docs.astro";
+import { categoryCounts } from "../../../../lib/catalog";
+import { toolHref, toolsIn } from "../../../../lib/tools";
+
+export const getStaticPaths = (() =>
+  categoryCounts.map((category) => ({ params: { category: category.slug }, props: { category } }))) satisfies GetStaticPaths;
+
+const { category } = Astro.props;
+const list = toolsIn(category.slug);
+const description = `Kimoyo ${category.label.toLowerCase()} reference: ${category.count} local tools for ${category.blurb.charAt(0).toLowerCase()}${category.blurb.slice(1)}. Arguments, defaults and examples.`;
+---
+<Docs title={`${category.label} tools | Kimoyo docs`} description={description} source={`docs/tools/${category.slug}.md`}>
+  <p class="crumbs"><a href="/docs/tools/">Tool reference</a></p>
+  <h1>{category.label}</h1>
+  <p>{category.count} tools. {category.blurb}.</p>
+  <ul class="tool-list">
+    {list.map((tool) => (
+      <li>
+        <a href={toolHref(tool)}><code>{tool.name}</code></a>
+        <span>{tool.summary}</span>
+      </li>
+    ))}
+  </ul>
+  <script is:inline define:vars={{ names: list.map((tool) => tool.name), base: `/docs/tools/${category.slug}/` }}>
+    const wanted = decodeURIComponent(location.hash.slice(1));
+    if (names.includes(wanted)) location.replace(`${base}${wanted}/`);
+  </script>
+</Docs>
+
+<style>
+  .crumbs { font-size: 13px; margin: 0 0 12px; }
+  .tool-list { list-style: none; padding: 0; margin: 24px 0 0; border-top: 1px solid var(--line); }
+  .tool-list li { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; padding: 12px 0; margin: 0; border-bottom: 1px solid var(--line); }
+  @media (min-width: 720px) { .tool-list li { grid-template-columns: 240px minmax(0, 1fr); gap: 16px; } }
+  .tool-list span { color: var(--muted); }
+</style>
