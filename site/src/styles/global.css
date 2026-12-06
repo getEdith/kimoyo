@@ -45,7 +45,7 @@ body {
 a { color: inherit; }
 code, pre, kbd { font-family: var(--mono); }
 img { max-width: 100%; height: auto; }
-.wrap { max-width: 1120px; margin: 0 auto; padding: 0 16px; }
+.wrap { max-width: 1440px; margin: 0 auto; padding: 0 16px; }
 @media (min-width: 720px) { .wrap { padding: 0 32px; } }
 .skip { position: absolute; left: -9999px; }
 .skip:focus { left: 16px; top: 12px; z-index: 50; background: var(--text); color: var(--bg); padding: 6px 12px; border-radius: 6px; }
