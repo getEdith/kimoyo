@@ -9,8 +9,8 @@ use lopdf::{Dictionary, Document, Object, ObjectId, Stream, dictionary};
 use serde_json::json;
 
 use super::common::{
-    file_size, folder_target, get_dict, invalid, load, name_of, number, paper_size, pdf_target,
-    resolve, round2, unique,
+    file_size, folder_target, get_dict, load, name_of, number, paper_size, pdf_target, resolve,
+    round2, unique, unsupported,
 };
 use super::draw::{Canvas, multiply};
 use crate::output::{self, Output, human_bytes};
@@ -125,10 +125,10 @@ pub fn decode_any(bytes: &[u8], label: &str) -> Result<DynamicImage> {
         .map(|format| image::load_from_memory_with_format(bytes, format));
     match by_extension {
         Some(Ok(image)) => Ok(image),
-        Some(Err(inner)) => Err(invalid(format!(
+        Some(Err(inner)) => Err(unsupported(format!(
             "{label} is not a supported image: {inner}"
         ))),
-        None => Err(invalid(format!(
+        None => Err(unsupported(format!(
             "{label} is not a supported image ({error}); use JPG, PNG, WebP, GIF, BMP, TIFF, TGA, PNM, HDR, DDS, ICO, QOI or farbfeld"
         ))),
     }

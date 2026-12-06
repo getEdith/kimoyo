@@ -4,7 +4,9 @@ use anyhow::Result;
 use lopdf::{Dictionary, Document, Object, ObjectId, Stream, dictionary};
 use serde_json::{Map, Value, json};
 
-use super::common::{get_dict, invalid, name_of, number, open, pdf_target, resolve, save, text_of};
+use super::common::{
+    get_dict, invalid, name_of, number, open, pdf_target, resolve, save, text_of, unsupported,
+};
 use super::draw::fmt;
 use crate::output::Output;
 use crate::spec::Args;
@@ -261,7 +263,7 @@ pub fn forms(args: &Args) -> Result<Output> {
         ));
     };
     if fields.is_empty() {
-        return Err(invalid(format!(
+        return Err(unsupported(format!(
             "{} has no form fields to fill",
             input.display()
         )));

@@ -172,7 +172,7 @@ pub fn unlock(args: &Args) -> Result<Output> {
     let bytes = read(args)?;
     let password = args.str("password")?;
     let check = open_raw(&bytes, Some(password), &input.display().to_string())?;
-    if check.encryption_state.is_none() {
+    if !check.trailer.has(b"Encrypt") && check.encryption_state.is_none() {
         return Err(invalid(format!(
             "{} is not password protected",
             input.display()
@@ -194,7 +194,7 @@ pub fn change_password(args: &Args) -> Result<Output> {
     let label = input.display().to_string();
     let current = args.str("password")?;
     let raw = open_raw(&bytes, Some(current), &label)?;
-    if raw.encryption_state.is_none() {
+    if !raw.trailer.has(b"Encrypt") && raw.encryption_state.is_none() {
         return Err(invalid(format!(
             "{label} is not password protected; use pdf-protect"
         )));

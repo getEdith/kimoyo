@@ -14,7 +14,7 @@ use hayro::{RenderCache, RenderSettings, render_into};
 use image::{DynamicImage, ImageFormat, RgbaImage};
 use serde_json::json;
 
-use super::common::{invalid, multi_targets, parse_pages};
+use super::common::{invalid, multi_targets, parse_pages, unsupported};
 use crate::output::{self, Output};
 use crate::spec::Args;
 
@@ -32,12 +32,15 @@ pub fn open_pdf_bytes(bytes: Vec<u8>, password: Option<&str>, label: &str) -> Re
         None => Pdf::new(bytes),
     };
     result.map_err(|error| match error {
-        hayro::hayro_syntax::LoadPdfError::Decryption(_) => invalid(format!(
-            "{label} is password protected or the password is wrong; pass `password`"
+        hayro::hayro_syntax::LoadPdfError::Decryption(_) if password.is_some() => invalid(format!(
+            "the password is wrong for {label}; pass the correct `password`"
         )),
-        hayro::hayro_syntax::LoadPdfError::Invalid => {
-            invalid(format!("{label} could not be read as a PDF"))
+        hayro::hayro_syntax::LoadPdfError::Decryption(_) => {
+            invalid(format!("{label} is password protected; pass `password`"))
         }
+        hayro::hayro_syntax::LoadPdfError::Invalid => unsupported(format!(
+            "{label} could not be read as a PDF (it may be damaged or truncated)"
+        )),
     })
 }
 

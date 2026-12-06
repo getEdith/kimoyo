@@ -631,7 +631,9 @@ pub fn delete_blank(args: &Args) -> Result<Output> {
         }
     }
     if keep.is_empty() {
-        return Err(invalid("every page looks blank; nothing would be left"));
+        return Err(anyhow::anyhow!(
+            "every page looks blank, so nothing would be left; nothing was written"
+        ));
     }
     let path = pdf_target(args, &input, "no-blanks");
     let mut out = assemble(std::slice::from_ref(&doc), &keep)?;

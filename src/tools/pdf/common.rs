@@ -14,6 +14,10 @@ pub fn invalid(message: impl Into<String>) -> anyhow::Error {
     anyhow::Error::new(Invalid(message.into()))
 }
 
+pub fn unsupported(message: impl Into<String>) -> anyhow::Error {
+    crate::spec::unsupported(message)
+}
+
 pub fn load(path: &Path) -> Result<Document> {
     open(path, None)
 }
@@ -26,20 +30,24 @@ pub fn open(path: &Path, password: Option<&str>) -> Result<Document> {
 pub fn open_bytes(bytes: &[u8], password: Option<&str>, label: &str) -> Result<Document> {
     let mut doc = open_raw(bytes, password, label)?;
     if doc.trailer.has(b"Encrypt") && doc.encryption_state.is_none() {
-        return Err(invalid(format!(
-            "{label} is password protected; pass `password` or unlock it with pdf-unlock first"
-        )));
+        return Err(invalid(if password.is_some() {
+            format!("the password is wrong for {label}; pass the correct `password`")
+        } else {
+            format!(
+                "{label} is password protected; pass `password` or unlock it with pdf-unlock first"
+            )
+        }));
     }
     strip_encryption(&mut doc);
     if doc.get_pages().is_empty() {
-        return Err(invalid(format!("{label} has no pages")));
+        return Err(unsupported(format!("{label} has no pages")));
     }
     Ok(doc)
 }
 
 pub fn open_raw(bytes: &[u8], password: Option<&str>, label: &str) -> Result<Document> {
     if !bytes.starts_with(b"%PDF") && !bytes.windows(5).take(1024).any(|w| w == b"%PDF-") {
-        return Err(invalid(format!("{label} is not a PDF file")));
+        return Err(unsupported(format!("{label} is not a PDF file")));
     }
     let loaded = match password {
         Some(password) => {
@@ -48,8 +56,12 @@ pub fn open_raw(bytes: &[u8], password: Option<&str>, label: &str) -> Result<Doc
         None => Document::load_mem(bytes),
     };
     loaded.map_err(|error| match error {
-        lopdf::Error::InvalidPassword => invalid(format!("wrong password for {label}")),
-        other => invalid(format!("{label} could not be read as a PDF: {other}")),
+        lopdf::Error::InvalidPassword => invalid(format!(
+            "the password is wrong for {label}; pass the correct `password`"
+        )),
+        other => unsupported(format!(
+            "{label} could not be read as a PDF (it may be damaged or truncated): {other}"
+        )),
     })
 }
 

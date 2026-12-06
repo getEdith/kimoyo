@@ -657,7 +657,7 @@ fn converts_markdown_and_docx() {
         assert!(text.contains(needle), "missing {needle} in {text}");
     }
     let error = try_run("docx-to-pdf", json!({ "input": s(&out) })).unwrap_err();
-    assert!(error.downcast_ref::<crate::spec::Invalid>().is_some());
+    assert!(error.downcast_ref::<crate::spec::Unsupported>().is_some());
 }
 
 #[test]
@@ -951,6 +951,15 @@ fn invalid_message(result: anyhow::Result<Output>) -> String {
     format!("{error:#}")
 }
 
+fn unsupported_message(result: anyhow::Result<Output>) -> String {
+    let error = result.expect_err("expected an error");
+    assert!(
+        error.downcast_ref::<crate::spec::Unsupported>().is_some(),
+        "not an unsupported input: {error:#}"
+    );
+    format!("{error:#}")
+}
+
 #[test]
 fn page_ranges_at_the_edges() {
     let dir = tempfile::tempdir().unwrap();
@@ -1097,12 +1106,12 @@ fn encrypted_inputs_need_the_right_password() {
         "pdf-to-text",
         json!({ "input": s(&locked), "password": "wrong" }),
     ));
-    assert!(message.contains("password"), "{message}");
+    assert!(message.contains("password is wrong"), "{message}");
     let message = invalid_message(try_run(
         "pdf-unlock",
         json!({ "input": s(&locked), "password": "wrong", "output": s(&dir.path().join("u.pdf")) }),
     ));
-    assert!(message.contains("password"), "{message}");
+    assert!(message.contains("password is wrong"), "{message}");
     let text = run(
         "pdf-to-text",
         json!({ "input": s(&locked), "password": "s3cret" }),
@@ -1167,12 +1176,12 @@ fn corrupt_and_truncated_files_fail_cleanly() {
             let result = std::panic::catch_unwind(|| try_run(tool, Value::Object(args)));
             let result = result.unwrap_or_else(|_| panic!("{tool} panicked on {}", bad.display()));
             if bad != &truncated {
-                let message = invalid_message(result);
+                let message = unsupported_message(result);
                 assert!(!message.is_empty(), "{tool}");
             }
         }
     }
-    let message = invalid_message(try_run(
+    let message = unsupported_message(try_run(
         "pdf-merge",
         json!({ "inputs": [s(&good), s(&text)], "output": s(&out) }),
     ));
@@ -1458,10 +1467,11 @@ fn forms_list_fill_and_flatten() {
         run("pdf-forms", json!({ "input": s(&plain) })).text,
         "No form fields"
     );
-    invalid_message(try_run(
+    let message = unsupported_message(try_run(
         "pdf-forms",
         json!({ "input": s(&plain), "values": { "a": "b" }, "output": s(&dir.path().join("p.pdf")) }),
     ));
+    assert!(message.contains("no form fields"), "{message}");
 }
 
 #[test]
@@ -1682,7 +1692,7 @@ fn images_to_pdf_reads_formats_without_magic_bytes() {
     );
     let renamed = dir.path().join("p.dds");
     std::fs::write(&renamed, b"not an image at all").unwrap();
-    let message = invalid_message(try_run(
+    let message = unsupported_message(try_run(
         "images-to-pdf",
         json!({ "inputs": [s(&renamed)], "output": s(&out) }),
     ));
