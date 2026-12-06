@@ -1,5 +1,34 @@
 use crate::registry::Tool;
+use crate::spec::{Param, file, files};
+
+mod animate;
+mod captions;
+mod common;
+mod compose;
+mod convert;
+mod filters;
+mod geometry;
+mod keying;
+mod meta;
+mod pixel;
+mod text_draw;
+
+#[cfg(test)]
+mod tests;
+
+pub const INPUT: Param = file("input", "Image file").pos();
+pub const INPUTS: Param = files("input", "One or more image files").pos();
 
 pub fn tools() -> Vec<Tool> {
-    Vec::new()
+    let mut tools = Vec::new();
+    tools.extend(convert::tools());
+    tools.extend(meta::tools());
+    tools.extend(geometry::tools());
+    tools.extend(filters::tools());
+    tools.extend(pixel::tools());
+    tools.extend(captions::tools());
+    tools.extend(compose::tools());
+    tools.extend(animate::tools());
+    tools.extend(keying::tools());
+    tools
 }

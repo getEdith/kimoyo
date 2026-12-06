@@ -1,0 +1,997 @@
+use std::fs;
+use std::io::Cursor;
+use std::path::{Path, PathBuf};
+
+use exif::{Field, In, Rational, Tag};
+use image::{DynamicImage, GenericImageView, ImageFormat, Rgb, RgbImage, Rgba, RgbaImage};
+use img_parts::ImageEXIF;
+use img_parts::jpeg::Jpeg;
+use serde_json::{Map, Value, json};
+
+use super::meta::read_exif;
+use crate::output::Output;
+use crate::registry;
+use crate::spec::{Invalid, validate};
+
+fn run(name: &str, args: Value) -> anyhow::Result<Output> {
+    let found = registry::find(name).unwrap();
+    assert!(found.tool.name.len() > 1);
+    let mut map: Map<String, Value> = args.as_object().cloned().unwrap();
+    found.apply_preset(&mut map);
+    let args = validate(found.tool.params, map)?;
+    (found.tool.run)(&args)
+}
+
+fn ok(name: &str, args: Value) -> Output {
+    run(name, args).unwrap()
+}
+
+fn invalid(name: &str, args: Value) -> String {
+    let error = run(name, args).unwrap_err();
+    assert!(
+        error.downcast_ref::<Invalid>().is_some(),
+        "not Invalid: {error:#}"
+    );
+    error.to_string()
+}
+
+fn path_str(path: &Path) -> String {
+    path.display().to_string()
+}
+
+fn gradient(width: u32, height: u32) -> RgbaImage {
+    RgbaImage::from_fn(width, height, |x, y| {
+        Rgba([
+            (x * 255 / width.max(2)) as u8,
+            (y * 255 / height.max(2)) as u8,
+            ((x + y) * 3 % 256) as u8,
+            255,
+        ])
+    })
+}
+
+fn write(dir: &Path, name: &str, image: &RgbaImage) -> PathBuf {
+    let path = dir.join(name);
+    let format = ImageFormat::from_path(&path).unwrap();
+    if format == ImageFormat::Jpeg {
+        DynamicImage::ImageRgba8(image.clone())
+            .to_rgb8()
+            .save_with_format(&path, format)
+            .unwrap();
+    } else {
+        image.save_with_format(&path, format).unwrap();
+    }
+    path
+}
+
+fn open(path: &Path) -> RgbaImage {
+    image::open(path).unwrap().to_rgba8()
+}
+
+fn written(output: &Output) -> PathBuf {
+    output.files.first().cloned().unwrap()
+}
+
+fn exif_jpeg(dir: &Path, orientation: u16) -> PathBuf {
+    let path = write(dir, "plain.jpg", &gradient(40, 20));
+    let fields = [
+        Field {
+            tag: Tag::Make,
+            ifd_num: In::PRIMARY,
+            value: exif::Value::Ascii(vec![b"Acme".to_vec()]),
+        },
+        Field {
+            tag: Tag::Orientation,
+            ifd_num: In::PRIMARY,
+            value: exif::Value::Short(vec![orientation]),
+        },
+        Field {
+            tag: Tag::GPSLatitudeRef,
+            ifd_num: In::PRIMARY,
+            value: exif::Value::Ascii(vec![b"S".to_vec()]),
+        },
+        Field {
+            tag: Tag::GPSLatitude,
+            ifd_num: In::PRIMARY,
+            value: exif::Value::Rational(vec![
+                Rational { num: 33, denom: 1 },
+                Rational { num: 51, denom: 1 },
+                Rational {
+                    num: 3600,
+                    denom: 100,
+                },
+            ]),
+        },
+        Field {
+            tag: Tag::GPSLongitudeRef,
+            ifd_num: In::PRIMARY,
+            value: exif::Value::Ascii(vec![b"E".to_vec()]),
+        },
+        Field {
+            tag: Tag::GPSLongitude,
+            ifd_num: In::PRIMARY,
+            value: exif::Value::Rational(vec![
+                Rational { num: 151, denom: 1 },
+                Rational { num: 12, denom: 1 },
+                Rational { num: 0, denom: 1 },
+            ]),
+        },
+    ];
+    let mut writer = exif::experimental::Writer::new();
+    for field in &fields {
+        writer.push_field(field);
+    }
+    let mut cursor = Cursor::new(Vec::new());
+    writer.write(&mut cursor, false).unwrap();
+    let mut jpeg = Jpeg::from_bytes(fs::read(&path).unwrap().into()).unwrap();
+    jpeg.set_exif(Some(cursor.into_inner().into()));
+    let with_exif = dir.join("exif.jpg");
+    fs::write(&with_exif, jpeg.encoder().bytes()).unwrap();
+    with_exif
+}
+
+#[test]
+fn converts_between_formats() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut source = gradient(30, 20);
+    source.put_pixel(0, 0, Rgba([10, 20, 30, 0]));
+    let png = write(dir.path(), "in.png", &source);
+    let output = ok("png-to-jpg", json!({ "input": [path_str(&png)] }));
+    let jpg = written(&output);
+    assert_eq!(jpg, dir.path().join("in.jpg"));
+    assert_eq!(output.data["format"], "jpeg");
+    let decoded = open(&jpg);
+    assert_eq!(decoded.dimensions(), (30, 20));
+    assert!(decoded.get_pixel(0, 0).0[..3].iter().all(|v| *v > 230));
+
+    let webp = written(&ok("png-to-webp", json!({ "input": [path_str(&png)] })));
+    assert_eq!(open(&webp), source);
+
+    let output = ok(
+        "batch-convert",
+        json!({ "input": [path_str(&png), path_str(&jpg)], "format": "bmp", "output": path_str(&dir.path().join("bmps")), "max_width": 15 }),
+    );
+    assert_eq!(output.files.len(), 2);
+    for file in &output.files {
+        assert_eq!(image::open(file).unwrap().dimensions(), (15, 10));
+    }
+    let tiff = written(&ok(
+        "image-convert",
+        json!({ "input": [path_str(&png)], "format": "tiff" }),
+    ));
+    assert_eq!(open(&tiff), source);
+    let qoi = written(&ok(
+        "image-convert",
+        json!({ "input": [path_str(&png)], "format": "qoi" }),
+    ));
+    assert_eq!(open(&qoi), source);
+}
+
+#[test]
+fn compresses_jpeg_and_png() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("big.jpg");
+    let mut bytes = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, 100)
+        .encode_image(&DynamicImage::ImageRgba8(gradient(300, 200)).to_rgb8())
+        .unwrap();
+    fs::write(&path, &bytes).unwrap();
+    let output = ok(
+        "image-compress",
+        json!({ "input": [path_str(&path)], "quality": 50 }),
+    );
+    let out = written(&output);
+    assert_eq!(out, dir.path().join("big-compressed.jpg"));
+    assert!(fs::metadata(&out).unwrap().len() < bytes.len() as u64);
+    assert!(output.data["bytes_saved"].as_u64().unwrap() > 0);
+    assert_eq!(open(&out).dimensions(), (300, 200));
+
+    let png = write(dir.path(), "shot.png", &gradient(120, 80));
+    let output = ok(
+        "image-optimizer",
+        json!({ "input": [path_str(&png)], "colors": 16 }),
+    );
+    let out = written(&output);
+    let raw = fs::read(&out).unwrap();
+    assert_eq!(raw[25], 3, "PNG should be indexed");
+    let decoded = open(&out);
+    let mut colors: Vec<[u8; 4]> = decoded.pixels().map(|p| p.0).collect();
+    colors.sort_unstable();
+    colors.dedup();
+    assert!(colors.len() <= 16);
+    assert_eq!(decoded.dimensions(), (120, 80));
+}
+
+#[test]
+fn makes_multi_size_icons() {
+    let dir = tempfile::tempdir().unwrap();
+    let png = write(dir.path(), "logo.png", &gradient(300, 150));
+    let output = ok(
+        "image-to-ico",
+        json!({ "input": path_str(&png), "sizes": ["16", "48", "256"] }),
+    );
+    let ico = fs::read(written(&output)).unwrap();
+    assert_eq!(&ico[..4], &[0, 0, 1, 0]);
+    assert_eq!(u16::from_le_bytes([ico[4], ico[5]]), 3);
+    assert_eq!(
+        image::load_from_memory(&ico).unwrap().dimensions(),
+        (256, 256)
+    );
+    invalid(
+        "image-to-ico",
+        json!({ "input": path_str(&png), "sizes": ["17"] }),
+    );
+}
+
+#[test]
+fn reads_and_strips_exif_losslessly() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = exif_jpeg(dir.path(), 6);
+    let view = ok("exif-viewer", json!({ "input": path_str(&path) }));
+    assert_eq!(view.data["gps"]["latitude"], json!(-33.86));
+    assert_eq!(view.data["gps"]["longitude"], json!(151.2));
+    assert_eq!(view.data["fields"]["Make"], "Acme");
+    assert!(
+        view.data["sensitive"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("GPS location"))
+    );
+
+    let meta = ok("image-dimensions", json!({ "input": path_str(&path) }));
+    assert_eq!(meta.data["width"], 20);
+    assert_eq!(meta.data["height"], 40);
+    assert_eq!(meta.data["orientation"], 6);
+
+    let output = ok("exif-remover", json!({ "input": [path_str(&path)] }));
+    let clean = written(&output);
+    assert_eq!(output.data["lossless"], true);
+    let exif = read_exif(&fs::read(&clean).unwrap()).unwrap();
+    assert_eq!(exif.fields().count(), 1);
+    assert!(exif.get_field(Tag::GPSLatitude, In::PRIMARY).is_none());
+    assert!(exif.get_field(Tag::Make, In::PRIMARY).is_none());
+    assert_eq!(
+        exif.get_field(Tag::Orientation, In::PRIMARY)
+            .unwrap()
+            .value
+            .get_uint(0),
+        Some(6)
+    );
+    let before = image::load_from_memory(&fs::read(&path).unwrap())
+        .unwrap()
+        .to_rgb8();
+    let after = image::load_from_memory(&fs::read(&clean).unwrap())
+        .unwrap()
+        .to_rgb8();
+    assert_eq!(before, after);
+
+    let output = ok(
+        "remove-metadata",
+        json!({ "input": [path_str(&path)], "strip_orientation": true, "output": path_str(&dir.path().join("bare.jpg")) }),
+    );
+    assert!(read_exif(&fs::read(written(&output)).unwrap()).is_none());
+}
+
+#[test]
+fn strips_png_text_and_keeps_gif_frames() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("note.png");
+    {
+        let file = fs::File::create(&path).unwrap();
+        let mut encoder = png::Encoder::new(file, 4, 4);
+        encoder.set_color(png::ColorType::Rgba);
+        encoder
+            .add_text_chunk("Author".to_owned(), "Someone Private".to_owned())
+            .unwrap();
+        let mut writer = encoder.write_header().unwrap();
+        writer.write_image_data(&[200u8; 64]).unwrap();
+    }
+    assert!(
+        fs::read(&path)
+            .unwrap()
+            .windows(15)
+            .any(|w| w == b"Someone Private")
+    );
+    let output = ok("remove-metadata", json!({ "input": [path_str(&path)] }));
+    let clean = fs::read(written(&output)).unwrap();
+    assert!(!clean.windows(15).any(|w| w == b"Someone Private"));
+    assert_eq!(output.data["removed"], json!(["text chunks"]));
+    assert_eq!(
+        image::load_from_memory(&clean)
+            .unwrap()
+            .to_rgba8()
+            .get_pixel(1, 1)
+            .0,
+        [200; 4]
+    );
+
+    let frames = [Rgba([255, 0, 0, 255]), Rgba([0, 0, 255, 255])];
+    let mut inputs = Vec::new();
+    for (index, color) in frames.iter().enumerate() {
+        inputs.push(path_str(&write(
+            dir.path(),
+            &format!("f{index}.png"),
+            &RgbaImage::from_pixel(10, 8, *color),
+        )));
+    }
+    let gif = written(&ok(
+        "gif-maker",
+        json!({ "input": inputs, "delay": 250, "loops": 0 }),
+    ));
+    let output = ok("remove-metadata", json!({ "input": [path_str(&gif)] }));
+    let frames_dir = dir.path().join("frames");
+    let extracted = ok(
+        "gif-frames",
+        json!({ "input": path_str(&written(&output)), "output": path_str(&frames_dir) }),
+    );
+    assert_eq!(extracted.data["frames_total"], 2);
+    assert_eq!(extracted.data["delays_ms"], json!([250, 250]));
+    let second = open(&extracted.files[1]);
+    let pixel = second.get_pixel(5, 4).0;
+    assert!(pixel[2] > 240 && pixel[0] < 15);
+}
+
+#[test]
+fn resizes_with_every_fit() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = write(dir.path(), "wide.png", &gradient(200, 100));
+    let p = path_str(&path);
+    let size = |args: Value| {
+        image::open(written(&ok("image-resize", args)))
+            .unwrap()
+            .dimensions()
+    };
+    assert_eq!(size(json!({ "input": [p], "width": 50 })), (50, 25));
+    assert_eq!(size(json!({ "input": [p], "height": 50 })), (100, 50));
+    assert_eq!(size(json!({ "input": [p], "percent": 150.0 })), (300, 150));
+    assert_eq!(
+        size(json!({ "input": [p], "width": 60, "height": 60 })),
+        (60, 30)
+    );
+    assert_eq!(
+        size(json!({ "input": [p], "width": 60, "height": 60, "fit": "cover" })),
+        (60, 60)
+    );
+    assert_eq!(
+        size(json!({ "input": [p], "width": 60, "height": 60, "fit": "stretch" })),
+        (60, 60)
+    );
+    let padded = open(&written(&ok(
+        "image-resize",
+        json!({ "input": [p], "width": 60, "height": 60, "fit": "pad" }),
+    )));
+    assert_eq!(padded.dimensions(), (60, 60));
+    assert_eq!(padded.get_pixel(0, 0).0[3], 0);
+    assert_eq!(padded.get_pixel(30, 30).0[3], 255);
+    assert_eq!(
+        size(json!({ "input": [p], "width": 400, "no_enlarge": true })),
+        (200, 100)
+    );
+    invalid(
+        "image-resize",
+        json!({ "input": [p], "width": 10, "percent": 50.0 }),
+    );
+    invalid("image-resize", json!({ "input": [p] }));
+    invalid("batch-resize", json!({ "input": [p], "width": 0 }));
+}
+
+#[test]
+fn crops_rotates_and_flips() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = gradient(80, 40);
+    let path = write(dir.path(), "src.png", &source);
+    let p = path_str(&path);
+    let square = open(&written(&ok(
+        "image-crop",
+        json!({ "input": [p], "aspect": "1:1" }),
+    )));
+    assert_eq!(square.dimensions(), (40, 40));
+    assert_eq!(square.get_pixel(0, 0), source.get_pixel(20, 0));
+    let rect = open(&written(&ok(
+        "batch-crop",
+        json!({ "input": [p], "x": 5, "y": 6, "width": 10, "height": 7 }),
+    )));
+    assert_eq!(rect.dimensions(), (10, 7));
+    assert_eq!(rect.get_pixel(0, 0), source.get_pixel(5, 6));
+    invalid(
+        "image-crop",
+        json!({ "input": [p], "x": 500, "y": 0, "width": 10, "height": 10 }),
+    );
+    invalid("image-crop", json!({ "input": [p], "aspect": "wide" }));
+
+    let turned = open(&written(&ok(
+        "image-rotate",
+        json!({ "input": [p], "angle": 90.0 }),
+    )));
+    assert_eq!(turned.dimensions(), (40, 80));
+    assert_eq!(turned.get_pixel(39, 0), source.get_pixel(0, 0));
+    let tilted = open(&written(&ok(
+        "image-rotate",
+        json!({ "input": [p], "angle": 45.0 }),
+    )));
+    let expected = (120.0 / std::f64::consts::SQRT_2).ceil() as u32;
+    assert!(tilted.width().abs_diff(expected) <= 1 && tilted.height().abs_diff(expected) <= 1);
+    assert_eq!(tilted.get_pixel(0, 0).0[3], 0);
+    assert_eq!(
+        tilted.get_pixel(tilted.width() / 2, tilted.height() / 2).0[3],
+        255
+    );
+    let flipped = open(&written(&ok("image-flip", json!({ "input": [p] }))));
+    assert_eq!(flipped.get_pixel(0, 0), source.get_pixel(79, 0));
+    invalid("image-rotate", json!({ "input": [p] }));
+}
+
+#[test]
+fn splits_and_frames() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = gradient(90, 60);
+    let path = write(dir.path(), "grid.png", &source);
+    let p = path_str(&path);
+    let output = ok(
+        "image-split",
+        json!({ "input": p, "rows": 2, "columns": 3 }),
+    );
+    assert_eq!(output.files.len(), 6);
+    assert!(output.files[0].starts_with(dir.path().join("grid-tiles")));
+    let last = open(&output.files[5]);
+    assert_eq!(last.dimensions(), (30, 30));
+    assert_eq!(last.get_pixel(0, 0), source.get_pixel(60, 30));
+
+    let bordered = open(&written(&ok(
+        "image-border",
+        json!({ "input": [p], "width": 5, "color": "#ff0000" }),
+    )));
+    assert_eq!(bordered.dimensions(), (100, 70));
+    assert_eq!(bordered.get_pixel(0, 0).0, [255, 0, 0, 255]);
+    assert_eq!(bordered.get_pixel(5, 5), source.get_pixel(0, 0));
+
+    let rounded = open(&written(&ok(
+        "rounded-corners",
+        json!({ "input": [p], "radius": 20 }),
+    )));
+    assert_eq!(rounded.get_pixel(0, 0).0[3], 0);
+    assert_eq!(rounded.get_pixel(45, 30).0[3], 255);
+    assert_eq!(rounded.get_pixel(45, 0).0[3], 255);
+
+    let jpg = write(dir.path(), "face.jpg", &source);
+    let output = ok(
+        "circle-crop",
+        json!({ "input": [path_str(&jpg)], "size": 50 }),
+    );
+    let circle = open(&written(&output));
+    assert_eq!(written(&output).extension().unwrap(), "png");
+    assert_eq!(circle.dimensions(), (50, 50));
+    assert_eq!(circle.get_pixel(0, 0).0[3], 0);
+    assert_eq!(circle.get_pixel(25, 25).0[3], 255);
+}
+
+#[test]
+fn applies_filters_exactly() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = gradient(40, 30);
+    let path = write(dir.path(), "f.png", &source);
+    let p = path_str(&path);
+    let filtered = |name: &str, extra: Value| {
+        let mut args = json!({ "input": [p] });
+        for (key, value) in extra.as_object().unwrap() {
+            args[key] = value.clone();
+        }
+        open(&written(&ok(name, args)))
+    };
+    let gray = filtered("grayscale-image", json!({}));
+    assert!(
+        gray.pixels()
+            .all(|px| px.0[0] == px.0[1] && px.0[1] == px.0[2])
+    );
+    let inverted = filtered("invert-image", json!({}));
+    for (a, b) in inverted.pixels().zip(source.pixels()) {
+        assert_eq!(a.0[0], 255 - b.0[0]);
+        assert_eq!(a.0[3], 255);
+    }
+    let threshold = filtered("threshold-image", json!({ "level": 100 }));
+    assert!(threshold.pixels().all(|px| px.0[0] == 0 || px.0[0] == 255));
+    let poster = filtered("posterize-image", json!({ "levels": 2 }));
+    assert!(
+        poster
+            .pixels()
+            .all(|px| px.0[..3].iter().all(|v| *v == 0 || *v == 255))
+    );
+    let duo = filtered(
+        "duotone-generator",
+        json!({ "dark": "#102030", "light": "#ffffff" }),
+    );
+    assert_eq!(duo.get_pixel(0, 0).0, [16, 32, 48, 255]);
+    let gamma = filtered("gamma-correction", json!({ "gamma": 2.0 }));
+    let expected =
+        (255.0 * (f32::from(source.get_pixel(20, 0).0[0]) / 255.0).powf(0.5)).round() as u8;
+    assert_eq!(gamma.get_pixel(20, 0).0[0], expected);
+    let hue = filtered("hue-shift", json!({ "degrees": 360.0 }));
+    for (a, b) in hue.pixels().zip(source.pixels()) {
+        assert!(a.0[0].abs_diff(b.0[0]) <= 1);
+    }
+    let grain_a = filtered("film-grain", json!({ "seed": 7 }));
+    let grain_b = filtered("film-grain", json!({ "seed": 7 }));
+    assert_eq!(grain_a, grain_b);
+    assert_ne!(grain_a, source);
+    for name in [
+        "sepia-filter",
+        "emboss-image",
+        "edge-detection",
+        "photo-to-sketch",
+        "solarize-image",
+        "blur-image",
+        "sharpen-image",
+        "vignette-effect",
+        "colorize-image",
+    ] {
+        let out = filtered(name, json!({}));
+        assert_eq!(out.dimensions(), (40, 30), "{name}");
+    }
+    let message = invalid("blur-image", json!({ "input": [p], "levels": 3 }));
+    assert!(message.contains("radius"));
+    invalid("colorize-image", json!({ "input": [p], "color": "nope" }));
+}
+
+#[test]
+fn adjusts_photos() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = RgbaImage::from_pixel(10, 10, Rgba([100, 120, 140, 255]));
+    let path = write(dir.path(), "a.png", &source);
+    let p = path_str(&path);
+    let bright = open(&written(&ok(
+        "photo-editor",
+        json!({ "input": [p], "brightness": 20.0 }),
+    )));
+    assert!(bright.get_pixel(5, 5).0[0] > 100);
+    let gray = open(&written(&ok(
+        "image-adjust",
+        json!({ "input": [p], "saturation": -100.0 }),
+    )));
+    let px = gray.get_pixel(5, 5).0;
+    assert!(px[0].abs_diff(px[2]) <= 1);
+    let warm = open(&written(&ok(
+        "image-adjust",
+        json!({ "input": [p], "temperature": 50.0 }),
+    )));
+    assert!(warm.get_pixel(5, 5).0[0] > 100 && warm.get_pixel(5, 5).0[2] < 140);
+    invalid("image-adjust", json!({ "input": [p] }));
+}
+
+#[test]
+fn pixelates_redacts_and_draws_ascii() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = gradient(64, 32);
+    let path = write(dir.path(), "p.png", &source);
+    let p = path_str(&path);
+    let blocks = open(&written(&ok(
+        "image-pixelate",
+        json!({ "input": [p], "block": 8 }),
+    )));
+    assert_eq!(blocks.get_pixel(0, 0), blocks.get_pixel(7, 7));
+    assert_ne!(blocks.get_pixel(0, 0), blocks.get_pixel(8, 0));
+    let art = open(&written(&ok(
+        "pixel-art-maker",
+        json!({ "input": [p], "block": 4, "colors": 8 }),
+    )));
+    let mut colors: Vec<[u8; 4]> = art.pixels().map(|px| px.0).collect();
+    colors.sort_unstable();
+    colors.dedup();
+    assert!(colors.len() <= 8);
+    assert_eq!(art.dimensions(), (64, 32));
+    let small = open(&written(&ok(
+        "pixel-art",
+        json!({ "input": [p], "block": 4, "small": true }),
+    )));
+    assert_eq!(small.dimensions(), (16, 8));
+    let white = write(
+        dir.path(),
+        "white.png",
+        &RgbaImage::from_pixel(30, 30, Rgba([255; 4])),
+    );
+    let half = open(&written(&ok(
+        "halftone-generator",
+        json!({ "input": [path_str(&white)] }),
+    )));
+    assert!(half.pixels().all(|px| px.0 == [255; 4]));
+    let redacted = open(&written(&ok(
+        "image-redact",
+        json!({ "input": [p], "regions": ["4,4,10,6"], "color": "#00ff00" }),
+    )));
+    assert_eq!(redacted.get_pixel(4, 4).0, [0, 255, 0, 255]);
+    assert_eq!(redacted.get_pixel(13, 9).0, [0, 255, 0, 255]);
+    assert_eq!(redacted.get_pixel(14, 10), source.get_pixel(14, 10));
+    invalid(
+        "image-redact",
+        json!({ "input": [p], "regions": ["1,2,3"] }),
+    );
+    let blurred = open(&written(&ok(
+        "image-redact",
+        json!({ "input": [p], "regions": ["0,0,32,16"], "style": "blur", "strength": 4 }),
+    )));
+    assert_eq!(blurred.get_pixel(50, 25), source.get_pixel(50, 25));
+
+    let black = write(
+        dir.path(),
+        "black.png",
+        &RgbaImage::from_pixel(40, 20, Rgba([0, 0, 0, 255])),
+    );
+    let ascii = ok(
+        "image-to-ascii",
+        json!({ "input": path_str(&black), "columns": 20 }),
+    );
+    assert_eq!(ascii.data["rows"], 5);
+    assert_eq!(ascii.text.lines().count(), 5);
+    assert!(ascii.text.lines().all(|line| line == "@".repeat(20)));
+    let html = ok(
+        "image-to-ascii",
+        json!({ "input": path_str(&black), "columns": 10, "style": "html" }),
+    );
+    assert!(html.text.starts_with("<pre") && html.text.contains("color:#000000"));
+    let shades = ok(
+        "image-to-ascii",
+        json!({ "input": path_str(&black), "columns": 10, "style": "blocks" }),
+    );
+    assert!(shades.text.contains('█'));
+}
+
+#[test]
+fn draws_text_captions_and_watermarks() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = RgbaImage::from_pixel(400, 300, Rgba([30, 90, 160, 255]));
+    let path = write(dir.path(), "bg.png", &source);
+    let p = path_str(&path);
+    let meme = open(&written(&ok(
+        "meme-generator",
+        json!({ "input": p, "top": "hello", "bottom": "world" }),
+    )));
+    assert_eq!(meme.dimensions(), (400, 300));
+    let top_white = (0..400)
+        .flat_map(|x| (0..80).map(move |y| (x, y)))
+        .filter(|(x, y)| meme.get_pixel(*x, *y).0 == [255, 255, 255, 255])
+        .count();
+    let middle_changed = (0..400)
+        .filter(|x| meme.get_pixel(*x, 150) != source.get_pixel(*x, 150))
+        .count();
+    assert!(top_white > 200);
+    assert_eq!(middle_changed, 0);
+    invalid("meme-generator", json!({ "input": p }));
+
+    let caption = open(&written(&ok(
+        "add-caption",
+        json!({ "input": [p], "text": "A caption" }),
+    )));
+    assert_eq!(caption.width(), 400);
+    assert!(caption.height() > 300);
+    assert_eq!(caption.get_pixel(0, 0), source.get_pixel(0, 0));
+    assert_eq!(caption.get_pixel(0, caption.height() - 1).0, [255; 4]);
+
+    let text = open(&written(&ok(
+        "add-text-to-image",
+        json!({ "input": [p], "text": "Hi", "size": 60, "color": "#ff0000" }),
+    )));
+    assert!(text.pixels().any(|px| px.0 == [255, 0, 0, 255]));
+    assert_eq!(text.get_pixel(0, 0), source.get_pixel(0, 0));
+
+    let marked = open(&written(&ok(
+        "image-watermark",
+        json!({ "input": [p], "text": "kimoyo", "position": "tile" }),
+    )));
+    let background = *source.get_pixel(0, 0);
+    assert!(marked.pixels().filter(|px| **px != background).count() > 1000);
+    let logo = write(
+        dir.path(),
+        "logo.png",
+        &RgbaImage::from_pixel(50, 20, Rgba([255, 255, 0, 255])),
+    );
+    let marked = open(&written(&ok(
+        "image-watermark",
+        json!({ "input": [p], "logo": path_str(&logo), "opacity": 100.0, "scale": 25.0, "margin": 0 }),
+    )));
+    assert_eq!(marked.get_pixel(399, 299).0, [255, 255, 0, 255]);
+    assert_eq!(marked.get_pixel(0, 0), source.get_pixel(0, 0));
+    invalid(
+        "image-watermark",
+        json!({ "input": [p], "text": "a", "logo": path_str(&logo) }),
+    );
+    invalid("image-watermark", json!({ "input": [p] }));
+}
+
+#[test]
+fn combines_compares_and_beautifies() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = write(
+        dir.path(),
+        "a.png",
+        &RgbaImage::from_pixel(30, 20, Rgba([255, 0, 0, 255])),
+    );
+    let b = write(
+        dir.path(),
+        "b.png",
+        &RgbaImage::from_pixel(40, 10, Rgba([0, 0, 255, 255])),
+    );
+    let inputs = json!([path_str(&a), path_str(&b)]);
+    let output = ok(
+        "screenshot-stitch-horizontal",
+        json!({ "input": inputs, "gap": 5 }),
+    );
+    assert_eq!(
+        (
+            output.data["width"].as_u64(),
+            output.data["height"].as_u64()
+        ),
+        (Some(75), Some(20))
+    );
+    let wide = open(&written(&output));
+    assert_eq!(wide.get_pixel(40, 0).0, [255; 4]);
+    assert_eq!(wide.get_pixel(40, 5).0, [0, 0, 255, 255]);
+    let tall = open(&written(&ok(
+        "screenshot-stitch-vertical",
+        json!({ "input": inputs }),
+    )));
+    assert_eq!(tall.dimensions(), (40, 30));
+    let grid = ok(
+        "image-combine",
+        json!({ "input": [path_str(&a), path_str(&a), path_str(&a)], "direction": "grid" }),
+    );
+    assert_eq!(grid.data["width"], 60);
+    assert_eq!(grid.data["height"], 40);
+
+    let sheet = ok(
+        "contact-sheet",
+        json!({ "input": inputs, "columns": 2, "thumb": 64, "gap": 8 }),
+    );
+    assert_eq!(sheet.data["width"], 2 * 64 + 3 * 8);
+    assert!(written(&sheet).exists());
+
+    let same = ok(
+        "image-compare",
+        json!({ "input": path_str(&a), "other": path_str(&a) }),
+    );
+    assert_eq!(same.data["identical"], true);
+    assert_eq!(same.data["psnr_db"], Value::Null);
+    let mut changed = RgbaImage::from_pixel(30, 20, Rgba([255, 0, 0, 255]));
+    changed.put_pixel(3, 4, Rgba([0, 0, 0, 255]));
+    let c = write(dir.path(), "c.png", &changed);
+    let diff = ok(
+        "image-compare",
+        json!({ "input": path_str(&a), "other": path_str(&c) }),
+    );
+    assert_eq!(diff.data["changed_pixels"], 1);
+    assert_eq!(
+        diff.data["changed_region"],
+        json!({ "x": 3, "y": 4, "width": 1, "height": 1 })
+    );
+    invalid(
+        "image-compare",
+        json!({ "input": path_str(&a), "other": path_str(&b) }),
+    );
+    let resized = ok(
+        "image-compare",
+        json!({ "input": path_str(&a), "other": path_str(&b), "resize": true, "mode": "side-by-side" }),
+    );
+    assert_eq!(open(&written(&resized)).width(), 30 * 3 + 32);
+
+    let studio = open(&written(&ok(
+        "screenshot-studio",
+        json!({ "input": [path_str(&a)], "padding": 10, "radius": 4, "shadow": 0 }),
+    )));
+    assert_eq!(studio.dimensions(), (50, 40));
+    assert_eq!(studio.get_pixel(0, 0).0, [0x63, 0x66, 0xf1, 255]);
+    assert_eq!(studio.get_pixel(25, 20).0, [255, 0, 0, 255]);
+    let framed = open(&written(&ok(
+        "screenshot-studio",
+        json!({ "input": [path_str(&a)], "padding": 0, "window": true, "shadow": 0 }),
+    )));
+    assert_eq!(framed.width(), 30);
+    assert!(framed.height() > 20);
+}
+
+#[test]
+fn keys_out_backgrounds() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut product = RgbaImage::from_pixel(60, 60, Rgba([255, 255, 255, 255]));
+    for y in 15..45 {
+        for x in 15..45 {
+            product.put_pixel(x, y, Rgba([200, 30, 30, 255]));
+        }
+    }
+    product.put_pixel(30, 30, Rgba([255, 255, 255, 255]));
+    let path = write(dir.path(), "product.png", &product);
+    let p = path_str(&path);
+    let out = open(&written(&ok("remove-background", json!({ "input": [p] }))));
+    assert_eq!(out.get_pixel(0, 0).0[3], 0);
+    assert_eq!(out.get_pixel(20, 20).0, [200, 30, 30, 255]);
+    assert_eq!(out.get_pixel(30, 30).0[3], 255);
+    let global = open(&written(&ok(
+        "remove-white-background",
+        json!({ "input": [p] }),
+    )));
+    assert_eq!(global.get_pixel(30, 30).0[3], 0);
+    let trimmed = open(&written(&ok(
+        "remove-background",
+        json!({ "input": [p], "trim": true }),
+    )));
+    assert_eq!(trimmed.dimensions(), (30, 30));
+    let solid = write(
+        dir.path(),
+        "solid.png",
+        &RgbaImage::from_pixel(10, 10, Rgba([9, 9, 9, 255])),
+    );
+    invalid(
+        "remove-background",
+        json!({ "input": [path_str(&solid)], "color": "white", "mode": "global" }),
+    );
+
+    let mut screen = RgbaImage::from_pixel(40, 40, Rgba([0, 177, 64, 255]));
+    for y in 10..30 {
+        for x in 10..30 {
+            screen.put_pixel(x, y, Rgba([210, 160, 140, 255]));
+        }
+    }
+    screen.put_pixel(0, 39, Rgba([20, 110, 40, 255]));
+    let green = write(dir.path(), "green.jpg", &screen);
+    let keyed_path = written(&ok(
+        "green-screen-remover",
+        json!({ "input": [path_str(&green)] }),
+    ));
+    assert_eq!(keyed_path.extension().unwrap(), "png");
+    let keyed = open(&keyed_path);
+    assert_eq!(keyed.get_pixel(2, 2).0[3], 0);
+    assert_eq!(keyed.get_pixel(20, 20).0[3], 255);
+    invalid(
+        "green-screen-remover",
+        json!({ "input": [path_str(&green)], "color": "#00ff00" }),
+    );
+    invalid(
+        "green-screen-remover",
+        json!({ "input": [path_str(&green)], "key": "custom", "color": "#808080" }),
+    );
+
+    let mut paper = RgbImage::from_pixel(200, 100, Rgb([245, 242, 235]));
+    for x in 40..160 {
+        for y in 48..53 {
+            paper.put_pixel(x, y, Rgb([20, 30, 90]));
+        }
+    }
+    let scan = dir.path().join("scan.png");
+    paper.save(&scan).unwrap();
+    let output = ok(
+        "signature-extractor",
+        json!({ "input": [path_str(&scan)], "padding": 4, "color": "#000000" }),
+    );
+    let signature = open(&written(&output));
+    assert_eq!(signature.dimensions(), (128, 13));
+    assert_eq!(signature.get_pixel(0, 0).0[3], 0);
+    assert_eq!(signature.get_pixel(60, 6).0, [0, 0, 0, 255]);
+}
+
+#[test]
+fn makes_gifs_and_rejects_bad_input() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = write(
+        dir.path(),
+        "a.png",
+        &RgbaImage::from_pixel(100, 50, Rgba([255, 0, 0, 255])),
+    );
+    let b = write(
+        dir.path(),
+        "b.png",
+        &RgbaImage::from_pixel(50, 50, Rgba([0, 255, 0, 255])),
+    );
+    let c = write(
+        dir.path(),
+        "c.png",
+        &RgbaImage::from_pixel(100, 50, Rgba([0, 0, 255, 255])),
+    );
+    let output = ok(
+        "gif-maker-media",
+        json!({ "input": [path_str(&a), path_str(&b), path_str(&c)], "boomerang": true, "width": 40 }),
+    );
+    assert_eq!(output.data["frames"], 4);
+    assert_eq!(
+        (
+            output.data["width"].as_u64(),
+            output.data["height"].as_u64()
+        ),
+        (Some(40), Some(20))
+    );
+    let gif = written(&output);
+    let frames = ok("gif-frames", json!({ "input": path_str(&gif), "every": 2 }));
+    assert_eq!(frames.data["frames_total"], 4);
+    assert_eq!(frames.files.len(), 2);
+    invalid("gif-frames", json!({ "input": path_str(&a) }));
+
+    let junk = dir.path().join("junk.png");
+    fs::write(&junk, b"not an image at all").unwrap();
+    invalid(
+        "image-resize",
+        json!({ "input": [path_str(&junk)], "width": 10 }),
+    );
+    invalid("image-metadata", json!({ "input": path_str(&junk) }));
+    invalid(
+        "image-resize",
+        json!({ "input": [path_str(&a)], "width": 10, "output": path_str(&dir.path().join("x.xyz")) }),
+    );
+}
+
+#[test]
+fn every_alias_resolves() {
+    for name in [
+        "image-compress",
+        "image-convert",
+        "image-resize",
+        "remove-metadata",
+        "image-crop",
+        "image-rotate",
+        "image-metadata",
+        "image-optimizer",
+        "batch-images",
+        "batch-resize",
+        "batch-convert",
+        "batch-compress",
+        "image-redact",
+        "image-pixelate",
+        "image-split",
+        "image-combine",
+        "image-dimensions",
+        "image-compare",
+        "image-watermark",
+        "image-filters",
+        "image-effects",
+        "grayscale-image",
+        "sepia-filter",
+        "invert-image",
+        "duotone-generator",
+        "posterize-image",
+        "threshold-image",
+        "emboss-image",
+        "edge-detection",
+        "photo-to-sketch",
+        "halftone-generator",
+        "pixel-art-maker",
+        "colorize-image",
+        "vignette-effect",
+        "film-grain",
+        "blur-image",
+        "sharpen-image",
+        "gamma-correction",
+        "hue-shift",
+        "solarize-image",
+        "image-transform",
+        "image-flip",
+        "batch-rotate",
+        "batch-crop",
+        "image-border",
+        "rounded-corners",
+        "circle-crop",
+        "screenshot-stitch-vertical",
+        "screenshot-stitch-horizontal",
+        "screenshot-studio",
+        "photo-editor",
+        "jpg-to-png",
+        "png-to-jpg",
+        "jpg-to-webp",
+        "png-to-webp",
+        "webp-to-jpg",
+        "webp-to-png",
+        "bmp-to-png",
+        "gif-to-png",
+        "image-to-ico",
+        "gif-maker",
+        "gif-maker-media",
+        "gif-frames",
+        "remove-background",
+        "remove-white-background",
+        "green-screen-remover",
+        "signature-extractor",
+        "meme-generator",
+        "add-caption",
+        "add-text-to-image",
+        "image-to-ascii",
+        "contact-sheet",
+        "exif-viewer",
+        "exif-remover",
+    ] {
+        assert!(registry::find(name).is_some(), "{name} is missing");
+    }
+}

@@ -1,0 +1,230 @@
+use std::fs::File;
+use std::io::BufReader;
+
+use anyhow::{Context, Result};
+use image::codecs::gif::{GifDecoder, GifEncoder, Repeat};
+use image::codecs::png::PngDecoder;
+use image::codecs::webp::WebPDecoder;
+use image::imageops::{self, FilterType};
+use image::{AnimationDecoder, Delay, DynamicImage, Frame, Frames, RgbaImage};
+use serde_json::json;
+
+use super::common::{
+    Encoding, Format, color_arg, detect, folder_target, invalid, load_rgba, new_folder, save, stem,
+};
+use crate::output::{self, Output};
+use crate::registry::{Category, Tool, alias};
+use crate::spec::{Args, files, flag, int, out, short};
+use crate::{aliases, params};
+
+pub fn tools() -> Vec<Tool> {
+    vec![
+        Tool::new(
+            "gif-maker",
+            Category::Image,
+            "Make an animated GIF from a sequence of images",
+            params![
+                files("input", "Frames in order").len(1, 500).pos(),
+                int(
+                    "delay",
+                    "Time each frame is shown, in milliseconds",
+                    10,
+                    60_000
+                )
+                .default("500"),
+                int(
+                    "loops",
+                    "How many times to play; 0 loops forever",
+                    0,
+                    65_535
+                )
+                .default("0"),
+                int(
+                    "width",
+                    "Frame width in pixels (default: the first frame's width, at most 800)",
+                    16,
+                    4_000
+                )
+                .optional(),
+                int(
+                    "quality",
+                    "Color quantization effort, 1 (best, slowest) to 30 (fastest)",
+                    1,
+                    30
+                )
+                .default("10"),
+                short(
+                    "background",
+                    "Fill color around frames with a different aspect ratio"
+                )
+                .len(1, 32)
+                .default("white"),
+                flag("boomerang", "Play forward then backward"),
+                out("Output GIF (default: beside the first frame)"),
+            ],
+            gif_maker,
+        )
+        .writes()
+        .aliases(aliases![alias(
+            "gif-maker-media",
+            "Make an animated GIF from images"
+        )]),
+        Tool::new(
+            "gif-frames",
+            Category::Image,
+            "Extract every frame of an animated GIF, WebP or PNG as separate PNG images",
+            params![
+                super::INPUT,
+                int("every", "Keep only every Nth frame", 1, 1_000).default("1"),
+                int("max_frames", "Stop after this many frames", 1, 10_000).default("1000"),
+                out("Output folder"),
+            ],
+            gif_frames,
+        )
+        .writes(),
+    ]
+}
+
+fn gif_maker(args: &Args) -> Result<Output> {
+    let inputs = args.paths("input");
+    let background = color_arg(args, "background", "white")?;
+    let mut frames: Vec<RgbaImage> = Vec::with_capacity(inputs.len());
+    for input in &inputs {
+        frames.push(load_rgba(input)?);
+    }
+    let first = frames.first().context("no frames")?;
+    let width = args
+        .opt_int("width")
+        .map_or_else(|| first.width().min(800), |w| w as u32);
+    let height =
+        ((u64::from(first.height()) * u64::from(width)) / u64::from(first.width())).max(1) as u32;
+    let mut sized = Vec::with_capacity(frames.len());
+    for frame in &frames {
+        let fitted = DynamicImage::ImageRgba8(frame.clone())
+            .resize(width, height, FilterType::Lanczos3)
+            .to_rgba8();
+        let mut canvas = RgbaImage::from_pixel(width, height, background);
+        imageops::overlay(
+            &mut canvas,
+            &fitted,
+            i64::from((width - fitted.width()) / 2),
+            i64::from((height - fitted.height()) / 2),
+        );
+        sized.push(canvas);
+    }
+    if args.bool("boomerang") && sized.len() > 2 {
+        let back: Vec<RgbaImage> = sized[1..sized.len() - 1].iter().rev().cloned().collect();
+        sized.extend(back);
+    }
+    let delay = Delay::from_numer_denom_ms(args.uint("delay")?, 1);
+    let loops = args.int("loops")?;
+    let mut bytes = Vec::new();
+    {
+        let mut encoder = GifEncoder::new_with_speed(&mut bytes, args.int("quality")? as i32);
+        encoder
+            .set_repeat(if loops == 0 {
+                Repeat::Infinite
+            } else {
+                Repeat::Finite(loops as u16)
+            })
+            .context("failed to set GIF looping")?;
+        for frame in &sized {
+            encoder
+                .encode_frame(Frame::from_parts(frame.clone(), 0, 0, delay))
+                .context("failed to encode GIF frame")?;
+        }
+    }
+    let first_input = inputs.first().cloned().unwrap_or_default();
+    let target = output::target(args, Some(&first_input), "animation", "animation", "gif");
+    output::write(&target, &bytes)?;
+    Ok(Output::written(
+        &[target],
+        json!({
+            "frames": sized.len(),
+            "width": width,
+            "height": height,
+            "delay_ms": args.uint("delay")?,
+            "duration_ms": u64::from(args.uint("delay")?) * sized.len() as u64,
+        }),
+    ))
+}
+
+fn open(path: &std::path::Path) -> Result<BufReader<File>> {
+    Ok(BufReader::new(File::open(path).with_context(|| {
+        format!("failed to open {}", path.display())
+    })?))
+}
+
+fn frames_of(path: &std::path::Path, format: Format) -> Result<Frames<'static>> {
+    let bad =
+        |error: image::ImageError| invalid(format!("cannot decode {}: {error}", path.display()));
+    Ok(match format {
+        Format::Gif => GifDecoder::new(open(path)?).map_err(bad)?.into_frames(),
+        Format::Webp => WebPDecoder::new(open(path)?).map_err(bad)?.into_frames(),
+        Format::Png => {
+            let decoder = PngDecoder::new(open(path)?).map_err(bad)?;
+            if !decoder.is_apng().map_err(bad)? {
+                return Err(invalid(format!(
+                    "{} is a still PNG, not an animation",
+                    path.display()
+                )));
+            }
+            decoder.apng().map_err(bad)?.into_frames()
+        }
+        other => {
+            return Err(invalid(format!(
+                "{} is a {} image; frames can be extracted from GIF, WebP or APNG",
+                path.display(),
+                other.name()
+            )));
+        }
+    })
+}
+
+fn gif_frames(args: &Args) -> Result<Output> {
+    let input = args.path("input")?;
+    let format = detect(&input)?;
+    let every = args.usize("every")?;
+    let limit = args.usize("max_frames")?;
+    let frames = frames_of(&input, format)?;
+    let folder = new_folder(args, &input, "frames")?;
+    let name = stem(&input);
+    let mut paths = Vec::new();
+    let mut delays = Vec::new();
+    let mut total = 0usize;
+    let mut size = (0, 0);
+    for (index, frame) in frames.enumerate() {
+        let frame = frame
+            .map_err(|error| invalid(format!("cannot decode frame {}: {error}", index + 1)))?;
+        total += 1;
+        if index % every != 0 || paths.len() >= limit {
+            continue;
+        }
+        let (numer, denom) = frame.delay().numer_denom_ms();
+        delays.push(numer.checked_div(denom).unwrap_or(0));
+        let buffer = frame.into_buffer();
+        size = buffer.dimensions();
+        let path = folder_target(&folder, &name, &format!("{:04}", index + 1), "png");
+        save(
+            &DynamicImage::ImageRgba8(buffer),
+            &path,
+            Format::Png,
+            Encoding::default(),
+        )?;
+        paths.push(path);
+    }
+    if total == 0 {
+        return Err(invalid(format!("{} has no frames", input.display())));
+    }
+    Ok(Output::written(
+        &paths,
+        json!({
+            "folder": folder.display().to_string(),
+            "frames_total": total,
+            "frames_written": paths.len(),
+            "width": size.0,
+            "height": size.1,
+            "delays_ms": delays,
+        }),
+    ))
+}
