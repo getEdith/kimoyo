@@ -1,0 +1,32 @@
+[files]
+extend-exclude = [
+  "Cargo.lock",
+  "target/",
+  "assets/fonts/",
+  "site/node_modules/",
+  "site/dist/",
+  "site/package-lock.json",
+  "*.svg",
+]
+
+[default]
+locale = "en"
+
+[default.extend-words]
+cheque = "cheque"
+cheques = "cheques"
+tru = "tru"
+trak = "trak"
+numer = "numer"
+CAF = "CAF"
+flate = "flate"
+Flate = "Flate"
+oly = "oly"
+fils = "fils"
+ba = "ba"
+Parms = "Parms"
+ist = "ist"
+fo = "fo"
+curren = "curren"
+Nd = "Nd"
+hsa = "hsa"
