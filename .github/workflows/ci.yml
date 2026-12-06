@@ -58,7 +58,7 @@ jobs:
           bash <(curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.12/scripts/download-actionlint.bash) 1.7.12
           ./actionlint -color
       - name: Shell scripts
-        run: shellcheck install.sh scripts/*.sh
+        run: shellcheck -x install.sh scripts/*.sh
 
   dependencies:
     name: Licenses and advisories
@@ -71,8 +71,37 @@ jobs:
         with:
           command: check
 
+  dev-binary:
+    name: Branch binary (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-musl, file: kimoyo }
+          - { os: macos-latest, target: aarch64-apple-darwin, file: kimoyo }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, file: kimoyo.exe }
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          targets: ${{ matrix.target }}
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          key: ${{ matrix.target }}
+      - run: cargo build --locked --target ${{ matrix.target }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: dev-${{ runner.os }}
+          path: target/${{ matrix.target }}/debug/${{ matrix.file }}
+
   installers:
     name: Installers (${{ matrix.os }})
+    needs: dev-binary
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -82,6 +111,11 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
+      - if: matrix.os != 'ubuntu-24.04-arm'
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          name: dev-${{ runner.os }}
+          path: dev
       - name: Shell installer
         if: runner.os != 'Windows'
         env:
@@ -90,6 +124,14 @@ jobs:
           sh install.sh
           "$KIMOYO_INSTALL_DIR/kimoyo" --version
           echo "Hello World" | "$KIMOYO_INSTALL_DIR/kimoyo" kebab-case
+      - name: kimoyo update sees a standalone binary
+        if: runner.os != 'Windows' && matrix.os != 'ubuntu-24.04-arm'
+        env:
+          KIMOYO_INSTALL_DIR: ${{ runner.temp }}/kimoyo-bin
+        run: |
+          install -m 755 dev/kimoyo "$KIMOYO_INSTALL_DIR/kimoyo"
+          "$KIMOYO_INSTALL_DIR/kimoyo" update --check --json | tee update.json
+          jq -e '.method == "standalone" and .status == "up_to_date"' update.json
       - name: PowerShell installer
         if: runner.os == 'Windows'
         shell: powershell
@@ -99,32 +141,74 @@ jobs:
           Get-Content -Raw install.ps1 | Invoke-Expression
           & "$env:KIMOYO_INSTALL_DIR\kimoyo.exe" --version
           kimoyo --version
+          Copy-Item -Force dev\kimoyo.exe "$env:KIMOYO_INSTALL_DIR\kimoyo.exe"
+          $update = & "$env:KIMOYO_INSTALL_DIR\kimoyo.exe" update --check --json | ConvertFrom-Json
+          $update | Format-List
+          if ($update.method -ne 'standalone' -or $update.status -ne 'up_to_date') { exit 1 }
 
   packages:
-    name: Linux packages
+    name: Linux packages and repositories
+    needs: dev-binary
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
-      - name: Install nfpm
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          name: dev-Linux
+          path: dev
+      - name: Install nfpm and createrepo
         run: |
           curl -fsSL -o nfpm.tar.gz https://github.com/goreleaser/nfpm/releases/download/v2.49.0/nfpm_2.49.0_Linux_x86_64.tar.gz
           echo "2afaa5ffb5e3493402e31e7c67a5a1fb42133e3f66fc315ca0051934125561c7  nfpm.tar.gz" | sha256sum -c -
           tar -xzf nfpm.tar.gz -C "$RUNNER_TEMP" nfpm
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          sudo apt-get update && sudo apt-get install -y createrepo-c
+      - name: Throwaway signing keys
+        run: |
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"
+          install -d -m 0700 "$GNUPGHOME"
+          gpg --batch --pinentry-mode loopback --passphrase '' --quick-generate-key "Kimoyo CI <ci@example.invalid>" rsa3072 sign never
+          gpg --batch --armor --pinentry-mode loopback --passphrase '' --export-secret-keys > "$RUNNER_TEMP/gpg.asc"
+          openssl genrsa -out "$RUNNER_TEMP/apk.rsa" 2048
+          {
+            echo "GNUPGHOME=$GNUPGHOME"
+            echo "KIMOYO_GPG_KEY_FILE=$RUNNER_TEMP/gpg.asc"
+            echo "KIMOYO_APK_KEY_FILE=$RUNNER_TEMP/apk.rsa"
+            echo "KIMOYO_DEV_BINARY=$GITHUB_WORKSPACE/dev/kimoyo"
+            echo "NFPM_PASSPHRASE="
+          } >> "$GITHUB_ENV"
       - name: Package the latest release
         env:
           GH_TOKEN: ${{ github.token }}
         run: scripts/package.sh "$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)" dist
       - name: Install each package
         run: scripts/test-packages.sh dist
+      - name: Build and serve the repositories
+        env:
+          KIMOYO_ALLOW_TEST_KEY: '1'
+        run: |
+          scripts/build-repos.sh dist site-repos http://127.0.0.1:8765
+          (cd site-repos && nohup python3 -m http.server 8765 >/dev/null 2>&1 &)
+          sleep 1
+      - name: Install from each repository
+        run: scripts/test-repos.sh http://127.0.0.1:8765
+      - name: Container image
+        run: |
+          mkdir -p image/linux-amd64
+          install -m 755 dev/kimoyo image/linux-amd64/kimoyo
+          docker build --platform linux/amd64 -t kimoyo-dev -f packaging/docker/Dockerfile image
+          test "$(echo Hello World | docker run --rm -i kimoyo-dev kebab-case)" = hello-world
+          docker run --rm kimoyo-dev update --check --json | tee update.json
+          jq -e '.method == "docker" and .status == "up_to_date"' update.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: manifests
           path: |
             dist/kimoyo.rb
             dist/kimoyo.json
+            dist/kimoyo-winget-manifests.zip
 
   homebrew:
     name: Homebrew formula
@@ -135,6 +219,10 @@ jobs:
         with:
           name: manifests
           path: manifests
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          name: dev-macOS
+          path: dev
       - name: Install, test and audit
         run: |
           brew tap-new --no-git kimoyo/test
@@ -142,9 +230,18 @@ jobs:
           brew install kimoyo/test/kimoyo
           brew test kimoyo/test/kimoyo
           brew audit --strict kimoyo/test/kimoyo
+      - name: kimoyo update sees Homebrew
+        run: |
+          installed="$(brew --prefix kimoyo/test/kimoyo)/bin/kimoyo"
+          installed="$(cd "$(dirname "$installed")" && pwd -P)/kimoyo"
+          chmod u+w "$installed"
+          install -m 755 dev/kimoyo "$installed"
+          kimoyo update --check --json | tee update.json
+          jq -e '.method == "homebrew" and .status == "up_to_date"' update.json
+          kimoyo update
 
   scoop:
-    name: Scoop manifest
+    name: Scoop and WinGet manifests
     needs: packages
     runs-on: windows-latest
     steps:
@@ -152,6 +249,10 @@ jobs:
         with:
           name: manifests
           path: manifests
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          name: dev-Windows
+          path: dev
       - name: Install with Scoop
         shell: pwsh
         run: |
@@ -161,6 +262,15 @@ jobs:
           scoop install (Resolve-Path manifests/kimoyo.json).Path
           kimoyo --version
           if ((echo 'Hello World' | kimoyo kebab-case) -ne 'hello-world') { exit 1 }
+          Copy-Item -Force dev\kimoyo.exe "$HOME\scoop\apps\kimoyo\current\kimoyo.exe"
+          $update = kimoyo update --check --json | ConvertFrom-Json
+          $update | Format-List
+          if ($update.method -ne 'scoop' -or $update.status -ne 'up_to_date') { exit 1 }
+      - name: Validate the WinGet manifests
+        shell: pwsh
+        run: |
+          Expand-Archive manifests/kimoyo-winget-manifests.zip -DestinationPath winget
+          winget validate --manifest winget
 
   test:
     name: Test (${{ matrix.os }})

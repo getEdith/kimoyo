@@ -7,7 +7,11 @@ on:
         required: true
         type: string
     secrets:
-      HOMEBREW_TAP_TOKEN:
+      PACKAGES_GPG_KEY:
+        required: true
+      APK_RSA_KEY:
+        required: true
+      WINGET_TOKEN:
         required: false
   workflow_dispatch:
     inputs:
@@ -18,6 +22,8 @@ on:
 permissions:
   contents: write
   packages: write
+  pages: write
+  id-token: write
 
 jobs:
   assets:
@@ -33,6 +39,25 @@ jobs:
           echo "2afaa5ffb5e3493402e31e7c67a5a1fb42133e3f66fc315ca0051934125561c7  nfpm.tar.gz" | sha256sum -c -
           tar -xzf nfpm.tar.gz -C "$RUNNER_TEMP" nfpm
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Import the signing keys
+        env:
+          PACKAGES_GPG_KEY: ${{ secrets.PACKAGES_GPG_KEY }}
+          APK_RSA_KEY: ${{ secrets.APK_RSA_KEY }}
+        run: |
+          test -n "$PACKAGES_GPG_KEY" && test -n "$APK_RSA_KEY"
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"
+          install -d -m 0700 "$GNUPGHOME"
+          printf '%s\n' "$PACKAGES_GPG_KEY" > "$RUNNER_TEMP/gpg.asc"
+          printf '%s\n' "$APK_RSA_KEY" > "$RUNNER_TEMP/apk.rsa"
+          chmod 600 "$RUNNER_TEMP/gpg.asc" "$RUNNER_TEMP/apk.rsa"
+          gpg --batch --import "$RUNNER_TEMP/gpg.asc"
+          sudo apt-get update && sudo apt-get install -y createrepo-c
+          {
+            echo "GNUPGHOME=$GNUPGHOME"
+            echo "KIMOYO_GPG_KEY_FILE=$RUNNER_TEMP/gpg.asc"
+            echo "KIMOYO_APK_KEY_FILE=$RUNNER_TEMP/apk.rsa"
+            echo "NFPM_PASSPHRASE="
+          } >> "$GITHUB_ENV"
       - name: Build packages and manifests
         env:
           GH_TOKEN: ${{ github.token }}
@@ -40,36 +65,59 @@ jobs:
         run: scripts/package.sh "$TAG" dist
       - name: Install each package
         run: scripts/test-packages.sh dist
+      - name: Build the repositories
+        run: scripts/build-repos.sh dist site-repos https://kimoyo.pulkit.page
+      - name: Install from each repository
+        run: |
+          mkdir -p "$RUNNER_TEMP/local"
+          scripts/build-repos.sh dist "$RUNNER_TEMP/local" http://127.0.0.1:8765 >/dev/null
+          (cd "$RUNNER_TEMP/local" && nohup python3 -m http.server 8765 >/dev/null 2>&1 &)
+          sleep 1
+          scripts/test-repos.sh http://127.0.0.1:8765
       - name: Upload to the release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
         run: gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber
-      - name: Update the Homebrew tap
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9
+        with:
+          path: site-repos
+
+  repositories:
+    name: Deploy the package repositories
+    needs: assets
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346
+
+  winget:
+    name: Submit to WinGet
+    needs: assets
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Open the WinGet pull request
         env:
-          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          GH_TOKEN: ${{ secrets.WINGET_TOKEN }}
           TAG: ${{ inputs.tag }}
         run: |
           if [ -z "$GH_TOKEN" ]; then
-            echo "::notice::HOMEBREW_TAP_TOKEN is not set, so pulkitxm/homebrew-tap was not updated"
+            echo "::notice::WINGET_TOKEN is not set, so $TAG was not submitted to WinGet"
             exit 0
           fi
           curl -fsSL -o "$RUNNER_TEMP/pukbot" https://github.com/pulkitxm/pukbot/releases/download/v0.3.37/pukbot-linux-x86_64
           echo "a16ec77ffd424cd2a3f81c72c5546dca410d84d52e4f7fad67edcf7ffa2983af  $RUNNER_TEMP/pukbot" | sha256sum -c -
           chmod +x "$RUNNER_TEMP/pukbot"
-          tap="$RUNNER_TEMP/tap"
-          git clone --depth 1 https://github.com/pulkitxm/homebrew-tap.git "$tap"
-          cp dist/kimoyo.rb "$tap/Formula/kimoyo.rb"
-          cd "$tap"
-          git config user.name Pulkit
-          git config user.email 65671483+pulkitxm@users.noreply.github.com
-          git add Formula/kimoyo.rb
-          if git diff --cached --quiet; then
-            echo "The tap already has kimoyo $TAG"
-          else
-            "$RUNNER_TEMP/pukbot" commit create --repo pulkitxm/homebrew-tap --branch main \
-              --message "Update the Kimoyo formula to $TAG" --json
-          fi
+          export PATH="$RUNNER_TEMP:$PATH"
+          git config --global user.name Pulkit
+          git config --global user.email 65671483+pulkitxm@users.noreply.github.com
+          scripts/submit-winget.sh "$TAG"
 
   image:
     name: Container image
