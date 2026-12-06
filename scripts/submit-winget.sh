@@ -22,7 +22,7 @@ fi
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 gh release download "$tag" --repo "$source_repo" --dir "$work" --pattern SHA256SUMS --pattern kimoyo-winget-manifests.zip
-(cd "$work" && grep ' kimoyo-winget-manifests.zip$' SHA256SUMS | sha256sum --check --quiet)
+(cd "$work" && grep ' kimoyo-winget-manifests.zip$' SHA256SUMS | sha256sum -c - >/dev/null)
 mkdir "$work/manifests"
 unzip -q "$work/kimoyo-winget-manifests.zip" -d "$work/manifests"
 for file in "$id.installer.yaml" "$id.locale.en-US.yaml" "$id.yaml"; do
@@ -43,16 +43,22 @@ if [ -n "$open_pr" ]; then
   exit 0
 fi
 
-pukbot repository sync-fork --repo "$fork" --branch master --json "${dry[@]}"
+kind="New version"
+if [ ! -d manifests/p/Pulkitxm/Kimoyo ]; then
+  kind="New package"
+fi
+if [ "$mode" != --dry-run ]; then
+  gh api -X POST "repos/$fork/merge-upstream" -f branch=master --jq .message
+fi
 if ! git ls-remote --exit-code "https://github.com/$fork.git" "refs/heads/$branch" >/dev/null; then
-  pukbot ref create "refs/heads/$branch" --repo "$fork" --sha "$(git rev-parse HEAD)" --json "${dry[@]}"
+  pukbot ref create "refs/heads/$branch" --repo "$fork" --sha "$(git rev-parse HEAD)" --json ${dry[@]+"${dry[@]}"}
 fi
 git switch --quiet -c "$branch"
 mkdir -p "$manifest_path"
 cp "$work"/manifests/*.yaml "$manifest_path/"
 git add "$manifest_path"
-pukbot commit create --repo "$fork" --branch "$branch" --message "New version: $id version $version" --json "${dry[@]}"
+pukbot commit create --repo "$fork" --branch "$branch" --message "$kind: $id version $version" --json ${dry[@]+"${dry[@]}"}
 pukbot pr create --repo "$upstream" --head "pulkitxm:$branch" --base master \
-  --title "New version: $id version $version" \
+  --title "$kind: $id version $version" \
   --body "Kimoyo $version from https://github.com/$source_repo/releases/tag/$tag, a portable x64 executable checked against the release's SHA256SUMS." \
-  --json "${dry[@]}"
+  --json ${dry[@]+"${dry[@]}"}
