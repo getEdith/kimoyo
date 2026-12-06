@@ -1,69 +1,77 @@
 ---
-import { directInstalls, packageManagers } from "../data/install";
+import { installGroups } from "../data/install";
 
-const first = packageManagers[0];
+const first = installGroups[0];
 ---
 <div class="install" data-install>
-  <div class="install-tabs">
-    <label class="pm" data-tab-button="pm" data-active>
-      <span class="visually-hidden">Package manager</span>
-      <select data-pm aria-label="Package manager">
-        {packageManagers.map((pm) => <option value={pm.id}>{pm.id}</option>)}
-      </select>
-      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
-    </label>
-    {directInstalls.map((item) => (
-      <button type="button" data-tab-button={item.id} aria-pressed="false">{item.id}</button>
-    ))}
+  <div class="install-tabs" role="group" aria-label="Install method">
+    {installGroups.map((group) =>
+      group.options.length > 1 ? (
+        <label class="tab pick" data-tab={group.id} data-active={group.id === first.id ? "" : undefined}>
+          <span class="visually-hidden">{group.id}</span>
+          <select data-pick={group.id} aria-label={`${group.id} install method`}>
+            {group.options.map((option) => <option value={option.id}>{option.id}</option>)}
+          </select>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+        </label>
+      ) : (
+        <button type="button" class="tab" data-tab={group.id} aria-pressed="false">{group.id}</button>
+      )
+    )}
   </div>
   <div class="install-cmd">
-    <code><span class="dollar" aria-hidden="true">$ </span><span data-install-command>{first.install}</span></code>
+    <code><span class="dollar" aria-hidden="true">$ </span><span data-install-command>{first.options[0].install}</span></code>
     <button class="copy" type="button" data-copy="[data-install-command]">Copy</button>
   </div>
 </div>
 
 <style>
-  .install { max-width: 580px; margin: 36px auto 0; text-align: left; }
-  .install-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); }
-  .install-tabs button, .pm {
+  .install { max-width: 640px; margin: 36px auto 0; text-align: left; }
+  .install-tabs { display: flex; flex-wrap: wrap; gap: 2px; border-bottom: 1px solid var(--line); }
+  .tab {
     position: relative; display: inline-flex; align-items: center; gap: 2px;
     font: inherit; font-size: 13px; background: none; border: 0; color: var(--muted);
     padding: 8px 12px; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px;
   }
-  .install-tabs button:hover, .pm:hover { color: var(--text); }
-  .install-tabs button[aria-pressed="true"], .pm[data-active] { color: var(--text); border-bottom-color: var(--text); }
-  .pm select {
+  .tab:hover { color: var(--text); }
+  .tab[aria-pressed="true"], .tab[data-active] { color: var(--text); border-bottom-color: var(--text); }
+  .pick select {
     appearance: none; -webkit-appearance: none; font: inherit; color: inherit; background: transparent;
     border: 0; padding: 0 18px 0 0; margin-right: -16px; cursor: pointer; position: relative; z-index: 1;
+    field-sizing: content;
   }
-  .pm select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
-  .pm select option { color: #171717; background: #ffffff; }
-  .pm svg { width: 14px; height: 14px; pointer-events: none; }
+  .pick select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+  .pick select option { color: #171717; background: #ffffff; }
+  .pick svg { width: 14px; height: 14px; pointer-events: none; }
   .install-cmd {
     display: flex; align-items: center; justify-content: space-between; gap: 12px;
     border: 1px solid var(--line); border-top: 0; border-radius: 0 0 10px 10px;
     background: var(--bg-2); padding: 14px 16px; font-size: 14px;
   }
-  .install-cmd code { overflow-x: auto; white-space: nowrap; min-width: 0; }
+  .install-cmd code { min-width: 0; overflow-wrap: anywhere; }
   .dollar { color: var(--faint); }
   .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 </style>
 
 <script>
-  import { binaryRunner, directInstalls, mcpConfig, packageManagers } from "../data/install";
+  import { installGroups, mcpConfig, runnerFor } from "../data/install";
 
+  type State = { group: string; picks: Record<string, string> };
   const storageKey = "kimoyo-install";
 
-  function load(): { tab: string; pm: string } {
+  function load(): State {
     try {
       const saved = JSON.parse(localStorage.getItem(storageKey) ?? "{}");
-      return { tab: typeof saved.tab === "string" ? saved.tab : "pm", pm: typeof saved.pm === "string" ? saved.pm : "npm" };
+      return {
+        group: typeof saved.group === "string" ? saved.group : installGroups[0].id,
+        picks: saved.picks && typeof saved.picks === "object" ? saved.picks : {},
+      };
     } catch {
-      return { tab: "pm", pm: "npm" };
+      return { group: installGroups[0].id, picks: {} };
     }
   }
 
-  function save(state: { tab: string; pm: string }) {
+  function save(state: State) {
     try {
       localStorage.setItem(storageKey, JSON.stringify(state));
     } catch {}
@@ -71,22 +79,29 @@ const first = packageManagers[0];
 
   const root = document.querySelector<HTMLElement>("[data-install]");
   if (root) {
-    const select = root.querySelector<HTMLSelectElement>("[data-pm]")!;
     const command = root.querySelector<HTMLElement>("[data-install-command]")!;
-    const pmTab = root.querySelector<HTMLElement>('[data-tab-button="pm"]')!;
-    const buttons = [...root.querySelectorAll<HTMLButtonElement>("button[data-tab-button]")];
+    const tabs = [...root.querySelectorAll<HTMLElement>("[data-tab]")];
+    const selects = [...root.querySelectorAll<HTMLSelectElement>("select[data-pick]")];
     const state = load();
-    if (!packageManagers.some((pm) => pm.id === state.pm)) state.pm = "npm";
-    if (state.tab !== "pm" && !directInstalls.some((item) => item.id === state.tab)) state.tab = "pm";
+    if (!installGroups.some((group) => group.id === state.group)) state.group = installGroups[0].id;
+
+    const optionOf = (groupId: string) => {
+      const group = installGroups.find((item) => item.id === groupId) ?? installGroups[0];
+      return group.options.find((option) => option.id === state.picks[group.id]) ?? group.options[0];
+    };
 
     const render = () => {
-      const pm = packageManagers.find((item) => item.id === state.pm) ?? packageManagers[0];
-      const direct = directInstalls.find((item) => item.id === state.tab);
-      select.value = pm.id;
-      command.textContent = direct ? direct.install : pm.install;
-      pmTab.toggleAttribute("data-active", !direct);
-      buttons.forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.tabButton === state.tab)));
-      const runner = direct ? binaryRunner : pm.runner;
+      const option = optionOf(state.group);
+      command.textContent = option.install;
+      selects.forEach((select) => {
+        select.value = optionOf(select.dataset.pick ?? "").id;
+      });
+      tabs.forEach((tab) => {
+        const active = tab.dataset.tab === state.group;
+        if (tab instanceof HTMLButtonElement) tab.setAttribute("aria-pressed", String(active));
+        else tab.toggleAttribute("data-active", active);
+      });
+      const runner = runnerFor(option);
       document.querySelectorAll<HTMLElement>("[data-mcp-config]").forEach((element) => {
         element.textContent = mcpConfig(runner);
       });
@@ -95,25 +110,22 @@ const first = packageManagers[0];
       });
     };
 
-    select.addEventListener("change", () => {
-      state.pm = select.value;
-      state.tab = "pm";
+    const choose = (group: string, pick?: string) => {
+      state.group = group;
+      if (pick) state.picks[group] = pick;
       save(state);
       render();
-    });
-    select.addEventListener("focus", () => {
-      if (state.tab !== "pm") {
-        state.tab = "pm";
-        save(state);
-        render();
-      }
-    });
-    buttons.forEach((button) => {
-      button.addEventListener("click", () => {
-        state.tab = button.dataset.tabButton ?? "pm";
-        save(state);
-        render();
+    };
+
+    selects.forEach((select) => {
+      const group = select.dataset.pick ?? "";
+      select.addEventListener("change", () => choose(group, select.value));
+      select.addEventListener("focus", () => {
+        if (state.group !== group) choose(group);
       });
+    });
+    tabs.forEach((tab) => {
+      if (tab instanceof HTMLButtonElement) tab.addEventListener("click", () => choose(tab.dataset.tab ?? ""));
     });
     render();
   }
