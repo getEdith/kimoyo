@@ -4,7 +4,7 @@ import Install from "../components/Install.astro";
 import { benchmarks, findTask, platforms, primaryPlatform, smallestBytes, largestBytes } from "../lib/benchmarks";
 import { aliasCount, categoryCounts, toolCount, version } from "../lib/catalog";
 import { duration, kilobytes, megabytes, terminalDuration } from "../lib/format";
-import { mcpConfig, packageManagers } from "../data/install";
+import { defaultRunner, mcpConfig } from "../data/install";
 import { repoUrl, siteUrl } from "../data/site";
 
 const title = "Kimoyo: every tool, one binary";
@@ -195,8 +195,8 @@ Cursor       connected          ~/.cursor/mcp.json</span></pre>
           </ol>
         </div>
         <div class="term">
-          <div class="term-bar"><i></i><i></i><i></i><span>any MCP client, runs <span data-mcp-runner>{[packageManagers[0].runner.command, ...packageManagers[0].runner.args].join(" ")}</span></span></div>
-          <pre data-mcp-config>{mcpConfig(packageManagers[0].runner)}</pre>
+          <div class="term-bar"><i></i><i></i><i></i><span>any MCP client, runs <span data-mcp-runner>{[defaultRunner.command, ...defaultRunner.args].join(" ")}</span></span></div>
+          <pre data-mcp-config>{mcpConfig(defaultRunner)}</pre>
         </div>
         <button class="copy copy-config" type="button" data-copy="[data-mcp-config]">Copy config</button>
       </div>

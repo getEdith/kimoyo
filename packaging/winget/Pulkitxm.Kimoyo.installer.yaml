@@ -1,0 +1,13 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.12.0.schema.json
+PackageIdentifier: Pulkitxm.Kimoyo
+PackageVersion: "@VERSION@"
+InstallerType: portable
+Commands:
+  - kimoyo
+ReleaseDate: "@RELEASE_DATE@"
+Installers:
+  - Architecture: x64
+    InstallerUrl: https://github.com/pulkitxm/kimoyo/releases/download/v@VERSION@/kimoyo-windows-x86_64.exe
+    InstallerSha256: "@SHA256_WINDOWS_X86_64_UPPER@"
+ManifestType: installer
+ManifestVersion: 1.12.0

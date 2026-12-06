@@ -50,4 +50,6 @@ for (const name of ["catalog.json", "llms.txt"]) {
     console.warn(`${name} is missing from the reference and will not be published`);
   }
 }
-copyFileSync(resolve(repo, "install.sh"), resolve(publicDir, "install.sh"));
+for (const name of ["install.sh", "install.ps1"]) {
+  copyFileSync(resolve(repo, name), resolve(publicDir, name));
+}

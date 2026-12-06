@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
 
 use download::Downloader;
-use method::Method;
+use method::{Host, Method};
 
 const REPO: &str = "pulkitxm/kimoyo";
 const LATEST_URL: &str = "https://registry.npmjs.org/kimoyo/latest";
@@ -38,9 +38,9 @@ pub fn run(matches: &ArgMatches, json: bool) -> Result<()> {
         .context("failed to locate the running kimoyo executable")?
         .canonicalize()
         .context("failed to resolve the running kimoyo executable")?;
-    let method = method::detect(&executable);
+    let method = method::detect(&executable, &Host::probe(&executable));
     let current = parse_version(env!("CARGO_PKG_VERSION"))?;
-    let downloader = Downloader::detect()?;
+    let downloader = Downloader::detect();
     let release = latest_release(downloader)?;
     let mut report = Report {
         status: Status::UpToDate,
@@ -67,6 +67,13 @@ pub fn run(matches: &ArgMatches, json: bool) -> Result<()> {
             report.status = Status::Updated;
             report.emit(json)
         }
+        printed if printed.manual().is_some() => {
+            report.emit(json)?;
+            Err(anyhow!(
+                "{} owns this copy of kimoyo, so `kimoyo update` leaves it alone; run the command above",
+                printed.label()
+            ))
+        }
         managed => {
             let argv = managed
                 .upgrade()
@@ -78,8 +85,8 @@ pub fn run(matches: &ArgMatches, json: bool) -> Result<()> {
                     argv.join(" ")
                 ));
             }
-            run_manager(argv, json)?;
-            if let Some(installed) = installed_version(&executable) {
+            run_manager(&argv, json)?;
+            if let Some(installed) = installed_version(&managed.installed_executable(&executable)) {
                 ensure!(
                     installed > current,
                     "`{}` finished, but kimoyo is still {installed}; {} may not be published for {} yet",
@@ -148,7 +155,10 @@ impl Report<'_> {
             Method::Runner(runner) => Some(runner.latest_command().to_owned()),
             Method::Standalone => Some("kimoyo update".to_owned()),
             Method::Project(_) => None,
-            managed => managed.upgrade().map(|argv| argv.join(" ")),
+            managed => managed
+                .manual()
+                .map(str::to_owned)
+                .or_else(|| managed.upgrade().map(|argv| argv.join(" "))),
         }
     }
 

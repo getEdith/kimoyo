@@ -1,0 +1,40 @@
+name: Nix
+
+on:
+  push:
+    branches: [main]
+    paths: ['flake.nix', 'flake.lock', 'Cargo.toml', 'Cargo.lock', '.github/workflows/nix.yml']
+  pull_request:
+    paths: ['flake.nix', 'flake.lock', 'Cargo.toml', 'Cargo.lock', '.github/workflows/nix.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build the flake (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877
+      - name: Lock file is current
+        run: |
+          nix flake lock
+          if [ -n "$(git status --porcelain flake.lock)" ]; then
+            cat flake.lock
+            exit 1
+          fi
+      - name: Install and run
+        run: |
+          nix profile install .
+          kimoyo --version
+          test "$(echo Hello World | kimoyo kebab-case)" = hello-world
+          kimoyo update --check --json | tee update.json
+          jq -e '.method == "nix" and .status == "up_to_date"' update.json

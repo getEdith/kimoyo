@@ -1,10 +1,13 @@
 name = "kimoyo-site"
 compatibility_date = "2026-11-01"
 workers_dev = false
+main = "worker.js"
 
 [assets]
 directory = "./dist"
+binding = "ASSETS"
 not_found_handling = "404-page"
+run_worker_first = ["/apt/*", "/rpm/*", "/apk/*"]
 
 [[routes]]
 pattern = "kimoyo.pulkit.page"

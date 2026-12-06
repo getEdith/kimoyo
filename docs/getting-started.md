@@ -7,12 +7,16 @@ This page takes you from nothing to running Kimoyo tools on real files and conne
 Pick one:
 
 ```bash
+brew install pulkitxm/tap/kimoyo
 npm i -g kimoyo
-bun add -g kimoyo
-pnpm add -g kimoyo
-yarn global add kimoyo
 curl -fsSL https://kimoyo.pulkit.page/install.sh | sh
-cargo install kimoyo
+cargo binstall kimoyo
+```
+
+On Windows:
+
+```powershell
+powershell -c "irm https://kimoyo.pulkit.page/install.ps1 | iex"
 ```
 
 Then check it:
@@ -21,7 +25,7 @@ Then check it:
 kimoyo --version
 ```
 
-[Installation](installation.md) covers prebuilt binaries, Windows, PATH setup, updates and uninstalling.
+[Installation](installation.md) covers every other route (bun, pnpm, yarn, deno, Scoop, deb, rpm, Arch and Alpine packages, Docker, mise, eget and prebuilt binaries), PATH setup, updates and uninstalling.
 
 ## 2. Find a tool
 
