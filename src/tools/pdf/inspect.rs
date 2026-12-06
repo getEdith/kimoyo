@@ -107,7 +107,7 @@ pub fn info(args: &Args) -> Result<Output> {
         "size": human_bytes(bytes.len() as u64),
         "version": version,
         "header_version": header,
-        "pages": ids.len(),
+        "pages": if locked { Value::Null } else { json!(ids.len()) },
         "encrypted": encrypted,
         "needs_password": locked,
         "tagged": doc.catalog().ok().and_then(|c| c.get(b"MarkInfo").ok()).and_then(|m| get_dict(&doc, m)).and_then(|m| m.get(b"Marked").ok()).and_then(|m| m.as_bool().ok()).unwrap_or(false),
@@ -143,7 +143,11 @@ pub fn info(args: &Args) -> Result<Output> {
             human_bytes(bytes.len() as u64)
         ),
         format!("PDF version: {version}"),
-        format!("Pages: {}", ids.len()),
+        if locked {
+            "Pages: unknown until opened with --password".to_owned()
+        } else {
+            format!("Pages: {}", ids.len())
+        },
     ];
     if let Some(first) = first {
         lines.push(format!(
