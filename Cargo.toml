@@ -42,12 +42,25 @@ heck = "0.5"
 hmac = "0.13"
 hound = "3.5"
 htmd = "0.7"
-image = { version = "0.25", default-features = false, features = ["bmp", "gif", "ico", "jpeg", "png", "qoi", "tiff", "webp"] }
+image = { version = "0.25", default-features = false, features = [
+  "bmp",
+  "gif",
+  "ico",
+  "jpeg",
+  "png",
+  "qoi",
+  "tiff",
+  "webp",
+] }
 imageproc = { version = "0.27", default-features = false }
 img-parts = "0.4"
 infer = "0.22"
 ipnet = "2.12"
-jiff = { version = "1.1", default-features = false, features = ["std", "tz-system", "tzdb-bundle-always"] }
+jiff = { version = "1.1", default-features = false, features = [
+  "std",
+  "tz-system",
+  "tzdb-bundle-always",
+] }
 jsonwebtoken = { version = "12.0", features = ["rust_crypto"] }
 kamadak-exif = "0.6"
 lipsum = "0.9"
@@ -83,13 +96,41 @@ sha2 = "0.11"
 sha3 = "0.12"
 similar = "3.2"
 sqlformat = "0.5"
-ssh-key = { version = "0.7", default-features = false, features = ["ed25519", "p256", "rsa", "std"] }
+ssh-key = { version = "0.7", default-features = false, features = [
+  "ed25519",
+  "p256",
+  "rsa",
+  "std",
+] }
 subsetter = { version = "0.2", default-features = false }
 svgtypes = "0.16"
-symphonia = { version = "0.6", default-features = false, features = ["aac", "adpcm", "aiff", "alac", "all-meta", "caf", "flac", "isomp4", "mkv", "mp1", "mp2", "mp3", "ogg", "opt-simd", "pcm", "vorbis", "wav"] }
+symphonia = { version = "0.6", default-features = false, features = [
+  "aac",
+  "adpcm",
+  "aiff",
+  "alac",
+  "all-meta",
+  "caf",
+  "flac",
+  "isomp4",
+  "mkv",
+  "mp1",
+  "mp2",
+  "mp3",
+  "ogg",
+  "opt-simd",
+  "pcm",
+  "vorbis",
+  "wav",
+] }
 tar = { version = "0.4", default-features = false }
 toml = { version = "1.2", features = ["preserve_order"] }
-ttf-parser = { version = "0.25", default-features = false, features = ["glyph-names", "opentype-layout", "std", "variable-fonts"] }
+ttf-parser = { version = "0.25", default-features = false, features = [
+  "glyph-names",
+  "opentype-layout",
+  "std",
+  "variable-fonts",
+] }
 unicode-general-category = "1.1"
 unicode-normalization = "0.1"
 unicode-segmentation = "1.12"
