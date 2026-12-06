@@ -1,20 +1,41 @@
 {
   "name": "kimoyo",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Hundreds of file, image, PDF, audio, data and developer tools in one small native binary, with a built-in MCP server for AI agents",
-  "keywords": ["cli", "mcp", "mcp-server", "image", "pdf", "audio", "csv", "json", "tools", "agents"],
+  "keywords": [
+    "cli",
+    "mcp",
+    "mcp-server",
+    "image",
+    "pdf",
+    "audio",
+    "csv",
+    "json",
+    "tools",
+    "agents"
+  ],
   "homepage": "https://kimoyo.pulkit.page",
-  "repository": { "type": "git", "url": "git+https://github.com/pulkitxm/kimoyo.git" },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pulkitxm/kimoyo.git"
+  },
   "bugs": "https://github.com/pulkitxm/kimoyo/issues",
   "license": "MIT",
-  "bin": { "kimoyo": "bin/kimoyo.js" },
-  "files": ["bin", "README.md"],
-  "engines": { "node": ">=18" },
+  "bin": {
+    "kimoyo": "bin/kimoyo.js"
+  },
+  "files": [
+    "bin",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
   "optionalDependencies": {
-    "kimoyo-darwin-arm64": "0.1.0",
-    "kimoyo-darwin-x64": "0.1.0",
-    "kimoyo-linux-arm64": "0.1.0",
-    "kimoyo-linux-x64": "0.1.0",
-    "kimoyo-win32-x64": "0.1.0"
+    "kimoyo-darwin-arm64": "0.2.0",
+    "kimoyo-darwin-x64": "0.2.0",
+    "kimoyo-linux-arm64": "0.2.0",
+    "kimoyo-linux-x64": "0.2.0",
+    "kimoyo-win32-x64": "0.2.0"
   }
 }
