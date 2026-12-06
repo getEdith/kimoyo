@@ -15,6 +15,10 @@ on:
         required: false
       DOCKERHUB_TOKEN:
         required: false
+      CHOCOLATEY_API_KEY:
+        required: false
+      SNAPCRAFT_STORE_CREDENTIALS:
+        required: false
   workflow_dispatch:
     inputs:
       tag:
@@ -182,3 +186,72 @@ jobs:
             docker run --rm "$image" --version
             test "$(echo Hello World | docker run --rm -i "$image" kebab-case)" = hello-world
           done
+
+  chocolatey:
+    name: Chocolatey
+    needs: assets
+    runs-on: windows-latest
+    steps:
+      - name: Pack, install and push
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          CHOCOLATEY_API_KEY: ${{ secrets.CHOCOLATEY_API_KEY }}
+        run: |
+          gh release download $env:TAG --repo $env:GITHUB_REPOSITORY --pattern kimoyo-chocolatey.zip --dir .
+          Expand-Archive kimoyo-chocolatey.zip -DestinationPath chocolatey
+          Set-Location chocolatey
+          choco pack kimoyo.nuspec --out "$PWD"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          choco install kimoyo --source "$PWD" --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          & "$env:ChocolateyInstall\bin\kimoyo.exe" --version
+          if (-not $env:CHOCOLATEY_API_KEY) {
+            Write-Output "::notice::CHOCOLATEY_API_KEY is not set, so $env:TAG was not pushed to Chocolatey"
+            exit 0
+          }
+          $package = Get-ChildItem *.nupkg | Select-Object -First 1
+          $output = choco push $package.FullName --source https://push.chocolatey.org/ --api-key $env:CHOCOLATEY_API_KEY 2>&1 | Out-String
+          $output
+          if ($LASTEXITCODE -ne 0 -and $output -notmatch '409|already exists') { exit 1 }
+          exit 0
+
+  snap:
+    name: Snap (${{ matrix.platform }})
+    needs: assets
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, platform: amd64, asset: kimoyo-linux-x86_64 }
+          - { os: ubuntu-24.04-arm, platform: arm64, asset: kimoyo-linux-aarch64 }
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Build and install the snap
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          ASSET: ${{ matrix.asset }}
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir bin --pattern "$ASSET" --pattern SHA256SUMS
+          (cd bin && sha256sum --check --ignore-missing SHA256SUMS)
+          sudo snap install snapcraft --classic
+          scripts/build-snap.sh "$TAG" "bin/$ASSET" "$PLATFORM" snaps
+          sudo snap install --dangerous snaps/*.snap
+          kimoyo --version
+          test "$(echo Hello World | kimoyo kebab-case)" = hello-world
+      - name: Upload to the Snap Store
+        env:
+          SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          if [ -z "$SNAPCRAFT_STORE_CREDENTIALS" ]; then
+            echo "::notice::SNAPCRAFT_STORE_CREDENTIALS is not set, so $TAG was not uploaded to the Snap Store"
+            exit 0
+          fi
+          snapcraft upload --release=stable snaps/*.snap

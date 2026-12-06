@@ -1,0 +1,32 @@
+name: kimoyo
+base: core24
+version: '@VERSION@'
+summary: Hundreds of file, image, PDF, audio and data tools in one binary
+description: |
+  Kimoyo resizes and converts images, merges and encrypts PDFs, trims audio
+  and video, converts data formats, signs JWTs, generates QR codes and
+  invoices, and a few hundred more tasks, all locally in one native binary.
+  Its built-in MCP server lets AI agents use every tool.
+license: MIT
+website: https://kimoyo.pulkit.page
+source-code: https://github.com/pulkitxm/kimoyo
+issues: https://github.com/pulkitxm/kimoyo/issues
+grade: stable
+confinement: strict
+
+platforms:
+  amd64:
+  arm64:
+
+apps:
+  kimoyo:
+    command: kimoyo
+    plugs:
+      - home
+      - removable-media
+      - network
+
+parts:
+  kimoyo:
+    plugin: dump
+    source: binary
