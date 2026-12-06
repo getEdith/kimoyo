@@ -13,7 +13,13 @@ export function findTask(name: string): Task | undefined {
   return data.tasks.find((task) => task.task === name);
 }
 
-export const platforms = data.binary.platforms;
+export interface Platform {
+  name: string;
+  bytes: number;
+  download_bytes?: number;
+}
+
+export const platforms: Platform[] = data.binary.platforms;
 export const primaryPlatform = platforms[0];
 export const smallestBytes = Math.min(...platforms.map((platform) => platform.bytes));
 export const largestBytes = Math.max(...platforms.map((platform) => platform.bytes));

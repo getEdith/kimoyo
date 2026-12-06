@@ -71,15 +71,30 @@ jobs:
         with:
           path: dist
           merge-multiple: true
+      - name: Package
+        run: |
+          mkdir -p release
+          for asset in dist/kimoyo-*; do
+            name="$(basename "$asset")"
+            stage="$(mktemp -d)"
+            if [[ "$name" == *.exe ]]; then
+              cp "$asset" "$stage/kimoyo.exe"
+              (cd "$stage" && zip -9 -X -q "$GITHUB_WORKSPACE/release/${name%.exe}.zip" kimoyo.exe)
+            else
+              install -m 755 "$asset" "$stage/kimoyo"
+              tar -C "$stage" --owner=0 --group=0 --numeric-owner -cf - kimoyo | xz -9e -T0 > "release/$name.tar.xz"
+            fi
+            rm -rf "$stage"
+          done
       - name: Checksums
-        run: cd dist && sha256sum kimoyo-* > SHA256SUMS
+        run: cd release && sha256sum kimoyo-* > SHA256SUMS
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag || github.ref_name }}
         run: |
-          gh release create "$TAG" dist/* --repo "${{ github.repository }}" --title "$TAG" --generate-notes \
-            || gh release upload "$TAG" dist/* --repo "${{ github.repository }}" --clobber
+          gh release create "$TAG" release/* --repo "${{ github.repository }}" --title "$TAG" --generate-notes \
+            || gh release upload "$TAG" release/* --repo "${{ github.repository }}" --clobber
 
   npm:
     name: Publish to npm

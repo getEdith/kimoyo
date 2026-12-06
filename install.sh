@@ -16,7 +16,7 @@ case "$(uname -m)" in
   *) echo "kimoyo: unsupported CPU $(uname -m)" >&2; exit 1 ;;
 esac
 
-asset="kimoyo-$os-$arch"
+asset="kimoyo-$os-$arch.tar.xz"
 url="https://github.com/$repo/releases/latest/download/$asset"
 sums="https://github.com/$repo/releases/latest/download/SHA256SUMS"
 tmp="$(mktemp -d)"
@@ -37,8 +37,13 @@ if [ -z "$expected" ] || [ "$expected" != "$actual" ]; then
   exit 1
 fi
 
+if ! tar -xJf "$tmp/$asset" -C "$tmp" kimoyo; then
+  echo "kimoyo: could not unpack $asset; install xz (the xz-utils package) and try again" >&2
+  exit 1
+fi
+
 mkdir -p "$dir"
-install -m 755 "$tmp/$asset" "$dir/kimoyo"
+install -m 755 "$tmp/kimoyo" "$dir/kimoyo"
 echo "Installed kimoyo to $dir/kimoyo"
 case ":$PATH:" in
   *":$dir:"*) ;;

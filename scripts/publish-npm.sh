@@ -32,7 +32,10 @@ publish() {
 while read -r npm_name asset os cpu exe; do
   dir="$work/$npm_name"
   mkdir -p "$dir/bin"
-  cp "$work/assets/$asset" "$dir/bin/kimoyo$exe"
+  case "$asset" in
+    *.zip) unzip -q -o "$work/assets/$asset" "kimoyo$exe" -d "$dir/bin" ;;
+    *) tar -xJf "$work/assets/$asset" -C "$dir/bin" "kimoyo$exe" ;;
+  esac
   chmod 755 "$dir/bin/kimoyo$exe"
   cat >"$dir/package.json" <<JSON
 {
@@ -50,11 +53,11 @@ while read -r npm_name asset os cpu exe; do
 JSON
   publish "$dir"
 done <<'TABLE'
-kimoyo-darwin-arm64 kimoyo-macos-aarch64 darwin arm64
-kimoyo-darwin-x64 kimoyo-macos-x86_64 darwin x64
-kimoyo-linux-arm64 kimoyo-linux-aarch64 linux arm64
-kimoyo-linux-x64 kimoyo-linux-x86_64 linux x64
-kimoyo-win32-x64 kimoyo-windows-x86_64.exe win32 x64 .exe
+kimoyo-darwin-arm64 kimoyo-macos-aarch64.tar.xz darwin arm64
+kimoyo-darwin-x64 kimoyo-macos-x86_64.tar.xz darwin x64
+kimoyo-linux-arm64 kimoyo-linux-aarch64.tar.xz linux arm64
+kimoyo-linux-x64 kimoyo-linux-x86_64.tar.xz linux x64
+kimoyo-win32-x64 kimoyo-windows-x86_64.zip win32 x64 .exe
 TABLE
 
 main="$work/kimoyo"
