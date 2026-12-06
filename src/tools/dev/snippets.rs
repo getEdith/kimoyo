@@ -79,25 +79,25 @@ pub fn tools() -> Vec<Tool> {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-enum Part {
+pub(crate) enum Part {
     Field(String, String),
     File(String, String),
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-struct Request {
-    method: String,
-    url: String,
-    headers: Vec<(String, String)>,
-    body: Option<String>,
-    parts: Vec<Part>,
-    user: Option<(String, String)>,
-    insecure: bool,
-    follow: bool,
-    compressed: bool,
-    timeout: Option<u64>,
-    ignored: Vec<String>,
-    notes: Vec<String>,
+pub(crate) struct Request {
+    pub(crate) method: String,
+    pub(crate) url: String,
+    pub(crate) headers: Vec<(String, String)>,
+    pub(crate) body: Option<String>,
+    pub(crate) parts: Vec<Part>,
+    pub(crate) user: Option<(String, String)>,
+    pub(crate) insecure: bool,
+    pub(crate) follow: bool,
+    pub(crate) compressed: bool,
+    pub(crate) timeout: Option<u64>,
+    pub(crate) ignored: Vec<String>,
+    pub(crate) notes: Vec<String>,
 }
 
 impl Request {
@@ -442,7 +442,7 @@ fn expand_short(word: &str) -> Vec<String> {
     out
 }
 
-fn parse_curl(command: &str) -> Result<Request> {
+pub(crate) fn parse_curl(command: &str) -> Result<Request> {
     let words = shell_words(command.trim())?;
     let mut iter = words.into_iter().peekable();
     match iter.peek().map(String::as_str) {

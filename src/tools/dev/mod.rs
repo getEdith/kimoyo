@@ -17,7 +17,7 @@ mod markup;
 mod net;
 mod numbers;
 mod patterns;
-mod snippets;
+pub(super) mod snippets;
 #[cfg(test)]
 mod testkeys;
 mod time;

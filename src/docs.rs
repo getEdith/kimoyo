@@ -115,6 +115,9 @@ fn page(category: Category) -> String {
         if tool.device {
             text.push_str("\nUses a camera, microphone or the screen, so it needs that device and permission to use it.\n");
         }
+        if tool.network {
+            text.push_str("\nReaches the network: it sends requests to the URLs you give it.\n");
+        }
         if tool.writes {
             text.push_str("\nWrites files.\n");
         }
@@ -160,6 +163,7 @@ fn catalog() -> Value {
                 "writesFiles": tool.writes,
                 "terminal": tool.terminal,
                 "device": tool.device,
+                "network": tool.network,
                 "aliases": tool.aliases.iter().map(|alias| alias.name).collect::<Vec<_>>(),
             })
         })
