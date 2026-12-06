@@ -1,3 +1,4 @@
+use std::ffi::OsString;
 use std::io::{self, IsTerminal as _, Read as _, Write as _};
 use std::process::ExitCode;
 
@@ -8,7 +9,7 @@ use clap_complete::Shell;
 use serde_json::{Map, Value, json};
 
 use crate::output::Output;
-use crate::registry::{self, Category, Found, Tool};
+use crate::registry::{self, Alias, Category, Found, Tool};
 use crate::spec::{self, Invalid, Kind, Param};
 use crate::{docs, mcp, update};
 
@@ -105,8 +106,8 @@ fn tool_command(
     command
 }
 
-fn root() -> Command {
-    let mut command = Command::new("kimoyo")
+fn base() -> Command {
+    Command::new("kimoyo")
         .about(ABOUT)
         .version(env!("CARGO_PKG_VERSION"))
         .subcommand_required(true)
@@ -153,25 +154,64 @@ fn root() -> Command {
                 .hide(true)
                 .about("Write the generated tool reference")
                 .arg(Arg::new("out").required(true)),
-        );
+        )
+}
+
+fn alias_command(tool: &Tool, alias: &Alias) -> Command {
+    let note = if alias.preset.is_empty() {
+        format!("Same as `kimoyo {}`.", tool.name)
+    } else {
+        let preset: Vec<String> = alias
+            .preset
+            .iter()
+            .map(|(key, value)| format!("--{} {value}", key.replace('_', "-")))
+            .collect();
+        format!("Same as `kimoyo {} {}`.", tool.name, preset.join(" "))
+    };
+    tool_command(alias.name, tool, alias.summary, Some(note)).hide(true)
+}
+
+fn root() -> Command {
+    let mut command = base();
     for tool in registry::tools() {
         command = command.subcommand(tool_command(tool.name, tool, tool.summary, None));
         for alias in tool.aliases {
-            let note = if alias.preset.is_empty() {
-                format!("Same as `kimoyo {}`.", tool.name)
-            } else {
-                let preset: Vec<String> = alias
-                    .preset
-                    .iter()
-                    .map(|(key, value)| format!("--{} {value}", key.replace('_', "-")))
-                    .collect();
-                format!("Same as `kimoyo {} {}`.", tool.name, preset.join(" "))
-            };
-            command = command
-                .subcommand(tool_command(alias.name, tool, alias.summary, Some(note)).hide(true));
+            command = command.subcommand(alias_command(tool, alias));
         }
     }
     command
+}
+
+const BUILTINS: [&str; 6] = ["list", "search", "describe", "mcp", "update", "docs"];
+
+fn root_for(args: &[OsString]) -> Command {
+    let mut words = args.iter().skip(1).map(|arg| arg.to_str());
+    let Some(first) = words.find(|word| word.is_none_or(|word| !word.starts_with('-'))) else {
+        let flags: Vec<Option<&str>> = args.iter().skip(1).map(|arg| arg.to_str()).collect();
+        let version_only = flags
+            .iter()
+            .any(|flag| matches!(flag, Some("-V" | "--version")))
+            && flags
+                .iter()
+                .all(|flag| matches!(flag, Some("-V" | "--version" | "--json")));
+        return if version_only { base() } else { root() };
+    };
+    let Some(name) = first else {
+        return root();
+    };
+    if BUILTINS.contains(&name) {
+        return base();
+    }
+    match registry::find(name) {
+        Some(Found { tool, alias: None }) if tool.name == name => {
+            base().subcommand(tool_command(tool.name, tool, tool.summary, None))
+        }
+        Some(Found {
+            tool,
+            alias: Some(alias),
+        }) if alias.name == name => base().subcommand(alias_command(tool, alias)),
+        _ => root(),
+    }
 }
 
 fn overview() -> String {
@@ -513,7 +553,8 @@ fn dispatch(matches: &ArgMatches) -> Result<()> {
 }
 
 pub fn main() -> ExitCode {
-    let matches = match root().try_get_matches_from(std::env::args_os()) {
+    let args: Vec<OsString> = std::env::args_os().collect();
+    let matches = match root_for(&args).try_get_matches_from(args) {
         Ok(matches) => matches,
         Err(error) => {
             let code = error.exit_code();
