@@ -113,7 +113,6 @@ fn base() -> Command {
         .subcommand_required(true)
         .arg_required_else_help(true)
         .help_template("{about-with-newline}\n{usage-heading} {usage}\n\n{all-args}{after-help}")
-        .after_help(overview())
         .arg(
             Arg::new("json")
                 .long("json")
@@ -172,7 +171,7 @@ fn alias_command(tool: &Tool, alias: &Alias) -> Command {
 }
 
 fn root() -> Command {
-    let mut command = base();
+    let mut command = base().after_help(overview());
     for tool in registry::tools() {
         command = command.subcommand(tool_command(tool.name, tool, tool.summary, None));
         for alias in tool.aliases {
