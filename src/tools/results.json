@@ -17,10 +17,10 @@
     ]
   },
   "add-days": {
-    "dayOfYear": [
+    "day_of_year": [
       "number"
     ],
-    "daysBetween": [
+    "days_between": [
       "number"
     ],
     "elapsed_ms": [
@@ -29,7 +29,7 @@
     "result": [
       "string"
     ],
-    "resultDate": [
+    "result_date": [
       "string"
     ],
     "span": [
@@ -66,16 +66,16 @@
     "birth": [
       "string"
     ],
-    "birthdayToday": [
+    "birthday_today": [
       "boolean"
     ],
-    "bornWeekday": [
+    "born_weekday": [
       "string"
     ],
     "days": [
       "number"
     ],
-    "daysToNextBirthday": [
+    "days_to_next_birthday": [
       "number"
     ],
     "elapsed_ms": [
@@ -84,16 +84,16 @@
     "months": [
       "number"
     ],
-    "nextBirthday": [
+    "next_birthday": [
       "string"
     ],
-    "totalDays": [
+    "total_days": [
       "number"
     ],
-    "totalMonths": [
+    "total_months": [
       "number"
     ],
-    "totalWeeks": [
+    "total_weeks": [
       "number"
     ],
     "years": [
@@ -161,10 +161,10 @@
     "height": [
       "number"
     ],
-    "matchesStandard": [
+    "matches_standard": [
       "boolean"
     ],
-    "nearestStandard": [
+    "nearest_standard": [
       "string"
     ],
     "orientation": [
@@ -173,10 +173,10 @@
     "ratio": [
       "string"
     ],
-    "ratioHeight": [
+    "ratio_height": [
       "number"
     ],
-    "ratioWidth": [
+    "ratio_width": [
       "number"
     ],
     "resized": [
@@ -747,10 +747,10 @@
     "elapsed_ms": [
       "number"
     ],
-    "geometricMean": [
+    "geometric_mean": [
       "number"
     ],
-    "harmonicMean": [
+    "harmonic_mean": [
       "number"
     ],
     "max": [
@@ -768,10 +768,10 @@
     "modes": [
       "array"
     ],
-    "populationStdDev": [
+    "population_std_dev": [
       "number"
     ],
-    "populationVariance": [
+    "population_variance": [
       "number"
     ],
     "q1": [
@@ -783,10 +783,10 @@
     "range": [
       "number"
     ],
-    "sampleStdDev": [
+    "sample_std_dev": [
       "number"
     ],
-    "sampleVariance": [
+    "sample_variance": [
       "number"
     ],
     "sum": [
@@ -984,7 +984,7 @@
     "bmi": [
       "number"
     ],
-    "bmiPrime": [
+    "bmi_prime": [
       "number"
     ],
     "category": [
@@ -993,33 +993,33 @@
     "elapsed_ms": [
       "number"
     ],
-    "healthyMax": [
+    "healthy_max": [
       "number"
     ],
-    "healthyMin": [
+    "healthy_min": [
       "number"
     ],
-    "healthyUnit": [
+    "healthy_unit": [
       "string"
     ],
-    "heightM": [
+    "height_m": [
       "number"
     ],
-    "ponderalIndex": [
+    "ponderal_index": [
       "number"
     ],
-    "weightKg": [
+    "weight_kg": [
       "number"
     ]
   },
   "border-radius": {
-    "borderRadius": [
+    "border_radius": [
       "string"
     ],
-    "bottomLeft": [
+    "bottom_left": [
       "string"
     ],
-    "bottomRight": [
+    "bottom_right": [
       "string"
     ],
     "css": [
@@ -1028,48 +1028,48 @@
     "elapsed_ms": [
       "number"
     ],
-    "topLeft": [
+    "top_left": [
       "string"
     ],
-    "topRight": [
+    "top_right": [
       "string"
     ]
   },
   "break-even-calculator": {
-    "breakEvenRevenue": [
+    "break_even_revenue": [
       "number"
     ],
-    "breakEvenUnits": [
+    "break_even_units": [
       "number"
     ],
-    "breakEvenUnitsWhole": [
+    "break_even_units_whole": [
       "number"
     ],
-    "contributionMargin": [
+    "contribution_margin": [
       "number"
     ],
-    "contributionMarginRatio": [
+    "contribution_margin_ratio": [
       "number"
     ],
     "elapsed_ms": [
       "number"
     ],
-    "fixedCosts": [
+    "fixed_costs": [
       "number"
     ],
     "price": [
       "number"
     ],
-    "targetProfit": [
+    "target_profit": [
       "number"
     ],
-    "targetRevenue": [
+    "target_revenue": [
       "number"
     ],
-    "targetUnits": [
+    "target_units": [
       "number"
     ],
-    "variableCost": [
+    "variable_cost": [
       "number"
     ]
   },
@@ -1136,7 +1136,7 @@
     "start": [
       "number"
     ],
-    "totalGrowth": [
+    "total_growth": [
       "number"
     ],
     "years": [
@@ -1147,7 +1147,7 @@
     "activity": [
       "string"
     ],
-    "activityFactor": [
+    "activity_factor": [
       "number"
     ],
     "age": [
@@ -1159,7 +1159,7 @@
     "elapsed_ms": [
       "number"
     ],
-    "heightCm": [
+    "height_cm": [
       "number"
     ],
     "targets": [
@@ -1168,7 +1168,7 @@
     "tdee": [
       "number"
     ],
-    "weightKg": [
+    "weight_kg": [
       "number"
     ]
   },
@@ -1195,77 +1195,14 @@
     ]
   },
   "certificate-inspector": {
-    "ca": [
-      "boolean"
-    ],
     "certificates": [
       "array"
     ],
     "count": [
       "number"
     ],
-    "days_left": [
-      "number"
-    ],
     "elapsed_ms": [
       "number"
-    ],
-    "expired": [
-      "boolean"
-    ],
-    "extended_key_usage": [
-      "array"
-    ],
-    "extensions": [
-      "array"
-    ],
-    "issuer": [
-      "string"
-    ],
-    "key_usage": [
-      "array"
-    ],
-    "kind": [
-      "string"
-    ],
-    "not_after": [
-      "string"
-    ],
-    "not_before": [
-      "string"
-    ],
-    "not_yet_valid": [
-      "boolean"
-    ],
-    "path_len": [
-      "null"
-    ],
-    "public_key": [
-      "object"
-    ],
-    "self_signed": [
-      "boolean"
-    ],
-    "serial": [
-      "string"
-    ],
-    "sha1_fingerprint": [
-      "string"
-    ],
-    "sha256_fingerprint": [
-      "string"
-    ],
-    "signature_algorithm": [
-      "string"
-    ],
-    "subject": [
-      "string"
-    ],
-    "subject_alt_names": [
-      "array"
-    ],
-    "version": [
-      "string"
     ]
   },
   "chmod": {
@@ -1319,7 +1256,7 @@
     "network": [
       "string"
     ],
-    "newPrefix": [
+    "new_prefix": [
       "number"
     ],
     "subnets": [
@@ -1347,7 +1284,7 @@
     "clamp": [
       "string"
     ],
-    "clampPx": [
+    "clamp_px": [
       "string"
     ],
     "css": [
@@ -1356,10 +1293,10 @@
     "elapsed_ms": [
       "number"
     ],
-    "interceptPx": [
+    "intercept_px": [
       "number"
     ],
-    "interceptRem": [
+    "intercept_rem": [
       "number"
     ],
     "max": [
@@ -1374,12 +1311,12 @@
     "slope": [
       "number"
     ],
-    "slopeVw": [
+    "slope_vw": [
       "number"
     ]
   },
   "code-points": {
-    "codePoints": [
+    "code_points": [
       "array"
     ],
     "direction": [
@@ -1471,7 +1408,7 @@
     "hwb": [
       "object"
     ],
-    "inGamut": [
+    "in_gamut": [
       "boolean"
     ],
     "input": [
@@ -1506,7 +1443,7 @@
     "commission": [
       "number"
     ],
-    "effectiveRate": [
+    "effective_rate": [
       "number"
     ],
     "elapsed_ms": [
@@ -1518,7 +1455,7 @@
     "tiers": [
       "array"
     ],
-    "totalEarnings": [
+    "total_earnings": [
       "number"
     ]
   },
@@ -1526,19 +1463,19 @@
     "compounding": [
       "string"
     ],
-    "effectiveAnnualRate": [
+    "effective_annual_rate": [
       "number"
     ],
     "elapsed_ms": [
       "number"
     ],
-    "finalBalance": [
+    "final_balance": [
       "number"
     ],
-    "interestEarned": [
+    "interest_earned": [
       "number"
     ],
-    "monthlyContribution": [
+    "monthly_contribution": [
       "number"
     ],
     "principal": [
@@ -1547,7 +1484,7 @@
     "rate": [
       "number"
     ],
-    "totalContributed": [
+    "total_contributed": [
       "number"
     ],
     "yearly": [
@@ -1596,6 +1533,9 @@
     "rows": [
       "number"
     ],
+    "warnings": [
+      "array"
+    ],
     "width": [
       "number"
     ]
@@ -1604,7 +1544,7 @@
     "background": [
       "string"
     ],
-    "backgroundLuminance": [
+    "background_luminance": [
       "number"
     ],
     "elapsed_ms": [
@@ -1613,13 +1553,13 @@
     "foreground": [
       "string"
     ],
-    "foregroundLuminance": [
+    "foreground_luminance": [
       "number"
     ],
     "ratio": [
       "number"
     ],
-    "ratioExact": [
+    "ratio_exact": [
       "number"
     ],
     "results": [
@@ -1632,7 +1572,7 @@
     "target": [
       "string"
     ],
-    "targetRatio": [
+    "target_ratio": [
       "number"
     ]
   },
@@ -1675,7 +1615,7 @@
     "conversions": [
       "number"
     ],
-    "costPerConversion": [
+    "cost_per_conversion": [
       "number"
     ],
     "elapsed_ms": [
@@ -1716,10 +1656,10 @@
     "target": [
       "string"
     ],
-    "totalDays": [
+    "total_days": [
       "number"
     ],
-    "totalSeconds": [
+    "total_seconds": [
       "number"
     ]
   },
@@ -1772,13 +1712,13 @@
     ]
   },
   "css-blob-generator": {
-    "borderRadius": [
+    "border_radius": [
       "string"
     ],
     "css": [
       "string"
     ],
-    "dataUri": [
+    "data_uri": [
       "string"
     ],
     "elapsed_ms": [
@@ -1804,7 +1744,7 @@
     "html": [
       "string"
     ],
-    "textColor": [
+    "text_color": [
       "string"
     ],
     "variant": [
@@ -1846,28 +1786,28 @@
     "elapsed_ms": [
       "number"
     ],
-    "minifiedBytes": [
+    "minified_bytes": [
       "number"
     ],
-    "originalBytes": [
+    "original_bytes": [
       "number"
     ],
     "result": [
       "string"
     ],
-    "savedBytes": [
+    "saved_bytes": [
       "number"
     ]
   },
   "css-noise-generator": {
-    "backgroundColor": [
+    "background_color": [
       "null",
       "string"
     ],
     "css": [
       "string"
     ],
-    "dataUri": [
+    "data_uri": [
       "string"
     ],
     "elapsed_ms": [
@@ -1878,13 +1818,13 @@
     ]
   },
   "css-pattern-generator": {
-    "backgroundImage": [
+    "background_image": [
       "string"
     ],
-    "backgroundPosition": [
+    "background_position": [
       "null"
     ],
-    "backgroundSize": [
+    "background_size": [
       "null",
       "string"
     ],
@@ -1899,7 +1839,7 @@
     ]
   },
   "css-shadow": {
-    "boxShadow": [
+    "box_shadow": [
       "string"
     ],
     "css": [
@@ -2183,7 +2123,7 @@
     ]
   },
   "curl-convert": {
-    "basicAuth": [
+    "basic_auth": [
       "null",
       "string"
     ],
@@ -2200,13 +2140,13 @@
     "elapsed_ms": [
       "number"
     ],
-    "followRedirects": [
+    "follow_redirects": [
       "boolean"
     ],
     "headers": [
       "object"
     ],
-    "ignoredOptions": [
+    "ignored_options": [
       "array"
     ],
     "insecure": [
@@ -2224,7 +2164,7 @@
     "target": [
       "string"
     ],
-    "timeoutSeconds": [
+    "timeout_seconds": [
       "null",
       "number"
     ],
@@ -2236,7 +2176,7 @@
     "bytes": [
       "number"
     ],
-    "dataUriLength": [
+    "data_uri_length": [
       "number"
     ],
     "elapsed_ms": [
@@ -2268,22 +2208,22 @@
     "to": [
       "string"
     ],
-    "totalDays": [
+    "total_days": [
       "number"
     ],
-    "totalHours": [
+    "total_hours": [
       "number"
     ],
-    "totalMinutes": [
+    "total_minutes": [
       "number"
     ],
-    "totalMonths": [
+    "total_months": [
       "number"
     ],
-    "totalSeconds": [
+    "total_seconds": [
       "number"
     ],
-    "totalWeeks": [
+    "total_weeks": [
       "number"
     ],
     "weekdays": [
@@ -2376,7 +2316,7 @@
     ]
   },
   "discount-calculator": {
-    "effectiveDiscount": [
+    "effective_discount": [
       "number"
     ],
     "elapsed_ms": [
@@ -2385,7 +2325,7 @@
     "price": [
       "number"
     ],
-    "salePrice": [
+    "sale_price": [
       "number"
     ],
     "saved": [
@@ -2397,7 +2337,7 @@
     "tax": [
       "number"
     ],
-    "taxRate": [
+    "tax_rate": [
       "number"
     ],
     "total": [
@@ -2419,10 +2359,10 @@
     "diagonal": [
       "number"
     ],
-    "diagonalPixels": [
+    "diagonal_pixels": [
       "number"
     ],
-    "dotPitchMm": [
+    "dot_pitch_mm": [
       "number"
     ],
     "dpi": [
@@ -2437,13 +2377,13 @@
     "ppi": [
       "number"
     ],
-    "printCm": [
+    "print_cm": [
       "object"
     ],
-    "printInches": [
+    "print_inches": [
       "object"
     ],
-    "screenInches": [
+    "screen_inches": [
       "object"
     ],
     "width": [
@@ -2546,7 +2486,7 @@
     "elapsed_ms": [
       "number"
     ],
-    "hoursPerDay": [
+    "hours_per_day": [
       "number"
     ],
     "periods": [
@@ -2599,26 +2539,6 @@
     ],
     "result": [
       "string"
-    ]
-  },
-  "exif-remover": {
-    "bytes_after": [
-      "number"
-    ],
-    "bytes_before": [
-      "number"
-    ],
-    "elapsed_ms": [
-      "number"
-    ],
-    "files": [
-      "array"
-    ],
-    "lossless": [
-      "boolean"
-    ],
-    "removed": [
-      "array"
     ]
   },
   "exif-viewer": {
@@ -2720,7 +2640,7 @@
     "scientific": [
       "string"
     ],
-    "trailingZeros": [
+    "trailing_zeros": [
       "number"
     ],
     "value": [
@@ -2929,7 +2849,7 @@
     "empty_files": [
       "number"
     ],
-    "files": [
+    "file_count": [
       "number"
     ],
     "folders": [
@@ -3087,13 +3007,13 @@
     ]
   },
   "freelance-rate-calculator": {
-    "annualRevenue": [
+    "annual_revenue": [
       "number"
     ],
-    "billableHours": [
+    "billable_hours": [
       "number"
     ],
-    "dayRate": [
+    "day_rate": [
       "number"
     ],
     "elapsed_ms": [
@@ -3102,25 +3022,25 @@
     "expenses": [
       "number"
     ],
-    "hourlyRate": [
+    "hourly_rate": [
       "number"
     ],
     "income": [
       "number"
     ],
-    "monthlyRevenue": [
+    "monthly_revenue": [
       "number"
     ],
-    "preTaxIncome": [
+    "pre_tax_income": [
       "number"
     ],
-    "profitBuffer": [
+    "profit_buffer": [
       "number"
     ],
-    "taxRate": [
+    "tax_rate": [
       "number"
     ],
-    "workingWeeks": [
+    "working_weeks": [
       "number"
     ]
   },
@@ -3163,19 +3083,19 @@
     "cost": [
       "number"
     ],
-    "costPerKm": [
+    "cost_per_km": [
       "number"
     ],
-    "costPerMile": [
+    "cost_per_mile": [
       "number"
     ],
-    "costPerPerson": [
+    "cost_per_person": [
       "number"
     ],
     "distance": [
       "number"
     ],
-    "distanceUnit": [
+    "distance_unit": [
       "string"
     ],
     "elapsed_ms": [
@@ -3187,13 +3107,13 @@
     "liters": [
       "number"
     ],
-    "litersPer100Km": [
+    "liters_per100_km": [
       "number"
     ],
     "passengers": [
       "number"
     ],
-    "usGallons": [
+    "us_gallons": [
       "number"
     ]
   },
@@ -3241,8 +3161,8 @@
     ]
   },
   "gif-maker": {
-    "delay_ms": [
-      "number"
+    "delays_ms": [
+      "array"
     ],
     "duration_ms": [
       "number"
@@ -3333,7 +3253,7 @@
     ]
   },
   "glassmorphism-generator": {
-    "backdropFilter": [
+    "backdrop_filter": [
       "string"
     ],
     "background": [
@@ -3342,7 +3262,7 @@
     "border": [
       "string"
     ],
-    "borderRadius": [
+    "border_radius": [
       "string"
     ],
     "css": [
@@ -3416,7 +3336,7 @@
     "column": [
       "number"
     ],
-    "columnPercent": [
+    "column_percent": [
       "number"
     ],
     "columns": [
@@ -3437,7 +3357,7 @@
     "gutter": [
       "number"
     ],
-    "gutterPercent": [
+    "gutter_percent": [
       "number"
     ],
     "margin": [
@@ -3641,16 +3561,16 @@
     "elapsed_ms": [
       "number"
     ],
-    "minifiedBytes": [
+    "minified_bytes": [
       "number"
     ],
-    "originalBytes": [
+    "original_bytes": [
       "number"
     ],
     "result": [
       "string"
     ],
-    "savedBytes": [
+    "saved_bytes": [
       "number"
     ]
   },
@@ -3706,7 +3626,7 @@
     ]
   },
   "http-snippet": {
-    "basicAuth": [
+    "basic_auth": [
       "null"
     ],
     "body": [
@@ -3722,13 +3642,13 @@
     "elapsed_ms": [
       "number"
     ],
-    "followRedirects": [
+    "follow_redirects": [
       "boolean"
     ],
     "headers": [
       "object"
     ],
-    "ignoredOptions": [
+    "ignored_options": [
       "array"
     ],
     "insecure": [
@@ -3746,7 +3666,7 @@
     "target": [
       "string"
     ],
-    "timeoutSeconds": [
+    "timeout_seconds": [
       "null"
     ],
     "url": [
@@ -4168,7 +4088,7 @@
     "amount": [
       "number"
     ],
-    "cumulativeInflation": [
+    "cumulative_inflation": [
       "number"
     ],
     "elapsed_ms": [
@@ -4177,13 +4097,13 @@
     "factor": [
       "number"
     ],
-    "futureCost": [
+    "future_cost": [
       "number"
     ],
-    "purchasingPower": [
+    "purchasing_power": [
       "number"
     ],
-    "purchasingPowerLost": [
+    "purchasing_power_lost": [
       "number"
     ],
     "rate": [
@@ -4217,13 +4137,13 @@
     "dotted": [
       "string"
     ],
-    "dottedHex": [
+    "dotted_hex": [
       "string"
     ],
     "elapsed_ms": [
       "number"
     ],
-    "embeddedIpv4": [
+    "embedded_ipv4": [
       "null"
     ],
     "expanded": [
@@ -4236,10 +4156,10 @@
       "number",
       "string"
     ],
-    "ipv4Mapped": [
+    "ipv4_mapped": [
       "string"
     ],
-    "ipv4MappedHex": [
+    "ipv4_mapped_hex": [
       "string"
     ],
     "octal": [
@@ -4248,7 +4168,7 @@
     "ptr": [
       "string"
     ],
-    "sixToFour": [
+    "six_to_four": [
       "string"
     ],
     "type": [
@@ -4285,7 +4205,7 @@
     "elapsed_ms": [
       "number"
     ],
-    "httpDate": [
+    "http_date": [
       "string"
     ],
     "human": [
@@ -4294,7 +4214,7 @@
     "iso8601": [
       "string"
     ],
-    "ordinalDate": [
+    "ordinal_date": [
       "string"
     ],
     "rfc2822": [
@@ -4306,20 +4226,34 @@
     "time": [
       "string"
     ],
-    "timeZone": [
+    "time_zone": [
       "string"
     ],
-    "unixMilliseconds": [
+    "unix_milliseconds": [
       "string"
     ],
-    "unixSeconds": [
+    "unix_seconds": [
       "string"
     ],
     "utc": [
       "string"
     ],
-    "weekDate": [
+    "week_date": [
       "string"
+    ]
+  },
+  "jq": {
+    "count": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ],
+    "results": [
+      "array"
     ]
   },
   "json-diff": {
@@ -4594,7 +4528,7 @@
     "elapsed_ms": [
       "number"
     ],
-    "expiresInSeconds": [
+    "expires_in_seconds": [
       "number"
     ],
     "header": [
@@ -4702,28 +4636,28 @@
     ]
   },
   "loan-calculator": {
-    "annualRate": [
+    "annual_rate": [
       "number"
     ],
     "elapsed_ms": [
       "number"
     ],
-    "extraPayment": [
+    "extra_payment": [
       "number"
     ],
-    "interestSaved": [
+    "interest_saved": [
       "number"
     ],
-    "monthlyPayment": [
+    "monthly_payment": [
       "number"
     ],
-    "monthlyRate": [
+    "monthly_rate": [
       "number"
     ],
     "months": [
       "number"
     ],
-    "payoffMonths": [
+    "payoff_months": [
       "number"
     ],
     "principal": [
@@ -4733,16 +4667,16 @@
       "array",
       "null"
     ],
-    "totalInterest": [
+    "total_interest": [
       "number"
     ],
-    "totalInterestWithExtra": [
+    "total_interest_with_extra": [
       "number"
     ],
-    "totalPaid": [
+    "total_paid": [
       "number"
     ],
-    "totalPaidWithExtra": [
+    "total_paid_with_extra": [
       "number"
     ]
   },
@@ -4980,7 +4914,7 @@
     "mimes": [
       "array"
     ],
-    "preferredExtension": [
+    "preferred_extension": [
       "string"
     ]
   },
@@ -5026,7 +4960,7 @@
     "remainder": [
       "number"
     ],
-    "truncatedQuotient": [
+    "truncated_quotient": [
       "number"
     ]
   },
@@ -5042,65 +4976,65 @@
     ]
   },
   "mortgage-calculator": {
-    "annualRate": [
+    "annual_rate": [
       "number"
     ],
-    "downPayment": [
+    "down_payment": [
       "number"
     ],
-    "downPercent": [
+    "down_percent": [
       "number"
     ],
     "elapsed_ms": [
       "number"
     ],
-    "extraPayment": [
+    "extra_payment": [
       "number"
     ],
-    "interestSaved": [
+    "interest_saved": [
       "number"
     ],
-    "loanAmount": [
+    "loan_amount": [
       "number"
     ],
-    "monthlyHoa": [
+    "monthly_hoa": [
       "number"
     ],
-    "monthlyInsurance": [
+    "monthly_insurance": [
       "number"
     ],
-    "monthlyPmi": [
+    "monthly_pmi": [
       "number"
     ],
-    "monthlyPropertyTax": [
+    "monthly_property_tax": [
       "number"
     ],
     "months": [
       "number"
     ],
-    "payoffMonths": [
+    "payoff_months": [
       "number"
     ],
-    "pmiMonths": [
+    "pmi_months": [
       "number"
     ],
     "price": [
       "number"
     ],
-    "principalAndInterest": [
+    "principal_and_interest": [
       "number"
     ],
     "schedule": [
       "array",
       "null"
     ],
-    "totalCost": [
+    "total_cost": [
       "number"
     ],
-    "totalInterest": [
+    "total_interest": [
       "number"
     ],
-    "totalMonthlyPayment": [
+    "total_monthly_payment": [
       "number"
     ]
   },
@@ -5167,7 +5101,7 @@
     "border": [
       "string"
     ],
-    "boxShadow": [
+    "box_shadow": [
       "string"
     ],
     "css": [
@@ -5181,19 +5115,19 @@
     "background": [
       "string"
     ],
-    "boxShadow": [
+    "box_shadow": [
       "string"
     ],
     "css": [
       "string"
     ],
-    "darkShadow": [
+    "dark_shadow": [
       "string"
     ],
     "elapsed_ms": [
       "number"
     ],
-    "lightShadow": [
+    "light_shadow": [
       "string"
     ],
     "surface": [
@@ -5344,13 +5278,13 @@
     "elapsed_ms": [
       "number"
     ],
-    "fractionalPart": [
+    "fractional_part": [
       "string"
     ],
     "input": [
       "string"
     ],
-    "integerPart": [
+    "integer_part": [
       "string"
     ],
     "negative": [
@@ -5373,16 +5307,16 @@
     "mph": [
       "number"
     ],
-    "pacePerKm": [
+    "pace_per_km": [
       "string"
     ],
-    "pacePerMile": [
+    "pace_per_mile": [
       "string"
     ],
-    "paceSecondsPerKm": [
+    "pace_seconds_per_km": [
       "number"
     ],
-    "paceSecondsPerMile": [
+    "pace_seconds_per_mile": [
       "number"
     ],
     "predictions": [
@@ -5402,7 +5336,7 @@
     "base": [
       "string"
     ],
-    "baseStep": [
+    "base_step": [
       "number"
     ],
     "colors": [
@@ -5806,7 +5740,7 @@
       "number"
     ],
     "dropped_without_appearance": [
-      "number"
+      "array"
     ],
     "elapsed_ms": [
       "number"
@@ -6526,10 +6460,10 @@
     "multiplier": [
       "number"
     ],
-    "percentChange": [
+    "percent_change": [
       "number"
     ],
-    "percentDifference": [
+    "percent_difference": [
       "number"
     ],
     "to": [
@@ -6627,10 +6561,10 @@
     ]
   },
   "prime-checker": {
-    "divisorCount": [
+    "divisor_count": [
       "number"
     ],
-    "divisorSum": [
+    "divisor_sum": [
       "string"
     ],
     "elapsed_ms": [
@@ -6642,16 +6576,16 @@
     "factors": [
       "array"
     ],
-    "isPrime": [
+    "is_prime": [
       "boolean"
     ],
-    "nextPrime": [
+    "next_prime": [
       "number"
     ],
     "number": [
       "number"
     ],
-    "previousPrime": [
+    "previous_prime": [
       "number"
     ],
     "verdict": [
@@ -6799,7 +6733,7 @@
     "a": [
       "number"
     ],
-    "axisOfSymmetry": [
+    "axis_of_symmetry": [
       "number"
     ],
     "b": [
@@ -6817,22 +6751,22 @@
     "nature": [
       "string"
     ],
-    "opensUpward": [
+    "opens_upward": [
       "boolean"
     ],
-    "productOfRoots": [
+    "product_of_roots": [
       "number"
     ],
     "roots": [
       "array"
     ],
-    "sumOfRoots": [
+    "sum_of_roots": [
       "number"
     ],
     "vertex": [
       "object"
     ],
-    "yIntercept": [
+    "y_intercept": [
       "number"
     ]
   },
@@ -6938,7 +6872,7 @@
     ]
   },
   "random-string": {
-    "alphabetSize": [
+    "alphabet_size": [
       "number"
     ],
     "count": [
@@ -6947,7 +6881,7 @@
     "elapsed_ms": [
       "number"
     ],
-    "entropyBits": [
+    "entropy_bits": [
       "number"
     ],
     "strings": [
@@ -6970,19 +6904,19 @@
     "scaled": [
       "object"
     ],
-    "shareA": [
+    "share_a": [
       "number"
     ],
-    "shareB": [
+    "share_b": [
       "number"
     ],
     "simplified": [
       "string"
     ],
-    "simplifiedA": [
+    "simplified_a": [
       "string"
     ],
-    "simplifiedB": [
+    "simplified_b": [
       "string"
     ]
   },
@@ -7036,7 +6970,7 @@
     "summary": [
       "string"
     ],
-    "validCount": [
+    "valid_count": [
       "number"
     ]
   },
@@ -7055,10 +6989,10 @@
     "elapsed_ms": [
       "number"
     ],
-    "groupCount": [
+    "group_count": [
       "number"
     ],
-    "matchCount": [
+    "match_count": [
       "number"
     ],
     "matches": [
@@ -7200,7 +7134,7 @@
     ]
   },
   "resolution-calculator": {
-    "aspectRatio": [
+    "aspect_ratio": [
       "string"
     ],
     "dpi": [
@@ -7219,19 +7153,19 @@
       "null",
       "string"
     ],
-    "nearestStandard": [
+    "nearest_standard": [
       "string"
     ],
     "pixels": [
       "number"
     ],
-    "printCm": [
+    "print_cm": [
       "object"
     ],
-    "printInches": [
+    "print_inches": [
       "object"
     ],
-    "uncompressedBytes": [
+    "uncompressed_bytes": [
       "number"
     ],
     "width": [
@@ -7245,22 +7179,22 @@
     "elapsed_ms": [
       "number"
     ],
-    "grossMargin": [
+    "gross_margin": [
       "number"
     ],
-    "grossProfit": [
+    "gross_profit": [
       "number"
     ],
-    "grossRevenue": [
+    "gross_revenue": [
       "number"
     ],
-    "netRevenue": [
+    "net_revenue": [
       "number"
     ],
     "price": [
       "number"
     ],
-    "totalCost": [
+    "total_cost": [
       "number"
     ],
     "units": [
@@ -7310,7 +7244,7 @@
     ]
   },
   "roas-calculator": {
-    "breakEvenRoas": [
+    "break_even_roas": [
       "number"
     ],
     "elapsed_ms": [
@@ -7325,7 +7259,7 @@
     "roas": [
       "number"
     ],
-    "roasPercent": [
+    "roas_percent": [
       "number"
     ],
     "spend": [
@@ -7333,7 +7267,7 @@
     ]
   },
   "roi-calculator": {
-    "annualizedRoi": [
+    "annualized_roi": [
       "null",
       "number"
     ],
@@ -7399,10 +7333,10 @@
     "elapsed_ms": [
       "number"
     ],
-    "exactRate": [
+    "exact_rate": [
       "number"
     ],
-    "exactYears": [
+    "exact_years": [
       "number"
     ],
     "rate": [
@@ -7417,7 +7351,7 @@
     "rule72": [
       "number"
     ],
-    "rule72Rate": [
+    "rule72_rate": [
       "number"
     ],
     "years": [
@@ -7428,13 +7362,13 @@
     "amount": [
       "number"
     ],
-    "daysPerWeek": [
+    "days_per_week": [
       "number"
     ],
     "elapsed_ms": [
       "number"
     ],
-    "hoursPerWeek": [
+    "hours_per_week": [
       "number"
     ],
     "pay": [
@@ -7443,7 +7377,7 @@
     "period": [
       "string"
     ],
-    "weeksPerYear": [
+    "weeks_per_year": [
       "number"
     ]
   },
@@ -7454,7 +7388,7 @@
     "elapsed_ms": [
       "number"
     ],
-    "finalBalance": [
+    "final_balance": [
       "number"
     ],
     "goal": [
@@ -7466,7 +7400,7 @@
     "monthly": [
       "number"
     ],
-    "monthlyNeeded": [
+    "monthly_needed": [
       "number"
     ],
     "months": [
@@ -7478,7 +7412,7 @@
     "reached": [
       "boolean"
     ],
-    "totalDeposits": [
+    "total_deposits": [
       "number"
     ]
   },
@@ -7559,6 +7493,26 @@
       "array"
     ]
   },
+  "secret-scanner": {
+    "by_kind": [
+      "object"
+    ],
+    "count": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files_scanned": [
+      "number"
+    ],
+    "findings": [
+      "array"
+    ],
+    "formats": [
+      "object"
+    ]
+  },
   "semver-bump": {
     "elapsed_ms": [
       "number"
@@ -7603,10 +7557,10 @@
     "elapsed_ms": [
       "number"
     ],
-    "isPrerelease": [
+    "is_prerelease": [
       "boolean"
     ],
-    "isStable": [
+    "is_stable": [
       "boolean"
     ],
     "major": [
@@ -7632,15 +7586,15 @@
     "elapsed_ms": [
       "number"
     ],
-    "maxSatisfying": [
+    "max_satisfying": [
       "null",
       "string"
     ],
-    "minSatisfying": [
+    "min_satisfying": [
       "null",
       "string"
     ],
-    "minVersion": [
+    "min_version": [
       "string"
     ],
     "normalized": [
@@ -7685,7 +7639,7 @@
     "interest": [
       "number"
     ],
-    "interestPerYear": [
+    "interest_per_year": [
       "number"
     ],
     "principal": [
@@ -7711,19 +7665,19 @@
     "invested": [
       "number"
     ],
-    "maturityValue": [
+    "maturity_value": [
       "number"
     ],
     "monthly": [
       "number"
     ],
-    "monthlyRate": [
+    "monthly_rate": [
       "number"
     ],
     "rate": [
       "number"
     ],
-    "stepUp": [
+    "step_up": [
       "number"
     ],
     "yearly": [
@@ -8005,10 +7959,10 @@
     "address": [
       "string"
     ],
-    "binaryAddress": [
+    "binary_address": [
       "string"
     ],
-    "binaryNetmask": [
+    "binary_netmask": [
       "string"
     ],
     "broadcast": [
@@ -8026,22 +7980,22 @@
     "expanded": [
       "string"
     ],
-    "firstAddress": [
+    "first_address": [
       "string"
     ],
-    "firstHost": [
+    "first_host": [
       "string"
     ],
-    "hexAddress": [
+    "hex_address": [
       "string"
     ],
-    "integerRange": [
+    "integer_range": [
       "array"
     ],
-    "lastAddress": [
+    "last_address": [
       "string"
     ],
-    "lastHost": [
+    "last_host": [
       "string"
     ],
     "netmask": [
@@ -8050,7 +8004,7 @@
     "network": [
       "string"
     ],
-    "networkExpanded": [
+    "network_expanded": [
       "string"
     ],
     "prefix": [
@@ -8059,23 +8013,23 @@
     "ptr": [
       "string"
     ],
-    "reverseZone": [
+    "reverse_zone": [
       "string"
     ],
     "subnets64": [
       "string"
     ],
-    "totalAddresses": [
+    "total_addresses": [
       "number",
       "string"
     ],
-    "totalAddressesPower": [
+    "total_addresses_power": [
       "string"
     ],
     "type": [
       "string"
     ],
-    "usableHosts": [
+    "usable_hosts": [
       "number"
     ],
     "version": [
@@ -8258,7 +8212,7 @@
     "elapsed_ms": [
       "number"
     ],
-    "files": [
+    "file_count": [
       "number"
     ],
     "folder": [
@@ -8289,7 +8243,7 @@
     ]
   },
   "text-clean": {
-    "charactersRemoved": [
+    "characters_removed": [
       "number"
     ],
     "elapsed_ms": [
@@ -8377,15 +8331,15 @@
     "layers": [
       "array"
     ],
-    "textShadow": [
+    "text_shadow": [
       "string"
     ]
   },
   "text-stats": {
-    "averageWordsPerSentence": [
+    "average_words_per_sentence": [
       "number"
     ],
-    "blankLines": [
+    "blank_lines": [
       "number"
     ],
     "bytes": [
@@ -8394,40 +8348,40 @@
     "characters": [
       "number"
     ],
-    "charactersNoSpaces": [
+    "characters_no_spaces": [
       "number"
     ],
     "elapsed_ms": [
       "number"
     ],
-    "fleschReadingEase": [
+    "flesch_reading_ease": [
       "number"
     ],
     "lines": [
       "number"
     ],
-    "longestLine": [
+    "longest_line": [
       "number"
     ],
     "paragraphs": [
       "number"
     ],
-    "readingSeconds": [
+    "reading_seconds": [
       "number"
     ],
-    "readingTime": [
+    "reading_time": [
       "string"
     ],
     "sentences": [
       "number"
     ],
-    "speakingSeconds": [
+    "speaking_seconds": [
       "number"
     ],
-    "speakingTime": [
+    "speaking_time": [
       "string"
     ],
-    "uniqueWords": [
+    "unique_words": [
       "number"
     ],
     "words": [
@@ -8463,7 +8417,7 @@
     ]
   },
   "timestamp": {
-    "dayOfYear": [
+    "day_of_year": [
       "number"
     ],
     "detected": [
@@ -8476,22 +8430,22 @@
       "null",
       "string"
     ],
-    "httpDate": [
+    "http_date": [
       "string"
     ],
     "input": [
       "string"
     ],
-    "isoWeek": [
+    "iso_week": [
       "string"
     ],
-    "leapYear": [
+    "leap_year": [
       "boolean"
     ],
     "local": [
       "string"
     ],
-    "localZoned": [
+    "local_zoned": [
       "string"
     ],
     "offset": [
@@ -8503,22 +8457,22 @@
     "rfc2822": [
       "string"
     ],
-    "unixMicroseconds": [
+    "unix_microseconds": [
       "number"
     ],
-    "unixMilliseconds": [
+    "unix_milliseconds": [
       "number"
     ],
-    "unixNanoseconds": [
+    "unix_nanoseconds": [
       "string"
     ],
-    "unixSeconds": [
+    "unix_seconds": [
       "number"
     ],
     "utc": [
       "string"
     ],
-    "utcDate": [
+    "utc_date": [
       "string"
     ],
     "weekday": [
@@ -8538,7 +8492,7 @@
     "source": [
       "string"
     ],
-    "sourceZone": [
+    "source_zone": [
       "string"
     ],
     "utc": [
@@ -8555,19 +8509,19 @@
     "people": [
       "number"
     ],
-    "perPerson": [
+    "per_person": [
       "number"
     ],
-    "perPersonExact": [
+    "per_person_exact": [
       "number"
     ],
     "tip": [
       "number"
     ],
-    "tipPerPerson": [
+    "tip_per_person": [
       "number"
     ],
-    "tipPercent": [
+    "tip_percent": [
       "number"
     ],
     "total": [
@@ -8676,7 +8630,7 @@
     "ratio": [
       "number"
     ],
-    "ratioName": [
+    "ratio_name": [
       "string"
     ],
     "steps": [
@@ -8707,10 +8661,10 @@
     "graphemes": [
       "number"
     ],
-    "utf16Units": [
+    "utf16_units": [
       "number"
     ],
-    "utf8Bytes": [
+    "utf8_bytes": [
       "number"
     ]
   },
@@ -8727,7 +8681,7 @@
     "from": [
       "string"
     ],
-    "fromName": [
+    "from_name": [
       "string"
     ],
     "quantity": [
@@ -8739,7 +8693,7 @@
     "to": [
       "string"
     ],
-    "toName": [
+    "to_name": [
       "string"
     ],
     "value": [
@@ -8764,7 +8718,7 @@
     "elapsed_ms": [
       "number"
     ],
-    "removedParams": [
+    "removed_params": [
       "array"
     ],
     "result": [
@@ -8791,7 +8745,7 @@
     ]
   },
   "url-parse": {
-    "effectivePort": [
+    "effective_port": [
       "number"
     ],
     "elapsed_ms": [
@@ -8804,7 +8758,7 @@
     "host": [
       "string"
     ],
-    "hostType": [
+    "host_type": [
       "string"
     ],
     "href": [
@@ -8823,7 +8777,7 @@
     "path": [
       "string"
     ],
-    "pathSegments": [
+    "path_segments": [
       "array"
     ],
     "port": [
@@ -8837,7 +8791,7 @@
     "scheme": [
       "string"
     ],
-    "schemeAssumed": [
+    "scheme_assumed": [
       "boolean"
     ],
     "username": [
@@ -8858,10 +8812,10 @@
     "engine": [
       "object"
     ],
-    "isBot": [
+    "is_bot": [
       "boolean"
     ],
-    "isMobile": [
+    "is_mobile": [
       "boolean"
     ],
     "notes": [
@@ -8870,7 +8824,7 @@
     "os": [
       "object"
     ],
-    "userAgent": [
+    "user_agent": [
       "string"
     ],
     "vendor": [
@@ -9394,34 +9348,34 @@
     "date": [
       "string"
     ],
-    "dayOfYear": [
+    "day_of_year": [
       "number"
     ],
     "elapsed_ms": [
       "number"
     ],
-    "isoWeek": [
+    "iso_week": [
       "number"
     ],
-    "isoWeekday": [
+    "iso_weekday": [
       "number"
     ],
-    "isoYear": [
+    "iso_year": [
       "number"
     ],
-    "usWeek": [
+    "us_week": [
       "number"
     ],
-    "weekDate": [
+    "week_date": [
       "string"
     ],
-    "weekEnd": [
+    "week_end": [
       "string"
     ],
-    "weekStart": [
+    "week_start": [
       "string"
     ],
-    "weeksInYear": [
+    "weeks_in_year": [
       "number"
     ]
   },
@@ -9432,16 +9386,16 @@
     "items": [
       "array"
     ],
-    "totalWeight": [
+    "total_weight": [
       "number"
     ],
-    "unweightedMean": [
+    "unweighted_mean": [
       "number"
     ],
-    "weightedAverage": [
+    "weighted_average": [
       "number"
     ],
-    "weightedSum": [
+    "weighted_sum": [
       "number"
     ]
   },
@@ -9460,7 +9414,7 @@
     "elapsed_ms": [
       "number"
     ],
-    "totalWords": [
+    "total_words": [
       "number"
     ],
     "words": [
@@ -9471,7 +9425,7 @@
     "add": [
       "number"
     ],
-    "calendarDays": [
+    "calendar_days": [
       "number"
     ],
     "elapsed_ms": [
@@ -9483,7 +9437,7 @@
     "holidays": [
       "number"
     ],
-    "holidaysSkipped": [
+    "holidays_skipped": [
       "number"
     ],
     "result": [
@@ -9495,10 +9449,10 @@
     "weekday": [
       "string"
     ],
-    "weekendDays": [
+    "weekend_days": [
       "number"
     ],
-    "workingDays": [
+    "working_days": [
       "number"
     ]
   },
@@ -9630,7 +9584,7 @@
     "elapsed_ms": [
       "number"
     ],
-    "files": [
+    "file_count": [
       "number"
     ],
     "folder": [

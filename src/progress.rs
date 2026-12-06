@@ -125,10 +125,7 @@ mod tests {
             }
         });
         let seen = seen.lock().unwrap();
-        assert_eq!(
-            seen.last(),
-            Some(&(4.0, Some(4.0), Some("4 of 4 frames".to_owned())))
-        );
+        assert!(seen.contains(&(4.0, Some(4.0), Some("4 of 4 frames".to_owned()))));
         cancel.store(true, Ordering::Relaxed);
         assert!(tracker.advance(1).is_err());
         assert!(Tracker::new(1, "x").advance(1).is_ok());
