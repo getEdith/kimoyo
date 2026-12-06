@@ -6,8 +6,8 @@ use anyhow::{Context, Result};
 use serde_json::{Value, json};
 
 use super::common::{
-    BITS, FORMAT, INPUT, OUTPUT, SECONDS_MAX, audio_target, empty_check, frames_at, invalid,
-    same_file, seconds, written,
+    BITRATE, BITS, FORMAT, INPUT, OUTPUT, SECONDS_MAX, audio_target, empty_check, frames_at,
+    invalid, same_file, seconds, written,
 };
 use super::decode::Source;
 use super::detect::{MIN_SILENCE, THRESHOLD, Windows, rms};
@@ -32,6 +32,7 @@ pub fn tools() -> Vec<Tool> {
                 MIN_SILENCE,
                 FORMAT,
                 BITS,
+                BITRATE,
                 out("Folder for the parts (default: a new folder beside the input)"),
             ],
             audio_split,
@@ -57,6 +58,7 @@ pub fn tools() -> Vec<Tool> {
                 float("gap", "Silence between repeats in seconds", 0.0, 60.0).default("0"),
                 FORMAT,
                 BITS,
+                BITRATE,
                 OUTPUT,
             ],
             audio_loop,
@@ -83,6 +85,7 @@ pub fn tools() -> Vec<Tool> {
                 choice("channels", "Channel layout of the output; keep uses the most channels of any input", &["keep", "mono", "stereo"]).default("keep"),
                 FORMAT,
                 BITS,
+                BITRATE,
                 OUTPUT,
             ],
             audio_mix,

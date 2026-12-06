@@ -6,8 +6,8 @@ use ebur128::{EbuR128, Mode};
 use serde_json::{Value, json};
 
 use super::common::{
-    BITS, FORMAT, INPUT, OUTPUT, Plan, SECONDS_MAX, audio_target, empty_check, frames_at, invalid,
-    json_extra, seconds, transform, written,
+    BITRATE, BITS, FORMAT, INPUT, OUTPUT, Plan, SECONDS_MAX, audio_target, empty_check, frames_at,
+    invalid, json_extra, seconds, transform, written,
 };
 use super::decode::Source;
 use super::dsp::{
@@ -45,6 +45,7 @@ pub fn tools() -> Vec<Tool> {
                 CURVE,
                 FORMAT,
                 BITS,
+                BITRATE,
                 OUTPUT,
             ],
             audio_trimmer,
@@ -57,14 +58,14 @@ pub fn tools() -> Vec<Tool> {
         .aliases(aliases![
             alias("audio-cutter", "Cut a clip out of an audio file"),
             alias("trim-audio", "Trim audio to a start and end time"),
-            alias("mp3-cutter", "Cut a section out of an MP3 and save it as WAV or FLAC"),
+            alias("mp3-cutter", "Cut a section out of an MP3 and save it as MP3, WAV or FLAC"),
             alias("ringtone-maker", "Cut a short clip with fades for a ringtone"),
         ]),
         Tool::new(
             "audio-fade",
             Category::Media,
             "Add a fade-in and/or fade-out to an audio file",
-            params![INPUT, FADE_IN, FADE_OUT, CURVE, FORMAT, BITS, OUTPUT],
+            params![INPUT, FADE_IN, FADE_OUT, CURVE, FORMAT, BITS, BITRATE, OUTPUT],
             audio_fade,
         )
         .examples(examples![
@@ -88,6 +89,7 @@ pub fn tools() -> Vec<Tool> {
                 CURVE,
                 FORMAT,
                 BITS,
+                BITRATE,
                 OUTPUT,
             ],
             audio_volume,
@@ -114,6 +116,7 @@ pub fn tools() -> Vec<Tool> {
                 float("ceiling_db", "Highest allowed peak in dBFS in loudness mode; the gain is reduced to respect it", -20.0, 0.0).default("-1"),
                 FORMAT,
                 BITS,
+                BITRATE,
                 OUTPUT,
             ],
             normalize_audio,
@@ -137,6 +140,7 @@ pub fn tools() -> Vec<Tool> {
                 float("speed", "Speed factor; 2 is twice as fast and an octave higher", 0.25, 4.0),
                 FORMAT,
                 BITS,
+                BITRATE,
                 OUTPUT,
             ],
             audio_speed,
@@ -160,6 +164,7 @@ pub fn tools() -> Vec<Tool> {
                 float("tempo", "Tempo factor; 1.5 is 50% faster, 0.75 is 25% slower", 0.25, 4.0),
                 FORMAT,
                 BITS,
+                BITRATE,
                 OUTPUT,
             ],
             audio_tempo,
@@ -182,6 +187,7 @@ pub fn tools() -> Vec<Tool> {
                 float("semitones", "Pitch shift in semitones; 12 is one octave up", -24.0, 24.0),
                 FORMAT,
                 BITS,
+                BITRATE,
                 OUTPUT,
             ],
             audio_pitch,
@@ -199,7 +205,7 @@ pub fn tools() -> Vec<Tool> {
             "reverse-audio",
             Category::Media,
             "Reverse audio so it plays backwards",
-            params![INPUT, FORMAT, BITS, OUTPUT],
+            params![INPUT, FORMAT, BITS, BITRATE, OUTPUT],
             reverse_audio,
         )
         .examples(examples![
@@ -218,6 +224,7 @@ pub fn tools() -> Vec<Tool> {
                 float("padding", "Silence kept on each side of a cut, in seconds", 0.0, 2.0).default("0.1"),
                 FORMAT,
                 BITS,
+                BITRATE,
                 OUTPUT,
             ],
             remove_silence,
@@ -240,6 +247,7 @@ pub fn tools() -> Vec<Tool> {
                 choice("mode", "mono mixes all channels, left/right keep one channel as mono, stereo makes dual-mono stereo, swap exchanges left and right", &["mono", "left", "right", "stereo", "swap"]),
                 FORMAT,
                 BITS,
+                BITRATE,
                 OUTPUT,
             ],
             audio_channels,
@@ -260,11 +268,12 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "audio-converter",
             Category::Media,
-            "Convert MP3, M4A, Ogg, FLAC, AIFF or the audio of an MP4, MOV or MKV video to WAV (16/24/32-bit float) or FLAC, optionally resampled or remixed to mono or stereo; to trim, fade or copy a video's soundtrack losslessly to M4A, use extract-audio",
+            "Convert audio or a video's soundtrack between WAV, FLAC, AIFF, MP3, AAC (M4A), Opus and Ogg Vorbis, with a bitrate for lossy output, optionally resampled or remixed to mono or stereo; to trim, fade or copy a video's soundtrack without re-encoding, use extract-audio",
             params![
                 INPUT,
                 FORMAT,
                 BITS,
+                BITRATE,
                 int("rate", "Output sample rate in Hz; defaults to the source rate", 8_000, 192_000).optional(),
                 choice("channels", "Channel layout of the output", &["keep", "mono", "stereo"]).default("keep"),
                 OUTPUT,
@@ -275,6 +284,9 @@ pub fn tools() -> Vec<Tool> {
             example("WAV to FLAC", r##"{"input":"{wav}","output":"{out}/voice.flac"}"##).expect("format: FLAC 16-bit"),
             example("Resample to 22.05 kHz mono", r##"{"input":"{wav}","rate":22050,"channels":"mono","output":"{out}/small.wav"}"##).expect("sample_rate: 22050"),
             example("24-bit AIFF", r##"{"input":"{wav2}","format":"aiff","bits":"24","output":"{out}/intro.aiff"}"##).expect("format: AIFF 24-bit"),
+            example("Convert to MP3 at 128 kbps", r##"{"input":"{wav}","bitrate":128,"output":"{out}/voice.mp3"}"##).expect("format: MP3 128 kbps"),
+            example("Convert to AAC in M4A", r##"{"input":"{wav}","format":"aac","output":"{out}/voice.m4a"}"##).expect("format: M4A AAC"),
+            example("Convert to Opus", r##"{"input":"{wav}","output":"{out}/voice.opus"}"##).expect("format: Opus"),
         ])
         .writes()
         .aliases(aliases![
@@ -286,6 +298,22 @@ pub fn tools() -> Vec<Tool> {
             alias("aiff-to-wav", "Convert AIFF to WAV").preset(&[("format", "wav")]),
             alias("wav-to-flac", "Compress WAV losslessly to FLAC").preset(&[("format", "flac")]),
             alias("audio-to-flac", "Convert any audio to FLAC").preset(&[("format", "flac")]),
+            alias("opus-to-wav", "Convert Opus or WebM audio to WAV").preset(&[("format", "wav")]),
+            alias("convert-to-mp3", "Convert any audio or video soundtrack to MP3").preset(&[("format", "mp3")]),
+            alias("audio-to-mp3", "Convert any audio to MP3").preset(&[("format", "mp3")]),
+            alias("wav-to-mp3", "Compress WAV to MP3").preset(&[("format", "mp3")]),
+            alias("flac-to-mp3", "Convert FLAC to MP3").preset(&[("format", "mp3")]),
+            alias("m4a-to-mp3", "Convert M4A or AAC to MP3").preset(&[("format", "mp3")]),
+            alias("ogg-to-mp3", "Convert Ogg Vorbis or Opus to MP3").preset(&[("format", "mp3")]),
+            alias("audio-to-aac", "Convert any audio to AAC in an M4A file").preset(&[("format", "aac")]),
+            alias("audio-to-m4a", "Convert any audio to AAC in an M4A file").preset(&[("format", "m4a")]),
+            alias("wav-to-m4a", "Compress WAV to AAC in an M4A file").preset(&[("format", "m4a")]),
+            alias("mp3-to-m4a", "Convert MP3 to AAC in an M4A file").preset(&[("format", "m4a")]),
+            alias("audio-to-opus", "Convert any audio to Opus").preset(&[("format", "opus")]),
+            alias("wav-to-opus", "Compress WAV to Opus").preset(&[("format", "opus")]),
+            alias("audio-to-ogg", "Convert any audio to Ogg Vorbis").preset(&[("format", "ogg")]),
+            alias("wav-to-ogg", "Compress WAV to Ogg Vorbis").preset(&[("format", "ogg")]),
+            alias("compress-audio", "Shrink audio by converting it to a lossy format such as MP3, AAC or Opus").preset(&[("format", "mp3")]),
             alias("audio-resampler", "Change the sample rate of audio"),
         ]),
         Tool::new(
@@ -300,6 +328,7 @@ pub fn tools() -> Vec<Tool> {
                 choice("channels", "Channel layout of the output; keep uses the most channels of any input", &["keep", "mono", "stereo"]).default("keep"),
                 FORMAT,
                 BITS,
+                BITRATE,
                 OUTPUT,
             ],
             audio_joiner,
@@ -312,7 +341,7 @@ pub fn tools() -> Vec<Tool> {
         .aliases(aliases![
             alias("audio-merger", "Merge audio files into one"),
             alias("merge-audio", "Merge audio files into one"),
-            alias("mp3-joiner", "Join MP3 files into one WAV or FLAC"),
+            alias("mp3-joiner", "Join MP3 files into one MP3, WAV or FLAC"),
         ]),
     ]
 }

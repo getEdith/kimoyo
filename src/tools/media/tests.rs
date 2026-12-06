@@ -355,7 +355,7 @@ fn converts_and_round_trips_flac() {
     ));
     assert!(is_invalid(
         "audio-converter",
-        json!({ "input": input, "output": dir.path().join("x.mp3").to_string_lossy() })
+        json!({ "input": input, "output": dir.path().join("x.wma").to_string_lossy() })
     ));
     assert!(is_invalid(
         "audio-converter",

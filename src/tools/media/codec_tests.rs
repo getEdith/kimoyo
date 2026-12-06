@@ -134,3 +134,215 @@ fn unsupported_audio_names_the_format() {
     assert!(!message.contains("core (codec)"), "{message}");
     assert!(!message.contains("unsupported feature"), "{message}");
 }
+
+fn path_of(output: &Output) -> PathBuf {
+    output.files[0].clone()
+}
+
+fn write_wav(path: &Path, rate: u32, channels: u16, samples: &[f32]) {
+    let spec = hound::WavSpec {
+        channels,
+        sample_rate: rate,
+        bits_per_sample: 16,
+        sample_format: hound::SampleFormat::Int,
+    };
+    let mut writer = hound::WavWriter::create(path, spec).unwrap();
+    for sample in samples {
+        writer
+            .write_sample((sample * 32_767.0).round() as i16)
+            .unwrap();
+    }
+    writer.finalize().unwrap();
+}
+
+fn level(samples: &[f32], channels: usize, rate: u32, freq: f64) -> f64 {
+    let mono: Vec<f64> = samples
+        .chunks_exact(channels)
+        .map(|frame| f64::from(frame[0]))
+        .collect();
+    let omega = 2.0 * std::f64::consts::PI * freq / f64::from(rate);
+    let (mut s1, mut s2) = (0.0, 0.0);
+    for sample in &mono {
+        let s0 = sample + 2.0 * omega.cos() * s1 - s2;
+        s2 = s1;
+        s1 = s0;
+    }
+    let power = s1 * s1 + s2 * s2 - 2.0 * omega.cos() * s1 * s2;
+    2.0 * power.sqrt() / mono.len() as f64
+}
+
+fn music(rate: u32, seconds: f64) -> Vec<f32> {
+    let left = sine(rate, 440.0, seconds, 0.4);
+    let right = sine(rate, 1_000.0, seconds, 0.3);
+    left.iter()
+        .zip(&right)
+        .flat_map(|(l, r)| [*l, *r])
+        .collect()
+}
+
+#[test]
+fn encodes_every_lossy_format_and_decodes_it_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("music.wav");
+    write_wav(&input, 44_100, 2, &music(44_100, 3.0));
+    let wav_size = std::fs::metadata(&input).unwrap().len();
+    let cases = [
+        ("mp3", "MP3 192 kbps", 44_100),
+        ("m4a", "M4A AAC 160 kbps", 44_100),
+        ("aac", "AAC 160 kbps", 44_100),
+        ("opus", "Opus 128 kbps", 48_000),
+        ("ogg", "Ogg Vorbis 160 kbps", 44_100),
+    ];
+    for (ext, label, rate) in cases {
+        let target = dir.path().join(format!("music.{ext}"));
+        let output = ok(
+            "audio-converter",
+            json!({ "input": input, "output": target }),
+        );
+        assert_eq!(output.data["format"], json!(label), "{ext}");
+        assert_eq!(output.data["sample_rate"], json!(rate), "{ext}");
+        assert_eq!(output.data["duration"], json!(3.0), "{ext}");
+        let size = std::fs::metadata(&target).unwrap().len();
+        assert!(size * 4 < wav_size, "{ext}: {size} vs {wav_size}");
+        let (decoded_rate, channels, samples) = decode_all(&target);
+        assert_eq!((decoded_rate, channels), (rate, 2), "{ext}");
+        let frames = samples.len() / 2;
+        let expected = rate as usize * 3;
+        if ext == "aac" {
+            assert!(frames.abs_diff(expected) <= 2_048, "{ext}: {frames}");
+        } else {
+            assert_eq!(frames, expected, "{ext}");
+        }
+        let start = rate as usize / 2 * 2;
+        let body = &samples[start..start + rate as usize * 2];
+        let tone = level(body, 2, rate, 440.0);
+        assert!((tone - 0.4).abs() < 0.04, "{ext}: 440 Hz at {tone}");
+        let right: Vec<f32> = body
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .flat_map(|[left, right]| [*right, *left])
+            .collect();
+        let other = level(&right, 2, rate, 1_000.0);
+        assert!((other - 0.3).abs() < 0.04, "{ext}: 1 kHz at {other}");
+        assert!(level(body, 2, rate, 1_000.0) < 0.03, "{ext}: channels leak");
+    }
+}
+
+#[test]
+fn lossy_output_follows_format_bitrate_and_channels() {
+    let dir = tempfile::tempdir().unwrap();
+    let mono = dir.path().join("mono.wav");
+    write_wav(&mono, 22_050, 1, &sine(22_050, 300.0, 1.0, 0.5));
+    let low = ok(
+        "audio-converter",
+        json!({ "input": mono, "format": "mp3", "bitrate": 64 }),
+    );
+    assert_eq!(low.data["format"], json!("MP3 64 kbps"));
+    assert!(path_of(&low).extension().is_some_and(|ext| ext == "mp3"));
+    let default = ok(
+        "audio-converter",
+        json!({ "input": mono, "format": "opus", "output": dir.path().join("voice.ogg") }),
+    );
+    assert_eq!(default.data["format"], json!("Opus 64 kbps"));
+    assert_eq!(decode_all(&path_of(&default)).0, 48_000);
+    let aac = ok(
+        "audio-converter",
+        json!({ "input": mono, "format": "aac", "output": dir.path().join("voice.m4a") }),
+    );
+    assert_eq!(aac.data["format"], json!("M4A AAC 80 kbps"));
+    let hi = dir.path().join("hi.wav");
+    write_wav(&hi, 96_000, 2, &music(96_000, 0.5));
+    let resampled = ok(
+        "audio-converter",
+        json!({ "input": hi, "output": dir.path().join("hi.mp3") }),
+    );
+    assert_eq!(resampled.data["sample_rate"], json!(48_000));
+    assert_eq!(resampled.data["duration"], json!(0.5));
+    let (rate, _, samples) = decode_all(&path_of(&resampled));
+    assert_eq!(rate, 48_000);
+    assert!(
+        (samples.len() / 2).abs_diff(24_000) <= 2,
+        "{}",
+        samples.len()
+    );
+    let surround = dir.path().join("surround.wav");
+    let six: Vec<f32> = sine(8_000, 200.0, 0.25, 0.3)
+        .into_iter()
+        .flat_map(|sample| [sample; 6])
+        .collect();
+    write_wav(&surround, 8_000, 6, &six);
+    let (kind, message) = failure(
+        "audio-converter",
+        json!({ "input": surround, "format": "mp3" }),
+    );
+    assert_eq!(kind, ErrorKind::Invalid);
+    assert!(
+        message.contains("MP3 holds at most 2 channels"),
+        "{message}"
+    );
+    let opus = ok(
+        "audio-converter",
+        json!({ "input": surround, "format": "opus" }),
+    );
+    assert_eq!(decode_all(&path_of(&opus)).1, 6);
+    for args in [
+        json!({ "input": mono, "format": "mp3", "output": dir.path().join("x.wav") }),
+        json!({ "input": mono, "format": "ogg", "output": dir.path().join("x.m4a") }),
+        json!({ "input": mono, "format": "mp3", "bits": "24" }),
+        json!({ "input": mono, "format": "flac", "bitrate": 128 }),
+        json!({ "input": mono, "output": dir.path().join("x.wma") }),
+    ] {
+        assert_eq!(
+            failure("audio-converter", args.clone()).0,
+            ErrorKind::Invalid,
+            "{args}"
+        );
+    }
+    let adts = ok(
+        "audio-converter",
+        json!({ "input": mono, "format": "aac", "output": dir.path().join("raw.aac") }),
+    );
+    assert_eq!(adts.data["format"], json!("AAC 80 kbps"));
+}
+
+#[test]
+fn every_audio_writer_can_write_lossy_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = dir.path().join("a.wav");
+    let b = dir.path().join("b.wav");
+    write_wav(&a, 44_100, 2, &music(44_100, 1.0));
+    write_wav(&b, 44_100, 2, &music(44_100, 0.5));
+    let trimmed = ok(
+        "audio-trimmer",
+        json!({ "input": a, "start": 0.25, "end": 0.75, "output": dir.path().join("clip.mp3") }),
+    );
+    assert_eq!(trimmed.data["duration"], json!(0.5));
+    assert_eq!(decode_all(&path_of(&trimmed)).2.len(), 44_100);
+    let joined = ok(
+        "audio-joiner",
+        json!({ "inputs": [a, b], "format": "opus" }),
+    );
+    assert_eq!(joined.data["duration"], json!(1.5));
+    assert_eq!(decode_all(&path_of(&joined)).2.len(), 72_000 * 2);
+    let tone = ok(
+        "tone-generator",
+        json!({ "frequency": 440, "duration": 1, "output": dir.path().join("tone.ogg") }),
+    );
+    let (rate, channels, samples) = decode_all(&path_of(&tone));
+    assert_eq!(samples.len(), rate as usize * channels);
+    let mixed = ok(
+        "audio-mix",
+        json!({ "inputs": [a, b], "output": dir.path().join("mix.m4a") }),
+    );
+    assert_eq!(mixed.data["duration"], json!(1.0));
+    let parts = ok(
+        "audio-split",
+        json!({ "input": a, "segment": 0.5, "format": "mp3", "output": dir.path().join("parts") }),
+    );
+    assert_eq!(parts.files.len(), 2);
+    for path in &parts.files {
+        assert!(path.extension().is_some_and(|ext| ext == "mp3"));
+        assert_eq!(decode_all(path).2.len(), 22_050 * 2);
+    }
+}

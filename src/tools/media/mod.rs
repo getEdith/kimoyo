@@ -14,6 +14,7 @@ mod generate;
 mod h264;
 #[cfg(test)]
 mod h264_tests;
+mod lossy;
 mod mp4;
 mod reencode;
 #[cfg(test)]

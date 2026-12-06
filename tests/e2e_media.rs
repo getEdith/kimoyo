@@ -164,7 +164,7 @@ fn rejects_bad_arguments_with_exit_code_two() {
         "audio-converter",
         text(&input),
         "-o",
-        text(&dir.path().join("x.mp3")),
+        text(&dir.path().join("x.wma")),
     ]);
     assert_eq!(code, 2, "{err}");
 }
