@@ -6,3 +6,4 @@ src/generated/
 public/catalog.json
 public/llms.txt
 public/install.sh
+public/install.ps1

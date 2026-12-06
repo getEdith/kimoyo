@@ -1,0 +1,30 @@
+name: kimoyo
+arch: ${KIMOYO_ARCH}
+platform: linux
+version: ${KIMOYO_VERSION}
+release: 1
+section: utils
+priority: optional
+maintainer: Pulkit <pulkitxm@users.noreply.github.com>
+description: Hundreds of file, image, PDF, audio, data and developer tools in one small binary, with a built-in MCP server for AI agents
+vendor: Pulkit
+homepage: https://kimoyo.pulkit.page
+license: MIT
+contents:
+  - src: ./kimoyo
+    dst: /usr/bin/kimoyo
+    file_info:
+      mode: 0755
+  - src: ./LICENSE
+    dst: /usr/share/licenses/kimoyo/LICENSE
+    file_info:
+      mode: 0644
+archlinux:
+  packager: Pulkit <pulkitxm@users.noreply.github.com>
+rpm:
+  signature:
+    key_file: ${KIMOYO_GPG_KEY_FILE}
+apk:
+  signature:
+    key_file: ${KIMOYO_APK_KEY_FILE}
+    key_name: kimoyo.rsa.pub
