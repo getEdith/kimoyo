@@ -11,7 +11,7 @@ use serde_json::{Number, Value, json};
 use super::formats::is_plain_number;
 use super::json::{indent_unit, parse_json, render};
 use super::table::{resolve_delimiter, strip_bom};
-use super::{DATA_MAX, DELIMITER, OUT, emit, invalid};
+use super::{DATA_MAX, DELIMITER, OUT, emit, invalid, unsupported};
 use crate::output::{self, Output};
 use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, Param, choice, file, flag, int, out, short, text};
@@ -301,7 +301,7 @@ fn decoded_output(args: &Args, values: Vec<Value>, format: &str) -> Result<Outpu
 fn read_binary(path: &Path) -> Result<Vec<u8>> {
     let bytes = fs::read(path).with_context(|| format!("failed to read {}", path.display()))?;
     if bytes.is_empty() {
-        return Err(invalid(format!("{} is empty", path.display())));
+        return Err(unsupported(format!("{} is empty", path.display())));
     }
     Ok(bytes)
 }
@@ -314,7 +314,7 @@ fn msgpack_to_json(args: &Args) -> Result<Output> {
     while (cursor.position() as usize) < bytes.len() {
         let at = cursor.position();
         let value = rmpv::decode::read_value(&mut cursor)
-            .map_err(|error| invalid(format!("not valid MessagePack at byte {at}: {error}")))?;
+            .map_err(|error| unsupported(format!("not valid MessagePack at byte {at}: {error}")))?;
         values.push(from_msgpack(value, mode));
     }
     decoded_output(args, values, "msgpack")
@@ -383,7 +383,7 @@ fn cbor_to_json(args: &Args) -> Result<Output> {
     while (cursor.position() as usize) < bytes.len() {
         let at = cursor.position();
         let value: ciborium::Value = ciborium::from_reader(&mut cursor)
-            .map_err(|error| invalid(format!("not valid CBOR at byte {at}: {error}")))?;
+            .map_err(|error| unsupported(format!("not valid CBOR at byte {at}: {error}")))?;
         values.push(from_cbor(value, mode, keep_tags));
     }
     decoded_output(args, values, "cbor")
@@ -728,6 +728,10 @@ mod tests {
         error.downcast_ref::<crate::spec::Invalid>().is_some()
     }
 
+    fn is_unsupported(error: &anyhow::Error) -> bool {
+        error.downcast_ref::<crate::spec::Unsupported>().is_some()
+    }
+
     fn path_arg(path: &Path) -> String {
         path.display().to_string()
     }
@@ -795,7 +799,7 @@ mod tests {
         assert!(array.text.starts_with(r#"[{"7":[0,255]"#), "{}", array.text);
         fs::write(&target, [0x92, 0x01]).unwrap();
         let truncated = run("msgpack-to-json", json!({ "input": path_arg(&target) })).unwrap_err();
-        assert!(is_invalid(&truncated));
+        assert!(is_unsupported(&truncated));
         assert!(
             truncated
                 .to_string()
@@ -804,7 +808,7 @@ mod tests {
         );
         fs::write(&target, []).unwrap();
         let empty = run("msgpack-to-json", json!({ "input": path_arg(&target) })).unwrap_err();
-        assert!(is_invalid(&empty));
+        assert!(is_unsupported(&empty));
     }
 
     #[test]
@@ -860,7 +864,7 @@ mod tests {
         );
         fs::write(&target, [0xff, 0xff]).unwrap();
         let bad = run("cbor-to-json", json!({ "input": path_arg(&target) })).unwrap_err();
-        assert!(is_invalid(&bad));
+        assert!(is_unsupported(&bad));
     }
 
     #[test]

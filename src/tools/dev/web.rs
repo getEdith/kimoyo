@@ -486,7 +486,7 @@ fn url_clean(args: &Args) -> Result<Output> {
         format!("{cleaned}{tail}")
     });
     if urls.is_empty() {
-        return Err(invalid("no http or https URL found in the text"));
+        return Err(anyhow::anyhow!("no http or https URL found in the text"));
     }
     removed.sort();
     removed.dedup();
@@ -992,6 +992,11 @@ mod tests {
         )
         .unwrap();
         assert_eq!(out.text, "https://x.com/?gclid=1");
+        let none = run("url-clean", json!({ "text": "no links here" })).unwrap_err();
+        assert_eq!(
+            crate::spec::ErrorKind::of(&none),
+            crate::spec::ErrorKind::Failed
+        );
     }
 
     #[test]

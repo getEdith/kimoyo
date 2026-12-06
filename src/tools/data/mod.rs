@@ -61,6 +61,10 @@ pub fn invalid(message: impl Into<String>) -> anyhow::Error {
     anyhow::Error::new(Invalid(message.into()))
 }
 
+pub fn unsupported(message: impl Into<String>) -> anyhow::Error {
+    crate::spec::unsupported(message)
+}
+
 pub fn emit(args: &Args, text: String, base: &str, ext: &str, facts: Value) -> Result<Output> {
     if args.has("output") {
         let path = output::target(args, None, base, "", ext);

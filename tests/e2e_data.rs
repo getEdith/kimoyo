@@ -502,3 +502,18 @@ fn secret_scanner_reports_har_findings_without_revealing_them() {
     assert_eq!(report["findings"][0]["kind"], "authorization_header");
     assert!(!report.to_string().contains("q1w2e3r4t5"));
 }
+
+#[test]
+fn unreadable_binary_inputs_are_unsupported() {
+    let dir = tempfile::tempdir().unwrap();
+    let msgpack = dir.path().join("cut.msgpack");
+    fs::write(&msgpack, [0x92, 0x01]).unwrap();
+    assert_eq!(kimoyo(&["msgpack-to-json", &text(&msgpack)]).code, 3);
+    let cbor = dir.path().join("bad.cbor");
+    fs::write(&cbor, [0xff, 0xff]).unwrap();
+    assert_eq!(kimoyo(&["cbor-to-json", &text(&cbor)]).code, 3);
+    let sheet = dir.path().join("fake.xlsx");
+    fs::write(&sheet, "hello").unwrap();
+    assert_eq!(kimoyo(&["xlsx-to-csv", &text(&sheet)]).code, 3);
+    assert_eq!(kimoyo(&["json-format", "{\"a\": 1,}"]).code, 2);
+}

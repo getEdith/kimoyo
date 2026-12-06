@@ -280,7 +280,7 @@ fn base64_decode(args: &Args) -> Result<Output> {
 fn data_uri(args: &Args) -> Result<Output> {
     let path = args.path("input")?;
     let bytes = std::fs::read(&path)
-        .map_err(|error| invalid(format!("cannot read {}: {error}", path.display())))?;
+        .map_err(|error| anyhow::anyhow!("cannot read {}: {error}", path.display()))?;
     let mime = match args.opt_str("mime") {
         Some(mime) => mime.to_owned(),
         None => detect_mime(&bytes, Some(&path)),

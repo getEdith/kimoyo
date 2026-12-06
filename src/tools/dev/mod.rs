@@ -48,6 +48,10 @@ fn invalid(message: impl Into<String>) -> anyhow::Error {
     anyhow::Error::new(Invalid(message.into()))
 }
 
+fn unsupported(message: impl Into<String>) -> anyhow::Error {
+    crate::spec::unsupported(message)
+}
+
 fn read_input(args: &Args, text_key: &str, file_key: &str) -> Result<(Vec<u8>, Option<String>)> {
     match (args.opt_str(text_key), args.opt_str(file_key)) {
         (Some(_), Some(_)) => Err(invalid(format!(

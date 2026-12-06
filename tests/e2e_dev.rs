@@ -251,12 +251,13 @@ fn rejects_invalid_arguments() {
         vec!["regex-test", "abc", "--pattern", "("],
         vec!["hex-decode", "abc"],
         vec!["semver-parse", "1.2"],
-        vec!["url-clean", "no links here"],
         vec!["curl-convert", "curl -H 'a: b'"],
     ] {
         let (_, _, code) = kimoyo(&args);
         assert_eq!(code, 2, "{args:?} should exit 2");
     }
+    let (_, stderr, code) = kimoyo(&["url-clean", "no links here"]);
+    assert_eq!(code, 1, "{stderr}");
     let (stdout, _, code) = kimoyo(&["semver-parse", "nope", "--json"]);
     assert_eq!(code, 2);
     let error: Value = serde_json::from_str(&stdout).unwrap();
@@ -364,6 +365,8 @@ fn jwt_time_claims_end_to_end() {
     let data: Value = serde_json::from_str(&stdout).unwrap();
     assert_eq!(data["status"], "expired");
     let (_, _, code) = kimoyo(&["jwt-decode", "a.b.c.d.e"]);
+    assert_eq!(code, 3);
+    let (_, _, code) = kimoyo(&["jwt-decode", "a.b.c.d"]);
     assert_eq!(code, 2);
 }
 

@@ -8,8 +8,8 @@ use jsonwebtoken::jwk::{Jwk, JwkSet};
 use jsonwebtoken::{Algorithm, AlgorithmFamily, DecodingKey, EncodingKey, Header};
 use serde_json::{Map, Value, json};
 
-use super::invalid;
 use super::time::{iso_utc, parse_duration, relative};
+use super::{invalid, unsupported};
 use crate::output::Output;
 use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, file, flag, int, json_value, short, text};
@@ -183,7 +183,7 @@ fn jwt_decode(args: &Args) -> Result<Output> {
         .trim();
     let parts: Vec<&str> = token.split('.').collect();
     if parts.len() == 5 {
-        return Err(invalid(
+        return Err(unsupported(
             "this is an encrypted JWE (five parts); its claims cannot be read without the decryption key",
         ));
     }
@@ -223,7 +223,7 @@ fn jwt_decode(args: &Args) -> Result<Output> {
             ));
         }
         let algorithm = Algorithm::from_str(alg)
-            .map_err(|_| invalid(format!("unsupported signing algorithm `{alg}`")))?;
+            .map_err(|_| unsupported(format!("unsupported signing algorithm `{alg}`")))?;
         match decoding_key(args, algorithm, kid)? {
             Some(key) => {
                 let message = format!("{header_b64}.{payload_b64}");
@@ -537,7 +537,15 @@ mod tests {
 
     #[test]
     fn malformed_and_unsigned_tokens() {
-        for bad in ["a.b.c.d", "abcde", "a.b.c.d.e", "!!!.e30.x", "e30.e30"] {
+        let error = run("jwt-decode", json!({ "token": "a.b.c.d.e" })).unwrap_err();
+        assert!(error.downcast_ref::<crate::spec::Unsupported>().is_some());
+        let odd = unsigned(r#"{"alg":"XY999"}"#, "{}");
+        let error = run("jwt-decode", json!({ "token": odd, "secret": "x" })).unwrap_err();
+        assert!(
+            error.downcast_ref::<crate::spec::Unsupported>().is_some(),
+            "{error}"
+        );
+        for bad in ["a.b.c.d", "abcde", "!!!.e30.x", "e30.e30"] {
             let error = run("jwt-decode", json!({ "token": bad })).unwrap_err();
             assert!(
                 error.downcast_ref::<crate::spec::Invalid>().is_some(),
