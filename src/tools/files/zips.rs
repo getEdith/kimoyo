@@ -406,6 +406,7 @@ fn zip_extract(args: &Args) -> Result<Output> {
             "skipped_links": skipped,
         }),
         files: vec![dest],
+        elapsed: std::time::Duration::ZERO,
     })
 }
 

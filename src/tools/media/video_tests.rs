@@ -129,7 +129,7 @@ fn pcm_bytes(samples: &[f32]) -> Vec<u8> {
         .collect()
 }
 
-fn fixture(dir: &Path) -> PathBuf {
+pub(crate) fn fixture(dir: &Path) -> PathBuf {
     let path = dir.join("clip.mov");
     let video: Vec<Sample> = (0..90)
         .map(|index| Sample {

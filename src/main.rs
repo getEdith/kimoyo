@@ -1,5 +1,6 @@
 mod cli;
 mod docs;
+mod examples;
 mod mcp;
 mod output;
 mod registry;

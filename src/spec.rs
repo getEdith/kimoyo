@@ -29,6 +29,14 @@ macro_rules! aliases {
     }};
 }
 
+#[macro_export]
+macro_rules! examples {
+    ($($example:expr),* $(,)?) => {{
+        const EXAMPLES: &[$crate::registry::Example] = &[$($example),*];
+        EXAMPLES
+    }};
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Kind {
     Text {

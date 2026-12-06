@@ -13,9 +13,9 @@ use unicode_normalization::UnicodeNormalization as _;
 use unicode_segmentation::UnicodeSegmentation as _;
 
 use crate::output::Output;
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, flag, int, short, text};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 const TEXT_IN: crate::spec::Param = text("text", "The input text").pos();
 
@@ -28,6 +28,10 @@ pub fn tools() -> Vec<Tool> {
             params![TEXT_IN, int("wpm", "Reading speed in words per minute", 50, 1000).default("238")],
             text_stats,
         )
+        .examples(examples![
+            example("Count a file", r##"{"text_file":"{txt}"}"##).expect("words"),
+            example("Use a slower reading speed", r##"{"text":"One two three. Four five.","wpm":120}"##).expect("words: 5"),
+        ])
         .aliases(aliases![
             alias("word-counter", "Count words in text"),
             alias("character-counter", "Count characters with and without spaces, and bytes"),
@@ -47,6 +51,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             case,
         )
+        .examples(examples![
+            example("To snake_case", r##"{"text":"Hello Big World","to":"snake"}"##).expect("hello_big_world"),
+            example("To Title Case", r##"{"text":"the quick brown fox","to":"title"}"##).expect("The Quick Brown Fox"),
+        ])
         .aliases(aliases![
             alias("case-converter", "Convert text between cases"),
             alias("camel-case", "Convert text to camelCase").preset(&[("to", "camel")]),
@@ -72,6 +80,9 @@ pub fn tools() -> Vec<Tool> {
             ],
             dedupe_lines,
         )
+        .examples(examples![
+            example("Drop repeated lines", r##"{"text":"b\na\nb\nA","ignore_case":true}"##).expect("b\na"),
+        ])
         .aliases(aliases![alias("remove-duplicate-lines", "Keep the first of every repeated line")]),
         Tool::new(
             "sort-lines",
@@ -85,43 +96,72 @@ pub fn tools() -> Vec<Tool> {
                 flag("unique", "Drop duplicate lines after sorting"),
             ],
             sort_lines,
-        ),
-        Tool::new("reverse-lines", Category::Text, "Reverse the order of lines", params![TEXT_IN], reverse_lines),
+        )
+        .examples(examples![
+            example("Natural sort", r##"{"text":"file10\nfile2\nfile1"}"##).expect("file1\nfile2\nfile10"),
+            example("Longest first", r##"{"text":"bb\na\nccc","order":"length","reverse":true}"##).expect("ccc\nbb\na"),
+        ]),
+        Tool::new(
+            "reverse-lines",
+            Category::Text,
+            "Reverse the order of lines",
+            params![TEXT_IN],
+            reverse_lines,
+        )
+        .examples(examples![
+            example("Reverse order", r##"{"text":"1\n2\n3"}"##).expect("3\n2\n1"),
+        ]),
         Tool::new(
             "reverse-text",
             Category::Text,
             "Reverse text by characters or by words",
             params![TEXT_IN, choice("by", "What to reverse", &["characters", "words"]).default("characters")],
             reverse_text,
-        ),
+        )
+        .examples(examples![
+            example("Reverse characters", r##"{"text":"kimoyo"}"##).expect("oyomik"),
+            example("Reverse words", r##"{"text":"one two three","by":"words"}"##).expect("three two one"),
+        ]),
         Tool::new(
             "remove-empty-lines",
             Category::Text,
             "Delete blank and whitespace-only lines",
             params![TEXT_IN],
             remove_empty_lines,
-        ),
+        )
+        .examples(examples![
+            example("Drop blank lines", r##"{"text":"a\n\n  \nb"}"##).expect("a\nb"),
+        ]),
         Tool::new(
             "shuffle-lines",
             Category::Text,
             "Randomize the order of lines",
             params![TEXT_IN],
             shuffle_lines,
-        ),
+        )
+        .examples(examples![
+            example("Shuffle a list", r##"{"text":"red\ngreen\nblue"}"##),
+        ]),
         Tool::new(
             "trim-whitespace",
             Category::Text,
             "Remove spaces and tabs at the start and/or end of every line",
             params![TEXT_IN, choice("side", "Which side to trim", &["both", "start", "end"]).default("both")],
             trim_whitespace,
-        ),
+        )
+        .examples(examples![
+            example("Trim both sides", r##"{"text":"  a  \n\tb "}"##).expect("a\nb"),
+        ]),
         Tool::new(
             "remove-extra-spaces",
             Category::Text,
             "Collapse runs of spaces and tabs into one space",
             params![TEXT_IN],
             remove_extra_spaces,
-        ),
+        )
+        .examples(examples![
+            example("Collapse spaces", r##"{"text":"too    many   spaces"}"##).expect("too many spaces"),
+        ]),
         Tool::new(
             "line-numbers",
             Category::Text,
@@ -133,7 +173,11 @@ pub fn tools() -> Vec<Tool> {
                 short("separator", "Text between the number and the line").len(0, 20).default(". "),
             ],
             line_numbers,
-        ),
+        )
+        .examples(examples![
+            example("Number lines", r##"{"text":"alpha\nbeta"}"##).expect("1. alpha"),
+            example("Remove numbers", r##"{"text":"1. alpha\n2. beta","mode":"remove"}"##).expect("alpha\nbeta"),
+        ]),
         Tool::new(
             "extract",
             Category::Text,
@@ -145,6 +189,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             extract,
         )
+        .examples(examples![
+            example("Emails from a file", r##"{"text_file":"{txt}","kind":"emails"}"##).expect("a@b.co"),
+            example("Unique URLs", r##"{"text":"see https://a.com and https://a.com","kind":"urls","unique":true}"##).expect("\"count\":1"),
+        ])
         .aliases(aliases![
             alias("extract-urls", "Pull every link out of text").preset(&[("kind", "urls")]),
             alias("extract-emails", "Find every email address").preset(&[("kind", "emails")]),
@@ -165,6 +213,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             text_diff,
         )
+        .examples(examples![
+            example("Line diff", r##"{"before":"a\nb\n","after":"a\nc\n"}"##).expect("+c"),
+            example("Word diff", r##"{"before":"the red car","after":"the blue car","by":"words"}"##).expect("{+blue+}"),
+        ])
         .aliases(aliases![
             alias("diff-checker", "Compare two versions of any text"),
             alias("markdown-diff", "Compare two Markdown documents"),
@@ -182,7 +234,11 @@ pub fn tools() -> Vec<Tool> {
                 flag("whole_word", "Only match whole words"),
             ],
             find_replace,
-        ),
+        )
+        .examples(examples![
+            example("Plain replace", r##"{"text":"cat and cat","find":"cat","replace":"dog"}"##).expect("dog and dog"),
+            example("Regex with groups", r##"{"text":"2026-12-06","find":"(\\d+)-(\\d+)-(\\d+)","replace":"$3/$2/$1","regex":true}"##).expect("06/12/2026"),
+        ]),
         Tool::new(
             "markdown-to-html",
             Category::Text,
@@ -190,6 +246,10 @@ pub fn tools() -> Vec<Tool> {
             params![TEXT_IN, flag("document", "Wrap the result in a complete HTML page")],
             markdown_to_html,
         )
+        .examples(examples![
+            example("Render a file", r##"{"text_file":"{md}"}"##).expect("<h1>"),
+            example("Full page", r##"{"text":"# Hi","document":true}"##).expect("<!doctype html>"),
+        ])
         .aliases(aliases![alias("markdown-preview", "Render Markdown as HTML")]),
         Tool::new(
             "html-to-markdown",
@@ -197,7 +257,10 @@ pub fn tools() -> Vec<Tool> {
             "Convert HTML to clean Markdown",
             params![TEXT_IN],
             html_to_markdown,
-        ),
+        )
+        .examples(examples![
+            example("Convert a page", r##"{"text_file":"{html}"}"##).expect("# Hello"),
+        ]),
         Tool::new(
             "markdown-toc",
             Category::Text,
@@ -208,7 +271,10 @@ pub fn tools() -> Vec<Tool> {
                 int("max_level", "Largest heading level to include", 1, 6).default("3"),
             ],
             markdown_toc,
-        ),
+        )
+        .examples(examples![
+            example("Table of contents", r##"{"text_file":"{md}"}"##).expect("[Added](#added)"),
+        ]),
         Tool::new(
             "markdown-format",
             Category::Text,
@@ -216,6 +282,9 @@ pub fn tools() -> Vec<Tool> {
             params![TEXT_IN],
             markdown_format,
         )
+        .examples(examples![
+            example("Normalize Markdown", r##"{"text":"Title\n=====\n\n* a\n* b"}"##).expect("# Title"),
+        ])
         .aliases(aliases![alias("markdown-formatter", "Tidy and normalize Markdown")]),
         Tool::new(
             "text-clean",
@@ -229,6 +298,9 @@ pub fn tools() -> Vec<Tool> {
             ],
             text_clean,
         )
+        .examples(examples![
+            example("Clean pasted text", r##"{"text":"  Hello\u200b   world\r\n\r\n\r\nnext ","join_lines":true}"##).expect("Hello world\n\nnext"),
+        ])
         .aliases(aliases![alias("text-cleaner", "Clean up messy pasted text")]),
         Tool::new(
             "markdown-links",
@@ -237,6 +309,9 @@ pub fn tools() -> Vec<Tool> {
             params![TEXT_IN],
             markdown_links,
         )
+        .examples(examples![
+            example("List links", r##"{"text_file":"{md}"}"##).expect("https://example.com"),
+        ])
         .aliases(aliases![alias("markdown-link-extractor", "Extract links from Markdown")]),
         Tool::new(
             "word-frequency",
@@ -248,7 +323,10 @@ pub fn tools() -> Vec<Tool> {
                 flag("include_stop_words", "Count words like \"the\" and \"and\" too"),
             ],
             word_frequency,
-        ),
+        )
+        .examples(examples![
+            example("Top words", r##"{"text_file":"{txt}","top":5}"##).expect("totalWords"),
+        ]),
         Tool::new(
             "duplicate-words",
             Category::Text,
@@ -256,6 +334,9 @@ pub fn tools() -> Vec<Tool> {
             params![TEXT_IN],
             duplicate_words,
         )
+        .examples(examples![
+            example("Find doubles", r##"{"text":"This is the the end"}"##).expect("the the"),
+        ])
         .aliases(aliases![alias("duplicate-word-finder", "Overused words and accidental doubles")]),
         Tool::new(
             "repeated-phrases",
@@ -268,6 +349,9 @@ pub fn tools() -> Vec<Tool> {
             ],
             repeated_phrases,
         )
+        .examples(examples![
+            example("Repeated phrases", r##"{"text":"we will win. we will win again","min_words":2}"##).expect("we will win"),
+        ])
         .aliases(aliases![alias("repeated-phrase-finder", "Phrases you used more than once")]),
         Tool::new(
             "strip-html",
@@ -276,6 +360,9 @@ pub fn tools() -> Vec<Tool> {
             params![TEXT_IN],
             strip_html,
         )
+        .examples(examples![
+            example("Plain text from HTML", r##"{"text_file":"{html}"}"##).expect("Hello & welcome"),
+        ])
         .aliases(aliases![alias("strip-html-tags", "Plain text from HTML markup")]),
         Tool::new(
             "quotes",
@@ -284,6 +371,10 @@ pub fn tools() -> Vec<Tool> {
             params![TEXT_IN, choice("to", "Quote style to produce", &["straight", "curly"]).default("straight")],
             quotes,
         )
+        .examples(examples![
+            example("Straighten quotes", r##"{"text":"\u201chello\u201d it\u2019s"}"##).expect("\"hello\" it's"),
+            example("Curl quotes", r##"{"text":"\"hi\"","to":"curly"}"##).expect("“hi”"),
+        ])
         .aliases(aliases![alias("smart-quotes", "Replace curly quotes with straight ones")]),
         Tool::new(
             "fancy-text",
@@ -292,6 +383,10 @@ pub fn tools() -> Vec<Tool> {
             params![TEXT_IN.len(1, 10_000), choice("style", "Unicode style, or `all` to see every style", FANCY).default("all")],
             fancy_text,
         )
+        .examples(examples![
+            example("All styles", r##"{"text":"Kimoyo"}"##).expect("bold"),
+            example("Bold only", r##"{"text":"Hi","style":"bold"}"##).expect("𝐇"),
+        ])
         .aliases(aliases![
             alias("fancy-text-generator", "Unicode text styles"),
             alias("bold-text-generator", "Bold Unicode text").preset(&[("style", "bold")]),
@@ -309,6 +404,9 @@ pub fn tools() -> Vec<Tool> {
             params![TEXT_IN],
             plain_text,
         )
+        .examples(examples![
+            example("Unstyle text", r##"{"text":"\ud835\udc07\ud835\udc22"}"##).expect("Hi"),
+        ])
         .aliases(aliases![alias("fancy-to-plain-text", "Unicode-styled text back to normal letters")]),
         Tool::new(
             "whitespace-visualizer",
@@ -316,7 +414,10 @@ pub fn tools() -> Vec<Tool> {
             "Reveal tabs, non-breaking spaces, zero-width and other invisible characters",
             params![TEXT_IN],
             whitespace_visualizer,
-        ),
+        )
+        .examples(examples![
+            example("Show invisibles", r##"{"text":"a\tb\u00a0c"}"##).expect("tab"),
+        ]),
         Tool::new(
             "lorem-ipsum",
             Category::Text,
@@ -326,7 +427,11 @@ pub fn tools() -> Vec<Tool> {
                 int("count", "How many", 1, 1000).default("3"),
             ],
             lorem_ipsum,
-        ),
+        )
+        .examples(examples![
+            example("Three paragraphs", r##"{}"##).expect("Lorem ipsum"),
+            example("Ten words", r##"{"unit":"words","count":10}"##).expect("Lorem"),
+        ]),
         Tool::new(
             "slug",
             Category::Text,
@@ -338,6 +443,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             slug,
         )
+        .examples(examples![
+            example("URL slug", r##"{"text":"H\u00e9llo, W\u00f6rld! 2026"}"##).expect("hello-world-2026"),
+            example("Underscore and limit", r##"{"text":"A very long title for a post","separator":"_","max_length":12}"##).expect("a_very_long"),
+        ])
         .aliases(aliases![alias("slug-generator", "Turn titles into URL slugs")]),
         Tool::new(
             "rot13",
@@ -346,6 +455,10 @@ pub fn tools() -> Vec<Tool> {
             params![TEXT_IN, int("shift", "How many letters to rotate by", 1, 25).default("13")],
             rot13,
         )
+        .examples(examples![
+            example("ROT13", r##"{"text":"Hello"}"##).expect("Uryyb"),
+            example("Caesar shift 3", r##"{"text":"abc","shift":3}"##).expect("def"),
+        ])
         .aliases(aliases![alias("caesar-cipher", "Shift letters by any amount")]),
         Tool::new(
             "morse-code",
@@ -353,7 +466,11 @@ pub fn tools() -> Vec<Tool> {
             "Convert text to Morse code or Morse code back to text",
             params![TEXT_IN.len(1, 100_000), choice("direction", "Which way to convert", &["auto", "encode", "decode"]).default("auto")],
             morse_code,
-        ),
+        )
+        .examples(examples![
+            example("Encode", r##"{"text":"SOS"}"##).expect("... --- ..."),
+            example("Decode", r##"{"text":"... --- ..."}"##).expect("SOS"),
+        ]),
         Tool::new(
             "social-count",
             Category::Social,
@@ -361,6 +478,9 @@ pub fn tools() -> Vec<Tool> {
             params![TEXT_IN.len(1, 1_000_000)],
             social_count,
         )
+        .examples(examples![
+            example("Check platform limits", r##"{"text":"Shipping kimoyo today"}"##).expect("X post"),
+        ])
         .aliases(aliases![alias("social-character-counter", "Character counts and limits per platform")]),
         Tool::new(
             "thread-splitter",
@@ -372,7 +492,10 @@ pub fn tools() -> Vec<Tool> {
                 flag("no_numbers", "Do not add 1/n counters"),
             ],
             thread_splitter,
-        ),
+        )
+        .examples(examples![
+            example("Split for X", r##"{"text_file":"{txt}","platform":"x"}"##).expect("posts"),
+        ]),
         Tool::new(
             "hashtags",
             Category::Social,
@@ -380,6 +503,9 @@ pub fn tools() -> Vec<Tool> {
             params![TEXT_IN.len(1, 100_000), flag("lowercase", "Keep hashtags lowercase instead of CamelCase")],
             hashtags,
         )
+        .examples(examples![
+            example("Make hashtags", r##"{"text":"rust lang, open source, rust lang"}"##).expect("#RustLang #OpenSource"),
+        ])
         .aliases(aliases![alias("hashtag-formatter", "Words into clean unique hashtags")]),
         Tool::new(
             "line-break-formatter",
@@ -388,6 +514,9 @@ pub fn tools() -> Vec<Tool> {
             params![TEXT_IN],
             line_break_formatter,
         )
+        .examples(examples![
+            example("Keep blank lines", r##"{"text":"Line one\n\nLine two"}"##).expect("Line one"),
+        ])
         .aliases(aliases![alias("caption-formatter", "Format a caption so line breaks survive")]),
         Tool::new(
             "text-redact",
@@ -403,6 +532,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             text_redact,
         )
+        .examples(examples![
+            example("Redact a file", r##"{"text_file":"{txt}"}"##).expect("[REDACTED]"),
+            example("Redact names", r##"{"text":"Ask Ada or Linus","words":["Ada","Linus"],"mask":"***"}"##).expect("Ask *** or ***"),
+        ])
         .aliases(aliases![alias("text-redactor", "Hide personal data in text")]),
     ]
 }

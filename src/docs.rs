@@ -45,7 +45,26 @@ fn page(category: Category) -> String {
     }
     for tool in tools {
         text.push_str(&format!("\n## {}\n\n{}\n\n", tool.name, tool.summary));
-        text.push_str(&format!("```bash\n{}\n```\n\n", example(tool)));
+        if tool.examples.is_empty() {
+            text.push_str(&format!("```bash\n{}\n```\n\n", example(tool)));
+        } else {
+            for sample in tool.examples {
+                if let Ok(line) = crate::examples::cli(tool, sample) {
+                    text.push_str(&format!("{}:\n\n```bash\n{line}\n```\n\n", sample.title));
+                }
+            }
+            if let Some(first) = tool.examples.first() {
+                if let Ok(args) = crate::examples::display_args(first) {
+                    text.push_str(&format!(
+                        "Over MCP (`run_tool`):\n\n```json\n{}\n```\n\n",
+                        serde_json::to_string_pretty(
+                            &json!({ "name": tool.name, "arguments": args })
+                        )
+                        .unwrap_or_default()
+                    ));
+                }
+            }
+        }
         if tool.params.is_empty() {
             text.push_str("Takes no arguments.\n");
         } else {

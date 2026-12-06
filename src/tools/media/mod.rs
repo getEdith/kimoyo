@@ -8,7 +8,7 @@ mod generate;
 mod mp4;
 #[cfg(test)]
 mod tests;
-mod video;
+pub(crate) mod video;
 
 use crate::registry::Tool;
 

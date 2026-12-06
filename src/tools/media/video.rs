@@ -1194,4 +1194,4 @@ fn video_speed(args: &Args) -> Result<Output> {
 
 #[cfg(test)]
 #[path = "video_tests.rs"]
-mod tests;
+pub(crate) mod tests;
