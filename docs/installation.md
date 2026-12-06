@@ -6,11 +6,11 @@ Kimoyo is a single native binary, about 19 MB, with every tool and the MCP serve
 
 | Platform | Release asset | npm package |
 | --- | --- | --- |
-| macOS, Apple silicon | `kimoyo-macos-aarch64.tar.xz` | `kimoyo-darwin-arm64` |
-| macOS, Intel | `kimoyo-macos-x86_64.tar.xz` | `kimoyo-darwin-x64` |
-| Linux x86_64 (static, musl) | `kimoyo-linux-x86_64.tar.xz` | `kimoyo-linux-x64` |
-| Linux arm64 (static, musl) | `kimoyo-linux-aarch64.tar.xz` | `kimoyo-linux-arm64` |
-| Windows x86_64 | `kimoyo-windows-x86_64.zip` | `kimoyo-win32-x64` |
+| macOS, Apple silicon | `kimoyo-macos-aarch64` | `kimoyo-darwin-arm64` |
+| macOS, Intel | `kimoyo-macos-x86_64` | `kimoyo-darwin-x64` |
+| Linux x86_64 (static, musl) | `kimoyo-linux-x86_64` | `kimoyo-linux-x64` |
+| Linux arm64 (static, musl) | `kimoyo-linux-aarch64` | `kimoyo-linux-arm64` |
+| Windows x86_64 | `kimoyo-windows-x86_64.exe` | `kimoyo-win32-x64` |
 
 The Linux binaries are statically linked against musl, so they run on glibc distributions and on Alpine alike. On any other platform, build from source with [Cargo](#cargo).
 
@@ -61,17 +61,15 @@ This is also the easiest way to give an AI agent Kimoyo without a global install
 
 ### How the npm package works
 
-The `kimoyo` package contains no native code of its own. It holds a small Node launcher, `bin/kimoyo`, and lists five optional dependencies, one per platform: `kimoyo-darwin-arm64`, `kimoyo-darwin-x64`, `kimoyo-linux-arm64`, `kimoyo-linux-x64` and `kimoyo-win32-x64`. Each of those declares its `os` and `cpu`, so the package manager installs only the one that matches your machine. That package holds the release binary for your platform in its `bin/` folder.
+The `kimoyo` package contains no native code of its own. It holds a small Node script, `bin/kimoyo.js`, and lists five optional dependencies, one per platform: `kimoyo-darwin-arm64`, `kimoyo-darwin-x64`, `kimoyo-linux-arm64`, `kimoyo-linux-x64` and `kimoyo-win32-x64`. Each of those declares its `os` and `cpu`, so the package manager installs only the one that matches your machine. That package holds the release binary for your platform in its `bin/` folder.
 
-On macOS and Linux, a `postinstall` script replaces `bin/kimoyo` with a symlink to the platform binary once it has checked that the binary runs. Your shell then starts the native binary directly, so a command costs a couple of milliseconds instead of the hundred or so it takes to boot Node first.
-
-When the install script does not run (Windows, `--ignore-scripts`, Yarn Plug'n'Play, or a package manager that blocks install scripts until you approve them), `bin/kimoyo` stays a Node launcher. When you run `kimoyo`, it:
+When you run `kimoyo`, the script:
 
 1. Picks the package name from `process.platform` and `process.arch`.
 2. Resolves `<package>/bin/kimoyo` (`kimoyo.exe` on Windows).
-3. Starts that binary with your arguments and the same standard input, output and error, then exits with the binary's exit code. If the binary is killed by a signal, the launcher re-raises that signal.
+3. Starts that binary with your arguments and the same standard input, output and error, then exits with the binary's exit code. If the binary is killed by a signal, the script re-raises that signal.
 
-The package needs Node 18 or later. All work happens in the native binary.
+Node is used only as this launcher, and the package needs Node 18 or later. All work happens in the native binary. There are no install scripts.
 
 If optional dependencies are disabled (for example `npm i -g kimoyo --omit=optional`, `--no-optional`, or an `.npmrc` with `optional=false`), the platform package is never installed and every command stops with:
 
@@ -91,11 +89,10 @@ The script:
 
 1. Detects the OS with `uname -s` (macOS or Linux; anything else exits with a pointer to npm or Cargo).
 2. Detects the CPU with `uname -m` (`arm64`/`aarch64` or `x86_64`/`amd64`).
-3. Downloads the matching archive, for example `kimoyo-macos-aarch64.tar.xz`, and `SHA256SUMS` from the latest GitHub release.
+3. Downloads the matching asset, for example `kimoyo-macos-aarch64`, and `SHA256SUMS` from the latest GitHub release.
 4. Checks the SHA-256 of the download against `SHA256SUMS` with `sha256sum`, or `shasum -a 256` where `sha256sum` is missing, and stops with `kimoyo: checksum mismatch` if they differ.
-5. Unpacks the archive with `tar -xJf`. On Linux that needs `xz` (the `xz-utils` package), which almost every distribution ships; macOS unpacks it natively.
-6. Installs the binary as `kimoyo` with mode 755 into `~/.local/bin`, creating the folder if needed.
-7. Tells you if that folder is not on your `PATH`.
+5. Installs the binary as `kimoyo` with mode 755 into `~/.local/bin`, creating the folder if needed.
+6. Tells you if that folder is not on your `PATH`.
 
 To install somewhere else, set `KIMOYO_INSTALL_DIR`. Note that the variable goes on the `sh` side of the pipe:
 
@@ -123,16 +120,16 @@ Cargo puts the binary in `~/.cargo/bin`, which `rustup` normally adds to your `P
 
 ## Prebuilt binaries
 
-Every [GitHub release](https://github.com/pulkitxm/kimoyo/releases) carries the five archives from the [platform table](#supported-platforms) and a `SHA256SUMS` file. The macOS and Linux archives are `.tar.xz` files holding one executable, `kimoyo`; the Windows archive is a `.zip` holding `kimoyo.exe`. Compression makes each download about a third of the binary's size.
+Every [GitHub release](https://github.com/pulkitxm/kimoyo/releases) carries the five binaries from the [platform table](#supported-platforms) and a `SHA256SUMS` file. The assets are plain executables, not archives.
 
 ```bash
-asset=kimoyo-linux-x86_64.tar.xz
+asset=kimoyo-linux-x86_64
 curl -fsSLO "https://github.com/pulkitxm/kimoyo/releases/latest/download/$asset"
 curl -fsSLO https://github.com/pulkitxm/kimoyo/releases/latest/download/SHA256SUMS
 grep " $asset\$" SHA256SUMS | sha256sum -c -
-tar -xJf "$asset" kimoyo
+chmod +x "$asset"
 mkdir -p ~/.local/bin
-mv kimoyo ~/.local/bin/kimoyo
+mv "$asset" ~/.local/bin/kimoyo
 ```
 
 On macOS, use `shasum -a 256 -c -` in place of `sha256sum -c -`. If you downloaded the macOS binary with a web browser rather than `curl`, remove the quarantine flag before the first run, as described in [Troubleshooting](troubleshooting.md#macos-blocks-a-downloaded-binary).
@@ -145,20 +142,18 @@ The npm route works on Windows the same way as elsewhere:
 npm i -g kimoyo
 ```
 
-The shell installer does not support Windows. To install the binary by hand, download `kimoyo-windows-x86_64.zip`, unpack `kimoyo.exe` into a folder of your own and add that folder to your user `PATH`. In PowerShell:
+The shell installer does not support Windows. To install the binary by hand, download `kimoyo-windows-x86_64.exe`, save it as `kimoyo.exe` in a folder of your own and add that folder to your user `PATH`. In PowerShell:
 
 ```powershell
 $dir = "$env:LOCALAPPDATA\Programs\kimoyo"
-$zip = "$env:TEMP\kimoyo-windows-x86_64.zip"
 New-Item -ItemType Directory -Force -Path $dir | Out-Null
-Invoke-WebRequest -Uri https://github.com/pulkitxm/kimoyo/releases/latest/download/kimoyo-windows-x86_64.zip -OutFile $zip
-Get-FileHash $zip -Algorithm SHA256
-Expand-Archive -Path $zip -DestinationPath $dir -Force
+Invoke-WebRequest -Uri https://github.com/pulkitxm/kimoyo/releases/latest/download/kimoyo-windows-x86_64.exe -OutFile "$dir\kimoyo.exe"
+Get-FileHash "$dir\kimoyo.exe" -Algorithm SHA256
 $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
 [Environment]::SetEnvironmentVariable("Path", "$userPath;$dir", "User")
 ```
 
-Compare the hash that `Get-FileHash` prints with the `kimoyo-windows-x86_64.zip` line of `SHA256SUMS` from the same release. The new `PATH` applies to terminals opened afterwards, so open a new PowerShell window before running `kimoyo`.
+Compare the hash that `Get-FileHash` prints with the `kimoyo-windows-x86_64.exe` line of `SHA256SUMS` from the same release. The new `PATH` applies to terminals opened afterwards, so open a new PowerShell window before running `kimoyo`.
 
 ## Add the install folder to PATH
 
