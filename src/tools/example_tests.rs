@@ -184,6 +184,7 @@ impl Fixtures {
             }
             "wav" => tone(&path, 2, &[(440.0, 1.0), (0.0, 0.6), (440.0, 1.0)]),
             "wav2" => tone(&path, 1, &[(660.0, 1.0)]),
+            "h264" => crate::tools::media::h264_fixture(&path),
             "video" => {
                 let made = crate::tools::media::video::tests::fixture(&dir);
                 if made != path {

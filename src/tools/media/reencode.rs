@@ -1,0 +1,576 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, Result};
+use serde_json::{Value, json};
+
+use super::common::{check_output_ext, invalid, same_file};
+use super::frames::{VIDEO, collect_animation, write_gif, write_webp};
+use super::h264::{
+    self, Clip, Frames, Parts, Picture, SIDE_MAX, Settings, audio_tracks, encode_segment,
+    write_movie,
+};
+use crate::output::{self, Output};
+use crate::registry::{Category, Tool, alias, example};
+use crate::spec::{Args, Param, choice, float, int, out};
+use crate::{aliases, examples, params};
+
+const VIDEO_OUTS: [&str; 3] = ["mp4", "mov", "m4v"];
+const QUALITY: Param = choice(
+    "quality",
+    "Picture quality; higher keeps more detail and makes larger files",
+    &["best", "high", "medium", "low"],
+)
+.default("high");
+const SPEED: Param = choice(
+    "speed",
+    "Encoder effort: fast, balanced, or quality (slowest, smallest files)",
+    &["fast", "balanced", "quality"],
+)
+.default("balanced");
+const AUDIO: Param = choice(
+    "audio",
+    "keep copies the soundtrack without re-encoding; drop removes it",
+    &["keep", "drop"],
+)
+.default("keep");
+const OUT: Param = out("Output video (.mp4 or .mov), or a folder");
+
+pub fn tools() -> Vec<Tool> {
+    vec![
+        Tool::new(
+            "video-crop",
+            Category::Media,
+            "Crop an H.264 video to a rectangle or an aspect ratio (1:1, 9:16, 4:5, 16:9) and re-encode it as H.264 MP4",
+            params![
+                VIDEO,
+                choice("aspect", "Crop to this aspect ratio, keeping as much of the picture as possible", &["1:1", "9:16", "4:5", "16:9", "4:3", "3:4"]).optional(),
+                choice("position", "Which part to keep when cropping to an aspect ratio", &["center", "top", "bottom", "left", "right"]).default("center"),
+                int("x", "Left edge of the crop rectangle in pixels (default: centered)", 0, SIDE_MAX as i64).optional(),
+                int("y", "Top edge of the crop rectangle in pixels (default: centered)", 0, SIDE_MAX as i64).optional(),
+                int("width", "Width of the crop rectangle in pixels", 2, SIDE_MAX as i64).optional(),
+                int("height", "Height of the crop rectangle in pixels", 2, SIDE_MAX as i64).optional(),
+                QUALITY,
+                SPEED,
+                AUDIO,
+                OUT,
+            ],
+            video_crop,
+        )
+        .examples(examples![
+            example("Square crop from the center", r##"{"input":"{h264}","aspect":"1:1","output":"{out}/square.mp4"}"##).expect("width: 108"),
+            example("Exact rectangle", r##"{"input":"{h264}","x":16,"y":8,"width":96,"height":64,"speed":"fast","output":"{out}/box.mp4"}"##).expect("height: 64"),
+        ])
+        .writes()
+        .aliases(aliases![
+            alias("crop-video", "Cut away the edges of a video"),
+            alias("video-to-square", "Crop a video to a square").preset(&[("aspect", "1:1")]),
+            alias("video-to-vertical", "Crop a video to 9:16 for stories and reels").preset(&[("aspect", "9:16")]),
+        ]),
+        Tool::new(
+            "video-resize",
+            Category::Media,
+            "Scale an H.264 video to a new width, height or percentage and re-encode it as H.264 MP4",
+            params![
+                VIDEO,
+                int("width", "Target width in pixels", 16, 7_680).optional(),
+                int("height", "Target height in pixels", 16, 7_680).optional(),
+                float("scale", "Scale by this percentage instead", 1.0, 400.0).optional(),
+                choice("fit", "With both width and height: contain fits inside, cover fills and crops, stretch ignores the aspect ratio", &["contain", "cover", "stretch"]).default("contain"),
+                QUALITY,
+                SPEED,
+                AUDIO,
+                OUT,
+            ],
+            video_resize,
+        )
+        .examples(examples![
+            example("Half size", r##"{"input":"{h264}","scale":50,"output":"{out}/half.mp4"}"##).expect("width: 96"),
+            example("Fit inside 128x128", r##"{"input":"{h264}","width":128,"height":128,"output":"{out}/fit.mp4"}"##).expect("height: 72"),
+        ])
+        .writes()
+        .aliases(aliases![
+            alias("resize-video", "Change the resolution of a video"),
+            alias("video-scaler", "Scale a video up or down"),
+            alias("video-to-720p", "Scale a video to 720 pixels tall").preset(&[("height", "720")]),
+        ]),
+        Tool::new(
+            "video-compress",
+            Category::Media,
+            "Shrink an H.264 video by re-encoding it at a lower quality or bitrate, optionally at a smaller size",
+            params![
+                VIDEO,
+                choice("quality", "Target size: best keeps about 85% of the original video bitrate, high 70%, medium 50%, low 30%", &["best", "high", "medium", "low"]).default("medium"),
+                int("bitrate", "Target video bitrate in kbit/s, instead of a quality level", 100, 100_000).optional(),
+                choice("max_resolution", "Scale down so the shorter side is at most this many pixels", &["original", "2160", "1440", "1080", "720", "480", "360"]).default("original"),
+                SPEED,
+                AUDIO,
+                OUT,
+            ],
+            video_compress,
+        )
+        .examples(examples![
+            example("Smaller at medium quality", r##"{"input":"{h264}","output":"{out}/smaller.mp4"}"##).expect("re_encoded: true"),
+            example("Fixed bitrate", r##"{"input":"{h264}","bitrate":200,"quality":"low","output":"{out}/200k.mp4"}"##).expect("frames: 64"),
+        ])
+        .writes()
+        .aliases(aliases![
+            alias("compress-video", "Make a video file smaller"),
+            alias("video-compressor", "Reduce the size of a video"),
+            alias("reduce-video-size", "Shrink a video for sharing"),
+            alias("mp4-compressor", "Compress an MP4 video"),
+        ]),
+        Tool::new(
+            "video-converter",
+            Category::Media,
+            "Convert an MP4/MOV video to H.264 MP4 or MOV (copying the audio losslessly), or to an animated GIF or WebP",
+            params![
+                VIDEO,
+                choice("format", "Output format (default: from the output name, else mp4)", &["mp4", "mov", "gif", "webp"]).optional(),
+                QUALITY,
+                SPEED,
+                AUDIO,
+                int("width", "Width of GIF or WebP output in pixels", 16, 1_280).default("480"),
+                float("fps", "Frame rate of GIF or WebP output", 1.0, 30.0).default("10"),
+                out("Output file (.mp4, .mov, .gif or .webp), or a folder"),
+            ],
+            video_converter,
+        )
+        .examples(examples![
+            example("Re-encode to MP4", r##"{"input":"{h264}","output":"{out}/converted.mp4"}"##).expect("video_codec: H.264"),
+            example("To QuickTime MOV", r##"{"input":"{h264}","format":"mov","speed":"fast","output":"{out}/converted.mov"}"##).expect("container: mov"),
+            example("To animated WebP", r##"{"input":"{h264}","format":"webp","width":96,"fps":5,"output":"{out}/clip.webp"}"##).expect("frames: 13"),
+        ])
+        .writes()
+        .aliases(aliases![
+            alias("mov-to-mp4", "Convert a QuickTime MOV to MP4").preset(&[("format", "mp4")]),
+            alias("mp4-to-mov", "Convert an MP4 to QuickTime MOV").preset(&[("format", "mov")]),
+            alias("video-to-webp", "Turn a video into an animated WebP").preset(&[("format", "webp")]),
+            alias("convert-video", "Convert a video to another format"),
+            alias("video-to-mp4", "Convert a video to H.264 MP4").preset(&[("format", "mp4")]),
+        ]),
+    ]
+}
+
+fn qp_of(quality: &str) -> u8 {
+    match quality {
+        "best" => 18,
+        "high" => 22,
+        "medium" => 26,
+        _ => 31,
+    }
+}
+
+fn even(value: f64) -> usize {
+    ((value / 2.0).round() as usize * 2).max(2)
+}
+
+struct Geometry {
+    crop: Option<(usize, usize, usize, usize)>,
+    width: usize,
+    height: usize,
+}
+
+fn check_size(width: usize, height: usize) -> Result<()> {
+    if width > SIDE_MAX || height > SIDE_MAX || width * height > 8192 * 4352 {
+        return Err(invalid(format!(
+            "the output would be {width}x{height}; at most 8192x4352 pixels"
+        )));
+    }
+    Ok(())
+}
+
+fn output_ext(args: &Args) -> Option<String> {
+    let raw = args.opt_str("output")?;
+    let path = Path::new(raw);
+    if raw.ends_with('/') || path.is_dir() {
+        return None;
+    }
+    path.extension()
+        .map(|ext| ext.to_string_lossy().to_ascii_lowercase())
+}
+
+fn container(args: &Args, clip: &Clip, explicit: Option<&str>) -> Result<String> {
+    if let Some(format) = explicit {
+        if let Some(ext) = output_ext(args).filter(|ext| ext != format) {
+            return Err(invalid(format!(
+                "`format` is {format} but `output` ends in .{ext}; make them agree"
+            )));
+        }
+        return Ok(format.to_owned());
+    }
+    if let Some(ext) = output_ext(args) {
+        return Ok(ext);
+    }
+    let keep = args.str("audio")? == "keep";
+    let awkward = clip
+        .movie
+        .tracks
+        .iter()
+        .any(|track| track.is_audio() && !h264::mp4_audio(track));
+    Ok(if keep && awkward { "mov" } else { "mp4" }.to_owned())
+}
+
+fn reencode(
+    args: &Args,
+    clip: &Clip,
+    geometry: &Geometry,
+    suffix: &str,
+    settings: (u8, u32),
+    format: &str,
+) -> Result<(PathBuf, Value)> {
+    let input = clip.path.clone();
+    check_output_ext(args, &VIDEO_OUTS)?;
+    check_size(geometry.width, geometry.height)?;
+    let ext = if format == "m4v" {
+        "m4v"
+    } else if format == "mov" {
+        "mov"
+    } else {
+        "mp4"
+    };
+    let mov = ext == "mov";
+    let target = output::target(args, Some(&input), "video", suffix, ext);
+    if same_file(&input, &target) || target == input {
+        return Err(invalid("`output` must not be the input file"));
+    }
+    let keep = args.str("audio")? == "keep";
+    let audio = if keep {
+        audio_tracks(clip, mov)?
+    } else {
+        Vec::new()
+    };
+    let audio_note = match (keep, audio.is_empty()) {
+        (true, false) => "copied",
+        (false, _) if clip.movie.tracks.iter().any(super::mp4::Track::is_audio) => "removed",
+        _ => "none",
+    };
+    let cap = h264::workers_cap();
+    let jobs = clip.range_jobs(&clip.order, cap, true)?;
+    let workers = clip.workers(jobs.len());
+    let parts = Parts::new(&target, jobs.len());
+    let encode = Settings {
+        width: geometry.width,
+        height: geometry.height,
+        qp: settings.0,
+        bitrate: settings.1,
+        preset: h264::preset(args.str("speed")?),
+        fps: clip.fps(),
+    };
+    let color = clip.color;
+    let crop = geometry.crop;
+    let (width, height) = (geometry.width, geometry.height);
+    let shape = move |picture: Picture| -> Result<Picture> {
+        let picture = match crop {
+            Some((x, y, w, h)) => picture.crop(x, y, w, h),
+            None => picture,
+        };
+        picture.limited(color).scaled(width, height)
+    };
+    let segments = clip.run(&jobs, workers, &|index, frames: &mut Frames| {
+        encode_segment(frames, &encode, parts.path(index)?, &shape)
+    })?;
+    if let Some(parent) = target
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+    {
+        fs::create_dir_all(parent)
+            .with_context(|| format!("failed to create {}", parent.display()))?;
+    }
+    let written = write_movie(clip, &segments, (width, height), audio, &target, mov)?;
+    drop(parts);
+    let video_bytes: u64 = segments
+        .iter()
+        .flat_map(|segment| segment.samples.iter().map(|sample| u64::from(sample.0)))
+        .sum();
+    let kbps = if written.duration > 0.0 {
+        (video_bytes as f64 * 8.0 / written.duration / 1000.0).round()
+    } else {
+        0.0
+    };
+    let input_bytes = fs::metadata(&input).map_or(0, |meta| meta.len());
+    let output_bytes = fs::metadata(&target).map_or(written.bytes, |meta| meta.len());
+    Ok((
+        target,
+        json!({
+            "width": width,
+            "height": height,
+            "frames": written.frames,
+            "duration": (written.duration * 1000.0).round() / 1000.0,
+            "fps": (clip.fps() * 1000.0).round() / 1000.0,
+            "video_codec": "H.264 High",
+            "video_kbps": kbps,
+            "container": ext,
+            "audio": audio_note,
+            "source": format!("{}x{} H.264 {}", clip.width, clip.height, clip.profile()),
+            "input_bytes": input_bytes,
+            "output_bytes": output_bytes,
+            "re_encoded": true,
+        }),
+    ))
+}
+
+fn finish(result: Result<(PathBuf, Value)>) -> Result<Output> {
+    let (path, extra) = result?;
+    Ok(Output::written(&[path], extra))
+}
+
+fn aspect_ratio(raw: &str) -> (f64, f64) {
+    let mut parts = raw.split(':').filter_map(|part| part.parse::<f64>().ok());
+    (parts.next().unwrap_or(1.0), parts.next().unwrap_or(1.0))
+}
+
+fn video_crop(args: &Args) -> Result<Output> {
+    let input = args.path("input")?;
+    let clip = Clip::open(&input)?;
+    let (full_w, full_h) = (clip.width, clip.height);
+    let rect = if let Some(aspect) = args.opt_str("aspect") {
+        if args.has("width") || args.has("height") || args.has("x") || args.has("y") {
+            return Err(invalid(
+                "give `aspect` or a rectangle (`x`, `y`, `width`, `height`), not both",
+            ));
+        }
+        let (a, b) = aspect_ratio(aspect);
+        let mut width = full_w as f64;
+        let mut height = width * b / a;
+        if height > full_h as f64 {
+            height = full_h as f64;
+            width = height * a / b;
+        }
+        let (width, height) = (
+            ((width / 2.0).floor() as usize * 2).max(2),
+            ((height / 2.0).floor() as usize * 2).max(2),
+        );
+        let spare_x = full_w.saturating_sub(width);
+        let spare_y = full_h.saturating_sub(height);
+        let (x, y) = match args.str("position")? {
+            "top" => (spare_x / 2, 0),
+            "bottom" => (spare_x / 2, spare_y),
+            "left" => (0, spare_y / 2),
+            "right" => (spare_x, spare_y / 2),
+            _ => (spare_x / 2, spare_y / 2),
+        };
+        (x, y, width, height)
+    } else {
+        let (Some(width), Some(height)) = (args.opt_int("width"), args.opt_int("height")) else {
+            return Err(invalid(
+                "give `aspect`, or `width` and `height` for a rectangle",
+            ));
+        };
+        let (width, height) = (width as usize, height as usize);
+        if width > full_w || height > full_h {
+            return Err(invalid(format!(
+                "a {width}x{height} crop does not fit in the {full_w}x{full_h} video"
+            )));
+        }
+        let x = args
+            .opt_int("x")
+            .map_or((full_w - width) / 2, |x| x as usize);
+        let y = args
+            .opt_int("y")
+            .map_or((full_h - height) / 2, |y| y as usize);
+        if x + width > full_w || y + height > full_h {
+            return Err(invalid(format!(
+                "the rectangle {width}x{height} at ({x}, {y}) runs past the {full_w}x{full_h} picture"
+            )));
+        }
+        (x, y, width, height)
+    };
+    let (x, y, width, height) = rect;
+    let (x, y) = (x & !1, y & !1);
+    let (width, height) = ((width & !1).max(2), (height & !1).max(2));
+    let geometry = Geometry {
+        crop: Some((x, y, width, height)),
+        width,
+        height,
+    };
+    let format = container(args, &clip, None)?;
+    let qp = qp_of(args.str("quality")?);
+    finish(
+        reencode(args, &clip, &geometry, "cropped", (qp, 0), &format).map(|(path, mut extra)| {
+            if let Some(map) = extra.as_object_mut() {
+                drop(map.insert("x".to_owned(), json!(x)));
+                drop(map.insert("y".to_owned(), json!(y)));
+            }
+            (path, extra)
+        }),
+    )
+}
+
+fn video_resize(args: &Args) -> Result<Output> {
+    let input = args.path("input")?;
+    let clip = Clip::open(&input)?;
+    let (w, h) = (clip.width as f64, clip.height as f64);
+    let given = [args.has("width") || args.has("height"), args.has("scale")];
+    if given.iter().all(|given| *given) {
+        return Err(invalid("give `width`/`height` or `scale`, not both"));
+    }
+    let mut crop = None;
+    let (width, height) = if let Some(scale) = args.opt_f64("scale") {
+        (even(w * scale / 100.0), even(h * scale / 100.0))
+    } else {
+        match (args.opt_int("width"), args.opt_int("height")) {
+            (Some(tw), Some(th)) => {
+                let (tw, th) = (tw as f64, th as f64);
+                match args.str("fit")? {
+                    "stretch" => (even(tw), even(th)),
+                    "cover" => {
+                        let ratio = (tw / w).max(th / h);
+                        let (cw, ch) = ((tw / ratio).min(w), (th / ratio).min(h));
+                        let (cw, ch) = (
+                            ((cw / 2.0).floor() as usize * 2).max(2),
+                            ((ch / 2.0).floor() as usize * 2).max(2),
+                        );
+                        crop = Some(((clip.width - cw) / 2, (clip.height - ch) / 2, cw, ch));
+                        (even(tw), even(th))
+                    }
+                    _ => {
+                        let ratio = (tw / w).min(th / h);
+                        (even(w * ratio), even(h * ratio))
+                    }
+                }
+            }
+            (Some(tw), None) => (even(tw as f64), even(h * tw as f64 / w)),
+            (None, Some(th)) => (even(w * th as f64 / h), even(th as f64)),
+            (None, None) => return Err(invalid("give `width`, `height` or `scale`")),
+        }
+    };
+    let geometry = Geometry {
+        crop,
+        width,
+        height,
+    };
+    let format = container(args, &clip, None)?;
+    let qp = qp_of(args.str("quality")?);
+    finish(reencode(
+        args,
+        &clip,
+        &geometry,
+        "resized",
+        (qp, 0),
+        &format,
+    ))
+}
+
+fn video_compress(args: &Args) -> Result<Output> {
+    let input = args.path("input")?;
+    let clip = Clip::open(&input)?;
+    let (w, h) = (clip.width as f64, clip.height as f64);
+    let (width, height) = match args.str("max_resolution")?.parse::<f64>() {
+        Ok(limit) if w.min(h) > limit => {
+            let ratio = limit / w.min(h);
+            (even(w * ratio), even(h * ratio))
+        }
+        _ => (
+            even(w).min(clip.width & !1).max(2),
+            even(h).min(clip.height & !1).max(2),
+        ),
+    };
+    let geometry = Geometry {
+        crop: None,
+        width,
+        height,
+    };
+    let quality = args.str("quality")?;
+    let bitrate = if let Some(kbps) = args.opt_int("bitrate") {
+        kbps as f64 * 1000.0
+    } else {
+        {
+            let share = match quality {
+                "best" => 0.85,
+                "high" => 0.7,
+                "medium" => 0.5,
+                _ => 0.3,
+            };
+            let pixels = (width * height) as f64 / (clip.width * clip.height).max(1) as f64;
+            let source = clip.video().bytes() as f64 * 8.0 / clip.duration().max(0.04);
+            (source * share * pixels.min(1.0).powf(0.75)).max(50_000.0)
+        }
+    };
+    let format = container(args, &clip, None)?;
+    let qp = qp_of(quality);
+    finish(
+        reencode(
+            args,
+            &clip,
+            &geometry,
+            "compressed",
+            (qp, bitrate.round().min(f64::from(u32::MAX)) as u32),
+            &format,
+        )
+        .map(|(path, mut extra)| {
+            if let Some(map) = extra.as_object_mut() {
+                let before = map.get("input_bytes").and_then(Value::as_u64).unwrap_or(0);
+                let after = map.get("output_bytes").and_then(Value::as_u64).unwrap_or(0);
+                if before > 0 {
+                    let saved = (1.0 - after as f64 / before as f64) * 100.0;
+                    drop(map.insert(
+                        "saved_percent".to_owned(),
+                        json!((saved * 10.0).round() / 10.0),
+                    ));
+                }
+            }
+            (path, extra)
+        }),
+    )
+}
+
+fn video_converter(args: &Args) -> Result<Output> {
+    let input = args.path("input")?;
+    let clip = Clip::open(&input)?;
+    let format = container(args, &clip, args.opt_str("format"))?;
+    match format.as_str() {
+        "gif" | "webp" => {
+            check_output_ext(args, &[format.as_str()])?;
+            let target = output::target(args, Some(&input), "video", "", &format);
+            if same_file(&input, &target) {
+                return Err(invalid("`output` must not be the input file"));
+            }
+            let fps = args.f64("fps")?;
+            let animation =
+                collect_animation(&clip, clip.first_pts(), clip.end, fps, args.usize("width")?)?;
+            if let Some(parent) = target
+                .parent()
+                .filter(|parent| !parent.as_os_str().is_empty())
+            {
+                fs::create_dir_all(parent)
+                    .with_context(|| format!("failed to create {}", parent.display()))?;
+            }
+            let frames = if format == "gif" {
+                write_gif(&animation, &target, 256, true, 1.0, 0)
+            } else {
+                write_webp(&animation, &target, 0)
+            }
+            .inspect_err(|_| drop(fs::remove_file(&target)))?;
+            Ok(Output::written(
+                &[target],
+                json!({
+                    "format": format,
+                    "frames": frames,
+                    "width": animation.width,
+                    "height": animation.height,
+                    "fps": fps,
+                }),
+            ))
+        }
+        "mp4" | "mov" | "m4v" => {
+            let geometry = Geometry {
+                crop: None,
+                width: (clip.width & !1).max(2),
+                height: (clip.height & !1).max(2),
+            };
+            let qp = qp_of(args.str("quality")?);
+            finish(reencode(
+                args,
+                &clip,
+                &geometry,
+                "converted",
+                (qp, 0),
+                &format,
+            ))
+        }
+        other => Err(invalid(format!(
+            "cannot write .{other} files; use mp4, mov, gif or webp"
+        ))),
+    }
+}

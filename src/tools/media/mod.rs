@@ -7,13 +7,21 @@ mod dsp;
 mod edit;
 mod encode;
 mod filter;
+mod frames;
 mod generate;
+mod h264;
+#[cfg(test)]
+mod h264_tests;
 mod mp4;
+mod reencode;
 #[cfg(test)]
 mod tests;
 pub(crate) mod video;
 
 use crate::registry::Tool;
+
+#[cfg(test)]
+pub(crate) use h264_tests::fixture as h264_fixture;
 
 pub fn tools() -> Vec<Tool> {
     let mut tools = Vec::new();
@@ -22,7 +30,9 @@ pub fn tools() -> Vec<Tool> {
     tools.extend(detect::tools());
     tools.extend(edit::tools());
     tools.extend(filter::tools());
+    tools.extend(frames::tools());
     tools.extend(generate::tools());
+    tools.extend(reencode::tools());
     tools.extend(video::tools());
     tools
 }

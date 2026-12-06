@@ -279,3 +279,36 @@ fn new_audio_tools_reject_bad_input_with_exit_code_two() {
     let (code, _, err) = run(&["video-concat", text(&input), text(&input)]);
     assert_eq!(code, 2, "{err}");
 }
+
+#[test]
+fn video_codec_tools_reject_non_h264_input_with_exit_code_two() {
+    let dir = tempfile::tempdir().unwrap();
+    let wave = dir.path().join("a.wav");
+    wav(&wave, 8_000, 0.5, 300.0);
+    let fake = dir.path().join("fake.mp4");
+    let mut bytes = Vec::new();
+    bytes.extend_from_slice(&20u32.to_be_bytes());
+    bytes.extend_from_slice(b"ftypisom\0\0\x02\0isom");
+    bytes.extend_from_slice(&8u32.to_be_bytes());
+    bytes.extend_from_slice(b"mdat");
+    std::fs::write(&fake, bytes).unwrap();
+    for tool in [
+        "video-frames",
+        "video-thumbnails",
+        "video-to-gif",
+        "video-resize",
+        "video-compress",
+        "video-converter",
+    ] {
+        for input in [&wave, &fake] {
+            let mut args = vec![tool, text(input)];
+            if tool == "video-resize" {
+                args.extend(["--width", "64"]);
+            }
+            let (code, _, err) = run(&args);
+            assert_eq!(code, 2, "{tool}: {err}");
+        }
+    }
+    let (code, _, err) = run(&["video-crop", text(&fake), "--aspect", "1:1"]);
+    assert_eq!(code, 2, "{err}");
+}

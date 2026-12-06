@@ -1,0 +1,1365 @@
+use std::collections::HashMap;
+use std::fs::{self, File};
+use std::io::{BufReader, BufWriter, Read as _, Seek as _, SeekFrom, Write as _};
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
+
+use anyhow::{Context, Result, anyhow};
+use image::imageops::{self, FilterType};
+use image::{GrayImage, RgbImage};
+use rust_h264::decoder::{ChromaFormat, Frame, OrderedDecoder};
+use rust_h264::nal::{NalUnitType, SpsInfo, parse_avcc, parse_avcc_config, parse_sps_info};
+use rusty_h264_common::YuvPlanes;
+use rusty_h264_encoder::{Encoder, EncoderConfig, Preset};
+
+use super::common::invalid;
+use super::mp4::{self, Layout, Movie, Node, OutTrack, Sample, Track};
+
+pub const SIDE_MAX: usize = 8192;
+const PIXELS_MAX: usize = 8192 * 4352;
+const SAMPLE_MAX: u32 = 64 << 20;
+const MEMORY_BUDGET: usize = 2 << 30;
+const SUPPORTED: &str = "Baseline, Main, High, High 10 and High 4:2:2";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Orient {
+    a: i64,
+    b: i64,
+    c: i64,
+    d: i64,
+}
+
+impl Orient {
+    const IDENTITY: Self = Self {
+        a: 1,
+        b: 0,
+        c: 0,
+        d: 1,
+    };
+
+    fn from_matrix(matrix: &[i32; 9]) -> Self {
+        let orient = Self {
+            a: i64::from(matrix[0].signum()),
+            b: i64::from(matrix[1].signum()),
+            c: i64::from(matrix[3].signum()),
+            d: i64::from(matrix[4].signum()),
+        };
+        let straight = orient.a != 0 && orient.d != 0 && orient.b == 0 && orient.c == 0;
+        let turned = orient.a == 0 && orient.d == 0 && orient.b != 0 && orient.c != 0;
+        if straight || turned {
+            orient
+        } else {
+            Self::IDENTITY
+        }
+    }
+
+    pub const fn size(self, width: usize, height: usize) -> (usize, usize) {
+        if self.a == 0 {
+            (height, width)
+        } else {
+            (width, height)
+        }
+    }
+
+    fn plane(self, source: &[u8], width: usize, height: usize) -> Vec<u8> {
+        if self == Self::IDENTITY || width == 0 || height == 0 {
+            return source.to_vec();
+        }
+        let (out_width, _) = self.size(width, height);
+        let (w, h) = ((width - 1) as i64, (height - 1) as i64);
+        let x0 = (self.a * w).min(0) + (self.c * h).min(0);
+        let y0 = (self.b * w).min(0) + (self.d * h).min(0);
+        let mut out = vec![0u8; source.len()];
+        for (y, row) in source.chunks_exact(width).enumerate() {
+            let y = y as i64;
+            for (x, value) in row.iter().enumerate() {
+                let x = x as i64;
+                let tx = (self.a * x + self.c * y - x0) as usize;
+                let ty = (self.b * x + self.d * y - y0) as usize;
+                if let Some(slot) = out.get_mut(ty * out_width + tx) {
+                    *slot = *value;
+                }
+            }
+        }
+        out
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Color {
+    kr: f32,
+    kb: f32,
+    full: bool,
+}
+
+impl Color {
+    fn of(info: &SpsInfo) -> Self {
+        let (kr, kb) = match info.matrix {
+            1 => (0.2126, 0.0722),
+            4 => (0.30, 0.11),
+            5 | 6 => (0.299, 0.114),
+            7 => (0.212, 0.087),
+            9 | 10 => (0.2627, 0.0593),
+            _ if info.height >= 720 => (0.2126, 0.0722),
+            _ => (0.299, 0.114),
+        };
+        Self {
+            kr,
+            kb,
+            full: info.full_range,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct Picture {
+    pub width: usize,
+    pub height: usize,
+    pub y: Vec<u8>,
+    pub u: Vec<u8>,
+    pub v: Vec<u8>,
+}
+
+fn resize_plane(data: Vec<u8>, size: (usize, usize), target: (usize, usize)) -> Result<Vec<u8>> {
+    if size == target {
+        return Ok(data);
+    }
+    let image = GrayImage::from_raw(size.0 as u32, size.1 as u32, data)
+        .ok_or_else(|| anyhow!("internal error: a picture plane has the wrong size"))?;
+    Ok(imageops::resize(
+        &image,
+        target.0 as u32,
+        target.1 as u32,
+        FilterType::CatmullRom,
+    )
+    .into_raw())
+}
+
+fn crop_plane(
+    data: &[u8],
+    stride: usize,
+    x: usize,
+    y: usize,
+    width: usize,
+    height: usize,
+) -> Vec<u8> {
+    let mut out = Vec::with_capacity(width * height);
+    for row in data.chunks_exact(stride.max(1)).skip(y).take(height) {
+        if let Some(part) = row.get(x..x + width) {
+            out.extend_from_slice(part);
+        }
+    }
+    out
+}
+
+impl Picture {
+    pub const fn chroma(&self) -> (usize, usize) {
+        (self.width.div_ceil(2), self.height.div_ceil(2))
+    }
+
+    fn from_frame(frame: Frame) -> Result<Self> {
+        let width = frame.width as usize;
+        let height = frame.height as usize;
+        let (chroma_width, chroma_height) = (width.div_ceil(2), height.div_ceil(2));
+        let decoded_chroma = (
+            frame.chroma_width() as usize,
+            frame.chroma_height() as usize,
+        );
+        let shift = u32::from(frame.bit_depth.saturating_sub(8));
+        let narrow = |plane: &[u8], count: usize| -> Vec<u8> {
+            (0..count)
+                .map(|index| {
+                    let value = u32::from(frame.sample(plane, index));
+                    ((value + ((1 << shift) >> 1)) >> shift).min(255) as u8
+                })
+                .collect()
+        };
+        let (y, u, v) = if shift == 0 {
+            (frame.y.clone(), frame.u.clone(), frame.v.clone())
+        } else {
+            let chroma_count = decoded_chroma.0 * decoded_chroma.1;
+            (
+                narrow(&frame.y, width * height),
+                narrow(&frame.u, chroma_count),
+                narrow(&frame.v, chroma_count),
+            )
+        };
+        let (u, v) = if frame.chroma_format == ChromaFormat::Yuv422 {
+            let halve = |plane: &[u8]| -> Vec<u8> {
+                let mut out = Vec::with_capacity(chroma_width * chroma_height);
+                for row in 0..chroma_height {
+                    let top = row * 2;
+                    let bottom = (top + 1).min(decoded_chroma.1.saturating_sub(1));
+                    for column in 0..chroma_width {
+                        let a = plane
+                            .get(top * decoded_chroma.0 + column)
+                            .copied()
+                            .unwrap_or(128);
+                        let b = plane
+                            .get(bottom * decoded_chroma.0 + column)
+                            .copied()
+                            .unwrap_or(a);
+                        out.push((u16::from(a) + u16::from(b)).div_ceil(2) as u8);
+                    }
+                }
+                out
+            };
+            (halve(&u), halve(&v))
+        } else {
+            (u, v)
+        };
+        if y.len() != width * height
+            || u.len() != chroma_width * chroma_height
+            || v.len() != chroma_width * chroma_height
+        {
+            return Err(anyhow!(
+                "internal error: the decoder returned a {width}x{height} picture with mismatched planes"
+            ));
+        }
+        Ok(Self {
+            width,
+            height,
+            y,
+            u,
+            v,
+        })
+    }
+
+    fn oriented(self, orient: Orient) -> Self {
+        if orient == Orient::IDENTITY {
+            return self;
+        }
+        let (chroma_width, chroma_height) = self.chroma();
+        let (width, height) = orient.size(self.width, self.height);
+        Self {
+            width,
+            height,
+            y: orient.plane(&self.y, self.width, self.height),
+            u: orient.plane(&self.u, chroma_width, chroma_height),
+            v: orient.plane(&self.v, chroma_width, chroma_height),
+        }
+    }
+
+    pub fn crop(&self, x: usize, y: usize, width: usize, height: usize) -> Self {
+        let x = x & !1;
+        let y = y & !1;
+        let width = width.min(self.width.saturating_sub(x));
+        let height = height.min(self.height.saturating_sub(y));
+        let (chroma_stride, _) = self.chroma();
+        let (chroma_width, chroma_height) = (width.div_ceil(2), height.div_ceil(2));
+        Self {
+            width,
+            height,
+            y: crop_plane(&self.y, self.width, x, y, width, height),
+            u: crop_plane(
+                &self.u,
+                chroma_stride,
+                x / 2,
+                y / 2,
+                chroma_width,
+                chroma_height,
+            ),
+            v: crop_plane(
+                &self.v,
+                chroma_stride,
+                x / 2,
+                y / 2,
+                chroma_width,
+                chroma_height,
+            ),
+        }
+    }
+
+    pub fn scaled(self, width: usize, height: usize) -> Result<Self> {
+        if (width, height) == (self.width, self.height) {
+            return Ok(self);
+        }
+        let chroma = self.chroma();
+        let target = (width.div_ceil(2), height.div_ceil(2));
+        Ok(Self {
+            width,
+            height,
+            y: resize_plane(self.y, (self.width, self.height), (width, height))?,
+            u: resize_plane(self.u, chroma, target)?,
+            v: resize_plane(self.v, chroma, target)?,
+        })
+    }
+
+    pub fn limited(mut self, color: Color) -> Self {
+        if !color.full {
+            return self;
+        }
+        for value in &mut self.y {
+            *value = (16 + (u32::from(*value) * 219 + 127) / 255) as u8;
+        }
+        for value in self.u.iter_mut().chain(self.v.iter_mut()) {
+            *value = (128.0 + (f32::from(*value) - 128.0) * 224.0 / 255.0).round() as u8;
+        }
+        self
+    }
+
+    pub fn rgb(self, color: Color, width: usize, height: usize) -> Result<RgbImage> {
+        let size = (self.width, self.height);
+        let chroma = self.chroma();
+        let y = resize_plane(self.y, size, (width, height))?;
+        let u = resize_plane(self.u, chroma, (width, height))?;
+        let v = resize_plane(self.v, chroma, (width, height))?;
+        let kg = 1.0 - color.kr - color.kb;
+        let (luma_scale, luma_offset, chroma_scale) = if color.full {
+            (1.0, 0.0, 1.0)
+        } else {
+            (255.0 / 219.0, 16.0, 255.0 / 224.0)
+        };
+        let red_v = 2.0 * (1.0 - color.kr) * chroma_scale;
+        let blue_u = 2.0 * (1.0 - color.kb) * chroma_scale;
+        let green_u = blue_u * color.kb / kg;
+        let green_v = red_v * color.kr / kg;
+        let mut raw = Vec::with_capacity(width * height * 3);
+        for ((&luma, &cb), &cr) in y.iter().zip(&u).zip(&v) {
+            let l = (f32::from(luma) - luma_offset) * luma_scale;
+            let cb = f32::from(cb) - 128.0;
+            let cr = f32::from(cr) - 128.0;
+            let clamp = |value: f32| value.round().clamp(0.0, 255.0) as u8;
+            raw.push(clamp(l + red_v * cr));
+            raw.push(clamp(l - green_u * cb - green_v * cr));
+            raw.push(clamp(l + blue_u * cb));
+        }
+        RgbImage::from_raw(width as u32, height as u32, raw)
+            .ok_or_else(|| anyhow!("internal error: RGB conversion produced the wrong size"))
+    }
+}
+
+pub struct Job {
+    pub first: usize,
+    pub last: usize,
+    pub emit: Vec<usize>,
+}
+
+pub struct Frames {
+    rx: Receiver<Result<(usize, Picture)>>,
+}
+
+impl Frames {
+    pub fn next(&mut self) -> Result<Option<(usize, Picture)>> {
+        match self.rx.recv() {
+            Ok(Ok(item)) => Ok(Some(item)),
+            Ok(Err(error)) => Err(error),
+            Err(_) => Ok(None),
+        }
+    }
+}
+
+pub struct Clip {
+    pub path: PathBuf,
+    pub movie: Movie,
+    pub track: usize,
+    avcc: Vec<u8>,
+    length_size: usize,
+    pub info: SpsInfo,
+    pub pts: Vec<f64>,
+    pub order: Vec<usize>,
+    pub end: f64,
+    orient: Orient,
+    pub width: usize,
+    pub height: usize,
+    pub color: Color,
+    idr: Mutex<HashMap<usize, bool>>,
+}
+
+fn profile_name(profile: u8) -> String {
+    match profile {
+        66 => "Baseline".to_owned(),
+        77 => "Main".to_owned(),
+        88 => "Extended".to_owned(),
+        100 => "High".to_owned(),
+        110 => "High 10".to_owned(),
+        122 => "High 4:2:2".to_owned(),
+        244 => "High 4:4:4 Predictive".to_owned(),
+        44 => "CAVLC 4:4:4 Intra".to_owned(),
+        118 => "Multiview High".to_owned(),
+        128 => "Stereo High".to_owned(),
+        83 | 86 => "Scalable (SVC)".to_owned(),
+        other => format!("profile_idc {other}"),
+    }
+}
+
+fn check_stream(info: &SpsInfo) -> Result<()> {
+    if !matches!(info.profile, 66 | 77 | 100 | 110 | 122) {
+        return Err(invalid(format!(
+            "the video uses the H.264 {} profile, which Kimoyo cannot decode; {SUPPORTED} are supported",
+            profile_name(info.profile)
+        )));
+    }
+    if info.chroma_format > 2 {
+        return Err(invalid(format!(
+            "the video uses 4:4:4 chroma ({} profile), which Kimoyo cannot decode",
+            profile_name(info.profile)
+        )));
+    }
+    if info.bit_depth_luma > 10 || info.bit_depth_chroma > 10 {
+        return Err(invalid(format!(
+            "the video uses {}-bit samples, which Kimoyo cannot decode; 8-bit and 10-bit are supported",
+            info.bit_depth_luma.max(info.bit_depth_chroma)
+        )));
+    }
+    let (width, height) = (info.width as usize, info.height as usize);
+    if width == 0 || height == 0 {
+        return Err(invalid("the video reports a zero picture size"));
+    }
+    if width > SIDE_MAX || height > SIDE_MAX || width * height > PIXELS_MAX {
+        return Err(invalid(format!(
+            "the video is {width}x{height}; at most 8192x4352 pixels can be decoded"
+        )));
+    }
+    Ok(())
+}
+
+fn sample_entry(track: &Track) -> Option<&[u8]> {
+    let stsd = track.node.find(&[b"mdia", b"minf", b"stbl", b"stsd"])?;
+    let entry = stsd.payload.get(8..)?;
+    let size = u32::from_be_bytes(entry.get(..4)?.try_into().ok()?) as usize;
+    entry.get(8..size.min(entry.len()))
+}
+
+fn child_box(mut data: &[u8], kind: [u8; 4]) -> Option<&[u8]> {
+    while data.len() >= 8 {
+        let size = u32::from_be_bytes(data.get(..4)?.try_into().ok()?) as usize;
+        if size < 8 || size > data.len() {
+            return None;
+        }
+        if data.get(4..8)? == kind.as_slice() {
+            return data.get(8..size);
+        }
+        data = data.get(size..)?;
+    }
+    None
+}
+
+fn read_sample(file: &mut BufReader<File>, sample: &Sample, bytes: &mut Vec<u8>) -> Result<()> {
+    if sample.size > SAMPLE_MAX {
+        return Err(invalid(format!(
+            "a video frame claims {} bytes; the file is damaged",
+            sample.size
+        )));
+    }
+    bytes.resize(sample.size as usize, 0);
+    file.seek(SeekFrom::Start(sample.offset))?;
+    file.read_exact(bytes)
+        .map_err(|_| invalid("the video is truncated: a frame runs past the end of the file"))
+}
+
+fn presentation(track: &Track, movie_timescale: u32) -> (Vec<f64>, f64, f64) {
+    let empty = track.edit.empty as f64 / f64::from(movie_timescale.max(1));
+    let media_time = if track.edit.duration.is_some() {
+        track.edit.media_time
+    } else {
+        0
+    };
+    let end = empty + track.presented_seconds(movie_timescale);
+    let scale = f64::from(track.timescale);
+    let mut dts = 0i64;
+    let pts = track
+        .samples
+        .iter()
+        .map(|sample| {
+            let time = empty + (dts + i64::from(sample.cts) - media_time) as f64 / scale;
+            dts += i64::from(sample.duration);
+            time
+        })
+        .collect();
+    (pts, empty, end)
+}
+
+pub fn workers_cap() -> usize {
+    let limit = std::env::var("KIMOYO_THREADS")
+        .ok()
+        .and_then(|raw| raw.trim().parse::<usize>().ok())
+        .filter(|threads| *threads > 0)
+        .map(|threads| (threads / 2).max(1));
+    limit.unwrap_or_else(|| {
+        std::thread::available_parallelism()
+            .map_or(1, std::num::NonZeroUsize::get)
+            .clamp(1, 8)
+    })
+}
+
+impl Clip {
+    pub fn open(path: &Path) -> Result<Self> {
+        if !mp4::is_mp4(path) {
+            return Err(invalid(format!(
+                "{} is not an MP4 or MOV file; Kimoyo decodes H.264 video in MP4, MOV, M4V and 3GP files",
+                path.display()
+            )));
+        }
+        let movie = mp4::read(path)?;
+        let track = movie
+            .tracks
+            .iter()
+            .position(|track| track.is_video() && !track.samples.is_empty())
+            .ok_or_else(|| invalid(format!("{} has no video track", path.display())))?;
+        let video = &movie.tracks[track];
+        if !matches!(&video.codec, b"avc1" | b"avc3") {
+            return Err(invalid(format!(
+                "the video is {} ({}); only H.264 video can be decoded",
+                mp4::codec_name(video.codec),
+                mp4::kind_text(video.codec).trim()
+            )));
+        }
+        let avcc = sample_entry(video)
+            .and_then(|entry| entry.get(78..))
+            .and_then(|children| child_box(children, *b"avcC"))
+            .map(<[u8]>::to_vec)
+            .ok_or_else(|| {
+                invalid("the H.264 track has no decoder configuration (avcC); the file is damaged")
+            })?;
+        let config = parse_avcc_config(&avcc)
+            .map_err(|error| invalid(format!("the H.264 configuration is damaged: {error}")))?;
+        let length_size = config.length_size;
+        let mut info = config
+            .sps_nals
+            .first()
+            .map(parse_sps_info)
+            .transpose()
+            .map_err(|error| invalid(format!("the H.264 parameters are damaged: {error}")))?;
+        if info.is_none() {
+            let mut file = BufReader::new(File::open(path)?);
+            let mut bytes = Vec::new();
+            read_sample(&mut file, &video.samples[0], &mut bytes)?;
+            info = parse_avcc(&bytes, length_size)
+                .iter()
+                .find(|nal| nal.nal_unit_type == NalUnitType::Sps)
+                .map(parse_sps_info)
+                .transpose()
+                .map_err(|error| invalid(format!("the H.264 parameters are damaged: {error}")))?;
+        }
+        let info = info.ok_or_else(|| invalid("the H.264 track has no sequence parameter set"))?;
+        check_stream(&info)?;
+        let (pts, start, end) = presentation(video, movie.timescale);
+        let mut order: Vec<usize> = (0..pts.len())
+            .filter(|&index| pts[index] >= start - 1e-6 && pts[index] < end - 1e-6)
+            .collect();
+        order.sort_by(|a, b| pts[*a].total_cmp(&pts[*b]));
+        if order.is_empty() {
+            return Err(invalid("the video has no frames to show"));
+        }
+        let orient = Orient::from_matrix(&video.matrix);
+        let (width, height) = orient.size(info.width as usize, info.height as usize);
+        Ok(Self {
+            path: path.to_path_buf(),
+            avcc,
+            length_size,
+            color: Color::of(&info),
+            info,
+            pts,
+            order,
+            end,
+            orient,
+            width,
+            height,
+            track,
+            movie,
+            idr: Mutex::new(HashMap::new()),
+        })
+    }
+
+    pub fn video(&self) -> &Track {
+        &self.movie.tracks[self.track]
+    }
+
+    pub fn first_pts(&self) -> f64 {
+        self.order.first().map_or(0.0, |&index| self.pts[index])
+    }
+
+    pub fn duration(&self) -> f64 {
+        (self.end - self.first_pts()).max(0.0)
+    }
+
+    pub fn fps(&self) -> f64 {
+        let duration = self.duration();
+        if duration > 0.0 {
+            self.order.len() as f64 / duration
+        } else {
+            30.0
+        }
+    }
+
+    pub fn profile(&self) -> String {
+        profile_name(self.info.profile)
+    }
+
+    pub fn frame_at(&self, time: f64) -> usize {
+        let position = self
+            .order
+            .partition_point(|&index| self.pts[index] <= time + 1e-6);
+        self.order[position.saturating_sub(1)]
+    }
+
+    pub fn between(&self, start: f64, end: f64) -> Vec<usize> {
+        self.order
+            .iter()
+            .copied()
+            .filter(|&index| self.pts[index] >= start - 1e-6 && self.pts[index] < end - 1e-6)
+            .collect()
+    }
+
+    pub fn sample_seconds(&self, index: usize) -> f64 {
+        let track = self.video();
+        f64::from(track.samples[index].duration) / f64::from(track.timescale)
+    }
+
+    fn is_idr(&self, file: &mut BufReader<File>, index: usize) -> Result<bool> {
+        let sample = self.video().samples[index];
+        if !sample.sync {
+            return Ok(false);
+        }
+        if let Ok(cache) = self.idr.lock() {
+            if let Some(known) = cache.get(&index) {
+                return Ok(*known);
+            }
+        }
+        let mut position = sample.offset;
+        let end = sample.offset + u64::from(sample.size);
+        let mut found = false;
+        let mut head = [0u8; 5];
+        while position + (self.length_size as u64) < end {
+            file.seek(SeekFrom::Start(position))?;
+            let wanted = self.length_size + 1;
+            file.read_exact(&mut head[..wanted]).map_err(|_| {
+                invalid("the video is truncated: a frame runs past the end of the file")
+            })?;
+            let length = head[..self.length_size]
+                .iter()
+                .fold(0u64, |total, byte| (total << 8) | u64::from(*byte));
+            match head[self.length_size] & 0x1f {
+                5 => {
+                    found = true;
+                    break;
+                }
+                1 => break,
+                _ => {}
+            }
+            position += self.length_size as u64 + length;
+        }
+        if let Ok(mut cache) = self.idr.lock() {
+            cache.insert(index, found);
+        }
+        Ok(found)
+    }
+
+    fn entry_point(&self, file: &mut BufReader<File>, index: usize) -> Result<usize> {
+        for candidate in (0..=index).rev() {
+            if self.is_idr(file, candidate)? {
+                return Ok(candidate);
+            }
+        }
+        Ok(0)
+    }
+
+    fn job(&self, file: &mut BufReader<File>, emit: Vec<usize>) -> Result<Option<Job>> {
+        let (Some(&low), Some(&high)) = (emit.iter().min(), emit.iter().max()) else {
+            return Ok(None);
+        };
+        Ok(Some(Job {
+            first: self.entry_point(file, low)?,
+            last: high,
+            emit,
+        }))
+    }
+
+    fn reader(&self) -> Result<BufReader<File>> {
+        Ok(BufReader::new(File::open(&self.path).with_context(
+            || format!("failed to open {}", self.path.display()),
+        )?))
+    }
+
+    pub fn sparse_jobs(&self, wanted: &[usize]) -> Result<Vec<Job>> {
+        let mut file = self.reader()?;
+        let mut by_decode: Vec<usize> = wanted.to_vec();
+        by_decode.sort_unstable();
+        by_decode.dedup();
+        let mut groups: Vec<Vec<usize>> = Vec::new();
+        let mut reach = None;
+        for index in by_decode {
+            let entry = self.entry_point(&mut file, index)?;
+            match (groups.last_mut(), reach) {
+                (Some(group), Some(last)) if entry <= last => group.push(index),
+                _ => groups.push(vec![index]),
+            }
+            reach = Some(index);
+        }
+        let mut jobs = Vec::new();
+        for mut group in groups {
+            group.sort_by(|a, b| self.pts[*a].total_cmp(&self.pts[*b]));
+            jobs.extend(self.job(&mut file, group)?);
+        }
+        Ok(jobs)
+    }
+
+    pub fn range_jobs(&self, frames: &[usize], parts: usize, anywhere: bool) -> Result<Vec<Job>> {
+        let mut file = self.reader()?;
+        let count = frames.len();
+        let parts = parts.clamp(1, count.max(1));
+        let mut cuts = vec![0usize];
+        let window = count / parts / 2;
+        for part in 1..parts {
+            let target = part * count / parts;
+            let mut chosen = None;
+            for distance in 0..=window {
+                for position in [target.checked_sub(distance), Some(target + distance)]
+                    .into_iter()
+                    .flatten()
+                {
+                    if position > 0
+                        && position < count
+                        && chosen.is_none()
+                        && self.is_idr(&mut file, frames[position])?
+                    {
+                        chosen = Some(position);
+                    }
+                }
+                if chosen.is_some() {
+                    break;
+                }
+            }
+            if chosen.is_none() && anywhere {
+                chosen = Some(target);
+            }
+            if let Some(position) = chosen {
+                if cuts.last().is_some_and(|last| position > *last) {
+                    cuts.push(position);
+                }
+            }
+        }
+        cuts.push(count);
+        let mut jobs = Vec::new();
+        for pair in cuts.windows(2) {
+            jobs.extend(self.job(&mut file, frames[pair[0]..pair[1]].to_vec())?);
+        }
+        Ok(jobs)
+    }
+
+    pub fn workers(&self, jobs: usize) -> usize {
+        let frame = self.info.coded_width as usize * self.info.coded_height as usize * 4;
+        let by_memory = (MEMORY_BUDGET / (frame * 40).max(1)).max(1);
+        workers_cap().min(by_memory).min(jobs).max(1)
+    }
+
+    fn damaged(
+        &self,
+        error: &rust_h264::error::DecodeError,
+        index: Option<usize>,
+    ) -> anyhow::Error {
+        let at = index
+            .and_then(|index| self.pts.get(index))
+            .map(|time| format!(" at {:.2} s", time.max(0.0)))
+            .unwrap_or_default();
+        invalid(format!(
+            "the H.264 video could not be decoded{at}: {error}; the file is damaged or uses a feature Kimoyo does not support"
+        ))
+    }
+
+    fn decode_job(&self, job: &Job, tx: &SyncSender<Result<(usize, Picture)>>) -> Result<()> {
+        let mut wanted = job.emit.clone();
+        wanted.sort_unstable();
+        let mut remaining = wanted.len();
+        let mut file = self.reader()?;
+        let depth = self
+            .info
+            .max_reorder_frames
+            .map_or(16, |frames| frames as usize + 2)
+            .clamp(2, 16);
+        let mut decoder: OrderedDecoder<usize> = OrderedDecoder::with_max_depth(depth);
+        let config = parse_avcc_config(&self.avcc)
+            .map_err(|error| invalid(format!("the H.264 configuration is damaged: {error}")))?;
+        for nal in config.sps_nals.iter().chain(&config.pps_nals) {
+            drop(
+                decoder
+                    .decode_nal_with_meta(nal, usize::MAX)
+                    .map_err(|error| self.damaged(&error, None))?,
+            );
+        }
+        let samples = &self.video().samples;
+        let mut bytes = Vec::new();
+        let last = job.last.min(samples.len().saturating_sub(1));
+        for (index, sample) in samples.iter().enumerate().take(last + 1).skip(job.first) {
+            read_sample(&mut file, sample, &mut bytes)?;
+            for nal in parse_avcc(&bytes, self.length_size) {
+                let ready = decoder
+                    .decode_nal_with_meta(&nal, index)
+                    .map_err(|error| self.damaged(&error, Some(index)))?;
+                if !self.deliver(ready, &wanted, &mut remaining, tx)? {
+                    return Ok(());
+                }
+            }
+            if remaining == 0 {
+                return Ok(());
+            }
+        }
+        let rest = decoder.flush_with_meta();
+        self.deliver(rest, &wanted, &mut remaining, tx)?;
+        Ok(())
+    }
+
+    fn deliver(
+        &self,
+        ready: Vec<(Frame, usize)>,
+        wanted: &[usize],
+        remaining: &mut usize,
+        tx: &SyncSender<Result<(usize, Picture)>>,
+    ) -> Result<bool> {
+        for (frame, index) in ready {
+            if wanted.binary_search(&index).is_err() {
+                continue;
+            }
+            if (frame.width, frame.height) != (self.info.width, self.info.height) {
+                return Err(invalid(format!(
+                    "the video changes size mid-stream ({}x{} to {}x{}), which is not supported",
+                    self.info.width, self.info.height, frame.width, frame.height
+                )));
+            }
+            let picture = Picture::from_frame(frame)?.oriented(self.orient);
+            *remaining = remaining.saturating_sub(1);
+            if tx.send(Ok((index, picture))).is_err() {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    pub fn run<R: Send>(
+        &self,
+        jobs: &[Job],
+        workers: usize,
+        work: &(dyn Fn(usize, &mut Frames) -> Result<R> + Sync),
+    ) -> Result<Vec<R>> {
+        let next = AtomicUsize::new(0);
+        let results: Mutex<Vec<(usize, R)>> = Mutex::new(Vec::new());
+        let failure: Mutex<Option<anyhow::Error>> = Mutex::new(None);
+        let failed = || failure.lock().map_or(true, |slot| slot.is_some());
+        std::thread::scope(|scope| {
+            for _ in 0..workers.clamp(1, jobs.len().max(1)) {
+                scope.spawn(|| {
+                    while !failed() {
+                        let index = next.fetch_add(1, Ordering::Relaxed);
+                        let Some(job) = jobs.get(index) else {
+                            break;
+                        };
+                        let outcome = std::thread::scope(|inner| {
+                            let (tx, rx) = sync_channel(2);
+                            let decoder = inner.spawn(move || {
+                                if let Err(error) = self.decode_job(job, &tx) {
+                                    drop(tx.send(Err(error)));
+                                }
+                            });
+                            let mut frames = Frames { rx };
+                            let result = work(index, &mut frames);
+                            drop(frames);
+                            match decoder.join() {
+                                Ok(()) => result,
+                                Err(_) => Err(anyhow!("the video decoder stopped unexpectedly")),
+                            }
+                        });
+                        match outcome {
+                            Ok(value) => {
+                                if let Ok(mut list) = results.lock() {
+                                    list.push((index, value));
+                                }
+                            }
+                            Err(error) => {
+                                if let Ok(mut slot) = failure.lock() {
+                                    slot.get_or_insert(error);
+                                }
+                            }
+                        }
+                    }
+                });
+            }
+        });
+        if let Some(error) = failure.into_inner().ok().flatten() {
+            return Err(error);
+        }
+        let mut list = results
+            .into_inner()
+            .map_err(|_| anyhow!("a video worker failed"))?;
+        list.sort_by_key(|(index, _)| *index);
+        Ok(list.into_iter().map(|(_, value)| value).collect())
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Settings {
+    pub width: usize,
+    pub height: usize,
+    pub qp: u8,
+    pub bitrate: u32,
+    pub preset: Preset,
+    pub fps: f64,
+}
+
+pub struct Segment {
+    pub part: PathBuf,
+    pub samples: Vec<(u32, bool, usize)>,
+    pub sps: Vec<u8>,
+    pub pps: Vec<u8>,
+}
+
+pub fn annexb_nals(data: &[u8]) -> Vec<&[u8]> {
+    let mut starts = Vec::new();
+    let mut index = 0;
+    while index + 3 <= data.len() {
+        if data[index] == 0 && data[index + 1] == 0 && data[index + 2] == 1 {
+            starts.push(index + 3);
+            index += 3;
+        } else {
+            index += 1;
+        }
+    }
+    let mut nals = Vec::new();
+    for (position, &start) in starts.iter().enumerate() {
+        let mut end = starts.get(position + 1).map_or(data.len(), |next| next - 3);
+        while end > start && data[end - 1] == 0 {
+            end -= 1;
+        }
+        if end > start {
+            nals.push(&data[start..end]);
+        }
+    }
+    nals
+}
+
+pub struct Parts {
+    paths: Vec<PathBuf>,
+}
+
+impl Parts {
+    pub fn new(target: &Path, count: usize) -> Self {
+        let folder = target
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+            .map_or_else(|| PathBuf::from("."), Path::to_path_buf);
+        let name = target.file_name().map_or_else(
+            || "video".to_owned(),
+            |name| name.to_string_lossy().into_owned(),
+        );
+        let paths = (0..count)
+            .map(|index| folder.join(format!(".{name}.{}-{index}.part", std::process::id())))
+            .collect();
+        Self { paths }
+    }
+
+    pub fn path(&self, index: usize) -> Result<&Path> {
+        self.paths
+            .get(index)
+            .map(PathBuf::as_path)
+            .ok_or_else(|| anyhow!("internal error: no temporary file for segment {index}"))
+    }
+}
+
+impl Drop for Parts {
+    fn drop(&mut self) {
+        for path in &self.paths {
+            drop(fs::remove_file(path));
+        }
+    }
+}
+
+pub fn encode_segment(
+    frames: &mut Frames,
+    settings: &Settings,
+    part: &Path,
+    shape: &(dyn Fn(Picture) -> Result<Picture> + Sync),
+) -> Result<Segment> {
+    let mut config = EncoderConfig::new(settings.width, settings.height);
+    config.preset = settings.preset;
+    config.qp = settings.qp;
+    config.bitrate = settings.bitrate;
+    config.framerate = settings.fps as f32;
+    config.gop_size = (settings.fps * 2.0).round().clamp(1.0, 600.0) as u32;
+    config.min_keyint = config.min_keyint.min(config.gop_size);
+    config.bframes = 0;
+    config.mbtree = false;
+    let mut encoder = Encoder::new(config)
+        .map_err(|error| anyhow!("the H.264 encoder rejected the settings: {error}"))?;
+    if let Some(parent) = part
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+    {
+        fs::create_dir_all(parent)
+            .with_context(|| format!("failed to create {}", parent.display()))?;
+    }
+    let mut out = BufWriter::with_capacity(
+        1 << 20,
+        File::create(part).with_context(|| format!("failed to create {}", part.display()))?,
+    );
+    let mut segment = Segment {
+        part: part.to_path_buf(),
+        samples: Vec::new(),
+        sps: Vec::new(),
+        pps: Vec::new(),
+    };
+    while let Some((index, picture)) = frames.next()? {
+        let picture = shape(picture)?;
+        let planes = YuvPlanes::new(
+            settings.width,
+            settings.height,
+            &picture.y,
+            &picture.u,
+            &picture.v,
+            settings.width,
+            settings.width / 2,
+        )
+        .ok_or_else(|| anyhow!("internal error: a frame does not match the encoder size"))?;
+        let unit = encoder
+            .encode_planes(&planes)
+            .map_err(|error| anyhow!("the H.264 encoder failed: {error}"))?;
+        let mut size = 0u32;
+        let mut sync = false;
+        for nal in annexb_nals(&unit) {
+            match nal.first().map(|head| head & 0x1f) {
+                Some(7) if segment.sps.is_empty() => segment.sps = nal.to_vec(),
+                Some(8) if segment.pps.is_empty() => segment.pps = nal.to_vec(),
+                Some(kind @ (1 | 5)) => {
+                    sync |= kind == 5;
+                    out.write_all(&(nal.len() as u32).to_be_bytes())?;
+                    out.write_all(nal)?;
+                    size += 4 + nal.len() as u32;
+                }
+                _ => {}
+            }
+        }
+        if size == 0 {
+            return Err(anyhow!(
+                "internal error: the H.264 encoder returned no picture for a frame"
+            ));
+        }
+        segment.samples.push((size, sync, index));
+    }
+    let tail = encoder
+        .try_flush()
+        .map_err(|error| anyhow!("the H.264 encoder failed: {error}"))?;
+    if !annexb_nals(&tail).is_empty() {
+        return Err(anyhow!(
+            "internal error: the H.264 encoder held back frames"
+        ));
+    }
+    out.flush()?;
+    Ok(segment)
+}
+
+pub fn avcc_record(sps: &[u8], pps: &[u8]) -> Result<Vec<u8>> {
+    if sps.len() < 4 || pps.is_empty() {
+        return Err(anyhow!(
+            "internal error: the encoder wrote no parameter sets"
+        ));
+    }
+    let mut out = vec![1, sps[1], sps[2], sps[3], 0xff, 0xe1];
+    out.extend_from_slice(&(sps.len() as u16).to_be_bytes());
+    out.extend_from_slice(sps);
+    out.push(1);
+    out.extend_from_slice(&(pps.len() as u16).to_be_bytes());
+    out.extend_from_slice(pps);
+    if matches!(sps[1], 100 | 110 | 122 | 144) {
+        out.extend_from_slice(&[0xfd, 0xf8, 0xf8, 0]);
+    }
+    Ok(out)
+}
+
+fn leaf(kind: [u8; 4], payload: Vec<u8>) -> Vec<u8> {
+    let mut out = Vec::new();
+    Node::leaf(kind, payload).encode(&mut out);
+    out
+}
+
+pub fn video_trak(
+    id: u32,
+    timescale: u32,
+    width: usize,
+    height: usize,
+    avcc: Vec<u8>,
+    colr: Option<Vec<u8>>,
+    mov: bool,
+) -> Node {
+    let identity = mp4::matrix_bytes(&[0x0001_0000, 0, 0, 0, 0x0001_0000, 0, 0, 0, 0x4000_0000]);
+    let now = (mp4::now_1904() as u32).to_be_bytes();
+    let mut tkhd = vec![0, 0, 0, 3];
+    tkhd.extend_from_slice(&now);
+    tkhd.extend_from_slice(&now);
+    tkhd.extend_from_slice(&id.to_be_bytes());
+    tkhd.extend_from_slice(&[0; 24]);
+    tkhd.extend_from_slice(&identity);
+    tkhd.extend_from_slice(&((width as u32) << 16).to_be_bytes());
+    tkhd.extend_from_slice(&((height as u32) << 16).to_be_bytes());
+    let mut mdhd = vec![0, 0, 0, 0];
+    mdhd.extend_from_slice(&now);
+    mdhd.extend_from_slice(&now);
+    mdhd.extend_from_slice(&timescale.to_be_bytes());
+    mdhd.extend_from_slice(&[0, 0, 0, 0, 0x55, 0xc4, 0, 0]);
+    let mut hdlr = vec![0, 0, 0, 0];
+    hdlr.extend_from_slice(if mov { b"mhlr" } else { &[0; 4] });
+    hdlr.extend_from_slice(b"vide");
+    hdlr.extend_from_slice(&[0; 12]);
+    hdlr.extend_from_slice(b"VideoHandler\0");
+    let mut entry = vec![0, 0, 0, 0, 0, 0, 0, 1];
+    entry.extend_from_slice(&[0; 16]);
+    entry.extend_from_slice(&(width as u16).to_be_bytes());
+    entry.extend_from_slice(&(height as u16).to_be_bytes());
+    entry.extend_from_slice(&0x0048_0000u32.to_be_bytes());
+    entry.extend_from_slice(&0x0048_0000u32.to_be_bytes());
+    entry.extend_from_slice(&[0; 4]);
+    entry.extend_from_slice(&1u16.to_be_bytes());
+    let mut name = [0u8; 32];
+    let label = b"H.264";
+    name[0] = label.len() as u8;
+    name[1..=label.len()].copy_from_slice(label);
+    entry.extend_from_slice(&name);
+    entry.extend_from_slice(&[0, 0x18, 0xff, 0xff]);
+    entry.extend_from_slice(&leaf(*b"avcC", avcc));
+    if let Some(colr) = colr {
+        entry.extend_from_slice(&leaf(*b"colr", colr));
+    }
+    entry.extend_from_slice(&leaf(
+        *b"pasp",
+        [1u32.to_be_bytes(), 1u32.to_be_bytes()].concat(),
+    ));
+    let mut stsd = vec![0, 0, 0, 0, 0, 0, 0, 1];
+    stsd.extend_from_slice(&leaf(*b"avc1", entry));
+    let dref = leaf(
+        *b"dref",
+        vec![
+            0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 12, b'u', b'r', b'l', b' ', 0, 0, 0, 1,
+        ],
+    );
+    Node::parent(
+        *b"trak",
+        vec![
+            Node::leaf(*b"tkhd", tkhd),
+            Node::parent(
+                *b"mdia",
+                vec![
+                    Node::leaf(*b"mdhd", mdhd),
+                    Node::leaf(*b"hdlr", hdlr),
+                    Node::parent(
+                        *b"minf",
+                        vec![
+                            Node::leaf(*b"vmhd", vec![0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0]),
+                            Node::leaf(*b"dinf", dref),
+                            Node::parent(*b"stbl", vec![Node::leaf(*b"stsd", stsd)]),
+                        ],
+                    ),
+                ],
+            ),
+        ],
+    )
+}
+
+fn colr_box(info: &SpsInfo, mov: bool) -> Option<Vec<u8>> {
+    if info.matrix == 2 && info.primaries == 2 && info.transfer == 2 {
+        return None;
+    }
+    let pick = |value: u8, fallback: u16| {
+        if value == 2 {
+            fallback
+        } else {
+            u16::from(value)
+        }
+    };
+    let mut out = if mov {
+        b"nclc".to_vec()
+    } else {
+        b"nclx".to_vec()
+    };
+    out.extend_from_slice(&pick(info.primaries, 1).to_be_bytes());
+    out.extend_from_slice(&pick(info.transfer, 1).to_be_bytes());
+    out.extend_from_slice(&pick(info.matrix, 1).to_be_bytes());
+    if !mov {
+        out.push(0);
+    }
+    Some(out)
+}
+
+pub fn mp4_audio(track: &Track) -> bool {
+    matches!(
+        &track.codec,
+        b"mp4a" | b"alac" | b"ac-3" | b"ec-3" | b"Opus" | b"fLaC" | b".mp3"
+    )
+}
+
+pub fn audio_tracks(clip: &Clip, mov: bool) -> Result<Vec<OutTrack>> {
+    let mut tracks = Vec::new();
+    for track in clip
+        .movie
+        .tracks
+        .iter()
+        .filter(|track| track.is_audio() && !track.samples.is_empty())
+    {
+        let mut out = OutTrack::from_track(track);
+        if !mov {
+            if !mp4_audio(track) {
+                return Err(invalid(format!(
+                    "the audio is {}, which an MP4 file cannot hold; write a .mov file or set `audio` to drop",
+                    mp4::codec_name(track.codec)
+                )));
+            }
+            if let Some(entry) = mp4::sound_entry(track).filter(|entry| entry.version != 0) {
+                if &track.codec != b"mp4a" || entry.decoder_config().is_none() {
+                    return Err(invalid(
+                        "this QuickTime audio track cannot be copied into MP4; write a .mov file or set `audio` to drop",
+                    ));
+                }
+                if let Some(node) = out.node.find_mut(&[b"mdia", b"minf", b"stbl", b"stsd"]) {
+                    node.payload = entry.iso_stsd(track.codec);
+                }
+            }
+        }
+        tracks.push(out);
+    }
+    Ok(tracks)
+}
+
+pub struct Written {
+    pub frames: usize,
+    pub duration: f64,
+    pub bytes: u64,
+}
+
+pub fn write_movie(
+    clip: &Clip,
+    segments: &[Segment],
+    size: (usize, usize),
+    audio: Vec<OutTrack>,
+    target: &Path,
+    mov: bool,
+) -> Result<Written> {
+    let first = segments
+        .iter()
+        .find(|segment| !segment.sps.is_empty())
+        .ok_or_else(|| invalid("no frames were encoded"))?;
+    if segments.iter().any(|segment| {
+        !segment.samples.is_empty() && (segment.sps != first.sps || segment.pps != first.pps)
+    }) {
+        return Err(anyhow!(
+            "internal error: encoded segments disagree on their parameters"
+        ));
+    }
+    let avcc = avcc_record(&first.sps, &first.pps)?;
+    let source = clip.video();
+    let timescale = if (600..=1_000_000).contains(&source.timescale) {
+        source.timescale
+    } else {
+        90_000
+    };
+    let mut entries: Vec<(f64, u32, bool, u64)> = Vec::new();
+    for (part, segment) in segments.iter().enumerate() {
+        let mut offset = 0u64;
+        for &(bytes, sync, index) in &segment.samples {
+            entries.push((
+                clip.pts[index],
+                bytes,
+                sync,
+                mp4::from_source(part + 1, offset),
+            ));
+            offset += u64::from(bytes);
+        }
+    }
+    let base = entries.first().map_or(0.0, |entry| entry.0.max(0.0));
+    let ticks = |time: f64| ((time - base).max(0.0) * f64::from(timescale)).round() as u64;
+    let last_index = segments
+        .iter()
+        .rev()
+        .find_map(|segment| segment.samples.last())
+        .map_or(0, |sample| sample.2);
+    let tail = ((clip.sample_seconds(last_index) * f64::from(timescale)).round() as u64).max(1);
+    let mut samples = Vec::with_capacity(entries.len());
+    for (position, entry) in entries.iter().enumerate() {
+        let start = ticks(entry.0);
+        let duration = entries
+            .get(position + 1)
+            .map_or(tail, |next| ticks(next.0).saturating_sub(start))
+            .max(1);
+        samples.push(Sample {
+            offset: entry.3,
+            size: entry.1,
+            duration: duration.min(u64::from(u32::MAX)) as u32,
+            cts: 0,
+            sync: entry.2,
+        });
+    }
+    let media: u64 = samples
+        .iter()
+        .map(|sample| u64::from(sample.duration))
+        .sum();
+    let movie_scale = clip.movie.timescale.max(1);
+    let mut edits = Vec::new();
+    let lead = (base * f64::from(movie_scale)).round() as u64;
+    if lead > 0 {
+        edits.push((lead, -1));
+    }
+    edits.push((mp4::scale(media, timescale, movie_scale), 0));
+    let id = clip.video().id.max(1);
+    let mut tracks = vec![OutTrack {
+        node: video_trak(
+            id,
+            timescale,
+            size.0,
+            size.1,
+            avcc,
+            colr_box(&clip.info, mov),
+            mov,
+        ),
+        samples,
+        timescale,
+        pcm_frame: None,
+        edits,
+        ctts_signed: false,
+    }];
+    let next_id = clip
+        .movie
+        .tracks
+        .iter()
+        .map(|track| track.id)
+        .chain([id])
+        .max()
+        .unwrap_or(1)
+        + 1;
+    tracks.extend(audio);
+    let mut kept = Vec::new();
+    if let Some(mut mvhd) = clip.movie.moov.child(*b"mvhd").cloned() {
+        let length = mvhd.payload.len();
+        if length >= 4 {
+            mvhd.payload[length - 4..].copy_from_slice(&next_id.to_be_bytes());
+        }
+        kept.push(mvhd);
+    } else {
+        return Err(invalid("the MP4 index has no mvhd box"));
+    }
+    kept.extend(clip.movie.moov.child(*b"udta").cloned());
+    let ftyp = if mov {
+        mp4::ftyp_box(*b"qt  ", &[b"qt  "])
+    } else {
+        mp4::ftyp_box(*b"isom", &[b"isom", b"iso2", b"avc1", b"mp41"])
+    };
+    let layout = Layout {
+        ftyp,
+        moov: Node::parent(*b"moov", kept),
+        timescale: movie_scale,
+        duration: None,
+    };
+    let mut sources: Vec<&Path> = vec![clip.path.as_path()];
+    sources.extend(segments.iter().map(|segment| segment.part.as_path()));
+    let bytes = mp4::write(&sources, target, &layout, &tracks, &[])?;
+    Ok(Written {
+        frames: tracks[0].samples.len(),
+        duration: media as f64 / f64::from(timescale),
+        bytes,
+    })
+}
+
+pub fn preset(name: &str) -> Preset {
+    match name {
+        "fast" => Preset::Fast,
+        "quality" => Preset::Quality,
+        _ => Preset::Balanced,
+    }
+}
