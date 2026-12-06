@@ -158,6 +158,13 @@ impl Fixtures {
                 r##"<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120"><title>Icon</title><rect x="10" y="10" width="100" height="100" rx="16" fill="#0070f3"/><circle cx="60" cy="60" r="28" fill="#ffffff"/></svg>"##,
             )
             .unwrap(),
+            "avif" => {
+                fs::copy(
+                    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/quad.avif"),
+                    &path,
+                )
+                .unwrap();
+            }
             "pdf" | "pdf2" => {
                 let lines = if name == "pdf" { 160 } else { 40 };
                 let mut text = String::new();

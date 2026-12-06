@@ -995,3 +995,84 @@ fn every_alias_resolves() {
         assert!(registry::find(name).is_some(), "{name} is missing");
     }
 }
+
+fn avif_sample(dir: &Path, name: &str) -> PathBuf {
+    let path = dir.join(name);
+    fs::copy(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/quad.avif"),
+        &path,
+    )
+    .unwrap();
+    path
+}
+
+fn assert_quadrants(image: &RgbaImage) {
+    assert_eq!(image.dimensions(), (64, 48));
+    let close = |x: u32, y: u32, want: [u8; 3]| {
+        let got = image.get_pixel(x, y).0;
+        assert!(
+            got.iter().zip(want).all(|(a, b)| a.abs_diff(b) <= 4) && got[3] == 255,
+            "pixel {x},{y} is {got:?}, wanted about {want:?}"
+        );
+    };
+    close(16, 12, [255, 0, 0]);
+    close(48, 12, [0, 0, 255]);
+    close(16, 36, [0, 255, 0]);
+    close(48, 36, [255, 255, 255]);
+}
+
+#[test]
+fn avif_decodes_through_every_loader() {
+    let dir = tempfile::tempdir().unwrap();
+    let avif = avif_sample(dir.path(), "quad.avif");
+    assert_eq!(
+        super::common::detect(&avif).unwrap(),
+        super::common::Format::Avif
+    );
+    assert_quadrants(&super::common::load_rgba(&avif).unwrap());
+    assert_quadrants(&crate::tools::design::render::load_rgba(&avif).unwrap());
+    let renamed = avif_sample(dir.path(), "no-extension");
+    assert_quadrants(&super::common::load_rgba(&renamed).unwrap());
+}
+
+#[test]
+fn avif_aliases_convert_to_png_and_jpeg() {
+    let dir = tempfile::tempdir().unwrap();
+    let avif = avif_sample(dir.path(), "quad.avif");
+    let png = dir.path().join("quad.png");
+    ok(
+        "avif-to-png",
+        json!({ "input": [path_str(&avif)], "output": path_str(&png) }),
+    );
+    assert_quadrants(&open(&png));
+    let jpg = dir.path().join("quad.jpg");
+    let output = ok(
+        "avif-to-jpg",
+        json!({ "input": [path_str(&avif)], "output": path_str(&jpg) }),
+    );
+    assert_eq!(output.data["format"], "jpeg");
+    assert_eq!(image::open(&jpg).unwrap().dimensions(), (64, 48));
+    let resized = ok(
+        "image-resize",
+        json!({ "input": [path_str(&avif)], "width": 32, "output": path_str(&dir.path().join("small.png")) }),
+    );
+    assert_eq!(open(&written(&resized)).dimensions(), (32, 24));
+    let meta = ok("image-metadata", json!({ "input": path_str(&avif) }));
+    assert!(meta.text.starts_with("AVIF 64x48"), "{}", meta.text);
+    let refused = invalid(
+        "image-resize",
+        json!({ "input": [path_str(&avif)], "width": 32, "output": path_str(&dir.path().join("x.avif")) }),
+    );
+    assert!(refused.contains(".avif"), "{refused}");
+}
+
+#[test]
+fn avif_is_recognized_by_its_brands() {
+    use super::common::is_avif;
+    assert!(is_avif(b"\0\0\0\x20ftypavif\0\0\0\0avifmif1miafMA1B"));
+    assert!(is_avif(b"\0\0\0\x18ftypmif1\0\0\0\0mif1avif"));
+    assert!(is_avif(b"\0\0\0\x14ftypavis\0\0\0\0avis"));
+    assert!(!is_avif(b"\0\0\0\x18ftypheic\0\0\0\0mif1heic"));
+    assert!(!is_avif(b"\x89PNG\r\n\x1a\n"));
+    assert!(!is_avif(b""));
+}

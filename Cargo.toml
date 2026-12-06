@@ -7,7 +7,7 @@ repository = "https://github.com/pulkitxm/kimoyo"
 homepage = "https://kimoyo.pulkit.page"
 readme = "README.md"
 license = "MIT"
-rust-version = "1.88"
+rust-version = "1.100.1"
 keywords = ["cli", "mcp", "image", "pdf", "tools"]
 categories = ["command-line-utilities"]
 exclude = [".github/", "site/", "docs/", "npm/", "scripts/", "install.sh"]
@@ -17,6 +17,7 @@ ab_glyph = { version = "0.2", default-features = false, features = ["std"] }
 aes-gcm = { version = "0.11", default-features = false, features = ["aes"] }
 anyhow = "1.0"
 argon2 = { version = "0.6", default-features = false, features = ["alloc", "password-hash"] }
+av1oxide-image = "0.2"
 barcoders = { version = "2.0", default-features = false, features = ["std"] }
 base64 = "0.23"
 bcrypt = { version = "0.19", default-features = false, features = ["alloc"] }
@@ -30,6 +31,7 @@ clap_complete = "4.5"
 color_quant = "1.1"
 crc32fast = "1.5"
 croner = { version = "5.0", default-features = false, features = ["std", "jiff"] }
+crossterm = { version = "0.29", default-features = false, features = ["events", "windows"] }
 csscolorparser = "0.9"
 csv = "1.4"
 data-encoding = "2.11"
@@ -143,6 +145,7 @@ symphonia = { version = "0.6", default-features = false, features = [
   "vorbis",
   "wav",
 ] }
+sysinfo = { version = "0.40", default-features = false, features = ["system"] }
 tar = { version = "0.4", default-features = false }
 toml = { version = "1.2", features = ["preserve_order"] }
 ttf-parser = { version = "0.25", default-features = false, features = [
@@ -200,6 +203,7 @@ needless_pass_by_value = "allow"
 format_push_string = "allow"
 collapsible_if = "allow"
 needless_raw_string_hashes = "allow"
+map_unwrap_or = "allow"
 unwrap_used = "deny"
 expect_used = "deny"
 panic = "deny"

@@ -1,7 +1,7 @@
 use crate::registry::Tool;
 
 mod backgrounds;
-mod code;
+pub mod code;
 mod codes;
 mod colors;
 mod font;
@@ -9,7 +9,7 @@ mod icons;
 mod mockup;
 #[cfg(test)]
 mod property_tests;
-mod render;
+pub mod render;
 mod social;
 mod svg;
 
