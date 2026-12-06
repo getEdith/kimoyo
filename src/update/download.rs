@@ -1,8 +1,12 @@
 use std::fs;
+use std::io;
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::sync::Arc;
+use std::time::Duration;
 
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, ensure};
+use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 
 const TIMEOUT_SECONDS: &str = "60";
 const USER_AGENT: &str = concat!("kimoyo/", env!("CARGO_PKG_VERSION"));
@@ -12,23 +16,24 @@ pub enum Downloader {
     Curl,
     Wget,
     PowerShell,
+    Native,
 }
 
 impl Downloader {
-    pub fn detect() -> Result<Self> {
+    pub fn detect() -> Self {
         if cfg!(windows) {
             if available("powershell", &["-NoProfile", "-Command", "exit 0"]) {
-                return Ok(Self::PowerShell);
+                return Self::PowerShell;
             }
-            bail!("PowerShell is needed to download updates");
+            return Self::Native;
         }
         if available("curl", &["--version"]) {
-            return Ok(Self::Curl);
+            return Self::Curl;
         }
         if available("wget", &["--version"]) {
-            return Ok(Self::Wget);
+            return Self::Wget;
         }
-        bail!("curl or wget is needed to download updates; install one of them")
+        Self::Native
     }
 
     pub fn fetch(self, url: &str, limit: u64) -> Result<Vec<u8>> {
@@ -42,6 +47,7 @@ impl Downloader {
     pub fn download(self, url: &str, target: &Path, limit: u64) -> Result<()> {
         let limit_text = limit.to_string();
         let mut command = match self {
+            Self::Native => return native_download(url, target, limit),
             Self::Curl => {
                 let mut curl = Command::new("curl");
                 curl.args([
@@ -92,7 +98,7 @@ impl Downloader {
         command.arg(target.as_os_str());
         match self {
             Self::PowerShell => command.args([url, USER_AGENT, TIMEOUT_SECONDS]),
-            Self::Curl | Self::Wget => command.arg(url),
+            Self::Curl | Self::Wget | Self::Native => command.arg(url),
         };
         let output = command
             .stdin(Stdio::null())
@@ -112,6 +118,31 @@ impl Downloader {
         );
         Ok(())
     }
+}
+
+fn native_download(url: &str, target: &Path, limit: u64) -> Result<()> {
+    let tls = TlsConfig::builder()
+        .provider(TlsProvider::Rustls)
+        .root_certs(RootCerts::WebPki)
+        .unversioned_rustls_crypto_provider(Arc::new(rustls_rustcrypto::provider()))
+        .build();
+    let agent = ureq::Agent::config_builder()
+        .https_only(true)
+        .timeout_global(Some(Duration::from_secs(60)))
+        .user_agent(USER_AGENT)
+        .tls_config(tls)
+        .build()
+        .new_agent();
+    let mut response = agent
+        .get(url)
+        .call()
+        .with_context(|| format!("failed to download {url}"))?;
+    let mut reader = response.body_mut().with_config().limit(limit).reader();
+    let mut file = fs::File::create(target)
+        .with_context(|| format!("failed to write the download from {url}"))?;
+    io::copy(&mut reader, &mut file)
+        .with_context(|| format!("failed to download {url}, or it is larger than {limit} bytes"))?;
+    Ok(())
 }
 
 fn available(program: &str, args: &[&str]) -> bool {
