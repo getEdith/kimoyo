@@ -381,3 +381,270 @@ fn truncated_pdfs_exit_cleanly() {
         assert!(!err.contains("panicked"), "{tool}: {err}");
     }
 }
+
+fn secret_fixture(dir: &Path) -> PathBuf {
+    let mut doc = Document::with_version("1.7");
+    let pages_id = doc.new_object_id();
+    let font = doc.add_object(dictionary! {
+        "Type" => "Font",
+        "Subtype" => "Type1",
+        "BaseFont" => "Helvetica",
+    });
+    let first = concat!(
+        "BT /F1 14 Tf 72 700 Td (Account holder Jane Roe, write to jane@corp.example) Tj ET\n",
+        "BT /F1 14 Tf 3 Tr 72 650 Td (Hidden copy: Jane Roe) Tj ET\n",
+        "BT /F1 14 Tf 72 600 Td (Covered note about Jane Roe) Tj ET\n",
+        "1 1 1 rg 60 590 400 30 re f\n",
+        "BT /F1 14 Tf 0 0 0 rg 72 500 Td (Public paragraph stays readable) Tj ET",
+    );
+    let second = "BT /F1 14 Tf 72 700 Td (Nothing to see here) Tj ET";
+    let mut kids = Vec::new();
+    let mut page_refs = Vec::new();
+    for content in [first, second] {
+        let content = doc.add_object(Stream::new(dictionary! {}, content.as_bytes().to_vec()));
+        let page = doc.add_object(dictionary! {
+            "Type" => "Page",
+            "Parent" => pages_id,
+            "Contents" => content,
+            "MediaBox" => vec![0.into(), 0.into(), 612.into(), 792.into()],
+            "Resources" => dictionary! { "Font" => dictionary! { "F1" => font } },
+        });
+        kids.push(Object::Reference(page));
+        page_refs.push(page);
+    }
+    let note = doc.add_object(dictionary! {
+        "Type" => "Annot",
+        "Subtype" => "Text",
+        "Rect" => vec![500.into(), 700.into(), 520.into(), 720.into()],
+        "Contents" => Object::string_literal("Call Jane Roe tomorrow"),
+    });
+    let field = doc.add_object(dictionary! {
+        "Type" => "Annot",
+        "Subtype" => "Widget",
+        "FT" => "Tx",
+        "T" => Object::string_literal("holder"),
+        "V" => Object::string_literal("Jane Roe"),
+        "Rect" => vec![72.into(), 400.into(), 300.into(), 420.into()],
+        "P" => page_refs[1],
+    });
+    let other_field = doc.add_object(dictionary! {
+        "Type" => "Annot",
+        "Subtype" => "Widget",
+        "FT" => "Tx",
+        "T" => Object::string_literal("city"),
+        "V" => Object::string_literal("Springfield"),
+        "Rect" => vec![72.into(), 300.into(), 300.into(), 320.into()],
+        "P" => page_refs[1],
+    });
+    if let Ok(page) = doc.get_dictionary_mut(page_refs[1]) {
+        page.set(
+            "Annots",
+            vec![note.into(), field.into(), other_field.into()],
+        );
+    }
+    doc.objects.insert(
+        pages_id,
+        Object::Dictionary(dictionary! {
+            "Type" => "Pages",
+            "Kids" => kids,
+            "Count" => 2,
+        }),
+    );
+    let attachment = doc.add_object(Stream::new(
+        dictionary! { "Type" => "EmbeddedFile" },
+        b"notes about Jane Roe".to_vec(),
+    ));
+    let spec = doc.add_object(dictionary! {
+        "Type" => "Filespec",
+        "F" => Object::string_literal("notes.txt"),
+        "EF" => dictionary! { "F" => attachment },
+    });
+    let xmp = doc.add_object(Stream::new(
+        dictionary! { "Type" => "Metadata", "Subtype" => "XML" },
+        b"<x:xmpmeta><dc:creator>Jane Roe</dc:creator></x:xmpmeta>".to_vec(),
+    ));
+    let catalog = doc.add_object(dictionary! {
+        "Type" => "Catalog",
+        "Pages" => pages_id,
+        "Metadata" => xmp,
+        "AcroForm" => dictionary! { "Fields" => vec![field.into(), other_field.into()] },
+        "Names" => dictionary! {
+            "EmbeddedFiles" => dictionary! {
+                "Names" => vec![Object::string_literal("notes.txt"), spec.into()],
+            },
+        },
+    });
+    doc.trailer.set("Root", catalog);
+    let info = doc.add_object(dictionary! { "Title" => Object::string_literal("Jane Roe file") });
+    doc.trailer.set("Info", info);
+    let path = dir.join("secret.pdf");
+    doc.save(&path).unwrap();
+    path
+}
+
+fn every_byte(path: &Path) -> String {
+    let doc = Document::load(path).unwrap();
+    let mut all = std::fs::read(path).unwrap();
+    for object in doc.objects.values() {
+        if let Object::Stream(stream) = object {
+            all.extend(
+                stream
+                    .decompressed_content()
+                    .unwrap_or_else(|_| stream.content.clone()),
+            );
+        }
+    }
+    String::from_utf8_lossy(&all).to_ascii_lowercase()
+}
+
+#[test]
+fn redaction_leaves_nothing_behind() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = secret_fixture(dir.path());
+    let before = json(&["pdf-to-text", s(&input)]);
+    let before = before["text"].as_str().unwrap();
+    assert!(before.contains("Hidden copy: Jane Roe"), "{before}");
+    assert!(every_byte(&input).contains("jane roe"));
+    let out = dir.path().join("redacted.pdf");
+    let value = json(&[
+        "pdf-redact",
+        s(&input),
+        "--terms",
+        "Jane Roe",
+        "--patterns",
+        "emails",
+        "--dpi",
+        "96",
+        "-o",
+        s(&out),
+    ]);
+    assert_eq!(value["verified"], true, "{value}");
+    assert_eq!(value["pages_redacted"], serde_json::json!([1]));
+    assert_eq!(value["by_rule"]["Jane Roe"], 3);
+    assert_eq!(value["by_rule"]["emails"], 1);
+    assert_eq!(value["removed"]["form_fields"], 1);
+    assert_eq!(value["removed"]["attachments"], 1);
+    assert_eq!(value["removed"]["xmp"], true);
+    assert_eq!(value["removed"]["info"], true);
+    let after = json(&["pdf-to-text", s(&out)]);
+    let after = after["text"].as_str().unwrap();
+    assert!(!after.to_ascii_lowercase().contains("jane"), "{after}");
+    assert!(after.contains("Nothing to see here"), "{after}");
+    let bytes = every_byte(&out);
+    for secret in ["jane", "roe file", "corp.example", "public paragraph"] {
+        assert!(!bytes.contains(secret), "{secret} is still in the file");
+    }
+    let doc = Document::load(&out).unwrap();
+    let pages = doc.get_pages();
+    let second = String::from_utf8_lossy(&doc.get_page_content(pages[&2])).into_owned();
+    assert!(second.contains("Tj"), "{second}");
+    let catalog = doc.catalog().unwrap();
+    assert!(!catalog.has(b"Names") && !catalog.has(b"Metadata"));
+    assert!(doc.trailer.get(b"Info").is_err());
+    let listed = json(&["pdf-annotations", s(&out)]);
+    assert_eq!(listed["count"], 2, "{listed}");
+    assert!(!listed.to_string().to_ascii_lowercase().contains("jane"));
+    let preview = json(&[
+        "pdf-redact",
+        s(&input),
+        "--terms",
+        "Public paragraph",
+        "--dry-run",
+    ]);
+    assert_eq!(preview["matches"], 1);
+    let (code, _, err) = run(&["pdf-redact", s(&input)]);
+    assert_eq!(code, 2, "{err}");
+    let (code, _, err) = run(&[
+        "pdf-redact",
+        s(&input),
+        "--areas",
+        r#"[{"page":3,"x":1,"y":1,"width":5,"height":5}]"#,
+    ]);
+    assert_eq!(code, 2, "{err}");
+    assert!(err.contains("out of range"), "{err}");
+}
+
+#[test]
+fn annotations_survive_a_round_trip() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = fixture(dir.path(), "a.pdf", 2);
+    let out = dir.path().join("annotated.pdf");
+    let value = json(&[
+        "pdf-annotate",
+        s(&input),
+        "--author",
+        "Reviewer",
+        "--annotations",
+        r##"[{"type":"highlight","text":"sample page"},{"type":"underline","page":2,"rects":[[72,80,200,30]]},{"type":"note","page":1,"x":500,"y":50,"text":"Looks good"},{"type":"freetext","page":2,"x":72,"y":300,"text":"Approved","border":"#000000"},{"type":"ink","page":1,"paths":[[[100,400],[200,450]]]},{"type":"ellipse","page":2,"x":300,"y":300,"width":100,"height":60,"fill":"#ffcc00"}]"##,
+        "-o",
+        s(&out),
+    ]);
+    assert_eq!(value["added"], 7, "{value}");
+    let rotated = dir.path().join("rotated.pdf");
+    json(&["pdf-rotate", s(&out), "--angle", "90", "-o", s(&rotated)]);
+    let listed = json(&["pdf-annotations", s(&rotated)]);
+    assert_eq!(listed["count"], 7, "{listed}");
+    assert_eq!(listed["by_type"]["highlight"], 2);
+    assert_eq!(listed["annotations"][0]["author"], "Reviewer");
+    let doc = Document::load(&rotated).unwrap();
+    let quads = doc
+        .objects
+        .values()
+        .filter_map(|object| object.as_dict().ok())
+        .filter(|dict| dict.get(b"QuadPoints").is_ok())
+        .count();
+    assert_eq!(quads, 3);
+    let text = json(&["pdf-to-text", s(&rotated), "--pages", "2"]);
+    assert!(
+        text["text"].as_str().unwrap().contains("Approved"),
+        "{text}"
+    );
+    let cleaned = dir.path().join("cleaned.pdf");
+    let value = json(&[
+        "pdf-remove-annotations",
+        s(&rotated),
+        "--kinds",
+        "highlight",
+        "ink",
+        "-o",
+        s(&cleaned),
+    ]);
+    assert_eq!(value["removed"], 3);
+    assert_eq!(value["remaining"], 4);
+    let (code, _, err) = run(&[
+        "pdf-annotate",
+        s(&input),
+        "--annotations",
+        r##"[{"type":"note","page":1,"x":5,"y":5,"text":"hi","colour":"#ff0000"}]"##,
+    ]);
+    assert_eq!(code, 2);
+    assert!(err.contains("unknown key `colour`"), "{err}");
+}
+
+#[test]
+fn edits_place_content_and_pages() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = fixture(dir.path(), "a.pdf", 2);
+    let out = dir.path().join("edited.pdf");
+    let value = json(&[
+        "pdf-edit",
+        s(&input),
+        "--operations",
+        r##"[{"op":"whiteout","page":1,"x":60,"y":60,"width":400,"height":50},{"op":"text","page":"all","x":72,"y":200,"text":"Stamped by Kimoyo","font_size":18,"color":"#1f6feb"},{"op":"rect","page":2,"x":72,"y":300,"width":100,"height":40,"fill":"#eeeeee"},{"op":"blank","after":2,"size":"a4"}]"##,
+        "-o",
+        s(&out),
+    ]);
+    assert_eq!(value["operations"], 4);
+    assert_eq!(pages(&out), 3);
+    let text = json(&["pdf-to-text", s(&out), "--pages", "1-2"]);
+    let text = text["text"].as_str().unwrap();
+    assert_eq!(text.matches("Stamped by Kimoyo").count(), 2, "{text}");
+    let (code, _, err) = run(&[
+        "pdf-edit",
+        s(&input),
+        "--operations",
+        r#"[{"op":"text","page":1,"x":72,"y":72,"text":"x","font_size":900}]"#,
+    ]);
+    assert_eq!(code, 2);
+    assert!(err.contains("font_size"), "{err}");
+}

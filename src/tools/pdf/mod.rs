@@ -1,12 +1,16 @@
 use crate::registry::{Category, Tool, alias, example};
-use crate::spec::{Param, choice, file, files, flag, float, int, json_value, out, short, text};
+use crate::spec::{
+    Param, choice, file, files, flag, float, int, json_value, list, out, short, text,
+};
 use crate::{aliases, examples, params};
 
+mod annotate;
 mod assemble;
 mod business;
 mod common;
 mod convert;
 mod draw;
+mod edit;
 mod extract;
 mod flow;
 mod font;
@@ -14,7 +18,10 @@ mod forms;
 mod images;
 mod inspect;
 mod layout;
+mod locate;
 mod navigate;
+mod ops;
+mod redact;
 pub mod render;
 mod secure;
 mod stamp;
@@ -508,6 +515,93 @@ pub fn tools() -> Vec<Tool> {
         .aliases(aliases![
             alias("sign-pdf", "Add a signature to a PDF"),
             alias("pdf-signature", "Stamp a signature on a PDF"),
+        ]),
+        Tool::new(
+            "pdf-annotate",
+            Category::Pdf,
+            "Add real, editable PDF annotations (highlight, underline, strikeout, squiggly, sticky notes, text boxes, ink, rectangles, ellipses), or list and remove them",
+            params![
+                INPUT,
+                choice("action", "add annotations, list them, or remove them", &["add", "list", "remove"]).default("add"),
+                json_value("annotations", "For add: JSON array of objects with `type` (highlight, underline, strikeout, squiggly, note, freetext, ink, rectangle, ellipse) and `page`. Markup types take `text` to search for (with regex, match_case, whole_word, first_only) or `rects` of [x, y, width, height]; note takes x, y, text, icon, open; freetext takes x, y, text, width, height, font_size, color, background, border, border_width, align; ink takes `paths` of [x, y] point lists and width; rectangle and ellipse take x, y, width, height, fill, border_width. All take color (hex) and opacity; markup, ink and shapes take a `comment`. Coordinates are points from the top-left corner of the page as displayed").optional(),
+                short("author", "Author name stored on added annotations").len(1, 200).optional(),
+                short("pages", "For list or remove: pages to look at, like 1-3,5 or odd").len(1, 2000).optional(),
+                list("kinds", "For list or remove: annotation types to match, like highlight, note, ink, link (remove skips links unless named)").len(1, 20).item_len(40).optional(),
+                int("index", "For remove: the annotation number on the single page named by `pages`, as shown by list", 1, 100_000).optional(),
+                OUT_PDF,
+            ],
+            annotate::annotate,
+        )
+        .examples(examples![
+            example("Highlight a phrase and add a sticky note", r##"{"input":"{pdf}","author":"Ada","annotations":[{"type":"highlight","text":"lazy dog","page":1,"first_only":true,"comment":"Check this"},{"type":"note","page":1,"x":520,"y":40,"text":"Reviewed","icon":"comment"}],"output":"{out}/annotated.pdf"}"##).expect("added: 2"),
+            example("Box, circle, ink and a text box", r##"{"input":"{pdf2}","annotations":[{"type":"rectangle","page":1,"x":60,"y":80,"width":200,"height":40,"color":"#d00000"},{"type":"ellipse","page":1,"x":300,"y":80,"width":120,"height":50,"fill":"#ffe066","opacity":0.6},{"type":"ink","page":1,"paths":[[[80,300],[140,330],[200,300]]],"width":3},{"type":"freetext","page":1,"x":72,"y":400,"text":"Approved for release","font_size":14,"border":"#333333","background":"#fffbe6"},{"type":"strikeout","page":1,"rects":[[72,200,180,12]]}],"output":"{out}/marked.pdf"}"##).expect("added: 5"),
+            example("List the annotations in a PDF", r##"{"input":"{form_pdf}","action":"list"}"##).expect("annotation"),
+        ])
+        .writes()
+        .aliases(aliases![
+            alias("annotate-pdf", "Annotate a PDF"),
+            alias("pdf-annotator", "Highlight, comment on and mark up a PDF"),
+            alias("pdf-highlight", "Highlight text in a PDF"),
+            alias("pdf-markup", "Mark up a PDF with highlights, notes and shapes"),
+            alias("pdf-comment", "Add comments and sticky notes to a PDF"),
+            alias("pdf-annotations", "List the annotations in a PDF").preset(&[("action", "list")]),
+            alias("pdf-remove-annotations", "Remove annotations from a PDF").preset(&[("action", "remove")]),
+        ]),
+        Tool::new(
+            "pdf-edit",
+            Category::Pdf,
+            "Edit PDF pages from a JSON list of operations: place text, images and shapes, white out areas, and rotate, delete or insert pages",
+            params![
+                INPUT,
+                json_value("operations", "JSON array of operations applied in order, each with an `op`: text (page, x, y, text, font_size, font regular|bold|mono, color, align, rotate, opacity, line_height, width), image (page, path, x, y, width, height, opacity, rotate), rect and ellipse (page, x, y, width, height, fill, stroke, stroke_width, opacity), whiteout (page, x, y, width, height, color), line (page, x1, y1, x2, y2, color, width, opacity), rotate (page, angle), delete (page), blank (after, size, landscape, count). `page` is a number or a list like 1-3 or all; coordinates are points from the top-left corner of the page as displayed"),
+                OUT_PDF,
+            ],
+            edit::edit,
+        )
+        .examples(examples![
+            example("Stamp text and a logo on the first page", r##"{"input":"{pdf}","operations":[{"op":"whiteout","page":1,"x":40,"y":40,"width":300,"height":40},{"op":"text","page":1,"x":48,"y":48,"text":"APPROVED","font":"bold","font_size":24,"color":"#0a7d32"},{"op":"image","page":1,"path":"{alpha}","x":480,"y":40,"width":64}],"output":"{out}/edited.pdf"}"##).expect("operations: 3"),
+            example("Rotated note, shapes and page changes", r##"{"input":"{pdf}","operations":[{"op":"text","page":"all","x":300,"y":420,"text":"DRAFT","font_size":60,"align":"center","rotate":30,"opacity":0.25,"color":"#888888"},{"op":"rect","page":2,"x":60,"y":100,"width":200,"height":80,"stroke":"#d00000","stroke_width":2},{"op":"line","page":2,"x1":60,"y1":200,"x2":400,"y2":200,"width":1.5},{"op":"rotate","page":3,"angle":90},{"op":"blank","after":4},{"op":"delete","page":1}],"output":"{out}/reworked.pdf"}"##).expect("pages: 4"),
+        ])
+        .writes()
+        .aliases(aliases![
+            alias("pdf-editor", "Edit a PDF: add text, images and shapes"),
+            alias("pdf-studio", "Edit PDF pages with text, images, shapes and page operations"),
+            alias("edit-pdf", "Edit a PDF"),
+            alias("pdf-add-text", "Place text on PDF pages"),
+            alias("pdf-add-image", "Place an image on PDF pages"),
+            alias("pdf-whiteout", "Cover parts of PDF pages with white boxes"),
+        ]),
+        Tool::new(
+            "pdf-redact",
+            Category::Pdf,
+            "Truly redact a PDF: find words, patterns or areas, burn black boxes into a raster of each affected page so nothing underneath survives, and strip metadata, attachments and matching form fields",
+            params![
+                INPUT,
+                list("terms", "Words or phrases to redact").len(1, 1000).item_len(500).optional(),
+                list("patterns", "Built-in patterns to redact: emails, phones, cards, ssn, ips, urls").len(1, 6).item_len(20).optional(),
+                json_value("areas", "JSON array of rectangles to black out: {page, x, y, width, height} in points from the top-left corner; page may be a list like 1-3 or all").optional(),
+                flag("regex", "Treat each term as a regular expression"),
+                flag("case_sensitive", "Match terms with exact case"),
+                flag("whole_word", "Match terms only as whole words"),
+                PAGES_ALL,
+                int("dpi", "Resolution for the rasterized redacted pages", 72, 600).default("200"),
+                short("color", "Box color as hex, like #000000").len(3, 7).default("#000000"),
+                float("padding", "Extra margin around each match in points", 0.0, 20.0).default("1"),
+                flag("dry_run", "Only report what would be redacted; write nothing"),
+                OUT_PDF,
+            ],
+            redact::redact,
+        )
+        .examples(examples![
+            example("Redact a phrase everywhere", r##"{"input":"{pdf2}","terms":["lazy dog"],"output":"{out}/redacted.pdf"}"##).expect("verified: true"),
+            example("Redact links and black out a box", r##"{"input":"{guide_pdf}","patterns":["urls","emails"],"areas":[{"page":1,"x":40,"y":40,"width":200,"height":30}],"dpi":150,"output":"{out}/clean.pdf"}"##).expect("pages_redacted: [1]"),
+            example("Preview matches without writing", r##"{"input":"{pdf}","terms":["fox jumps"],"pages":"1","dry_run":true}"##).expect("Would redact"),
+        ])
+        .writes()
+        .aliases(aliases![
+            alias("redact-pdf", "Permanently remove text and areas from a PDF"),
+            alias("pdf-redaction", "Securely redact a PDF"),
+            alias("pdf-redactor", "Black out private text in a PDF"),
         ]),
         Tool::new(
             "pdf-n-up",
