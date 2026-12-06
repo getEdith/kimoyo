@@ -231,9 +231,12 @@ impl Method {
                 index >= 2 && parts[index - 2] == "cellar" && parts[index - 1] == "kimoyo"
             },
             Self::Deno => |parts, index| {
-                index >= 2
+                (index >= 2
                     && parts[index - 2] == "registry.npmjs.org"
-                    && parts[index - 1].starts_with("kimoyo-")
+                    && parts[index - 1].starts_with("kimoyo-"))
+                    || (index >= 1
+                        && parts[index - 1] == ".deno"
+                        && parts[index].starts_with("kimoyo-"))
             },
             Self::Mise(_) => |parts, index| {
                 index >= 2
@@ -267,6 +270,13 @@ pub fn detect(executable: &Path, host: &Host) -> Method {
         return Method::Runner(Runner::YarnDlx);
     }
     if has("node_modules") {
+        if has(".deno") {
+            return if follows(".kimoyo", "node_modules") {
+                Method::Deno
+            } else {
+                project(executable)
+            };
+        }
         if has("dlx") && has(".pnpm") {
             return Method::Runner(Runner::PnpmDlx);
         }
@@ -386,6 +396,7 @@ fn ledger_lists(executable: &Path, ledger: &[&str], needle: &str) -> bool {
 }
 
 fn version_name(name: &str) -> Option<Version> {
+    let name = name.rsplit_once('@').map_or(name, |(_, version)| version);
     let core = name.trim_start_matches('v').split('_').next()?;
     Version::parse(core).ok()
 }
@@ -685,6 +696,18 @@ mod tests {
             ..Host::default()
         };
         for path in [
+            "/Users/pat/.deno/bin/.kimoyo/node_modules/.deno/kimoyo-darwin-arm64@0.1.0/node_modules/kimoyo-darwin-arm64/bin/kimoyo",
+            r"C:\Users\pat\.deno\bin\.kimoyo\node_modules\.deno\kimoyo-win32-x64@0.2.0\node_modules\kimoyo-win32-x64\bin\kimoyo.exe",
+        ] {
+            assert_eq!(method(path), Method::Deno, "{path}");
+        }
+        assert_eq!(
+            method(
+                "/work/app/node_modules/.deno/kimoyo-linux-x64@0.2.0/node_modules/kimoyo-linux-x64/bin/kimoyo"
+            ),
+            Method::Project(PathBuf::from("/work/app"))
+        );
+        for path in [
             "/Users/pat/Library/Caches/deno/npm/registry.npmjs.org/kimoyo-darwin-arm64/0.2.0/bin/kimoyo",
             "/home/pat/.cache/deno/npm/registry.npmjs.org/kimoyo-linux-x64/0.2.0/bin/kimoyo",
             r"C:\Users\pat\AppData\Local\deno\npm\registry.npmjs.org\kimoyo-win32-x64\0.2.0\bin\kimoyo.exe",
@@ -738,6 +761,26 @@ mod tests {
             cellar.join("0.10.0").join("bin").join("kimoyo")
         );
         assert_eq!(Method::Standalone.installed_executable(&old), old);
+        let deno = root
+            .path()
+            .join(".kimoyo")
+            .join("node_modules")
+            .join(".deno");
+        let inside = |version: &str| {
+            deno.join(format!("kimoyo-darwin-arm64@{version}"))
+                .join("node_modules")
+                .join("kimoyo-darwin-arm64")
+                .join("bin")
+                .join("kimoyo")
+        };
+        for version in ["0.1.0", "0.2.0"] {
+            fs::create_dir_all(inside(version).parent().unwrap()).unwrap();
+            fs::write(inside(version), b"").unwrap();
+        }
+        assert_eq!(
+            Method::Deno.installed_executable(&inside("0.1.0")),
+            inside("0.2.0")
+        );
     }
 
     #[test]
