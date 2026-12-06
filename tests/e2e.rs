@@ -40,6 +40,15 @@ fn tool_reads_positional_and_stdin() {
 }
 
 #[test]
+fn positional_also_accepts_its_flag() {
+    let (code, out, _) = run(&["kebab-case", "--text", "Hello Big World"], None);
+    assert_eq!(code, 0);
+    assert_eq!(out, "hello-big-world\n");
+    let (code, _, _) = run(&["kebab-case", "--text", "a", "b"], None);
+    assert_eq!(code, 2);
+}
+
+#[test]
 fn invalid_arguments_exit_with_two() {
     let (code, _, err) = run(&["lorem-ipsum", "--count", "0"], None);
     assert_eq!(code, 2, "{err}");

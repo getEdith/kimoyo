@@ -14,6 +14,19 @@ use crate::{docs, mcp};
 
 const ABOUT: &str = "Hundreds of file, image, PDF, audio, data and developer tools in one binary";
 
+const FLAG_FORM: &str = "__flag";
+
+fn flag_form(param: &Param) -> Arg {
+    let named = Param {
+        positional: false,
+        ..*param
+    };
+    tool_arg(&named)
+        .id(format!("{}{FLAG_FORM}", param.name))
+        .hide(true)
+        .conflicts_with(param.name)
+}
+
 fn tool_arg(param: &Param) -> Arg {
     let long = param.flag_name();
     let mut arg = Arg::new(param.name.to_owned())
@@ -62,6 +75,9 @@ fn tool_command(
     }
     for param in tool.params {
         command = command.arg(tool_arg(param));
+        if param.positional {
+            command = command.arg(flag_form(param));
+        }
         if param.accepts_file() {
             command = command.arg(
                 Arg::new(param.file_key())
@@ -177,29 +193,34 @@ fn overview() -> String {
     text
 }
 
+fn value_of(param: &Param, matches: &ArgMatches, id: &str) -> Result<Option<Value>> {
+    Ok(match param.kind {
+        Kind::Bool => matches.get_flag(id).then_some(Value::Bool(true)),
+        Kind::Int { .. } => matches.get_one::<i64>(id).map(|value| Value::from(*value)),
+        Kind::Float { .. } => matches.get_one::<f64>(id).map(|value| Value::from(*value)),
+        Kind::Files { .. } | Kind::List { .. } => matches
+            .get_many::<String>(id)
+            .map(|values| Value::Array(values.map(|value| Value::String(value.clone())).collect())),
+        Kind::Json => match matches.get_one::<String>(id) {
+            Some(raw) => Some(serde_json::from_str(raw).map_err(|error| {
+                anyhow::Error::new(Invalid(format!("`{id}` is not valid JSON: {error}")))
+            })?),
+            None => None,
+        },
+        _ => matches
+            .get_one::<String>(id)
+            .map(|value| Value::String(value.clone())),
+    })
+}
+
 fn collect(found: &Found, matches: &ArgMatches) -> Result<Map<String, Value>> {
     let mut map = Map::new();
     for param in found.tool.params {
         let id = param.name;
-        let value = match param.kind {
-            Kind::Bool => matches.get_flag(id).then_some(Value::Bool(true)),
-            Kind::Int { .. } => matches.get_one::<i64>(id).map(|value| Value::from(*value)),
-            Kind::Float { .. } => matches.get_one::<f64>(id).map(|value| Value::from(*value)),
-            Kind::Files { .. } | Kind::List { .. } => {
-                matches.get_many::<String>(id).map(|values| {
-                    Value::Array(values.map(|value| Value::String(value.clone())).collect())
-                })
-            }
-            Kind::Json => match matches.get_one::<String>(id) {
-                Some(raw) => Some(serde_json::from_str(raw).map_err(|error| {
-                    anyhow::Error::new(Invalid(format!("`{id}` is not valid JSON: {error}")))
-                })?),
-                None => None,
-            },
-            _ => matches
-                .get_one::<String>(id)
-                .map(|value| Value::String(value.clone())),
-        };
+        let mut value = value_of(param, matches, id)?;
+        if value.is_none() && param.positional {
+            value = value_of(param, matches, &format!("{id}{FLAG_FORM}"))?;
+        }
         if let Some(value) = value {
             drop(map.insert(id.to_owned(), value));
         }
