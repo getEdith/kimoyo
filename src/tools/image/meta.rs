@@ -239,8 +239,13 @@ pub fn blocks(bytes: &[u8], format: Format) -> Vec<&'static str> {
             }
         }
         Format::Tiff => add("EXIF"),
+        Format::Heic => {
+            if read_exif(bytes).is_some() {
+                add("EXIF");
+            }
+        }
         Format::Avif => {
-            if let Ok(mut decoder) = decoder_for(Cursor::new(bytes), image::ImageFormat::Avif) {
+            if let Ok(mut decoder) = decoder_for(Cursor::new(bytes), Format::Avif) {
                 if decoder.exif_metadata().ok().flatten().is_some() {
                     add("EXIF");
                 }
@@ -299,13 +304,14 @@ fn image_metadata(args: &Args) -> Result<Output> {
     let path = args.path("input")?;
     let format = detect(&path)?;
     let bytes = fs::read(&path).with_context(|| format!("failed to read {}", path.display()))?;
-    let decoder = decoder_for(Cursor::new(&bytes), format.image_format())
-        .map_err(|error| unsupported_input(format!("cannot decode {}: {error}", path.display())))?;
+    let decoder = decoder_for(Cursor::new(&bytes), format).map_err(|error| {
+        crate::spec::unsupported(format!("cannot decode {}: {error}", path.display()))
+    })?;
     let (stored_width, stored_height) = decoder.dimensions();
     let color = decoder.color_type();
     let exif = read_exif(&bytes);
     let orientation = exif.as_ref().and_then(orientation_of).unwrap_or(1);
-    let (width, height) = if orientation >= 5 {
+    let (width, height) = if orientation >= 5 && format != Format::Heic {
         (stored_height, stored_width)
     } else {
         (stored_width, stored_height)
@@ -540,6 +546,12 @@ pub fn strip(
         | Format::Farbfeld
         | Format::Dds => (bytes.to_vec(), true),
         Format::Avif => (super::avif_meta::strip(bytes, keep_icc)?, true),
+        Format::Heic | Format::Psd | Format::Jpeg2000 | Format::Exr | Format::Icns => {
+            return Err(crate::spec::unsupported(format!(
+                "metadata cannot be removed from {} files in place; convert them with image-convert to PNG or JPEG first",
+                format.name().to_ascii_uppercase()
+            )));
+        }
         Format::Tiff => {
             let image = image::load_from_memory_with_format(bytes, image::ImageFormat::Tiff)
                 .map_err(|error| unsupported_input(format!("cannot decode TIFF: {error}")))?;
@@ -639,7 +651,7 @@ fn remove_metadata(args: &Args) -> Result<Output> {
 }
 
 fn load_check(bytes: &[u8], format: Format, input: &Path) -> Result<DynamicImage> {
-    decode_bytes(bytes, format.image_format()).map_err(|error| {
+    decode_bytes(bytes, format).map_err(|error| {
         anyhow::anyhow!(
             "cleaning {} produced an unreadable image: {error}",
             input.display()

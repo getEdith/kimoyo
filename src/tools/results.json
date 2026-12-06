@@ -623,6 +623,56 @@
       "array"
     ]
   },
+  "audio-tags": {
+    "album": [
+      "null"
+    ],
+    "album_artist": [
+      "null"
+    ],
+    "artist": [
+      "null",
+      "string"
+    ],
+    "cleared": [
+      "boolean"
+    ],
+    "comment": [
+      "null"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "file": [
+      "string"
+    ],
+    "files": [
+      "array"
+    ],
+    "genre": [
+      "null"
+    ],
+    "pictures": [
+      "array"
+    ],
+    "tag_types": [
+      "array"
+    ],
+    "title": [
+      "null",
+      "string"
+    ],
+    "track": [
+      "null"
+    ],
+    "track_total": [
+      "null"
+    ],
+    "year": [
+      "null",
+      "number"
+    ]
+  },
   "audio-tempo": {
     "channels": [
       "number"
@@ -2619,6 +2669,9 @@
     ],
     "peak_dbfs": [
       "number"
+    ],
+    "re_encoded": [
+      "boolean"
     ],
     "sample_rate": [
       "number"

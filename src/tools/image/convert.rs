@@ -68,6 +68,12 @@ pub fn tools() -> Vec<Tool> {
             alias("avif-to-jpg", "Convert AVIF images to JPEG").preset(&[("format", "jpeg")]),
             alias("avif-to-png", "Convert AVIF images to PNG, keeping transparency").preset(&[("format", "png")]),
             alias("png-to-qoi", "Convert PNG images to QOI").preset(&[("format", "qoi")]),
+            alias("heic-to-jpg", "Convert iPhone HEIC/HEIF photos to JPEG").preset(&[("format", "jpeg")]),
+            alias("heic-to-png", "Convert iPhone HEIC/HEIF photos to PNG").preset(&[("format", "png")]),
+            alias("psd-to-png", "Convert Photoshop PSD files (the flattened image) to PNG").preset(&[("format", "png")]),
+            alias("jp2-to-png", "Convert JPEG 2000 images to PNG").preset(&[("format", "png")]),
+            alias("exr-to-png", "Convert OpenEXR images to 16-bit sRGB PNG").preset(&[("format", "png")]),
+            alias("icns-to-png", "Convert the largest icon in a macOS ICNS file to PNG").preset(&[("format", "png")]),
         ]),
         Tool::new(
             "image-compress",

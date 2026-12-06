@@ -598,12 +598,14 @@ pub fn decode(path: &Path, bytes: &[u8]) -> Result<DynamicImage> {
             path.display()
         ))
     };
-    let Some(format) =
-        crate::tools::image::sniff(bytes).or_else(|| ImageFormat::from_path(path).ok())
-    else {
+    let Some(format) = crate::tools::image::sniff(bytes).or_else(|| {
+        path.extension()
+            .and_then(|ext| crate::tools::image::Format::from_name(&ext.to_string_lossy()))
+    }) else {
         return Err(unsupported(format!(
-            "{} is not a supported image (PNG, JPEG, WebP, AVIF, GIF, BMP, TIFF, ICO, QOI, TGA, PNM, HDR, farbfeld, DDS or SVG)",
-            path.display()
+            "{} is not a supported image ({} or SVG)",
+            path.display(),
+            crate::tools::image::READABLE
         )));
     };
     let mut decoder = crate::tools::image::decoder_for(Cursor::new(bytes), format)
