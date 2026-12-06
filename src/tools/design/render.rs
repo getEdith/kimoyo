@@ -594,21 +594,16 @@ pub fn decode(path: &Path, bytes: &[u8]) -> Result<DynamicImage> {
             path.display()
         ))
     };
-    let mut reader = image::ImageReader::new(Cursor::new(bytes))
-        .with_guessed_format()
+    let Some(format) =
+        crate::tools::image::sniff(bytes).or_else(|| ImageFormat::from_path(path).ok())
+    else {
+        return Err(invalid(format!(
+            "{} is not a supported image (PNG, JPEG, WebP, AVIF, GIF, BMP, TIFF, ICO, QOI, TGA, PNM, HDR, farbfeld, DDS or SVG)",
+            path.display()
+        )));
+    };
+    let mut decoder = crate::tools::image::decoder_for(Cursor::new(bytes), format)
         .map_err(|error| unreadable(&error))?;
-    if reader.format().is_none() {
-        match ImageFormat::from_path(path) {
-            Ok(format) => reader.set_format(format),
-            Err(_) => {
-                return Err(invalid(format!(
-                    "{} is not a supported image (PNG, JPEG, WebP, GIF, BMP, TIFF, ICO, QOI, TGA, PNM, HDR, farbfeld, DDS or SVG)",
-                    path.display()
-                )));
-            }
-        }
-    }
-    let mut decoder = reader.into_decoder().map_err(|error| unreadable(&error))?;
     crate::tools::guard_decoder(&mut decoder, "the image")?;
     let (width, height) = decoder.dimensions();
     check_size(width, height)?;

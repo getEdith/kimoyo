@@ -27,7 +27,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "image-convert",
             Category::Image,
-            "Convert images between PNG, JPEG, WebP (lossless), GIF, BMP, TIFF, ICO, QOI, TGA, PNM, HDR and farbfeld (DDS is read too), optionally shrinking them",
+            "Convert images between PNG, JPEG, WebP (lossless), GIF, BMP, TIFF, ICO, QOI, TGA, PNM, HDR and farbfeld (AVIF and DDS are read too), optionally shrinking them",
             params![
                 files("input", "Images to convert").pos(),
                 choice("format", "Target format", FORMATS),
@@ -43,6 +43,7 @@ pub fn tools() -> Vec<Tool> {
             example("PNG to lossless WebP", r##"{"input":["{image}"],"format":"webp","output":"{out}/photo.webp"}"##).expect("webp: lossless"),
             example("Batch to JPEG, at most 400 pixels wide", r##"{"input":["{image}","{alpha}"],"format":"jpeg","max_width":400,"output":"{out}"}"##).expect("400x250"),
             example("JPEG to Targa", r##"{"input":["{photo}"],"format":"tga","output":"{out}/photo.tga"}"##).expect("format: tga"),
+            example("AVIF to JPEG", r##"{"input":["{avif}"],"format":"jpeg","output":"{out}/avif.jpg"}"##).expect("width: 64"),
         ])
         .writes()
         .aliases(aliases![
@@ -63,6 +64,8 @@ pub fn tools() -> Vec<Tool> {
             alias("dds-to-png", "Convert DirectDraw Surface (DDS) textures to PNG").preset(&[("format", "png")]),
             alias("hdr-to-png", "Convert Radiance HDR images to PNG").preset(&[("format", "png")]),
             alias("qoi-to-png", "Convert QOI images to PNG").preset(&[("format", "png")]),
+            alias("avif-to-jpg", "Convert AVIF images to JPEG").preset(&[("format", "jpeg")]),
+            alias("avif-to-png", "Convert AVIF images to PNG, keeping transparency").preset(&[("format", "png")]),
             alias("png-to-qoi", "Convert PNG images to QOI").preset(&[("format", "qoi")]),
         ]),
         Tool::new(

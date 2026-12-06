@@ -4,14 +4,16 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 use exif::{Exif, In, Tag};
-use image::{DynamicImage, ImageDecoder, ImageReader};
+use image::{DynamicImage, ImageDecoder};
 use img_parts::jpeg::{Jpeg, markers};
 use img_parts::png::Png;
 use img_parts::webp::{CHUNK_XMP, WebP};
 use img_parts::{ImageEXIF, ImageICC};
 use serde_json::{Map, Value, json};
 
-use super::common::{Format, OUT_HELP, detect, encode, invalid, parallel};
+use super::common::{
+    Format, OUT_HELP, decode_bytes, decoder_for, detect, encode, invalid, parallel,
+};
 use crate::output::{self, Output};
 use crate::registry::{Category, Tool, example};
 use crate::spec::{Args, flag, out};
@@ -243,6 +245,19 @@ pub fn blocks(bytes: &[u8], format: Format) -> Vec<&'static str> {
             }
         }
         Format::Tiff => add("EXIF"),
+        Format::Avif => {
+            if let Ok(mut decoder) = decoder_for(Cursor::new(bytes), image::ImageFormat::Avif) {
+                if decoder.exif_metadata().ok().flatten().is_some() {
+                    add("EXIF");
+                }
+                if decoder.xmp_metadata().ok().flatten().is_some() {
+                    add("XMP");
+                }
+                if decoder.icc_profile().ok().flatten().is_some() {
+                    add("ICC profile");
+                }
+            }
+        }
         _ => {}
     }
     found
@@ -290,8 +305,7 @@ fn image_metadata(args: &Args) -> Result<Output> {
     let path = args.path("input")?;
     let format = detect(&path)?;
     let bytes = fs::read(&path).with_context(|| format!("failed to read {}", path.display()))?;
-    let decoder = ImageReader::with_format(Cursor::new(&bytes), format.image_format())
-        .into_decoder()
+    let decoder = decoder_for(Cursor::new(&bytes), format.image_format())
         .map_err(|error| invalid(format!("cannot decode {}: {error}", path.display())))?;
     let (stored_width, stored_height) = decoder.dimensions();
     let color = decoder.color_type();
@@ -531,6 +545,11 @@ pub fn strip(
         | Format::Hdr
         | Format::Farbfeld
         | Format::Dds => (bytes.to_vec(), true),
+        Format::Avif => {
+            return Err(invalid(
+                "metadata cannot be removed from AVIF files in place; convert them with avif-to-png or avif-to-jpg first",
+            ));
+        }
         Format::Tiff => {
             let image = image::load_from_memory_with_format(bytes, image::ImageFormat::Tiff)
                 .map_err(|error| invalid(format!("cannot decode TIFF: {error}")))?;
@@ -630,7 +649,7 @@ fn remove_metadata(args: &Args) -> Result<Output> {
 }
 
 fn load_check(bytes: &[u8], format: Format, input: &Path) -> Result<DynamicImage> {
-    image::load_from_memory_with_format(bytes, format.image_format()).map_err(|error| {
+    decode_bytes(bytes, format.image_format()).map_err(|error| {
         anyhow::anyhow!(
             "cleaning {} produced an unreadable image: {error}",
             input.display()

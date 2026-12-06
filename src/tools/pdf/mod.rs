@@ -15,9 +15,11 @@ mod images;
 mod inspect;
 mod layout;
 mod navigate;
-mod render;
+pub mod render;
 mod secure;
 mod stamp;
+
+pub use common::{PAGES_HELP, parse_pages};
 
 const INPUT: Param = file("input", "PDF file").pos();
 const OUT_PDF: Param = out("Output PDF file, or a folder");

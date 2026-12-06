@@ -14,6 +14,7 @@ mod media;
 mod pdf;
 mod security;
 mod style;
+mod term;
 mod text;
 
 pub fn all() -> Vec<Tool> {
@@ -30,6 +31,7 @@ pub fn all() -> Vec<Tool> {
     tools.extend(calc::tools());
     tools.extend(clock::tools());
     tools.extend(style::tools());
+    tools.extend(term::tools());
     tools
 }
 

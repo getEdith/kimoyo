@@ -52,7 +52,7 @@ const CONSTANTS: &[(&str, f64)] = &[
     ("pi", PI),
     ("e", E),
     ("tau", TAU),
-    ("phi", 1.618_033_988_749_895),
+    ("phi", std::f64::consts::GOLDEN_RATIO),
 ];
 
 const MAX_DEPTH: usize = 200;

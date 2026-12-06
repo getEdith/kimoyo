@@ -21,7 +21,7 @@ mod property_tests;
 #[cfg(test)]
 mod tests;
 
-pub use common::parallel;
+pub use common::{decoder_for, parallel, sniff};
 
 pub const INPUT: Param = file("input", "Image file").pos();
 pub const INPUTS: Param = files("input", "One or more image files").pos();
