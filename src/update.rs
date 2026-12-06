@@ -80,9 +80,16 @@ pub fn run(matches: &ArgMatches, json: bool) -> Result<()> {
             }
             run_manager(argv, json)?;
             if let Some(installed) = installed_version(&executable) {
+                ensure!(
+                    installed > current,
+                    "`{}` finished, but kimoyo is still {installed}; {} may not be published for {} yet",
+                    argv.join(" "),
+                    release.version,
+                    managed.label()
+                );
                 if installed < release.version {
                     note(&format!(
-                        "warning: {} installed kimoyo {installed}; {} is released but may not be published there yet",
+                        "warning: {} installed kimoyo {installed}; {} may not be published for it yet",
                         managed.label(),
                         release.version
                     ));
