@@ -76,3 +76,48 @@ jobs:
         run: |
           gh release create "$TAG" dist/* --repo "${{ github.repository }}" --title "$TAG" --generate-notes \
             || gh release upload "$TAG" dist/* --repo "${{ github.repository }}" --clobber
+
+  npm:
+    name: Publish to npm
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - name: Publish packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NPM_PROVENANCE: '1'
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: ./scripts/publish-npm.sh "${TAG#v}"
+
+  crates:
+    name: Publish to crates.io
+    needs: release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Publish crate
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          status=$(curl -s -o /dev/null -w '%{http_code}' -A "kimoyo-release" "https://crates.io/api/v1/crates/kimoyo/$version")
+          if [ "$status" = "200" ]; then
+            echo "kimoyo $version is already on crates.io"
+          else
+            cargo publish --locked
+          fi

@@ -23,6 +23,9 @@ publish() {
   if [ -n "${NPM_OTP:-}" ]; then
     args+=(--otp "$NPM_OTP")
   fi
+  if [ -n "${NPM_PROVENANCE:-}" ]; then
+    args+=(--provenance)
+  fi
   npm "${args[@]}" "$1"
 }
 
