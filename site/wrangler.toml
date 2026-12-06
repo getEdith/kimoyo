@@ -1,0 +1,11 @@
+name = "kimoyo-site"
+compatibility_date = "2026-11-01"
+workers_dev = false
+
+[assets]
+directory = "./dist"
+not_found_handling = "404-page"
+
+[[routes]]
+pattern = "kimoyo.pulkit.page"
+custom_domain = true

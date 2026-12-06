@@ -118,6 +118,30 @@ fn catalog() -> Value {
     json!({ "version": env!("CARGO_PKG_VERSION"), "tools": tools })
 }
 
+fn llms() -> String {
+    let (tools, aliases) = registry::count_names();
+    let mut text = format!(
+        "# Kimoyo\n\n> {tools} local tools (plus {aliases} aliases) for images, PDFs, audio, video containers, data, text, encoding, hashing, keys, colors, QR codes and calculators in one native binary, with a built-in MCP server.\n\n\
+         Install with `npm i -g kimoyo` or `curl -fsSL https://kimoyo.pulkit.page/install.sh | sh`. \
+         Run `kimoyo <tool> --help`, `kimoyo describe <tool> --json` for the JSON Schema, and `kimoyo mcp install` to connect Claude Code, Codex, Cursor, VS Code, Windsurf and Gemini CLI. \
+         Over MCP the default tools are search_tools, describe_tool and run_tool; `kimoyo mcp --tools all` exposes every tool directly.\n"
+    );
+    for category in Category::ALL {
+        let members: Vec<&Tool> = registry::tools()
+            .iter()
+            .filter(|tool| tool.category == category)
+            .collect();
+        if members.is_empty() {
+            continue;
+        }
+        text.push_str(&format!("\n## {}\n\n", category.label()));
+        for tool in members {
+            text.push_str(&format!("- `{}`: {}\n", tool.name, tool.summary));
+        }
+    }
+    text
+}
+
 pub fn write(out: &str) -> Result<()> {
     let folder = Path::new(out);
     fs::create_dir_all(folder).with_context(|| format!("failed to create {out}"))?;
@@ -132,5 +156,6 @@ pub fn write(out: &str) -> Result<()> {
         folder.join("catalog.json"),
         serde_json::to_string_pretty(&catalog())? + "\n",
     )?;
+    fs::write(folder.join("llms.txt"), llms())?;
     Ok(())
 }

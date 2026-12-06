@@ -1,0 +1,78 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag to build, such as v0.1.0
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ matrix.asset }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, target: aarch64-apple-darwin, asset: kimoyo-macos-aarch64 }
+          - { os: macos-latest, target: x86_64-apple-darwin, asset: kimoyo-macos-x86_64 }
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-musl, asset: kimoyo-linux-x86_64 }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl, asset: kimoyo-linux-aarch64 }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, asset: kimoyo-windows-x86_64.exe }
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - if: contains(matrix.target, 'musl')
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - run: cargo build --release --locked --target ${{ matrix.target }}
+      - name: Stage binary
+        shell: bash
+        run: |
+          mkdir -p dist
+          if [[ "${{ matrix.target }}" == *windows* ]]; then
+            cp "target/${{ matrix.target }}/release/kimoyo.exe" "dist/${{ matrix.asset }}"
+          else
+            cp "target/${{ matrix.target }}/release/kimoyo" "dist/${{ matrix.asset }}"
+          fi
+      - if: "!contains(matrix.target, 'windows') && !contains(matrix.target, 'x86_64-apple')"
+        name: Smoke test
+        shell: bash
+        run: |
+          "dist/${{ matrix.asset }}" --version
+          "dist/${{ matrix.asset }}" list --json > /dev/null
+          echo "hello world" | "dist/${{ matrix.asset }}" kebab-case
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: dist/${{ matrix.asset }}
+
+  release:
+    name: Publish GitHub release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        run: cd dist && sha256sum kimoyo-* > SHA256SUMS
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          gh release create "$TAG" dist/* --repo "${{ github.repository }}" --title "$TAG" --generate-notes \
+            || gh release upload "$TAG" dist/* --repo "${{ github.repository }}" --clobber
