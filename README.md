@@ -36,6 +36,8 @@ curl -fsSL https://kimoyo.pulkit.page/install.sh | sh
 cargo install kimoyo
 ```
 
+Update later with `kimoyo update`, which uses the same method you installed with.
+
 Prebuilt binaries for macOS (Apple silicon and Intel), Linux (x86_64 and arm64,
 static) and Windows (x86_64) are attached to every
 [GitHub release](https://github.com/pulkitxm/kimoyo/releases).
