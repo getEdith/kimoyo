@@ -1,5 +1,7 @@
 mod analyze;
 mod arrange;
+#[cfg(test)]
+mod codec_tests;
 mod common;
 mod decode;
 mod detect;

@@ -11,7 +11,7 @@ use crate::spec::{Args, Invalid, Param, choice, file, out};
 
 pub const INPUT: Param = file(
     "input",
-    "Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, AIFF, CAF, MKV/WebM audio, or the audio track of an MP4/MOV video",
+    "Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, AIFF, CAF, MKV/WebM audio, or the audio track of an MP4/MOV video",
 )
 .pos();
 pub const FORMAT: Param = choice(
