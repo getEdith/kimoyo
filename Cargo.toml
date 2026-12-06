@@ -20,14 +20,17 @@ argon2 = { version = "0.6", default-features = false, features = ["alloc"] }
 barcoders = { version = "2.0", default-features = false, features = ["std"] }
 base64 = "0.23"
 blake3 = { version = "1.8", default-features = false, features = ["pure", "std"] }
+calamine = "0.39"
 clap = { version = "4.5", features = ["string", "wrap_help"] }
 clap_complete = "4.5"
 color_quant = "1.1"
 crc32fast = "1.5"
 csscolorparser = "0.9"
+csv = "1.4"
 data-encoding = "2.11"
 diceware_wordlists = "1.2"
 ed25519-dalek = { version = "3.0", default-features = false, features = ["pem"] }
+fake = { version = "4.4", default-features = false }
 flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
 getrandom = { version = "0.4", features = ["sys_rng"] }
 gif = "0.14"
@@ -53,25 +56,31 @@ pkcs8 = { version = "0.11", default-features = false, features = ["pem"] }
 png = "0.18"
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 qrcode = { version = "0.15", default-features = false, features = ["std"] }
+quick-xml = "0.42"
 rand = "0.9"
 regex = "1.11"
 resvg = { version = "0.50", default-features = false, features = ["raster-images", "text"] }
 roxmltree = "0.21"
 rqrr = { version = "0.11", default-features = false }
 rsa = { version = "0.10", default-features = false, features = ["encoding", "std"] }
+serde = "1.0"
 serde_json = { version = "1.0", features = ["preserve_order"] }
+serde_json_path = "0.7"
 sha1 = "0.11"
 sha2 = "0.11"
 sha3 = "0.12"
 similar = "3.2"
+sqlformat = "0.5"
 ssh-key = { version = "0.7", default-features = false, features = ["ed25519", "p256", "rsa", "std"] }
 svgtypes = "0.16"
 tar = { version = "0.4", default-features = false }
+toml = { version = "1.2", features = ["preserve_order"] }
 ttf-parser = { version = "0.25", default-features = false, features = ["glyph-names", "opentype-layout", "std", "variable-fonts"] }
 unicode-normalization = "0.1"
 unicode-segmentation = "1.12"
 url = "2.5"
 walkdir = "2.5"
+yaml_serde = "0.10"
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 zxcvbn = { version = "3.1", default-features = false }
 

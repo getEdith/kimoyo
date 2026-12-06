@@ -84,8 +84,6 @@ pub fn tools() -> Vec<Tool> {
         )
         .aliases(aliases![
             alias("mean-median-mode", "Mean, median and mode of numbers"),
-            alias("standard-deviation-calculator", "Population and sample standard deviation"),
-            alias("statistics-calculator", "Descriptive statistics for a list of numbers"),
         ]),
         Tool::new(
             "weighted-average",
