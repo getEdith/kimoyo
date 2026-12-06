@@ -14,11 +14,6 @@ use crate::params;
 use crate::registry::{Category, Tool};
 use crate::spec::{Args, choice, short, text};
 
-pub const ALGORITHMS: &[&str] = &[
-    "md5", "sha1", "sha224", "sha256", "sha384", "sha512", "sha3-256", "sha3-384", "sha3-512",
-    "blake3", "crc32",
-];
-
 pub const ALGORITHM_CHOICES: &[&str] = &[
     "md5", "sha1", "sha224", "sha256", "sha384", "sha512", "sha3-256", "sha3-384", "sha3-512",
     "blake3", "crc32", "all",

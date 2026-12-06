@@ -233,11 +233,6 @@ impl Source {
         Ok(source)
     }
 
-    pub fn duration_hint(&self) -> Option<f64> {
-        self.frames_hint
-            .map(|frames| frames as f64 / f64::from(self.rate))
-    }
-
     pub fn tags(&mut self) -> Map<String, Value> {
         let mut tags = Map::new();
         let Demuxer::Symphonia(format) = &mut self.format else {

@@ -195,8 +195,25 @@ fn direct_tool(tool: &Tool) -> Value {
 fn result_from(outcome: Result<crate::output::Output>) -> Value {
     match outcome {
         Ok(output) => {
+            let mut content = vec![json!({ "type": "text", "text": output.text })];
+            for path in &output.files {
+                let absolute = std::path::absolute(path).unwrap_or_else(|_| path.clone());
+                let name = absolute
+                    .file_name()
+                    .map(|name| name.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                let mut link = json!({
+                    "type": "resource_link",
+                    "uri": file_uri(&absolute),
+                    "name": name,
+                });
+                if let (Some(object), Some(mime)) = (link.as_object_mut(), mime_for(&absolute)) {
+                    drop(object.insert("mimeType".to_owned(), Value::String(mime.to_owned())));
+                }
+                content.push(link);
+            }
             let mut result = json!({
-                "content": [{ "type": "text", "text": output.text }],
+                "content": content,
                 "isError": false,
             });
             if let (Some(object), Value::Object(_)) = (result.as_object_mut(), &output.data) {
@@ -216,6 +233,26 @@ fn result_from(outcome: Result<crate::output::Output>) -> Value {
             })
         }
     }
+}
+
+fn file_uri(path: &std::path::Path) -> String {
+    let text = path.to_string_lossy().replace('\\', "/");
+    let mut uri = String::from("file://");
+    if !text.starts_with('/') {
+        uri.push('/');
+    }
+    for byte in text.bytes() {
+        if byte.is_ascii_alphanumeric() || b"/-._~:".contains(&byte) {
+            uri.push(char::from(byte));
+        } else {
+            uri.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    uri
+}
+
+fn mime_for(path: &std::path::Path) -> Option<&'static str> {
+    mime_guess::from_path(path).first_raw()
 }
 
 fn object_arg(params: &Value, key: &str) -> Map<String, Value> {

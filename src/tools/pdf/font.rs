@@ -79,14 +79,6 @@ impl Font {
             / 1000.0
     }
 
-    pub fn ascent(&self, size: f32) -> f32 {
-        f32::from(self.face.ascender()) * self.scale * size / 1000.0
-    }
-
-    pub fn descent(&self, size: f32) -> f32 {
-        f32::from(self.face.descender()) * self.scale * size / 1000.0
-    }
-
     pub fn cap_height(&self, size: f32) -> f32 {
         f32::from(self.face.capital_height().unwrap_or(700)) * self.scale * size / 1000.0
     }

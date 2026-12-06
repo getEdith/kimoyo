@@ -75,7 +75,6 @@ impl<'a> Device<'a> for Collector {
 #[derive(Debug, Clone)]
 pub struct Line {
     pub y: f64,
-    pub x: f64,
     pub size: f64,
     pub text: String,
 }
@@ -133,7 +132,7 @@ fn group_row(mut pieces: Vec<Piece>) -> Vec<Line> {
         .filter_map(|mut row| {
             row.sort_by(|a, b| a.x.total_cmp(&b.x));
             let first = row.first()?;
-            let (y, x) = (first.y, first.x);
+            let y = first.y;
             let size = row.iter().map(|p| p.size).fold(0.0, f64::max);
             let mut text = String::new();
             let mut previous: Option<&Piece> = None;
@@ -153,7 +152,7 @@ fn group_row(mut pieces: Vec<Piece>) -> Vec<Line> {
                 previous = Some(piece);
             }
             let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
-            (!text.is_empty()).then_some(Line { y, x, size, text })
+            (!text.is_empty()).then_some(Line { y, size, text })
         })
         .collect()
 }

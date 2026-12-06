@@ -6,8 +6,6 @@ use super::font::Font;
 
 pub type Rgb = [f32; 3];
 
-pub const BLACK: Rgb = [0.0, 0.0, 0.0];
-
 pub fn fmt(value: f64) -> String {
     let rounded = (value * 1000.0).round() / 1000.0;
     if rounded == rounded.trunc() {
@@ -91,16 +89,6 @@ impl Canvas {
 
     pub fn gs(&mut self, name: &str) {
         self.raw(&format!("/{name} gs"));
-    }
-
-    pub fn image(&mut self, name: &str, x: f64, y: f64, w: f64, h: f64) {
-        self.raw(&format!(
-            "q {} 0 0 {} {} {} cm /{name} Do Q",
-            fmt(w),
-            fmt(h),
-            fmt(x),
-            fmt(y)
-        ));
     }
 
     pub fn text(&mut self, run: &TextRun<'_>, font: &mut Font, value: &str) {

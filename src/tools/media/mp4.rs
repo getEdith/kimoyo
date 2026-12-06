@@ -228,7 +228,6 @@ pub struct Track {
     pub id: u32,
     pub handler: Kind,
     pub timescale: u32,
-    pub media_duration: u64,
     pub codec: Kind,
     pub width: f64,
     pub height: f64,
@@ -305,12 +304,12 @@ impl Track {
             .child(*b"mdhd")
             .ok_or_else(|| anyhow!("track without mdhd"))?;
         let (version, mut cursor) = full_box(&mdhd.payload)?;
-        let (timescale, media_duration) = if version == 1 {
+        let timescale = if version == 1 {
             cursor.skip(16)?;
-            (cursor.u32()?, cursor.u64()?)
+            cursor.u32()?
         } else {
             cursor.skip(8)?;
-            (cursor.u32()?, u64::from(cursor.u32()?))
+            cursor.u32()?
         };
         let language = language(cursor.u16()?);
         if timescale == 0 {
@@ -353,7 +352,6 @@ impl Track {
             id,
             handler,
             timescale,
-            media_duration,
             codec,
             width,
             height,
@@ -389,13 +387,6 @@ impl Track {
             .iter()
             .map(|sample| u64::from(sample.size))
             .sum()
-    }
-
-    pub fn frame_count(&self) -> u64 {
-        match self.pcm_frame {
-            Some(_) => self.total_duration(),
-            None => self.samples.len() as u64,
-        }
     }
 
     pub fn presented_seconds(&self, movie_timescale: u32) -> f64 {
@@ -1258,14 +1249,6 @@ pub fn audio_edit(path: &Path) -> Option<(u32, Edit)> {
             .map(|duration| scale(duration, movie.timescale, track.timescale)),
     };
     Some((track.timescale, edit))
-}
-
-pub fn read_exact_at(path: &Path, offset: u64, length: usize) -> Result<Vec<u8>> {
-    let mut file = File::open(path)?;
-    file.seek(SeekFrom::Start(offset))?;
-    let mut bytes = vec![0u8; length];
-    file.read_exact(&mut bytes)?;
-    Ok(bytes)
 }
 
 pub struct SoundEntry {

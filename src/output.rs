@@ -23,18 +23,6 @@ impl Output {
         }
     }
 
-    pub fn json(data: Value) -> Self {
-        let text = match &data {
-            Value::String(text) => text.clone(),
-            other => serde_json::to_string_pretty(other).unwrap_or_default(),
-        };
-        Self {
-            text,
-            data,
-            files: Vec::new(),
-        }
-    }
-
     pub fn with(text: impl Into<String>, data: Value) -> Self {
         Self {
             text: text.into(),
@@ -80,10 +68,6 @@ impl Output {
             data,
             files: files.to_vec(),
         }
-    }
-
-    pub fn file(path: &Path) -> Self {
-        Self::written(&[path.to_path_buf()], Value::Null)
     }
 }
 

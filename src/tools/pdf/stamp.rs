@@ -17,7 +17,6 @@ pub struct Spot<'a> {
     pub key: &'a str,
     pub names: &'a [String],
     pub geometry: Geometry,
-    pub page: usize,
     pub ordinal: usize,
     pub count: usize,
 }
@@ -34,7 +33,7 @@ pub fn stamp_pages(
     let ids = page_ids(doc);
     let count = mask.iter().filter(|chosen| **chosen).count();
     let mut ordinal = 0;
-    for (index, (id, chosen)) in ids.iter().zip(mask).enumerate() {
+    for (id, chosen) in ids.iter().zip(mask) {
         if !chosen {
             continue;
         }
@@ -52,7 +51,6 @@ pub fn stamp_pages(
             key: &key,
             names: &names,
             geometry,
-            page: index + 1,
             ordinal,
             count,
         })?;
