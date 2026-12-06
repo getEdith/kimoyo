@@ -43,6 +43,8 @@ render() {
     -e "s/@SHA256_LINUX_AARCH64@/$(sum_of kimoyo-linux-aarch64)/" \
     -e "s/@SHA256_LINUX_X86_64@/$(sum_of kimoyo-linux-x86_64)/" \
     -e "s/@SHA256_WINDOWS_X86_64@/$(sum_of kimoyo-windows-x86_64.exe)/g" \
+    -e "s/@SHA256_WINDOWS_X86_64_UPPER@/$(sum_of kimoyo-windows-x86_64.exe | tr '[:lower:]' '[:upper:]')/g" \
+    -e "s/@RELEASE_DATE@/$release_date/g" \
     "$1" >"$2"
   if grep -n '@[A-Z0-9_]*@' "$2"; then
     echo "package: unrendered placeholder in $2" >&2
@@ -50,8 +52,14 @@ render() {
   fi
 }
 
+release_date="$(gh release view "$tag" --repo "$repo" --json publishedAt --jq '.publishedAt[0:10]')"
 render "$root/packaging/homebrew/kimoyo.rb" "$out/kimoyo.rb"
 render "$root/packaging/scoop/kimoyo.json" "$out/kimoyo.json"
+mkdir -p "$assets/winget"
+for manifest in "$root"/packaging/winget/*.yaml; do
+  render "$manifest" "$assets/winget/$(basename "$manifest")"
+done
+(cd "$assets/winget" && zip -q -X -9 "$out/kimoyo-winget-manifests.zip" ./*.yaml)
 
 for pair in x86_64:amd64 aarch64:arm64; do
   arch="${pair%%:*}"
@@ -69,6 +77,6 @@ done
 cd "$out"
 {
   grep -E ' \*?kimoyo-(macos|linux)-(aarch64|x86_64)$| \*?kimoyo-windows-x86_64\.exe$' "$assets/SHA256SUMS"
-  digest kimoyo-x86_64.* kimoyo-aarch64.* kimoyo.rb kimoyo.json
+  digest kimoyo-x86_64.* kimoyo-aarch64.* kimoyo.rb kimoyo.json kimoyo-winget-manifests.zip
 } | sort -k2 >SHA256SUMS
 ls -l "$out"
