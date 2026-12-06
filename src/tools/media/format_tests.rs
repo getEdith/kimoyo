@@ -236,3 +236,26 @@ fn exact_trims_report_the_hidden_frames_they_store() {
     assert_eq!(keyframe.data["hidden_frames"], 0);
     assert!(keyframe.data.get("warnings").is_none());
 }
+
+#[test]
+fn hevc_leading_pictures_decode_with_any_worker_count() {
+    let clip = Clip::open(&fixture("tiny-hevc.mp4")).unwrap();
+    let all: Vec<usize> = (0..clip.video().samples.len()).collect();
+    let jobs = clip.sparse_jobs(&all).unwrap();
+    for cap in 1..=4 {
+        let mut split = Vec::new();
+        for job in &jobs {
+            split.extend(clip.range_jobs(&job.emit, cap, false).unwrap());
+        }
+        let decoded = clip
+            .run(&split, 1, &|_, frames: &mut super::h264::Frames<'_>| {
+                let mut seen = 0;
+                while frames.next()?.is_some() {
+                    seen += 1;
+                }
+                Ok(seen)
+            })
+            .unwrap();
+        assert_eq!(decoded.iter().sum::<usize>(), all.len(), "cap {cap}");
+    }
+}

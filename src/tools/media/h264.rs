@@ -1102,11 +1102,15 @@ impl Clip {
     }
 
     fn job(&self, file: &mut BufReader<File>, emit: Vec<usize>) -> Result<Option<Job>> {
-        let (Some(&low), Some(&high)) = (emit.iter().min(), emit.iter().max()) else {
+        let Some(&high) = emit.iter().max() else {
             return Ok(None);
         };
+        let mut first = high;
+        for &index in &emit {
+            first = first.min(self.entry_point(file, index)?);
+        }
         Ok(Some(Job {
-            first: self.entry_point(file, low)?,
+            first,
             last: high,
             emit,
         }))
