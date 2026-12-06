@@ -1141,7 +1141,7 @@ pub fn tools() -> Vec<Tool> {
             "List the fields of a PDF form, or fill text fields, checkboxes, radio buttons and dropdowns",
             params![
                 INPUT,
-                json_value("values", "Values to fill, like {\"name\": \"Ada\", \"agree\": true}; omit to list the fields").optional(),
+                json_value("values", "Values to fill, like {\"name\": \"Ada\", \"agree\": true}; omit to list the fields. Checkboxes take true or false, or any string, where off, false, no and an empty string uncheck and anything else checks; radio buttons take one of their listed states").optional(),
                 PASSWORD,
                 OUT_PDF,
             ],

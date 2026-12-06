@@ -164,13 +164,16 @@ pub fn to_images(args: &Args) -> Result<Output> {
     };
     let renderer = Renderer::new();
     let mut sizes = Vec::new();
+    let tracker = crate::progress::Tracker::new(selection.len() as u64, "pages");
     for (number, path) in selection.iter().zip(&paths) {
+        tracker.advance(0)?;
         let page = pages
             .get(*number as usize - 1)
             .context("page out of range")?;
         let image = renderer.page(page, scale)?;
         sizes.push(json!({ "page": number, "width": image.width(), "height": image.height() }));
         output::write(path, &encode(&image, format, quality)?)?;
+        tracker.advance(1)?;
     }
     Ok(Output::written(
         &paths,
