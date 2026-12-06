@@ -76,6 +76,7 @@ jobs:
           mkdir -p release
           for asset in dist/kimoyo-*; do
             name="$(basename "$asset")"
+            install -m 755 "$asset" "release/$name"
             stage="$(mktemp -d)"
             if [[ "$name" == *.exe ]]; then
               cp "$asset" "$stage/kimoyo.exe"

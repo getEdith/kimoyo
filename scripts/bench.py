@@ -7,10 +7,8 @@ import shutil
 import statistics
 import subprocess
 import sys
-import tarfile
 import tempfile
 import time
-import zipfile
 from datetime import date
 from pathlib import Path
 
@@ -155,35 +153,30 @@ def mcp_latency(kimoyo):
 
 
 def release_sizes(version):
+    try:
+        raw = subprocess.run(
+            ["gh", "release", "view", f"v{version}", "--repo", "pulkitxm/kimoyo", "--json", "assets"],
+            capture_output=True, text=True, check=True,
+        ).stdout
+    except (OSError, subprocess.CalledProcessError):
+        return []
     names = {
-        "kimoyo-macos-aarch64.tar.xz": "macOS Apple silicon",
-        "kimoyo-macos-x86_64.tar.xz": "macOS Intel",
-        "kimoyo-linux-aarch64.tar.xz": "Linux arm64 (static)",
-        "kimoyo-linux-x86_64.tar.xz": "Linux x86_64 (static)",
-        "kimoyo-windows-x86_64.zip": "Windows x86_64",
+        "kimoyo-macos-aarch64": ("macOS Apple silicon", "kimoyo-macos-aarch64.tar.xz"),
+        "kimoyo-macos-x86_64": ("macOS Intel", "kimoyo-macos-x86_64.tar.xz"),
+        "kimoyo-linux-aarch64": ("Linux arm64 (static)", "kimoyo-linux-aarch64.tar.xz"),
+        "kimoyo-linux-x86_64": ("Linux x86_64 (static)", "kimoyo-linux-x86_64.tar.xz"),
+        "kimoyo-windows-x86_64.exe": ("Windows x86_64", "kimoyo-windows-x86_64.zip"),
     }
-    with tempfile.TemporaryDirectory() as folder:
-        try:
-            subprocess.run(
-                ["gh", "release", "download", f"v{version}", "--repo", "pulkitxm/kimoyo",
-                 "--dir", folder, "--pattern", "kimoyo-*"],
-                capture_output=True, check=True,
-            )
-        except (OSError, subprocess.CalledProcessError):
-            return []
-        sizes = []
-        for name, label in names.items():
-            archive = Path(folder) / name
-            if not archive.exists():
-                continue
-            if name.endswith(".zip"):
-                with zipfile.ZipFile(archive) as bundle:
-                    unpacked = bundle.getinfo("kimoyo.exe").file_size
-            else:
-                with tarfile.open(archive, "r:xz") as bundle:
-                    unpacked = bundle.getmember("kimoyo").size
-            sizes.append({"name": label, "bytes": unpacked, "download_bytes": archive.stat().st_size})
-        return sizes
+    assets = {asset["name"]: asset["size"] for asset in json.loads(raw)["assets"]}
+    sizes = []
+    for name, (label, archive) in names.items():
+        if name not in assets:
+            continue
+        size = {"name": label, "bytes": assets[name]}
+        if archive in assets:
+            size["download_bytes"] = assets[archive]
+        sizes.append(size)
+    return sizes
 
 
 def main():
