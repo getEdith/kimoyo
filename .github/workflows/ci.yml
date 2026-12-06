@@ -100,6 +100,68 @@ jobs:
           & "$env:KIMOYO_INSTALL_DIR\kimoyo.exe" --version
           kimoyo --version
 
+  packages:
+    name: Linux packages
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Install nfpm
+        run: |
+          curl -fsSL -o nfpm.tar.gz https://github.com/goreleaser/nfpm/releases/download/v2.49.0/nfpm_2.49.0_Linux_x86_64.tar.gz
+          echo "2afaa5ffb5e3493402e31e7c67a5a1fb42133e3f66fc315ca0051934125561c7  nfpm.tar.gz" | sha256sum -c -
+          tar -xzf nfpm.tar.gz -C "$RUNNER_TEMP" nfpm
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Package the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/package.sh "$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)" dist
+      - name: Install each package
+        run: scripts/test-packages.sh dist
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: manifests
+          path: |
+            dist/kimoyo.rb
+            dist/kimoyo.json
+
+  homebrew:
+    name: Homebrew formula
+    needs: packages
+    runs-on: macos-latest
+    steps:
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          name: manifests
+          path: manifests
+      - name: Install, test and audit
+        run: |
+          brew tap-new --no-git kimoyo/test
+          cp manifests/kimoyo.rb "$(brew --repository kimoyo/test)/Formula/kimoyo.rb"
+          brew install kimoyo/test/kimoyo
+          brew test kimoyo/test/kimoyo
+          brew audit --strict kimoyo/test/kimoyo
+
+  scoop:
+    name: Scoop manifest
+    needs: packages
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          name: manifests
+          path: manifests
+      - name: Install with Scoop
+        shell: pwsh
+        run: |
+          Invoke-RestMethod -Uri https://get.scoop.sh -OutFile install-scoop.ps1
+          ./install-scoop.ps1 -RunAsAdmin
+          $env:Path = "$HOME\scoop\shims;$env:Path"
+          scoop install manifests/kimoyo.json
+          kimoyo --version
+          if ((echo 'Hello World' | kimoyo kebab-case) -ne 'hello-world') { exit 1 }
+
   test:
     name: Test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

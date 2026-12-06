@@ -128,3 +128,15 @@ jobs:
           else
             cargo publish --locked
           fi
+
+  packages:
+    name: Packages
+    needs: release
+    permissions:
+      contents: write
+      packages: write
+    uses: ./.github/workflows/packages.yml
+    with:
+      tag: ${{ inputs.tag || github.ref_name }}
+    secrets:
+      HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
