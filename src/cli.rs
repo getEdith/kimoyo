@@ -10,7 +10,7 @@ use serde_json::{Map, Value, json};
 use crate::output::Output;
 use crate::registry::{self, Category, Found, Tool};
 use crate::spec::{self, Invalid, Kind, Param};
-use crate::{docs, mcp};
+use crate::{docs, mcp, update};
 
 const ABOUT: &str = "Hundreds of file, image, PDF, audio, data and developer tools in one binary";
 
@@ -147,6 +147,7 @@ fn root() -> Command {
                         .value_parser(value_parser!(Shell)),
                 ),
         )
+        .subcommand(update::command())
         .subcommand(
             Command::new("docs")
                 .hide(true)
@@ -192,7 +193,7 @@ fn overview() -> String {
     }
     text.push_str(
         "\nRun `kimoyo list <category>` to see tools, `kimoyo <tool> --help` for one tool,\n\
-         and `kimoyo mcp install` to connect your AI agents.",
+         `kimoyo mcp install` to connect your AI agents, and `kimoyo update` to update.",
     );
     text
 }
@@ -484,6 +485,7 @@ fn dispatch(matches: &ArgMatches) -> Result<()> {
             clap_complete::generate(shell, &mut command, "kimoyo", &mut buffer);
             print(&String::from_utf8_lossy(&buffer))
         }
+        "update" => update::run(sub, json),
         "docs" => docs::write(
             sub.get_one::<String>("out")
                 .map_or("docs/tools", String::as_str),

@@ -6,6 +6,7 @@ mod output;
 mod registry;
 mod spec;
 mod tools;
+mod update;
 
 fn main() -> std::process::ExitCode {
     cli::main()

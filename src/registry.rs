@@ -390,7 +390,14 @@ mod tests {
                 assert!(
                     !matches!(
                         name,
-                        "list" | "search" | "describe" | "mcp" | "completions" | "docs" | "help"
+                        "list"
+                            | "search"
+                            | "describe"
+                            | "mcp"
+                            | "completions"
+                            | "update"
+                            | "docs"
+                            | "help"
                     ),
                     "tool name {name} clashes with a built-in command"
                 );

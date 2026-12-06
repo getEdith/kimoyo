@@ -13,6 +13,7 @@ Every Kimoyo tool is a subcommand of one binary: `kimoyo <tool> [arguments]`. Al
 | `kimoyo mcp` | Serves the tools to an AI agent over MCP; see [MCP server](mcp.md) |
 | `kimoyo mcp install` | Connects the AI agents installed on this machine; see [Agent setup](agents.md) |
 | `kimoyo completions <shell>` | Prints a completion script for `bash`, `elvish`, `fish`, `powershell` or `zsh` |
+| `kimoyo update` | Updates Kimoyo the same way it was installed; `--check` only reports; see [Updating](installation.md#updating) |
 | `kimoyo --version` | Prints the version |
 
 ```bash
