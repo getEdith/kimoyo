@@ -2149,12 +2149,25 @@ fn text_redact(args: &Args) -> Result<Output> {
     }
     let words = args.strings("words");
     if !words.is_empty() {
+        let word_char = |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric() || c == '_');
         let alternatives: Vec<String> = words
             .iter()
             .filter(|word| !word.is_empty())
-            .map(|word| regex::escape(word))
+            .map(|word| {
+                let start = if word_char(word.chars().next()) {
+                    r"\b"
+                } else {
+                    ""
+                };
+                let end = if word_char(word.chars().last()) {
+                    r"\b"
+                } else {
+                    ""
+                };
+                format!("{start}{}{end}", regex::escape(word))
+            })
             .collect();
-        let re = RegexBuilder::new(&format!(r"\b(?:{})\b", alternatives.join("|")))
+        let re = RegexBuilder::new(&format!("(?:{})", alternatives.join("|")))
             .case_insensitive(true)
             .build()?;
         let count = re.find_iter(&result).count();
@@ -2260,6 +2273,15 @@ mod tests {
             json!({ "text": "mail me at a@b.com or 555-123-4567" }),
         );
         assert_eq!(output.text, "mail me at [REDACTED] or [REDACTED]");
+    }
+
+    #[test]
+    fn redacts_words_with_symbols() {
+        let output = run(
+            "text-redact",
+            json!({ "text": "C++ and -6 but not ab-6", "kinds": ["emails"], "words": ["C++", "-6"], "mask": "#" }),
+        );
+        assert_eq!(output.text, "# and # but not ab#");
     }
 
     #[test]

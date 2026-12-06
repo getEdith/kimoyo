@@ -51,7 +51,11 @@ fn tool_arg(param: &Param) -> Arg {
         Kind::Choice(options) => {
             arg.value_parser(PossibleValuesParser::new(options.iter().copied()))
         }
-        Kind::Files { .. } | Kind::List { .. } => arg.num_args(1..).action(ArgAction::Append),
+        Kind::Files { .. } => arg.num_args(1..).action(ArgAction::Append),
+        Kind::List { .. } => arg
+            .num_args(1..)
+            .action(ArgAction::Append)
+            .allow_negative_numbers(true),
         Kind::File | Kind::Dir | Kind::Out => arg.value_hint(clap::ValueHint::AnyPath),
         Kind::Text { .. } | Kind::Json => arg.allow_hyphen_values(param.positional),
     };

@@ -3,7 +3,7 @@ use std::fs;
 use std::io::Write as _;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use serde_json::{Map, Value, json};
 
@@ -15,7 +15,7 @@ use crate::spec::{self, Invalid, Kind, Param};
 
 pub struct Fixtures {
     root: tempfile::TempDir,
-    made: Mutex<HashMap<String, PathBuf>>,
+    made: Mutex<HashMap<String, Arc<OnceLock<PathBuf>>>>,
 }
 
 pub fn fixtures() -> &'static Fixtures {
@@ -92,15 +92,14 @@ impl Fixtures {
     }
 
     pub fn path(&self, name: &str) -> PathBuf {
-        if let Some(path) = self.made.lock().unwrap().get(name) {
-            return path.clone();
-        }
-        let path = self.make(name);
-        self.made
-            .lock()
-            .unwrap()
-            .insert(name.to_owned(), path.clone());
-        path
+        let slot = Arc::clone(
+            self.made
+                .lock()
+                .unwrap()
+                .entry(name.to_owned())
+                .or_default(),
+        );
+        slot.get_or_init(|| self.make(name)).clone()
     }
 
     fn make(&self, name: &str) -> PathBuf {
@@ -361,6 +360,21 @@ fn parallel<T: Sync>(items: &[T], check: &(dyn Fn(&T) -> Vec<String> + Sync)) ->
 
 fn quiet<T>(work: impl FnOnce() -> T) -> std::thread::Result<T> {
     catch_unwind(AssertUnwindSafe(work))
+}
+
+#[test]
+fn fixtures_build_once_under_contention() {
+    let paths: Vec<PathBuf> = std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..8)
+            .map(|_| scope.spawn(|| fixtures().path("locked_pdf")))
+            .collect();
+        handles
+            .into_iter()
+            .map(|handle| handle.join().unwrap())
+            .collect()
+    });
+    assert!(paths.windows(2).all(|pair| pair[0] == pair[1]));
+    assert!(fs::metadata(&paths[0]).unwrap().len() > 0);
 }
 
 #[test]

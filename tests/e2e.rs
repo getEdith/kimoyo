@@ -49,6 +49,26 @@ fn positional_also_accepts_its_flag() {
 }
 
 #[test]
+fn list_arguments_accept_negative_numbers() {
+    let (code, out, err) = run(
+        &[
+            "text-redact",
+            "--json",
+            "phone -6 and -12",
+            "--words",
+            "-6",
+            "-12",
+            "--mask",
+            "X",
+        ],
+        None,
+    );
+    assert_eq!(code, 0, "{err}");
+    let value: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(value["result"], "phone X and X");
+}
+
+#[test]
 fn invalid_arguments_exit_with_two() {
     let (code, _, err) = run(&["lorem-ipsum", "--count", "0"], None);
     assert_eq!(code, 2, "{err}");
