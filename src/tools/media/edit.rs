@@ -260,7 +260,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "audio-converter",
             Category::Media,
-            "Convert MP3, M4A, Ogg, FLAC, AIFF or a video's audio to WAV (16/24/32-bit float) or FLAC, optionally resampled",
+            "Convert MP3, M4A, Ogg, FLAC, AIFF or the audio of an MP4, MOV or MKV video to WAV (16/24/32-bit float) or FLAC, optionally resampled or remixed to mono or stereo; to trim, fade or copy a video's soundtrack losslessly to M4A, use extract-audio",
             params![
                 INPUT,
                 FORMAT,

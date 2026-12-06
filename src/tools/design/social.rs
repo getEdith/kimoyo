@@ -176,7 +176,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "social-image-maker",
             Category::Social,
-            "Make Open Graph, Instagram, X, LinkedIn, YouTube and other social images from a title, subtitle, logo and background",
+            "Design Open Graph, Instagram, X, LinkedIn, YouTube and other social graphics from a title, subtitle, logo and background (a background photo is darkened so the text stays legible); to only resize or crop a photo to a platform size without text, use social-image-resizer",
             params![
                 short("title", "Headline").len(1, 200).pos(),
                 choice("platform", "Target size and safe area", PLATFORM_KEYS).default("og"),
@@ -204,7 +204,7 @@ pub fn tools() -> Vec<Tool> {
         .writes()
         .aliases(aliases![
             alias("og-image-maker", "Make a 1200x630 Open Graph image").preset(&[("platform", "og")]),
-            alias("instagram-post-image", "Make a 1080x1080 Instagram post image").preset(&[("platform", "instagram-post")]),
+            alias("instagram-post-image", "Design a 1080x1080 Instagram post graphic with a title; to fit a photo as is, use social-image-resizer").preset(&[("platform", "instagram-post")]),
             alias("instagram-story-image", "Make a 1080x1920 Instagram story image with safe areas").preset(&[("platform", "instagram-story")]),
             alias("x-post-image", "Make a 1600x900 X (Twitter) post image").preset(&[("platform", "x-post")]),
             alias("x-header-image", "Make a 1500x500 X (Twitter) header").preset(&[("platform", "x-header")]),
@@ -217,7 +217,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "social-image-resizer",
             Category::Social,
-            "Fit a photo to a social platform size with a blurred or solid background, or crop it, with optional safe-area guides",
+            "Fit a photo to a social platform size (Instagram post or story, X, LinkedIn, YouTube and more) with a blurred or solid background, or crop it, keeping the photo unchanged otherwise, with optional safe-area guides; to add a headline or logo, use social-image-maker",
             params![
                 file("input", "Photo to fit").pos(),
                 choice("platform", "Target size", PLATFORM_KEYS).default("instagram-post"),

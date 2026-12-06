@@ -41,7 +41,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "extract-audio",
             Category::Media,
-            "Save a video's soundtrack as WAV or FLAC (decoded, with optional trim and fades) or copy it losslessly to M4A",
+            "Save the soundtrack of an MP4 or MOV video as WAV, FLAC or AIFF (decoded, with optional trim and fades) or copy it losslessly to M4A; for MKV videos, or to resample or change channels, use audio-converter",
             params![
                 VIDEO,
                 choice("format", "wav, flac or aiff decode the audio; m4a copies the original audio track without re-encoding", &["wav", "flac", "aiff", "m4a"]).optional(),
