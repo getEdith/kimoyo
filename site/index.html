@@ -205,7 +205,7 @@
   <div class="hero">
     <div class="grid-bg"></div>
     <div class="wrap">
-      <span class="pill"><b id="tool-count">Hundreds of</b> tools &middot; one native binary</span>
+      <span class="pill"><b id="tool-count">Hundreds of tools</b> &middot; one native binary</span>
       <h1>Every tool. One binary.</h1>
       <p class="lede">Resize images, merge PDFs, trim audio, convert CSV, sign JWTs and more, <b>locally</b> and with nothing to upload. One fast Rust CLI that your <b>AI agents</b> can call over MCP.</p>
 
@@ -351,7 +351,7 @@ hello-world</pre></div>
   fetch("/catalog.json").then(function (r) { return r.json(); }).then(function (catalog) {
     state.tools = catalog.tools;
     var aliases = catalog.tools.reduce(function (n, t) { return n + t.aliases.length; }, 0);
-    document.getElementById("tool-count").textContent = catalog.tools.length + " tools, " + aliases + " aliases,";
+    document.getElementById("tool-count").textContent = catalog.tools.length + " tools and " + aliases + " aliases";
     var chips = document.getElementById("chips");
     var cats = Object.keys(labels).filter(function (c) { return catalog.tools.some(function (t) { return t.category === c; }); });
     [""].concat(cats).forEach(function (c) {
