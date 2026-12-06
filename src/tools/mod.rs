@@ -1,6 +1,7 @@
 use crate::registry::Tool;
 
 mod calc;
+mod clock;
 mod data;
 mod design;
 mod dev;
@@ -27,6 +28,7 @@ pub fn all() -> Vec<Tool> {
     tools.extend(files::tools());
     tools.extend(security::tools());
     tools.extend(calc::tools());
+    tools.extend(clock::tools());
     tools.extend(style::tools());
     tools
 }

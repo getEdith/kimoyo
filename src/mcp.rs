@@ -57,7 +57,12 @@ impl Selection {
             return Ok(Self::Compact);
         }
         if raw == "all" {
-            return Ok(Self::Direct(registry::tools().iter().collect()));
+            return Ok(Self::Direct(
+                registry::tools()
+                    .iter()
+                    .filter(|tool| tool.for_agents())
+                    .collect(),
+            ));
         }
         let mut chosen: Vec<&'static Tool> = Vec::new();
         let mut seen = HashSet::new();
@@ -69,9 +74,10 @@ impl Selection {
             let matched: Vec<&'static Tool> = if let Some(category) = Category::from_slug(part) {
                 registry::tools()
                     .iter()
-                    .filter(|tool| tool.category == category)
+                    .filter(|tool| tool.category == category && tool.for_agents())
                     .collect()
-            } else if let Some(found) = registry::find(part) {
+            } else if let Some(found) = registry::find(part).filter(|found| found.tool.for_agents())
+            {
                 vec![found.tool]
             } else {
                 return Err(anyhow::Error::new(Invalid(format!(
@@ -281,7 +287,11 @@ fn search_tool(arguments: Map<String, Value>) -> Result<crate::output::Output> {
     ];
     let args = spec::validate(&params, arguments)?;
     let category = args.opt_str("category").and_then(Category::from_slug);
-    let hits = registry::search(args.opt_str("query").unwrap_or_default(), category);
+    let hits: Vec<registry::Hit> =
+        registry::search(args.opt_str("query").unwrap_or_default(), category)
+            .into_iter()
+            .filter(|hit| hit.tool.for_agents())
+            .collect();
     let limit = args.usize("limit")?;
     let items: Vec<Value> = hits
         .iter()
@@ -350,7 +360,14 @@ fn lookup(arguments: &Map<String, Value>) -> Result<Found> {
         .ok_or_else(|| {
             anyhow::Error::new(Invalid("`name` must be a tool name string".to_owned()))
         })?;
-    registry::find(name).ok_or_else(|| not_found(name))
+    let found = registry::find(name).ok_or_else(|| not_found(name))?;
+    if found.tool.for_agents() {
+        Ok(found)
+    } else {
+        Err(anyhow::Error::new(Invalid(format!(
+            "`{name}` is interactive and only runs in a terminal, not over MCP"
+        ))))
+    }
 }
 
 struct Server {

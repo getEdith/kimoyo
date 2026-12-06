@@ -109,6 +109,12 @@ fn page(category: Category) -> String {
                 ));
             }
         }
+        if tool.terminal {
+            text.push_str("\nInteractive: runs in a terminal and is not offered over MCP.\n");
+        }
+        if tool.device {
+            text.push_str("\nUses a camera, microphone or the screen, so it needs that device and permission to use it.\n");
+        }
         if tool.writes {
             text.push_str("\nWrites files.\n");
         }
@@ -152,6 +158,8 @@ fn catalog() -> Value {
                 "category": tool.category.slug(),
                 "summary": tool.summary,
                 "writesFiles": tool.writes,
+                "terminal": tool.terminal,
+                "device": tool.device,
                 "aliases": tool.aliases.iter().map(|alias| alias.name).collect::<Vec<_>>(),
             })
         })

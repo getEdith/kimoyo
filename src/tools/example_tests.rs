@@ -401,6 +401,10 @@ fn selected(tool: &Tool) -> bool {
     })
 }
 
+const fn runnable(tool: &Tool) -> bool {
+    !tool.terminal && !tool.device
+}
+
 fn chosen() -> impl Iterator<Item = &'static Tool> {
     registry::tools().iter().filter(|tool| selected(tool))
 }
@@ -501,6 +505,7 @@ fn examples_are_well_formed() {
 #[test]
 fn every_example_runs() {
     let cases: Vec<(&'static Tool, usize)> = chosen()
+        .filter(|tool| runnable(tool))
         .flat_map(|tool| (0..tool.examples.len()).map(move |index| (tool, index)))
         .collect();
     let failures = parallel(&cases, &|(tool, index)| {
@@ -677,7 +682,9 @@ fn boundary_values(param: &Param) -> Vec<Value> {
 
 #[test]
 fn boundary_values_never_panic() {
-    let tools: Vec<&'static Tool> = chosen().filter(|tool| !tool.examples.is_empty()).collect();
+    let tools: Vec<&'static Tool> = chosen()
+        .filter(|tool| !tool.examples.is_empty() && runnable(tool))
+        .collect();
     let failures = parallel(&tools, &|tool| {
         let mut problems = Vec::new();
         for param in tool.params {
