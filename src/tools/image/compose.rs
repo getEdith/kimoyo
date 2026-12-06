@@ -1,3 +1,5 @@
+use std::path::PathBuf;
+
 use anyhow::Result;
 use image::imageops::{self, FilterType};
 use image::{DynamicImage, Rgba, RgbaImage};
@@ -227,10 +229,12 @@ fn image_combine(args: &Args) -> Result<Output> {
         format,
         Encoding::default(),
     )?;
-    Ok(Output::written(
-        &[target],
-        json!({ "width": total_width, "height": total_height, "images": count, "format": format.name() }),
-    ))
+    let mut extra = json!({ "width": total_width, "height": total_height, "images": count, "format": format.name() });
+    super::animation::attach(
+        &mut extra,
+        super::animation::still_warnings(inputs.iter().map(PathBuf::as_path)),
+    );
+    Ok(Output::written(&[target], extra))
 }
 
 fn contact_sheet(args: &Args) -> Result<Output> {
@@ -339,10 +343,12 @@ fn contact_sheet(args: &Args) -> Result<Output> {
         format,
         Encoding::default(),
     )?;
-    Ok(Output::written(
-        &[target],
-        json!({ "width": width, "height": height, "images": inputs.len(), "columns": columns, "rows": rows }),
-    ))
+    let mut extra = json!({ "width": width, "height": height, "images": inputs.len(), "columns": columns, "rows": rows });
+    super::animation::attach(
+        &mut extra,
+        super::animation::still_warnings(inputs.iter().map(PathBuf::as_path)),
+    );
+    Ok(Output::written(&[target], extra))
 }
 
 fn image_compare(args: &Args) -> Result<Output> {
@@ -425,20 +431,22 @@ fn image_compare(args: &Args) -> Result<Output> {
         Encoding::default(),
     )?;
     let region = (changed > 0).then(|| json!({ "x": min_x, "y": min_y, "width": max_x - min_x + 1, "height": max_y - min_y + 1 }));
-    Ok(Output::written(
-        &[target],
-        json!({
-            "identical": changed == 0,
-            "width": w,
-            "height": h,
-            "changed_pixels": changed,
-            "changed_percent": percent,
-            "mean_abs_error": (absolute / (pixels * 3.0) * 100.0).round() / 100.0,
-            "psnr_db": psnr,
-            "changed_region": region,
-            "compared": format!("{} vs {}", stem(&first_path), stem(&second_path)),
-        }),
-    ))
+    let mut extra = json!({
+        "identical": changed == 0,
+        "width": w,
+        "height": h,
+        "changed_pixels": changed,
+        "changed_percent": percent,
+        "mean_abs_error": (absolute / (pixels * 3.0) * 100.0).round() / 100.0,
+        "psnr_db": psnr,
+        "changed_region": region,
+        "compared": format!("{} vs {}", stem(&first_path), stem(&second_path)),
+    });
+    super::animation::attach(
+        &mut extra,
+        super::animation::still_warnings([first_path.as_path(), second_path.as_path()]),
+    );
+    Ok(Output::written(&[target], extra))
 }
 
 fn screenshot_studio(args: &Args) -> Result<Output> {

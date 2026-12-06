@@ -407,6 +407,10 @@ fn image_to_ascii(args: &Args) -> Result<Output> {
     if style == "html" {
         text.push_str("</pre>\n");
     }
-    let data = json!({ "result": text, "columns": columns, "rows": rows, "style": style });
+    let mut data = json!({ "result": text, "columns": columns, "rows": rows, "style": style });
+    super::animation::attach(
+        &mut data,
+        super::animation::still_warnings([path.as_path()]),
+    );
     Ok(Output::with(text, data))
 }

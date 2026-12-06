@@ -2,6 +2,7 @@ use crate::registry::Tool;
 use crate::spec::{Param, file, files};
 
 mod animate;
+mod animation;
 mod captions;
 mod common;
 mod compose;

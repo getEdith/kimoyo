@@ -1098,3 +1098,157 @@ fn avif_is_recognized_by_its_brands() {
     assert!(!is_avif(b"\x89PNG\r\n\x1a\n"));
     assert!(!is_avif(b""));
 }
+
+fn animated_gif(dir: &Path, delays: &[u32]) -> PathBuf {
+    use image::codecs::gif::{GifEncoder, Repeat};
+    let path = dir.join("anim.gif");
+    let mut bytes = Vec::new();
+    {
+        let mut encoder = GifEncoder::new(&mut bytes);
+        encoder.set_repeat(Repeat::Infinite).unwrap();
+        for (index, ms) in delays.iter().enumerate() {
+            let shade = (index * 80 % 256) as u8;
+            let frame = RgbaImage::from_pixel(60, 40, Rgba([shade, 255 - shade, 30, 255]));
+            encoder
+                .encode_frame(image::Frame::from_parts(
+                    frame,
+                    0,
+                    0,
+                    image::Delay::from_numer_denom_ms(*ms, 1),
+                ))
+                .unwrap();
+        }
+    }
+    fs::write(&path, bytes).unwrap();
+    path
+}
+
+fn gif_timing(path: &Path) -> (Vec<u32>, (u32, u32)) {
+    use image::AnimationDecoder;
+    let decoder =
+        image::codecs::gif::GifDecoder::new(std::io::BufReader::new(fs::File::open(path).unwrap()))
+            .unwrap();
+    let frames = decoder.into_frames().collect_frames().unwrap();
+    let size = frames[0].buffer().dimensions();
+    let delays = frames
+        .iter()
+        .map(|frame| {
+            let (numer, denom) = frame.delay().numer_denom_ms();
+            numer / denom
+        })
+        .collect();
+    (delays, size)
+}
+
+#[test]
+fn transforms_keep_every_gif_frame_and_delay() {
+    let dir = tempfile::tempdir().unwrap();
+    let gif = animated_gif(dir.path(), &[100, 200, 300]);
+    let resized = ok(
+        "image-resize",
+        json!({ "input": [path_str(&gif)], "width": 30 }),
+    );
+    assert_eq!(resized.data["frames"], 3);
+    assert!(resized.data.get("warnings").is_none());
+    assert_eq!(
+        gif_timing(&written(&resized)),
+        (vec![100, 200, 300], (30, 20))
+    );
+    for (tool, args) in [
+        ("image-rotate", json!({ "angle": 90 })),
+        ("image-crop", json!({ "width": 20, "height": 10 })),
+        ("image-filter", json!({ "filter": "grayscale" })),
+    ] {
+        let mut map = args.as_object().cloned().unwrap();
+        drop(map.insert("input".to_owned(), json!([path_str(&gif)])));
+        let output = ok(tool, Value::Object(map));
+        assert_eq!(output.data["frames"], 3, "{tool}");
+        assert_eq!(
+            gif_timing(&written(&output)).0,
+            vec![100, 200, 300],
+            "{tool}"
+        );
+    }
+    let converted = ok(
+        "image-convert",
+        json!({ "input": [path_str(&gif)], "format": "gif", "max_width": 20, "output": path_str(&dir.path().join("small.gif")) }),
+    );
+    assert_eq!(
+        gif_timing(&written(&converted)),
+        (vec![100, 200, 300], (20, 13))
+    );
+    let compressed = ok(
+        "image-compress",
+        json!({ "input": [path_str(&gif)], "max_width": 30 }),
+    );
+    assert_eq!(gif_timing(&written(&compressed)).0, vec![100, 200, 300]);
+    let apng = ok(
+        "image-resize",
+        json!({ "input": [path_str(&gif)], "width": 30, "output": path_str(&dir.path().join("anim.png")) }),
+    );
+    let frames = ok("gif-frames", json!({ "input": path_str(&written(&apng)) }));
+    assert_eq!(frames.data["delays_ms"], json!([100, 200, 300]));
+}
+
+#[test]
+fn still_outputs_warn_that_only_the_first_frame_was_used() {
+    let dir = tempfile::tempdir().unwrap();
+    let gif = animated_gif(dir.path(), &[100, 200]);
+    let jpeg = ok(
+        "image-resize",
+        json!({ "input": [path_str(&gif)], "width": 30, "output": path_str(&dir.path().join("still.jpg")) }),
+    );
+    let warning = jpeg.data["warnings"][0].as_str().unwrap();
+    assert!(
+        warning.contains("has 2 frames; only the first frame was used"),
+        "{warning}"
+    );
+    let webp = ok(
+        "image-convert",
+        json!({ "input": [path_str(&gif)], "format": "webp", "output": path_str(&dir.path().join("still.webp")) }),
+    );
+    assert!(
+        webp.data["warnings"][0]
+            .as_str()
+            .unwrap()
+            .contains("WEBP output")
+    );
+    let ascii = ok("image-to-ascii", json!({ "input": path_str(&gif) }));
+    assert_eq!(ascii.data["warnings"].as_array().unwrap().len(), 1);
+    let still = write(dir.path(), "still.png", &gradient(20, 20));
+    let plain = ok(
+        "image-resize",
+        json!({ "input": [path_str(&still)], "width": 10 }),
+    );
+    assert!(plain.data.get("warnings").is_none());
+    assert!(plain.data.get("frames").is_none());
+}
+
+#[test]
+fn gif_frames_and_gif_maker_round_trip_timing() {
+    let dir = tempfile::tempdir().unwrap();
+    let gif = animated_gif(dir.path(), &[100, 250, 400, 50]);
+    let frames = ok(
+        "gif-frames",
+        json!({ "input": path_str(&gif), "output": path_str(&dir.path().join("frames")) }),
+    );
+    let delays = frames.data["delays_ms"].clone();
+    assert_eq!(delays, json!([100, 250, 400, 50]));
+    let inputs: Vec<String> = frames.files.iter().map(|path| path_str(path)).collect();
+    let rebuilt = ok(
+        "gif-maker",
+        json!({ "input": inputs, "delays": delays, "output": path_str(&dir.path().join("rebuilt.gif")) }),
+    );
+    assert_eq!(rebuilt.data["duration_ms"], 800);
+    assert_eq!(gif_timing(&written(&rebuilt)).0, vec![100, 250, 400, 50]);
+    let every = ok(
+        "gif-frames",
+        json!({ "input": path_str(&gif), "every": 2, "output": path_str(&dir.path().join("half")) }),
+    );
+    assert_eq!(every.data["delays_ms"], json!([350, 450]));
+    let message = invalid(
+        "gif-maker",
+        json!({ "input": inputs, "delays": [100, 200] }),
+    );
+    assert!(message.contains("one delay per frame"), "{message}");
+}

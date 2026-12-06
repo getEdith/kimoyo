@@ -704,6 +704,7 @@ pub fn map_each(
 ) -> Result<Output> {
     let inputs = inputs_of(args);
     let mut formats = Vec::with_capacity(inputs.len());
+    let mut sources = Vec::with_capacity(inputs.len());
     for input in &inputs {
         let detected = detect(input)?;
         let format = if inputs.len() == 1 {
@@ -712,6 +713,7 @@ pub fn map_each(
             detected.output_for(needs_alpha)
         };
         formats.push(format);
+        sources.push(detected);
     }
     let ext_of = |path: &Path| {
         inputs
@@ -722,18 +724,46 @@ pub fn map_each(
             .to_owned()
     };
     let targets = output::targets(args, &inputs, suffix, &ext_of)?;
-    let jobs: Vec<(&PathBuf, &PathBuf, Format)> = inputs
+    let jobs: Vec<(&PathBuf, &PathBuf, Format, Format)> = inputs
         .iter()
         .zip(&targets)
-        .zip(formats.iter().copied())
-        .map(|((input, target), format)| (input, target, format))
+        .zip(formats.iter().copied().zip(sources.iter().copied()))
+        .map(|((input, target), (format, detected))| (input, target, format, detected))
         .collect();
-    let results = parallel(&jobs, |(input, target, format)| {
+    let results = parallel(&jobs, |(input, target, format, detected)| {
+        let per_frame = |image: DynamicImage| process(image, input);
+        if let Some(animated) = super::animation::transform(input, *detected, *format, &per_frame)?
+        {
+            output::write(target, &animated.bytes)?;
+            return Ok((
+                (animated.width, animated.height, *format),
+                animated.frames,
+                None,
+            ));
+        }
+        let warning = super::animation::first_frame_warning(input, *detected, *format)?;
         let processed = process(load(input)?, input)?;
         save(&processed, target, *format, Encoding::default())?;
-        Ok((processed.width(), processed.height(), *format))
+        Ok(((processed.width(), processed.height(), *format), 1, warning))
     })?;
-    Ok(Output::written(&targets, summary(&results)))
+    let sizes: Vec<(u32, u32, Format)> = results.iter().map(|(size, _, _)| *size).collect();
+    let mut extra = summary(&sizes);
+    let frames: Vec<usize> = results.iter().map(|(_, frames, _)| *frames).collect();
+    if frames.iter().any(|count| *count > 1) {
+        if let Some(object) = extra.as_object_mut() {
+            let value = match frames.as_slice() {
+                [single] => json!(single),
+                many => json!(many),
+            };
+            drop(object.insert("frames".to_owned(), value));
+        }
+    }
+    let warnings = results
+        .into_iter()
+        .filter_map(|(_, _, warning)| warning)
+        .collect();
+    super::animation::attach(&mut extra, warnings);
+    Ok(Output::written(&targets, extra))
 }
 
 pub fn summary(results: &[(u32, u32, Format)]) -> Value {

@@ -14,7 +14,7 @@ use super::common::{
 };
 use crate::output::{self, Output};
 use crate::registry::{Category, Tool, alias, example};
-use crate::spec::{Args, files, flag, int, out, short};
+use crate::spec::{Args, files, flag, int, json_value, out, short};
 use crate::{aliases, examples, params};
 
 pub fn tools() -> Vec<Tool> {
@@ -32,6 +32,11 @@ pub fn tools() -> Vec<Tool> {
                     60_000
                 )
                 .default("500"),
+                json_value(
+                    "delays",
+                    "Time each frame is shown, in milliseconds, one number per input frame in order (for example the `delays_ms` that gif-frames reports); overrides `delay`"
+                )
+                .optional(),
                 int(
                     "loops",
                     "How many times to play; 0 loops forever",
@@ -66,6 +71,7 @@ pub fn tools() -> Vec<Tool> {
         )
         .examples(examples![
             example("Slideshow GIF", r##"{"input":["{image}","{photo}","{alpha}"],"delay":400,"width":320,"output":"{out}/slides.gif"}"##).expect("frames: 3"),
+            example("Rebuild with per-frame timing", r##"{"input":["{image}","{photo}","{alpha}"],"delays":[100,250,400],"width":200,"output":"{out}/timed.gif"}"##).expect("duration_ms: 750"),
             example("Boomerang that plays twice", r##"{"input":["{image}","{photo}","{alpha}"],"boomerang":true,"loops":2,"width":200,"output":"{out}/boomerang.gif"}"##).expect("frames: 4"),
         ])
         .writes()
@@ -76,7 +82,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "gif-frames",
             Category::Image,
-            "Extract every frame of an animated GIF, WebP or PNG as separate PNG images",
+            "Extract every frame of an animated GIF, WebP or PNG as separate PNG images, with the delay of each frame in `delays_ms` (pass it to gif-maker `delays` to rebuild the animation with the same timing)",
             params![
                 super::INPUT,
                 int("every", "Keep only every Nth frame", 1, 1_000).default("1"),
@@ -93,8 +99,41 @@ pub fn tools() -> Vec<Tool> {
     ]
 }
 
+fn frame_delays(args: &Args, count: usize) -> Result<Vec<u32>> {
+    let Some(raw) = args.value("delays") else {
+        return Ok(vec![args.uint("delay")?; count]);
+    };
+    let items = raw
+        .as_array()
+        .ok_or_else(|| invalid("`delays` must be an array of milliseconds, like [100, 250]"))?;
+    if items.len() != count {
+        return Err(invalid(format!(
+            "`delays` holds {} values but {count} frames were given; pass one delay per frame",
+            items.len()
+        )));
+    }
+    items
+        .iter()
+        .enumerate()
+        .map(|(index, item)| {
+            let value = item
+                .as_u64()
+                .or_else(|| item.as_str().and_then(|text| text.trim().parse().ok()))
+                .filter(|ms| (10..=60_000).contains(ms))
+                .ok_or_else(|| {
+                    invalid(format!(
+                        "`delays` item {} must be a whole number of milliseconds from 10 to 60000, got {item}",
+                        index + 1
+                    ))
+                })?;
+            Ok(value as u32)
+        })
+        .collect()
+}
+
 fn gif_maker(args: &Args) -> Result<Output> {
     let inputs = args.paths("input");
+    let mut delays = frame_delays(args, inputs.len())?;
     let background = color_arg(args, "background", "white")?;
     let mut frames: Vec<RgbaImage> = Vec::with_capacity(inputs.len());
     for input in &inputs {
@@ -123,8 +162,9 @@ fn gif_maker(args: &Args) -> Result<Output> {
     if args.bool("boomerang") && sized.len() > 2 {
         let back: Vec<RgbaImage> = sized[1..sized.len() - 1].iter().rev().cloned().collect();
         sized.extend(back);
+        let back: Vec<u32> = delays[1..delays.len() - 1].iter().rev().copied().collect();
+        delays.extend(back);
     }
-    let delay = Delay::from_numer_denom_ms(args.uint("delay")?, 1);
     let loops = args.int("loops")?;
     let mut bytes = Vec::new();
     {
@@ -136,9 +176,14 @@ fn gif_maker(args: &Args) -> Result<Output> {
                 Repeat::Finite(loops as u16)
             })
             .context("failed to set GIF looping")?;
-        for frame in &sized {
+        for (frame, ms) in sized.iter().zip(&delays) {
             encoder
-                .encode_frame(Frame::from_parts(frame.clone(), 0, 0, delay))
+                .encode_frame(Frame::from_parts(
+                    frame.clone(),
+                    0,
+                    0,
+                    Delay::from_numer_denom_ms(*ms, 1),
+                ))
                 .context("failed to encode GIF frame")?;
         }
     }
@@ -151,8 +196,8 @@ fn gif_maker(args: &Args) -> Result<Output> {
             "frames": sized.len(),
             "width": width,
             "height": height,
-            "delay_ms": args.uint("delay")?,
-            "duration_ms": u64::from(args.uint("delay")?) * sized.len() as u64,
+            "delays_ms": delays,
+            "duration_ms": delays.iter().map(|ms| u64::from(*ms)).sum::<u64>(),
         }),
     ))
 }
@@ -199,17 +244,27 @@ fn gif_frames(args: &Args) -> Result<Output> {
     let name = stem(&input);
     let mut paths = Vec::new();
     let mut delays = Vec::new();
+    let mut absorbing = false;
     let mut total = 0usize;
     let mut size = (0, 0);
     for (index, frame) in frames.enumerate() {
         let frame = frame
             .map_err(|error| invalid(format!("cannot decode frame {}: {error}", index + 1)))?;
         total += 1;
-        if index % every != 0 || paths.len() >= limit {
+        let (numer, denom) = frame.delay().numer_denom_ms();
+        let delay = numer.checked_div(denom).unwrap_or(0);
+        if index % every != 0 {
+            if let Some(last) = delays.last_mut().filter(|_| absorbing) {
+                *last += delay;
+            }
             continue;
         }
-        let (numer, denom) = frame.delay().numer_denom_ms();
-        delays.push(numer.checked_div(denom).unwrap_or(0));
+        if paths.len() >= limit {
+            absorbing = false;
+            continue;
+        }
+        absorbing = true;
+        delays.push(delay);
         let buffer = frame.into_buffer();
         size = buffer.dimensions();
         let path = folder_target(&folder, &name, &format!("{:04}", index + 1), "png");

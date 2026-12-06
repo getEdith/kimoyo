@@ -7,6 +7,7 @@ use image::imageops::FilterType;
 use image::{DynamicImage, ExtendedColorType, ImageEncoder as _, RgbaImage};
 use serde_json::{Value, json};
 
+use super::animation;
 use super::common::{
     Encoding, Format, OUT_HELP, color_arg, detect, encode, invalid, load, parallel,
     requested_format, resize_to_fit, single_target,
@@ -27,7 +28,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "image-convert",
             Category::Image,
-            "Convert images between PNG, JPEG, WebP (lossless), GIF, BMP, TIFF, ICO, QOI, TGA, PNM, HDR and farbfeld (AVIF and DDS are read too), optionally shrinking them",
+            "Convert images between PNG, JPEG, WebP (lossless), GIF, BMP, TIFF, ICO, QOI, TGA, PNM, HDR and farbfeld (AVIF and DDS are read too), optionally shrinking them; animated GIF, WebP and PNG stay animated when written as GIF or PNG",
             params![
                 files("input", "Images to convert").pos(),
                 choice("format", "Target format", FORMATS),
@@ -56,7 +57,7 @@ pub fn tools() -> Vec<Tool> {
             alias("webp-to-jpg", "Convert WebP images to JPEG").preset(&[("format", "jpeg")]),
             alias("webp-to-png", "Convert WebP images to PNG").preset(&[("format", "png")]),
             alias("bmp-to-png", "Convert BMP bitmaps to PNG").preset(&[("format", "png")]),
-            alias("gif-to-png", "Convert a GIF (first frame) to PNG").preset(&[("format", "png")]),
+            alias("gif-to-png", "Convert a GIF to PNG; an animated GIF becomes an animated PNG").preset(&[("format", "png")]),
             alias("tiff-to-png", "Convert TIFF images to PNG").preset(&[("format", "png")]),
             alias("tga-to-png", "Convert Targa (TGA) images to PNG").preset(&[("format", "png")]),
             alias("png-to-tga", "Convert PNG images to Targa (TGA)").preset(&[("format", "tga")]),
@@ -131,8 +132,9 @@ fn image_convert(args: &Args) -> Result<Output> {
         best: false,
     };
     let inputs = args.paths("input");
+    let mut sources = Vec::with_capacity(inputs.len());
     for input in &inputs {
-        detect(input)?;
+        sources.push(detect(input)?);
     }
     let targets = output::targets(args, &inputs, "", &|_| format.ext().to_owned())?;
     if let Some(input) = inputs
@@ -145,17 +147,36 @@ fn image_convert(args: &Args) -> Result<Output> {
             input.display()
         )));
     }
-    let jobs: Vec<(&PathBuf, &PathBuf)> = inputs.iter().zip(&targets).collect();
-    let results = parallel(&jobs, |(input, target)| {
+    let jobs: Vec<(&PathBuf, &PathBuf, Format)> = inputs
+        .iter()
+        .zip(&targets)
+        .zip(sources.iter().copied())
+        .map(|((input, target), detected)| (input, target, detected))
+        .collect();
+    let per_frame = |image: DynamicImage| Ok(shrink(image, args));
+    let results = parallel(&jobs, |(input, target, detected)| {
+        if let Some(animated) = animation::transform(input, *detected, format, &per_frame)? {
+            output::write(target, &animated.bytes)?;
+            return Ok(((animated.width, animated.height, format), None));
+        }
+        let warning = animation::first_frame_warning(input, *detected, format)?;
         let mut image = shrink(load(input)?, args);
         if format == Format::Ico {
             image = resize_to_fit(&image, 256, 256);
         }
         let bytes = encode(&image, format, options)?;
         output::write(target, &bytes)?;
-        Ok((image.width(), image.height(), format))
+        Ok(((image.width(), image.height(), format), warning))
     })?;
-    let mut extra = super::common::summary(&results);
+    let sizes: Vec<(u32, u32, Format)> = results.iter().map(|(size, _)| *size).collect();
+    let mut extra = super::common::summary(&sizes);
+    animation::attach(
+        &mut extra,
+        results
+            .into_iter()
+            .filter_map(|(_, warning)| warning)
+            .collect(),
+    );
     if let Some(object) = extra.as_object_mut() {
         drop(object.insert("format".to_owned(), json!(format.name())));
         if format == Format::Webp {
@@ -278,10 +299,22 @@ fn image_compress(args: &Args) -> Result<Output> {
         let original =
             fs::read(input).with_context(|| format!("failed to read {}", input.display()))?;
         let detected = detect(input)?;
+        let keep_gif = *format == Format::Gif && detected == Format::Gif && !resizing;
+        let animated = if keep_gif || colors.is_some() {
+            None
+        } else {
+            animation::transform(input, detected, *format, &|image| Ok(shrink(image, args)))?
+        };
+        let warning = if keep_gif || animated.is_some() {
+            None
+        } else {
+            animation::first_frame_warning(input, detected, *format)?
+        };
         let image = shrink(load(input)?, args);
-        let mut bytes = match (format, colors) {
-            (Format::Png, Some(colors)) => quantized_png(&image, colors)?,
-            (Format::Gif, _) if detected == Format::Gif && !resizing => strip_gif(&original)?,
+        let mut bytes = match (format, colors, animated) {
+            (_, _, Some(animated)) => animated.bytes,
+            (Format::Png, Some(colors), None) => quantized_png(&image, colors)?,
+            (Format::Gif, _, None) if keep_gif => strip_gif(&original)?,
             _ => encode(&image, *format, options)?,
         };
         let mut unchanged = false;
@@ -299,6 +332,7 @@ fn image_compress(args: &Args) -> Result<Output> {
             bytes.len() as u64,
             unchanged,
             format!("{}x{}", image.width(), image.height()),
+            warning,
         ))
     })?;
     let before_total: u64 = results.iter().map(|result| result.0).sum();
@@ -349,6 +383,10 @@ fn image_compress(args: &Args) -> Result<Output> {
             drop(object.insert("size".to_owned(), single.clone()));
         }
     }
+    animation::attach(
+        &mut extra,
+        results.into_iter().filter_map(|result| result.4).collect(),
+    );
     Ok(Output::written(&targets, extra))
 }
 
@@ -374,6 +412,7 @@ fn image_to_ico(args: &Args) -> Result<Output> {
         sizes = vec![16, 32, 48, 64, 128, 256];
     }
     sizes.sort_unstable();
+    let warning = animation::still_warning(&input);
     let image = load(&input)?;
     let side = image.width().max(image.height());
     let mut square = RgbaImage::new(side, side);
@@ -408,8 +447,7 @@ fn image_to_ico(args: &Args) -> Result<Output> {
         .context("failed to encode ICO")?;
     let target = single_target(args, &input, "", Format::Ico);
     output::write(&target, &bytes)?;
-    Ok(Output::written(
-        &[target],
-        json!({ "sizes": sizes, "format": "ico" }),
-    ))
+    let mut extra = json!({ "sizes": sizes, "format": "ico" });
+    animation::attach(&mut extra, warning.into_iter().collect());
+    Ok(Output::written(&[target], extra))
 }

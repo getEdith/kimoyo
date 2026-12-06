@@ -250,15 +250,17 @@ fn image_to_svg(args: &Args) -> Result<Output> {
     }
     let target = output::target(args, Some(&input), "image", "", "svg");
     output::write(&target, traced.svg.as_bytes())?;
-    Ok(Output::written(
-        &[target],
-        json!({
-            "width": rgba.width(),
-            "height": rgba.height(),
-            "paths": traced.paths,
-            "colors": traced.colors,
-            "mode": args.str("mode")?,
-            "curves": args.str("curves")?,
-        }),
-    ))
+    let mut extra = json!({
+        "width": rgba.width(),
+        "height": rgba.height(),
+        "paths": traced.paths,
+        "colors": traced.colors,
+        "mode": args.str("mode")?,
+        "curves": args.str("curves")?,
+    });
+    super::animation::attach(
+        &mut extra,
+        super::animation::still_warnings([input.as_path()]),
+    );
+    Ok(Output::written(&[target], extra))
 }
