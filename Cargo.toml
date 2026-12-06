@@ -34,6 +34,7 @@ fake = { version = "4.4", default-features = false }
 flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
 getrandom = { version = "0.4", features = ["sys_rng"] }
 gif = "0.14"
+hayro = "0.9"
 heck = "0.5"
 hmac = "0.13"
 htmd = "0.7"
@@ -44,6 +45,7 @@ infer = "0.22"
 jiff = { version = "1.1", default-features = false, features = ["std", "tz-system", "tzdb-bundle-always"] }
 kamadak-exif = "0.6"
 lipsum = "0.9"
+lopdf = { version = "0.48", default-features = false }
 md-5 = "0.11"
 mime_guess = "2.0"
 num-bigint = "0.4"
@@ -72,6 +74,7 @@ sha3 = "0.12"
 similar = "3.2"
 sqlformat = "0.5"
 ssh-key = { version = "0.7", default-features = false, features = ["ed25519", "p256", "rsa", "std"] }
+subsetter = { version = "0.2", default-features = false }
 svgtypes = "0.16"
 tar = { version = "0.4", default-features = false }
 toml = { version = "1.2", features = ["preserve_order"] }

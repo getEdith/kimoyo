@@ -1,0 +1,250 @@
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+use lopdf::{Document, Object, Stream, dictionary};
+use serde_json::Value;
+
+fn run(args: &[&str]) -> (i32, String, String) {
+    let output = Command::new(env!("CARGO_BIN_EXE_kimoyo"))
+        .args(args)
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    (
+        output.status.code().unwrap_or(-1),
+        String::from_utf8(output.stdout).unwrap(),
+        String::from_utf8(output.stderr).unwrap(),
+    )
+}
+
+fn json(args: &[&str]) -> Value {
+    let mut all = vec!["--json"];
+    all.extend_from_slice(args);
+    let (code, out, err) = run(&all);
+    assert_eq!(code, 0, "{args:?}: {err}{out}");
+    serde_json::from_str(&out).unwrap()
+}
+
+fn fixture(dir: &Path, name: &str, pages: usize) -> PathBuf {
+    let mut doc = Document::with_version("1.5");
+    let pages_id = doc.new_object_id();
+    let font = doc.add_object(dictionary! {
+        "Type" => "Font",
+        "Subtype" => "Type1",
+        "BaseFont" => "Helvetica",
+    });
+    let mut kids = Vec::new();
+    for index in 1..=pages {
+        let content = format!("BT /F1 30 Tf 72 700 Td (Sample page {index}) Tj ET");
+        let content = doc.add_object(Stream::new(dictionary! {}, content.into_bytes()));
+        let page = doc.add_object(dictionary! {
+            "Type" => "Page",
+            "Parent" => pages_id,
+            "Contents" => content,
+            "MediaBox" => vec![0.into(), 0.into(), 612.into(), 792.into()],
+            "Resources" => dictionary! { "Font" => dictionary! { "F1" => font } },
+        });
+        kids.push(Object::Reference(page));
+    }
+    doc.objects.insert(
+        pages_id,
+        Object::Dictionary(dictionary! {
+            "Type" => "Pages",
+            "Kids" => kids,
+            "Count" => pages as i64,
+        }),
+    );
+    let catalog = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages_id });
+    doc.trailer.set("Root", catalog);
+    let path = dir.join(name);
+    doc.save(&path).unwrap();
+    path
+}
+
+fn pages(path: &Path) -> usize {
+    Document::load(path).unwrap().get_pages().len()
+}
+
+fn s(path: &Path) -> &str {
+    path.to_str().unwrap()
+}
+
+#[test]
+fn merges_splits_and_counts() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = fixture(dir.path(), "a.pdf", 3);
+    let b = fixture(dir.path(), "b.pdf", 2);
+    let merged = dir.path().join("merged.pdf");
+    let value = json(&["pdf-merge", s(&a), s(&b), "--output", s(&merged)]);
+    assert_eq!(value["pages"], 5);
+    assert_eq!(value["files"][0]["path"], s(&merged));
+    assert_eq!(pages(&merged), 5);
+    let counted = json(&["pdf-page-count", s(&a), s(&merged)]);
+    assert_eq!(counted["total"], 8);
+    let parts = dir.path().join("parts");
+    let value = json(&[
+        "pdf-split",
+        s(&merged),
+        "--mode",
+        "each",
+        "--output",
+        s(&parts),
+    ]);
+    assert_eq!(value["files"].as_array().unwrap().len(), 5);
+    let value = json(&[
+        "pdf-extract-odd",
+        s(&merged),
+        "--output",
+        s(&dir.path().join("odd.pdf")),
+    ]);
+    assert_eq!(value["pages"], 3);
+}
+
+#[test]
+fn invalid_arguments_exit_with_two() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = fixture(dir.path(), "a.pdf", 2);
+    let (code, _, err) = run(&["pdf-extract", s(&a), "--pages", "5"]);
+    assert_eq!(code, 2);
+    assert!(err.contains("out of range"), "{err}");
+    let (code, _, _) = run(&["pdf-rotate", s(&a), "--angle", "45"]);
+    assert_eq!(code, 2);
+    let (code, out, _) = run(&["--json", "pdf-reorder", s(&a), "--order", "2"]);
+    assert_eq!(code, 2);
+    let value: Value = serde_json::from_str(&out).unwrap();
+    assert!(value["error"].as_str().unwrap().contains("missing: 1"));
+    let text = dir.path().join("note.txt");
+    std::fs::write(&text, "not a pdf").unwrap();
+    let (code, _, err) = run(&["pdf-info", s(&text)]);
+    assert_eq!(code, 2, "{err}");
+    let (code, _, err) = run(&["pdf-to-image", s(&a), "--dpi", "5000"]);
+    assert_eq!(code, 2, "{err}");
+}
+
+#[test]
+fn info_has_a_stable_shape() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = fixture(dir.path(), "a.pdf", 2);
+    let titled = dir.path().join("titled.pdf");
+    json(&[
+        "pdf-metadata",
+        s(&a),
+        "--title",
+        "Quarterly report",
+        "--author",
+        "Ada",
+        "--output",
+        s(&titled),
+    ]);
+    let info = json(&["pdf-info", s(&titled)]);
+    assert_eq!(info["pages"], 2);
+    assert_eq!(info["encrypted"], false);
+    assert_eq!(info["metadata"]["title"], "Quarterly report");
+    assert_eq!(info["page_size"]["paper"], "Letter");
+    let clean = dir.path().join("clean.pdf");
+    json(&["pdf-remove-metadata", s(&titled), "--output", s(&clean)]);
+    let info = json(&["pdf-info", s(&clean)]);
+    assert_eq!(info["metadata"], serde_json::json!({}));
+}
+
+#[test]
+fn text_round_trips_and_renders() {
+    let dir = tempfile::tempdir().unwrap();
+    let pdf = dir.path().join("notes.pdf");
+    json(&[
+        "text-to-pdf",
+        "Hello from Kimoyo\nSecond line, with café",
+        "--output",
+        s(&pdf),
+    ]);
+    let (code, out, err) = run(&["pdf-to-text", s(&pdf)]);
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(out.trim(), "Hello from Kimoyo\nSecond line, with café");
+    let png = dir.path().join("page.png");
+    let value = json(&["pdf-to-png", s(&pdf), "--dpi", "72", "--output", s(&png)]);
+    assert_eq!(value["images"][0]["width"], 595);
+    assert_eq!(value["images"][0]["height"], 842);
+    let image = image::open(&png).unwrap();
+    assert_eq!((image.width(), image.height()), (595, 842));
+}
+
+#[test]
+fn invoices_validate_and_render() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("invoice.pdf");
+    let value = json(&[
+        "invoice-generator",
+        "--seller",
+        r#"{"name": "Northwind Studio", "address": "12 Harbor Road\nPortland", "email": "billing@northwind.test"}"#,
+        "--client",
+        r#"{"name": "Contoso Ltd", "address": ["400 Market St", "Springfield"]}"#,
+        "--items",
+        r#"[{"description": "Design sprint", "quantity": 2, "unit_price": 1250}, {"description": "Hosting", "unit_price": 49.5}]"#,
+        "--tax-rate",
+        "10",
+        "--number",
+        "INV-0042",
+        "--date",
+        "2026-03-01",
+        "--due-days",
+        "30",
+        "--output",
+        s(&out),
+    ]);
+    assert_eq!(value["total"], 2804.45);
+    assert_eq!(value["total_formatted"], "$2,804.45");
+    assert_eq!(pages(&out), 1);
+    let (code, text, _) = run(&["pdf-to-text", s(&out)]);
+    assert_eq!(code, 0);
+    assert!(
+        text.contains("INVOICE") && text.contains("INV-0042") && text.contains("31 Mar 2026"),
+        "{text}"
+    );
+    let (code, _, err) = run(&[
+        "invoice-generator",
+        "--seller",
+        r#"{"name": "A"}"#,
+        "--client",
+        r#"{"name": "B"}"#,
+        "--items",
+        r#"[{"description": "X", "price": 3}]"#,
+    ]);
+    assert_eq!(code, 2);
+    assert!(err.contains("unknown field `price`"), "{err}");
+}
+
+#[test]
+fn protects_and_unlocks() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = fixture(dir.path(), "a.pdf", 2);
+    let locked = dir.path().join("locked.pdf");
+    let value = json(&[
+        "pdf-protect",
+        s(&a),
+        "--user-password",
+        "s3cret",
+        "--no-copy",
+        "--output",
+        s(&locked),
+    ]);
+    assert_eq!(value["needs_password_to_open"], true);
+    let (code, _, err) = run(&["pdf-to-text", s(&locked)]);
+    assert_eq!(code, 2, "{err}");
+    let info = json(&["pdf-info", s(&locked), "--password", "s3cret"]);
+    assert_eq!(info["encrypted"], true);
+    assert_eq!(info["permissions"]["copy"], false);
+    let open = dir.path().join("open.pdf");
+    json(&[
+        "pdf-unlock",
+        s(&locked),
+        "--password",
+        "s3cret",
+        "--output",
+        s(&open),
+    ]);
+    let info = json(&["pdf-info", s(&open)]);
+    assert_eq!(info["encrypted"], false);
+    assert_eq!(info["pages"], 2);
+    let (code, _, _) = run(&["pdf-unlock", s(&locked), "--password", "wrong"]);
+    assert_eq!(code, 2);
+}
