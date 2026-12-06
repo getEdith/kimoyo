@@ -58,5 +58,31 @@ const image = new URL("/og.png", siteUrl).href;
 <slot />
 </main>
 <Footer />
+<script>
+  for (const pre of document.querySelectorAll<HTMLPreElement>(".prose pre")) {
+    const block = document.createElement("div");
+    block.className = "code-block";
+    pre.before(block);
+    block.append(pre);
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "copy-code";
+    button.textContent = "Copy";
+    button.setAttribute("aria-label", "Copy code to clipboard");
+    button.addEventListener("click", async () => {
+      const text = (pre.querySelector("code") ?? pre).innerText.replace(/\n$/, "");
+      try {
+        await navigator.clipboard.writeText(text);
+        button.textContent = "Copied";
+      } catch {
+        button.textContent = "Select and copy";
+      }
+      setTimeout(() => {
+        button.textContent = "Copy";
+      }, 1500);
+    });
+    block.append(button);
+  }
+</script>
 </body>
 </html>
