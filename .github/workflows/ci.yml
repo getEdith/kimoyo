@@ -71,6 +71,35 @@ jobs:
         with:
           command: check
 
+  installers:
+    name: Installers (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Shell installer
+        if: runner.os != 'Windows'
+        env:
+          KIMOYO_INSTALL_DIR: ${{ runner.temp }}/kimoyo-bin
+        run: |
+          sh install.sh
+          "$KIMOYO_INSTALL_DIR/kimoyo" --version
+          echo "Hello World" | "$KIMOYO_INSTALL_DIR/kimoyo" kebab-case
+      - name: PowerShell installer
+        if: runner.os == 'Windows'
+        shell: powershell
+        env:
+          KIMOYO_INSTALL_DIR: ${{ runner.temp }}\kimoyo-bin
+        run: |
+          Get-Content -Raw install.ps1 | Invoke-Expression
+          & "$env:KIMOYO_INSTALL_DIR\kimoyo.exe" --version
+          kimoyo --version
+
   test:
     name: Test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
