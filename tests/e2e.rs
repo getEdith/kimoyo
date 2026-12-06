@@ -205,7 +205,10 @@ fn mcp_compact_session() {
         .iter()
         .map(|tool| tool["name"].as_str().unwrap())
         .collect();
-    assert_eq!(names, ["search_tools", "describe_tool", "run_tool"]);
+    assert_eq!(
+        names,
+        ["search_tools", "describe_tool", "run_tool", "run_pipeline"]
+    );
     let found = session.request(
         3,
         "tools/call",
@@ -390,4 +393,55 @@ fn mcp_serves_resources_and_prompts() {
     assert_eq!(prompts["result"]["prompts"].as_array().unwrap().len(), 3);
     let level = session.request(5, "logging/setLevel", json!({ "level": "info" }));
     assert!(level["result"].is_object());
+}
+
+#[test]
+fn mcp_pipelines_chain_steps() {
+    let dir = tempfile::tempdir().unwrap();
+    let svg = dir.path().join("logo.svg");
+    std::fs::write(
+        &svg,
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200"><rect width="400" height="200" fill="orange"/></svg>"#,
+    )
+    .unwrap();
+    let mut session = Session::start(&[]);
+    session.initialize(json!({}));
+    let ran = session.request(
+        1,
+        "tools/call",
+        json!({ "name": "run_pipeline", "arguments": { "steps": [
+            { "name": "svg-to-png", "arguments": { "input": svg } },
+            { "name": "image-resize", "arguments": { "input": "$previous", "width": 100 } },
+            { "name": "image-convert", "arguments": { "input": "$previous", "format": "jpg" } }
+        ] } }),
+    );
+    let result = &ran["result"];
+    assert_eq!(result["isError"], false, "{ran}");
+    let files = result["structuredContent"]["files"].as_array().unwrap();
+    assert_eq!(files.len(), 1);
+    let path = std::path::PathBuf::from(files[0]["path"].as_str().unwrap());
+    assert_eq!(path.parent().unwrap(), dir.path());
+    assert_eq!(path.extension().unwrap(), "jpg");
+    assert!(
+        result["content"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|block| block["type"] == "image")
+    );
+    let broken = session.request(
+        2,
+        "tools/call",
+        json!({ "name": "run_pipeline", "arguments": { "steps": [
+            { "name": "slug", "arguments": { "text": "a b" } },
+            { "name": "image-resize", "arguments": { "input": "$previous", "width": 10 } }
+        ] } }),
+    );
+    assert_eq!(broken["result"]["isError"], true);
+    assert!(
+        broken["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("previous step wrote no files")
+    );
 }

@@ -15,11 +15,13 @@ use crate::spec::{self, Invalid};
 
 mod content;
 mod install;
+mod pipeline;
 
 const PROTOCOL_VERSIONS: &[&str] = &["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const SEARCH: &str = "search_tools";
 const DESCRIBE: &str = "describe_tool";
 const RUN: &str = "run_tool";
+const PIPELINE: &str = "run_pipeline";
 const ROOTS_REQUEST: &str = "kimoyo-roots";
 
 pub fn command() -> Command {
@@ -220,6 +222,34 @@ fn compact_tools() -> Vec<Value> {
             },
             "annotations": { "readOnlyHint": false, "destructiveHint": true, "openWorldHint": registry::tools().iter().any(|tool| tool.network && tool.for_agents()) }
         }),
+        json!({
+            "name": PIPELINE,
+            "title": "Run Kimoyo tools in sequence",
+            "description": "Run several Kimoyo tools one after another, for example resize then compress then convert. In a step's arguments, the string \"$previous\" stands for the files the previous step wrote (all of them for a file list such as `input`, the first one otherwise). Intermediate files go to a temp folder; the last step writes next to the first step's input unless it has its own `output`.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "steps": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": pipeline::MAX_STEPS,
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "name": { "type": "string", "minLength": 1, "maxLength": 64, "description": "Tool name" },
+                                "arguments": { "type": "object", "description": "The tool's arguments; use \"$previous\" for the previous step's files" }
+                            },
+                            "required": ["name"],
+                            "additionalProperties": false
+                        }
+                    },
+                    "preview": { "type": "boolean", "description": "Attach an image preview of the final result (default true)" }
+                },
+                "required": ["steps"],
+                "additionalProperties": false
+            },
+            "annotations": { "readOnlyHint": false, "destructiveHint": true, "openWorldHint": registry::tools().iter().any(|tool| tool.network && tool.for_agents()) }
+        }),
     ]
 }
 
@@ -251,7 +281,7 @@ struct Call {
     inputs: Vec<std::path::PathBuf>,
 }
 
-fn spill_dir() -> Result<std::path::PathBuf> {
+pub(crate) fn spill_dir() -> Result<std::path::PathBuf> {
     let dir = std::env::temp_dir().join("kimoyo-results");
     std::fs::create_dir_all(&dir).with_context(|| format!("failed to create {}", dir.display()))?;
     Ok(dir)
@@ -595,6 +625,18 @@ impl Server {
                     run_tool(&found, inner)
                 })
             }
+            (Selection::Compact, PIPELINE) => {
+                call.previews = arguments
+                    .get("preview")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(self.previews);
+                let steps = arguments
+                    .get("steps")
+                    .and_then(Value::as_array)
+                    .cloned()
+                    .unwrap_or_default();
+                pipeline::run(&steps, &lookup)
+            }
             (Selection::Direct(tools), name) => tools
                 .iter()
                 .find(|tool| tool.mcp_name() == name || tool.name == name)
@@ -836,9 +878,9 @@ mod tests {
     }
 
     #[test]
-    fn compact_lists_three_tools() {
+    fn compact_lists_four_tools() {
         let list = server(Selection::Compact).list();
-        assert_eq!(list["tools"].as_array().unwrap().len(), 3);
+        assert_eq!(list["tools"].as_array().unwrap().len(), 4);
     }
 
     #[test]
