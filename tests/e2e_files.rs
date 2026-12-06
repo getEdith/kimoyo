@@ -150,7 +150,7 @@ fn zip_round_trip_and_listing() {
     assert!(html["ratio"].as_f64().unwrap() > 90.0);
     let dest = dir.path().join("unzipped");
     let data = json(&["zip-extract", &text(&archive), "-o", &text(&dest)]);
-    assert_eq!(data["files"], 2);
+    assert_eq!(data["file_count"], 2);
     assert_eq!(
         fs::read(dest.join("site/css/app.css")).unwrap(),
         b"body{margin:0}\n"
@@ -256,7 +256,7 @@ fn inspects_and_detects_files() {
         "00000000  89 50 4e 47 0d 0a 1a 0a  |.PNG....|"
     );
     let folder = json(&["folder-inspector", &text(dir.path())]);
-    assert_eq!(folder["files"], 1);
+    assert_eq!(folder["file_count"], 1);
     assert_eq!(kimoyo(&["folder-inspector", &text(&fake)]).code, 2);
     let copy = dir.path().join("copy.pdf");
     fs::copy(&fake, &copy).unwrap();
@@ -501,7 +501,7 @@ fn tar_round_trips_every_compression() {
             "proj ect-2",
             "{compression}"
         );
-        assert_eq!(data["files"], 3);
+        assert_eq!(data["file_count"], 3);
         let root = dest.join("proj ect");
         assert_eq!(
             fs::read_to_string(root.join("a/b/c/deep.txt")).unwrap(),
@@ -771,7 +771,9 @@ AiEAzq7qmYFPUavZ17MzeD8qbliZGlktx9zpcJOe2NPuEkU=
 ";
     let cert = dir.path().join("server cert.pem");
     fs::write(&cert, pem).unwrap();
-    let data = json(&["certificate-inspector", &text(&cert)]);
+    let report = json(&["certificate-inspector", &text(&cert)]);
+    assert_eq!(report["count"], 1);
+    let data = &report["certificates"][0];
     assert_eq!(data["subject"], "CN=kimoyo.test,O=Kimoyo Test,C=IN");
     assert_eq!(data["not_after"], "2126-11-12T11:37:48Z");
     assert_eq!(data["public_key"]["curve"], "secp256r1");

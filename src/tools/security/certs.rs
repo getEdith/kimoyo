@@ -375,12 +375,10 @@ fn certificate_inspector(args: &Args) -> Result<Output> {
                 blocks.push(format!("{heading}\n{}", lines.join("\n")));
                 items.push(data);
             }
-            let mut data = items.first().cloned().unwrap_or_else(|| json!({}));
-            merge(
-                &mut data,
+            Ok(Output::with(
+                blocks.join("\n\n"),
                 json!({ "count": items.len(), "certificates": items }),
-            );
-            Ok(Output::with(blocks.join("\n\n"), data))
+            ))
         }
     }
 }
@@ -452,7 +450,9 @@ a81mtjYoK28GAiEAwMfrSFQIWa5y17vp5uF65curhXKZ7g4YAX3bqhFAtLs=
     #[test]
     fn reads_an_ec_server_certificate() {
         let output = inspect(SERVER_PEM.as_bytes()).unwrap();
-        let data: &Value = &output.data;
+        assert_eq!(output.data["count"], 1);
+        assert!(output.data.get("subject").is_none());
+        let data: &Value = &output.data["certificates"][0];
         assert_eq!(data["kind"], "certificate");
         assert_eq!(data["subject"], "CN=kimoyo.test,O=Kimoyo Test,C=IN");
         assert_eq!(data["self_signed"], true);
@@ -479,9 +479,10 @@ a81mtjYoK28GAiEAwMfrSFQIWa5y17vp5uF65curhXKZ7g4YAX3bqhFAtLs=
             .unwrap()
             .1;
         let output = inspect(&pem).unwrap();
-        assert_eq!(output.data["expired"], true);
-        assert!(output.data["days_left"].as_i64().unwrap() < -1000);
-        assert_eq!(output.data["public_key"]["bits"], 2048);
+        let first = &output.data["certificates"][0];
+        assert_eq!(first["expired"], true);
+        assert!(first["days_left"].as_i64().unwrap() < -1000);
+        assert_eq!(first["public_key"]["bits"], 2048);
         assert!(output.text.contains("EXPIRED"));
         let chain = format!("leaf\n{SERVER_PEM}\n{EXPIRED_RSA_PEM}");
         let output = inspect(chain.as_bytes()).unwrap();

@@ -445,7 +445,7 @@ fn zip_extract(args: &Args) -> Result<Output> {
         text,
         data: json!({
             "folder": dest.display().to_string(),
-            "files": files,
+            "file_count": files,
             "folders": folders,
             "bytes": bytes,
             "skipped_links": skipped,
@@ -514,7 +514,7 @@ pub mod tests {
             json!({ "input": archive.display().to_string(), "output": dest.display().to_string() }),
         )
         .unwrap();
-        assert_eq!(extracted.data["files"], 4);
+        assert_eq!(extracted.data["file_count"], 4);
         for name in ["readme.md", "src/main.rs", "src/data.bin"] {
             assert_eq!(
                 fs::read(dest.join("project").join(name)).unwrap(),

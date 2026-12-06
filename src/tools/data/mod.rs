@@ -66,6 +66,10 @@ pub fn emit(args: &Args, text: String, base: &str, ext: &str, facts: Value) -> R
             body.push('\n');
         }
         output::write(&path, body.as_bytes())?;
+        let mut facts = facts;
+        if let Some(map) = facts.as_object_mut() {
+            drop(map.remove("bytes"));
+        }
         return Ok(Output::written(&[path], facts));
     }
     let mut data = match facts {

@@ -884,6 +884,22 @@ mod tests {
     }
 
     #[test]
+    fn written_format_reports_bytes_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("out.json");
+        let written = run(
+            "json-format",
+            json!({ "text": "{\"a\":1}", "output": target.display().to_string() }),
+        )
+        .unwrap();
+        assert!(written.data.get("bytes").is_none());
+        assert_eq!(
+            written.data["files"][0]["bytes"],
+            std::fs::metadata(&target).unwrap().len()
+        );
+    }
+
+    #[test]
     fn formats_and_minifies_preserving_numbers() {
         let input = "{\"b\": [1.50, 12345678901234567890123, {}], \"a\": {\"x\": \"q\\\"uote\"}}";
         let pretty = run("json-format", json!({ "text": input, "indent": 4 })).unwrap();

@@ -355,7 +355,7 @@ fn tar_extract(args: &Args) -> Result<Output> {
         text,
         data: json!({
             "folder": dest.display().to_string(),
-            "files": files,
+            "file_count": files,
             "folders": folders,
             "bytes": bytes,
             "skipped": skipped,
@@ -402,7 +402,7 @@ mod tests {
                 json!({ "input": archive.display().to_string(), "output": dest.display().to_string() }),
             )
             .unwrap();
-            assert_eq!(extracted.data["files"], 3);
+            assert_eq!(extracted.data["file_count"], 3);
             assert_eq!(
                 fs::read(dest.join("project/src/data.bin")).unwrap(),
                 fs::read(folder.join("src/data.bin")).unwrap()
