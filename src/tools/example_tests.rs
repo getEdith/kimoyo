@@ -158,6 +158,13 @@ impl Fixtures {
                 r##"<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120"><title>Icon</title><rect x="10" y="10" width="100" height="100" rx="16" fill="#0070f3"/><circle cx="60" cy="60" r="28" fill="#ffffff"/></svg>"##,
             )
             .unwrap(),
+            "avif" => {
+                fs::copy(
+                    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/quad.avif"),
+                    &path,
+                )
+                .unwrap();
+            }
             "pdf" | "pdf2" => {
                 let lines = if name == "pdf" { 160 } else { 40 };
                 let mut text = String::new();
@@ -402,7 +409,7 @@ fn selected(tool: &Tool) -> bool {
 }
 
 const fn runnable(tool: &Tool) -> bool {
-    !tool.terminal && !tool.device
+    !tool.terminal && !tool.device && !tool.network
 }
 
 fn chosen() -> impl Iterator<Item = &'static Tool> {
@@ -454,6 +461,38 @@ fn fixtures_build_once_under_contention() {
     });
     assert!(paths.windows(2).all(|pair| pair[0] == pair[1]));
     assert!(fs::metadata(&paths[0]).unwrap().len() > 0);
+}
+
+#[test]
+#[ignore = "exports fixtures for scripts/bench-tools.py; run with KIMOYO_FIXTURES set"]
+fn export_fixtures() {
+    let target = PathBuf::from(std::env::var("KIMOYO_FIXTURES").unwrap());
+    fs::create_dir_all(&target).unwrap();
+    for (name, file) in PLACEHOLDERS {
+        if *name == "out" {
+            continue;
+        }
+        let source = fixtures().path(name);
+        let destination = target.join(file);
+        if source.is_dir() {
+            copy_tree(&source, &destination);
+        } else {
+            fs::copy(&source, &destination).unwrap();
+        }
+    }
+}
+
+fn copy_tree(source: &Path, destination: &Path) {
+    fs::create_dir_all(destination).unwrap();
+    for entry in fs::read_dir(source).unwrap() {
+        let entry = entry.unwrap();
+        let path = entry.path();
+        if path.is_dir() {
+            copy_tree(&path, &destination.join(entry.file_name()));
+        } else {
+            fs::copy(&path, destination.join(entry.file_name())).unwrap();
+        }
+    }
 }
 
 #[test]

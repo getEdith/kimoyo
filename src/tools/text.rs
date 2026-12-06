@@ -1057,7 +1057,7 @@ fn find_replace(args: &Args) -> Result<Output> {
     ))
 }
 
-fn markdown_options() -> pulldown_cmark::Options {
+pub fn markdown_options() -> pulldown_cmark::Options {
     let mut options = pulldown_cmark::Options::empty();
     options.insert(pulldown_cmark::Options::ENABLE_TABLES);
     options.insert(pulldown_cmark::Options::ENABLE_FOOTNOTES);

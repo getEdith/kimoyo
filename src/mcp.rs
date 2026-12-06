@@ -178,7 +178,7 @@ fn compact_tools() -> Vec<Value> {
                 "required": ["name"],
                 "additionalProperties": false
             },
-            "annotations": { "readOnlyHint": false, "destructiveHint": false, "openWorldHint": false }
+            "annotations": { "readOnlyHint": false, "destructiveHint": false, "openWorldHint": registry::tools().iter().any(|tool| tool.network && tool.for_agents()) }
         }),
     ]
 }
@@ -193,7 +193,7 @@ fn direct_tool(tool: &Tool) -> Value {
             "readOnlyHint": !tool.writes,
             "destructiveHint": false,
             "idempotentHint": !tool.writes,
-            "openWorldHint": false,
+            "openWorldHint": tool.network,
         }
     })
 }

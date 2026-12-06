@@ -1,6 +1,6 @@
 use std::borrow::Cow;
-use std::fs;
-use std::io::Cursor;
+use std::fs::{self, File};
+use std::io::{BufRead, BufReader, Cursor, Seek};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
@@ -14,7 +14,7 @@ use image::codecs::webp::WebPEncoder;
 use image::metadata::Orientation;
 use image::{
     ColorType, DynamicImage, ExtendedColorType, Frame, ImageDecoder, ImageEncoder, ImageFormat,
-    ImageReader, RgbImage, Rgba, RgbaImage,
+    ImageReader, ImageResult, RgbImage, Rgba, RgbaImage,
 };
 use serde_json::{Map, Value, json};
 
@@ -43,10 +43,11 @@ pub enum Format {
     Hdr,
     Farbfeld,
     Dds,
+    Avif,
 }
 
 pub const READABLE: &str =
-    "PNG, JPEG, WebP, GIF, BMP, TIFF, ICO, QOI, TGA, PNM, HDR, farbfeld or DDS";
+    "PNG, JPEG, WebP, AVIF, GIF, BMP, TIFF, ICO, QOI, TGA, PNM, HDR, farbfeld or DDS";
 pub const WRITABLE: &str = "png, jpg, webp, gif, bmp, tiff, ico, qoi, tga, ppm, hdr or ff";
 
 impl Format {
@@ -65,6 +66,7 @@ impl Format {
             ImageFormat::Hdr => Self::Hdr,
             ImageFormat::Farbfeld => Self::Farbfeld,
             ImageFormat::Dds => Self::Dds,
+            ImageFormat::Avif => Self::Avif,
             _ => return None,
         })
     }
@@ -84,6 +86,7 @@ impl Format {
             "hdr" | "rgbe" => Self::Hdr,
             "ff" | "farbfeld" => Self::Farbfeld,
             "dds" => Self::Dds,
+            "avif" => Self::Avif,
             _ => return None,
         })
     }
@@ -103,6 +106,7 @@ impl Format {
             Self::Hdr => "hdr",
             Self::Farbfeld => "ff",
             Self::Dds => "dds",
+            Self::Avif => "avif",
         }
     }
 
@@ -134,15 +138,16 @@ impl Format {
             Self::Hdr => ImageFormat::Hdr,
             Self::Farbfeld => ImageFormat::Farbfeld,
             Self::Dds => ImageFormat::Dds,
+            Self::Avif => ImageFormat::Avif,
         }
     }
 
     pub const fn writable(self) -> bool {
-        !matches!(self, Self::Dds)
+        !matches!(self, Self::Dds | Self::Avif)
     }
 
     pub const fn output_for(self, needs_alpha: bool) -> Self {
-        if (needs_alpha && !self.alpha()) || matches!(self, Self::Ico | Self::Dds) {
+        if (needs_alpha && !self.alpha()) || matches!(self, Self::Ico | Self::Dds | Self::Avif) {
             Self::Png
         } else {
             self
@@ -150,21 +155,68 @@ impl Format {
     }
 }
 
-pub fn detect(path: &Path) -> Result<Format> {
-    let reader = ImageReader::open(path)
-        .with_context(|| format!("failed to open {}", path.display()))?
-        .with_guessed_format()
+pub fn is_avif(head: &[u8]) -> bool {
+    if head.get(4..8) != Some(b"ftyp".as_slice()) {
+        return false;
+    }
+    let declared = head
+        .get(0..4)
+        .and_then(|size| size.try_into().ok())
+        .map_or(0, |size: [u8; 4]| u32::from_be_bytes(size) as usize);
+    let end = declared.clamp(12, head.len().max(12)).min(head.len());
+    let major = head
+        .get(8..12)
+        .and_then(|brand| <&[u8; 4]>::try_from(brand).ok());
+    let compatible = head.get(16..end).unwrap_or_default().as_chunks::<4>().0;
+    major
+        .into_iter()
+        .chain(compatible)
+        .any(|brand| brand == b"avif" || brand == b"avis")
+}
+
+pub fn sniff(head: &[u8]) -> Option<ImageFormat> {
+    if is_avif(head) {
+        Some(ImageFormat::Avif)
+    } else {
+        image::guess_format(head).ok()
+    }
+}
+
+pub fn decoder_for<'a, R: BufRead + Seek + 'a>(
+    reader: R,
+    format: ImageFormat,
+) -> ImageResult<Box<dyn ImageDecoder + 'a>> {
+    if format == ImageFormat::Avif {
+        return Ok(Box::new(av1oxide_image::AvifDecoder::new(reader)?));
+    }
+    Ok(Box::new(
+        ImageReader::with_format(reader, format).into_decoder()?,
+    ))
+}
+
+pub fn decode_bytes(bytes: &[u8], format: ImageFormat) -> ImageResult<DynamicImage> {
+    DynamicImage::from_decoder(decoder_for(Cursor::new(bytes), format)?)
+}
+
+fn open_decoder(path: &Path) -> Result<(Format, Box<dyn ImageDecoder>)> {
+    let file = File::open(path).with_context(|| format!("failed to open {}", path.display()))?;
+    let mut reader = BufReader::new(file);
+    let head = reader
+        .fill_buf()
         .with_context(|| format!("failed to read {}", path.display()))?;
-    let format = reader
-        .format()
-        .and_then(Format::from_image)
-        .ok_or_else(|| unsupported(path))?;
-    drop(
-        reader
-            .into_decoder()
-            .map_err(|error| invalid(format!("cannot decode {}: {error}", path.display())))?,
-    );
-    Ok(format)
+    let format = sniff(head)
+        .or_else(|| ImageFormat::from_path(path).ok())
+        .and_then(|format| Format::from_image(format).map(|known| (format, known)));
+    let Some((image_format, format)) = format else {
+        return Err(unsupported(path));
+    };
+    let decoder = decoder_for(reader, image_format)
+        .map_err(|error| invalid(format!("cannot decode {}: {error}", path.display())))?;
+    Ok((format, decoder))
+}
+
+pub fn detect(path: &Path) -> Result<Format> {
+    open_decoder(path).map(|(format, _)| format)
 }
 
 fn unsupported(path: &Path) -> anyhow::Error {
@@ -175,16 +227,7 @@ fn unsupported(path: &Path) -> anyhow::Error {
 }
 
 pub fn load(path: &Path) -> Result<DynamicImage> {
-    let reader = ImageReader::open(path)
-        .with_context(|| format!("failed to open {}", path.display()))?
-        .with_guessed_format()
-        .with_context(|| format!("failed to read {}", path.display()))?;
-    if reader.format().and_then(Format::from_image).is_none() {
-        return Err(unsupported(path));
-    }
-    let mut decoder = reader
-        .into_decoder()
-        .map_err(|error| invalid(format!("cannot decode {}: {error}", path.display())))?;
+    let (_, mut decoder) = open_decoder(path)?;
     crate::tools::guard_decoder(&mut decoder, &path.display().to_string())?;
     let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
     let mut image = DynamicImage::from_decoder(decoder)
@@ -499,9 +542,10 @@ pub fn encode(image: &DynamicImage, format: Format, options: Encoding) -> Result
             bytes = write_with(&DynamicImage::ImageRgb32F(linear), ImageFormat::Hdr)
                 .with_context(failed)?;
         }
-        Format::Dds => {
+        Format::Dds | Format::Avif => {
             return Err(invalid(format!(
-                "DDS can be read but not written; use one of {WRITABLE}"
+                "{} can be read but not written; use one of {WRITABLE}",
+                format.name().to_ascii_uppercase()
             )));
         }
     }

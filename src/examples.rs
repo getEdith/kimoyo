@@ -10,6 +10,7 @@ pub const PLACEHOLDERS: &[(&str, &str)] = &[
     ("alpha", "logo.png"),
     ("gif", "animation.gif"),
     ("svg", "icon.svg"),
+    ("avif", "photo.avif"),
     ("pdf", "report.pdf"),
     ("pdf2", "appendix.pdf"),
     ("locked_pdf", "locked.pdf"),

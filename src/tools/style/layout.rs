@@ -1154,7 +1154,10 @@ mod tests {
     #[test]
     fn golden_sequence() {
         let output = run("golden-ratio", json!({ "value": 1 }));
-        assert_eq!(output.data["larger"], 1.618034);
+        assert_eq!(
+            output.data["larger"],
+            (std::f64::consts::GOLDEN_RATIO * 1e6).round() / 1e6
+        );
         assert_eq!(
             output.data["sequence"],
             json!([0.2361, 0.382, 0.618, 1.0, 1.618, 2.618, 4.2361])
