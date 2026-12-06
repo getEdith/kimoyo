@@ -346,3 +346,104 @@ fn every_audio_writer_can_write_lossy_files() {
         assert_eq!(decode_all(path).2.len(), 22_050 * 2);
     }
 }
+
+#[test]
+fn writes_reads_and_clears_tags_in_every_format() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("song.wav");
+    write_wav(&input, 44_100, 2, &music(44_100, 1.0));
+    let cover = dir.path().join("cover.png");
+    image::RgbImage::from_pixel(8, 8, image::Rgb([200, 30, 30]))
+        .save(&cover)
+        .unwrap();
+    for ext in ["mp3", "m4a", "ogg", "opus", "flac", "wav", "aiff"] {
+        let audio = dir.path().join(format!("song.{ext}"));
+        if ext != "wav" {
+            drop(ok(
+                "audio-converter",
+                json!({ "input": input, "output": audio }),
+            ));
+        }
+        let tagged = dir.path().join(format!("tagged.{ext}"));
+        let written = ok(
+            "audio-tags",
+            json!({
+                "input": audio,
+                "title": "Morning",
+                "artist": "Kimoyo",
+                "album": "Tests",
+                "album_artist": "Various",
+                "genre": "Ambient",
+                "comment": "hello",
+                "year": 2024,
+                "track": 3,
+                "track_total": 12,
+                "cover": cover,
+                "output": tagged,
+            }),
+        );
+        assert_eq!(written.files, vec![tagged.clone()], "{ext}");
+        let read = ok("audio-tags", json!({ "input": tagged }));
+        for (key, value) in [
+            ("title", json!("Morning")),
+            ("artist", json!("Kimoyo")),
+            ("album", json!("Tests")),
+            ("album_artist", json!("Various")),
+            ("genre", json!("Ambient")),
+            ("comment", json!("hello")),
+            ("year", json!(2024)),
+            ("track", json!(3)),
+            ("track_total", json!(12)),
+        ] {
+            assert_eq!(read.data[key], value, "{ext} {key}");
+        }
+        assert_eq!(read.data["pictures"].as_array().unwrap().len(), 1, "{ext}");
+        assert_eq!(
+            read.data["pictures"][0]["mime"],
+            json!("image/png"),
+            "{ext}"
+        );
+        let info = ok("audio-inspector", json!({ "input": tagged }));
+        assert_eq!(info.data["tags"]["title"], json!("Morning"), "{ext}");
+        let before = ok("audio-inspector", json!({ "input": audio }));
+        assert_eq!(info.data["frames"], before.data["frames"], "{ext}");
+        let edited = ok(
+            "audio-tags",
+            json!({ "input": tagged, "title": "", "remove_cover": true, "in_place": true }),
+        );
+        assert_eq!(edited.files, vec![tagged.clone()], "{ext}");
+        let read = ok("audio-tags", json!({ "input": tagged }));
+        assert_eq!(read.data["title"], Value::Null, "{ext}");
+        assert_eq!(read.data["artist"], json!("Kimoyo"), "{ext}");
+        assert!(
+            read.data["pictures"].as_array().unwrap().is_empty(),
+            "{ext}"
+        );
+        let cleared = ok(
+            "audio-tags",
+            json!({ "input": tagged, "clear": true, "output": dir.path().join(format!("clean.{ext}")) }),
+        );
+        let read = ok("audio-tags", json!({ "input": cleared.files[0] }));
+        assert_eq!(read.data["artist"], Value::Null, "{ext}");
+        assert_eq!(read.data["track"], Value::Null, "{ext}");
+        let info = ok("audio-inspector", json!({ "input": cleared.files[0] }));
+        assert_eq!(info.data["frames"], before.data["frames"], "{ext}");
+    }
+    let (kind, _) = failure("audio-tags", json!({ "input": input, "cover": input }));
+    assert_eq!(kind, ErrorKind::Invalid);
+    let (kind, _) = failure(
+        "audio-tags",
+        json!({ "input": input, "output": dir.path().join("x.wav") }),
+    );
+    assert_eq!(kind, ErrorKind::Invalid);
+    let (kind, _) = failure(
+        "audio-tags",
+        json!({ "input": input, "title": "x", "output": input }),
+    );
+    assert_eq!(kind, ErrorKind::Invalid);
+    let text = dir.path().join("notes.txt");
+    std::fs::write(&text, "not audio").unwrap();
+    let (kind, message) = failure("audio-tags", json!({ "input": text, "title": "x" }));
+    assert_eq!(kind, ErrorKind::Unsupported, "{message}");
+    assert!(!dir.path().join("notes-tagged.txt").exists());
+}

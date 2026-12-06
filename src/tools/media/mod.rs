@@ -17,6 +17,7 @@ mod h264_tests;
 mod lossy;
 mod mp4;
 mod reencode;
+mod tags;
 #[cfg(test)]
 mod tests;
 pub(crate) mod video;
@@ -36,6 +37,7 @@ pub fn tools() -> Vec<Tool> {
     tools.extend(frames::tools());
     tools.extend(generate::tools());
     tools.extend(reencode::tools());
+    tools.extend(tags::tools());
     tools.extend(video::tools());
     tools
 }

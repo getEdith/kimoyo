@@ -100,7 +100,10 @@ fn audio_inspector(args: &Args) -> Result<Output> {
         .with_context(|| format!("failed to read {}", input.display()))?
         .len();
     let mut source = Source::open(&input)?;
-    let tags = source.tags();
+    let mut tags = super::tags::summary(&input);
+    if tags.is_empty() {
+        tags = source.tags();
+    }
     let channels = source.channels;
     let mut meter = EbuR128::new(channels as u32, source.rate, Mode::I)
         .map_err(|error| anyhow!("cannot measure loudness: {error}"))
