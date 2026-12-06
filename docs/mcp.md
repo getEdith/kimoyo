@@ -161,6 +161,7 @@ Results are bounded. When the text and structured result together pass about 24 
 - An `output` that names an existing file is refused unless `overwrite` is true. This also stops a tool from writing over its own input.
 - When one file is written, an `output` without an extension gets the right one (`small` becomes `small.png`). When several files are written, `output` must be a folder; an `output` that is an existing folder, or ends in `/`, receives derived names.
 - Tools that only read and compute also take `output`, to save their result instead of returning it: a `.json` name saves the structured result, any other name the text.
+- `kimoyo mcp --confine` refuses any path outside that folder, including `../` escapes and symlinks that lead out of it.
 
 ## Errors
 

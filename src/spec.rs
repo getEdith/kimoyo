@@ -488,6 +488,7 @@ fn check_path_text(name: &str, value: &Value) -> Result<String> {
     if text.contains('\0') {
         return Err(invalid(format!("`{name}` must not contain NUL bytes")));
     }
+    check_confined(name, text)?;
     Ok(text.to_owned())
 }
 
@@ -617,6 +618,60 @@ fn check(param: &Param, value: &Value) -> Result<()> {
         }
     }
     Ok(())
+}
+
+static CONFINED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn confine(enabled: bool) {
+    CONFINED.store(enabled, std::sync::atomic::Ordering::Relaxed);
+}
+
+fn lexical(path: &Path) -> PathBuf {
+    let mut clean = PathBuf::new();
+    for part in path.components() {
+        match part {
+            std::path::Component::ParentDir => {
+                clean.pop();
+            }
+            std::path::Component::CurDir => {}
+            other => clean.push(other),
+        }
+    }
+    clean
+}
+
+fn check_confined(name: &str, path: &str) -> Result<()> {
+    if !CONFINED.load(std::sync::atomic::Ordering::Relaxed) {
+        return Ok(());
+    }
+    let base = std::env::current_dir().context("cannot read the current folder")?;
+    within(&base, name, path)
+}
+
+fn within(base: &Path, name: &str, path: &str) -> Result<()> {
+    let base = fs::canonicalize(base).unwrap_or_else(|_| base.to_path_buf());
+    let joined = lexical(&base.join(path));
+    let mut probe = joined.clone();
+    let mut rest = Vec::new();
+    while !probe.exists() {
+        let Some(file) = probe.file_name().map(std::ffi::OsStr::to_owned) else {
+            break;
+        };
+        rest.push(file);
+        probe.pop();
+    }
+    let mut resolved = fs::canonicalize(&probe).unwrap_or(probe);
+    for part in rest.into_iter().rev() {
+        resolved.push(part);
+    }
+    if resolved.starts_with(&base) {
+        Ok(())
+    } else {
+        Err(invalid(format!(
+            "`{name}`: {path} is outside {}, and this server only reads and writes inside it",
+            base.display()
+        )))
+    }
 }
 
 pub fn normalize_path(raw: &str) -> String {
@@ -1076,6 +1131,18 @@ mod tests {
         assert_eq!(parse_seconds("00:00:01.5"), Some(1.5));
         assert_eq!(parse_seconds("1"), Some(1.0));
         assert_eq!(parse_seconds("abc"), None);
+    }
+
+    #[test]
+    fn confinement_blocks_paths_outside_the_base() {
+        let dir = tempfile::tempdir().unwrap();
+        let base = dir.path();
+        assert!(check_confined("input", "/etc/hosts").is_ok());
+        assert!(within(base, "input", "/etc/hosts").is_err());
+        assert!(within(base, "output", "../../escape.txt").is_err());
+        assert!(within(base, "output", "sub/../new-file.txt").is_ok());
+        let inside = base.join("deep/file.txt");
+        assert!(within(base, "output", &inside.to_string_lossy()).is_ok());
     }
 
     #[test]

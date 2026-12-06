@@ -29,6 +29,12 @@ pub fn command() -> Command {
         .about("Serve the tools to an AI agent over the Model Context Protocol (stdio)")
         .arg(tools_arg())
         .arg(
+            Arg::new("confine")
+                .long("confine")
+                .action(ArgAction::SetTrue)
+                .help("Refuse to read or write files outside the client's root (or the starting folder)"),
+        )
+        .arg(
             Arg::new("no_previews")
                 .long("no-previews")
                 .action(ArgAction::SetTrue)
@@ -53,6 +59,7 @@ pub fn run(matches: &ArgMatches, json: bool) -> Result<()> {
         return install::run(sub, json);
     }
     let selection = Selection::parse(matches.get_one::<String>("tools").map(String::as_str))?;
+    spec::confine(matches.get_flag("confine"));
     serve(selection, !matches.get_flag("no_previews"))
 }
 
