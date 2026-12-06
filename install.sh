@@ -16,29 +16,37 @@ case "$(uname -m)" in
   *) echo "kimoyo: unsupported CPU $(uname -m)" >&2; exit 1 ;;
 esac
 
-asset="kimoyo-$os-$arch"
-url="https://github.com/$repo/releases/latest/download/$asset"
-sums="https://github.com/$repo/releases/latest/download/SHA256SUMS"
+binary="kimoyo-$os-$arch"
+base="https://github.com/$repo/releases/latest/download"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
-echo "Downloading $asset"
-curl -fsSL "$url" -o "$tmp/$asset"
-curl -fsSL "$sums" -o "$tmp/SHA256SUMS"
+curl -fsSL "$base/SHA256SUMS" -o "$tmp/SHA256SUMS"
 
-expected="$(grep " $asset\$" "$tmp/SHA256SUMS" | cut -d' ' -f1)"
-if command -v sha256sum >/dev/null 2>&1; then
-  actual="$(sha256sum "$tmp/$asset" | cut -d' ' -f1)"
-else
-  actual="$(shasum -a 256 "$tmp/$asset" | cut -d' ' -f1)"
-fi
-if [ -z "$expected" ] || [ "$expected" != "$actual" ]; then
-  echo "kimoyo: checksum mismatch for $asset" >&2
-  exit 1
+fetch() {
+  echo "Downloading $1"
+  curl -fsSL "$base/$1" -o "$tmp/$1"
+  expected="$(grep " $1\$" "$tmp/SHA256SUMS" | cut -d' ' -f1)"
+  if command -v sha256sum >/dev/null 2>&1; then
+    actual="$(sha256sum "$tmp/$1" | cut -d' ' -f1)"
+  else
+    actual="$(shasum -a 256 "$tmp/$1" | cut -d' ' -f1)"
+  fi
+  if [ -z "$expected" ] || [ "$expected" != "$actual" ]; then
+    echo "kimoyo: checksum mismatch for $1" >&2
+    exit 1
+  fi
+}
+
+fetch "$binary.tar.xz"
+if ! tar -xJf "$tmp/$binary.tar.xz" -C "$tmp" kimoyo 2>/dev/null; then
+  echo "This system cannot unpack .tar.xz (no xz); fetching the uncompressed binary instead"
+  fetch "$binary"
+  mv "$tmp/$binary" "$tmp/kimoyo"
 fi
 
 mkdir -p "$dir"
-install -m 755 "$tmp/$asset" "$dir/kimoyo"
+install -m 755 "$tmp/kimoyo" "$dir/kimoyo"
 echo "Installed kimoyo to $dir/kimoyo"
 case ":$PATH:" in
   *":$dir:"*) ;;
