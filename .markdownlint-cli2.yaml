@@ -15,3 +15,4 @@ ignores:
   - target/**
   - "**/node_modules/**"
   - site/dist/**
+  - site/src/generated/**

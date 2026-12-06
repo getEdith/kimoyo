@@ -38,17 +38,17 @@
 - [`nanoid`](#nanoid): Generate compact, URL-safe Nano IDs with a custom size or alphabet
 - [`number-base`](#number-base): Convert whole numbers of any size between bases 2 to 36 (binary, octal, decimal, hex, base36...)
 - [`query-string-build`](#query-string-build): Build a URL query string from a JSON object, with arrays and nested objects
-- [`query-string-parse`](#query-string-parse): Parse a query string or URL into JSON; repeated and key[] parameters become arrays, a[b] nests
+- [`query-string-parse`](#query-string-parse): Parse a query string or URL into JSON; repeated and key\[\] parameters become arrays, a\[b\] nests
 - [`random-string`](#random-string): Generate random strings from letters, digits, hex, symbols or your own alphabet
 - [`regex-escape`](#regex-escape): Escape text so it matches literally inside a regular expression
 - [`regex-extract`](#regex-extract): Pull out every match of a regular expression, or one capture group of it, one per line
 - [`regex-library`](#regex-library): Ready-made regular expressions for emails, URLs, IPs, dates, UUIDs, colors, phones, postal codes, semver and more; list, show or test them
 - [`regex-split`](#regex-split): Split text wherever a regular expression matches
 - [`regex-test`](#regex-test): Run a regular expression against text and list every match with positions, numbered and named groups
-- [`semver-bump`](#semver-bump): Increment a version the way npm version does: major, minor, patch, pre* or prerelease
+- [`semver-bump`](#semver-bump): Increment a version the way npm version does: major, minor, patch, pre\* or prerelease
 - [`semver-compare`](#semver-compare): Compare two semantic versions, or sort a list of them, using semver precedence
 - [`semver-parse`](#semver-parse): Parse a semantic version into major, minor, patch, prerelease and build, with its next versions
-- [`semver-range`](#semver-range): Check versions against an npm range (^1.2, ~1.2.3, >=1 <2, 1.x, 1 - 2, ||) and find the best match
+- [`semver-range`](#semver-range): Check versions against an npm range (^1.2, ~1.2.3, >=1 \<2, 1.x, 1 - 2, \|\|) and find the best match
 - [`sql-format`](#sql-format): Pretty-print SQL with indentation and optional keyword case
 - [`sql-in-clause`](#sql-in-clause): Turn a list of values into a SQL IN (...) clause with correct quoting
 - [`sql-minify`](#sql-minify): Minify SQL: strip comments and collapse whitespace, keeping strings and quoted names intact
@@ -57,12 +57,12 @@
 - [`timestamp`](#timestamp): Convert between Unix time (s, ms, us, ns), ISO 8601, RFC 2822 and HTTP dates in any IANA time zone, with relative time
 - [`unicode-escape`](#unicode-escape): Escape text as \u sequences (JS, ES6, Python, Rust, CSS, HTML) or decode any of those escapes
 - [`unicode-inspect`](#unicode-inspect): Show every character's code point, name, category, UTF-8 bytes and UTF-16 units
-- [`url-clean`](#url-clean): Strip utm_ and other tracking parameters (fbclid, gclid, msclkid, mc_eid, igshid...) from every URL in the text
+- [`url-clean`](#url-clean): Strip utm\_ and other tracking parameters (fbclid, gclid, msclkid, mc\_eid, igshid...) from every URL in the text
 - [`url-decode`](#url-decode): Decode percent-encoded URL text; malformed escapes are left as they are
 - [`url-encode`](#url-encode): Percent-encode text for URLs: a component, a whole URI, form data or every reserved character
 - [`url-parse`](#url-parse): Split a URL into scheme, user, host, port, path segments, query parameters and fragment
 - [`user-agent`](#user-agent): Parse a User-Agent string into browser, engine, operating system and device
-- [`utm-build`](#utm-build): Add utm_source, utm_medium, utm_campaign and other campaign parameters to a URL
+- [`utm-build`](#utm-build): Add utm\_source, utm\_medium, utm\_campaign and other campaign parameters to a URL
 - [`uuid`](#uuid): Generate UUIDs: random v4, time-ordered v7, name-based v5, nil or max, in several formats
 - [`uuid-inspect`](#uuid-inspect): Validate a UUID and show its version, variant, embedded timestamp and other forms
 
@@ -129,7 +129,7 @@ kimoyo base64-encode
 | --- | --- | --- | --- | --- |
 | `text` or `text_file` | text, 1 to 16777216 characters | no |  | Text to encode |
 | `input` | path to an existing file | no |  | File to encode instead of text |
-| `variant` | one of: standard, url | no | `standard` | Alphabet: standard (+/) or url (-_) |
+| `variant` | one of: standard, url | no | `standard` | Alphabet: standard (+/) or url (-\_) |
 | `no_padding` | boolean | no | `false` | Leave out trailing = padding |
 | `data_url` | boolean | no | `false` | Produce a data: URL with the detected MIME type |
 | `wrap` | integer, 0 to 1000 | no | `0` | Break lines after this many characters (76 for MIME, 0 for none) |
@@ -249,7 +249,7 @@ kimoyo css-minify "..."
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `css` or `css_file` | text, 1 to 16777216 characters | yes |  | CSS stylesheet |
-| `keep_license` | boolean | no | `false` | Keep /*! license */ comments |
+| `keep_license` | boolean | no | `false` | Keep /\*! license \*/ comments |
 
 Aliases: `css-minifier`.
 
@@ -298,7 +298,7 @@ kimoyo git-branch-name "..."
 | `type` | one of: feature, fix, bugfix, hotfix, chore, docs, refactor, test, release, none | no | `feature` | Branch prefix |
 | `ticket` | text, 1 to 40 characters | no |  | Ticket ID such as ABC-123 |
 | `max_length` | integer, 10 to 200 | no | `60` | Maximum branch name length |
-| `separator` | one of: -, _ | no | `-` | Word separator |
+| `separator` | one of: -, \_ | no | `-` | Word separator |
 
 Aliases: `branch-name-generator`.
 
@@ -407,7 +407,7 @@ kimoyo html-encode "..."
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `text` or `text_file` | text, 1 to 16777216 characters | yes |  | Text to escape |
-| `scope` | one of: minimal, non-ascii | no | `minimal` | minimal = & < > " ', non-ascii = also every non-ASCII character |
+| `scope` | one of: minimal, non-ascii | no | `minimal` | minimal = & \< > " ', non-ascii = also every non-ASCII character |
 | `style` | one of: named, hex, decimal | no | `named` | Entity style for non-ASCII characters |
 
 Aliases: `html-entities`, `html-encoder`, `html-escape`.
@@ -615,7 +615,7 @@ kimoyo mime-lookup "..."
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `query` | text, 1 to 255 characters | yes |  | Extension (png, .tar.gz), file name (photo.JPG) or MIME type (image/webp, image/*) |
+| `query` | text, 1 to 255 characters | yes |  | Extension (png, .tar.gz), file name (photo.JPG) or MIME type (image/webp, image/\*) |
 
 Aliases: `mime-type-lookup`, `mime-types`.
 
@@ -645,7 +645,7 @@ kimoyo number-base "..."
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `number` | text, 1 to 2000 characters | yes |  | Number to convert; 0x, 0o and 0b prefixes are detected; _ and spaces are ignored |
+| `number` | text, 1 to 2000 characters | yes |  | Number to convert; 0x, 0o and 0b prefixes are detected; \_ and spaces are ignored |
 | `from` | integer, 2 to 36 | no |  | Base of the input (2 to 36); detected from the prefix, else 10 |
 | `to` | integer, 2 to 36 | no |  | Target base (2 to 36); leave out to see the common bases |
 | `uppercase` | boolean | no | `false` | Use uppercase letters for digits above 9 |
@@ -662,7 +662,7 @@ kimoyo query-string-build --params '{...}'
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `params` | JSON value | yes |  | Parameters as a JSON object; arrays repeat keys, objects nest as a[b] |
+| `params` | JSON value | yes |  | Parameters as a JSON object; arrays repeat keys, objects nest as a\[b\] |
 | `url` | text, 1 to 2000 characters | no |  | Base URL to append the query to |
 | `arrays` | one of: repeat, brackets, index, comma | no | `repeat` | How to write arrays |
 | `plus_spaces` | boolean | no | `false` | Encode spaces as + instead of %20 |
@@ -672,7 +672,7 @@ Aliases: `query-string-builder`.
 
 ## query-string-parse
 
-Parse a query string or URL into JSON; repeated and key[] parameters become arrays, a[b] nests
+Parse a query string or URL into JSON; repeated and key\[\] parameters become arrays, a\[b\] nests
 
 ```bash
 kimoyo query-string-parse "..."
@@ -681,7 +681,7 @@ kimoyo query-string-parse "..."
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `text` or `text_file` | text, 1 to 1000000 characters | yes |  | Query string, with or without ?, or a full URL |
-| `flat` | boolean | no | `false` | Do not interpret key[] and a[b] brackets |
+| `flat` | boolean | no | `false` | Do not interpret key\[\] and a\[b\] brackets |
 
 Aliases: `query-string-parser`, `query-params`.
 
@@ -800,7 +800,7 @@ Aliases: `regex-tester`, `regex-match`.
 
 ## semver-bump
 
-Increment a version the way npm version does: major, minor, patch, pre* or prerelease
+Increment a version the way npm version does: major, minor, patch, pre\* or prerelease
 
 ```bash
 kimoyo semver-bump "..."
@@ -845,7 +845,7 @@ Aliases: `semver-parser`, `semver-validate`.
 
 ## semver-range
 
-Check versions against an npm range (^1.2, ~1.2.3, >=1 <2, 1.x, 1 - 2, ||) and find the best match
+Check versions against an npm range (^1.2, ~1.2.3, >=1 \<2, 1.x, 1 - 2, \|\|) and find the best match
 
 ```bash
 kimoyo semver-range "..."
@@ -911,7 +911,7 @@ kimoyo sql-minify "..."
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `text` or `text_file` | text, 1 to 1073741824 characters | yes |  | SQL to minify |
-| `keep_comments` | boolean | no | `false` | Keep /* */ and -- comments |
+| `keep_comments` | boolean | no | `false` | Keep /\* \*/ and -- comments |
 | `output` | output path | no |  | Write the result to this file instead of printing it |
 
 Writes files.
@@ -961,7 +961,7 @@ kimoyo timestamp
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `value` | text, 1 to 100 characters | no | `now` | Unix time, ISO 8601, RFC 2822 or HTTP date, YYYY-MM-DD [HH:MM[:SS]], now, or an offset from now like -2h or +3d |
+| `value` | text, 1 to 100 characters | no | `now` | Unix time, ISO 8601, RFC 2822 or HTTP date, YYYY-MM-DD \[HH:MM\[:SS\]\], now, or an offset from now like -2h or +3d |
 | `unit` | one of: auto, s, ms, us, ns | no | `auto` | Unit of a numeric value; auto picks by size |
 | `zone` | text, 1 to 64 characters | no | `local` | Time zone: an IANA name like Europe/Berlin, UTC, an offset like +05:30, or local |
 | `format` | text, 1 to 200 characters | no |  | Extra strftime output, such as %A %d %B %Y %H:%M |
@@ -1001,7 +1001,7 @@ Aliases: `unicode-inspector`, `character-info`.
 
 ## url-clean
 
-Strip utm_ and other tracking parameters (fbclid, gclid, msclkid, mc_eid, igshid...) from every URL in the text
+Strip utm\_ and other tracking parameters (fbclid, gclid, msclkid, mc\_eid, igshid...) from every URL in the text
 
 ```bash
 kimoyo url-clean "..."
@@ -1012,7 +1012,7 @@ kimoyo url-clean "..."
 | `text` or `text_file` | text, 1 to 16777216 characters | yes |  | One or more URLs, or text containing URLs |
 | `remove` | list of 1 to 10000 strings | no | `[]` | Extra parameter names to strip |
 | `keep` | list of 1 to 10000 strings | no | `[]` | Parameter names to keep even if they look like tracking |
-| `utm_only` | boolean | no | `false` | Only strip utm_* parameters |
+| `utm_only` | boolean | no | `false` | Only strip utm\_\* parameters |
 | `all_params` | boolean | no | `false` | Strip the whole query string |
 
 Aliases: `url-cleaner`, `utm-cleaner`, `tracking-param-remover`.
@@ -1043,7 +1043,7 @@ kimoyo url-encode "..."
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `text` or `text_file` | text, 1 to 16777216 characters | yes |  | Text to encode |
-| `mode` | one of: component, uri, form, strict | no | `component` | component = encodeURIComponent, uri = encodeURI, form = x-www-form-urlencoded (space as +), strict = only A-Z a-z 0-9 - . _ ~ kept |
+| `mode` | one of: component, uri, form, strict | no | `component` | component = encodeURIComponent, uri = encodeURI, form = x-www-form-urlencoded (space as +), strict = only A-Z a-z 0-9 - . \_ ~ kept |
 
 Aliases: `url-encoder`, `percent-encode`.
 
@@ -1077,7 +1077,7 @@ Aliases: `user-agent-parser`, `ua-parser`.
 
 ## utm-build
 
-Add utm_source, utm_medium, utm_campaign and other campaign parameters to a URL
+Add utm\_source, utm\_medium, utm\_campaign and other campaign parameters to a URL
 
 ```bash
 kimoyo utm-build "..." --source "..."
@@ -1086,12 +1086,12 @@ kimoyo utm-build "..." --source "..."
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `url` | text, 1 to 2000 characters | yes |  | Landing page URL |
-| `source` | text, 1 to 500 characters | yes |  | utm_source, such as newsletter or google |
-| `medium` | text, 1 to 500 characters | no |  | utm_medium, such as email or cpc |
-| `campaign` | text, 1 to 500 characters | no |  | utm_campaign, such as spring_sale |
-| `term` | text, 1 to 500 characters | no |  | utm_term, the paid keyword |
-| `content` | text, 1 to 500 characters | no |  | utm_content, to tell links apart |
-| `id` | text, 1 to 500 characters | no |  | utm_id, the campaign ID |
+| `source` | text, 1 to 500 characters | yes |  | utm\_source, such as newsletter or google |
+| `medium` | text, 1 to 500 characters | no |  | utm\_medium, such as email or cpc |
+| `campaign` | text, 1 to 500 characters | no |  | utm\_campaign, such as spring\_sale |
+| `term` | text, 1 to 500 characters | no |  | utm\_term, the paid keyword |
+| `content` | text, 1 to 500 characters | no |  | utm\_content, to tell links apart |
+| `id` | text, 1 to 500 characters | no |  | utm\_id, the campaign ID |
 
 Aliases: `utm-builder`, `campaign-url-builder`.
 

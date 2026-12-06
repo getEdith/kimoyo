@@ -17,11 +17,11 @@
 - [`json-diff`](#json-diff): Structural diff of two JSON documents with the JSON path of every change
 - [`json-flatten`](#json-flatten): Flatten nested JSON into a single object of path keys
 - [`json-format`](#json-format): Pretty-print or minify JSON with any indent, tabs and optional recursive key sorting
-- [`json-path`](#json-path): Query JSON with a JSONPath expression (RFC 9535), like $.store.book[?@.price < 10].title
+- [`json-path`](#json-path): Query JSON with a JSONPath expression (RFC 9535), like $.store.book\[?@.price \< 10\].title
 - [`json-schema`](#json-schema): Generate a JSON Schema (draft 2020-12) from one or more JSON samples
 - [`json-to-csv`](#json-to-csv): Convert a JSON array of objects (or JSON Lines) to CSV, flattening nested objects into dotted columns
 - [`json-tree`](#json-tree): Show JSON as an indented tree with the type and size of every node
-- [`json-unflatten`](#json-unflatten): Rebuild nested JSON from an object of path keys like a.b[0].c
+- [`json-unflatten`](#json-unflatten): Rebuild nested JSON from an object of path keys like a.b\[0\].c
 - [`json-validate`](#json-validate): Check JSON and report the line and column of the first error with a readable message
 - [`mock-data`](#mock-data): Generate realistic fake records (users, orders, products, companies...) or rows from a field:type schema, as JSON, CSV, SQL or TypeScript; seedable
 - [`percentile`](#percentile): Percentiles of a list of numbers, and the percentile rank of a value
@@ -48,7 +48,7 @@ kimoyo csv-analyze "..."
 | --- | --- | --- | --- | --- |
 | `text` or `text_file` | text, 1 to 1073741824 characters | yes |  | CSV data |
 | `delimiter` | one of: auto, comma, tab, semicolon, pipe | no | `auto` | Field separator of the input; auto detects comma, tab, semicolon or pipe |
-| `no_header` | boolean | no | `false` | The first row is data; name columns column_1, column_2, ... |
+| `no_header` | boolean | no | `false` | The first row is data; name columns column\_1, column\_2, ... |
 
 Aliases: `csv-analyzer`, `csv-profile`.
 
@@ -93,7 +93,7 @@ kimoyo csv-clean "..."
 | `drop_empty_rows` | boolean | no | `false` | Remove rows where every cell is empty |
 | `drop_empty_columns` | boolean | no | `false` | Remove columns where every cell is empty |
 | `dedupe` | boolean | no | `false` | Remove exact duplicate rows, keeping the first |
-| `normalize_headers` | boolean | no | `false` | Turn headers into unique snake_case names |
+| `normalize_headers` | boolean | no | `false` | Turn headers into unique snake\_case names |
 | `output` | output path | no |  | Write the result to this file instead of printing it |
 
 Writes files.
@@ -131,7 +131,7 @@ kimoyo csv-duplicates "..."
 | --- | --- | --- | --- | --- |
 | `text` or `text_file` | text, 1 to 1073741824 characters | yes |  | CSV data |
 | `delimiter` | one of: auto, comma, tab, semicolon, pipe | no | `auto` | Field separator of the input; auto detects comma, tab, semicolon or pipe |
-| `no_header` | boolean | no | `false` | The first row is data; name columns column_1, column_2, ... |
+| `no_header` | boolean | no | `false` | The first row is data; name columns column\_1, column\_2, ... |
 | `columns` | list of 0 to 1000 strings | no | `[]` | Columns to compare (names or #1, #2...); all columns when empty |
 | `action` | one of: report, remove, extract | no | `report` | report lists duplicate groups; remove keeps the first of each; extract keeps only rows that repeat |
 | `ignore_case` | boolean | no | `false` | Treat values that differ only in case as equal |
@@ -154,7 +154,7 @@ kimoyo csv-format "..."
 | --- | --- | --- | --- | --- |
 | `text` or `text_file` | text, 1 to 1073741824 characters | yes |  | CSV data |
 | `delimiter` | one of: auto, comma, tab, semicolon, pipe | no | `auto` | Field separator of the input; auto detects comma, tab, semicolon or pipe |
-| `no_header` | boolean | no | `false` | The first row is data; name columns column_1, column_2, ... |
+| `no_header` | boolean | no | `false` | The first row is data; name columns column\_1, column\_2, ... |
 | `style` | one of: table, markdown | no | `table` | Output style |
 | `max_width` | integer, 0 to 1000 | no | `0` | Cut cells longer than this many characters (0 for no limit) |
 | `output` | output path | no |  | Write the result to this file instead of printing it |
@@ -196,7 +196,7 @@ kimoyo csv-missing "..."
 | --- | --- | --- | --- | --- |
 | `text` or `text_file` | text, 1 to 1073741824 characters | yes |  | CSV data |
 | `delimiter` | one of: auto, comma, tab, semicolon, pipe | no | `auto` | Field separator of the input; auto detects comma, tab, semicolon or pipe |
-| `no_header` | boolean | no | `false` | The first row is data; name columns column_1, column_2, ... |
+| `no_header` | boolean | no | `false` | The first row is data; name columns column\_1, column\_2, ... |
 | `columns` | list of 0 to 1000 strings | no | `[]` | Columns to check; all columns when empty |
 | `action` | one of: report, drop, fill | no | `report` | What to do with missing values |
 | `fill` | one of: value, mean, median, mode, previous | no | `value` | How to fill: a fixed value, the column mean, median or mode, or the previous value |
@@ -220,9 +220,9 @@ kimoyo csv-sort-filter "..."
 | --- | --- | --- | --- | --- |
 | `text` or `text_file` | text, 1 to 1073741824 characters | yes |  | CSV data |
 | `delimiter` | one of: auto, comma, tab, semicolon, pipe | no | `auto` | Field separator of the input; auto detects comma, tab, semicolon or pipe |
-| `no_header` | boolean | no | `false` | The first row is data; name columns column_1, column_2, ... |
+| `no_header` | boolean | no | `false` | The first row is data; name columns column\_1, column\_2, ... |
 | `sort` | list of 0 to 20 strings | no | `[]` | Sort keys like `price`, `price:desc` or `name:asc`, most important first |
-| `where` | list of 0 to 50 strings | no | `[]` | Conditions: column = != > >= < <= value, or column contains\|startswith\|endswith\|matches value, or column empty\|notempty |
+| `where` | list of 0 to 50 strings | no | `[]` | Conditions: column = != > >= \< \<= value, or column contains\|startswith\|endswith\|matches value, or column empty\|notempty |
 | `any` | boolean | no | `false` | Keep rows matching any condition instead of all |
 | `select` | list of 0 to 1000 strings | no | `[]` | Columns to output, in order; all when empty |
 | `limit` | integer, 0 to 100000000 | no | `0` | Keep at most this many rows (0 for no limit) |
@@ -265,7 +265,7 @@ kimoyo csv-to-json "..."
 | --- | --- | --- | --- | --- |
 | `text` or `text_file` | text, 1 to 1073741824 characters | yes |  | CSV data |
 | `delimiter` | one of: auto, comma, tab, semicolon, pipe | no | `auto` | Field separator of the input; auto detects comma, tab, semicolon or pipe |
-| `no_header` | boolean | no | `false` | The first row is data; name columns column_1, column_2, ... |
+| `no_header` | boolean | no | `false` | The first row is data; name columns column\_1, column\_2, ... |
 | `typed` | boolean | no | `false` | Turn numbers, true/false and empty cells into JSON numbers, booleans and null |
 | `unflatten` | boolean | no | `false` | Turn dotted headers like user.name into nested objects |
 | `layout` | one of: objects, arrays, ndjson | no | `objects` | objects: one object per row; arrays: header row then value rows; ndjson: one object per line |
@@ -288,7 +288,7 @@ kimoyo csv-validate "..."
 | --- | --- | --- | --- | --- |
 | `text` or `text_file` | text, 1 to 1073741824 characters | yes |  | CSV data |
 | `delimiter` | one of: auto, comma, tab, semicolon, pipe | no | `auto` | Field separator of the input; auto detects comma, tab, semicolon or pipe |
-| `no_header` | boolean | no | `false` | The first row is data; name columns column_1, column_2, ... |
+| `no_header` | boolean | no | `false` | The first row is data; name columns column\_1, column\_2, ... |
 | `max_issues` | integer, 1 to 10000 | no | `100` | Most issues to list |
 
 Aliases: `csv-validator`, `csv-lint`.
@@ -320,7 +320,7 @@ kimoyo json-flatten "..."
 | --- | --- | --- | --- | --- |
 | `text` or `text_file` | text, 1 to 1073741824 characters | yes |  | The JSON document |
 | `separator` | text, 1 to 5 characters | no | `.` | Text between path segments |
-| `brackets` | boolean | no | `false` | Write array indexes as [0] instead of .0 |
+| `brackets` | boolean | no | `false` | Write array indexes as \[0\] instead of .0 |
 | `output` | output path | no |  | Write the result to this file instead of printing it |
 
 Writes files.
@@ -347,7 +347,7 @@ Aliases: `json-formatter`, `json-beautifier`, `json-studio`, `json-minifier`, `j
 
 ## json-path
 
-Query JSON with a JSONPath expression (RFC 9535), like $.store.book[?@.price < 10].title
+Query JSON with a JSONPath expression (RFC 9535), like $.store.book\[?@.price \< 10\].title
 
 ```bash
 kimoyo json-path "..." --query "..."
@@ -418,7 +418,7 @@ Aliases: `json-viewer`.
 
 ## json-unflatten
 
-Rebuild nested JSON from an object of path keys like a.b[0].c
+Rebuild nested JSON from an object of path keys like a.b\[0\].c
 
 ```bash
 kimoyo json-unflatten "..."

@@ -318,7 +318,7 @@ kimoyo dtmf-generator --digits "..."
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `digits` | text, 1 to 200 characters | yes |  | Keys to dial: 0-9, *, #, A-D, and commas for pauses |
+| `digits` | text, 1 to 200 characters | yes |  | Keys to dial: 0-9, \*, #, A-D, and commas for pauses |
 | `tone` | number, 0.04 to 2 | no | `0.15` | Length of each tone in seconds |
 | `gap` | number, 0.02 to 2 | no | `0.1` | Silence between tones in seconds |
 | `volume_db` | number, -60 to 0 | no | `-6` | Peak level in dBFS |

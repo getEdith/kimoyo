@@ -15,8 +15,27 @@
 
 Style text with Unicode letters (bold, italic, script, bubble, small caps, upside down...) that paste anywhere
 
+All styles:
+
 ```bash
-kimoyo fancy-text "..."
+kimoyo fancy-text Kimoyo
+```
+
+Bold only:
+
+```bash
+kimoyo fancy-text Hi --style bold
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "fancy-text",
+  "arguments": {
+    "text": "Kimoyo"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -30,8 +49,21 @@ Aliases: `fancy-text-generator`, `bold-text-generator`, `italic-text-generator`,
 
 Turn words or phrases into clean, unique #CamelCase hashtags
 
+Make hashtags:
+
 ```bash
-kimoyo hashtags "..."
+kimoyo hashtags 'rust lang, open source, rust lang'
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "hashtags",
+  "arguments": {
+    "text": "rust lang, open source, rust lang"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -45,8 +77,21 @@ Aliases: `hashtag-formatter`.
 
 Keep blank lines in Instagram and LinkedIn posts by filling them with an invisible character
 
+Keep blank lines:
+
 ```bash
-kimoyo line-break-formatter "..."
+kimoyo line-break-formatter $'Line one\n\nLine two'
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "line-break-formatter",
+  "arguments": {
+    "text": "Line one\n\nLine two"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -85,8 +130,21 @@ Aliases: `avatar-maker`.
 
 Count characters the way X, Threads, Bluesky, Mastodon, Instagram, LinkedIn and others do, with limits
 
+Check platform limits:
+
 ```bash
-kimoyo social-count "..."
+kimoyo social-count 'Shipping kimoyo today'
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "social-count",
+  "arguments": {
+    "text": "Shipping kimoyo today"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -151,8 +209,22 @@ Aliases: `social-media-resizer`.
 
 Split long text into numbered posts that fit a platform's limit
 
+Split for X:
+
 ```bash
-kimoyo thread-splitter "..."
+kimoyo thread-splitter --platform x --text-file notes.txt
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "thread-splitter",
+  "arguments": {
+    "text_file": "notes.txt",
+    "platform": "x"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |

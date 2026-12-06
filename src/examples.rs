@@ -103,6 +103,22 @@ pub fn display_args(example: &Example) -> Result<Map<String, Value>> {
 }
 
 fn quote(text: &str) -> String {
+    if text.chars().any(char::is_control) {
+        let mut out = String::from("$'");
+        for c in text.chars() {
+            match c {
+                '\n' => out.push_str("\\n"),
+                '\t' => out.push_str("\\t"),
+                '\r' => out.push_str("\\r"),
+                '\\' => out.push_str("\\\\"),
+                '\'' => out.push_str("\\'"),
+                c if c.is_control() => out.push_str(&format!("\\x{:02x}", u32::from(c))),
+                c => out.push(c),
+            }
+        }
+        out.push('\'');
+        return out;
+    }
     let plain = !text.is_empty()
         && text
             .chars()
@@ -176,6 +192,12 @@ mod tests {
             format!("<{name}>")
         });
         assert_eq!(resolved, "<image> and {nope} to <out>/x.png");
+    }
+
+    #[test]
+    fn quotes_control_characters_for_shells() {
+        assert_eq!(quote("a\tb\nc"), "$'a\\tb\\nc'");
+        assert_eq!(quote("it's"), "'it'\\''s'");
     }
 
     #[test]
