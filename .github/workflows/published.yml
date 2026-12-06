@@ -3,6 +3,9 @@ name: Published
 on:
   schedule:
     - cron: '0 6 * * *'
+  workflow_run:
+    workflows: [Release, Packages, PyPI]
+    types: [completed]
   workflow_dispatch:
   pull_request:
     paths:
@@ -77,18 +80,38 @@ jobs:
           scoop bucket add pulkitxm https://github.com/pulkitxm/scoop-bucket
           scoop install kimoyo
           kimoyo --version
-      - name: Chocolatey
+
+  chocolatey:
+    name: Chocolatey
+    runs-on: windows-latest
+    steps:
+      - name: choco install
         shell: pwsh
         run: |
           choco install kimoyo --yes --no-progress
           if ($LASTEXITCODE -ne 0) { exit 1 }
           & "$env:ChocolateyInstall\\bin\\kimoyo.exe" --version
-      - name: WinGet
+
+  winget:
+    name: WinGet
+    runs-on: windows-latest
+    steps:
+      - name: winget install
         shell: pwsh
         run: |
           winget install --id Pulkitxm.Kimoyo --exact --accept-source-agreements --accept-package-agreements --disable-interactivity
           if ($LASTEXITCODE -ne 0) { exit 1 }
           & "$env:LOCALAPPDATA\\Microsoft\\WinGet\\Links\\kimoyo.exe" --version
+
+  binstall:
+    name: cargo-binstall
+    runs-on: ubuntu-latest
+    steps:
+      - name: cargo binstall
+        run: |
+          curl -L --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/cargo-bins/cargo-binstall/main/install-from-binstall-release.sh | bash
+          cargo binstall --no-confirm --disable-strategies compile kimoyo
+          kimoyo --version
 
   nix:
     name: Nix
