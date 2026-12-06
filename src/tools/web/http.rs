@@ -47,7 +47,8 @@ pub fn tool() -> Tool {
             int("max_mb", "Largest response body to read, in megabytes", 1, 2_048).default("100"),
             flag("insecure", "Skip TLS certificate verification, like curl -k; only for local test servers"),
             flag("raw", "Print the body exactly as received instead of pretty-printing JSON"),
-            out("Save the response body to this file; binary and very large bodies are saved even without it"),
+            flag("allow_error_status", "Return 4xx and 5xx responses as results instead of failing"),
+            out("Save the response body to this file; nothing is written without it, so pass it for binary or very large bodies"),
         ],
         run,
     )
@@ -442,6 +443,20 @@ fn extension_for(kind: &str) -> String {
         .map_or_else(|| "bin".to_owned(), |ext| (*ext).to_owned())
 }
 
+fn preview(bytes: &[u8]) -> String {
+    let text = String::from_utf8_lossy(bytes);
+    let flat: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if flat.is_empty() {
+        return String::new();
+    }
+    let short: String = flat.chars().take(200).collect();
+    if short.len() < flat.len() {
+        format!(": {short}...")
+    } else {
+        format!(": {short}")
+    }
+}
+
 fn millis(duration: Duration) -> f64 {
     (duration.as_secs_f64() * 10_000.0).round() / 10.0
 }
@@ -466,6 +481,18 @@ fn run(args: &Args) -> Result<Output> {
     let total = started.elapsed();
     let status = response.status();
     let reason = status.canonical_reason().unwrap_or_default();
+    let accepted = status.is_success()
+        || (status.is_redirection() && plan.max_redirects == 0)
+        || args.bool("allow_error_status");
+    if !accepted {
+        return Err(anyhow::anyhow!(
+            "{} {} returned {} {reason}{}; pass `allow_error_status` to get the response as a result",
+            plan.method,
+            response.get_uri(),
+            status.as_u16(),
+            preview(&bytes)
+        ));
+    }
     let version = format!("{:?}", response.version());
     let final_url = response.get_uri().to_string();
     let redirects: Vec<String> = response
@@ -502,9 +529,9 @@ fn run(args: &Args) -> Result<Output> {
         "url": final_url,
         "redirects": redirects,
         "headers": headers,
-        "contentType": kind,
+        "content_type": kind,
         "bytes": bytes.len(),
-        "timing": { "headersMs": millis(first_byte), "totalMs": millis(total) },
+        "timing": { "headers_ms": millis(first_byte), "total_ms": millis(total) },
     });
     let parsed_json = if is_text && kind.to_ascii_lowercase().contains("json") {
         decoded
@@ -513,24 +540,9 @@ fn run(args: &Args) -> Result<Output> {
     } else {
         None
     };
-    let save_to = if args.has("output") {
-        Some(output::target(
-            args,
-            None,
-            "response",
-            "",
-            &extension_for(&kind),
-        ))
-    } else if !bytes.is_empty() && (!is_text || bytes.len() > INLINE_TEXT_MAX) {
-        let ext = if is_text {
-            "txt".to_owned()
-        } else {
-            extension_for(&kind)
-        };
-        Some(output::target(args, None, "response", "", &ext))
-    } else {
-        None
-    };
+    let save_to = args
+        .has("output")
+        .then(|| output::target(args, None, "response", "", &extension_for(&kind)));
     let mut files = Vec::new();
     if let Some(path) = save_to {
         output::write(&path, &bytes)?;
@@ -543,6 +555,41 @@ fn run(args: &Args) -> Result<Output> {
             drop(object.insert("saved".to_owned(), json!(path.display().to_string())));
         }
         files.push(path);
+    } else if !bytes.is_empty() && !is_text {
+        let note = format!(
+            "the {} body is binary ({}) and was not saved; pass `output` to save it",
+            human_bytes(bytes.len() as u64),
+            if kind.is_empty() {
+                "no content type"
+            } else {
+                kind.as_str()
+            }
+        );
+        lines.push(note.clone());
+        if let Some(object) = data.as_object_mut() {
+            drop(object.insert("body_note".to_owned(), json!(note)));
+        }
+    } else if let Some(text) = decoded
+        .as_ref()
+        .filter(|_| is_text && bytes.len() > INLINE_TEXT_MAX)
+    {
+        let mut cut = INLINE_TEXT_MAX;
+        while !text.is_char_boundary(cut) {
+            cut -= 1;
+        }
+        let shown = text[..cut].to_owned();
+        let note = format!(
+            "the {} body is longer than {} and was cut; pass `output` to save all of it",
+            human_bytes(bytes.len() as u64),
+            human_bytes(INLINE_TEXT_MAX as u64)
+        );
+        lines.push(shown.clone());
+        lines.push(note.clone());
+        if let Some(object) = data.as_object_mut() {
+            drop(object.insert("body".to_owned(), Value::String(shown)));
+            drop(object.insert("truncated".to_owned(), json!(true)));
+            drop(object.insert("body_note".to_owned(), json!(note)));
+        }
     } else if let Some(text) = decoded.filter(|_| is_text) {
         let shown = match &parsed_json {
             Some(value) if !args.bool("raw") => {
@@ -776,9 +823,30 @@ mod tests {
             [0x89, b'P', b'N', b'G']
         );
         assert_eq!(saved.files, vec![target]);
-        let missing = call(json!({ "url": format!("http://{address}/missing") })).unwrap();
-        assert_eq!(missing.data["status"], 404);
-        assert!(missing.text.contains("nothing here"));
+        let inline = call(json!({ "url": format!("http://{address}/image.png") })).unwrap();
+        assert_eq!(inline.files, Vec::<std::path::PathBuf>::new());
+        assert_eq!(inline.data["bytes"], 8);
+        assert_eq!(inline.data["content_type"], "image/png");
+        assert!(
+            inline.data["body_note"]
+                .as_str()
+                .unwrap()
+                .contains("pass `output` to save it")
+        );
+        assert!(inline.data.get("saved").is_none());
+        let missing = call(json!({ "url": format!("http://{address}/missing") })).unwrap_err();
+        assert_eq!(
+            crate::spec::ErrorKind::of(&missing),
+            crate::spec::ErrorKind::Failed
+        );
+        let message = missing.to_string();
+        assert!(message.contains("404 Not Found: nothing here"), "{message}");
+        assert!(message.contains("allow_error_status"), "{message}");
+        let allowed =
+            call(json!({ "url": format!("http://{address}/missing"), "allow_error_status": true }))
+                .unwrap();
+        assert_eq!(allowed.data["status"], 404);
+        assert!(allowed.text.contains("nothing here"));
         let slow = call(json!({ "url": format!("http://{address}/slow"), "timeout": 0.3 }));
         assert!(slow.unwrap_err().to_string().contains("timed out"));
         let both =
