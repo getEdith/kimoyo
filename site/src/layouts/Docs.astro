@@ -67,7 +67,7 @@ const current = navGroups.flatMap((group) => group.links).find((link) => link.hr
   .docs-menu[open] { padding-bottom: 8px; }
   @media (min-width: 960px) {
     .docs-menu { display: none; }
-    .docs-nav { display: block; position: sticky; top: 92px; align-self: start; max-height: calc(100vh - 112px); overflow-y: auto; }
+    .docs-nav { display: block; position: sticky; top: 92px; align-self: start; max-height: calc(100vh - 112px); overflow-y: auto; overflow-x: hidden; padding: 0 8px; margin: 0 -8px; scrollbar-width: thin; }
   }
 
   .docs-body { min-width: 0; }
