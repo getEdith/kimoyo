@@ -1,0 +1,313 @@
+---
+import Base from "../layouts/Base.astro";
+import Install from "../components/Install.astro";
+import { benchmarks, findTask, platforms, primaryPlatform, smallestBytes, largestBytes } from "../lib/benchmarks";
+import { aliasCount, categoryCounts, toolCount, version } from "../lib/catalog";
+import { duration, kilobytes, megabytes, terminalDuration } from "../lib/format";
+import { mcpConfig, packageManagers } from "../data/install";
+import { repoUrl, siteUrl } from "../data/site";
+
+const title = "Kimoyo: every tool, one binary";
+const description = `${toolCount} local tools for images, PDF, audio, video, data and developer work in one ${megabytes(primaryPlatform.bytes)} native binary with a built-in MCP server. No ffmpeg, no ImageMagick, nothing uploaded.`;
+
+const headline = [
+  { value: megabytes(primaryPlatform.bytes), label: "One file, no dependencies", note: primaryPlatform.name },
+  { value: duration(benchmarks.startup_ms), label: "To start up", note: "process start to exit" },
+  ...[
+    { task: "Resize a 4K JPEG to 1200 px", label: "To resize a 4K photo" },
+    { task: "Merge 231 + 231 pages", label: "To merge 462 PDF pages" },
+    { task: "SHA-256 of 256 MB", label: "For SHA-256 of 256 MB" },
+  ].flatMap(({ task, label }) => {
+    const found = findTask(task);
+    return found ? [{ value: duration(found.median_ms), label, note: `peak ${found.peak_mb} MB memory` }] : [];
+  }),
+  { value: duration(benchmarks.mcp.initialize_ms), label: "MCP handshake", note: `${kilobytes(benchmarks.mcp.tools_list_bytes)} tool list` },
+];
+
+const more = [
+  ["Generate an invoice", "Invoice PDF"],
+  ["QR code PNG", "QR code PNG"],
+  ["Sign a JWT", "Sign a JWT"],
+  ["Lossless trim of a 1080p MP4", "Trim a 1080p MP4, lossless"],
+  ["CSV to JSON, 100k rows", "CSV to JSON, 100k rows"],
+  ["Normalize to -16 LUFS", "Normalize audio to -16 LUFS"],
+].flatMap(([task, label]) => {
+  const found = findTask(task);
+  return found ? [{ label, value: duration(found.median_ms) }] : [];
+});
+
+const resize = findTask("Resize a 4K JPEG to 1200 px");
+const merge = findTask("Merge 231 + 231 pages");
+const hash = findTask("SHA-256 of 256 MB");
+const time = (ms: number | undefined, fallback: string) => (ms === undefined ? fallback : terminalDuration(ms));
+
+const notNeeded = ["ffmpeg", "ImageMagick", "Ghostscript", "qpdf", "Python", "Node.js"];
+
+const agents = ["Claude Code", "Codex", "Cursor", "VS Code", "Windsurf", "Gemini CLI"];
+
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  name: "Kimoyo",
+  description,
+  url: `${siteUrl}/`,
+  applicationCategory: "DeveloperApplication",
+  operatingSystem: "macOS, Linux, Windows",
+  softwareVersion: version,
+  fileSize: megabytes(primaryPlatform.bytes),
+  license: "https://opensource.org/licenses/MIT",
+  downloadUrl: `${repoUrl}/releases/latest`,
+  installUrl: `${siteUrl}/docs/installation/`,
+  codeRepository: repoUrl,
+  programmingLanguage: "Rust",
+  isAccessibleForFree: true,
+  offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+  featureList: [
+    `${toolCount} local tools and ${aliasCount} aliases`,
+    "Images, PDF, audio, video containers, data, text, developer, design, files, security and business tools",
+    "Built-in Model Context Protocol server for AI agents",
+    "No third-party programs required",
+  ],
+};
+---
+<Base title={title} description={description} jsonLd={jsonLd}>
+  <section class="hero">
+    <div class="grid-bg"></div>
+    <div class="wrap">
+      <a class="pill" href="/docs/tools/"><b>{toolCount} tools</b><span>v{version}</span><span>MIT</span></a>
+      <h1>Every tool. One binary.</h1>
+      <p class="lede">Resize images, merge PDFs, trim audio, convert CSV and sign JWTs with one native CLI. <b>Nothing to upload</b>, <b>nothing else to install</b>, and a built-in MCP server so your AI agents can use all of it.</p>
+      <Install />
+      <div class="cta">
+        <a class="btn primary" href="/docs/getting-started/">Get started</a>
+        <a class="btn" href={repoUrl}>Star on GitHub</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="section metrics-section" aria-labelledby="speed">
+    <div class="wrap">
+      <p class="eyebrow">Small and fast</p>
+      <h2 id="speed">Native speed, measured on real files.</h2>
+      <p class="sub">A Rust binary that starts in milliseconds and does the work in-process. No interpreter to boot, no helper programs to spawn.</p>
+      <div class="metrics">
+        {headline.map((metric) => (
+          <div class="metric">
+            <div class="metric-value">{metric.value}</div>
+            <div class="metric-label">{metric.label}</div>
+            <div class="metric-note">{metric.note}</div>
+          </div>
+        ))}
+      </div>
+      <ul class="more-metrics">
+        {more.map((item) => (
+          <li><span>{item.label}</span><b>{item.value}</b></li>
+        ))}
+      </ul>
+      <p class="fine">Release binary on a {benchmarks.machine}, {benchmarks.date}. Median of 3 runs, wall time including process start. Binary sizes range from {megabytes(smallestBytes)} to {megabytes(largestBytes)} across {platforms.length} platforms. <a href="/benchmarks/">All benchmarks and how to reproduce them</a>.</p>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="standalone">
+    <div class="wrap standalone">
+      <div>
+        <p class="eyebrow">Works out of the box</p>
+        <h2 id="standalone">Nothing else to install.</h2>
+        <p class="sub">Every format is read and written by Rust code compiled into the binary. Nothing shells out to another program, so it works the same on a fresh laptop, a CI runner or a locked-down server.</p>
+        <ul class="nope" aria-label="Not required">
+          {notNeeded.map((name) => <li><s>{name}</s></li>)}
+        </ul>
+        <p class="fine">Not required at runtime. The npm package is just one way to download the binary; curl and cargo installs need nothing but the file itself.</p>
+      </div>
+      <div class="pillars">
+        <div><h3>Nothing uploaded</h3><p>Files never leave your machine. There is no account, no API key and no telemetry.</p></div>
+        <div><h3>Works offline</h3><p>Fonts, codecs and PDF engines are embedded. Planes, trains and air-gapped networks are fine.</p></div>
+        <div><h3>Strict arguments</h3><p>Every parameter has a type, a range and a length limit. Mistakes fail fast with a message that says how to fix them.</p></div>
+        <div><h3>Safe by default</h3><p>Results go next to the input with a descriptive suffix and never overwrite an existing file unless you pass <code>-o</code>.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="demo">
+    <div class="wrap two">
+      <div>
+        <p class="eyebrow">The CLI</p>
+        <h2 id="demo">One command per job.</h2>
+        <p class="sub">Every tool is a subcommand with typed flags, <code>--help</code>, <code>--json</code> output and the time it took. Text tools read standard input, so they slot into pipes.</p>
+        <ul class="facts">
+          <li><code>kimoyo search merge pdf</code> finds a tool</li>
+          <li><code>kimoyo &lt;tool&gt; --help</code> shows its arguments</li>
+          <li><code>kimoyo describe &lt;tool&gt; --json</code> prints its JSON Schema</li>
+          <li>Exit codes: <code>0</code> success, <code>1</code> failed, <code>2</code> invalid arguments</li>
+        </ul>
+        <a class="btn" href="/docs/cli/">Read the CLI guide</a>
+      </div>
+      <div class="term wrap-lines" role="img" aria-label="Terminal session running four Kimoyo commands">
+        <div class="term-bar"><i></i><i></i><i></i><span>~/photos</span></div>
+<pre><span class="prompt">$ </span><span class="cmd">kimoyo image-resize photo.jpg --width 1200</span>
+<span class="ok">Wrote photo-resized.jpg (298.3 KB) in {time(resize?.median_ms, "241ms")}</span>
+<span class="out">width: 1200
+height: 675
+format: jpeg</span>
+
+<span class="prompt">$ </span><span class="cmd">kimoyo pdf-merge report.pdf appendix.pdf -o both.pdf</span>
+<span class="ok">Wrote both.pdf (2.4 MB) in {time(merge?.median_ms, "18ms")}</span>
+<span class="out">pages: 462
+files_merged: 2</span>
+
+<span class="prompt">$ </span><span class="cmd">kimoyo file-hash backup.tar</span>
+<span class="out">9102b5f0aa1ae2d809d73f435a1a18e0444d4c0b75a2e7b697f464902fb5a4c0  backup.tar</span>
+<span class="dim">done in {time(hash?.median_ms, "148ms")}</span>
+
+<span class="prompt">$ </span><span class="cmd">echo "Hello World" | kimoyo kebab-case</span>
+<span class="out">hello-world</span>
+<span class="dim">done in 0.1ms</span></pre>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="agents">
+    <div class="wrap two">
+      <div>
+        <p class="eyebrow">For AI agents</p>
+        <h2 id="agents">Give your agent a toolbox.</h2>
+        <p class="sub">One command adds Kimoyo to every agent it finds on your machine. Your agent can then compress a PDF or make a favicon itself, without a website or an upload.</p>
+        <div class="term">
+          <div class="term-bar"><i></i><i></i><i></i></div>
+<pre><span class="prompt">$ </span><span class="cmd">kimoyo mcp install</span>
+<span class="out">Claude Code  connected          claude mcp (user scope)
+Codex        connected          ~/.codex/config.toml
+Cursor       connected          ~/.cursor/mcp.json</span></pre>
+        </div>
+        <ul class="agent-list">
+          {agents.map((agent) => <li>{agent}</li>)}
+          <li><a href="/docs/agents/">Zed, Cline, Continue and any stdio client</a></li>
+        </ul>
+      </div>
+      <div class="agent-side">
+        <div class="compact">
+          <h3>Three tools, not three hundred</h3>
+          <p>By default the server exposes a compact surface, so an agent reaches every tool without loading hundreds of schemas into its context. The whole tool list is {kilobytes(benchmarks.mcp.tools_list_bytes)}.</p>
+          <ol>
+            <li><code>search_tools</code><span>find a tool by keywords or category</span></li>
+            <li><code>describe_tool</code><span>get its strict JSON Schema and examples</span></li>
+            <li><code>run_tool</code><span>run it; results link every file written</span></li>
+          </ol>
+        </div>
+        <div class="term">
+          <div class="term-bar"><i></i><i></i><i></i><span>any MCP client, runs <span data-mcp-runner>{[packageManagers[0].runner.command, ...packageManagers[0].runner.args].join(" ")}</span></span></div>
+          <pre data-mcp-config>{mcpConfig(packageManagers[0].runner)}</pre>
+        </div>
+        <button class="copy copy-config" type="button" data-copy="[data-mcp-config]">Copy config</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="categories">
+    <div class="wrap">
+      <p class="eyebrow">What is inside</p>
+      <h2 id="categories">{toolCount} tools in {categoryCounts.length} areas.</h2>
+      <p class="sub">Plus {aliasCount} aliases, so <code>jpg-to-png</code> and <code>merge-pdf</code> work too. Every tool is documented with its arguments, ranges and defaults.</p>
+      <div class="cats">
+        {categoryCounts.map((category) => (
+          <a class="cat" href={`/docs/tools/${category.slug}/`}>
+            <span class="cat-head"><b>{category.label}</b><span class="cat-count">{category.count}</span></span>
+            <span class="cat-blurb">{category.blurb}</span>
+          </a>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <section class="section closing">
+    <div class="wrap">
+      <h2>Install it once. Use it everywhere.</h2>
+      <p class="sub">From your terminal, your scripts and your agents.</p>
+      <div class="cta">
+        <a class="btn primary" href="/docs/installation/">Install Kimoyo</a>
+        <a class="btn" href="/docs/">Read the docs</a>
+      </div>
+    </div>
+  </section>
+</Base>
+
+<style>
+  .hero { position: relative; padding: 88px 0 72px; text-align: center; overflow: hidden; }
+  .hero .wrap { position: relative; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 10px; text-decoration: none;
+    border: 1px solid var(--line-2); border-radius: 999px;
+    padding: 4px 14px; font-size: 13px; color: var(--muted); background: var(--bg);
+  }
+  .pill b { color: var(--text); font-weight: 500; }
+  .pill span::before { content: ""; display: inline-block; width: 3px; height: 3px; border-radius: 50%; background: var(--faint); margin-right: 10px; vertical-align: middle; }
+  h1 {
+    font-size: clamp(40px, 8vw, 76px); line-height: 1; letter-spacing: -0.05em;
+    font-weight: 700; margin: 24px auto 20px; max-width: 13ch;
+  }
+  .lede { font-size: clamp(16px, 2.2vw, 19px); color: var(--muted); max-width: 640px; margin: 0 auto; }
+  .lede b { color: var(--text); font-weight: 500; }
+  .cta { display: flex; gap: 12px; justify-content: center; margin-top: 28px; flex-wrap: wrap; }
+
+  .metrics {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+    border-top: 1px solid var(--line); border-left: 1px solid var(--line);
+  }
+  @media (min-width: 880px) { .metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  .metric { padding: 24px 20px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); min-width: 0; }
+  .metric-value { font-size: clamp(34px, 6vw, 56px); font-weight: 650; letter-spacing: -0.045em; line-height: 1; font-variant-numeric: tabular-nums; }
+  .metric-label { margin-top: 12px; font-size: 15px; font-weight: 500; }
+  .metric-note { margin-top: 2px; font-size: 13px; color: var(--faint); }
+  .more-metrics {
+    list-style: none; margin: 24px 0 0; padding: 0;
+    display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 32px;
+  }
+  @media (min-width: 640px) { .more-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (min-width: 880px) { .more-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  .more-metrics li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px dashed var(--line-2); font-size: 14px; color: var(--muted); }
+  .more-metrics b { color: var(--text); font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .fine { font-size: 13px; color: var(--faint); margin: 20px 0 0; max-width: 760px; }
+  .fine a { color: var(--muted); }
+
+  .standalone { display: grid; gap: 40px; }
+  @media (min-width: 920px) { .standalone { grid-template-columns: 1.1fr 1fr; align-items: start; } }
+  .nope { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+  .nope li { border: 1px solid var(--line-2); border-radius: 999px; padding: 6px 14px; font-family: var(--mono); font-size: 14px; color: var(--muted); }
+  .nope s { text-decoration-thickness: 1.5px; text-decoration-color: var(--text); }
+  .pillars { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); border-top: 1px solid var(--line); border-left: 1px solid var(--line); }
+  .pillars > div { padding: 20px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .pillars h3 { margin: 0 0 6px; font-size: 15px; font-weight: 600; }
+  .pillars p { margin: 0; color: var(--muted); font-size: 14px; }
+  .pillars code { font-size: 13px; }
+
+  .two { display: grid; gap: 32px; grid-template-columns: minmax(0, 1fr); }
+  @media (min-width: 920px) { .two { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; } }
+  .facts { padding: 0; margin: 0 0 28px; list-style: none; }
+  .facts li { padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; color: var(--muted); }
+  .facts code, .sub code, .compact code { font-size: 0.9em; color: var(--text); }
+
+  .agent-list { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 0; padding: 0; list-style: none; }
+  .agent-list li { border: 1px solid var(--line); border-radius: 999px; padding: 3px 12px; font-size: 13px; color: var(--muted); }
+  .agent-list a { text-decoration: none; }
+  .agent-list a:hover { color: var(--text); }
+  .agent-side { display: grid; gap: 16px; min-width: 0; }
+  .compact { border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
+  .compact h3 { margin: 0 0 6px; font-size: 16px; font-weight: 600; }
+  .compact p { margin: 0 0 14px; color: var(--muted); font-size: 14px; }
+  .compact ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+  .compact li { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; font-size: 14px; }
+  .compact li span { color: var(--muted); }
+  .copy-config { justify-self: start; }
+
+  .cats { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); border-top: 1px solid var(--line); border-left: 1px solid var(--line); }
+  .cat { display: block; padding: 18px 20px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); text-decoration: none; min-width: 0; }
+  .cat:hover { background: var(--bg-2); }
+  .cat-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+  .cat-head b { font-weight: 600; font-size: 15px; }
+  .cat-count { font-family: var(--mono); font-size: 13px; color: var(--faint); }
+  .cat-blurb { display: block; margin-top: 6px; font-size: 13px; color: var(--muted); line-height: 1.5; }
+
+  .wrap-lines pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .closing { text-align: center; }
+  .closing .sub { margin: 0 auto; }
+</style>

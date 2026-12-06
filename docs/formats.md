@@ -1,0 +1,211 @@
+# Supported formats
+
+This page lists the file formats Kimoyo reads and writes, area by area. Everything is handled by Rust code compiled into the one binary, so a format is listed only when a tool in that binary decodes or encodes it; nothing is passed to ffmpeg, ImageMagick, Ghostscript or another program. The tables were checked against the tools' own choice lists (`kimoyo describe <tool> --json`) and by running the tools on sample files. Each area ends with what is not supported; [Limitations](limitations.md) goes into more detail, and [Recipes](recipes.md) shows the formats in use.
+
+## Images
+
+Image tools detect the format from the file content. Most of them keep the input format, or take the output format from the `-o` extension, and fall back to PNG when the result needs transparency that the input format cannot hold. [`image-convert`](tools/image.md#image-convert) converts explicitly with `--format`.
+
+| Format | Extensions | Read | Write | Notes |
+| --- | --- | --- | --- | --- |
+| PNG | `.png` | yes | yes | Lossless; [`image-compress --colors`](tools/image.md#image-compress) reduces to a palette |
+| JPEG | `.jpg`, `.jpeg` | yes | yes | `--quality` 1 to 100; transparent areas are filled with `--background` |
+| WebP | `.webp` | yes | lossless only | No lossy WebP encoder, so photos are usually larger as WebP than as JPEG |
+| GIF | `.gif` | yes | yes | Animated GIFs: [`gif-maker`](tools/image.md#gif-maker) writes them, [`gif-frames`](tools/image.md#gif-frames) splits them |
+| BMP | `.bmp` | yes | yes | |
+| TIFF | `.tif`, `.tiff` | yes | yes | |
+| ICO | `.ico` | yes | yes | At most 256x256 per image; [`image-to-ico`](tools/image.md#image-to-ico) writes multi-size icons |
+| QOI | `.qoi` | yes | yes | |
+| TGA | `.tga` | yes | yes | Detected by extension; see the note below |
+| PNM | `.ppm`, `.pgm`, `.pbm`, `.pam`, `.pnm` | yes | yes (`.ppm`) | Written as RGB PPM |
+| Radiance HDR | `.hdr` | yes | yes | 32-bit float |
+| farbfeld | `.ff` | yes | 16-bit sources only | Writing an 8-bit image to farbfeld currently fails |
+| DDS | `.dds` | yes | no | Read only |
+| SVG | `.svg` | some tools | some tools | See [SVG](#svg) |
+
+TGA files have no signature, so tools that sniff the content can miss them: [`image-convert`](tools/image.md#image-convert) and [`image-resize`](tools/image.md#image-resize) read a `.tga`, while [`image-metadata`](tools/image.md#image-metadata) reports that the format could not be determined. Convert TGA to PNG first when a tool refuses it.
+
+[`images-to-pdf`](tools/pdf.md#images-to-pdf) accepts JPG, PNG, WebP, GIF, BMP and TIFF, and embeds JPEGs without re-encoding them.
+
+Metadata:
+
+| Tool | Formats | What it does |
+| --- | --- | --- |
+| [`remove-metadata`](tools/image.md#remove-metadata) | JPEG, PNG, WebP, GIF | Removes EXIF, XMP, IPTC, comments and text chunks without re-encoding the pixels |
+| [`exif-remover`](tools/security.md#exif-remover) | photos | Strips GPS, serial numbers and all other EXIF/XMP losslessly |
+| [`exif-viewer`](tools/security.md#exif-viewer), [`image-metadata`](tools/image.md#image-metadata) | readable formats | Show EXIF fields and other embedded metadata |
+
+Tools that re-encode pixels (resize, compress, convert, filters) do not carry EXIF over to the output.
+
+Not supported: AVIF input or output (`t.avif is not a supported image`), HEIC/HEIF, JPEG XL, camera RAW (CR2, NEF, ARW, DNG) and PSD. Lossy WebP output does not exist. Image tools such as `image-resize` do not read SVG; render it with [`svg-to-png`](tools/design.md#svg-to-png) first.
+
+## SVG
+
+| Direction | Tools |
+| --- | --- |
+| SVG to PNG, JPG or WebP | [`svg-to-png`](tools/design.md#svg-to-png), at any width, height or scale, with the bundled fonts |
+| Read SVG | [`svg-optimizer`](tools/design.md#svg-optimizer), [`svg-inspector`](tools/design.md#svg-inspector), and as the source logo for [`favicon-generator`](tools/design.md#favicon-generator), [`app-icon-generator`](tools/design.md#app-icon-generator) and [`social-image-maker --logo`](tools/social.md#social-image-maker) |
+| Write SVG | [`csv-chart`](tools/data.md#csv-chart), [`audio-waveform`](tools/media.md#audio-waveform), [`favicon-generator`](tools/design.md#favicon-generator) (`favicon.svg`, when the source is an SVG), [`svg-optimizer`](tools/design.md#svg-optimizer), and the generators listed under [Generated graphics](#generated-graphics) |
+
+SVG text is drawn with the bundled Geist fonts; text that asks for other fonts falls back to them.
+
+## Generated graphics
+
+Generators take the format from `--format` or the `-o` extension.
+
+| Tool | PNG | JPG | WebP | SVG | Other |
+| --- | --- | --- | --- | --- | --- |
+| [`qr-generator`](tools/utilities.md#qr-generator) | yes | yes | yes | yes | |
+| [`barcode-generator`](tools/business.md#barcode-generator) | yes | yes | yes | yes | Code 128, EAN-13, UPC-A, EAN-8, Code 39 |
+| [`placeholder-image`](tools/design.md#placeholder-image), [`gradient-image`](tools/design.md#gradient-image), [`pattern-generator`](tools/design.md#pattern-generator), [`noise-texture`](tools/design.md#noise-texture), [`mesh-gradient-generator`](tools/design.md#mesh-gradient-generator), [`background-generator`](tools/design.md#background-generator) | yes | yes | yes | yes | |
+| [`social-image-maker`](tools/social.md#social-image-maker), [`code-to-image`](tools/design.md#code-to-image), [`screenshot-mockup`](tools/design.md#screenshot-mockup) | yes | yes | yes | yes | |
+| [`social-image-resizer`](tools/social.md#social-image-resizer), [`profile-picture-maker`](tools/social.md#profile-picture-maker), [`color-blindness-simulator`](tools/design.md#color-blindness-simulator) | yes | yes | yes | no | |
+| [`audio-waveform`](tools/media.md#audio-waveform) | yes | no | no | yes | |
+| [`audio-spectrogram`](tools/media.md#audio-spectrogram) | yes | no | no | no | |
+| [`csv-chart`](tools/data.md#csv-chart) | no | no | no | yes | Bar, line or pie |
+| [`favicon-generator`](tools/design.md#favicon-generator), [`text-favicon`](tools/design.md#text-favicon) | yes | no | no | yes | `favicon.ico`, Apple touch icon, `site.webmanifest`; `favicon-generator` writes `favicon.svg` only from an SVG source |
+| [`app-icon-generator`](tools/design.md#app-icon-generator) | yes | no | no | no | iOS `AppIcon.appiconset` with `Contents.json`, Android `mipmap-*` folders |
+| [`sprite-sheet-generator`](tools/design.md#sprite-sheet-generator) | yes | no | no | no | CSS classes and a JSON frame map |
+| [`image-to-ascii`](tools/image.md#image-to-ascii) | no | no | no | no | Plain text, Unicode blocks or colored HTML |
+
+[`qr-scanner`](tools/utilities.md#qr-scanner) reads QR codes from any readable image format.
+
+## PDF and documents
+
+Every PDF tool reads ordinary PDF files. Encrypted PDFs need their password, passed with `--password` where the tool has it, or removed once with [`pdf-unlock`](tools/pdf.md#pdf-unlock).
+
+Into PDF:
+
+| Source | Tool | What is kept |
+| --- | --- | --- |
+| Word `.docx` | [`docx-to-pdf`](tools/pdf.md#docx-to-pdf) | Headings, paragraphs, lists, tables, bold and italic; not Word's exact layout |
+| PowerPoint `.pptx` | [`pptx-to-pdf`](tools/pdf.md#pptx-to-pdf) | One page per slide with its text and tables; no pictures, charts or slide design |
+| Markdown | [`markdown-to-pdf`](tools/pdf.md#markdown-to-pdf) | Headings, lists, tables, code, quotes and links |
+| HTML | [`html-to-pdf`](tools/pdf.md#html-to-pdf) | Headings, paragraphs, lists, tables, code and links; no CSS or scripts |
+| Plain text | [`text-to-pdf`](tools/pdf.md#text-to-pdf) | Wrapped and paginated, sans or mono |
+| Images | [`images-to-pdf`](tools/pdf.md#images-to-pdf) | One image per page; JPEGs embedded as they are |
+| JSON fields | [`business-document`](tools/business.md#business-document) | Invoices, receipts, quotes, bills, expense reports, packing slips, timesheets, purchase orders, proformas, credit notes |
+
+Out of PDF:
+
+| Target | Tool | Notes |
+| --- | --- | --- |
+| PNG, JPG, WebP | [`pdf-to-image`](tools/pdf.md#pdf-to-image), [`pdf-screenshot`](tools/pdf.md#pdf-screenshot) | Whole pages at a chosen DPI, or a region of a page |
+| Plain text | [`pdf-to-text`](tools/pdf.md#pdf-to-text) | Page by page |
+| HTML | [`pdf-to-html`](tools/pdf.md#pdf-to-html) | Headings and paragraphs, not the page layout |
+| Markdown | [`pdf-to-markdown`](tools/pdf.md#pdf-to-markdown) | Large lines become headings, bullets become lists |
+| Embedded images | [`pdf-images`](tools/pdf.md#pdf-images) | JPEGs saved byte for byte, others as PNG |
+| Attachments | [`pdf-attachments`](tools/pdf.md#pdf-attachments) | Lists embedded files and optionally saves them |
+
+Other document conversions are text to text: [`markdown-to-html`](tools/text.md#markdown-to-html), [`html-to-markdown`](tools/text.md#html-to-markdown) and [`strip-html`](tools/text.md#strip-html).
+
+Not supported: legacy `.doc` and `.ppt`, OpenDocument text (`.odt` is refused by `docx-to-pdf`), RTF, EPUB, and any conversion from PDF back to Word or PowerPoint. There is no OCR, so a scanned PDF made of page images yields no text. PDFs that Kimoyo creates use the bundled Geist fonts, which cover Latin and Cyrillic but not CJK, Arabic, Devanagari or emoji.
+
+## Audio
+
+Decoding covers these codecs and containers. Every audio tool reads them, and each tool's `--help` repeats the list.
+
+| Codec | Containers and extensions | Read |
+| --- | --- | --- |
+| PCM (16-bit, 24-bit, 32-bit float) | `.wav`, `.aiff`, `.aif`, `.caf` | yes |
+| ADPCM | `.wav` | yes |
+| MP3 (and MP2) | `.mp3`, `.mp2` | yes |
+| AAC | `.m4a`, `.aac`, the audio track of `.mp4` and `.mov` | yes |
+| ALAC (Apple Lossless) | `.m4a` | yes |
+| FLAC | `.flac`, `.mka` | yes |
+| Vorbis | `.ogg` | yes |
+| Opus | `.opus`, `.webm` | no |
+| WMA, AC-3 | `.wma`, `.ac3` | no |
+
+Encoding:
+
+| Format | Sample formats | Tools |
+| --- | --- | --- |
+| WAV | 16-bit, 24-bit, 32-bit float | Every tool that writes audio |
+| FLAC | 16-bit, 24-bit | Every tool that writes audio |
+| AIFF | 16-bit, 24-bit | Every tool that writes audio |
+| M4A (copy) | the source codec, unchanged | [`extract-audio --format m4a`](tools/media.md#extract-audio), from an MP4 or MOV |
+
+The output format comes from `--format` or the `-o` extension (`.wav`, `.flac`, `.aiff`, `.aif`); without either it is WAV. `--bits auto` keeps the source depth where it can and uses 16-bit for lossy sources, and `--rate` on [`audio-converter`](tools/media.md#audio-converter) resamples.
+
+Not supported: encoding MP3, AAC, Ogg Vorbis or Opus (`-o ep.mp3` is refused with "`output` must end in .wav or .flac or .aiff or .aif"), decoding Opus, WMA and AC-3. FLAC and AIFF cannot hold 32-bit float samples.
+
+## Video containers
+
+Video tools work on the container and never decode a frame. They read and write MP4, MOV, M4V and 3GP, whatever the video codec inside (tested with H.264 and HEVC); [`video-inspector`](tools/media.md#video-inspector) also names AV1, VP8, VP9, MPEG-4 Part 2, ProRes and Motion JPEG tracks.
+
+| Tool | Input | Output |
+| --- | --- | --- |
+| [`video-inspector`](tools/media.md#video-inspector) | MP4, MOV, M4V, 3GP | Report |
+| [`video-trim`](tools/media.md#video-trim), [`video-rotate`](tools/media.md#video-rotate), [`mute-video`](tools/media.md#mute-video) | MP4, MOV, M4V, 3GP | Same container, no re-encoding |
+| [`video-concat`](tools/media.md#video-concat) | MP4, MOV with identical codec settings | Same container, no re-encoding |
+| [`video-speed`](tools/media.md#video-speed) | MP4, MOV | Video untouched; the kept soundtrack is time-stretched to 16-bit PCM in a `.mov` |
+| [`extract-audio`](tools/media.md#extract-audio) | MP4, MOV, M4V, 3GP | WAV, FLAC or AIFF (decoded), or M4A (copied) |
+
+Not supported: re-encoding, compressing, scaling or cropping video, changing the frame rate, extracting frames or thumbnails, and video to GIF, because Kimoyo includes no H.264 or HEVC decoder. MKV, WebM, AVI and other containers are refused with "is not an MP4, MOV, M4V or 3GP file"; the audio tools can still read the audio of an MKV or WebM when its codec is in the audio table.
+
+## Data
+
+| From | To | Tool |
+| --- | --- | --- |
+| CSV | JSON objects, arrays or JSON Lines | [`csv-to-json`](tools/data.md#csv-to-json) |
+| JSON array, object or JSON Lines | CSV, TSV, semicolon or pipe separated | [`json-to-csv`](tools/data.md#json-to-csv) |
+| CSV | CSV with a comma, tab, semicolon or pipe separator | [`csv-delimiter`](tools/data.md#csv-delimiter) |
+| CSV | Aligned text table or Markdown table | [`csv-format`](tools/data.md#csv-format) |
+| CSV or JSON | SQL `INSERT` (and `CREATE TABLE`) for PostgreSQL, MySQL, SQLite, SQL Server | [`sql-insert`](tools/data.md#sql-insert) |
+| JSON Lines | JSON array, and back | [`ndjson-json`](tools/data.md#ndjson-json) |
+| YAML | JSON, and back; multi-document YAML and merge keys | [`yaml-json`](tools/data.md#yaml-json) |
+| TOML | JSON, and back | [`toml-json`](tools/data.md#toml-json) |
+| XML | JSON | [`xml-to-json`](tools/data.md#xml-to-json) |
+| `.env` | JSON, and back | [`env-json`](tools/data.md#env-json) |
+| INI | JSON, and back | [`ini-json`](tools/data.md#ini-json) |
+| Java `.properties` | JSON, and back | [`properties-json`](tools/data.md#properties-json) |
+| Nested JSON | Flat path keys, and back | [`json-flatten`](tools/data.md#json-flatten), [`json-unflatten`](tools/data.md#json-unflatten) |
+| JSON samples | JSON Schema (draft 2020-12) | [`json-schema`](tools/data.md#json-schema) |
+| JSON samples | TypeScript interfaces or types | [`json-to-typescript`](tools/developer.md#json-to-typescript) |
+| Field schema | JSON, JSON Lines, CSV, SQL or TypeScript | [`mock-data`](tools/data.md#mock-data) |
+
+CSV readers detect a comma, tab, semicolon or pipe separator, or take `--delimiter`. Formatters exist for JSON, XML, YAML, SQL, CSS, HTML and Markdown, and validators for JSON, XML, YAML and CSV; see [tools/data.md](tools/data.md), [tools/developer.md](tools/developer.md) and [tools/text.md](tools/text.md).
+
+Spreadsheets are read only:
+
+| Input | Output | Tool |
+| --- | --- | --- |
+| `.xlsx`, `.xlsm`, `.xlsb`, `.xls`, `.ods` | CSV, TSV or JSON, one file per sheet | [`xlsx-to-csv`](tools/data.md#xlsx-to-csv) |
+
+Not supported: writing XLSX or ODS, JSON to XML, and Parquet, Avro or other binary data formats.
+
+## Archives and compression
+
+| Format | Create | List | Extract | Tools |
+| --- | --- | --- | --- | --- |
+| ZIP (deflate or stored) | yes | yes, with a CRC test | yes | [`zip-create`](tools/files.md#zip-create), [`zip-list`](tools/files.md#zip-list), [`zip-extract`](tools/files.md#zip-extract) |
+| TAR | yes | yes | yes | [`tar-create`](tools/files.md#tar-create), [`tar-list`](tools/files.md#tar-list), [`tar-extract`](tools/files.md#tar-extract) |
+| TAR + gzip (`.tar.gz`) | yes | yes | yes | Same tools, `--compression gzip` |
+| gzip, xz, bzip2, zstd (single files) | yes | no | yes | [`compress-file`](tools/files.md#compress-file), [`decompress-file`](tools/files.md#decompress-file) |
+
+Extraction refuses entries that would escape the destination folder and keeps existing files unless `--overwrite` is set. [`decompress-file`](tools/files.md#decompress-file) detects the format from the content.
+
+Not supported: 7z, RAR, and creating `.tar.xz`, `.tar.bz2` or `.tar.zst` in one step (create a `.tar`, then compress it with `compress-file`). Password-protected ZIP files are not created; use [`encrypt-file`](tools/files.md#encrypt-file), which writes its own AES-256-GCM format (`.enc`) that [`decrypt-file`](tools/files.md#decrypt-file) reverses.
+
+## Fonts
+
+| Format | Read | Tool |
+| --- | --- | --- |
+| TrueType `.ttf`, OpenType `.otf` | yes | [`font-inspector`](tools/design.md#font-inspector) |
+| Collections `.ttc`, `.otc` | yes, pick a face with `--index` | [`font-inspector`](tools/design.md#font-inspector) |
+| WOFF, WOFF2 | no | Refused with "convert them to TTF or OTF first" |
+
+`font-inspector --preview` renders a sample image. Kimoyo does not convert or subset fonts as a tool.
+
+## Keys and secrets
+
+| Output | Formats | Tool |
+| --- | --- | --- |
+| Key pairs (Ed25519, ECDSA P-256, RSA 2048 to 4096) | OpenSSH, PEM (PKCS#8 and SPKI), JWK | [`key-pair-generator`](tools/security.md#key-pair-generator) |
+| JWT signing keys | HMAC secrets; PKCS#8 or PKCS#1 PEM private keys | [`jwt-sign`](tools/developer.md#jwt-sign) |
+| JWT verification keys | HMAC secrets; PEM, JWK or JWKS public keys | [`jwt-decode`](tools/developer.md#jwt-decode) |
+| Random secrets | hex, Base64, Base64URL | [`secret-generator`](tools/security.md#secret-generator) |
+| Encrypted text | Base64 | [`encrypt-text`](tools/security.md#encrypt-text), [`decrypt-text`](tools/security.md#decrypt-text) |
+
+[`file-hash`](tools/files.md#file-hash) checksums files and [`hash-generator`](tools/security.md#hash-generator) hashes text, with MD5, SHA-1, SHA-2, SHA-3, BLAKE3, CRC32 or xxHash; `hash-generator` also computes HMACs and prints hex or Base64. [`file-type-detector`](tools/files.md#file-type-detector) identifies a file's real type from its magic bytes, whatever its extension.

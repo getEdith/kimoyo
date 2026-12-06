@@ -1,0 +1,23 @@
+---
+import Logo from "./Logo.astro";
+import { repoUrl } from "../data/site";
+
+const path = Astro.url.pathname;
+const links = [
+  { href: "/docs/", label: "Docs", active: path.startsWith("/docs/") && !path.startsWith("/docs/tools/") && !path.startsWith("/docs/mcp/") },
+  { href: "/docs/tools/", label: "Tools", active: path.startsWith("/docs/tools/") },
+  { href: "/docs/mcp/", label: "MCP", active: path.startsWith("/docs/mcp/"), wide: true },
+  { href: "/benchmarks/", label: "Benchmarks", active: path.startsWith("/benchmarks/"), wide: true },
+];
+---
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="/" aria-label="Kimoyo home"><Logo />kimoyo</a>
+    <nav class="site-nav" aria-label="Main">
+      {links.map((link) => (
+        <a href={link.href} class={link.wide ? "wide-only" : undefined} aria-current={link.active ? "page" : undefined}>{link.label}</a>
+      ))}
+      <a href={repoUrl}>GitHub</a>
+    </nav>
+  </div>
+</header>

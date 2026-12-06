@@ -1,0 +1,13 @@
+---
+import { getEntry, render } from "astro:content";
+import Docs from "../../layouts/Docs.astro";
+import { docPage } from "../../data/docs";
+
+const entry = await getEntry("docs", "readme");
+if (!entry) throw new Error("docs/README.md is missing");
+const page = docPage("")!;
+const { Content, headings } = await render(entry);
+---
+<Docs title="Kimoyo documentation" description={page.description} headings={headings} source="docs/README.md">
+  <Content />
+</Docs>

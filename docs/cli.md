@@ -1,0 +1,213 @@
+# CLI reference
+
+Every Kimoyo tool is a subcommand of one binary: `kimoyo <tool> [arguments]`. All tools share the same conventions for arguments, input, output, JSON and exit codes, because the command line is generated from the same declaration that defines each tool. Learn the rules on this page once and they apply to every tool in the [tool reference](tools/README.md).
+
+## Built-in commands
+
+| Command | What it does |
+| --- | --- |
+| `kimoyo list [category]` | Lists tools, grouped by category. Categories: `image`, `pdf`, `media`, `data`, `developer`, `text`, `design`, `files`, `security`, `business`, `social`, `utilities` |
+| `kimoyo search <words>...` | Finds tools and aliases by keywords, best matches first |
+| `kimoyo describe <tool>` | Shows a tool's parameters, types and defaults; with `--json`, its full JSON Schema and examples |
+| `kimoyo <tool> --help` | Shows the arguments of one tool, with types, ranges and choices |
+| `kimoyo mcp` | Serves the tools to an AI agent over MCP; see [MCP server](mcp.md) |
+| `kimoyo mcp install` | Connects the AI agents installed on this machine; see [Agent setup](agents.md) |
+| `kimoyo completions <shell>` | Prints a completion script for `bash`, `elvish`, `fish`, `powershell` or `zsh` |
+| `kimoyo --version` | Prints the version |
+
+```bash
+kimoyo list pdf
+kimoyo search merge pdf
+kimoyo describe image-resize
+kimoyo describe pdf-merge --json
+```
+
+Running `kimoyo` with no arguments prints the command list and a count of tools per category.
+
+## Positional arguments and flags
+
+Each tool has at most one positional argument, usually its main input: the image to resize, the PDFs to merge or the text to transform. Every other parameter is a flag named after the parameter in kebab-case, so the `page_size` parameter is `--page-size`. The output path is always `-o` or `--output`.
+
+```bash
+kimoyo image-resize photo.jpg --width 1200
+kimoyo pdf-merge report.pdf appendix.pdf -o both.pdf
+kimoyo case "Hello Big World" --to snake
+```
+
+The positional argument can also be passed as a flag with its own name, which helps in scripts and when a value starts with a dash:
+
+```bash
+kimoyo image-resize --input photo.jpg --width 1200
+```
+
+Flags can come in any order. When a flag takes several values (see lists below), put it after the positional argument or use the flag form of the positional, so the shell words are not read as more list items.
+
+## Argument kinds
+
+Every parameter has one of these kinds. `kimoyo <tool> --help` prints the kind and its limits in brackets after each description, for example `[integer, 1 to 20000]`.
+
+| Kind | On the command line | Checked before the tool runs |
+| --- | --- | --- |
+| Text | `--title "Quarterly report"` | Length in characters, for example 1 to 200. Long text can come from a file or standard input, see below |
+| Integer | `--width 1200` | Whole number within a range; negative numbers are allowed where the range allows them |
+| Number | `--gamma 1.8` | Decimal number within a range |
+| Boolean | `--landscape` | A switch: present means true. Booleans default to false |
+| Choice | `--format webp` | One of a fixed set of values, listed in `--help` and completed by the shell |
+| File | `report.pdf` | Path to an existing file, at most 2 GiB |
+| Files | `a.pdf b.pdf c.pdf` | One or more existing files, with a minimum and maximum count (`pdf-merge` needs 2 to 500) |
+| Folder | `./project` | Path to an existing folder |
+| Output | `-o out/` | Path to write to: a file, or a folder for several results |
+| List | `--columns name email` | Several short strings after one flag |
+| JSON | `--claims '{"sub":"42"}'` | A JSON object or array, quoted for the shell |
+
+Unknown flags, wrong types, out-of-range numbers, values that are not in a choice list and paths that do not exist are rejected with exit code 2 and a message that names the argument:
+
+```text
+$ kimoyo image-resize photo.jpg --width 0
+error: `width` must be between 1 and 20000, got 0
+```
+
+## Long text: inline, from a file, or from standard input
+
+Parameters of the text kind take their value inline. The positional text of a text tool is the text itself, not a file name: `kimoyo csv-to-json people.csv` converts the eleven characters `people.csv`, not the file.
+
+Every long text parameter has a file form named `--<name>-file`, which reads the value from a UTF-8 file:
+
+```bash
+kimoyo csv-to-json --text-file people.csv
+kimoyo markdown-to-pdf --text-file notes.md -o notes.pdf
+```
+
+When a tool's positional argument is long text and you give neither the text nor its file, Kimoyo reads standard input:
+
+```bash
+echo "Hello World" | kimoyo kebab-case
+cat people.csv | kimoyo csv-to-json
+pbpaste | kimoyo text-stats
+```
+
+`--help` says so with the line "Text can also be piped on standard input." Passing both the inline value and the file form is an error. Over MCP the file form is the `<name>_file` argument, for example `text_file`.
+
+## Output files
+
+Tools that write files follow the same rules everywhere:
+
+- Without `-o`, the result goes next to the input with a descriptive suffix: `photo.jpg` becomes `photo-resized.jpg`, `report.pdf` becomes `report-protected.pdf`. Tools without an input file use a sensible base name.
+- A derived name never overwrites an existing file. If `photo-resized.jpg` exists, the next run writes `photo-resized-2.jpg`, then `photo-resized-3.jpg`.
+- `-o` with a file path writes exactly there and replaces that file if it exists. Missing parent folders are created.
+- `-o` with an existing folder, or any path ending in `/`, writes the derived names inside that folder, again without overwriting.
+- The output format usually follows the extension you give, for example `-o photo.webp`, unless the tool has an explicit `--format`.
+
+Every tool that writes files reports each path and size, and how long the work took:
+
+```text
+$ kimoyo image-resize photo.jpg --width 1200
+Wrote photo-resized.jpg (298.3 KB) in 241ms
+width: 1200
+height: 675
+format: jpeg
+```
+
+## Batch inputs
+
+Tools whose positional argument is a list of files process all of them in one run, up to 1,000 files. With several inputs, `-o` names a folder:
+
+```bash
+kimoyo image-resize *.jpg --width 1600 -o web/
+kimoyo image-convert *.png --format webp -o out/
+kimoyo remove-metadata *.jpg
+```
+
+```text
+Wrote 2 files in 36ms:
+out/a-resized.png (3.8 KB)
+out/b-resized.png (3.8 KB)
+count: 2
+sizes: ["200x105","200x105"]
+```
+
+Two inputs with the same file name in different folders still get distinct outputs (`photo-resized.jpg` and `photo-resized-2.jpg`).
+
+## JSON output
+
+`--json` works on every tool and built-in command. It prints one JSON object with the same data the text output shows, typed, plus `elapsed_ms`. Tools that write files include a `files` array with each path and size in bytes:
+
+```bash
+kimoyo image-resize photo.jpg --width 100 --json
+```
+
+```json
+{
+  "files": [
+    { "path": "photo-resized.jpg", "bytes": 1781 }
+  ],
+  "width": 100,
+  "height": 53,
+  "format": "jpeg",
+  "elapsed_ms": 33.16
+}
+```
+
+Tools that return text put it under `result`. Errors with `--json` print `{"error": "..."}` on standard output and still set the exit code, so scripts can parse both cases:
+
+```json
+{
+  "error": "`width` must be between 1 and 20000, got 0"
+}
+```
+
+`kimoyo list --json`, `kimoyo search <words> --json` and `kimoyo describe <tool> --json` return machine-readable listings and schemas.
+
+## Timing
+
+Results that write files end their first line with `in <time>`: `0.7ms`, `241ms` or `3.39s`. Tools that print text show `done in <time>` on standard error when standard error is a terminal, so pipes and redirected output stay clean. With `--json`, the time is the `elapsed_ms` field in milliseconds. The time covers argument validation and the work itself, not process start.
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| `0` | Success, including `--help` and `--version` |
+| `1` | The tool ran and failed, for example a corrupt file or a wrong PDF password |
+| `2` | Invalid arguments: unknown tool or flag, wrong type, out of range, missing required argument, missing input file |
+
+```bash
+if kimoyo pdf-info contract.pdf --json > info.json; then
+  echo "ok"
+else
+  echo "failed with $?"
+fi
+```
+
+An unknown tool name exits with 2 and suggests similar commands.
+
+## Aliases
+
+Many tools answer to more than one name. `merge-pdf` is the same as `pdf-merge`, and some aliases also preset arguments: `jpg-to-png` is `image-convert --format png`. Aliases are hidden from `kimoyo --help` but work everywhere, including `describe`, `search` and MCP:
+
+```text
+$ kimoyo describe jpg-to-png
+jpg-to-png (image)
+Convert JPEG photos to PNG
+Alias of image-convert
+  preset format = png
+```
+
+## Shell completions
+
+`kimoyo completions <shell>` prints a completion script for `bash`, `elvish`, `fish`, `powershell` or `zsh` that covers every tool, flag and choice. The scripts are large, so write them to a file once instead of generating them at every shell start:
+
+```bash
+mkdir -p ~/.config/fish/completions
+kimoyo completions fish > ~/.config/fish/completions/kimoyo.fish
+```
+
+[Installation](installation.md#shell-completions) has the exact steps for each shell.
+
+## Limits
+
+- Input files: at most 2 GiB each.
+- Batch inputs: at most 1,000 files per run.
+- Text: each parameter declares its own limit. General text accepts up to 16 MiB, data tools such as the CSV converters up to 1 GiB, and short fields such as titles a few hundred characters.
+- Paths: at most 4,096 bytes.
+
+See [Limitations](limitations.md) for what the tools themselves cannot do yet.
