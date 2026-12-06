@@ -1,0 +1,136 @@
+use std::fs;
+use std::path::Path;
+
+use anyhow::{Context, Result};
+use serde_json::{Value, json};
+
+use crate::registry::{self, Category, Tool};
+use crate::spec::Kind;
+
+fn example(tool: &Tool) -> String {
+    let mut parts = vec![format!("kimoyo {}", tool.name)];
+    for param in tool.params.iter().filter(|param| param.required) {
+        let sample = match param.kind {
+            Kind::Text { .. } => "\"...\"".to_owned(),
+            Kind::Int { min, .. } => min.max(1).to_string(),
+            Kind::Float { min, .. } => format!("{}", min.max(1.0)),
+            Kind::Bool => String::new(),
+            Kind::Choice(options) => options.first().copied().unwrap_or_default().to_owned(),
+            Kind::File | Kind::Files { .. } => "<file>".to_owned(),
+            Kind::Dir => "<folder>".to_owned(),
+            Kind::Out => "<output>".to_owned(),
+            Kind::List { .. } => "a b c".to_owned(),
+            Kind::Json => "'{...}'".to_owned(),
+        };
+        if param.positional {
+            parts.push(sample);
+        } else {
+            parts.push(format!("--{} {sample}", param.flag_name()));
+        }
+    }
+    parts.join(" ").trim().to_owned()
+}
+
+fn page(category: Category) -> String {
+    let tools: Vec<&Tool> = registry::tools()
+        .iter()
+        .filter(|tool| tool.category == category)
+        .collect();
+    let mut text = format!("# {}\n\n{} tools.\n\n", category.label(), tools.len());
+    for tool in &tools {
+        text.push_str(&format!(
+            "- [`{}`](#{}): {}\n",
+            tool.name, tool.name, tool.summary
+        ));
+    }
+    for tool in tools {
+        text.push_str(&format!("\n## {}\n\n{}\n\n", tool.name, tool.summary));
+        text.push_str(&format!("```bash\n{}\n```\n\n", example(tool)));
+        if tool.params.is_empty() {
+            text.push_str("Takes no arguments.\n");
+        } else {
+            text.push_str("| Argument | Type | Required | Default | Description |\n");
+            text.push_str("| --- | --- | --- | --- | --- |\n");
+            for param in tool.params {
+                let mut name = format!("`{}`", param.name);
+                if param.accepts_file() {
+                    name.push_str(&format!(" or `{}`", param.file_key()));
+                }
+                text.push_str(&format!(
+                    "| {name} | {} | {} | {} | {} |\n",
+                    param.type_label().replace('|', "\\|"),
+                    if param.required { "yes" } else { "no" },
+                    param
+                        .default
+                        .map(|value| format!("`{value}`"))
+                        .unwrap_or_default(),
+                    param.help.replace('|', "\\|"),
+                ));
+            }
+        }
+        if tool.writes {
+            text.push_str("\nWrites files.\n");
+        }
+        if !tool.aliases.is_empty() {
+            let names: Vec<String> = tool
+                .aliases
+                .iter()
+                .map(|alias| format!("`{}`", alias.name))
+                .collect();
+            text.push_str(&format!("\nAliases: {}.\n", names.join(", ")));
+        }
+    }
+    text
+}
+
+fn index() -> String {
+    let (tools, aliases) = registry::count_names();
+    let mut text = format!(
+        "# Tool reference\n\nGenerated from the registry by `kimoyo docs`. {tools} tools and {aliases} aliases.\n\n| Category | Tools |\n| --- | --- |\n"
+    );
+    for category in Category::ALL {
+        let count = registry::tools()
+            .iter()
+            .filter(|tool| tool.category == category)
+            .count();
+        text.push_str(&format!(
+            "| [{}](./{}.md) | {count} |\n",
+            category.label(),
+            category.slug()
+        ));
+    }
+    text
+}
+
+fn catalog() -> Value {
+    let tools: Vec<Value> = registry::tools()
+        .iter()
+        .map(|tool| {
+            json!({
+                "name": tool.name,
+                "category": tool.category.slug(),
+                "summary": tool.summary,
+                "writesFiles": tool.writes,
+                "aliases": tool.aliases.iter().map(|alias| alias.name).collect::<Vec<_>>(),
+            })
+        })
+        .collect();
+    json!({ "version": env!("CARGO_PKG_VERSION"), "tools": tools })
+}
+
+pub fn write(out: &str) -> Result<()> {
+    let folder = Path::new(out);
+    fs::create_dir_all(folder).with_context(|| format!("failed to create {out}"))?;
+    fs::write(folder.join("README.md"), index())?;
+    for category in Category::ALL {
+        fs::write(
+            folder.join(format!("{}.md", category.slug())),
+            page(category),
+        )?;
+    }
+    fs::write(
+        folder.join("catalog.json"),
+        serde_json::to_string_pretty(&catalog())? + "\n",
+    )?;
+    Ok(())
+}

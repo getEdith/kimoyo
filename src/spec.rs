@@ -1,0 +1,736 @@
+use std::fmt;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, Result, anyhow};
+use serde_json::{Map, Value, json};
+
+pub const TEXT_MAX: usize = 16 * 1024 * 1024;
+pub const SHORT_MAX: usize = 2_000;
+pub const PATH_MAX: usize = 4_096;
+pub const FILE_MAX: u64 = 2 * 1024 * 1024 * 1024;
+pub const FILES_MAX: usize = 1_000;
+pub const LIST_MAX: usize = 10_000;
+pub const FILE_SUFFIX: &str = "_file";
+
+#[macro_export]
+macro_rules! params {
+    ($($param:expr),* $(,)?) => {{
+        const PARAMS: &[$crate::spec::Param] = &[$($param),*];
+        PARAMS
+    }};
+}
+
+#[macro_export]
+macro_rules! aliases {
+    ($($alias:expr),* $(,)?) => {{
+        const ALIASES: &[$crate::registry::Alias] = &[$($alias),*];
+        ALIASES
+    }};
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Kind {
+    Text {
+        min: usize,
+        max: usize,
+        file_alt: bool,
+    },
+    Int {
+        min: i64,
+        max: i64,
+    },
+    Float {
+        min: f64,
+        max: f64,
+    },
+    Bool,
+    Choice(&'static [&'static str]),
+    File,
+    Files {
+        min: usize,
+        max: usize,
+    },
+    Dir,
+    Out,
+    List {
+        min: usize,
+        max: usize,
+        item_max: usize,
+    },
+    Json,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Param {
+    pub name: &'static str,
+    pub help: &'static str,
+    pub kind: Kind,
+    pub required: bool,
+    pub default: Option<&'static str>,
+    pub positional: bool,
+}
+
+const fn param(name: &'static str, help: &'static str, kind: Kind) -> Param {
+    Param {
+        name,
+        help,
+        kind,
+        required: true,
+        default: None,
+        positional: false,
+    }
+}
+
+pub const fn text(name: &'static str, help: &'static str) -> Param {
+    param(
+        name,
+        help,
+        Kind::Text {
+            min: 1,
+            max: TEXT_MAX,
+            file_alt: true,
+        },
+    )
+}
+
+pub const fn short(name: &'static str, help: &'static str) -> Param {
+    param(
+        name,
+        help,
+        Kind::Text {
+            min: 1,
+            max: SHORT_MAX,
+            file_alt: false,
+        },
+    )
+}
+
+pub const fn int(name: &'static str, help: &'static str, min: i64, max: i64) -> Param {
+    param(name, help, Kind::Int { min, max })
+}
+
+pub const fn float(name: &'static str, help: &'static str, min: f64, max: f64) -> Param {
+    param(name, help, Kind::Float { min, max })
+}
+
+pub const fn flag(name: &'static str, help: &'static str) -> Param {
+    Param {
+        required: false,
+        default: Some("false"),
+        ..param(name, help, Kind::Bool)
+    }
+}
+
+pub const fn choice(
+    name: &'static str,
+    help: &'static str,
+    options: &'static [&'static str],
+) -> Param {
+    param(name, help, Kind::Choice(options))
+}
+
+pub const fn file(name: &'static str, help: &'static str) -> Param {
+    param(name, help, Kind::File)
+}
+
+pub const fn files(name: &'static str, help: &'static str) -> Param {
+    param(
+        name,
+        help,
+        Kind::Files {
+            min: 1,
+            max: FILES_MAX,
+        },
+    )
+}
+
+pub const fn dir(name: &'static str, help: &'static str) -> Param {
+    param(name, help, Kind::Dir)
+}
+
+pub const fn out(help: &'static str) -> Param {
+    Param {
+        required: false,
+        ..param("output", help, Kind::Out)
+    }
+}
+
+pub const fn list(name: &'static str, help: &'static str) -> Param {
+    param(
+        name,
+        help,
+        Kind::List {
+            min: 1,
+            max: LIST_MAX,
+            item_max: SHORT_MAX,
+        },
+    )
+}
+
+pub const fn json_value(name: &'static str, help: &'static str) -> Param {
+    param(name, help, Kind::Json)
+}
+
+impl Param {
+    pub const fn optional(self) -> Self {
+        Self {
+            required: false,
+            ..self
+        }
+    }
+
+    pub const fn default(self, value: &'static str) -> Self {
+        Self {
+            required: false,
+            default: Some(value),
+            ..self
+        }
+    }
+
+    pub const fn pos(self) -> Self {
+        Self {
+            positional: true,
+            ..self
+        }
+    }
+
+    pub const fn len(self, min: usize, max: usize) -> Self {
+        let kind = match self.kind {
+            Kind::Text { file_alt, .. } => Kind::Text { min, max, file_alt },
+            Kind::List { item_max, .. } => Kind::List { min, max, item_max },
+            Kind::Files { .. } => Kind::Files { min, max },
+            other => other,
+        };
+        Self { kind, ..self }
+    }
+
+    pub const fn item_len(self, item_max: usize) -> Self {
+        let kind = match self.kind {
+            Kind::List { min, max, .. } => Kind::List { min, max, item_max },
+            other => other,
+        };
+        Self { kind, ..self }
+    }
+
+    pub const fn no_file(self) -> Self {
+        let kind = match self.kind {
+            Kind::Text { min, max, .. } => Kind::Text {
+                min,
+                max,
+                file_alt: false,
+            },
+            other => other,
+        };
+        Self { kind, ..self }
+    }
+
+    pub const fn accepts_file(&self) -> bool {
+        matches!(self.kind, Kind::Text { file_alt: true, .. })
+    }
+
+    pub fn file_key(&self) -> String {
+        format!("{}{FILE_SUFFIX}", self.name)
+    }
+
+    pub fn flag_name(&self) -> String {
+        self.name.replace('_', "-")
+    }
+
+    pub fn type_label(&self) -> String {
+        match self.kind {
+            Kind::Text { min, max, .. } => format!("text, {min} to {max} characters"),
+            Kind::Int { min, max } => format!("integer, {min} to {max}"),
+            Kind::Float { min, max } => format!("number, {min} to {max}"),
+            Kind::Bool => "boolean".to_owned(),
+            Kind::Choice(options) => format!("one of: {}", options.join(", ")),
+            Kind::File => "path to an existing file".to_owned(),
+            Kind::Files { min, max } => format!("{min} to {max} paths to existing files"),
+            Kind::Dir => "path to an existing folder".to_owned(),
+            Kind::Out => "output path".to_owned(),
+            Kind::List { min, max, .. } => format!("list of {min} to {max} strings"),
+            Kind::Json => "JSON value".to_owned(),
+        }
+    }
+
+    pub fn schema(&self) -> Value {
+        let mut schema = match self.kind {
+            Kind::Text { min, max, .. } => {
+                json!({ "type": "string", "minLength": min, "maxLength": max })
+            }
+            Kind::Int { min, max } => json!({ "type": "integer", "minimum": min, "maximum": max }),
+            Kind::Float { min, max } => json!({ "type": "number", "minimum": min, "maximum": max }),
+            Kind::Bool => json!({ "type": "boolean" }),
+            Kind::Choice(options) => json!({ "type": "string", "enum": options }),
+            Kind::File | Kind::Dir | Kind::Out => {
+                json!({ "type": "string", "minLength": 1, "maxLength": PATH_MAX })
+            }
+            Kind::Files { min, max } => json!({
+                "type": "array",
+                "minItems": min,
+                "maxItems": max,
+                "items": { "type": "string", "minLength": 1, "maxLength": PATH_MAX },
+            }),
+            Kind::List { min, max, item_max } => json!({
+                "type": "array",
+                "minItems": min,
+                "maxItems": max,
+                "items": { "type": "string", "maxLength": item_max },
+            }),
+            Kind::Json => json!({ "type": ["object", "array"] }),
+        };
+        let mut help = self.help.to_owned();
+        match self.kind {
+            Kind::File => help.push_str(" (path to an existing file)"),
+            Kind::Files { .. } => help.push_str(" (paths to existing files)"),
+            Kind::Dir => help.push_str(" (path to an existing folder)"),
+            _ => {}
+        }
+        if self.accepts_file() && self.required {
+            help.push_str(&format!(" Required unless `{}` is given.", self.file_key()));
+        }
+        if let Some(object) = schema.as_object_mut() {
+            drop(object.insert("description".to_owned(), Value::String(help)));
+            if let Some(default) = self.default.and_then(|raw| parse_default(self, raw).ok()) {
+                drop(object.insert("default".to_owned(), default));
+            }
+        }
+        schema
+    }
+}
+
+pub fn input_schema(params: &[Param]) -> Value {
+    let mut properties = Map::new();
+    let mut required = Vec::new();
+    for param in params {
+        drop(properties.insert(param.name.to_owned(), param.schema()));
+        if param.accepts_file() {
+            drop(properties.insert(
+                param.file_key(),
+                json!({
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": PATH_MAX,
+                    "description": format!("Read `{}` from this file instead of passing it inline.", param.name),
+                }),
+            ));
+        }
+        if param.required && !param.accepts_file() {
+            required.push(Value::String(param.name.to_owned()));
+        }
+    }
+    json!({
+        "type": "object",
+        "properties": properties,
+        "required": required,
+        "additionalProperties": false,
+    })
+}
+
+#[derive(Debug)]
+pub struct Invalid(pub String);
+
+impl fmt::Display for Invalid {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for Invalid {}
+
+fn invalid(message: impl Into<String>) -> anyhow::Error {
+    anyhow::Error::new(Invalid(message.into()))
+}
+
+fn parse_default(param: &Param, raw: &str) -> Result<Value> {
+    Ok(match param.kind {
+        Kind::Int { .. } => Value::from(raw.parse::<i64>()?),
+        Kind::Float { .. } => Value::from(raw.parse::<f64>()?),
+        Kind::Bool => Value::Bool(raw == "true"),
+        Kind::Files { .. } | Kind::List { .. } => Value::Array(Vec::new()),
+        Kind::Json => serde_json::from_str(raw)?,
+        _ => Value::String(raw.to_owned()),
+    })
+}
+
+fn describe(value: &Value) -> String {
+    let text = value.to_string();
+    if text.chars().count() > 60 {
+        let cut: String = text.chars().take(57).collect();
+        format!("{cut}...")
+    } else {
+        text
+    }
+}
+
+fn check_file(name: &str, path: &str) -> Result<()> {
+    let metadata = fs::metadata(path)
+        .map_err(|error| invalid(format!("`{name}`: cannot read {path}: {error}")))?;
+    if !metadata.is_file() {
+        return Err(invalid(format!("`{name}`: {path} is not a file")));
+    }
+    if metadata.len() > FILE_MAX {
+        return Err(invalid(format!(
+            "`{name}`: {path} is larger than the {} GiB limit",
+            FILE_MAX / 1024 / 1024 / 1024
+        )));
+    }
+    Ok(())
+}
+
+fn check_path_text(name: &str, value: &Value) -> Result<String> {
+    let text = value.as_str().ok_or_else(|| {
+        invalid(format!(
+            "`{name}` must be a path string, got {}",
+            describe(value)
+        ))
+    })?;
+    if text.is_empty() || text.len() > PATH_MAX {
+        return Err(invalid(format!(
+            "`{name}` must be a path of 1 to {PATH_MAX} bytes"
+        )));
+    }
+    if text.contains('\0') {
+        return Err(invalid(format!("`{name}` must not contain NUL bytes")));
+    }
+    Ok(text.to_owned())
+}
+
+fn check(param: &Param, value: &Value) -> Result<()> {
+    let name = param.name;
+    match param.kind {
+        Kind::Text { min, max, .. } => {
+            let text = value.as_str().ok_or_else(|| {
+                invalid(format!(
+                    "`{name}` must be a string, got {}",
+                    describe(value)
+                ))
+            })?;
+            let count = text.chars().count();
+            if count < min || count > max {
+                return Err(invalid(format!(
+                    "`{name}` must be {min} to {max} characters long, got {count}"
+                )));
+            }
+        }
+        Kind::Int { min, max } => {
+            let number = value.as_i64().ok_or_else(|| {
+                invalid(format!(
+                    "`{name}` must be an integer, got {}",
+                    describe(value)
+                ))
+            })?;
+            if number < min || number > max {
+                return Err(invalid(format!(
+                    "`{name}` must be between {min} and {max}, got {number}"
+                )));
+            }
+        }
+        Kind::Float { min, max } => {
+            let number = value.as_f64().ok_or_else(|| {
+                invalid(format!(
+                    "`{name}` must be a number, got {}",
+                    describe(value)
+                ))
+            })?;
+            if !number.is_finite() || number < min || number > max {
+                return Err(invalid(format!(
+                    "`{name}` must be between {min} and {max}, got {number}"
+                )));
+            }
+        }
+        Kind::Bool => {
+            if !value.is_boolean() {
+                return Err(invalid(format!(
+                    "`{name}` must be true or false, got {}",
+                    describe(value)
+                )));
+            }
+        }
+        Kind::Choice(options) => {
+            let text = value.as_str().unwrap_or_default();
+            if !options.contains(&text) {
+                return Err(invalid(format!(
+                    "`{name}` must be one of {}, got {}",
+                    options.join(", "),
+                    describe(value)
+                )));
+            }
+        }
+        Kind::File => check_file(name, &check_path_text(name, value)?)?,
+        Kind::Files { min, max } => {
+            let items = value.as_array().ok_or_else(|| {
+                invalid(format!(
+                    "`{name}` must be an array of paths, got {}",
+                    describe(value)
+                ))
+            })?;
+            if items.len() < min || items.len() > max {
+                return Err(invalid(format!(
+                    "`{name}` must hold {min} to {max} paths, got {}",
+                    items.len()
+                )));
+            }
+            for item in items {
+                check_file(name, &check_path_text(name, item)?)?;
+            }
+        }
+        Kind::Dir => {
+            let path = check_path_text(name, value)?;
+            if !Path::new(&path).is_dir() {
+                return Err(invalid(format!("`{name}`: {path} is not a folder")));
+            }
+        }
+        Kind::Out => drop(check_path_text(name, value)?),
+        Kind::List { min, max, item_max } => {
+            let items = value.as_array().ok_or_else(|| {
+                invalid(format!(
+                    "`{name}` must be an array of strings, got {}",
+                    describe(value)
+                ))
+            })?;
+            if items.len() < min || items.len() > max {
+                return Err(invalid(format!(
+                    "`{name}` must hold {min} to {max} items, got {}",
+                    items.len()
+                )));
+            }
+            for item in items {
+                let text = item.as_str().ok_or_else(|| {
+                    invalid(format!(
+                        "`{name}` items must be strings, got {}",
+                        describe(item)
+                    ))
+                })?;
+                if text.chars().count() > item_max {
+                    return Err(invalid(format!(
+                        "`{name}` items must be at most {item_max} characters"
+                    )));
+                }
+            }
+        }
+        Kind::Json => {
+            if !value.is_object() && !value.is_array() {
+                return Err(invalid(format!(
+                    "`{name}` must be a JSON object or array, got {}",
+                    describe(value)
+                )));
+            }
+        }
+    }
+    Ok(())
+}
+
+pub fn validate(params: &[Param], mut raw: Map<String, Value>) -> Result<Args> {
+    let mut known: Vec<String> = Vec::new();
+    for param in params {
+        known.push(param.name.to_owned());
+        if param.accepts_file() {
+            known.push(param.file_key());
+        }
+    }
+    if let Some(unknown) = raw.keys().find(|key| !known.contains(key)) {
+        return Err(invalid(format!(
+            "unknown argument `{unknown}`; this tool takes: {}",
+            if known.is_empty() {
+                "nothing".to_owned()
+            } else {
+                known.join(", ")
+            }
+        )));
+    }
+    let mut map = Map::new();
+    for param in params {
+        let mut value = raw.remove(param.name).filter(|value| !value.is_null());
+        if param.accepts_file() {
+            if let Some(path) = raw
+                .remove(&param.file_key())
+                .filter(|value| !value.is_null())
+            {
+                if value.is_some() {
+                    return Err(invalid(format!(
+                        "pass either `{}` or `{}`, not both",
+                        param.name,
+                        param.file_key()
+                    )));
+                }
+                let key = param.file_key();
+                let path = check_path_text(&key, &path)?;
+                check_file(&key, &path)?;
+                let bytes = fs::read(&path).with_context(|| format!("failed to read {path}"))?;
+                let text = String::from_utf8(bytes)
+                    .map_err(|_| invalid(format!("`{key}`: {path} is not UTF-8 text")))?;
+                value = Some(Value::String(text));
+            }
+        }
+        let value = match (value, param.default) {
+            (Some(value), _) => value,
+            (None, Some(raw_default)) => parse_default(param, raw_default)
+                .with_context(|| format!("bad default for `{}`", param.name))?,
+            (None, None) if param.required => {
+                let extra = if param.accepts_file() {
+                    format!(" (or `{}`)", param.file_key())
+                } else {
+                    String::new()
+                };
+                return Err(invalid(format!(
+                    "missing required argument `{}`{extra}: {}",
+                    param.name, param.help
+                )));
+            }
+            (None, None) => continue,
+        };
+        let skip = param.default.is_some()
+            && matches!(param.kind, Kind::Files { .. } | Kind::List { .. })
+            && value.as_array().is_some_and(Vec::is_empty);
+        if !skip {
+            check(param, &value)?;
+        }
+        drop(map.insert(param.name.to_owned(), value));
+    }
+    Ok(Args { map })
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Args {
+    map: Map<String, Value>,
+}
+
+fn missing(key: &str) -> anyhow::Error {
+    anyhow!("argument `{key}` is missing")
+}
+
+impl Args {
+    pub fn from_map(map: Map<String, Value>) -> Self {
+        Self { map }
+    }
+
+    pub fn has(&self, key: &str) -> bool {
+        self.map.contains_key(key)
+    }
+
+    pub fn value(&self, key: &str) -> Option<&Value> {
+        self.map.get(key)
+    }
+
+    pub fn str(&self, key: &str) -> Result<&str> {
+        self.opt_str(key).ok_or_else(|| missing(key))
+    }
+
+    pub fn opt_str(&self, key: &str) -> Option<&str> {
+        self.map.get(key).and_then(Value::as_str)
+    }
+
+    pub fn int(&self, key: &str) -> Result<i64> {
+        self.opt_int(key).ok_or_else(|| missing(key))
+    }
+
+    pub fn opt_int(&self, key: &str) -> Option<i64> {
+        self.map.get(key).and_then(Value::as_i64)
+    }
+
+    pub fn uint(&self, key: &str) -> Result<u32> {
+        u32::try_from(self.int(key)?).with_context(|| format!("`{key}` is out of range"))
+    }
+
+    pub fn usize(&self, key: &str) -> Result<usize> {
+        usize::try_from(self.int(key)?).with_context(|| format!("`{key}` is out of range"))
+    }
+
+    pub fn f64(&self, key: &str) -> Result<f64> {
+        self.opt_f64(key).ok_or_else(|| missing(key))
+    }
+
+    pub fn opt_f64(&self, key: &str) -> Option<f64> {
+        self.map.get(key).and_then(Value::as_f64)
+    }
+
+    pub fn bool(&self, key: &str) -> bool {
+        self.map
+            .get(key)
+            .and_then(Value::as_bool)
+            .unwrap_or_default()
+    }
+
+    pub fn path(&self, key: &str) -> Result<PathBuf> {
+        self.str(key).map(PathBuf::from)
+    }
+
+    pub fn opt_path(&self, key: &str) -> Option<PathBuf> {
+        self.opt_str(key).map(PathBuf::from)
+    }
+
+    pub fn paths(&self, key: &str) -> Vec<PathBuf> {
+        self.strings(key).into_iter().map(PathBuf::from).collect()
+    }
+
+    pub fn strings(&self, key: &str) -> Vec<String> {
+        self.map
+            .get(key)
+            .and_then(Value::as_array)
+            .map(|items| {
+                items
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_owned)
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    pub fn json(&self, key: &str) -> Result<&Value> {
+        self.map.get(key).ok_or_else(|| missing(key))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const PARAMS: &[Param] = &[
+        text("text", "Some text").pos(),
+        int("width", "Width", 1, 100).default("10"),
+        choice("mode", "Mode", &["a", "b"]).default("a"),
+        flag("loud", "Loud"),
+    ];
+
+    fn map(value: Value) -> Map<String, Value> {
+        value.as_object().cloned().unwrap_or_default()
+    }
+
+    #[test]
+    fn fills_defaults() {
+        let args = validate(PARAMS, map(json!({ "text": "hi" }))).unwrap();
+        assert_eq!(args.int("width").unwrap(), 10);
+        assert_eq!(args.str("mode").unwrap(), "a");
+        assert!(!args.bool("loud"));
+    }
+
+    #[test]
+    fn rejects_unknown_and_out_of_range() {
+        assert!(validate(PARAMS, map(json!({ "text": "hi", "nope": 1 }))).is_err());
+        assert!(validate(PARAMS, map(json!({ "text": "hi", "width": 0 }))).is_err());
+        assert!(validate(PARAMS, map(json!({ "text": "hi", "width": "5" }))).is_err());
+        assert!(validate(PARAMS, map(json!({ "text": "hi", "mode": "c" }))).is_err());
+        assert!(validate(PARAMS, map(json!({ "text": "" }))).is_err());
+        assert!(validate(PARAMS, map(json!({}))).is_err());
+    }
+
+    #[test]
+    fn reads_text_from_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("in.txt");
+        fs::write(&path, "from file").unwrap();
+        let args = validate(PARAMS, map(json!({ "text_file": path.to_string_lossy() }))).unwrap();
+        assert_eq!(args.str("text").unwrap(), "from file");
+    }
+
+    #[test]
+    fn schema_is_strict() {
+        let schema = input_schema(PARAMS);
+        assert_eq!(schema["additionalProperties"], json!(false));
+        assert_eq!(schema["properties"]["width"]["maximum"], json!(100));
+        assert_eq!(schema["properties"]["mode"]["enum"], json!(["a", "b"]));
+        assert!(schema["properties"]["text_file"].is_object());
+    }
+}
