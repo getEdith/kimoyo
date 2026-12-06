@@ -61,15 +61,17 @@ This is also the easiest way to give an AI agent Kimoyo without a global install
 
 ### How the npm package works
 
-The `kimoyo` package contains no native code of its own. It holds a small Node script, `bin/kimoyo.js`, and lists five optional dependencies, one per platform: `kimoyo-darwin-arm64`, `kimoyo-darwin-x64`, `kimoyo-linux-arm64`, `kimoyo-linux-x64` and `kimoyo-win32-x64`. Each of those declares its `os` and `cpu`, so the package manager installs only the one that matches your machine. That package holds the release binary for your platform in its `bin/` folder.
+The `kimoyo` package contains no native code of its own. It holds a small Node launcher, `bin/kimoyo`, and lists five optional dependencies, one per platform: `kimoyo-darwin-arm64`, `kimoyo-darwin-x64`, `kimoyo-linux-arm64`, `kimoyo-linux-x64` and `kimoyo-win32-x64`. Each of those declares its `os` and `cpu`, so the package manager installs only the one that matches your machine. That package holds the release binary for your platform in its `bin/` folder.
 
-When you run `kimoyo`, the script:
+On macOS and Linux, a `postinstall` script replaces `bin/kimoyo` with a symlink to the platform binary once it has checked that the binary runs. Your shell then starts the native binary directly, so a command costs a couple of milliseconds instead of the hundred or so it takes to boot Node first.
+
+When the install script does not run (Windows, `--ignore-scripts`, Yarn Plug'n'Play, or a package manager that blocks install scripts until you approve them), `bin/kimoyo` stays a Node launcher. When you run `kimoyo`, it:
 
 1. Picks the package name from `process.platform` and `process.arch`.
 2. Resolves `<package>/bin/kimoyo` (`kimoyo.exe` on Windows).
-3. Starts that binary with your arguments and the same standard input, output and error, then exits with the binary's exit code. If the binary is killed by a signal, the script re-raises that signal.
+3. Starts that binary with your arguments and the same standard input, output and error, then exits with the binary's exit code. If the binary is killed by a signal, the launcher re-raises that signal.
 
-Node is used only as this launcher, and the package needs Node 18 or later. All work happens in the native binary. There are no install scripts.
+The package needs Node 18 or later. All work happens in the native binary.
 
 If optional dependencies are disabled (for example `npm i -g kimoyo --omit=optional`, `--no-optional`, or an `.npmrc` with `optional=false`), the platform package is never installed and every command stops with:
 
