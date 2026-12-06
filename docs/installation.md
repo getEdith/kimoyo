@@ -252,16 +252,49 @@ Open a new shell to load the completions.
 
 ## Updating
 
-| Installed with | Update command |
+```bash
+kimoyo update
+```
+
+`kimoyo update` asks the npm registry for the latest release and, when it is newer than the running version, updates Kimoyo the same way it was installed. It works out the install method from where the running binary lives, so there is nothing to configure:
+
+| Installed with | What `kimoyo update` does |
 | --- | --- |
-| npm | `npm i -g kimoyo@latest` |
-| bun | `bun add -g kimoyo@latest` |
-| pnpm | `pnpm add -g kimoyo@latest` |
-| yarn | `yarn global add kimoyo@latest` |
-| `npx`, `bunx`, `pnpm dlx`, `yarn dlx` | Use `kimoyo@latest` in the command, for example `npx -y kimoyo@latest` |
-| Shell installer | Run the same `curl ... \| sh` line again; it replaces the binary |
-| Cargo | `cargo install kimoyo --locked` (installs only when a newer version exists; add `--force` to rebuild the same version) |
-| Prebuilt binary | Download the new asset and replace the old file |
+| npm | Runs `npm install --global kimoyo@latest` |
+| bun | Runs `bun add --global kimoyo@latest` |
+| pnpm | Runs `pnpm add --global kimoyo@latest` |
+| yarn | Runs `yarn global add kimoyo@latest` |
+| Cargo | Runs `cargo install kimoyo --locked`, which rebuilds from source |
+| Shell installer or prebuilt binary | Downloads the release asset for your platform, checks it against the release's `SHA256SUMS`, and replaces the binary in place |
+| `npx`, `bunx`, `pnpm dlx`, `yarn dlx` | Nothing to replace; prints the `kimoyo@latest` form of the runner command, for example `npx -y kimoyo@latest` |
+| A project's `node_modules` | Stops with an error naming the project, since its `package.json` owns the version |
+
+The package manager's own output is shown as it runs. Afterwards Kimoyo checks the installed version and fails if it did not change, which happens when a release has reached GitHub but not yet the package manager.
+
+```text
+$ kimoyo update
+Updating kimoyo 0.2.0 to 0.3.0 with `npm install --global kimoyo@latest`
+
+changed 2 packages in 623ms
+Updated kimoyo from 0.2.0 to 0.3.0 with npm
+```
+
+`kimoyo update --check` only reports whether a newer release exists and the command that would install it. With `--json`, both forms print one object:
+
+```json
+{
+  "status": "available",
+  "current_version": "0.2.0",
+  "latest_version": "0.3.0",
+  "method": "npm",
+  "command": "npm install --global kimoyo@latest",
+  "path": "/opt/homebrew/lib/node_modules/kimoyo/node_modules/kimoyo-darwin-arm64/bin/kimoyo"
+}
+```
+
+`status` is `up_to_date`, `available` or `updated`. `method` is `npm`, `bun`, `pnpm`, `yarn`, `cargo`, `standalone`, `npx`, `bunx`, `pnpm-dlx`, `yarn-dlx` or `project`.
+
+Downloads use `curl`, or `wget` where `curl` is missing, and PowerShell on Windows. A standalone binary in a folder you cannot write to, such as `/usr/local/bin`, needs `sudo kimoyo update`.
 
 MCP entries written by `kimoyo mcp install` point at `kimoyo` on your `PATH` when the running binary is the one on `PATH`, so they keep working after an update. If the entry holds an absolute path (because `kimoyo` was not on `PATH` when you ran the installer) and the binary moved, run `kimoyo mcp install` again.
 
