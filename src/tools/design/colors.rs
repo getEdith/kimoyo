@@ -1,5 +1,5 @@
 use std::fmt::Write as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use anyhow::Result;
 use image::RgbaImage;
@@ -8,9 +8,9 @@ use serde_json::{Value, json};
 
 use super::render::{self, Face, Metrics, RASTER, Rgba, esc, invalid, num};
 use crate::output::{self, Output};
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, file, files, flag, float, int, out};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 pub fn tools() -> Vec<Tool> {
     vec![
@@ -26,6 +26,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             color_extractor,
         )
+        .examples(examples![
+            example("Four dominant colors", r##"{"input":"{image}","count":4}"##).expect("%"),
+            example("Palette with a swatch image", r##"{"input":"{alpha}","count":2,"output":"{out}/swatch.png"}"##).expect("Wrote"),
+        ])
         .writes()
         .aliases(aliases![
             alias("image-palette", "Extract a color palette from an image"),
@@ -44,6 +48,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             color_blindness,
         )
+        .examples(examples![
+            example("Deuteranopia", r##"{"input":["{image}"],"type":"deuteranopia","output":"{out}/deut.png"}"##).expect("deuteranopia"),
+            example("All four types into a folder", r##"{"input":["{photo}"],"output":"{out}/cvd"}"##).expect("Wrote 4 files"),
+        ])
         .writes()
         .aliases(aliases![
             alias("image-color-blindness", "Simulate color blindness on an image"),
@@ -328,37 +336,58 @@ fn color_blindness(args: &Args) -> Result<Output> {
             )));
         }
     }
-    let mut written = Vec::new();
+    let mut taken = std::collections::HashSet::new();
+    let mut jobs = Vec::with_capacity(inputs.len());
     for input in &inputs {
-        let image = render::load_rgba(input)?;
         let ext = args
             .opt_str("format")
             .map_or_else(|| default_ext(input), str::to_owned);
+        let mut paths = Vec::with_capacity(kinds.len());
         for kind in &kinds {
-            let result = simulate(&image, &matrix(kind, severity));
-            let path = if let Some(dir) = &folder {
+            let mut path = if let Some(dir) = &folder {
                 let stem = input
                     .file_stem()
                     .map(|stem| stem.to_string_lossy().into_owned())
                     .unwrap_or_default();
-                let candidate = dir.join(format!("{stem}-{kind}.{ext}"));
-                if candidate.exists() {
-                    output::target(&Args::default(), Some(&candidate), "image", "", &ext)
-                } else {
-                    candidate
-                }
+                dir.join(format!("{stem}-{kind}.{ext}"))
             } else {
                 output::target(args, Some(input), "image", kind, &ext)
             };
-            let bytes = if ext == "png" || ext == "jpg" || ext == "webp" {
-                render::encode(&result, &ext, 92)?
-            } else {
-                render::encode(&result, "png", 92)?
-            };
-            output::write(&path, &bytes)?;
-            written.push(path);
+            if (folder.is_some() && path.exists()) || taken.contains(&path) {
+                let stem = path
+                    .file_stem()
+                    .map(|stem| stem.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                let parent = path.parent().map(Path::to_path_buf).unwrap_or_default();
+                if let Some(free) = (2..10_000)
+                    .map(|index| parent.join(format!("{stem}-{index}.{ext}")))
+                    .find(|candidate| !candidate.exists() && !taken.contains(candidate))
+                {
+                    path = free;
+                }
+            }
+            taken.insert(path.clone());
+            paths.push((*kind, path));
         }
+        jobs.push((input, ext, paths));
     }
+    crate::tools::image::parallel(&jobs, |(input, ext, paths)| {
+        let image = render::load_rgba(input)?;
+        for (kind, path) in paths {
+            let result = simulate(&image, &matrix(kind, severity));
+            let encoding = if matches!(ext.as_str(), "png" | "jpg" | "webp") {
+                ext.as_str()
+            } else {
+                "png"
+            };
+            output::write(path, &render::encode(&result, encoding, 92)?)?;
+        }
+        Ok(())
+    })?;
+    let written: Vec<PathBuf> = jobs
+        .iter()
+        .flat_map(|(_, _, paths)| paths.iter().map(|(_, path)| path.clone()))
+        .collect();
     Ok(Output::written(
         &written,
         json!({ "types": kinds, "severity": severity }),

@@ -6,9 +6,9 @@ use serde_json::{Map, Value, json};
 
 use super::invalid;
 use crate::output::Output;
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, flag, int, short};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 pub fn tools() -> Vec<Tool> {
     vec![
@@ -26,6 +26,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             number_base,
         )
+        .examples(examples![
+            example("Hex to every common base", r##"{"number":"0xFF"}"##).expect("Binary   11111111\nOctal    377\nDecimal  255"),
+            example("Big decimal to uppercase hex", r##"{"number":"123456789012345678901234567890","to":16,"uppercase":true}"##).expect("18EE90FF6C373E0EE4E3F0AD2"),
+            example("Base 36 to decimal", r##"{"number":"zz","from":36,"to":10}"##).expect("1295"),
+        ])
         .aliases(aliases![
             alias("number-base-converter", "Convert numbers between bases"),
             alias("base-converter", "Binary, octal, decimal and hex conversion"),
@@ -47,6 +52,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             chmod,
         )
+        .examples(examples![
+            example("Octal to symbolic", r##"{"mode":"755"}"##).expect("Symbolic: u=rwx,g=rx,o=rx"),
+            example("Apply a relative change", r##"{"mode":"a+x","base":"644"}"##).expect("Octal:    0755"),
+            example("Read a umask", r##"{"mode":"022","umask":true}"##).expect("New files:   644 rw-r--r--"),
+        ])
         .aliases(aliases![
             alias("chmod-calculator", "Unix file permission calculator"),
             alias("umask-calculator", "Default permissions from a umask").preset(&[("umask", "true")]),
@@ -452,5 +462,94 @@ mod tests {
         assert_eq!(out.data["file"]["short"], "644");
         assert_eq!(out.data["folder"]["short"], "755");
         assert!(run("chmod", json!({ "mode": "999" })).is_err());
+    }
+
+    #[test]
+    fn huge_and_signed_numbers() {
+        let big = "9".repeat(2000);
+        let out = run("number-base", json!({ "number": big, "to": 16 })).unwrap();
+        let back = run(
+            "number-base",
+            json!({ "number": out.text, "from": 16, "to": 10 }),
+        )
+        .unwrap();
+        assert_eq!(back.text, "9".repeat(2000));
+        assert_eq!(out.data["bits"], 6644);
+        let out = run(
+            "number-base",
+            json!({ "number": "18446744073709551616", "to": 16 }),
+        )
+        .unwrap();
+        assert_eq!(out.text, "10000000000000000");
+        let out = run(
+            "number-base",
+            json!({ "number": "340282366920938463463374607431768211455", "to": 2 }),
+        )
+        .unwrap();
+        assert_eq!(out.text, "1".repeat(128));
+        let out = run("number-base", json!({ "number": "-0x80" })).unwrap();
+        assert_eq!(out.data["decimal"], "-128");
+        assert_eq!(out.data["negative"], true);
+        let out = run("number-base", json!({ "number": "-0" })).unwrap();
+        assert_eq!(out.data["decimal"], "0");
+        assert_eq!(out.data["negative"], false);
+        let out = run("number-base", json!({ "number": "1_000 000" })).unwrap();
+        assert_eq!(out.data["hex"], "f4240");
+        let out = run("number-base", json!({ "number": "0o777", "to": 2 })).unwrap();
+        assert_eq!(out.text, "111111111");
+        let out = run(
+            "number-base",
+            json!({ "number": "0B1010", "to": 36, "uppercase": true }),
+        )
+        .unwrap();
+        assert_eq!(out.text, "A");
+        for bad in [
+            json!({ "number": "0x" }),
+            json!({ "number": "-" }),
+            json!({ "number": "12", "from": 2 }),
+            json!({ "number": "1.5" }),
+            json!({ "number": "١٢٣" }),
+        ] {
+            let error = run("number-base", bad.clone()).unwrap_err();
+            assert!(
+                error.downcast_ref::<crate::spec::Invalid>().is_some(),
+                "{bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn chmod_special_bits_and_umask() {
+        let out = run("chmod", json!({ "mode": "7777" })).unwrap();
+        assert_eq!(out.data["symbolic"], "u=rwxs,g=rwxs,o=rwxt");
+        assert_eq!(out.data["ls"], "rwsrwsrwt");
+        let out = run("chmod", json!({ "mode": "0" })).unwrap();
+        assert_eq!(out.data["ls"], "---------");
+        assert_eq!(out.data["symbolic"], "u=,g=,o=");
+        let out = run("chmod", json!({ "mode": "u+s,g+s,+t", "base": "755" })).unwrap();
+        assert_eq!(out.data["octal"], "7755");
+        assert_eq!(out.data["ls"], "rwsr-sr-t");
+        let out = run("chmod", json!({ "mode": "rw-r-----" })).unwrap();
+        assert_eq!(out.data["short"], "640");
+        let out = run("chmod", json!({ "mode": "077", "umask": true })).unwrap();
+        assert_eq!(
+            out.text,
+            "umask 077\nNew files:   600 rw-------\nNew folders: 700 rwx------"
+        );
+        let out = run("chmod", json!({ "mode": "000", "umask": true })).unwrap();
+        assert_eq!(out.data["file"]["short"], "666");
+        for bad in [
+            json!({ "mode": "1000", "umask": true }),
+            json!({ "mode": "rwxrwxrwxx" }),
+            json!({ "mode": "u=q" }),
+            json!({ "mode": "a+x", "base": "9" }),
+            json!({ "mode": "77777" }),
+        ] {
+            let error = run("chmod", bad.clone()).unwrap_err();
+            assert!(
+                error.downcast_ref::<crate::spec::Invalid>().is_some(),
+                "{bad}"
+            );
+        }
     }
 }

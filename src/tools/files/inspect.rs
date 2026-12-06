@@ -8,10 +8,10 @@ use serde_json::{Value, json};
 
 use super::{display_name, invalid, iso, read_head};
 use crate::output::{Output, human_bytes};
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, file, files, flag, int, short};
 use crate::tools::security::hashes::{Algo, hash_file};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 const SNIFF: usize = 8192;
 
@@ -183,6 +183,12 @@ pub fn tools() -> Vec<Tool> {
             ],
             file_inspector,
         )
+        .examples(examples![
+            example("Inspect a text file", r##"{"input":"{txt}"}"##)
+                .expect("ee5f45811dfb6e6be2b2c6e9e808cf026af41849a8081de6337e66a956a2fcf9"),
+            example("Inspect a large file without hashing", r##"{"input":"{image}","skip_hashes":true}"##)
+                .expect("image/png (image, by content)"),
+        ])
         .aliases(aliases![
             alias("file-info", "Show everything about a file"),
             alias("file-metadata-viewer", "Show a file's metadata"),
@@ -194,6 +200,10 @@ pub fn tools() -> Vec<Tool> {
             params![files("input", "Files to check").pos()],
             file_type_detector,
         )
+        .examples(examples![
+            example("Detect several files by content", r##"{"input":["{image}","{photo}","{pdf}","{zip}"]}"##)
+                .expect("image/jpeg (image)"),
+        ])
         .aliases(aliases![
             alias("mime-type-detector", "Find the real MIME type of files"),
             alias("file-signature-checker", "Check files against their magic-byte signatures"),
@@ -205,6 +215,11 @@ pub fn tools() -> Vec<Tool> {
             params![files("input", "The two files to compare").len(2, 2).pos()],
             file_compare,
         )
+        .examples(examples![
+            example("Two different files", r##"{"input":["{txt}","{md}"]}"##)
+                .expect("files differ at byte 0 (0x0): 0x4b vs 0x23"),
+            example("A file against itself", r##"{"input":["{txt}","{txt}"]}"##).expect("identical (137 bytes)"),
+        ])
         .aliases(aliases![
             alias("binary-diff", "Compare two binary files"),
             alias("file-diff", "Check whether two files are identical"),
@@ -222,6 +237,14 @@ pub fn tools() -> Vec<Tool> {
             ],
             hex_viewer,
         )
+        .examples(examples![
+            example("First 32 bytes of a PNG", r##"{"input":"{image}","length":32}"##)
+                .expect("89 50 4e 47 0d 0a 1a 0a"),
+            example("Jump to the first match of a word", r##"{"input":"{txt}","find":"offline","length":16}"##)
+                .expect("1 match at 0x30"),
+            example("Search for bytes", r##"{"input":"{image}","find":"hex:49454e44","width":8}"##)
+                .expect("1 match"),
+        ])
         .aliases(aliases![alias("hex-dump", "Show a hex dump of a file")]),
     ]
 }
@@ -588,6 +611,82 @@ mod tests {
         0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, b'I', b'H', b'D', b'R', 0, 0,
         0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0,
     ];
+
+    #[test]
+    fn empty_files_everywhere() {
+        let dir = tempfile::tempdir().unwrap();
+        let empty = dir.path().join("empty file.txt");
+        fs::write(&empty, "").unwrap();
+        let other = dir.path().join("one.txt");
+        fs::write(&other, "x").unwrap();
+        let path = empty.display().to_string();
+        let info = run("file-inspector", json!({ "input": path })).unwrap();
+        assert_eq!(info.data["size"], 0);
+        assert_eq!(
+            info.data["hashes"]["sha256"],
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        );
+        let kind = run("file-type-detector", json!({ "input": [path] })).unwrap();
+        assert_eq!(kind.data["files"][0]["mime"], "application/x-empty");
+        let dump = run("hex-viewer", json!({ "input": path })).unwrap();
+        assert_eq!(dump.text, "");
+        assert!(run("hex-viewer", json!({ "input": path, "offset": 1 })).is_err());
+        let found = run("hex-viewer", json!({ "input": path, "find": "x" })).unwrap();
+        assert!(found.text.contains("0 matches"));
+        let compare = run(
+            "file-compare",
+            json!({ "input": [path, other.display().to_string()] }),
+        )
+        .unwrap();
+        assert_eq!(compare.data["identical"], false);
+        assert_eq!(compare.data["first_difference"]["offset"], 0);
+        assert_eq!(compare.data["first_difference"]["first"], Value::Null);
+        assert!(compare.text.contains("EOF vs 0x78"));
+    }
+
+    #[test]
+    fn finds_matches_across_read_boundaries() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("big.bin");
+        let mut data = vec![b'.'; 600 * 1024];
+        let needle = b"NEEDLE";
+        for at in [0, 256 * 1024 - 3, 512 * 1024 - 1, data.len() - needle.len()] {
+            data[at..at + needle.len()].copy_from_slice(needle);
+        }
+        fs::write(&path, &data).unwrap();
+        let (found, more) = search(&path, needle, 1000).unwrap();
+        assert_eq!(
+            found,
+            vec![
+                0,
+                256 * 1024 - 3,
+                512 * 1024 - 1,
+                (data.len() - needle.len()) as u64
+            ]
+        );
+        assert!(!more);
+        let (found, more) = search(&path, b".", 5).unwrap();
+        assert_eq!(found.len(), 5);
+        assert!(more);
+        let output = run(
+            "hex-viewer",
+            json!({ "input": path.display().to_string(), "find": "hex:4e 45 45 44 4c 45", "length": 16 }),
+        )
+        .unwrap();
+        assert!(output.text.starts_with("00000000  4e 45 45 44 4c 45 2e 2e"));
+        assert!(
+            output
+                .text
+                .contains("4 matches at 0x0, 0x3fffd, 0x7ffff, 0x95ffa")
+        );
+        assert!(
+            run(
+                "hex-viewer",
+                json!({ "input": path.display().to_string(), "find": "hex:zz" })
+            )
+            .is_err()
+        );
+    }
 
     #[test]
     fn detects_types_and_mismatches() {

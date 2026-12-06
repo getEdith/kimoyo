@@ -306,10 +306,14 @@ impl Track {
         let (version, mut cursor) = full_box(&mdhd.payload)?;
         let timescale = if version == 1 {
             cursor.skip(16)?;
-            cursor.u32()?
+            let timescale = cursor.u32()?;
+            cursor.skip(8)?;
+            timescale
         } else {
             cursor.skip(8)?;
-            cursor.u32()?
+            let timescale = cursor.u32()?;
+            cursor.skip(4)?;
+            timescale
         };
         let language = language(cursor.u16()?);
         if timescale == 0 {
@@ -1029,8 +1033,15 @@ pub struct Layout {
     pub duration: Option<u64>,
 }
 
+pub const SOURCE_SHIFT: u32 = 48;
+const OFFSET_MASK: u64 = (1 << SOURCE_SHIFT) - 1;
+
+pub fn from_source(index: usize, offset: u64) -> u64 {
+    ((index as u64) << SOURCE_SHIFT) | (offset & OFFSET_MASK)
+}
+
 pub fn write(
-    source: &Path,
+    sources: &[&Path],
     target: &Path,
     layout: &Layout,
     tracks: &[OutTrack],
@@ -1130,7 +1141,7 @@ pub fn write(
                 .with_context(|| format!("failed to create {}", target.display()))?,
         );
         out.write_all(&head)?;
-        let mut input: Option<BufReader<File>> = None;
+        let mut input: Option<(usize, BufReader<File>)> = None;
         let mut buffer = Vec::new();
         let mut pending: Vec<&[u8]> = (0..tracks.len())
             .map(|index| generated.get(index).copied().unwrap_or_default())
@@ -1160,17 +1171,24 @@ pub fn write(
                     next += 1;
                 }
                 buffer.resize((end - start) as usize, 0);
-                if input.is_none() {
-                    input = Some(BufReader::with_capacity(
-                        1 << 20,
-                        File::open(source)
-                            .with_context(|| format!("failed to open {}", source.display()))?,
+                let file_index = (start >> SOURCE_SHIFT) as usize;
+                if input.as_ref().is_none_or(|(open, _)| *open != file_index) {
+                    let source = sources
+                        .get(file_index)
+                        .ok_or_else(|| anyhow!("internal error: unknown media source"))?;
+                    input = Some((
+                        file_index,
+                        BufReader::with_capacity(
+                            1 << 20,
+                            File::open(source)
+                                .with_context(|| format!("failed to open {}", source.display()))?,
+                        ),
                     ));
                 }
-                let reader = input
+                let (_, reader) = input
                     .as_mut()
                     .ok_or_else(|| anyhow!("the source file is not open"))?;
-                reader.seek(SeekFrom::Start(start))?;
+                reader.seek(SeekFrom::Start(start & OFFSET_MASK))?;
                 reader
                     .read_exact(&mut buffer)
                     .context("the source file ends before its media data")?;

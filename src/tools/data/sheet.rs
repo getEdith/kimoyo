@@ -9,9 +9,9 @@ use super::convert::typed_cell;
 use super::invalid;
 use super::table::{self, format_number};
 use crate::output::{self, Output};
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, file, flag, out, short};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 pub fn tools() -> Vec<Tool> {
     vec![
@@ -28,6 +28,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             xlsx_to_csv,
         )
+        .examples(examples![
+            example("Every sheet to CSV", r##"{"input":"{xlsx}","output":"{out}"}"##).expect("Wrote "),
+            example("List the sheets", r##"{"input":"{xlsx}","list_sheets":true}"##).expect("Prices"),
+            example("One sheet as JSON", r##"{"input":"{xlsx}","sheet":"1","to":"json","output":"{out}/prices.json"}"##).expect("Wrote "),
+        ])
         .writes()
         .aliases(aliases![
             alias("excel-to-csv", "Convert Excel sheets to CSV"),

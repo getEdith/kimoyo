@@ -9,9 +9,18 @@ and a few hundred more, all locally. Nothing is uploaded and nothing shells out
 to ffmpeg, ImageMagick, Ghostscript or qpdf: every format is handled by Rust
 code inside the binary.
 
-**383 tools and 766 aliases** across images, PDF, audio and video, data, text,
+**421 tools and 877 aliases** across images, PDF, audio and video, data, text,
 developer utilities, design, files, security, business documents, social media
 and calculators. Site: [kimoyo.pulkit.page](https://kimoyo.pulkit.page).
+
+Works out of the box: one ~20 MB file, nothing else to install. No ffmpeg, no
+ImageMagick, no Ghostscript, no qpdf, no Python and no Node.js at runtime. It
+starts in about 14 ms and every result tells you how long it took:
+
+```text
+$ kimoyo image-resize photo.jpg --width 1200
+Wrote photo-resized.jpg (298.3 KB) in 241ms
+```
 
 ## Install
 

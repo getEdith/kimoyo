@@ -6,9 +6,9 @@ use serde_json::{Map, json};
 
 use super::{bad, clean, num};
 use crate::output::Output;
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, text};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Op {
@@ -580,6 +580,12 @@ impl Eval<'_> {
                     "cbrt" => x.cbrt(),
                     "abs" => x.abs(),
                     "exp" => x.exp(),
+                    "ln" | "log" | "log10" | "log2" if x <= 0.0 => {
+                        return Err(bad(format!(
+                            "{name}({}) is undefined: logarithms need a number greater than zero",
+                            num(x)
+                        )));
+                    }
                     "ln" => x.ln(),
                     "log" | "log10" => x.log10(),
                     "log2" => x.log2(),
@@ -683,6 +689,11 @@ pub fn tools() -> Vec<Tool> {
         ],
         scientific_calculator,
     )
+    .examples(examples![
+        example("Powers and roots", r##"{"expression":"2^10 + sqrt(16)"}"##).expect("1028"),
+        example("Variables across lines", r##"{"expression":"r = 3\npi * r^2"}"##).expect("28.2743338823"),
+        example("Radians and combinations", r##"{"expression":"cos(pi) + nCr(10, 3)","angle":"rad"}"##).expect("119"),
+    ])
     .aliases(aliases![
         alias("scientific-calculator-pro", "Multi-line calculator with variables, ans and every scientific function"),
         alias("calculator", "Evaluate a math expression"),
@@ -726,6 +737,10 @@ mod tests {
 
     use super::*;
     use crate::tools::calc::testing::run_in;
+
+    fn run(name: &str, args: serde_json::Value) -> anyhow::Result<Output> {
+        run_in(&tools(), name, args)
+    }
 
     fn calc(expression: &str, angle: &str) -> f64 {
         evaluate(expression, angle).unwrap().0
@@ -785,5 +800,68 @@ mod tests {
         .unwrap();
         assert_eq!(out.data["result"], json!(10.0));
         assert_eq!(out.data["variables"]["x"], json!(3.0));
+    }
+
+    #[test]
+    fn exact_results_and_domain_errors() {
+        for (expression, expected) in [
+            ("2^3^2", 512.0),
+            ("-2^2", -4.0),
+            ("10 % 3", 1.0),
+            ("2(3)", 6.0),
+            ("0.1 + 0.2", 0.3),
+            ("sin(180) + cos(90)", 0.0),
+            ("acos(0.5)", 60.0),
+            ("abs(-3) + floor(2.7) + ceil(2.1) + round(2.5)", 11.0),
+            ("min(3, 1, 2) + max(1, 5)", 6.0),
+            ("hypot(3, 4)", 5.0),
+            ("ln(e^2)", 2.0),
+            ("tau / pi", 2.0),
+            ("phi^2 - phi", 1.0),
+        ] {
+            let out = run("scientific-calculator", json!({ "expression": expression })).unwrap();
+            let value = out.data["result"].as_f64().unwrap();
+            assert!((value - expected).abs() < 1e-9, "{expression} = {value}");
+        }
+        let out = run(
+            "scientific-calculator",
+            json!({ "expression": "sin(100)", "angle": "grad" }),
+        )
+        .unwrap();
+        assert_eq!(out.text, "1");
+        for bad in [
+            "sqrt(-1)",
+            "log(0)",
+            "ln(-1)",
+            "log2(0)",
+            "asin(2)",
+            "tan(90)",
+            "1e308 * 10",
+            "171!",
+            "1 +* 2",
+            "pi = 3",
+            "1/0",
+        ] {
+            assert!(
+                crate::tools::calc::testing::is_invalid(run(
+                    "scientific-calculator",
+                    json!({ "expression": bad })
+                )),
+                "{bad}"
+            );
+        }
+        let error = run("scientific-calculator", json!({ "expression": "log(0)" }))
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("greater than zero"), "{error}");
+        let deep = format!("{}1{}", "(".repeat(300), ")".repeat(300));
+        assert!(run("scientific-calculator", json!({ "expression": deep })).is_err());
+        let fine = format!("{}1{}", "(".repeat(20), ")".repeat(20));
+        assert_eq!(
+            run("scientific-calculator", json!({ "expression": fine }))
+                .unwrap()
+                .text,
+            "1"
+        );
     }
 }

@@ -9,9 +9,9 @@ use serde_json::json;
 
 use super::{display_name, invalid, local_parts};
 use crate::output::Output;
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, files, flag, int, short};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 pub fn tools() -> Vec<Tool> {
     vec![
@@ -38,6 +38,17 @@ pub fn tools() -> Vec<Tool> {
             batch_rename,
         )
         .writes()
+        .examples(examples![
+            example("Lowercase every extension", r##"{"input":["{photo}","{image}"],"ext_case":"lower"}"##)
+                .expect("Preview only: pass apply to rename 0 files"),
+            example("Number files in name order", r##"{"input":["{photo}","{image}","{gif}"],"pattern":"holiday-{n:03}{ext}"}"##)
+                .expect("photo.jpg -> holiday-002.jpg"),
+            example(
+                "Regex replace and change case",
+                r##"{"input":["{csv}","{json}"],"find":"^data$","regex":true,"replace":"export","case":"upper"}"##
+            )
+            .expect("data.csv -> EXPORT.csv"),
+        ])
         .aliases(aliases![
             alias("bulk-rename", "Rename many files at once"),
             alias("file-renamer", "Rename files with patterns"),

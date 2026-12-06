@@ -534,3 +534,660 @@ fn generates_noise_dtmf_and_clicks() {
         assert_eq!(peak(&samples[start + 1_000..start + 3_900]), 0.0);
     }
 }
+
+fn write_samples(path: &Path, rate: u32, channels: u16, bits: u16, float: bool, samples: &[f32]) {
+    if !float {
+        write_wav(path, rate, channels, bits, samples);
+        return;
+    }
+    let spec = hound::WavSpec {
+        channels,
+        sample_rate: rate,
+        bits_per_sample: 32,
+        sample_format: hound::SampleFormat::Float,
+    };
+    let mut writer = hound::WavWriter::create(path, spec).unwrap();
+    for &sample in samples {
+        writer.write_sample(sample).unwrap();
+    }
+    writer.finalize().unwrap();
+}
+
+fn interleave(channels: usize, mono: &[f32]) -> Vec<f32> {
+    mono.iter()
+        .flat_map(|&sample| {
+            (0..channels).map(move |channel| sample * (1.0 - 0.25 * channel as f32))
+        })
+        .collect()
+}
+
+fn text_of(path: &Path) -> String {
+    path.to_string_lossy().into_owned()
+}
+
+fn quantized(samples: &[f32]) -> Vec<i32> {
+    samples
+        .iter()
+        .map(|&sample| (f64::from(sample) * 32_768.0).round() as i32)
+        .collect()
+}
+
+fn ok_or_invalid(name: &str, args: Value) -> Option<Output> {
+    match run(name, args.clone()) {
+        Ok(output) => Some(output),
+        Err(error) => {
+            assert!(
+                error.downcast_ref::<Invalid>().is_some(),
+                "{name} {args}: unexpected error {error:#}"
+            );
+            None
+        }
+    }
+}
+
+fn goertzel(samples: &[f32], rate: u32, freq: f64) -> f64 {
+    let (mut real, mut imag) = (0.0f64, 0.0f64);
+    for (index, &sample) in samples.iter().enumerate() {
+        let angle = std::f64::consts::TAU * freq * index as f64 / f64::from(rate);
+        real += f64::from(sample) * angle.cos();
+        imag -= f64::from(sample) * angle.sin();
+    }
+    2.0 * real.hypot(imag) / samples.len() as f64
+}
+
+#[test]
+fn reads_every_wav_depth_and_layout() {
+    let dir = tempfile::tempdir().unwrap();
+    let mono = sine(22_050, 1_000.0, 0.25, 0.5);
+    let cases: [(u16, bool, u16, &str); 6] = [
+        (8, false, 1, "WAV 16-bit"),
+        (16, false, 2, "WAV 16-bit"),
+        (16, false, 1, "WAV 16-bit"),
+        (24, false, 1, "WAV 24-bit"),
+        (32, false, 2, "WAV 24-bit"),
+        (32, true, 2, "WAV 32-bit float"),
+    ];
+    for (bits, float, channels, label) in cases {
+        let samples = interleave(usize::from(channels), &mono);
+        let path = dir.path().join(format!("in-{bits}-{float}-{channels}.wav"));
+        write_samples(&path, 22_050, channels, bits, float, &samples);
+        let info = ok("audio-inspector", json!({ "input": text_of(&path) })).data;
+        assert_eq!(info["frames"], json!(mono.len()), "{bits} {float}");
+        assert_eq!(info["channels"], json!(channels));
+        assert_eq!(info["sample_rate"], json!(22_050));
+        assert_eq!(info["bits_per_sample"], json!(bits), "{bits} {float}");
+        let converted = ok(
+            "audio-converter",
+            json!({ "input": text_of(&path), "output": text_of(&dir.path().join(format!("out-{bits}-{float}-{channels}.wav"))) }),
+        );
+        assert_eq!(converted.data["format"], json!(label), "{bits} {float}");
+        let (rate, got_channels, decoded) = read(&path_of(&converted));
+        assert_eq!((rate, got_channels), (22_050, usize::from(channels)));
+        assert_eq!(decoded.len(), samples.len());
+        let tolerance = if bits == 8 {
+            1.0 / 127.0
+        } else {
+            1.0 / 32_000.0
+        };
+        for (a, b) in decoded.iter().zip(&samples) {
+            assert!((a - b).abs() <= tolerance, "{bits} {float}: {a} vs {b}");
+        }
+    }
+}
+
+#[test]
+fn flac_round_trip_is_bit_exact_with_a_valid_md5() {
+    use md5::{Digest as _, Md5};
+    let dir = tempfile::tempdir().unwrap();
+    let rate = 44_100;
+    let frames = 441_000;
+    let mut seed = 12_345u32;
+    let samples: Vec<f32> = (0..frames * 2)
+        .map(|index| {
+            seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+            let noise = f32::from((seed >> 16) as u16) / 65_536.0 - 0.5;
+            let tone = (index as f32 * 0.013).sin() * 0.6;
+            (tone + noise * 0.1).clamp(-0.99, 0.99)
+        })
+        .collect();
+    let input = dir.path().join("long.wav");
+    write_wav(&input, rate, 2, 16, &samples);
+    let flac = dir.path().join("long.flac");
+    let output = ok(
+        "audio-converter",
+        json!({ "input": text_of(&input), "output": text_of(&flac) }),
+    );
+    assert_eq!(output.data["frames"], json!(frames));
+    let (_, channels, decoded) = read(&flac);
+    assert_eq!(channels, 2);
+    let expected = quantized(&read(&input).2);
+    assert_eq!(quantized(&decoded), expected);
+    let mut hasher = Md5::new();
+    for value in &expected {
+        hasher.update((*value as i16).to_le_bytes());
+    }
+    let digest = hasher.finalize();
+    let bytes = std::fs::read(&flac).unwrap();
+    assert_eq!(&bytes[..4], b"fLaC");
+    assert_eq!(&bytes[26..42], digest.as_slice());
+    let total = u64::from_be_bytes([
+        0,
+        0,
+        0,
+        bytes[21] & 0x0f,
+        bytes[22],
+        bytes[23],
+        bytes[24],
+        bytes[25],
+    ]);
+    assert_eq!(total, frames as u64);
+    let deep = dir.path().join("deep.wav");
+    let mono = sine(48_000, 997.0, 0.37, 0.7);
+    write_wav(&deep, 48_000, 1, 24, &mono);
+    let deep_flac = ok(
+        "audio-converter",
+        json!({ "input": text_of(&deep), "format": "flac" }),
+    );
+    assert_eq!(deep_flac.data["format"], json!("FLAC 24-bit"));
+    let (_, _, a) = read(&deep);
+    let (_, _, b) = read(&path_of(&deep_flac));
+    assert_eq!(a, b);
+}
+
+#[test]
+fn writes_aiff_that_decodes_exactly() {
+    let dir = tempfile::tempdir().unwrap();
+    let stereo = interleave(2, &sine(44_100, 440.0, 0.5, 0.5));
+    let input = dir.path().join("stereo.wav");
+    write_wav(&input, 44_100, 2, 16, &stereo);
+    let aiff = dir.path().join("stereo.aiff");
+    let output = ok(
+        "audio-converter",
+        json!({ "input": text_of(&input), "output": text_of(&aiff) }),
+    );
+    assert_eq!(output.data["format"], json!("AIFF 16-bit"));
+    let bytes = std::fs::read(&aiff).unwrap();
+    assert_eq!(&bytes[..4], b"FORM");
+    assert_eq!(&bytes[8..12], b"AIFF");
+    let form = u32::from_be_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]) as usize;
+    assert_eq!(form + 8, bytes.len());
+    assert_eq!(read(&aiff), read(&input));
+    let odd = dir.path().join("odd.wav");
+    let mono = sine(8_000, 300.0, 1001.0 / 8_000.0, 0.4);
+    assert_eq!(mono.len(), 1001);
+    write_wav(&odd, 8_000, 1, 24, &mono);
+    let odd_aiff = dir.path().join("odd.aif");
+    let output = ok(
+        "audio-converter",
+        json!({ "input": text_of(&odd), "output": text_of(&odd_aiff) }),
+    );
+    assert_eq!(output.data["format"], json!("AIFF 24-bit"));
+    let bytes = std::fs::read(&odd_aiff).unwrap();
+    assert_eq!(bytes.len() % 2, 0);
+    assert_eq!(read(&odd_aiff), read(&odd));
+    assert!(is_invalid(
+        "audio-converter",
+        json!({ "input": text_of(&input), "format": "aiff", "bits": "32f" })
+    ));
+    assert!(is_invalid(
+        "audio-converter",
+        json!({ "input": text_of(&input), "format": "aiff", "output": text_of(&dir.path().join("x.wav")) })
+    ));
+    let tone = ok(
+        "tone-generator",
+        json!({ "duration": 0.5, "format": "aiff", "output": text_of(&dir.path().join("tone.aiff")) }),
+    );
+    let (rate, channels, samples) = read(&path_of(&tone));
+    assert_eq!((rate, channels, samples.len()), (44_100, 1, 22_050));
+}
+
+#[test]
+fn tiny_inputs_never_panic() {
+    let dir = tempfile::tempdir().unwrap();
+    for frames in [1usize, 3] {
+        let path = dir.path().join(format!("tiny-{frames}.wav"));
+        let samples: Vec<f32> = (0..frames * 2).map(|index| 0.1 * index as f32).collect();
+        write_wav(&path, 44_100, 2, 16, &samples);
+        let input = text_of(&path);
+        let calls = [
+            ("audio-inspector", json!({ "input": input })),
+            ("audio-waveform", json!({ "input": input })),
+            ("audio-spectrogram", json!({ "input": input })),
+            ("audio-trimmer", json!({ "input": input, "start": 0.0 })),
+            (
+                "audio-fade",
+                json!({ "input": input, "fade_in": 1.0, "fade_out": 1.0 }),
+            ),
+            ("audio-volume", json!({ "input": input, "gain_db": -3.0 })),
+            ("normalize-audio", json!({ "input": input })),
+            (
+                "normalize-audio",
+                json!({ "input": input, "mode": "loudness" }),
+            ),
+            ("audio-speed", json!({ "input": input, "speed": 2.0 })),
+            ("audio-speed", json!({ "input": input, "speed": 0.25 })),
+            ("audio-tempo", json!({ "input": input, "tempo": 0.5 })),
+            ("audio-tempo", json!({ "input": input, "tempo": 4.0 })),
+            ("audio-pitch", json!({ "input": input, "semitones": 3.0 })),
+            ("reverse-audio", json!({ "input": input })),
+            ("remove-silence", json!({ "input": input })),
+            ("audio-channels", json!({ "input": input, "mode": "mono" })),
+            ("audio-converter", json!({ "input": input, "rate": 48_000 })),
+            (
+                "audio-converter",
+                json!({ "input": input, "format": "flac" }),
+            ),
+            (
+                "audio-converter",
+                json!({ "input": input, "format": "aiff" }),
+            ),
+            (
+                "audio-joiner",
+                json!({ "inputs": [input, input], "crossfade": 1.0 }),
+            ),
+            ("audio-split", json!({ "input": input, "segment": 0.1 })),
+            ("audio-split", json!({ "input": input, "mode": "silence" })),
+            ("audio-loop", json!({ "input": input, "times": 3 })),
+            ("audio-mix", json!({ "inputs": [input, input] })),
+            ("audio-silence-detect", json!({ "input": input })),
+            ("audio-bpm", json!({ "input": input })),
+            ("audio-filter", json!({ "input": input, "mode": "lowpass" })),
+        ];
+        for (name, args) in calls {
+            let _ = ok_or_invalid(name, args);
+        }
+        let flac = ok(
+            "audio-converter",
+            json!({ "input": input, "format": "flac" }),
+        );
+        assert_eq!(read(&path_of(&flac)).2.len(), frames * 2);
+        let reversed = ok("reverse-audio", json!({ "input": input }));
+        let mut expected = quantized(&samples);
+        let flipped: Vec<i32> = expected.chunks(2).rev().flat_map(<[i32]>::to_vec).collect();
+        assert_eq!(quantized(&read(&path_of(&reversed)).2), flipped);
+        let looped = ok("audio-loop", json!({ "input": input, "times": 3 }));
+        expected = expected.repeat(3);
+        assert_eq!(quantized(&read(&path_of(&looped)).2), expected);
+    }
+}
+
+#[test]
+fn silence_only_audio_is_handled() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("silence.wav");
+    write_wav(&path, 16_000, 2, 16, &vec![0.0; 32_000]);
+    let input = text_of(&path);
+    assert!(is_invalid("normalize-audio", json!({ "input": input })));
+    assert!(is_invalid(
+        "normalize-audio",
+        json!({ "input": input, "mode": "loudness" })
+    ));
+    assert!(is_invalid("remove-silence", json!({ "input": input })));
+    assert!(is_invalid(
+        "audio-split",
+        json!({ "input": input, "mode": "silence" })
+    ));
+    assert!(is_invalid("audio-bpm", json!({ "input": input })));
+    let report = ok("audio-silence-detect", json!({ "input": input })).data;
+    assert_eq!(report["silent_ranges"], json!(1));
+    assert_eq!(
+        report["ranges"][0],
+        json!({ "start": 0.0, "end": 1.0, "duration": 1.0 })
+    );
+    let info = ok("audio-inspector", json!({ "input": input })).data;
+    assert_eq!(info["frames"], json!(16_000));
+    assert_eq!(info["peak_dbfs"], Value::Null);
+    let spectrum = ok("audio-spectrogram", json!({ "input": input })).data;
+    assert!(spectrum.get("dominant_frequency_hz").is_none());
+    let flac = ok(
+        "audio-converter",
+        json!({ "input": input, "format": "flac" }),
+    );
+    assert_eq!(read(&path_of(&flac)).2, vec![0.0; 32_000]);
+}
+
+#[test]
+fn damaged_audio_gives_clean_errors() {
+    let dir = tempfile::tempdir().unwrap();
+    let empty = dir.path().join("empty.wav");
+    std::fs::write(&empty, b"").unwrap();
+    let garbage = dir.path().join("garbage.wav");
+    std::fs::write(
+        &garbage,
+        (0..4_000u32)
+            .map(|value| (value * 31 % 251) as u8)
+            .collect::<Vec<u8>>(),
+    )
+    .unwrap();
+    for path in [&empty, &garbage] {
+        assert!(is_invalid(
+            "audio-inspector",
+            json!({ "input": text_of(path) })
+        ));
+        assert!(is_invalid(
+            "audio-converter",
+            json!({ "input": text_of(path) })
+        ));
+    }
+    let whole = dir.path().join("whole.wav");
+    let samples = sine(8_000, 440.0, 1.0, 0.5);
+    write_wav(&whole, 8_000, 1, 16, &samples);
+    let bytes = std::fs::read(&whole).unwrap();
+    let truncated = dir.path().join("truncated.wav");
+    std::fs::write(&truncated, &bytes[..bytes.len() * 6 / 10]).unwrap();
+    if let Some(output) = ok_or_invalid(
+        "audio-converter",
+        json!({ "input": text_of(&truncated), "format": "flac" }),
+    ) {
+        let frames = output.data["frames"].as_u64().unwrap();
+        assert!(frames > 0 && frames < 8_000, "{frames}");
+        assert_eq!(
+            quantized(&read(&path_of(&output)).2),
+            quantized(&samples[..frames as usize])
+        );
+    }
+    let header_only = dir.path().join("header.wav");
+    std::fs::write(&header_only, &bytes[..44]).unwrap();
+    let _ = ok_or_invalid("audio-inspector", json!({ "input": text_of(&header_only) }));
+    assert!(is_invalid(
+        "audio-converter",
+        json!({ "input": text_of(&header_only) })
+    ));
+    let flac = path_of(&ok(
+        "audio-converter",
+        json!({ "input": text_of(&whole), "format": "flac" }),
+    ));
+    let flac_bytes = std::fs::read(&flac).unwrap();
+    let half_flac = dir.path().join("half.flac");
+    std::fs::write(&half_flac, &flac_bytes[..flac_bytes.len() / 2]).unwrap();
+    let _ = ok_or_invalid("audio-inspector", json!({ "input": text_of(&half_flac) }));
+    let _ = ok_or_invalid("audio-converter", json!({ "input": text_of(&half_flac) }));
+}
+
+#[test]
+fn unicode_paths_work_end_to_end() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("Mïx ünïcödé 音声");
+    std::fs::create_dir_all(&folder).unwrap();
+    let tone = folder.join("тон 🎵.wav");
+    ok(
+        "tone-generator",
+        json!({ "duration": 1.0, "output": text_of(&tone) }),
+    );
+    let flac = ok(
+        "audio-converter",
+        json!({ "input": text_of(&tone), "format": "flac" }),
+    );
+    assert_eq!(path_of(&flac), folder.join("тон 🎵.flac"));
+    let aiff = ok(
+        "audio-converter",
+        json!({ "input": text_of(&tone), "format": "aiff" }),
+    );
+    assert_eq!(read(&path_of(&aiff)).2.len(), 44_100);
+    let parts = ok(
+        "audio-split",
+        json!({ "input": text_of(&tone), "segment": 0.5 }),
+    );
+    assert_eq!(parts.files.len(), 2);
+    assert_eq!(
+        parts.files[0],
+        folder.join("тон 🎵-parts").join("тон 🎵-001.wav")
+    );
+    let report = ok(
+        "audio-silence-detect",
+        json!({ "input": text_of(&path_of(&flac)) }),
+    );
+    assert_eq!(report.data["silent_ranges"], json!(0));
+}
+
+#[test]
+fn filters_shape_the_spectrum() {
+    let dir = tempfile::tempdir().unwrap();
+    let rate = 44_100;
+    let low = sine(rate, 200.0, 1.0, 0.4);
+    let high = sine(rate, 5_000.0, 1.0, 0.4);
+    let mixed: Vec<f32> = low.iter().zip(&high).map(|(a, b)| a + b).collect();
+    let input = dir.path().join("mixed.wav");
+    write_samples(&input, rate, 1, 32, true, &mixed);
+    let steady = |output: &Output| read(&path_of(output)).2[8_820..44_100].to_vec();
+    let db = |value: f64| 20.0 * (value / 0.4).log10();
+    let lowpass = ok(
+        "audio-filter",
+        json!({ "input": text_of(&input), "mode": "lowpass", "frequency": 1_000.0, "stages": 2 }),
+    );
+    let samples = steady(&lowpass);
+    assert!(db(goertzel(&samples, rate, 200.0)).abs() < 0.5);
+    assert!(db(goertzel(&samples, rate, 5_000.0)) < -40.0);
+    let highpass = ok(
+        "audio-filter",
+        json!({ "input": text_of(&input), "mode": "highpass", "frequency": 1_000.0, "stages": 2 }),
+    );
+    let samples = steady(&highpass);
+    assert!(db(goertzel(&samples, rate, 5_000.0)).abs() < 0.5);
+    assert!(db(goertzel(&samples, rate, 200.0)) < -40.0);
+    let hum = dir.path().join("hum.wav");
+    write_samples(&hum, rate, 1, 32, true, &sine(rate, 1_000.0, 1.0, 0.4));
+    let notched = ok(
+        "audio-filter",
+        json!({ "input": text_of(&hum), "mode": "notch", "frequency": 1_000.0, "q": 2.0 }),
+    );
+    assert!(goertzel(&steady(&notched), rate, 1_000.0) < 0.004);
+    let boosted = ok(
+        "audio-filter",
+        json!({ "input": text_of(&hum), "mode": "peak", "frequency": 1_000.0, "gain_db": 6.0 }),
+    );
+    assert!((db(goertzel(&steady(&boosted), rate, 1_000.0)) - 6.0).abs() < 0.1);
+    let shelf = ok(
+        "audio-filter",
+        json!({ "input": text_of(&input), "mode": "lowshelf", "frequency": 1_000.0, "gain_db": -12.0 }),
+    );
+    let samples = steady(&shelf);
+    assert!((db(goertzel(&samples, rate, 200.0)) + 12.0).abs() < 1.0);
+    assert!(db(goertzel(&samples, rate, 5_000.0)).abs() < 0.5);
+    let shelf = ok(
+        "audio-filter",
+        json!({ "input": text_of(&input), "mode": "highshelf", "frequency": 1_000.0, "gain_db": 6.0 }),
+    );
+    let samples = steady(&shelf);
+    assert!(db(goertzel(&samples, rate, 200.0)).abs() < 0.5);
+    assert!((db(goertzel(&samples, rate, 5_000.0)) - 6.0).abs() < 0.5);
+    assert_eq!(read(&path_of(&shelf)).2.len(), mixed.len());
+    assert!(is_invalid(
+        "audio-filter",
+        json!({ "input": text_of(&input), "mode": "lowpass", "frequency": 30_000.0 })
+    ));
+    assert!(is_invalid(
+        "audio-filter",
+        json!({ "input": text_of(&input), "mode": "peak" })
+    ));
+}
+
+#[test]
+fn detects_silence_at_window_precision() {
+    let dir = tempfile::tempdir().unwrap();
+    let rate = 8_000;
+    let mut samples = Vec::new();
+    for (seconds, sound) in [
+        (1.0, true),
+        (0.75, false),
+        (0.5, true),
+        (0.2, false),
+        (0.3, true),
+        (1.0, false),
+    ] {
+        let block = sine(rate, 400.0, seconds, 0.5);
+        samples.extend(block.iter().map(|&value| if sound { value } else { 0.0 }));
+    }
+    let input = dir.path().join("speech.wav");
+    write_wav(&input, rate, 1, 16, &samples);
+    let report = ok("audio-silence-detect", json!({ "input": text_of(&input) })).data;
+    assert_eq!(
+        report["ranges"],
+        json!([
+            { "start": 1.0, "end": 1.75, "duration": 0.75 },
+            { "start": 2.75, "end": 3.75, "duration": 1.0 },
+        ])
+    );
+    assert_eq!(report["silent_seconds"], json!(1.75));
+    assert_eq!(report["duration"], json!(3.75));
+    let fine = ok(
+        "audio-silence-detect",
+        json!({ "input": text_of(&input), "min_silence": 0.1 }),
+    )
+    .data;
+    assert_eq!(fine["silent_ranges"], json!(3));
+    assert_eq!(
+        fine["ranges"][1],
+        json!({ "start": 2.25, "end": 2.45, "duration": 0.2 })
+    );
+    let parts = ok(
+        "audio-split",
+        json!({ "input": text_of(&input), "mode": "silence", "output": text_of(&dir.path().join("parts")) }),
+    );
+    assert_eq!(parts.files.len(), 2);
+    assert_eq!(read(&parts.files[0]).2.len(), 8_000);
+    assert_eq!(read(&parts.files[1]).2.len(), 4_000 + 1_600 + 2_400);
+    assert_eq!(parts.data["sections"][1]["start"], json!(1.75));
+}
+
+#[test]
+fn estimates_tempo_of_click_tracks() {
+    let dir = tempfile::tempdir().unwrap();
+    for bpm in [75.0, 97.0, 120.0, 168.0] {
+        let click = dir.path().join(format!("click-{bpm}.wav"));
+        ok(
+            "metronome",
+            json!({ "bpm": bpm, "duration": 16.0, "output": text_of(&click) }),
+        );
+        let found = ok("audio-bpm", json!({ "input": text_of(&click) })).data;
+        let estimate = found["bpm"].as_f64().unwrap();
+        assert!((estimate - bpm).abs() < 1.0, "{bpm}: {estimate}");
+        assert!(found["confidence"].as_f64().unwrap() > 0.3);
+    }
+    let short = mono_fixture(dir.path(), "short.wav", 44_100, 440.0, 0.3, 0.5);
+    assert!(is_invalid("audio-bpm", json!({ "input": short })));
+    assert!(is_invalid(
+        "audio-bpm",
+        json!({ "input": short, "min_bpm": 150.0, "max_bpm": 100.0 })
+    ));
+}
+
+#[test]
+fn splits_by_time_exactly() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = mono_fixture(dir.path(), "talk.wav", 44_100, 330.0, 2.5, 0.5);
+    let parts = ok("audio-split", json!({ "input": input, "segment": 1.0 }));
+    assert_eq!(parts.files.len(), 3);
+    assert!(parts.files[0].starts_with(dir.path().join("talk-parts")));
+    let lengths: Vec<usize> = parts.files.iter().map(|path| read(path).2.len()).collect();
+    assert_eq!(lengths, vec![44_100, 44_100, 22_050]);
+    let joined: Vec<f32> = parts.files.iter().flat_map(|path| read(path).2).collect();
+    assert_eq!(quantized(&joined), quantized(&read(Path::new(&input)).2));
+    let again = ok(
+        "audio-split",
+        json!({ "input": input, "segment": 2.0, "format": "flac" }),
+    );
+    assert!(again.files[0].starts_with(dir.path().join("talk-parts-2")));
+    assert_eq!(again.files[1].extension().unwrap(), "flac");
+    assert!(is_invalid(
+        "audio-split",
+        json!({ "input": input, "output": input })
+    ));
+}
+
+#[test]
+fn loops_with_gaps_and_lengths() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = mono_fixture(dir.path(), "beat.wav", 8_000, 500.0, 0.5, 0.5);
+    let original = quantized(&read(Path::new(&input)).2);
+    let looped = ok(
+        "audio-loop",
+        json!({ "input": input, "times": 3, "gap": 0.25 }),
+    );
+    let samples = quantized(&read(&path_of(&looped)).2);
+    assert_eq!(samples.len(), 16_000);
+    assert_eq!(&samples[6_000..10_000], original.as_slice());
+    assert!(samples[4_000..6_000].iter().all(|&value| value == 0));
+    assert_eq!(looped.data["repeats"], json!(3));
+    let filled = ok("audio-loop", json!({ "input": input, "duration": 1.3 }));
+    let samples = quantized(&read(&path_of(&filled)).2);
+    assert_eq!(samples.len(), 10_400);
+    assert_eq!(&samples[8_000..], &original[..2_400]);
+    let default = ok("audio-loop", json!({ "input": input }));
+    assert_eq!(default.data["frames"], json!(8_000));
+    assert!(is_invalid(
+        "audio-loop",
+        json!({ "input": input, "times": 2, "duration": 3.0 })
+    ));
+}
+
+#[test]
+fn mixes_with_gains_offsets_and_lengths() {
+    let dir = tempfile::tempdir().unwrap();
+    let a_path = mono_fixture(dir.path(), "a.wav", 8_000, 300.0, 1.0, 0.25);
+    let b_path = mono_fixture(dir.path(), "b.wav", 8_000, 500.0, 0.5, 0.25);
+    let a = read(Path::new(&a_path)).2;
+    let b = read(Path::new(&b_path)).2;
+    let mixed = read(&path_of(&ok(
+        "audio-mix",
+        json!({ "inputs": [a_path, b_path] }),
+    )))
+    .2;
+    assert_eq!(mixed.len(), 8_000);
+    for index in 0..8_000 {
+        let expected = a[index] + b.get(index).copied().unwrap_or(0.0);
+        assert!((mixed[index] - expected).abs() < 1e-4, "{index}");
+    }
+    let late = read(&path_of(&ok(
+        "audio-mix",
+        json!({ "inputs": [a_path, b_path], "offsets": ["0", "0.75"] }),
+    )))
+    .2;
+    assert_eq!(late.len(), 10_000);
+    assert!((late[6_100] - (a[6_100] + b[100])).abs() < 1e-4);
+    assert!((late[9_000] - b[3_000]).abs() < 1e-4);
+    let shortest = ok(
+        "audio-mix",
+        json!({ "inputs": [a_path, b_path], "length": "shortest" }),
+    );
+    assert_eq!(shortest.data["frames"], json!(4_000));
+    let first = ok(
+        "audio-mix",
+        json!({ "inputs": [a_path, b_path], "offsets": ["0", "0.75"], "length": "first" }),
+    );
+    assert_eq!(first.data["frames"], json!(8_000));
+    let half = read(&path_of(&ok(
+        "audio-mix",
+        json!({ "inputs": [a_path, b_path], "gains": ["-6.0206", "-60"] }),
+    )))
+    .2;
+    assert!((half[100] - (a[100] * 0.5 + b[100] * 0.001)).abs() < 1e-4);
+    let stereo = dir.path().join("stereo.wav");
+    write_wav(
+        &stereo,
+        16_000,
+        2,
+        16,
+        &interleave(2, &sine(16_000, 200.0, 0.25, 0.3)),
+    );
+    let wide = ok("audio-mix", json!({ "inputs": [a_path, text_of(&stereo)] }));
+    assert_eq!(wide.data["channels"], json!(2));
+    assert_eq!(wide.data["sample_rate"], json!(16_000));
+    assert_eq!(wide.data["frames"], json!(16_000));
+    assert!(is_invalid(
+        "audio-mix",
+        json!({ "inputs": [a_path, b_path], "gains": ["0"] })
+    ));
+    assert!(is_invalid(
+        "audio-mix",
+        json!({ "inputs": [a_path, b_path], "gains": ["0", "loud"] })
+    ));
+    assert!(is_invalid(
+        "audio-mix",
+        json!({ "inputs": [a_path, b_path], "offsets": ["0", "-1"] })
+    ));
+    assert!(is_invalid(
+        "audio-mix",
+        json!({ "inputs": [a_path, b_path], "output": a_path })
+    ));
+}

@@ -594,14 +594,19 @@ pub fn decode(path: &Path, bytes: &[u8]) -> Result<DynamicImage> {
             path.display()
         ))
     };
-    let reader = image::ImageReader::new(Cursor::new(bytes))
+    let mut reader = image::ImageReader::new(Cursor::new(bytes))
         .with_guessed_format()
         .map_err(|error| unreadable(&error))?;
     if reader.format().is_none() {
-        return Err(invalid(format!(
-            "{} is not a supported image (PNG, JPEG, WebP, GIF, BMP, TIFF, ICO or SVG)",
-            path.display()
-        )));
+        match ImageFormat::from_path(path) {
+            Ok(format) => reader.set_format(format),
+            Err(_) => {
+                return Err(invalid(format!(
+                    "{} is not a supported image (PNG, JPEG, WebP, GIF, BMP, TIFF, ICO, QOI, TGA, PNM, HDR, farbfeld, DDS or SVG)",
+                    path.display()
+                )));
+            }
+        }
     }
     let mut decoder = reader.into_decoder().map_err(|error| unreadable(&error))?;
     let (width, height) = decoder.dimensions();

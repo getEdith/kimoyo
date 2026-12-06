@@ -6,9 +6,9 @@ use rand::{Rng as _, SeedableRng as _};
 
 use super::common::{OUT_HELP, invalid, luma, map_each, parse_color, to_u8};
 use crate::output::Output;
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, float, int, out, short};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 const FILTERS: &[&str] = &[
     "grayscale",
@@ -73,6 +73,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             image_filter,
         )
+        .examples(examples![
+            example("Black and white", r##"{"input":["{photo}"],"filter":"grayscale","output":"{out}/gray.jpg"}"##).expect("format: jpeg"),
+            example("Soft blur", r##"{"input":["{image}"],"filter":"blur","radius":6,"output":"{out}/blur.png"}"##).expect("width: 640"),
+            example("Duotone", r##"{"input":["{image}"],"filter":"duotone","dark":"#1e1b4b","light":"#f472b6","output":"{out}/duotone.png"}"##).expect("height: 400"),
+        ])
         .writes()
         .aliases(aliases![
             alias("image-filters", "Apply photo filters to images"),
@@ -114,6 +119,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             image_adjust,
         )
+        .examples(examples![
+            example("Brighter and punchier", r##"{"input":["{photo}"],"brightness":10,"contrast":15,"saturation":20,"output":"{out}/edited.jpg"}"##).expect("height: 600"),
+            example("Warm tones, lifted shadows", r##"{"input":["{image}"],"temperature":40,"shadows":25,"output":"{out}/warm.png"}"##).expect("width: 640"),
+        ])
         .writes()
         .aliases(aliases![alias("photo-editor", "Edit photos: brightness, contrast, saturation, exposure, temperature and more")]),
     ]

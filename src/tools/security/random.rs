@@ -7,9 +7,9 @@ use serde_json::json;
 
 use super::{invalid, random_bytes};
 use crate::output::Output;
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, flag, int, short};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 const LOWER: &str = "abcdefghijklmnopqrstuvwxyz";
 const UPPER: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
@@ -43,6 +43,13 @@ pub fn tools() -> Vec<Tool> {
             ],
             password_generator,
         )
+        .examples(examples![
+            example("Three long passwords", r##"{"length":24,"count":3}"##).expect(r#""strength":"very strong""#),
+            example("Easy to read aloud", r##"{"length":12,"no_symbols":true,"exclude_ambiguous":true}"##)
+                .expect(r#""pool_size":56"#),
+            example("Only some symbols allowed", r##"{"length":16,"symbols":"!#$","no_digits":true}"##)
+                .expect(r#""pool_size":55"#),
+        ])
         .aliases(aliases![
             alias("random-password", "Generate a random password"),
             alias(
@@ -76,6 +83,14 @@ pub fn tools() -> Vec<Tool> {
             ],
             passphrase_generator,
         )
+        .examples(examples![
+            example("Five-word Diceware passphrase", r##"{"words":5}"##).expect(r#""wordlist_size":7776"#),
+            example(
+                "Short words, capitalized, with digits",
+                r##"{"words":4,"wordlist":"short","separator":" ","capitalize":"first","digits":2}"##
+            )
+            .expect(r#""wordlist_size":1296"#),
+        ])
         .aliases(aliases![alias(
             "diceware",
             "Generate a Diceware passphrase"
@@ -93,7 +108,11 @@ pub fn tools() -> Vec<Tool> {
                 ),
             ],
             pin_generator,
-        ),
+        )
+        .examples(examples![
+            example("Five 6-digit PINs without easy patterns", r##"{"length":6,"count":5,"avoid_weak":true}"##)
+                .expect(r#""entropy_bits":19.9"#),
+        ]),
         Tool::new(
             "secret-generator",
             Category::Security,
@@ -110,6 +129,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             secret_generator,
         )
+        .examples(examples![
+            example("256-bit hex secret", r##"{"bytes":32}"##).expect(r#""entropy_bits":256"#),
+            example("Two URL-safe API keys", r##"{"bytes":24,"encoding":"base64url","count":2}"##)
+                .expect(r#""encoding":"base64url""#),
+        ])
         .aliases(aliases![
             alias("random-hex", "Generate random hex strings").preset(&[("encoding", "hex")]),
             alias("random-base64", "Generate random Base64 strings")

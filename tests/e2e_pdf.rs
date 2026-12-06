@@ -248,3 +248,136 @@ fn protects_and_unlocks() {
     let (code, _, _) = run(&["pdf-unlock", s(&locked), "--password", "wrong"]);
     assert_eq!(code, 2);
 }
+
+#[test]
+fn searches_and_converts_to_markdown() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = fixture(dir.path(), "a.pdf", 4);
+    let value = json(&["pdf-search", s(&a), "--query", "sample page 3"]);
+    assert_eq!(value["matches"], 1);
+    assert_eq!(value["pages"], serde_json::json!([3]));
+    let value = json(&["pdf-search", s(&a), "--query", "page [13]$", "--regex"]);
+    assert_eq!(value["pages"], serde_json::json!([1, 3]));
+    let (code, _, err) = run(&["pdf-search", s(&a), "--query", "[", "--regex"]);
+    assert_eq!(code, 2, "{err}");
+    let markdown = dir.path().join("a.md");
+    json(&[
+        "pdf-to-markdown",
+        s(&a),
+        "--pages",
+        "2-3",
+        "-o",
+        s(&markdown),
+    ]);
+    let text = std::fs::read_to_string(&markdown).unwrap();
+    assert!(
+        text.contains("Sample page 2")
+            && text.contains("Sample page 3")
+            && !text.contains("page 4"),
+        "{text}"
+    );
+}
+
+#[test]
+fn html_to_pdf_keeps_links_and_bookmarks() {
+    let dir = tempfile::tempdir().unwrap();
+    let html = dir.path().join("page.html");
+    std::fs::write(
+        &html,
+        "<html><head><title>Docs</title></head><body><h1>Intro</h1><p>Read <a href=\"https://example.com/docs\">the docs</a>.</p><h2>Install</h2><p>Run it.</p></body></html>",
+    )
+    .unwrap();
+    let pdf = dir.path().join("page.pdf");
+    let value = json(&["html-to-pdf", "--text-file", s(&html), "-o", s(&pdf)]);
+    assert_eq!(value["pages"], 1);
+    let links = json(&["pdf-links", s(&pdf)]);
+    assert_eq!(
+        links["urls"],
+        serde_json::json!(["https://example.com/docs"])
+    );
+    let marks = json(&["pdf-bookmarks", s(&pdf)]);
+    assert_eq!(marks["count"], 2);
+    assert_eq!(marks["bookmarks"][1]["title"], "Install");
+    assert_eq!(marks["bookmarks"][1]["level"], 2);
+}
+
+#[test]
+fn fills_forms_from_the_command_line() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut doc = Document::with_version("1.7");
+    let pages_id = doc.new_object_id();
+    let page_id = doc.new_object_id();
+    let field = doc.add_object(dictionary! {
+        "Type" => "Annot",
+        "Subtype" => "Widget",
+        "FT" => "Tx",
+        "T" => Object::string_literal("city"),
+        "Rect" => vec![72.into(), 700.into(), 300.into(), 720.into()],
+        "P" => page_id,
+    });
+    doc.objects.insert(
+        page_id,
+        Object::Dictionary(dictionary! {
+            "Type" => "Page",
+            "Parent" => pages_id,
+            "MediaBox" => vec![0.into(), 0.into(), 612.into(), 792.into()],
+            "Annots" => vec![Object::Reference(field)],
+        }),
+    );
+    doc.objects.insert(
+        pages_id,
+        Object::Dictionary(dictionary! { "Type" => "Pages", "Kids" => vec![Object::Reference(page_id)], "Count" => 1 }),
+    );
+    let catalog = doc.add_object(dictionary! {
+        "Type" => "Catalog",
+        "Pages" => pages_id,
+        "AcroForm" => dictionary! { "Fields" => vec![Object::Reference(field)] },
+    });
+    doc.trailer.set("Root", catalog);
+    let form = dir.path().join("form.pdf");
+    doc.save(&form).unwrap();
+    let listed = json(&["pdf-forms", s(&form)]);
+    assert_eq!(listed["fields"][0]["name"], "city");
+    let filled = dir.path().join("filled.pdf");
+    let value = json(&[
+        "pdf-forms",
+        s(&form),
+        "--values",
+        r#"{"city":"Zürich"}"#,
+        "-o",
+        s(&filled),
+    ]);
+    assert_eq!(value["fields_filled"], 1);
+    let again = json(&["pdf-forms", s(&filled)]);
+    assert_eq!(again["fields"][0]["value"], "Zürich");
+    let (code, _, err) = run(&[
+        "pdf-forms",
+        s(&form),
+        "--values",
+        r#"{"town":"x"}"#,
+        "-o",
+        s(&filled),
+    ]);
+    assert_eq!(code, 2, "{err}");
+    assert!(err.contains("city"), "{err}");
+}
+
+#[test]
+fn truncated_pdfs_exit_cleanly() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = fixture(dir.path(), "a.pdf", 3);
+    let bytes = std::fs::read(&a).unwrap();
+    let cut = dir.path().join("cut.pdf");
+    std::fs::write(&cut, &bytes[..bytes.len() / 2]).unwrap();
+    for tool in [
+        "pdf-info",
+        "pdf-to-text",
+        "pdf-links",
+        "pdf-bookmarks",
+        "pdf-compress",
+    ] {
+        let (code, _, err) = run(&[tool, s(&cut)]);
+        assert!(code == 0 || code == 2, "{tool} exited with {code}: {err}");
+        assert!(!err.contains("panicked"), "{tool}: {err}");
+    }
+}

@@ -5,7 +5,11 @@ use std::path::Path;
 use anyhow::{Context, Result, anyhow};
 use heck::ToSnakeCase as _;
 use serde_json::{Map, Value};
-use symphonia::core::codecs::audio::well_known::CODEC_ID_AAC;
+use symphonia::core::codecs::audio::well_known::{
+    CODEC_ID_AAC, CODEC_ID_PCM_F32BE, CODEC_ID_PCM_F32BE_PLANAR, CODEC_ID_PCM_F32LE,
+    CODEC_ID_PCM_F32LE_PLANAR, CODEC_ID_PCM_F64BE, CODEC_ID_PCM_F64BE_PLANAR, CODEC_ID_PCM_F64LE,
+    CODEC_ID_PCM_F64LE_PLANAR,
+};
 use symphonia::core::codecs::audio::{AudioCodecParameters, AudioDecoder, AudioDecoderOptions};
 use symphonia::core::errors::Error as DecodeError;
 use symphonia::core::formats::probe::Hint;
@@ -63,7 +67,7 @@ pub struct Source {
     pub codec: String,
     pub bits: Option<u32>,
     pub float: bool,
-    pending: Option<Vec<f32>>,
+    primed: bool,
     buffer: Vec<f32>,
     raw: Vec<f32>,
     pub skipped_packets: u64,
@@ -183,7 +187,18 @@ impl Source {
         let codec = decoder.codec_info().long_name.to_owned();
         let float = params
             .sample_format
-            .is_some_and(|format| format!("{format:?}").starts_with('F'));
+            .is_some_and(|format| format!("{format:?}").starts_with('F'))
+            || [
+                CODEC_ID_PCM_F32LE,
+                CODEC_ID_PCM_F32LE_PLANAR,
+                CODEC_ID_PCM_F32BE,
+                CODEC_ID_PCM_F32BE_PLANAR,
+                CODEC_ID_PCM_F64LE,
+                CODEC_ID_PCM_F64LE_PLANAR,
+                CODEC_ID_PCM_F64BE,
+                CODEC_ID_PCM_F64BE_PLANAR,
+            ]
+            .contains(&params.codec);
         let mut source = Self {
             format,
             decoder,
@@ -199,21 +214,20 @@ impl Source {
             codec,
             bits: params.bits_per_sample,
             float,
-            pending: None,
+            primed: false,
             buffer: Vec::new(),
             raw: Vec::new(),
             skipped_packets: 0,
             skip: 0,
             remaining: None,
         };
-        let first = source.decode_next()?;
+        source.primed = source.decode_next()?;
         if source.rate == 0 || source.channels == 0 {
             return Err(invalid(
                 path,
                 "could not determine the sample rate or channels",
             ));
         }
-        source.pending = first;
         let is_mp4 = match &source.format {
             Demuxer::Symphonia(format) => format.format_info().short_name == "isomp4",
             Demuxer::Mp4(_) => true,
@@ -261,7 +275,7 @@ impl Source {
         tags
     }
 
-    fn decode_next(&mut self) -> Result<Option<Vec<f32>>> {
+    fn decode_next(&mut self) -> Result<bool> {
         loop {
             let next = match &mut self.format {
                 Demuxer::Symphonia(format) => format.next_packet(),
@@ -269,11 +283,20 @@ impl Source {
             };
             let packet = match next {
                 Ok(Some(packet)) => packet,
-                Ok(None) | Err(DecodeError::ResetRequired) => return Ok(None),
+                Ok(None) | Err(DecodeError::ResetRequired) => return Ok(false),
                 Err(DecodeError::IoError(error))
                     if error.kind() == std::io::ErrorKind::UnexpectedEof =>
                 {
-                    return Ok(None);
+                    return Ok(false);
+                }
+                Err(
+                    error @ (DecodeError::DecodeError(_)
+                    | DecodeError::Unsupported(_)
+                    | DecodeError::LimitError(_)),
+                ) => {
+                    return Err(anyhow::Error::new(Invalid(format!(
+                        "the audio stream is damaged: {error}"
+                    ))));
                 }
                 Err(error) => return Err(anyhow!("failed to read audio: {error}")),
             };
@@ -285,6 +308,11 @@ impl Source {
                 Err(DecodeError::DecodeError(_) | DecodeError::IoError(_)) => {
                     self.skipped_packets += 1;
                     continue;
+                }
+                Err(error @ (DecodeError::Unsupported(_) | DecodeError::LimitError(_))) => {
+                    return Err(anyhow::Error::new(Invalid(format!(
+                        "the audio cannot be decoded: {error}"
+                    ))));
                 }
                 Err(error) => return Err(anyhow!("failed to decode audio: {error}")),
             };
@@ -307,19 +335,21 @@ impl Source {
                     spec.rate()
                 ));
             }
-            self.raw.resize(frames * channels, 0.0);
-            decoded.copy_to_slice_interleaved(&mut self.raw);
-            let mut block = Vec::with_capacity(frames * self.channels);
             if channels == self.channels {
-                block.extend_from_slice(&self.raw);
+                self.buffer.resize(frames * channels, 0.0);
+                decoded.copy_to_slice_interleaved(&mut self.buffer);
             } else {
+                self.raw.resize(frames * channels, 0.0);
+                decoded.copy_to_slice_interleaved(&mut self.raw);
+                self.buffer.clear();
                 for frame in self.raw.chunks_exact(channels) {
                     for channel in 0..self.channels {
-                        block.push(frame.get(channel.min(channels - 1)).copied().unwrap_or(0.0));
+                        self.buffer
+                            .push(frame.get(channel.min(channels - 1)).copied().unwrap_or(0.0));
                     }
                 }
             }
-            return Ok(Some(block));
+            return Ok(true);
         }
     }
 
@@ -328,14 +358,11 @@ impl Source {
             if self.remaining == Some(0) {
                 return Ok(None);
             }
-            let block = match self.pending.take() {
-                Some(block) => block,
-                None => match self.decode_next()? {
-                    Some(block) => block,
-                    None => return Ok(None),
-                },
-            };
-            self.buffer = block;
+            if self.primed {
+                self.primed = false;
+            } else if !self.decode_next()? {
+                return Ok(None);
+            }
             let frames = (self.buffer.len() / self.channels) as u64;
             if self.skip > 0 {
                 let dropped = self.skip.min(frames);

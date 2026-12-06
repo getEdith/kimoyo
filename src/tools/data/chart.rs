@@ -8,9 +8,9 @@ use serde_json::json;
 use super::table::{self, format_number, parse_number};
 use super::{DATA_MAX, DELIMITER, OUT, emit, invalid};
 use crate::output::Output;
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, int, list, short, text};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 const PALETTE: [&str; 10] = [
     "#4e79a7", "#f28e2b", "#e15759", "#76b7b2", "#59a14f", "#edc948", "#b07aa1", "#ff9da7",
@@ -39,6 +39,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             csv_chart,
         )
+        .examples(examples![
+            example("Bar chart of one column", r##"{"text_file":"{csv}","x":"name","y":["score"],"output":"{out}/scores.svg"}"##).expect("chart: bar"),
+            example("Pie chart of rows per city", r##"{"text_file":"{csv}","chart":"pie","x":"city","aggregate":"count","title":"Cities","output":"{out}/cities.svg"}"##).expect("points: 5"),
+            example("Line chart of two series", r##"{"text":"month,sales,costs\nJan,10,7\nFeb,14,9\nMar,9,8","chart":"line","title":"Q1","output":"{out}/q1.svg"}"##).expect(r#"series: ["sales","costs"]"#),
+        ])
         .writes()
         .aliases(aliases![
             alias("csv-to-chart", "Chart CSV data as SVG"),

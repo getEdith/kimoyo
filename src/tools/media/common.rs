@@ -17,7 +17,7 @@ pub const INPUT: Param = file(
 pub const FORMAT: Param = choice(
     "format",
     "Output format; defaults to the output file's extension, otherwise WAV",
-    &["wav", "flac"],
+    &["wav", "flac", "aiff"],
 )
 .optional();
 pub const BITS: Param = choice(
@@ -26,7 +26,8 @@ pub const BITS: Param = choice(
     &["auto", "16", "24", "32f"],
 )
 .default("auto");
-pub const OUTPUT: Param = out("Output audio file (.wav or .flac), or a folder");
+pub const OUTPUT: Param = out("Output audio file (.wav, .flac or .aiff), or a folder");
+pub const AUDIO_EXTS: [&str; 4] = ["wav", "flac", "aiff", "aif"];
 pub const SECONDS_MAX: f64 = 86_400.0;
 
 pub fn invalid(message: impl Into<String>) -> anyhow::Error {
@@ -65,7 +66,7 @@ pub fn audio_target(
     suffix: &str,
     spec: Spec,
 ) -> Result<PathBuf> {
-    check_output_ext(args, &["wav", "flac"])?;
+    check_output_ext(args, &AUDIO_EXTS)?;
     let path = output::target(args, input, base, suffix, spec.ext());
     if let Some(input) = input {
         if same_file(input, &path) {

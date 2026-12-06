@@ -8,9 +8,9 @@ use serde_json::json;
 use super::common::{OUT_HELP, color_arg, invalid, load_rgba, luma, map_each, to_u8};
 use super::filters::blur_rgba;
 use crate::output::Output;
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, flag, float, int, list, out, short};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 pub fn tools() -> Vec<Tool> {
     vec![
@@ -25,6 +25,9 @@ pub fn tools() -> Vec<Tool> {
             ],
             image_pixelate,
         )
+        .examples(examples![
+            example("20 pixel blocks", r##"{"input":["{image}"],"block":20,"output":"{out}/pixelated.png"}"##).expect("width: 640"),
+        ])
         .writes(),
         Tool::new(
             "pixel-art",
@@ -42,6 +45,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             pixel_art,
         )
+        .examples(examples![
+            example("Chunky 12 color art", r##"{"input":["{photo}"],"block":10,"colors":12,"output":"{out}/pixel.png"}"##).expect("width: 800"),
+            example("One pixel per block, for sprites", r##"{"input":["{image}"],"block":8,"colors":16,"small":true,"output":"{out}/sprite.png"}"##).expect("height: 50"),
+        ])
         .writes()
         .aliases(aliases![alias(
             "pixel-art-maker",
@@ -68,6 +75,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             halftone,
         )
+        .examples(examples![
+            example("Black and white dots", r##"{"input":["{image}"],"cell":8,"output":"{out}/halftone.png"}"##).expect("width: 640"),
+            example("Color dots at 15 degrees", r##"{"input":["{photo}"],"mode":"color","cell":12,"angle":15,"output":"{out}/dots.jpg"}"##).expect("format: jpeg"),
+        ])
         .writes()
         .aliases(aliases![alias(
             "halftone-generator",
@@ -97,6 +108,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             image_redact,
         )
+        .examples(examples![
+            example("Black box over an area", r##"{"input":["{image}"],"regions":["200,120,240,160"],"output":"{out}/redacted.png"}"##).expect("width: 640"),
+            example("Pixelate two areas", r##"{"input":["{photo}"],"regions":["100,100,200,80","400,300,120,120"],"style":"pixelate","strength":12,"output":"{out}/hidden.jpg"}"##).expect("height: 600"),
+            example("Blur a strip", r##"{"input":["{image}"],"regions":["0,0,640,60"],"style":"blur","strength":10,"output":"{out}/blurred.png"}"##).expect("format: png"),
+        ])
         .writes(),
         Tool::new(
             "image-to-ascii",
@@ -112,7 +128,12 @@ pub fn tools() -> Vec<Tool> {
                 ),
             ],
             image_to_ascii,
-        ),
+        )
+        .examples(examples![
+            example("60 column ASCII art", r##"{"input":"{image}","columns":60}"##).expect("\"rows\":19"),
+            example("Unicode shade blocks", r##"{"input":"{alpha}","columns":40,"style":"blocks"}"##).expect("▒"),
+            example("Colored HTML", r##"{"input":"{photo}","columns":40,"style":"html"}"##).expect("<pre"),
+        ]),
     ]
 }
 

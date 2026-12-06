@@ -13,9 +13,9 @@ use ssh_key::{HashAlg, PrivateKey};
 
 use super::{invalid, random_bytes};
 use crate::output::Output;
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, flag, out, short};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 const TYPES: &[&str] = &["ed25519", "ecdsa-p256", "rsa-2048", "rsa-3072", "rsa-4096"];
 
@@ -35,6 +35,14 @@ pub fn tools() -> Vec<Tool> {
             key_pair_generator,
         )
         .writes()
+        .examples(examples![
+            example("SSH key pair for a laptop", r##"{"comment":"ada@example.com","output":"{out}/id_ed25519"}"##)
+                .expect("ssh-ed25519 AAAA"),
+            example("ECDSA P-256 as PEM, printed", r##"{"type":"ecdsa-p256","format":"pem","print_private":true}"##)
+                .expect("-----BEGIN PUBLIC KEY-----"),
+            example("RSA key as JWK", r##"{"type":"rsa-2048","format":"jwk","print_private":true}"##)
+                .expect(r#""kty": "RSA""#),
+        ])
         .aliases(aliases![
             alias("ssh-key-generator", "Generate an SSH key pair in OpenSSH format").preset(&[("format", "openssh")]),
             alias("rsa-key-generator", "Generate an RSA key pair as PEM").preset(&[("type", "rsa-3072"), ("format", "pem")]),

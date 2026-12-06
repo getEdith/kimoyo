@@ -9,6 +9,7 @@ use jiff::tz::TimeZone;
 
 use crate::registry::Tool;
 
+mod compress;
 mod crypt;
 mod digest;
 mod folder;
@@ -27,6 +28,7 @@ pub fn tools() -> Vec<Tool> {
     tools.extend(rename::tools());
     tools.extend(zips::tools());
     tools.extend(tars::tools());
+    tools.extend(compress::tools());
     tools.extend(crypt::tools());
     tools
 }
@@ -259,12 +261,14 @@ pub fn create_new(path: &Path, overwrite: bool) -> Result<File> {
 pub fn output_folder(args: &crate::spec::Args, archive: &Path) -> PathBuf {
     args.opt_path("output").unwrap_or_else(|| {
         let name = display_name(archive);
-        let stem = name
-            .strip_suffix(".tar.gz")
-            .or_else(|| name.strip_suffix(".tgz"))
-            .or_else(|| name.rsplit_once('.').map(|(stem, _)| stem))
-            .filter(|stem| !stem.is_empty())
-            .unwrap_or("extracted");
+        let stem = [
+            ".tar.gz", ".tgz", ".tar.xz", ".txz", ".tar.bz2", ".tbz2", ".tbz", ".tar.zst", ".tzst",
+        ]
+        .iter()
+        .find_map(|suffix| name.strip_suffix(suffix))
+        .or_else(|| name.rsplit_once('.').map(|(stem, _)| stem))
+        .filter(|stem| !stem.is_empty())
+        .unwrap_or(&name);
         let parent = archive.parent().map(Path::to_path_buf).unwrap_or_default();
         unique_dir(parent.join(stem))
     })
@@ -284,6 +288,34 @@ mod tests {
         assert!(safe_relative("..\\evil").is_none());
         assert!(safe_relative("").is_none());
         assert!(is_root_entry("./") && is_root_entry(".") && !is_root_entry("./a"));
+    }
+
+    #[test]
+    fn extraction_folders_drop_every_archive_suffix() {
+        let dir = tempfile::tempdir().unwrap();
+        let args = crate::spec::Args::default();
+        for (name, folder) in [
+            ("site.tar.gz", "site"),
+            ("site.tgz", "site"),
+            ("logs.tar.xz", "logs"),
+            ("logs.tar.bz2", "logs"),
+            ("logs.tar.zst", "logs"),
+            ("bundle.zip", "bundle"),
+            ("noext", "noext"),
+            (".hidden", ".hidden"),
+        ] {
+            let archive = dir.path().join(name);
+            assert_eq!(
+                output_folder(&args, &archive),
+                dir.path().join(folder),
+                "{name}"
+            );
+        }
+        fs::create_dir_all(dir.path().join("site")).unwrap();
+        assert_eq!(
+            output_folder(&args, &dir.path().join("site.tar.gz")),
+            dir.path().join("site-2")
+        );
     }
 
     #[test]

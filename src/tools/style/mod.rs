@@ -150,4 +150,42 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn selectors_and_identifiers() {
+        assert_eq!(check_selector("  .card  ").unwrap(), ".card");
+        assert_eq!(check_selector("#hero > p").unwrap(), "#hero > p");
+        for bad in ["", "   ", "a}", "a;b", "a\nb"] {
+            assert!(check_selector(bad).is_err(), "{bad:?}");
+        }
+        assert_eq!(check_ident("p", "brand_2").unwrap(), "brand_2");
+        for bad in ["", "--", "9lives", "a b", "a.b"] {
+            assert!(check_ident("p", bad).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn number_formatting() {
+        assert_eq!(num(0.12345, 4), "0.1235");
+        assert_eq!(num(100.0, 0), "100");
+        assert_eq!(num(-2.50, 2), "-2.5");
+        assert_eq!(round(1.0005, 3), 1.001);
+        assert_eq!(round(-0.0004, 3), 0.0);
+        assert_eq!(
+            rgba(&parse_color("c", "#3b82f6").unwrap(), 1.0),
+            "rgb(59, 130, 246)"
+        );
+        assert_eq!(
+            rgba(&parse_color("c", "white").unwrap(), 1.5),
+            "rgb(255, 255, 255)"
+        );
+        assert_eq!(
+            rgba(&parse_color("c", "white").unwrap(), -1.0),
+            "rgba(255, 255, 255, 0)"
+        );
+        assert_eq!(
+            hex(&csscolorparser::Color::new(1.4, -0.2, 0.5, 1.0)),
+            "#ff0080"
+        );
+    }
 }

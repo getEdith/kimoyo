@@ -1,11 +1,10 @@
 use anyhow::Result;
 use serde_json::json;
 
-use crate::aliases;
 use crate::output::Output;
-use crate::params;
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, list, short};
+use crate::{aliases, examples, params};
 
 pub fn tools() -> Vec<Tool> {
     vec![
@@ -22,6 +21,13 @@ pub fn tools() -> Vec<Tool> {
             ],
             password_strength,
         )
+        .examples(examples![
+            example("A common password", r##"{"password":"password"}"##).expect("score: 0/4 (very weak)"),
+            example("A long passphrase", r##"{"password":"correct-horse-battery-staple-91!"}"##)
+                .expect("score: 4/4 (very strong)"),
+            example("Penalize the user's own name", r##"{"password":"zorbquaxle1990","user_inputs":["zorbquaxle"]}"##)
+                .expect("crack time"),
+        ])
         .aliases(aliases![alias("password-checker", "Check how strong a password is")]),
     ]
 }

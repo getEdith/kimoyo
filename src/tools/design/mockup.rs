@@ -5,9 +5,9 @@ use serde_json::json;
 
 use super::render::{self, Face, GRAPHIC, Metrics, Photo, esc, num};
 use crate::output::{self, Output};
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, file, flag, int, out, short};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 pub fn tools() -> Vec<Tool> {
     vec![Tool::new(
@@ -28,6 +28,10 @@ pub fn tools() -> Vec<Tool> {
         ],
         screenshot_mockup,
     )
+         .examples(examples![
+             example("Browser window", r##"{"input":"{image}","title":"kimoyo.pulkit.page","output":"{out}/browser.png"}"##).expect("frame: browser"),
+             example("Dark phone without a shadow", r##"{"input":"{photo}","frame":"phone","theme":"dark","no_shadow":true,"output":"{out}/phone.jpg"}"##).expect("frame: phone"),
+         ])
     .writes()
     .aliases(aliases![
         alias("browser-mockup", "Put a screenshot in a browser window").preset(&[("frame", "browser")]),

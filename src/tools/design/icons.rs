@@ -9,9 +9,9 @@ use serde_json::json;
 
 use super::render::{self, Face, GRAPHIC, Metrics, Photo, Rgba, esc, invalid, num};
 use crate::output::{self, Output};
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, file, files, int, out, short};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 pub fn tools() -> Vec<Tool> {
     vec![
@@ -30,6 +30,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             favicon_generator,
         )
+        .examples(examples![
+            example("Favicons from a PNG logo", r##"{"input":"{alpha}","output":"{out}/favicons"}"##).expect("favicon.ico"),
+            example("From an SVG with padding on white", r##"{"input":"{svg}","padding":10,"background":"#ffffff","name":"Kimoyo","theme_color":"#0070f3","output":"{out}/icons"}"##).expect("Wrote 7 files"),
+        ])
         .writes()
         .aliases(aliases![alias("ico-generator", "Make favicon.ico and PNG icons from an image")]),
         Tool::new(
@@ -48,6 +52,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             text_favicon,
         )
+        .examples(examples![
+            example("Single letter on a rounded square", r##"{"text":"K","output":"{out}/letter"}"##).expect("Wrote 8 files"),
+            example("Initials in a circle", r##"{"text":"PK","shape":"circle","background":"#6366f1","color":"#ffffff","font_size":50,"name":"Pulkit","output":"{out}/initials"}"##).expect("favicon.ico"),
+        ])
         .writes()
         .aliases(aliases![
             alias("emoji-favicon", "Make a favicon from an emoji"),
@@ -66,6 +74,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             app_icon_generator,
         )
+        .examples(examples![
+            example("iOS and Android icons from an SVG", r##"{"input":"{svg}","output":"{out}/appicons"}"##).expect("Wrote 27 files"),
+            example("iOS only on white", r##"{"input":"{alpha}","platform":"ios","background":"#ffffff","padding":8,"output":"{out}/ios"}"##).expect("Contents.json"),
+        ])
         .writes()
         .aliases(aliases![
             alias("ios-app-icon", "Make all iOS app icon sizes").preset(&[("platform", "ios")]),
@@ -85,6 +97,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             sprite_sheet,
         )
+        .examples(examples![
+            example("Packed sheet with CSS and JSON", r##"{"input":["{alpha}","{image}","{photo}"],"output":"{out}/sprites.png"}"##).expect("count: 3"),
+            example("Grid layout with a custom prefix", r##"{"input":["{alpha}","{alpha}","{image}","{photo}"],"layout":"grid","columns":2,"padding":4,"prefix":"icon","output":"{out}/grid.png"}"##).expect("count: 4"),
+        ])
         .writes()
         .aliases(aliases![alias("css-sprite-generator", "Combine icons into a CSS sprite")]),
         Tool::new(
@@ -102,6 +118,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             placeholder_image,
         )
+        .examples(examples![
+            example("800x450 placeholder", r##"{"width":800,"height":450,"output":"{out}/placeholder.png"}"##).expect("height: 450"),
+            example("Labeled SVG banner", r##"{"text":"Hero image","width":1200,"height":630,"background":"#0f172a","color":"#e2e8f0","format":"svg","output":"{out}/hero.svg"}"##).expect("format: svg"),
+        ])
         .writes()
         .aliases(aliases![alias("dummy-image", "Make a dummy image of any size")]),
     ]

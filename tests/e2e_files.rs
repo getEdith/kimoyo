@@ -352,3 +352,443 @@ fn key_pairs_are_written_privately() {
         2
     );
 }
+
+fn noise(len: usize, seed: u64) -> Vec<u8> {
+    let mut state = seed | 1;
+    (0..len)
+        .map(|_| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            (state >> 24) as u8
+        })
+        .collect()
+}
+
+#[test]
+fn zip_stores_incompressible_files_and_deflates_text() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("mixed data");
+    fs::create_dir_all(folder.join("empty folder")).unwrap();
+    fs::create_dir_all(folder.join("deep/er/still")).unwrap();
+    let random = noise(3 * 1024 * 1024 + 5, 7);
+    let prose = "All work and no play makes Jack a dull boy.\n".repeat(40_000);
+    fs::write(folder.join("random.bin"), &random).unwrap();
+    fs::write(folder.join("deep/er/still/prose.txt"), &prose).unwrap();
+    fs::write(folder.join("zero bytes.txt"), "").unwrap();
+    fs::write(folder.join("résumé ✓.md"), "# Ünïcode\n").unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(folder.join("random.bin"), folder.join("link.bin")).unwrap();
+    let archive = dir.path().join("mixed.zip");
+    let data = json(&["zip-create", &text(&folder), "-o", &text(&archive)]);
+    assert_eq!(data["stored_entries"], 1);
+    #[cfg(unix)]
+    assert_eq!(data["skipped_links"], 1);
+    let listing = json(&["zip-list", &text(&archive), "--test"]);
+    assert_eq!(listing["ok"], true);
+    let entry = |name: &str| {
+        listing["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|entry| entry["name"] == name)
+            .cloned()
+            .unwrap_or_else(|| panic!("{name} missing"))
+    };
+    assert_eq!(entry("mixed data/random.bin")["method"], "Stored");
+    assert_eq!(
+        entry("mixed data/random.bin")["compressed_size"],
+        random.len()
+    );
+    assert_eq!(
+        entry("mixed data/deep/er/still/prose.txt")["method"],
+        "Deflated"
+    );
+    assert!(
+        entry("mixed data/deep/er/still/prose.txt")["ratio"]
+            .as_f64()
+            .unwrap()
+            > 99.0
+    );
+    assert_eq!(entry("mixed data/zero bytes.txt")["size"], 0);
+    assert_eq!(entry("mixed data/empty folder/")["directory"], true);
+    let dest = dir.path().join("out");
+    json(&["zip-extract", &text(&archive), "-o", &text(&dest)]);
+    let root = dest.join("mixed data");
+    assert_eq!(fs::read(root.join("random.bin")).unwrap(), random);
+    assert_eq!(
+        fs::read_to_string(root.join("deep/er/still/prose.txt")).unwrap(),
+        prose
+    );
+    assert_eq!(fs::read(root.join("zero bytes.txt")).unwrap(), b"");
+    assert_eq!(
+        fs::read_to_string(root.join("résumé ✓.md")).unwrap(),
+        "# Ünïcode\n"
+    );
+    assert!(root.join("empty folder").is_dir());
+    assert!(!root.join("link.bin").exists());
+    let stored = json(&[
+        "zip-create",
+        &text(&folder.join("deep/er/still/prose.txt")),
+        "--level",
+        "0",
+        "-o",
+        &text(&dir.path().join("stored.zip")),
+    ]);
+    assert_eq!(stored["stored_entries"], 1);
+    assert_eq!(stored["ratio"], 0.0);
+}
+
+#[test]
+fn zip_extract_refuses_absolute_and_parent_paths() {
+    use std::io::Write as _;
+    let dir = tempfile::tempdir().unwrap();
+    for (index, evil) in [
+        "/tmp/kimoyo-absolute.txt",
+        "a/../../up.txt",
+        "..\\windows.txt",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let archive = dir.path().join(format!("evil-{index}.zip"));
+        let mut writer = zip::ZipWriter::new(fs::File::create(&archive).unwrap());
+        let options = zip::write::SimpleFileOptions::default();
+        writer.start_file("safe.txt", options).unwrap();
+        writer.write_all(b"fine").unwrap();
+        writer.start_file(evil, options).unwrap();
+        writer.write_all(b"escaped").unwrap();
+        writer.finish().unwrap();
+        let dest = dir.path().join(format!("dest-{index}"));
+        let run = kimoyo(&["zip-extract", &text(&archive), "-o", &text(&dest)]);
+        assert_eq!(run.code, 2, "{evil}: {}{}", run.stdout, run.stderr);
+        assert!(
+            run.stderr.contains("outside the destination"),
+            "{}",
+            run.stderr
+        );
+        assert!(!dest.join("safe.txt").exists());
+    }
+    assert!(!dir.path().join("up.txt").exists());
+}
+
+#[test]
+fn tar_round_trips_every_compression() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("proj ect");
+    fs::create_dir_all(folder.join("a/b/c")).unwrap();
+    fs::create_dir_all(folder.join("empty")).unwrap();
+    fs::write(folder.join("a/b/c/deep.txt"), "deep\n".repeat(5000)).unwrap();
+    fs::write(folder.join("naïve.txt"), "unicode name").unwrap();
+    fs::write(folder.join("blank"), "").unwrap();
+    for (compression, ext) in [
+        ("gzip", "tar.gz"),
+        ("xz", "tar.xz"),
+        ("bzip2", "tar.bz2"),
+        ("zstd", "tar.zst"),
+        ("none", "tar"),
+    ] {
+        let data = json(&["tar-create", &text(&folder), "--compression", compression]);
+        let archive = dir.path().join(format!("proj ect.{ext}"));
+        assert_eq!(data["files"][0]["path"], text(&archive), "{compression}");
+        let listing = json(&["tar-list", &text(&archive)]);
+        assert_eq!(listing["ok"], true);
+        assert_eq!(listing["count"], 8, "{compression}");
+        let data = json(&["tar-extract", &text(&archive)]);
+        let dest = std::path::PathBuf::from(data["folder"].as_str().unwrap());
+        assert_eq!(
+            dest.file_name().unwrap().to_string_lossy(),
+            "proj ect-2",
+            "{compression}"
+        );
+        assert_eq!(data["files"], 3);
+        let root = dest.join("proj ect");
+        assert_eq!(
+            fs::read_to_string(root.join("a/b/c/deep.txt")).unwrap(),
+            "deep\n".repeat(5000)
+        );
+        assert_eq!(
+            fs::read_to_string(root.join("naïve.txt")).unwrap(),
+            "unicode name"
+        );
+        assert!(root.join("empty").is_dir());
+        fs::remove_dir_all(&dest).unwrap();
+        fs::remove_file(&archive).unwrap();
+    }
+    let broken = dir.path().join("broken.tar.xz");
+    json(&[
+        "tar-create",
+        &text(&folder),
+        "--compression",
+        "xz",
+        "-o",
+        &text(&broken),
+    ]);
+    let bytes = fs::read(&broken).unwrap();
+    fs::write(&broken, &bytes[..bytes.len() / 2]).unwrap();
+    assert_eq!(kimoyo(&["tar-list", &text(&broken)]).code, 2);
+}
+
+#[test]
+fn compress_and_decompress_single_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("log file ✓.txt");
+    let body = "2026-12-06 GET /index.html 200\n".repeat(30_000);
+    fs::write(&file, &body).unwrap();
+    for (format, ext) in [
+        ("gzip", "gz"),
+        ("xz", "xz"),
+        ("bzip2", "bz2"),
+        ("zstd", "zst"),
+    ] {
+        let data = json(&[
+            "compress-file",
+            &text(&file),
+            "--format",
+            format,
+            "--level",
+            "9",
+        ]);
+        let packed = dir.path().join(format!("log file ✓.txt.{ext}"));
+        assert_eq!(data["files"][0]["path"], text(&packed), "{format}");
+        assert_eq!(data["original_bytes"], body.len());
+        assert!(data["compressed_bytes"].as_u64().unwrap() * 20 < body.len() as u64);
+        let out = dir.path().join(format!("restored-{format}"));
+        let data = json(&[
+            "decompress-file",
+            &text(&packed),
+            "-o",
+            &format!("{}/", text(&out)),
+        ]);
+        assert_eq!(data["format"], format);
+        assert_eq!(
+            fs::read_to_string(out.join("log file ✓.txt")).unwrap(),
+            body
+        );
+        let alias = match format {
+            "gzip" => "gunzip",
+            "xz" => "unxz",
+            "bzip2" => "bunzip2",
+            _ => "zstd-decompress",
+        };
+        let again = json(&[alias, &text(&packed)]);
+        assert_eq!(
+            again["files"][0]["path"],
+            text(&dir.path().join("log file ✓-2.txt"))
+        );
+        fs::remove_file(dir.path().join("log file ✓-2.txt")).unwrap();
+        let bytes = fs::read(&packed).unwrap();
+        let cut = dir.path().join(format!("cut.{ext}"));
+        fs::write(&cut, &bytes[..bytes.len() - 9]).unwrap();
+        let target = dir.path().join(format!("cut-{format}.txt"));
+        let run = kimoyo(&["decompress-file", &text(&cut), "-o", &text(&target)]);
+        assert_eq!(run.code, 2, "{format}: {}", run.stderr);
+        assert!(!target.exists());
+    }
+    let empty = dir.path().join("empty.dat");
+    fs::write(&empty, "").unwrap();
+    json(&["gzip", &text(&empty)]);
+    let data = json(&[
+        "gunzip",
+        &text(&dir.path().join("empty.dat.gz")),
+        "-o",
+        &text(&dir.path().join("empty-back.dat")),
+    ]);
+    assert_eq!(data["original_bytes"], 0);
+    assert_eq!(fs::read(dir.path().join("empty-back.dat")).unwrap(), b"");
+    assert_eq!(kimoyo(&["decompress-file", &text(&file)]).code, 2);
+    assert_eq!(
+        kimoyo(&["compress-file", &text(&file), "--format", "lz4"]).code,
+        2
+    );
+}
+
+#[test]
+fn hashes_many_files_in_order_with_new_algorithms() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut paths = Vec::new();
+    for index in 0..12 {
+        let path = dir.path().join(format!("file {index:02}.bin"));
+        fs::write(&path, noise(100_000 + index * 997, index as u64 + 3)).unwrap();
+        paths.push(text(&path));
+    }
+    let abc = dir.path().join("abc.txt");
+    fs::write(&abc, "abc").unwrap();
+    paths.push(text(&abc));
+    let mut args: Vec<&str> = vec!["file-hash"];
+    args.extend(paths.iter().map(String::as_str));
+    args.extend(["--algorithm", "sha512-256"]);
+    let data = json(&args);
+    let files = data["files"].as_array().unwrap();
+    assert_eq!(files.len(), 13);
+    for (item, path) in files.iter().zip(&paths) {
+        assert_eq!(item["path"], path.as_str());
+    }
+    assert_eq!(
+        files[12]["digests"]["sha512-256"],
+        "53048e2681941ef99b2e29b76b4c7dabe4c2d0c634fc6d46e0e2f13107e7af23"
+    );
+    let empty = dir.path().join("empty");
+    fs::write(&empty, "").unwrap();
+    let data = json(&["file-hash", &text(&empty), "--algorithm", "all"]);
+    let digests = &data["files"][0]["digests"];
+    assert_eq!(digests["xxh64"], "ef46db3751d8e999");
+    assert_eq!(digests["xxh3-64"], "2d06800538d394c2");
+    assert_eq!(digests["xxh3-128"], "99aa06d3014798d86001c324468d497f");
+    let data = json(&["file-hash", &text(&empty), "--expected", "ef46db3751d8e999"]);
+    assert_eq!(data["verified"], true);
+    assert_eq!(data["files"][0]["matched_algorithm"], "xxh64");
+    let data = json(&["hash-generator", "abc", "--algorithm", "sha512-256"]);
+    assert_eq!(
+        data["digest"],
+        "53048e2681941ef99b2e29b76b4c7dabe4c2d0c634fc6d46e0e2f13107e7af23"
+    );
+    assert_eq!(
+        kimoyo(&[
+            "hash-generator",
+            "abc",
+            "--algorithm",
+            "xxh64",
+            "--key",
+            "k"
+        ])
+        .code,
+        2
+    );
+}
+
+#[test]
+fn encrypted_files_resist_wrong_passwords_and_truncation() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("tax return 2026.pdf");
+    let body = noise(200_000, 11);
+    fs::write(&file, &body).unwrap();
+    json(&["encrypt-file", &text(&file), "--password", "correct-horse"]);
+    let sealed = dir.path().join("tax return 2026.pdf.enc");
+    let target = dir.path().join("opened.pdf");
+    let wrong = kimoyo(&[
+        "decrypt-file",
+        &text(&sealed),
+        "--password",
+        "wrong-horse",
+        "-o",
+        &text(&target),
+    ]);
+    assert_eq!(wrong.code, 2);
+    assert!(wrong.stderr.contains("wrong password"));
+    assert!(!target.exists());
+    let bytes = fs::read(&sealed).unwrap();
+    for cut in [10, 60, bytes.len() - 1, bytes.len() - 16 - 1] {
+        let truncated = dir.path().join(format!("cut-{cut}.enc"));
+        fs::write(&truncated, &bytes[..cut]).unwrap();
+        let run = kimoyo(&[
+            "decrypt-file",
+            &text(&truncated),
+            "--password",
+            "correct-horse",
+            "-o",
+            &text(&target),
+        ]);
+        assert_eq!(run.code, 2, "cut at {cut}: {}", run.stderr);
+        assert!(!target.exists());
+    }
+    json(&[
+        "decrypt-file",
+        &text(&sealed),
+        "--password",
+        "correct-horse",
+        "-o",
+        &text(&target),
+    ]);
+    assert_eq!(fs::read(&target).unwrap(), body);
+    let leftovers: Vec<String> = fs::read_dir(dir.path())
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|name| name.contains(".part"))
+        .collect();
+    assert!(leftovers.is_empty(), "{leftovers:?}");
+}
+
+#[test]
+fn password_hashes_and_certificates() {
+    let hashed = kimoyo(&[
+        "password-hash",
+        "--password",
+        "hunter2",
+        "--algorithm",
+        "bcrypt",
+        "--cost",
+        "4",
+    ]);
+    assert_eq!(hashed.code, 0, "{}", hashed.stderr);
+    let hash = hashed.stdout.lines().next().unwrap().to_owned();
+    assert!(hash.starts_with("$2b$04$"));
+    let data = json(&[
+        "password-verify",
+        "--password",
+        "hunter2",
+        "--verify",
+        &hash,
+    ]);
+    assert_eq!(data["matches"], true);
+    let data = json(&[
+        "password-verify",
+        "--password",
+        "hunter3",
+        "--verify",
+        &hash,
+    ]);
+    assert_eq!(data["matches"], false);
+    let data = json(&[
+        "argon2-hash",
+        "--password",
+        "pw",
+        "--memory-mib",
+        "8",
+        "--iterations",
+        "1",
+    ]);
+    assert!(
+        data["hash"]
+            .as_str()
+            .unwrap()
+            .starts_with("$argon2id$v=19$m=8192,t=1,p=1$")
+    );
+    let dir = tempfile::tempdir().unwrap();
+    let pem = "-----BEGIN CERTIFICATE-----
+MIIB/zCCAaSgAwIBAgIUfT3rLxczlhVdr56UktngWW4WQOEwCgYIKoZIzj0EAwIw
+OTELMAkGA1UEBhMCSU4xFDASBgNVBAoMC0tpbW95byBUZXN0MRQwEgYDVQQDDAtr
+aW1veW8udGVzdDAgFw0yNjEyMDYxMTM3NDhaGA8yMTI2MTExMjExMzc0OFowOTEL
+MAkGA1UEBhMCSU4xFDASBgNVBAoMC0tpbW95byBUZXN0MRQwEgYDVQQDDAtraW1v
+eW8udGVzdDBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJipjHw5sR1bvsFAllzj
+6LHnase1nQfsC9I5amO6rEUvnxrNC0ZZMGBEoYnjFTUhI1UqOUS3KvKtQk5AlL+5
+f0ujgYcwgYQwHQYDVR0OBBYEFHpX1XVFZkuyrW6BkDETWSh2PdtoMA8GA1UdEwEB
+/wQFMAMBAf8wLQYDVR0RBCYwJIILa2ltb3lvLnRlc3SCD3d3dy5raW1veW8udGVz
+dIcEfwAAATATBgNVHSUEDDAKBggrBgEFBQcDATAOBgNVHQ8BAf8EBAMCB4AwCgYI
+KoZIzj0EAwIDSQAwRgIhAOWgthqKWt4ab5K31V3zPmX1g9jK+r9319qTXRnUsSq5
+AiEAzq7qmYFPUavZ17MzeD8qbliZGlktx9zpcJOe2NPuEkU=
+-----END CERTIFICATE-----
+";
+    let cert = dir.path().join("server cert.pem");
+    fs::write(&cert, pem).unwrap();
+    let data = json(&["certificate-inspector", &text(&cert)]);
+    assert_eq!(data["subject"], "CN=kimoyo.test,O=Kimoyo Test,C=IN");
+    assert_eq!(data["not_after"], "2126-11-12T11:37:48Z");
+    assert_eq!(data["public_key"]["curve"], "secp256r1");
+    assert_eq!(data["extended_key_usage"][0], "id-kp-serverAuth");
+    let truncated = dir.path().join("cut.pem");
+    fs::write(&truncated, &pem[..400]).unwrap();
+    assert_eq!(
+        kimoyo(&["certificate-inspector", &text(&truncated)]).code,
+        2
+    );
+    let key = dir.path().join("key.pem");
+    fs::write(
+        &key,
+        "-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n",
+    )
+    .unwrap();
+    let run = kimoyo(&["x509-decoder", &text(&key)]);
+    assert_eq!(run.code, 2);
+    assert!(run.stderr.contains("private keys are not inspected"));
+}

@@ -3,9 +3,9 @@ use serde_json::{Value, json};
 
 use super::{bad, clean, fixed, money, num, report, table};
 use crate::output::Output;
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, flag, float, int, short};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 const KM_PER_MILE: f64 = 1.609_344;
 const LITERS_PER_GALLON: f64 = 3.785_411_784;
@@ -24,6 +24,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             bmi,
         )
+        .examples(examples![
+            example("Metric", r##"{"weight":70,"height":175}"##).expect("BMI:             22.9"),
+            example("Imperial", r##"{"weight":180,"height":70,"units":"imperial"}"##).expect("Category:        Overweight"),
+        ])
         .aliases(aliases![alias("body-mass-index", "BMI from weight and height")]),
         Tool::new(
             "calorie-calculator",
@@ -39,6 +43,9 @@ pub fn tools() -> Vec<Tool> {
             ],
             calories,
         )
+        .examples(examples![
+            example("Moderately active woman", r##"{"sex":"female","age":30,"weight":65,"height":168,"activity":"moderate"}"##).expect("Maintenance (TDEE):  2153 kcal/day"),
+        ])
         .aliases(aliases![
             alias("tdee-calculator", "Total daily energy expenditure"),
             alias("bmr-calculator", "Basal metabolic rate"),
@@ -55,6 +62,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             pace,
         )
+        .examples(examples![
+            example("Pace for a 50 minute 10K", r##"{"distance":10,"time":"50:00"}"##).expect("Pace:      5:00/km, 8:03/mi"),
+            example("Marathon time at 5:00/km", r##"{"distance":42.195,"pace":"5:00"}"##).expect("Time:      3:30:59"),
+            example("Distance in miles", r##"{"time":"25:00","pace":"8:00","unit":"mi"}"##).expect("Distance:  3.125 mi"),
+        ])
         .aliases(aliases![
             alias("running-pace-calculator", "Pace per km or mile"),
             alias("race-time-predictor", "Predict 5K to marathon times"),
@@ -75,6 +87,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             fuel_cost,
         )
+        .examples(examples![
+            example("Metric trip split by two", r##"{"distance":500,"economy":6.5,"price":1.8,"passengers":2}"##).expect("Cost per person:  29.25"),
+            example("US round trip", r##"{"distance":300,"distance_unit":"mi","economy":30,"economy_unit":"mpg","price":3.5,"price_unit":"gallon","round_trip":true}"##).expect("Total cost:     70.00"),
+        ])
         .aliases(aliases![
             alias("trip-cost-calculator", "Fuel cost of a road trip"),
             alias("gas-cost-calculator", "Gas cost for a drive"),
@@ -91,6 +107,9 @@ pub fn tools() -> Vec<Tool> {
             ],
             electricity,
         )
+        .examples(examples![
+            example("A 150 W monitor for 8 hours a day", r##"{"watts":150,"hours":8,"rate":0.15}"##).expect("438.300 kWh  65.75"),
+        ])
         .aliases(aliases![
             alias("power-cost-calculator", "Running cost of a device"),
             alias("energy-cost-calculator", "kWh and cost of electricity use"),
@@ -580,5 +599,52 @@ mod tests {
         .unwrap();
         close(&out.data["periods"]["day"]["kwh"], 1.0, 1e-12);
         close(&out.data["periods"]["day"]["cost"], 0.2, 1e-12);
+    }
+
+    #[test]
+    fn health_and_trip_edges() {
+        let out = run("bmi-calculator", json!({ "weight": 45, "height": 170 })).unwrap();
+        assert!(out.text.contains("Severe thinness"), "{}", out.text);
+        assert!(run("bmi-calculator", json!({ "weight": 1500, "height": 10 })).is_err());
+        let out = run(
+            "calorie-calculator",
+            json!({ "sex": "male", "age": 25, "weight": 180, "height": 70, "units": "imperial", "activity": "very-active" }),
+        )
+        .unwrap();
+        assert!(
+            out.text.contains("BMR:                 1808 kcal/day"),
+            "{}",
+            out.text
+        );
+        let out = run("pace-calculator", json!({ "distance": 5, "time": "1h 5m" })).unwrap();
+        assert_eq!(out.data["pacePerKm"], "13:00");
+        assert_eq!(out.data["pacePerMile"], "20:55");
+        let out = run(
+            "pace-calculator",
+            json!({ "distance": 42.195, "pace": "5:00" }),
+        )
+        .unwrap();
+        assert_eq!(out.data["time"], "3:30:59");
+        assert!(run("pace-calculator", json!({ "distance": 5, "time": "25:61" })).is_err());
+        assert!(run("pace-calculator", json!({ "time": "0:00", "pace": "5:00" })).is_err());
+        assert!(
+            run(
+                "pace-calculator",
+                json!({ "distance": 10, "time": "50:00", "pace": "5:00" })
+            )
+            .is_err()
+        );
+        let out = run(
+            "fuel-cost-calculator",
+            json!({ "distance": 100, "distance_unit": "mi", "economy": 40, "economy_unit": "mpg-uk", "price": 1.5, "price_unit": "imp-gallon" }),
+        )
+        .unwrap();
+        close(&out.data["cost"], 3.75, 1e-9);
+        let out = run(
+            "electricity-cost-calculator",
+            json!({ "watts": 100, "hours": 0, "rate": 0.2 }),
+        )
+        .unwrap();
+        close(&out.data["periods"]["year"]["cost"], 0.0, 1e-12);
     }
 }

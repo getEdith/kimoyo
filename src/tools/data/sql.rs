@@ -1,5 +1,4 @@
 use std::collections::HashSet;
-use std::fmt::Write as _;
 
 use anyhow::Result;
 use serde_json::{Number, Value, json};
@@ -8,9 +7,9 @@ use super::convert::records;
 use super::table::{self, is_bool, is_date, is_integer, parse_number};
 use super::{DATA_MAX, DELIMITER, OUT, emit, invalid};
 use crate::output::Output;
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, flag, int, short, text};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 pub const DIALECTS: &[&str] = &["postgres", "mysql", "sqlite", "sqlserver"];
 
@@ -33,6 +32,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             sql_insert,
         )
+        .examples(examples![
+            example("CSV file with CREATE TABLE", r##"{"text_file":"{csv}","table":"people","create":true,"batch":2}"##).expect("CREATE TABLE \"people\" (\n  \"name\" TEXT NOT NULL,\n  \"age\" INTEGER NOT NULL"),
+            example("JSON for SQLite", r##"{"text":"[{\"id\":1,\"ok\":true}]","dialect":"sqlite","table":"t"}"##).expect("INSERT INTO \"t\" (\"id\", \"ok\") VALUES\n  (1, 1);"),
+            example("MySQL script file", r##"{"text_file":"{json}","from":"json","dialect":"mysql","table":"exports","output":"{out}/insert.sql"}"##).expect("dialect: mysql"),
+        ])
         .writes()
         .aliases(aliases![
             alias("sql-insert-generator", "INSERT statements from data"),
@@ -54,7 +58,12 @@ pub fn tools() -> Vec<Tool> {
                 int("chunk", "Split into several IN lists of at most this many values (0 for one list)", 0, 100_000).default("0"),
             ],
             sql_in_clause,
-        ),
+        )
+        .examples(examples![
+            example("Numbers stay unquoted", r##"{"text":"1\n2\n3\n2","column":"id"}"##).expect("id IN (1, 2, 3)"),
+            example("NOT IN with escaped quotes", r##"{"text":"O'Brien,Smith","column":"name","not":true}"##).expect("name NOT IN ('O''Brien', 'Smith')"),
+            example("Chunks of two", r##"{"text":"1,2,3,4,5","column":"id","chunk":2}"##).expect("(id IN (1, 2)\n  OR id IN (3, 4)\n  OR id IN (5))"),
+        ]),
         Tool::new(
             "sql-format",
             Category::Developer,
@@ -70,6 +79,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             sql_format,
         )
+        .examples(examples![
+            example("Pretty-print a query", r##"{"text":"select id, name from users where age > 18 and active = true order by name"}"##).expect("WHERE\n  age > 18\n  AND active = TRUE"),
+            example("Lowercase keywords with tabs", r##"{"text":"SELECT a FROM t","keywords":"lower","tabs":true}"##).expect("select\n\ta\nfrom\n\tt"),
+        ])
         .writes()
         .aliases(aliases![
             alias("sql-formatter", "Pretty-print SQL"),
@@ -86,6 +99,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             sql_minify,
         )
+        .examples(examples![
+            example("Strip comments and spaces", r##"{"text":"SELECT a, -- note\n  b\nFROM t /* x */ WHERE c = 'a  b'"}"##).expect("SELECT a,b FROM t WHERE c = 'a  b'"),
+            example("Keep comments", r##"{"text":"SELECT 1 /* keep */\nFROM t","keep_comments":true}"##).expect("/* keep */"),
+        ])
         .writes()
         .aliases(aliases![alias("sql-minifier", "Minify SQL")]),
     ]
@@ -139,7 +156,7 @@ pub fn literal(value: &Value, dialect: &str) -> String {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum ColumnType {
+pub enum ColumnType {
     Integer,
     BigInteger,
     Real,
@@ -150,7 +167,7 @@ enum ColumnType {
     Text,
 }
 
-fn column_type(values: &[&Value]) -> ColumnType {
+pub fn column_type(values: &[&Value]) -> ColumnType {
     let present: Vec<&&Value> = values.iter().filter(|value| !value.is_null()).collect();
     if present.is_empty() {
         return ColumnType::Text;
@@ -227,56 +244,123 @@ pub struct InsertOptions<'a> {
     pub create: bool,
 }
 
-pub fn insert_sql(headers: &[String], rows: &[Vec<Value>], options: &InsertOptions<'_>) -> String {
-    let dialect = options.dialect;
-    let table = quote_identifier(options.table, dialect);
-    let columns: Vec<String> = headers
+pub fn column_names(headers: &[String], dialect: &str) -> Vec<String> {
+    headers
         .iter()
         .map(|name| name.split('.').collect::<Vec<_>>().join("_"))
         .map(|name| quote_identifier(&name, dialect))
+        .collect()
+}
+
+pub fn create_table(table: &str, columns: &[(String, ColumnType, bool)], dialect: &str) -> String {
+    let definitions: Vec<String> = columns
+        .iter()
+        .map(|(column, kind, not_null)| {
+            let not_null = if *not_null { " NOT NULL" } else { "" };
+            format!("  {column} {}{not_null}", sql_type(*kind, dialect))
+        })
         .collect();
-    let mut out = String::new();
+    format!(
+        "CREATE TABLE {} (\n{}\n);",
+        quote_identifier(table, dialect),
+        definitions.join(",\n")
+    )
+}
+
+pub struct InsertWriter {
+    head: String,
+    dialect: String,
+    batch: usize,
+    in_batch: usize,
+    pending: &'static str,
+}
+
+impl InsertWriter {
+    pub fn new(table: &str, columns: &[String], options: &InsertOptions<'_>) -> Self {
+        let dialect = options.dialect;
+        let batch = if dialect == "sqlserver" {
+            options.batch.min(1000)
+        } else {
+            options.batch
+        };
+        Self {
+            head: format!(
+                "INSERT INTO {} ({}) VALUES\n",
+                quote_identifier(table, dialect),
+                columns.join(", ")
+            ),
+            dialect: dialect.to_owned(),
+            batch: batch.max(1),
+            in_batch: 0,
+            pending: "",
+        }
+    }
+
+    pub fn statement(&mut self, out: &mut impl std::io::Write, text: &str) -> Result<()> {
+        self.close(out)?;
+        out.write_all(self.pending.as_bytes())?;
+        out.write_all(text.as_bytes())?;
+        self.pending = "\n\n";
+        Ok(())
+    }
+
+    pub fn row(&mut self, out: &mut impl std::io::Write, values: &[Value]) -> Result<()> {
+        if self.in_batch == 0 {
+            out.write_all(self.pending.as_bytes())?;
+            out.write_all(self.head.as_bytes())?;
+            out.write_all(b"  (")?;
+        } else {
+            out.write_all(b",\n  (")?;
+        }
+        for (index, value) in values.iter().enumerate() {
+            if index > 0 {
+                out.write_all(b", ")?;
+            }
+            out.write_all(literal(value, &self.dialect).as_bytes())?;
+        }
+        out.write_all(b")")?;
+        self.in_batch += 1;
+        if self.in_batch == self.batch {
+            self.close(out)?;
+        }
+        Ok(())
+    }
+
+    pub fn close(&mut self, out: &mut impl std::io::Write) -> Result<()> {
+        if self.in_batch > 0 {
+            out.write_all(b";")?;
+            self.in_batch = 0;
+            self.pending = "\n";
+        }
+        Ok(())
+    }
+}
+
+pub fn write_inserts(
+    out: &mut impl std::io::Write,
+    headers: &[String],
+    rows: &[Vec<Value>],
+    options: &InsertOptions<'_>,
+) -> Result<()> {
+    let dialect = options.dialect;
+    let columns = column_names(headers, dialect);
+    let mut writer = InsertWriter::new(options.table, &columns, options);
     if options.create {
-        let _ = writeln!(out, "CREATE TABLE {table} (");
-        let definitions: Vec<String> = columns
+        let definitions: Vec<(String, ColumnType, bool)> = columns
             .iter()
             .enumerate()
             .map(|(index, column)| {
                 let values: Vec<&Value> = rows.iter().filter_map(|row| row.get(index)).collect();
-                let not_null = if !values.is_empty() && values.iter().all(|value| !value.is_null())
-                {
-                    " NOT NULL"
-                } else {
-                    ""
-                };
-                format!(
-                    "  {column} {}{not_null}",
-                    sql_type(column_type(&values), dialect)
-                )
+                let not_null = !values.is_empty() && values.iter().all(|value| !value.is_null());
+                (column.clone(), column_type(&values), not_null)
             })
             .collect();
-        out.push_str(&definitions.join(",\n"));
-        out.push_str("\n);\n\n");
+        writer.statement(out, &create_table(options.table, &definitions, dialect))?;
     }
-    let batch = if dialect == "sqlserver" {
-        options.batch.min(1000)
-    } else {
-        options.batch
-    };
-    let column_list = columns.join(", ");
-    for chunk in rows.chunks(batch.max(1)) {
-        let _ = writeln!(out, "INSERT INTO {table} ({column_list}) VALUES");
-        let tuples: Vec<String> = chunk
-            .iter()
-            .map(|row| {
-                let values: Vec<String> = row.iter().map(|value| literal(value, dialect)).collect();
-                format!("  ({})", values.join(", "))
-            })
-            .collect();
-        out.push_str(&tuples.join(",\n"));
-        out.push_str(";\n");
+    for row in rows {
+        writer.row(out, row)?;
     }
-    out.trim_end().to_owned()
+    writer.close(out)
 }
 
 fn padded_number(cell: &str) -> bool {
@@ -376,14 +460,11 @@ fn sql_insert(args: &Args) -> Result<Output> {
         batch: args.usize("batch")?,
         create: args.bool("create"),
     };
-    let result = insert_sql(&headers, &rows, &options);
-    emit(
-        args,
-        result,
-        "insert",
-        "sql",
-        json!({ "rows": rows.len(), "columns": headers.len(), "dialect": options.dialect }),
-    )
+    let facts = json!({ "rows": rows.len(), "columns": headers.len(), "dialect": options.dialect });
+    super::sink::stream(args, "insert", "sql", |sink| {
+        write_inserts(sink, &headers, &rows, &options)?;
+        Ok(facts)
+    })
 }
 
 fn sql_in_clause(args: &Args) -> Result<Output> {
@@ -742,6 +823,81 @@ mod tests {
         assert_eq!(
             minify_sql("select $$ a  b $$, /*+ hint */ \"x  y\"  from [t]", false),
             "select $$ a  b $$,/*+ hint */ \"x  y\" from [t]"
+        );
+    }
+
+    #[test]
+    fn insert_batches_and_empty_tables() {
+        let three = "id\n1\n2\n3\n";
+        assert_eq!(
+            run(
+                "sql-insert",
+                json!({ "text": three, "batch": 2, "table": "t" })
+            )
+            .unwrap()
+            .text,
+            "INSERT INTO \"t\" (\"id\") VALUES\n  (1),\n  (2);\nINSERT INTO \"t\" (\"id\") VALUES\n  (3);"
+        );
+        assert_eq!(
+            run(
+                "sql-insert",
+                json!({ "text": three, "batch": 3, "table": "t" })
+            )
+            .unwrap()
+            .text,
+            "INSERT INTO \"t\" (\"id\") VALUES\n  (1),\n  (2),\n  (3);"
+        );
+        assert_eq!(
+            run(
+                "sql-insert",
+                json!({ "text": "id,name\n", "create": true, "table": "s.t" })
+            )
+            .unwrap()
+            .text,
+            "CREATE TABLE \"s\".\"t\" (\n  \"id\" TEXT,\n  \"name\" TEXT\n);"
+        );
+        let rows = (0..1500).fold(String::new(), |mut rows, index| {
+            rows.push_str(&index.to_string());
+            rows.push('\n');
+            rows
+        });
+        let server = run(
+            "sql-insert",
+            json!({ "text": format!("n\n{rows}"), "dialect": "sqlserver", "batch": 5000 }),
+        )
+        .unwrap();
+        assert_eq!(
+            server
+                .text
+                .matches("INSERT INTO [data] ([n]) VALUES")
+                .count(),
+            2
+        );
+        assert!(server.text.ends_with("  (1499);"));
+    }
+
+    #[test]
+    fn insert_quotes_unicode_and_big_numbers() {
+        let output = run(
+            "sql-insert",
+            json!({ "text": "[{\"name\":\"Zoë O'Neil\",\"n\":9223372036854775807,\"tags\":[1]}]", "dialect": "sqlserver", "create": true }),
+        )
+        .unwrap();
+        assert_eq!(
+            output.text,
+            "CREATE TABLE [data] (\n  [name] NVARCHAR(MAX) NOT NULL,\n  [n] BIGINT NOT NULL,\n  [tags] NVARCHAR(MAX) NOT NULL\n);\n\nINSERT INTO [data] ([name], [n], [tags]) VALUES\n  (N'Zoë O''Neil', 9223372036854775807, '[1]');"
+        );
+        let mysql = run(
+            "sql-insert",
+            json!({ "text": "a\nback\\slash\n", "dialect": "mysql" }),
+        )
+        .unwrap();
+        assert!(mysql.text.ends_with("('back\\\\slash');"), "{}", mysql.text);
+        let padded = run("sql-insert", json!({ "text": "zip\n007\n12\n" })).unwrap();
+        assert!(
+            padded.text.ends_with("  ('007'),\n  ('12');"),
+            "{}",
+            padded.text
         );
     }
 }

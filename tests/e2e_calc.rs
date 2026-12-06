@@ -295,3 +295,121 @@ fn styles_colors_and_css() {
     close(&data["column"], 78.0, 1e-9);
     invalid(&["color-tools", "notacolor"]);
 }
+
+#[test]
+fn calendar_edge_cases() {
+    let data = json(&[
+        "add-days",
+        "2024-02-29",
+        "--years",
+        "1",
+        "--timezone",
+        "UTC",
+    ]);
+    assert_eq!(data["resultDate"], "2025-02-28");
+    let data = json(&["add-days", "1900-02-28", "--days", "1", "--timezone", "UTC"]);
+    assert_eq!(data["resultDate"], "1900-03-01");
+    let data = json(&["add-days", "2000-02-28", "--days", "1", "--timezone", "UTC"]);
+    assert_eq!(data["resultDate"], "2000-02-29");
+    let data = json(&[
+        "add-days",
+        "2026-03-08 01:30",
+        "--hours",
+        "1",
+        "--timezone",
+        "America/New_York",
+    ]);
+    assert_eq!(
+        data["result"],
+        "2026-03-08T03:30:00-04:00[America/New_York]"
+    );
+    let data = json(&[
+        "date-difference",
+        "--from",
+        "2026-03-08 00:00",
+        "--to",
+        "2026-03-09 00:00",
+        "--timezone",
+        "America/New_York",
+    ]);
+    assert_eq!(data["totalHours"], 23.0);
+    let data = json(&[
+        "age-calculator",
+        "2000-02-29",
+        "--at",
+        "2027-02-28",
+        "--timezone",
+        "UTC",
+    ]);
+    assert_eq!(data["years"], 27);
+    assert_eq!(data["birthdayToday"], true);
+    assert!(
+        invalid(&["add-days", "9999-12-30", "--days", "5", "--timezone", "UTC"])
+            .contains("out of range")
+    );
+    assert_eq!(
+        ok(&[
+            "relative-time",
+            "2026-12-01",
+            "--now",
+            "2026-12-06",
+            "--timezone",
+            "UTC"
+        ])
+        .trim(),
+        "5 days ago"
+    );
+}
+
+#[test]
+fn calculators_at_their_limits() {
+    let text = ok(&[
+        "savings-goal",
+        "--goal",
+        "10000",
+        "--current",
+        "1000",
+        "--monthly",
+        "500",
+    ]);
+    assert!(text.contains("Time to goal:     1 year 6 months"), "{text}");
+    let text = ok(&[
+        "inflation-calculator",
+        "--amount",
+        "1000",
+        "--rate=-50",
+        "--years",
+        "10",
+    ]);
+    assert!(text.contains("Purchasing power gained"), "{text}");
+    assert!(
+        ok(&["quadratic-solver", "--a", "1", "--b=-3", "--c", "2"]).starts_with("x^2 - 3x + 2 = 0")
+    );
+    let data = json(&["prime-checker", "9223372036854775807"]);
+    assert_eq!(
+        data["factorization"],
+        "7^2 x 73 x 127 x 337 x 92737 x 649657"
+    );
+    let data = json(&["factorial-calculator", "20000"]);
+    assert_eq!(data["digits"], 77338);
+    let data = json(&["ratio-calculator", "--a", "0.0000000001", "--b", "3"]);
+    assert_eq!(data["simplified"], "1:30,000,000,000");
+    assert_eq!(
+        ok(&["unit-converter", "1e18", "--from", "TB", "--to", "bit"]).trim(),
+        "1e18 TB = 8e30 b"
+    );
+    assert_eq!(
+        ok(&["torque-converter", "100", "--from", "lb-ft", "--to", "Nm"]).trim(),
+        "100 lbf-ft = 135.581794833 Nm"
+    );
+    let data = json(&["force-converter", "1", "--from", "kgf", "--to", "N"]);
+    close(&data["result"], 9.80665, 1e-12);
+    assert!(invalid(&["scientific-calculator", "log(0)"]).contains("greater than zero"));
+    assert!(invalid(&["amount-in-words", "100.5", "--currency", "jpy"]).contains("whole number"));
+    let words = ok(&["number-to-words", &"9".repeat(66)]);
+    assert!(
+        words.starts_with("nine hundred ninety-nine vigintillion"),
+        "{words}"
+    );
+    invalid(&["number-to-words", &format!("1{}", "0".repeat(66))]);
+}

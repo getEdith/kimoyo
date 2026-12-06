@@ -1,5 +1,5 @@
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 use image::codecs::ico::{IcoEncoder, IcoFrame};
@@ -8,16 +8,18 @@ use image::{DynamicImage, ExtendedColorType, ImageEncoder as _, RgbaImage};
 use serde_json::{Value, json};
 
 use super::common::{
-    Encoding, Format, OUT_HELP, color_arg, detect, encode, invalid, load, requested_format,
-    resize_to_fit, single_target,
+    Encoding, Format, OUT_HELP, color_arg, detect, encode, invalid, load, parallel,
+    requested_format, resize_to_fit, single_target,
 };
 use super::meta::strip_gif;
 use crate::output::{self, Output};
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, files, flag, int, list, out, short};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
-const FORMATS: &[&str] = &["png", "jpeg", "webp", "gif", "bmp", "tiff", "ico", "qoi"];
+const FORMATS: &[&str] = &[
+    "png", "jpeg", "webp", "gif", "bmp", "tiff", "ico", "qoi", "tga", "pnm", "hdr", "farbfeld",
+];
 const ICO_SIZES: [u32; 7] = [16, 24, 32, 48, 64, 128, 256];
 
 pub fn tools() -> Vec<Tool> {
@@ -25,7 +27,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "image-convert",
             Category::Image,
-            "Convert images between PNG, JPEG, WebP (lossless), GIF, BMP, TIFF, ICO and QOI, optionally shrinking them",
+            "Convert images between PNG, JPEG, WebP (lossless), GIF, BMP, TIFF, ICO, QOI, TGA, PNM, HDR and farbfeld (DDS is read too), optionally shrinking them",
             params![
                 files("input", "Images to convert").pos(),
                 choice("format", "Target format", FORMATS),
@@ -37,6 +39,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             image_convert,
         )
+        .examples(examples![
+            example("PNG to lossless WebP", r##"{"input":["{image}"],"format":"webp","output":"{out}/photo.webp"}"##).expect("webp: lossless"),
+            example("Batch to JPEG, at most 400 pixels wide", r##"{"input":["{image}","{alpha}"],"format":"jpeg","max_width":400,"output":"{out}"}"##).expect("400x250"),
+            example("JPEG to Targa", r##"{"input":["{photo}"],"format":"tga","output":"{out}/photo.tga"}"##).expect("format: tga"),
+        ])
         .writes()
         .aliases(aliases![
             alias("batch-convert", "Convert many images to one format at once"),
@@ -49,6 +56,14 @@ pub fn tools() -> Vec<Tool> {
             alias("webp-to-png", "Convert WebP images to PNG").preset(&[("format", "png")]),
             alias("bmp-to-png", "Convert BMP bitmaps to PNG").preset(&[("format", "png")]),
             alias("gif-to-png", "Convert a GIF (first frame) to PNG").preset(&[("format", "png")]),
+            alias("tiff-to-png", "Convert TIFF images to PNG").preset(&[("format", "png")]),
+            alias("tga-to-png", "Convert Targa (TGA) images to PNG").preset(&[("format", "png")]),
+            alias("png-to-tga", "Convert PNG images to Targa (TGA)").preset(&[("format", "tga")]),
+            alias("ppm-to-png", "Convert PPM, PGM, PBM and PAM images to PNG").preset(&[("format", "png")]),
+            alias("dds-to-png", "Convert DirectDraw Surface (DDS) textures to PNG").preset(&[("format", "png")]),
+            alias("hdr-to-png", "Convert Radiance HDR images to PNG").preset(&[("format", "png")]),
+            alias("qoi-to-png", "Convert QOI images to PNG").preset(&[("format", "png")]),
+            alias("png-to-qoi", "Convert PNG images to QOI").preset(&[("format", "qoi")]),
         ]),
         Tool::new(
             "image-compress",
@@ -66,6 +81,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             image_compress,
         )
+        .examples(examples![
+            example("Recompress a JPEG at quality 70", r##"{"input":["{photo}"],"quality":70,"output":"{out}/photo-small.jpg"}"##).expect("percent_saved"),
+            example("Reduce a PNG to 32 colors", r##"{"input":["{image}"],"colors":32,"output":"{out}/photo-32.png"}"##).expect("size: 640x400"),
+            example("Downscale for the web", r##"{"input":["{photo}"],"max_width":400,"output":"{out}/web.jpg"}"##).expect("size: 400x300"),
+        ])
         .writes()
         .aliases(aliases![
             alias("image-optimizer", "Optimize images for the web with smaller file sizes"),
@@ -82,6 +102,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             image_to_ico,
         )
+        .examples(examples![
+            example("Every standard size", r##"{"input":"{alpha}","output":"{out}/favicon.ico"}"##).expect("sizes: [16,32,48,64,128,256]"),
+            example("Only 16 and 32 pixels", r##"{"input":"{image}","sizes":["16","32"],"output":"{out}/small.ico"}"##).expect("sizes: [16,32]"),
+        ])
         .writes(),
     ]
 }
@@ -108,22 +132,26 @@ fn image_convert(args: &Args) -> Result<Output> {
         detect(input)?;
     }
     let targets = output::targets(args, &inputs, "", &|_| format.ext().to_owned());
-    let mut results = Vec::new();
-    for (input, target) in inputs.iter().zip(&targets) {
+    if let Some(input) = inputs
+        .iter()
+        .zip(&targets)
+        .find_map(|(input, target)| (input == target).then_some(input))
+    {
+        return Err(invalid(format!(
+            "refusing to overwrite the input {}",
+            input.display()
+        )));
+    }
+    let jobs: Vec<(&PathBuf, &PathBuf)> = inputs.iter().zip(&targets).collect();
+    let results = parallel(&jobs, |(input, target)| {
         let mut image = shrink(load(input)?, args);
         if format == Format::Ico {
             image = resize_to_fit(&image, 256, 256);
         }
-        if target == input {
-            return Err(invalid(format!(
-                "refusing to overwrite the input {}",
-                input.display()
-            )));
-        }
         let bytes = encode(&image, format, options)?;
         output::write(target, &bytes)?;
-        results.push((image.width(), image.height(), format));
-    }
+        Ok((image.width(), image.height(), format))
+    })?;
     let mut extra = super::common::summary(&results);
     if let Some(object) = extra.as_object_mut() {
         drop(object.insert("format".to_owned(), json!(format.name())));
@@ -208,8 +236,8 @@ fn image_compress(args: &Args) -> Result<Output> {
         let format = match wanted {
             "keep" => {
                 let base = match detected {
-                    Format::Ico | Format::Bmp | Format::Qoi | Format::Tiff => Format::Png,
-                    other => other,
+                    Format::Jpeg | Format::Png | Format::Webp | Format::Gif => detected,
+                    _ => Format::Png,
                 };
                 if inputs.len() == 1 {
                     requested_format(args)?.unwrap_or(base)
@@ -237,11 +265,13 @@ fn image_compress(args: &Args) -> Result<Output> {
     };
     let colors = args.opt_int("colors").map(|c| c as usize);
     let resizing = args.has("max_width") || args.has("max_height");
-    let mut before_total = 0u64;
-    let mut after_total = 0u64;
-    let mut kept = 0usize;
-    let mut sizes = Vec::new();
-    for ((input, target), format) in inputs.iter().zip(&targets).zip(&formats) {
+    let jobs: Vec<(&PathBuf, &PathBuf, Format)> = inputs
+        .iter()
+        .zip(&targets)
+        .zip(formats.iter().copied())
+        .map(|((input, target), format)| (input, target, format))
+        .collect();
+    let results = parallel(&jobs, |(input, target, format)| {
         let original =
             fs::read(input).with_context(|| format!("failed to read {}", input.display()))?;
         let detected = detect(input)?;
@@ -251,23 +281,30 @@ fn image_compress(args: &Args) -> Result<Output> {
             (Format::Gif, _) if detected == Format::Gif && !resizing => strip_gif(&original)?,
             _ => encode(&image, *format, options)?,
         };
+        let mut unchanged = false;
         if bytes.len() >= original.len()
             && *format == detected
             && !resizing
             && !args.bool("allow_larger")
         {
             bytes.clone_from(&original);
-            kept += 1;
+            unchanged = true;
         }
-        before_total += original.len() as u64;
-        after_total += bytes.len() as u64;
         output::write(target, &bytes)?;
-        sizes.push(Value::String(format!(
-            "{}x{}",
-            image.width(),
-            image.height()
-        )));
-    }
+        Ok((
+            original.len() as u64,
+            bytes.len() as u64,
+            unchanged,
+            format!("{}x{}", image.width(), image.height()),
+        ))
+    })?;
+    let before_total: u64 = results.iter().map(|result| result.0).sum();
+    let after_total: u64 = results.iter().map(|result| result.1).sum();
+    let kept = results.iter().filter(|result| result.2).count();
+    let sizes: Vec<Value> = results
+        .iter()
+        .map(|result| Value::String(result.3.clone()))
+        .collect();
     let saved = before_total.saturating_sub(after_total);
     let percent = if before_total == 0 {
         0.0

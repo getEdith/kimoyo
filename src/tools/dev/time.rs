@@ -10,9 +10,9 @@ use serde_json::{Value, json};
 
 use super::invalid;
 use crate::output::Output;
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, int, short};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 pub fn tools() -> Vec<Tool> {
     vec![
@@ -31,6 +31,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             timestamp,
         )
+        .examples(examples![
+            example("Unix seconds to dates", r##"{"value":"1700000000","zone":"UTC"}"##).expect("2023-11-14T22:13:20Z"),
+            example("Local time in another zone", r##"{"value":"2024-07-04 09:30","zone":"America/New_York"}"##).expect("2024-07-04T13:30:00Z"),
+            example("Milliseconds with a custom format", r##"{"value":"1700000000123","zone":"+05:30","format":"%A %d %B %Y %H:%M"}"##).expect("Wednesday 15 November 2023 03:43"),
+        ])
         .aliases(aliases![
             alias("timestamp-converter", "Convert timestamps and dates"),
             alias("unix-timestamp", "Unix timestamp to date and back"),
@@ -50,6 +55,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             cron,
         )
+        .examples(examples![
+            example("Weekday mornings", r##"{"expression":"30 9 * * 1-5","zone":"UTC","from":"2026-01-01T00:00:00Z","count":3}"##).expect("Fri 2026-01-02 09:30:00 +00:00"),
+            example("Daily across a DST change", r##"{"expression":"30 2 * * *","zone":"America/New_York","from":"2026-03-07","count":3}"##).expect("Sun 2026-03-08 03:00:00 -04:00"),
+            example("Shortcut", r##"{"expression":"@hourly","from":"2026-01-01T00:10:00Z","count":2}"##).expect("2026-01-01T01:00:00Z"),
+        ])
         .aliases(aliases![
             alias("cron-helper", "Explain cron expressions and preview runs"),
             alias("cron-explainer", "Cron expression in plain English"),
@@ -63,7 +73,7 @@ pub(super) fn iso_utc(seconds: i64) -> String {
 }
 
 pub(super) fn relative(diff: i64) -> String {
-    const UNITS: [(&str, i64); 6] = [
+    const UNITS: [(&str, u64); 6] = [
         ("year", 365 * 86_400),
         ("month", 30 * 86_400),
         ("day", 86_400),
@@ -74,7 +84,7 @@ pub(super) fn relative(diff: i64) -> String {
     if diff == 0 {
         return "now".to_owned();
     }
-    let mut rest = diff.unsigned_abs() as i64;
+    let mut rest = diff.unsigned_abs();
     let mut parts = Vec::new();
     for (name, size) in UNITS {
         if rest >= size && parts.len() < 2 {
@@ -524,5 +534,182 @@ mod tests {
         .unwrap();
         assert_eq!(out.data["next"][0]["utc"], "2024-01-01T10:15:00Z");
         assert!(run("cron", json!({ "expression": "61 * * * *" })).is_err());
+    }
+
+    fn instant(value: &str, zone: &str) -> Value {
+        run("timestamp", json!({ "value": value, "zone": zone }))
+            .unwrap()
+            .data
+    }
+
+    fn runs(expression: &str, zone: &str, from: &str, count: u32) -> Vec<String> {
+        run(
+            "cron",
+            json!({ "expression": expression, "zone": zone, "from": from, "count": count }),
+        )
+        .unwrap()
+        .data["next"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|run| run["local"].as_str().unwrap().to_owned())
+            .collect()
+    }
+
+    #[test]
+    fn numeric_precisions_and_signs() {
+        let data = instant("1700000000.5", "UTC");
+        assert_eq!(data["utc"], "2023-11-14T22:13:20.5Z");
+        assert_eq!(data["unixNanoseconds"], "1700000000500000000");
+        assert_eq!(instant("1700000000123456", "UTC")["detected"], "us");
+        let data = instant("1700000000123456789", "UTC");
+        assert_eq!(data["detected"], "ns");
+        assert_eq!(data["utc"], "2023-11-14T22:13:20.123456789Z");
+        let data = instant("-1", "UTC");
+        assert_eq!(data["utc"], "1969-12-31T23:59:59Z");
+        assert_eq!(data["weekday"], "Wednesday");
+        let data = run(
+            "timestamp",
+            json!({ "value": "1700000000", "unit": "ms", "zone": "UTC" }),
+        )
+        .unwrap()
+        .data;
+        assert_eq!(data["utc"], "1970-01-20T16:13:20Z");
+        for bad in [
+            json!({ "value": "99999999999999999999999", "unit": "ns" }),
+            json!({ "value": "99999999999999", "unit": "s" }),
+            json!({ "value": "1700000000", "format": "%" }),
+            json!({ "value": "2024-13-01" }),
+        ] {
+            let error = run("timestamp", bad.clone()).unwrap_err();
+            assert!(
+                error.downcast_ref::<crate::spec::Invalid>().is_some(),
+                "{bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn zones_offsets_and_dst() {
+        let data = instant("2024-11-03 01:30", "America/New_York");
+        assert_eq!(data["local"], "2024-11-03T01:30:00-04:00");
+        let data = instant("2024-03-10 02:30", "America/New_York");
+        assert_eq!(data["local"], "2024-03-10T03:30:00-04:00");
+        assert_eq!(data["utc"], "2024-03-10T07:30:00Z");
+        let data = instant("2024-02-29", "Asia/Kolkata");
+        assert_eq!(data["utc"], "2024-02-28T18:30:00Z");
+        assert_eq!(data["leapYear"], true);
+        assert_eq!(data["dayOfYear"], 60);
+        assert_eq!(
+            instant("1700000000", "UTC+0530")["local"],
+            "2023-11-15T03:43:20+05:30"
+        );
+        assert_eq!(
+            instant("1700000000", "-08:00")["local"],
+            "2023-11-14T14:13:20-08:00"
+        );
+        assert_eq!(instant("1700000000", "GMT")["zone"], "UTC");
+        assert_eq!(
+            instant("2024-05-01T12:00:00+05:30[Asia/Kolkata]", "UTC")["utc"],
+            "2024-05-01T06:30:00Z"
+        );
+        assert_eq!(
+            instant("2021-01-03T12:00:00Z", "UTC")["isoWeek"],
+            "2020-W53"
+        );
+        for zone in ["+26:00", "+05:60", "Mars/Base"] {
+            assert!(
+                run("timestamp", json!({ "value": "0", "zone": zone })).is_err(),
+                "{zone}"
+            );
+        }
+    }
+
+    #[test]
+    fn relative_and_durations_at_extremes() {
+        assert_eq!(relative(0), "now");
+        assert_eq!(relative(1), "in 1 second");
+        assert_eq!(relative(-59), "59 seconds ago");
+        assert_eq!(relative(i64::MIN), "292471208677 years 6 months ago");
+        assert_eq!(relative(i64::MAX), "in 292471208677 years 6 months");
+        assert_eq!(parse_duration("9223372036854775807"), Some(i64::MAX));
+        assert_eq!(parse_duration("9999999999999999999y"), None);
+        assert_eq!(parse_duration("300000000000y"), None);
+        assert_eq!(parse_duration("-5"), None);
+        assert_eq!(parse_duration("h"), None);
+        assert_eq!(parse_duration(""), None);
+        assert_eq!(parse_duration("1 Hour, 2 MINS"), Some(3_720));
+    }
+
+    #[test]
+    fn cron_across_dst_transitions() {
+        assert_eq!(
+            runs("30 2 * * *", "America/New_York", "2026-03-07", 3),
+            [
+                "2026-03-07T02:30:00-05:00",
+                "2026-03-08T03:00:00-04:00",
+                "2026-03-09T02:30:00-04:00"
+            ]
+        );
+        assert_eq!(
+            runs("30 1 * * *", "America/New_York", "2026-10-31", 3),
+            [
+                "2026-10-31T01:30:00-04:00",
+                "2026-11-01T01:30:00-04:00",
+                "2026-11-02T01:30:00-05:00"
+            ]
+        );
+        assert_eq!(
+            runs("0 * * * *", "Europe/London", "2026-03-29T00:30:00Z", 2),
+            ["2026-03-29T02:00:00+01:00", "2026-03-29T03:00:00+01:00"]
+        );
+        assert_eq!(
+            runs("0 12 * * *", "+05:30", "2026-01-01T00:00:00Z", 1),
+            ["2026-01-01T12:00:00+05:30"]
+        );
+    }
+
+    #[test]
+    fn cron_shapes() {
+        assert_eq!(
+            runs("0 0 31 * *", "UTC", "2026-01-01T00:00:00Z", 3),
+            [
+                "2026-01-31T00:00:00+00:00",
+                "2026-03-31T00:00:00+00:00",
+                "2026-05-31T00:00:00+00:00"
+            ]
+        );
+        assert_eq!(
+            runs("0 0 29 2 *", "UTC", "2026-01-01T00:00:00Z", 2),
+            ["2028-02-29T00:00:00+00:00", "2032-02-29T00:00:00+00:00"]
+        );
+        let out = run(
+            "cron",
+            json!({ "expression": "0 30 9 * * *", "from": "2026-01-01T00:00:00Z", "count": 1 }),
+        )
+        .unwrap();
+        assert_eq!(out.data["fields"]["second"], "0");
+        assert_eq!(out.data["fields"]["hour"], "9");
+        assert_eq!(out.data["next"][0]["utc"], "2026-01-01T09:30:00Z");
+        let out = run(
+            "cron",
+            json!({ "expression": "0 0 0 1 1 * 2020", "from": "2026-01-01T00:00:00Z" }),
+        )
+        .unwrap();
+        assert!(out.text.contains("(no upcoming runs)"));
+        assert_eq!(out.data["fields"]["year"], "2020");
+        let out = run(
+            "cron",
+            json!({ "expression": "0 0 30 2 *", "from": "2026-01-01T00:00:00Z" }),
+        )
+        .unwrap();
+        assert_eq!(out.data["next"], json!([]));
+        for bad in ["not cron", "61 * * * *", "* * * * * * * *", "0 0 * * 8"] {
+            let error = run("cron", json!({ "expression": bad })).unwrap_err();
+            assert!(
+                error.downcast_ref::<crate::spec::Invalid>().is_some(),
+                "{bad}"
+            );
+        }
     }
 }

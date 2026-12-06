@@ -1,21 +1,23 @@
 # Files and archives
 
-17 tools.
+19 tools.
 
 - [`batch-rename`](#batch-rename): Rename many files with a pattern, find and replace, numbering and case changes; previews unless apply is set
+- [`compress-file`](#compress-file): Compress single files with gzip, xz, bzip2 or zstd, streaming with bounded memory
 - [`contact-sheet`](#contact-sheet): Make a contact sheet: a grid of labeled thumbnails of many images in one picture
+- [`decompress-file`](#decompress-file): Decompress gzip, xz, bzip2 or zstd files, detecting the format from the content; a corrupt or truncated stream is reported and nothing is written
 - [`decrypt-file`](#decrypt-file): Decrypt a file made by encrypt-file; a wrong password is reported and nothing is written
 - [`duplicate-files`](#duplicate-files): Find identical files in a folder by size, then by BLAKE3 hash
 - [`encrypt-file`](#encrypt-file): Encrypt a file with a password using AES-256-GCM and Argon2id, streaming in chunks
 - [`file-compare`](#file-compare): Compare two files byte for byte and report the first difference
-- [`file-hash`](#file-hash): Compute MD5, SHA-1, SHA-2, SHA-3, BLAKE3 or CRC32 checksums of files, and verify them against an expected digest
+- [`file-hash`](#file-hash): Compute MD5, SHA-1, SHA-2, SHA-3, BLAKE3, CRC32 or xxHash checksums of files in parallel, and verify them against an expected digest
 - [`file-inspector`](#file-inspector): Show a file's size, real type from its content, MIME, timestamps, permissions and hashes
 - [`file-type-detector`](#file-type-detector): Detect file types from magic bytes rather than the extension, and flag mismatched extensions
 - [`folder-inspector`](#folder-inspector): Walk a folder and report totals by type and extension, the largest files and the deepest paths
 - [`hex-viewer`](#hex-viewer): Hex dump part of a file with offsets and an ASCII column, and search for text or bytes
-- [`tar-create`](#tar-create): Create a .tar or .tar.gz archive from files and folders
-- [`tar-extract`](#tar-extract): Extract a .tar or .tar.gz archive safely: entries that escape the folder are refused and existing files are kept unless overwrite is set
-- [`tar-list`](#tar-list): List the entries of a .tar or .tar.gz archive and check that it reads cleanly
+- [`tar-create`](#tar-create): Create a .tar, .tar.gz, .tar.xz, .tar.bz2 or .tar.zst archive from files and folders
+- [`tar-extract`](#tar-extract): Extract a tar archive (plain, .tar.gz, .tar.xz, .tar.bz2 or .tar.zst) safely: entries that escape the folder are refused and existing files are kept unless overwrite is set
+- [`tar-list`](#tar-list): List the entries of a tar archive, plain or compressed with gzip, xz, bzip2 or zstd, and check that it reads cleanly
 - [`zip-create`](#zip-create): Create a ZIP archive from files and folders, keeping folder structure, permissions and dates
 - [`zip-extract`](#zip-extract): Extract a ZIP archive safely: entries that escape the folder are refused and existing files are kept unless overwrite is set
 - [`zip-list`](#zip-list): List the entries of a ZIP archive with sizes and compression ratios, and test their integrity
@@ -24,8 +26,37 @@
 
 Rename many files with a pattern, find and replace, numbering and case changes; previews unless apply is set
 
+Lowercase every extension:
+
 ```bash
-kimoyo batch-rename <file>
+kimoyo batch-rename photo.jpg photo.png --ext-case lower
+```
+
+Number files in name order:
+
+```bash
+kimoyo batch-rename photo.jpg photo.png animation.gif --pattern 'holiday-{n:03}{ext}'
+```
+
+Regex replace and change case:
+
+```bash
+kimoyo batch-rename data.csv data.json --find '^data$' --replace export --regex --case upper
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "batch-rename",
+  "arguments": {
+    "input": [
+      "photo.jpg",
+      "photo.png"
+    ],
+    "ext_case": "lower"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -47,12 +78,87 @@ Writes files.
 
 Aliases: `bulk-rename`, `file-renamer`.
 
+## compress-file
+
+Compress single files with gzip, xz, bzip2 or zstd, streaming with bounded memory
+
+Gzip a file:
+
+```bash
+kimoyo compress-file notes.txt -o out/notes.txt.gz
+```
+
+Smallest xz of several files:
+
+```bash
+kimoyo compress-file data.csv data.json --format xz --level 9 -o out
+```
+
+bzip2 a file:
+
+```bash
+kimoyo compress-file notes.txt --format bzip2 -o out/notes.txt.bz2
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "compress-file",
+  "arguments": {
+    "input": [
+      "notes.txt"
+    ],
+    "output": "out/notes.txt.gz"
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `input` | 1 to 1000 paths to existing files | yes |  | Files to compress; each becomes its own compressed file |
+| `format` | one of: gzip, xz, bzip2, zstd | no | `gzip` | Compression format |
+| `level` | integer, 1 to 9 | no | `6` | Level from 1 (fastest) to 9 (smallest); xz stops at preset 6 to stay under 100 MB of memory and zstd always uses its fast level |
+| `output` | output path | no |  | Compressed file to write, or a folder when several inputs are given (default: the input name plus .gz, .xz, .bz2 or .zst) |
+
+Writes files.
+
+Aliases: `gzip`, `xz-compress`, `bzip2-compress`, `zstd-compress`, `file-compressor`.
+
 ## contact-sheet
 
 Make a contact sheet: a grid of labeled thumbnails of many images in one picture
 
+Labeled sheet with a title:
+
 ```bash
-kimoyo contact-sheet <file>
+kimoyo contact-sheet photo.png photo.jpg logo.png animation.gif --columns 2 --thumb 160 --title 'Shoot 2026-12-06' -o out/sheet.png
+```
+
+Thumbnails only:
+
+```bash
+kimoyo contact-sheet photo.png photo.jpg logo.png --columns 3 --thumb 120 --gap 8 --no-labels -o out/strip.jpg
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "contact-sheet",
+  "arguments": {
+    "input": [
+      "photo.png",
+      "photo.jpg",
+      "logo.png",
+      "animation.gif"
+    ],
+    "columns": 2,
+    "thumb": 160,
+    "title": "Shoot 2026-12-06",
+    "output": "out/sheet.png"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -68,12 +174,66 @@ kimoyo contact-sheet <file>
 
 Writes files.
 
+## decompress-file
+
+Decompress gzip, xz, bzip2 or zstd files, detecting the format from the content; a corrupt or truncated stream is reported and nothing is written
+
+Gunzip a file:
+
+```bash
+kimoyo decompress-file notes.txt.gz -o out/notes.txt
+```
+
+Decompress into a folder:
+
+```bash
+kimoyo decompress-file notes.txt.gz -o out/
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "decompress-file",
+  "arguments": {
+    "input": [
+      "notes.txt.gz"
+    ],
+    "output": "out/notes.txt"
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `input` | 1 to 1000 paths to existing files | yes |  | Compressed files (.gz, .tgz, .xz, .bz2, .zst and so on) |
+| `output` | output path | no |  | File to write, or a folder when several inputs are given (default: the input name without its compression extension) |
+
+Writes files.
+
+Aliases: `gunzip`, `unxz`, `bunzip2`, `zstd-decompress`, `file-decompressor`.
+
 ## decrypt-file
 
 Decrypt a file made by encrypt-file; a wrong password is reported and nothing is written
 
+Decrypt a file:
+
 ```bash
-kimoyo decrypt-file <file> --password "..."
+kimoyo decrypt-file secret.enc --password correct-horse -o out/notes.txt
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "decrypt-file",
+  "arguments": {
+    "input": "secret.enc",
+    "password": "correct-horse",
+    "output": "out/notes.txt"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -90,8 +250,27 @@ Aliases: `file-decryption`, `aes-file-decrypt`.
 
 Find identical files in a folder by size, then by BLAKE3 hash
 
+Find identical files:
+
 ```bash
-kimoyo duplicate-files <folder>
+kimoyo duplicate-files project
+```
+
+Ignore small files:
+
+```bash
+kimoyo duplicate-files project --min-size 100
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "duplicate-files",
+  "arguments": {
+    "input": "project"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -106,8 +285,23 @@ Aliases: `duplicate-file-finder`, `find-duplicates`.
 
 Encrypt a file with a password using AES-256-GCM and Argon2id, streaming in chunks
 
+Encrypt a file:
+
 ```bash
-kimoyo encrypt-file <file> --password "..."
+kimoyo encrypt-file notes.txt --password correct-horse -o out/notes.txt.enc
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "encrypt-file",
+  "arguments": {
+    "input": "notes.txt",
+    "password": "correct-horse",
+    "output": "out/notes.txt.enc"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -124,8 +318,30 @@ Aliases: `file-encryption`, `aes-file-encrypt`.
 
 Compare two files byte for byte and report the first difference
 
+Two different files:
+
 ```bash
-kimoyo file-compare <file>
+kimoyo file-compare notes.txt notes.md
+```
+
+A file against itself:
+
+```bash
+kimoyo file-compare notes.txt notes.txt
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "file-compare",
+  "arguments": {
+    "input": [
+      "notes.txt",
+      "notes.md"
+    ]
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -136,16 +352,43 @@ Aliases: `binary-diff`, `file-diff`.
 
 ## file-hash
 
-Compute MD5, SHA-1, SHA-2, SHA-3, BLAKE3 or CRC32 checksums of files, and verify them against an expected digest
+Compute MD5, SHA-1, SHA-2, SHA-3, BLAKE3, CRC32 or xxHash checksums of files in parallel, and verify them against an expected digest
+
+SHA-256 of a file:
 
 ```bash
-kimoyo file-hash <file>
+kimoyo file-hash notes.txt
+```
+
+Every checksum of several files:
+
+```bash
+kimoyo file-hash notes.txt data.csv --algorithm all
+```
+
+Verify a download against its published digest:
+
+```bash
+kimoyo file-hash notes.txt --expected sha256:EE5F45811DFB6E6BE2B2C6E9E808CF026AF41849A8081DE6337E66A956A2FCF9
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "file-hash",
+  "arguments": {
+    "input": [
+      "notes.txt"
+    ]
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `input` | 1 to 1000 paths to existing files | yes |  | Files to hash |
-| `algorithm` | one of: md5, sha1, sha224, sha256, sha384, sha512, sha3-256, sha3-384, sha3-512, blake3, crc32, all | no |  | Hash algorithm, or all (default: sha256, or every algorithm matching the expected digest's length) |
+| `algorithm` | one of: md5, sha1, sha224, sha256, sha384, sha512, sha512-256, sha3-256, sha3-384, sha3-512, blake3, crc32, xxh64, xxh3-64, xxh3-128, all | no |  | Hash algorithm, or all (default: sha256, or every algorithm matching the expected digest's length) |
 | `expected` | text, 8 to 200 characters | no |  | Expected digest in hex to verify against |
 
 Aliases: `checksum-calculator`, `checksum-verifier`, `md5-checksum`, `sha256-checksum`.
@@ -154,8 +397,27 @@ Aliases: `checksum-calculator`, `checksum-verifier`, `md5-checksum`, `sha256-che
 
 Show a file's size, real type from its content, MIME, timestamps, permissions and hashes
 
+Inspect a text file:
+
 ```bash
-kimoyo file-inspector <file>
+kimoyo file-inspector notes.txt
+```
+
+Inspect a large file without hashing:
+
+```bash
+kimoyo file-inspector photo.png --skip-hashes
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "file-inspector",
+  "arguments": {
+    "input": "notes.txt"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -169,8 +431,26 @@ Aliases: `file-info`, `file-metadata-viewer`.
 
 Detect file types from magic bytes rather than the extension, and flag mismatched extensions
 
+Detect several files by content:
+
 ```bash
-kimoyo file-type-detector <file>
+kimoyo file-type-detector photo.png photo.jpg report.pdf archive.zip
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "file-type-detector",
+  "arguments": {
+    "input": [
+      "photo.png",
+      "photo.jpg",
+      "report.pdf",
+      "archive.zip"
+    ]
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -183,8 +463,27 @@ Aliases: `mime-type-detector`, `file-signature-checker`.
 
 Walk a folder and report totals by type and extension, the largest files and the deepest paths
 
+Summarize a project folder:
+
 ```bash
-kimoyo folder-inspector <folder>
+kimoyo folder-inspector project
+```
+
+Only the top level, three largest:
+
+```bash
+kimoyo folder-inspector project --top 3 --max-depth 1
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "folder-inspector",
+  "arguments": {
+    "input": "project"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -200,8 +499,34 @@ Aliases: `file-size-analyzer`, `disk-usage-analyzer`.
 
 Hex dump part of a file with offsets and an ASCII column, and search for text or bytes
 
+First 32 bytes of a PNG:
+
 ```bash
-kimoyo hex-viewer <file>
+kimoyo hex-viewer photo.png --length 32
+```
+
+Jump to the first match of a word:
+
+```bash
+kimoyo hex-viewer notes.txt --length 16 --find offline
+```
+
+Search for bytes:
+
+```bash
+kimoyo hex-viewer photo.png --width 8 --find hex:49454e44
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "hex-viewer",
+  "arguments": {
+    "input": "photo.png",
+    "length": 32
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -216,34 +541,70 @@ Aliases: `hex-dump`.
 
 ## tar-create
 
-Create a .tar or .tar.gz archive from files and folders
+Create a .tar, .tar.gz, .tar.xz, .tar.bz2 or .tar.zst archive from files and folders
+
+Pack a folder as .tar.gz:
 
 ```bash
-kimoyo tar-create a b c
+kimoyo tar-create project -o out/project.tar.gz
+```
+
+Plain .tar of loose files:
+
+```bash
+kimoyo tar-create notes.txt data.csv --compression none -o out/docs.tar
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "tar-create",
+  "arguments": {
+    "input": [
+      "project"
+    ],
+    "output": "out/project.tar.gz"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `input` | list of 1 to 1000 strings | yes |  | Files and folders to add |
-| `compression` | one of: gzip, none | no | `gzip` | gzip for .tar.gz, none for a plain .tar |
-| `level` | integer, 1 to 9 | no | `6` | Gzip level from 1 (fastest) to 9 (smallest) |
+| `compression` | one of: gzip, xz, bzip2, zstd, none | no | `gzip` | gzip for .tar.gz, xz for .tar.xz, bzip2 for .tar.bz2, zstd for .tar.zst, none for a plain .tar |
+| `level` | integer, 1 to 9 | no | `6` | Compression level from 1 (fastest) to 9 (smallest) |
 | `output` | output path | no |  | Archive to write (default: next to the first input, named after it) |
 
 Writes files.
 
-Aliases: `tar-gz-create`, `tarball`.
+Aliases: `tar-gz-create`, `tar-xz-create`, `tar-zst-create`, `tarball`.
 
 ## tar-extract
 
-Extract a .tar or .tar.gz archive safely: entries that escape the folder are refused and existing files are kept unless overwrite is set
+Extract a tar archive (plain, .tar.gz, .tar.xz, .tar.bz2 or .tar.zst) safely: entries that escape the folder are refused and existing files are kept unless overwrite is set
+
+Extract into a folder:
 
 ```bash
-kimoyo tar-extract <file>
+kimoyo tar-extract archive.tar.gz -o out/unpacked
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "tar-extract",
+  "arguments": {
+    "input": "archive.tar.gz",
+    "output": "out/unpacked"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Tar archive, plain or gzip-compressed |
+| `input` | path to an existing file | yes |  | Tar archive, plain or compressed with gzip, xz, bzip2 or zstd |
 | `overwrite` | boolean | no | `false` | Replace files that already exist in the destination |
 | `output` | output path | no |  | Destination folder (default: next to the archive, named after it) |
 
@@ -253,15 +614,28 @@ Aliases: `untar`.
 
 ## tar-list
 
-List the entries of a .tar or .tar.gz archive and check that it reads cleanly
+List the entries of a tar archive, plain or compressed with gzip, xz, bzip2 or zstd, and check that it reads cleanly
+
+List a tarball:
 
 ```bash
-kimoyo tar-list <file>
+kimoyo tar-list archive.tar.gz
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "tar-list",
+  "arguments": {
+    "input": "archive.tar.gz"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Tar archive, plain or gzip-compressed |
+| `input` | path to an existing file | yes |  | Tar archive, plain or compressed with gzip, xz, bzip2 or zstd |
 
 Aliases: `tar-browser`.
 
@@ -269,8 +643,36 @@ Aliases: `tar-browser`.
 
 Create a ZIP archive from files and folders, keeping folder structure, permissions and dates
 
+Zip a folder:
+
 ```bash
-kimoyo zip-create a b c
+kimoyo zip-create project -o out/project.zip
+```
+
+Smallest archive of two files:
+
+```bash
+kimoyo zip-create notes.txt data.csv --level 9 -o out/docs.zip
+```
+
+Store without compression:
+
+```bash
+kimoyo zip-create photo.png --level 0 -o out/photo.zip
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "zip-create",
+  "arguments": {
+    "input": [
+      "project"
+    ],
+    "output": "out/project.zip"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -287,8 +689,22 @@ Aliases: `zip-files`, `zip-folder`.
 
 Extract a ZIP archive safely: entries that escape the folder are refused and existing files are kept unless overwrite is set
 
+Extract into a folder:
+
 ```bash
-kimoyo zip-extract <file>
+kimoyo zip-extract archive.zip -o out/unpacked
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "zip-extract",
+  "arguments": {
+    "input": "archive.zip",
+    "output": "out/unpacked"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -305,8 +721,27 @@ Aliases: `unzip`, `zip-extractor`.
 
 List the entries of a ZIP archive with sizes and compression ratios, and test their integrity
 
+List a ZIP:
+
 ```bash
-kimoyo zip-list <file>
+kimoyo zip-list archive.zip
+```
+
+Test every entry's CRC:
+
+```bash
+kimoyo zip-list archive.zip --test
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "zip-list",
+  "arguments": {
+    "input": "archive.zip"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |

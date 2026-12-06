@@ -6,6 +6,7 @@ use anyhow::{Context, Result};
 use crate::registry::Tool;
 use crate::spec::{Args, Invalid};
 
+mod codecs;
 mod codes;
 mod encode;
 mod git;
@@ -39,6 +40,7 @@ pub fn tools() -> Vec<Tool> {
     tools.extend(git::tools());
     tools.extend(versions::tools());
     tools.extend(net::tools());
+    tools.extend(codecs::tools());
     tools
 }
 
@@ -91,6 +93,7 @@ fn extension_for(bytes: &[u8], mime: Option<&str>) -> String {
         "image/bmp" => "bmp",
         "image/tiff" => "tiff",
         "application/pdf" => "pdf",
+        "application/octet-stream" => "bin",
         "application/zip" => "zip",
         "application/gzip" => "gz",
         "application/json" => "json",

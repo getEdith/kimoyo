@@ -8,9 +8,9 @@ use serde_json::{Value, json};
 
 use super::render::{self, GRAPHIC, Rgba, num};
 use crate::output::{self, Output};
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, Param, choice, flag, float, int, list, out, short};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 const WIDTH: Param = int("width", "Width in pixels", 1, 8_000).default("1920");
 const HEIGHT: Param = int("height", "Height in pixels", 1, 8_000).default("1080");
@@ -46,6 +46,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             gradient_generator,
         )
+        .examples(examples![
+            example("Two color diagonal gradient", r##"{"colors":["#6366f1","#ec4899"],"output":"{out}/gradient.png"}"##).expect("linear-gradient(135deg, #6366f1, #ec4899)"),
+            example("Radial SVG", r##"{"colors":["#0ea5e9","#22c55e","#facc15"],"kind":"radial","width":800,"height":800,"format":"svg","output":"{out}/radial.svg"}"##).expect("radial-gradient"),
+        ])
         .writes()
         .aliases(aliases![
             alias("gradient-generator", "Linear and radial gradients as images and CSS"),
@@ -68,6 +72,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             mesh_gradient,
         )
+        .examples(examples![
+            example("Soft mesh", r##"{"colors":["#0f172a","#6366f1","#ec4899","#22d3ee"],"seed":7,"width":1200,"height":800,"output":"{out}/mesh.png"}"##).expect("width: 1200"),
+            example("Grainy aurora", r##"{"colors":["#022c22","#10b981","#a3e635"],"points":4,"softness":0.9,"grain":0.3,"seed":3,"width":800,"height":800,"output":"{out}/aurora.jpg"}"##).expect("height: 800"),
+        ])
         .writes()
         .aliases(aliases![alias("aurora-gradient", "Make a blurred aurora style background")]),
         Tool::new(
@@ -86,6 +94,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             background_generator,
         )
+        .examples(examples![
+            example("Layered waves as SVG", r##"{"style":"waves","colors":["#0f172a","#1e40af","#38bdf8"],"seed":3,"output":"{out}/waves.svg"}"##).expect("format: svg"),
+            example("Blobs", r##"{"style":"blobs","colors":["#fdf2f8","#f472b6","#a78bfa"],"layers":5,"seed":11,"width":1200,"height":630,"output":"{out}/blobs.png"}"##).expect("width: 1200"),
+        ])
         .writes()
         .aliases(aliases![
             alias("wave-generator", "Make layered wave backgrounds").preset(&[("style", "waves")]),
@@ -109,6 +121,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             pattern_generator,
         )
+        .examples(examples![
+            example("Dot pattern", r##"{"pattern":"dots","output":"{out}/dots.png"}"##).expect("width: 1200"),
+            example("One seamless checkerboard tile as SVG", r##"{"pattern":"checkerboard","size":32,"tile":true,"format":"svg","output":"{out}/checker.svg"}"##).expect("format: svg"),
+        ])
         .writes()
         .aliases(aliases![alias("seamless-pattern", "Make a seamless repeating pattern")]),
         Tool::new(
@@ -130,6 +146,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             noise_texture,
         )
+        .examples(examples![
+            example("Film grain", r##"{"kind":"grain","width":512,"height":512,"seed":1,"output":"{out}/grain.png"}"##).expect("width: 512"),
+            example("Colored clouds", r##"{"kind":"clouds","color":true,"intensity":0.8,"background":"#1e293b","width":640,"height":360,"seed":5,"output":"{out}/clouds.png"}"##).expect("height: 360"),
+        ])
         .writes()
         .aliases(aliases![
             alias("noise-texture-generator", "Grainy noise textures as PNG"),

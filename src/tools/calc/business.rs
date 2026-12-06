@@ -3,9 +3,9 @@ use serde_json::{Value, json};
 
 use super::{bad, clean, money, num, one_of, parse_number, pct, report, table};
 use crate::output::Output;
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, float, short};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 const AMOUNT: f64 = 1e12;
 const COUNT: f64 = 1e13;
@@ -23,6 +23,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             vat,
         )
+        .examples(examples![
+            example("Add 20% VAT", r##"{"amount":100,"rate":20}"##).expect("Gross (with tax):  120.00"),
+            example("Remove 18% GST from a gross price", r##"{"amount":118,"rate":18,"mode":"remove"}"##).expect("Net (before tax):  100.00"),
+        ])
         .aliases(aliases![
             alias("gst-calculator", "Add or remove GST"),
             alias("sales-tax-calculator", "Price with sales tax"),
@@ -39,6 +43,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             profit_margin,
         )
+        .examples(examples![
+            example("Margin on a sale", r##"{"cost":60,"price":100}"##).expect("Gross margin:  40%"),
+            example("Markup when cost is 25", r##"{"cost":25,"price":40}"##).expect("Markup:        60%"),
+        ])
         .aliases(aliases![
             alias("profit-margin-calculator", "Margin from cost and price"),
             alias("margin-calculator", "Gross margin and markup"),
@@ -54,6 +62,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             markup,
         )
+        .examples(examples![
+            example("Price from a 50% markup", r##"{"cost":40,"markup":50}"##).expect("Selling price:  60.00"),
+            example("Price for a 60% margin", r##"{"cost":40,"margin":60}"##).expect("Selling price:  100.00"),
+        ])
         .aliases(aliases![alias("price-from-margin", "Selling price for a target margin")]),
         Tool::new(
             "break-even-calculator",
@@ -67,6 +79,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             break_even,
         )
+        .examples(examples![
+            example("Units to break even", r##"{"fixed_costs":10000,"price":50,"variable_cost":30}"##).expect("500 (exactly 500)"),
+            example("Units for a profit target", r##"{"fixed_costs":10000,"price":50,"variable_cost":30,"target_profit":5000}"##).expect("37,500.00"),
+        ])
         .aliases(aliases![alias("break-even-point", "Break-even units and revenue")]),
         Tool::new(
             "revenue-calculator",
@@ -80,6 +96,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             revenue,
         )
+        .examples(examples![
+            example("Revenue and gross profit", r##"{"price":25,"units":1200,"cost_per_unit":10,"discount":5}"##).expect("Gross profit:   16,500.00"),
+            example("Revenue only", r##"{"price":19.99,"units":350}"##).expect("6,996.50"),
+        ])
         .aliases(aliases![alias("sales-revenue-calculator", "Revenue from units and price")]),
         Tool::new(
             "commission-calculator",
@@ -93,6 +113,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             commission,
         )
+        .examples(examples![
+            example("Tiered commission with base pay", r##"{"sales":80000,"tiers":"10000:5, 50000:7, 10","base":2000}"##).expect("Total earnings:  8,300.00"),
+            example("Flat 4% commission", r##"{"sales":50000,"rate":4,"base":3000}"##).expect("Total earnings:  5,000.00"),
+        ])
         .aliases(aliases![alias("sales-commission-calculator", "Commission on sales")]),
         Tool::new(
             "salary-calculator",
@@ -107,6 +131,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             salary,
         )
+        .examples(examples![
+            example("Hourly to annual", r##"{"amount":30,"period":"hourly"}"##).expect("annual       62,400.00"),
+            example("Annual to hourly", r##"{"amount":85000}"##).expect("hourly           40.87"),
+        ])
         .aliases(aliases![
             alias("hourly-to-salary", "Annual pay from an hourly rate").preset(&[("period", "hourly")]),
             alias("salary-to-hourly", "Hourly rate from an annual salary").preset(&[("period", "annual")]),
@@ -123,6 +151,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             roi,
         )
+        .examples(examples![
+            example("ROI over three years", r##"{"invested":10000,"returned":15000,"years":3}"##).expect("Annualized ROI:  14.47%"),
+            example("ROI of a loss", r##"{"invested":2000,"returned":1500}"##).expect("ROI:       -25%"),
+        ])
         .aliases(aliases![alias("return-on-investment", "ROI percent and annualized ROI")]),
         Tool::new(
             "roas-calculator",
@@ -135,6 +167,9 @@ pub fn tools() -> Vec<Tool> {
             ],
             roas,
         )
+        .examples(examples![
+            example("ROAS with break-even", r##"{"revenue":5000,"spend":1000,"margin":40}"##).expect("5x (500%)"),
+        ])
         .aliases(aliases![alias("return-on-ad-spend", "Revenue per unit of ad spend")]),
         Tool::new(
             "conversion-rate",
@@ -147,6 +182,9 @@ pub fn tools() -> Vec<Tool> {
             ],
             conversion_rate,
         )
+        .examples(examples![
+            example("Landing page conversions", r##"{"conversions":45,"visitors":1500,"cost":900}"##).expect("Cost per conversion:  20.00"),
+        ])
         .aliases(aliases![alias("conversion-rate-calculator", "Percent of visitors who convert")]),
         Tool::new(
             "ctr-calculator",
@@ -158,6 +196,9 @@ pub fn tools() -> Vec<Tool> {
             ],
             ctr,
         )
+        .examples(examples![
+            example("CTR of an ad", r##"{"clicks":250,"impressions":10000}"##).expect("CTR: 2.5%"),
+        ])
         .aliases(aliases![alias("click-through-rate", "CTR percent")]),
         Tool::new(
             "cpm-calculator",
@@ -170,6 +211,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             cpm,
         )
+        .examples(examples![
+            example("CPM from cost and impressions", r##"{"cost":500,"impressions":200000}"##).expect("CPM:          2.50"),
+            example("Impressions a budget buys", r##"{"cost":1000,"cpm":5}"##).expect("Impressions:  200,000"),
+        ])
         .aliases(aliases![alias("cost-per-mille", "CPM, cost or impressions")]),
         Tool::new(
             "cpc-calculator",
@@ -182,6 +227,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             cpc,
         )
+        .examples(examples![
+            example("CPC from cost and clicks", r##"{"cost":300,"clicks":600}"##).expect("CPC:     0.50"),
+            example("Clicks a budget buys", r##"{"cpc":0.75,"cost":1500}"##).expect("Clicks:  2000"),
+        ])
         .aliases(aliases![alias("cost-per-click", "CPC, cost or clicks")]),
         Tool::new(
             "freelance-rate-calculator",
@@ -197,6 +246,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             freelance_rate,
         )
+        .examples(examples![
+            example("Rate for an 80k take-home", r##"{"income":80000,"expenses":10000}"##).expect("Hourly rate:              84.54"),
+            example("Part-time with a buffer", r##"{"income":60000,"tax":30,"hours_per_week":25,"weeks_off":8,"profit":10}"##).expect("Hourly rate:              85.71"),
+        ])
         .aliases(aliases![alias("hourly-rate-calculator", "What to charge per hour as a freelancer")]),
     ]
 }
@@ -813,5 +866,95 @@ mod tests {
         close(&out.data["rate"], 2.5, 1e-9);
         let out = run("freelance-rate-calculator", json!({ "income": 75000, "expenses": 5000, "tax": 25, "hours_per_week": 30, "weeks_off": 6 })).unwrap();
         close(&out.data["hourlyRate"], 105000.0 / 1380.0, 1e-9);
+    }
+
+    #[test]
+    fn business_edge_cases() {
+        let out = run(
+            "break-even-calculator",
+            json!({ "fixed_costs": 1000, "price": 7, "variable_cost": 4 }),
+        )
+        .unwrap();
+        assert!(
+            out.text.contains("334 (exactly 333.333333333)"),
+            "{}",
+            out.text
+        );
+        let out = run(
+            "break-even-calculator",
+            json!({ "fixed_costs": 0, "price": 10, "variable_cost": 5 }),
+        )
+        .unwrap();
+        assert!(out.text.contains("0 (exactly 0)"), "{}", out.text);
+        assert!(
+            run(
+                "break-even-calculator",
+                json!({ "fixed_costs": 100, "price": 5, "variable_cost": 5 })
+            )
+            .is_err()
+        );
+        let out = run("profit-margin", json!({ "cost": 100, "price": 0 })).unwrap();
+        assert!(out.text.contains("Gross margin:  n/a"), "{}", out.text);
+        let out = run("profit-margin", json!({ "cost": 0, "price": 50 })).unwrap();
+        assert!(out.text.contains("Markup:        n/a"), "{}", out.text);
+        let out = run(
+            "commission-calculator",
+            json!({ "sales": 20000, "tiers": "10000:5, 20000:7" }),
+        )
+        .unwrap();
+        close(&out.data["commission"], 1200.0, 1e-9);
+        assert!(
+            run(
+                "commission-calculator",
+                json!({ "sales": 20000, "tiers": "10000:5" })
+            )
+            .is_err()
+        );
+        assert!(
+            run(
+                "commission-calculator",
+                json!({ "sales": 100, "tiers": "50:5, 40:7, 10" })
+            )
+            .is_err()
+        );
+        assert!(run("commission-calculator", json!({ "sales": 100 })).is_err());
+        let out = run(
+            "commission-calculator",
+            json!({ "sales": 1e12, "tiers": "10000:5, 10" }),
+        )
+        .unwrap();
+        close(&out.data["commission"], 99_999_999_500.0, 1e-3);
+        assert!(
+            run(
+                "conversion-rate",
+                json!({ "conversions": 20, "visitors": 10 })
+            )
+            .is_err()
+        );
+        assert!(run("ctr-calculator", json!({ "clicks": 0, "impressions": 0 })).is_err());
+        assert!(run("cpm-calculator", json!({ "cost": 10 })).is_err());
+        assert!(
+            run(
+                "cpc-calculator",
+                json!({ "cost": 1, "clicks": 1, "cpc": 1 })
+            )
+            .is_err()
+        );
+        assert!(run("roi-calculator", json!({ "invested": 0, "returned": 100 })).is_err());
+        let out = run(
+            "roi-calculator",
+            json!({ "invested": 2000, "returned": 1500 }),
+        )
+        .unwrap();
+        close(&out.data["roi"], -25.0, 1e-9);
+        let out = run(
+            "vat-calculator",
+            json!({ "amount": 118, "rate": 18, "mode": "remove" }),
+        )
+        .unwrap();
+        close(&out.data["net"], 100.0, 1e-9);
+        close(&out.data["tax"], 18.0, 1e-9);
+        let out = run("vat-calculator", json!({ "amount": 1e12, "rate": 100 })).unwrap();
+        close(&out.data["gross"], 2e12, 1e-3);
     }
 }

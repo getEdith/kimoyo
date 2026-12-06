@@ -8,9 +8,9 @@ use serde_json::{Value, json};
 
 use super::invalid;
 use crate::output::Output;
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, int, short};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 pub fn tools() -> Vec<Tool> {
     vec![
@@ -26,6 +26,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             subnet,
         )
+        .examples(examples![
+            example("IPv4 CIDR", r##"{"address":"192.168.1.130/26"}"##).expect("broadcast            192.168.1.191"),
+            example("Address with a netmask", r##"{"address":"10.20.30.40 255.255.240.0"}"##).expect("cidr                 10.20.16.0/20"),
+            example("IPv6 prefix", r##"{"address":"2001:db8:abcd:12::1/48"}"##).expect("subnets64            65536"),
+        ])
         .aliases(aliases![
             alias("subnet-calculator", "Calculate subnet details"),
             alias("ip-subnet-calculator", "IP subnet calculator"),
@@ -43,6 +48,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             cidr_split,
         )
+        .examples(examples![
+            example("Four equal subnets", r##"{"cidr":"10.0.0.0/24","count":4}"##).expect("10.0.0.192/26"),
+            example("IPv6 by prefix length", r##"{"cidr":"2001:db8::/32","new_prefix":34}"##).expect("2001:db8:4000::/34"),
+        ])
         .aliases(aliases![
             alias("cidr-splitter", "Divide a network into subnets"),
             alias("subnet-divider", "Divide a subnet into smaller ones"),
@@ -57,6 +66,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             ip_range_to_cidr,
         )
+        .examples(examples![
+            example("Range in one argument", r##"{"start":"192.168.0.10 - 192.168.0.20"}"##).expect("192.168.0.10/31\n192.168.0.12/30\n192.168.0.16/30\n192.168.0.20/32"),
+            example("Start and end", r##"{"start":"10.0.0.0","end":"10.0.3.255"}"##).expect("10.0.0.0/22"),
+        ])
         .aliases(aliases![alias("range-to-cidr", "IP range to CIDR blocks")]),
         Tool::new(
             "ip-convert",
@@ -65,6 +78,11 @@ pub fn tools() -> Vec<Tool> {
             params![short("ip", "IPv4 or IPv6 address, an integer, 0x hex, or dotted binary").len(1, 200).pos()],
             ip_convert,
         )
+        .examples(examples![
+            example("Dotted to every form", r##"{"ip":"192.168.0.1"}"##).expect("integer              3232235521"),
+            example("Integer back to an address", r##"{"ip":"3232235521"}"##).expect("dotted               192.168.0.1"),
+            example("Expand IPv6", r##"{"ip":"2001:db8::1"}"##).expect("2001:0db8:0000:0000:0000:0000:0000:0001"),
+        ])
         .aliases(aliases![
             alias("ip-converter", "Convert IP address formats"),
             alias("ip-to-decimal", "IP address to integer"),
@@ -74,9 +92,12 @@ pub fn tools() -> Vec<Tool> {
 }
 
 fn parse_ip(raw: &str) -> Result<IpAddr> {
-    raw.trim()
-        .trim_matches(['[', ']'])
-        .parse::<IpAddr>()
+    let bare = raw.trim().trim_matches(['[', ']']);
+    let bare = match bare.split_once('%') {
+        Some((address, zone)) if address.contains(':') && !zone.is_empty() => address,
+        _ => bare,
+    };
+    bare.parse::<IpAddr>()
         .map_err(|_| invalid(format!("`{}` is not an IPv4 or IPv6 address", raw.trim())))
 }
 
@@ -478,7 +499,7 @@ fn ip_convert(args: &Args) -> Result<Output> {
                 "binary": dotted_binary(v4),
                 "octal": octets.iter().map(|o| format!("0{o:o}")).collect::<Vec<_>>().join("."),
                 "ipv4Mapped": format!("::ffff:{v4}"),
-                "ipv4MappedHex": v4.to_ipv6_mapped().to_string(),
+                "ipv4MappedHex": format!("::ffff:{:x}:{:x}", number >> 16, number & 0xFFFF),
                 "sixToFour": format!("2002:{:02x}{:02x}:{:02x}{:02x}::/48", octets[0], octets[1], octets[2], octets[3]),
                 "ptr": ptr_v4(v4, 4),
                 "type": ipv4_kind(v4),
@@ -647,5 +668,180 @@ mod tests {
             "42540766411282592856903984951653826561"
         );
         assert!(run("ip-convert", json!({ "ip": "999.1.1.1" })).is_err());
+    }
+
+    #[test]
+    fn ipv4_edge_prefixes() {
+        let out = run("subnet", json!({ "address": "0.0.0.0/0" })).unwrap();
+        assert_eq!(out.data["netmask"], "0.0.0.0");
+        assert_eq!(out.data["wildcard"], "255.255.255.255");
+        assert_eq!(out.data["usableHosts"], 4_294_967_294_u64);
+        assert_eq!(out.data["reverseZone"], "in-addr.arpa");
+        assert_eq!(out.data["integerRange"], json!([0, 4_294_967_295_u64]));
+        let out = run("subnet", json!({ "address": "10.0.0.7/31" })).unwrap();
+        assert_eq!(out.data["network"], "10.0.0.6");
+        assert_eq!(out.data["firstHost"], "10.0.0.6");
+        assert_eq!(out.data["lastHost"], "10.0.0.7");
+        assert_eq!(out.data["usableHosts"], 2);
+        let out = run("subnet", json!({ "address": "192.168.1.1" })).unwrap();
+        assert_eq!(out.data["cidr"], "192.168.1.1/32");
+        assert_eq!(out.data["firstHost"], "192.168.1.1");
+        assert_eq!(out.data["usableHosts"], 1);
+        assert_eq!(out.data["reverseZone"], "1.1.168.192.in-addr.arpa");
+        let out = run("subnet", json!({ "address": "10.1.2.3 0.0.0.0" })).unwrap();
+        assert_eq!(out.data["prefix"], 0);
+        for bad in [
+            json!({ "address": "10.0.0.1", "prefix": 33 }),
+            json!({ "address": "10.0.0.1/-1" }),
+            json!({ "address": "10.0.0.1/abc" }),
+            json!({ "address": "2001:db8:: 255.0.0.0" }),
+            json!({ "address": "256.0.0.1/8" }),
+        ] {
+            let error = run("subnet", bad.clone()).unwrap_err();
+            assert!(
+                error.downcast_ref::<crate::spec::Invalid>().is_some(),
+                "{bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn ipv6_edge_prefixes() {
+        let out = run("subnet", json!({ "address": "::/0" })).unwrap();
+        assert_eq!(
+            out.data["lastAddress"],
+            "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"
+        );
+        assert_eq!(out.data["netmask"], "::");
+        assert_eq!(out.data["subnets64"], "18446744073709551616");
+        assert_eq!(out.data["totalAddressesPower"], "2^128");
+        assert_eq!(out.data["reverseZone"], "ip6.arpa");
+        let out = run("subnet", json!({ "address": "2001:db8::1/128" })).unwrap();
+        assert_eq!(out.data["totalAddresses"], "1");
+        assert!(out.data["subnets64"].is_null());
+        assert_eq!(
+            out.data["netmask"],
+            "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"
+        );
+        assert_eq!(out.data["firstAddress"], "2001:db8::1");
+        assert_eq!(out.data["lastAddress"], "2001:db8::1");
+        assert_eq!(
+            out.data["reverseZone"],
+            "1.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.8.b.d.0.1.0.0.2.ip6.arpa"
+        );
+        let out = run("subnet", json!({ "address": "::1" })).unwrap();
+        assert_eq!(out.data["prefix"], 128);
+        assert_eq!(out.data["type"], "loopback");
+        let out = run("subnet", json!({ "address": "[fe80::1%eth0]/64" })).unwrap();
+        assert_eq!(out.data["network"], "fe80::");
+        let out = run("subnet", json!({ "address": "2001:db8::/64" })).unwrap();
+        assert_eq!(out.data["subnets64"], "1");
+        assert_eq!(
+            out.data["reverseZone"],
+            "0.0.0.0.0.0.0.0.8.b.d.0.1.0.0.2.ip6.arpa"
+        );
+        assert!(run("subnet", json!({ "address": "::1/129" })).is_err());
+    }
+
+    #[test]
+    fn split_edges() {
+        let out = run(
+            "cidr-split",
+            json!({ "cidr": "2001:db8::/126", "new_prefix": 128 }),
+        )
+        .unwrap();
+        assert_eq!(out.data["count"], 4);
+        assert_eq!(out.data["subnets"][3]["cidr"], "2001:db8::3/128");
+        assert_eq!(out.data["subnets"][3]["addresses"], "1");
+        let out = run(
+            "cidr-split",
+            json!({ "cidr": "10.0.0.0/31", "new_prefix": 32 }),
+        )
+        .unwrap();
+        assert_eq!(out.data["subnets"][1]["usableHosts"], 1);
+        let out = run("cidr-split", json!({ "cidr": "10.9.9.9/30", "count": 2 })).unwrap();
+        assert_eq!(out.data["network"], "10.9.9.8/30");
+        assert_eq!(out.data["subnets"][1]["usableHosts"], 2);
+        let out = run("cidr-split", json!({ "cidr": "::/0", "count": 4096 })).unwrap();
+        assert_eq!(out.data["count"], 4096);
+        assert_eq!(out.data["subnets"][4095]["cidr"], "fff0::/12");
+        for bad in [
+            json!({ "cidr": "10.0.0.0/24", "new_prefix": 24 }),
+            json!({ "cidr": "10.0.0.0/24", "new_prefix": 33 }),
+            json!({ "cidr": "10.0.0.0/32", "count": 2 }),
+            json!({ "cidr": "10.0.0.0/24", "count": 2, "new_prefix": 25 }),
+            json!({ "cidr": "10.0.0.0/24" }),
+        ] {
+            let error = run("cidr-split", bad.clone()).unwrap_err();
+            assert!(
+                error.downcast_ref::<crate::spec::Invalid>().is_some(),
+                "{bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn range_and_convert_edges() {
+        let whole = |start: &str| {
+            run("ip-range-to-cidr", json!({ "start": start }))
+                .unwrap()
+                .text
+        };
+        assert_eq!(whole("0.0.0.0-255.255.255.255"), "0.0.0.0/0");
+        assert_eq!(
+            whole(":: - ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"),
+            "::/0"
+        );
+        assert_eq!(whole("10.0.0.1-10.0.0.1"), "10.0.0.1/32");
+        assert_eq!(
+            whole("2001:db8::1 - 2001:db8::2"),
+            "2001:db8::1/128\n2001:db8::2/128"
+        );
+        assert!(
+            run(
+                "ip-range-to-cidr",
+                json!({ "start": "10.0.0.1", "end": "::1" })
+            )
+            .is_err()
+        );
+        assert!(run("ip-range-to-cidr", json!({ "start": "10.0.0.1" })).is_err());
+        let out = run("ip-convert", json!({ "ip": "0" })).unwrap();
+        assert_eq!(out.data["dotted"], "0.0.0.0");
+        assert_eq!(out.data["type"], "unspecified");
+        let out = run("ip-convert", json!({ "ip": "4294967295" })).unwrap();
+        assert_eq!(out.data["dotted"], "255.255.255.255");
+        assert_eq!(out.data["ipv4MappedHex"], "::ffff:ffff:ffff");
+        let out = run("ip-convert", json!({ "ip": "4294967296" })).unwrap();
+        assert_eq!(out.data["compressed"], "::1:0:0");
+        let out = run(
+            "ip-convert",
+            json!({ "ip": "0xffffffffffffffffffffffffffffffff" }),
+        )
+        .unwrap();
+        assert_eq!(
+            out.data["compressed"],
+            "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"
+        );
+        assert_eq!(
+            out.data["integer"],
+            "340282366920938463463374607431768211455"
+        );
+        let out = run("ip-convert", json!({ "ip": "::ffff:1.2.3.4" })).unwrap();
+        assert_eq!(out.data["embeddedIpv4"], "1.2.3.4");
+        let out = run("ip-convert", json!({ "ip": "10.1.2.3" })).unwrap();
+        assert_eq!(out.data["ipv4MappedHex"], "::ffff:a01:203");
+        assert_eq!(out.data["sixToFour"], "2002:0a01:0203::/48");
+        for bad in [
+            "340282366920938463463374607431768211456",
+            "1.2.3",
+            "0xZZ",
+            "10.0.0.1/8",
+        ] {
+            let error = run("ip-convert", json!({ "ip": bad })).unwrap_err();
+            assert!(
+                error.downcast_ref::<crate::spec::Invalid>().is_some(),
+                "{bad}"
+            );
+        }
     }
 }

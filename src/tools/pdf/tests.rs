@@ -81,6 +81,124 @@ fn s(path: &Path) -> String {
     path.display().to_string()
 }
 
+pub fn form_fixture(path: &Path) {
+    let mut doc = Document::with_version("1.7");
+    let pages_id = doc.new_object_id();
+    let helv = doc.add_object(dictionary! {
+        "Type" => "Font",
+        "Subtype" => "Type1",
+        "BaseFont" => "Helvetica",
+        "Encoding" => "WinAnsiEncoding",
+    });
+    let label = "BT /Helv 18 Tf 72 740 Td (Application form) Tj ET BT /Helv 11 Tf 72 690 Td (Name) Tj 0 -40 Td (Email) Tj 0 -40 Td (I agree) Tj 0 -40 Td (Plan) Tj ET";
+    let content = doc.add_object(Stream::new(dictionary! {}, label.as_bytes().to_vec()));
+    let page_id = doc.new_object_id();
+    let empty_text = |doc: &mut Document, width: i64| {
+        doc.add_object(Stream::new(
+            dictionary! {
+                "Type" => "XObject",
+                "Subtype" => "Form",
+                "BBox" => vec![0.into(), 0.into(), width.into(), 20.into()],
+            },
+            b"/Tx BMC EMC".to_vec(),
+        ))
+    };
+    let mut fields = Vec::new();
+    for (name, y) in [("name", 684), ("email", 644)] {
+        let ap = empty_text(&mut doc, 240);
+        fields.push(doc.add_object(dictionary! {
+            "Type" => "Annot",
+            "Subtype" => "Widget",
+            "FT" => "Tx",
+            "T" => Object::string_literal(name),
+            "Rect" => vec![160.into(), (y - 4).into(), 400.into(), (y + 16).into()],
+            "P" => page_id,
+            "F" => 4,
+            "AP" => dictionary! { "N" => ap },
+        }));
+    }
+    let on = doc.add_object(Stream::new(
+        dictionary! { "Type" => "XObject", "Subtype" => "Form", "BBox" => vec![0.into(), 0.into(), 14.into(), 14.into()] },
+        b"0 g 3 3 8 8 re f".to_vec(),
+    ));
+    let off = doc.add_object(Stream::new(
+        dictionary! { "Type" => "XObject", "Subtype" => "Form", "BBox" => vec![0.into(), 0.into(), 14.into(), 14.into()] },
+        b"0 G 0.5 0.5 13 13 re S".to_vec(),
+    ));
+    fields.push(doc.add_object(dictionary! {
+        "Type" => "Annot",
+        "Subtype" => "Widget",
+        "FT" => "Btn",
+        "T" => Object::string_literal("agree"),
+        "V" => "Off",
+        "AS" => "Off",
+        "Rect" => vec![160.into(), 602.into(), 174.into(), 616.into()],
+        "P" => page_id,
+        "F" => 4,
+        "AP" => dictionary! { "N" => dictionary! { "Yes" => on, "Off" => off } },
+    }));
+    let plan_ap = empty_text(&mut doc, 120);
+    fields.push(doc.add_object(dictionary! {
+        "Type" => "Annot",
+        "Subtype" => "Widget",
+        "FT" => "Ch",
+        "Ff" => 1 << 17,
+        "T" => Object::string_literal("plan"),
+        "V" => Object::string_literal("Basic"),
+        "Opt" => vec![Object::string_literal("Basic"), Object::string_literal("Pro")],
+        "Rect" => vec![160.into(), 560.into(), 280.into(), 580.into()],
+        "P" => page_id,
+        "F" => 4,
+        "AP" => dictionary! { "N" => plan_ap },
+    }));
+    let annots: Vec<Object> = fields.iter().map(|id| Object::Reference(*id)).collect();
+    doc.objects.insert(
+        page_id,
+        Object::Dictionary(dictionary! {
+            "Type" => "Page",
+            "Parent" => pages_id,
+            "Contents" => content,
+            "Annots" => annots.clone(),
+            "Resources" => dictionary! { "Font" => dictionary! { "Helv" => helv } },
+        }),
+    );
+    doc.objects.insert(
+        pages_id,
+        Object::Dictionary(dictionary! {
+            "Type" => "Pages",
+            "Kids" => vec![Object::Reference(page_id)],
+            "Count" => 1,
+            "MediaBox" => vec![0.into(), 0.into(), 612.into(), 792.into()],
+        }),
+    );
+    let terms = doc.add_object(Stream::new(
+        dictionary! { "Type" => "EmbeddedFile" },
+        b"Terms: be kind.".to_vec(),
+    ));
+    let spec = doc.add_object(dictionary! {
+        "Type" => "Filespec",
+        "F" => Object::string_literal("terms.txt"),
+        "UF" => Object::string_literal("terms.txt"),
+        "EF" => dictionary! { "F" => terms },
+    });
+    let catalog = doc.add_object(dictionary! {
+        "Type" => "Catalog",
+        "Pages" => pages_id,
+        "AcroForm" => dictionary! {
+            "Fields" => annots,
+            "DA" => Object::string_literal("/Helv 10 Tf 0 g"),
+            "DR" => dictionary! { "Font" => dictionary! { "Helv" => helv } },
+        },
+        "Names" => dictionary! {
+            "EmbeddedFiles" => dictionary! {
+                "Names" => vec![Object::string_literal("terms.txt"), Object::Reference(spec)],
+            },
+        },
+    });
+    doc.trailer.set("Root", catalog);
+    doc.save(path).unwrap();
+}
+
 #[test]
 fn merges_in_order() {
     let dir = tempfile::tempdir().unwrap();
@@ -803,4 +921,759 @@ fn converts_slides() {
     ] {
         assert!(text.contains(needle), "missing {needle} in {text}");
     }
+}
+
+fn rotations(path: &Path) -> Vec<i64> {
+    let doc = Document::load(path).unwrap();
+    doc.get_pages()
+        .into_values()
+        .map(|id| super::draw::rotation(&doc, id))
+        .collect()
+}
+
+fn invalid_message(result: anyhow::Result<Output>) -> String {
+    let error = result.expect_err("expected an error");
+    assert!(
+        error.downcast_ref::<crate::spec::Invalid>().is_some(),
+        "not a user error: {error:#}"
+    );
+    format!("{error:#}")
+}
+
+#[test]
+fn page_ranges_at_the_edges() {
+    let dir = tempfile::tempdir().unwrap();
+    let one = fixture(dir.path(), "one.pdf", 1);
+    for (pages, expected) in [
+        ("1", 1),
+        ("last", 1),
+        ("1-", 1),
+        ("-1", 1),
+        ("odd", 1),
+        ("all", 1),
+    ] {
+        let out = dir.path().join(format!("one-{pages}.pdf"));
+        run(
+            "pdf-extract",
+            json!({ "input": s(&one), "pages": pages, "output": s(&out) }),
+        );
+        assert_eq!(page_count(&out), expected, "{pages}");
+    }
+    let message = invalid_message(try_run(
+        "pdf-extract",
+        json!({ "input": s(&one), "pages": "even", "output": s(&dir.path().join("e.pdf")) }),
+    ));
+    assert!(message.contains("selects no pages"), "{message}");
+    let message = invalid_message(try_run(
+        "pdf-extract",
+        json!({ "input": s(&one), "pages": "2", "output": s(&dir.path().join("x.pdf")) }),
+    ));
+    assert!(message.contains("the document has 1 page"), "{message}");
+    let message = invalid_message(try_run(
+        "pdf-extract",
+        json!({ "input": s(&one), "pages": "0", "output": s(&dir.path().join("z.pdf")) }),
+    ));
+    assert!(message.contains("start at 1"), "{message}");
+    let message = invalid_message(try_run(
+        "pdf-delete-pages",
+        json!({ "input": s(&one), "pages": "1", "output": s(&dir.path().join("d.pdf")) }),
+    ));
+    assert_ne!(message, "");
+    let five = fixture(dir.path(), "five.pdf", 5);
+    let out = dir.path().join("back.pdf");
+    run(
+        "pdf-extract",
+        json!({ "input": s(&five), "pages": "5-1", "output": s(&out) }),
+    );
+    assert_eq!(
+        page_texts(&out),
+        ["Page 5", "Page 4", "Page 3", "Page 2", "Page 1"]
+    );
+    let out = dir.path().join("mixed.pdf");
+    run(
+        "pdf-extract",
+        json!({ "input": s(&five), "pages": "last,1,3-4", "output": s(&out) }),
+    );
+    assert_eq!(page_texts(&out), ["Page 5", "Page 1", "Page 3", "Page 4"]);
+    let message = invalid_message(try_run(
+        "pdf-reorder",
+        json!({ "input": s(&five), "order": "1,2,3,4", "output": s(&dir.path().join("r.pdf")) }),
+    ));
+    assert_ne!(message, "");
+}
+
+#[test]
+fn many_page_documents() {
+    let dir = tempfile::tempdir().unwrap();
+    let big = fixture(dir.path(), "big.pdf", 120);
+    let parts = dir.path().join("parts");
+    let result = run(
+        "pdf-split",
+        json!({ "input": s(&big), "mode": "every", "size": 50, "output": s(&parts) }),
+    );
+    let counts: Vec<usize> = result.files.iter().map(|f| page_count(f)).collect();
+    assert_eq!(counts, [50, 50, 20]);
+    assert_eq!(page_texts(&result.files[2])[0], "Page 101");
+    let out = dir.path().join("rev.pdf");
+    run(
+        "pdf-reorder",
+        json!({ "input": s(&big), "order": "120-1", "output": s(&out) }),
+    );
+    let texts = page_texts(&out);
+    assert_eq!(
+        (texts[0].as_str(), texts[119].as_str()),
+        ("Page 120", "Page 1")
+    );
+    let out = dir.path().join("ends.pdf");
+    run(
+        "pdf-delete-pages",
+        json!({ "input": s(&big), "pages": "2-119", "output": s(&out) }),
+    );
+    assert_eq!(page_texts(&out), ["Page 1", "Page 120"]);
+    let result = run(
+        "pdf-search",
+        json!({ "input": s(&big), "query": "Page 7", "whole_word": true }),
+    );
+    assert_eq!(result.data["pages"], json!([7]));
+}
+
+#[test]
+fn rotation_values_are_exact() {
+    let dir = tempfile::tempdir().unwrap();
+    let three = fixture(dir.path(), "three.pdf", 3);
+    let quarter = dir.path().join("q.pdf");
+    run(
+        "pdf-rotate",
+        json!({ "input": s(&three), "output": s(&quarter) }),
+    );
+    assert_eq!(rotations(&quarter), [90, 90, 90]);
+    let back = dir.path().join("b.pdf");
+    run(
+        "pdf-rotate",
+        json!({ "input": s(&quarter), "angle": "270", "output": s(&back) }),
+    );
+    assert_eq!(rotations(&back), [0, 0, 0]);
+    let ccw = dir.path().join("c.pdf");
+    run(
+        "pdf-rotate",
+        json!({ "input": s(&three), "angle": "-90", "pages": "2", "output": s(&ccw) }),
+    );
+    assert_eq!(rotations(&ccw), [0, 270, 0]);
+    let organized = dir.path().join("o.pdf");
+    run(
+        "pdf-organize",
+        json!({ "input": s(&three), "layout": "3r180,1r90,1", "output": s(&organized) }),
+    );
+    assert_eq!(rotations(&organized), [180, 90, 0]);
+    assert_eq!(page_texts(&organized), ["Page 3", "Page 1", "Page 1"]);
+}
+
+#[test]
+fn encrypted_inputs_need_the_right_password() {
+    let dir = tempfile::tempdir().unwrap();
+    let plain = fixture(dir.path(), "plain.pdf", 2);
+    let locked = dir.path().join("locked.pdf");
+    run(
+        "pdf-protect",
+        json!({ "input": s(&plain), "user_password": "s3cret", "output": s(&locked) }),
+    );
+    let message = invalid_message(try_run(
+        "pdf-merge",
+        json!({ "inputs": [s(&locked), s(&plain)], "output": s(&dir.path().join("m.pdf")) }),
+    ));
+    assert!(message.contains("password"), "{message}");
+    let message = invalid_message(try_run(
+        "pdf-to-text",
+        json!({ "input": s(&locked), "password": "wrong" }),
+    ));
+    assert!(message.contains("password"), "{message}");
+    let message = invalid_message(try_run(
+        "pdf-unlock",
+        json!({ "input": s(&locked), "password": "wrong", "output": s(&dir.path().join("u.pdf")) }),
+    ));
+    assert!(message.contains("password"), "{message}");
+    let text = run(
+        "pdf-to-text",
+        json!({ "input": s(&locked), "password": "s3cret" }),
+    )
+    .text;
+    assert!(text.contains("Page 2"), "{text}");
+    let found = run(
+        "pdf-search",
+        json!({ "input": s(&locked), "password": "s3cret", "query": "page 2" }),
+    );
+    assert_eq!(found.data["pages"], json!([2]));
+    let links = run(
+        "pdf-links",
+        json!({ "input": s(&locked), "password": "s3cret" }),
+    );
+    assert_eq!(links.data["count"], 0);
+    invalid_message(try_run("pdf-bookmarks", json!({ "input": s(&locked) })));
+    let unlocked = dir.path().join("open.pdf");
+    run(
+        "pdf-unlock",
+        json!({ "input": s(&locked), "password": "s3cret", "output": s(&unlocked) }),
+    );
+    assert_eq!(page_texts(&unlocked), ["Page 1", "Page 2"]);
+}
+
+#[test]
+fn corrupt_and_truncated_files_fail_cleanly() {
+    let dir = tempfile::tempdir().unwrap();
+    let good = fixture(dir.path(), "good.pdf", 3);
+    let bytes = std::fs::read(&good).unwrap();
+    let truncated = dir.path().join("truncated.pdf");
+    std::fs::write(&truncated, &bytes[..bytes.len() / 3]).unwrap();
+    let garbage = dir.path().join("garbage.pdf");
+    std::fs::write(&garbage, b"%PDF-1.7\nthis is not really a pdf\n").unwrap();
+    let text = dir.path().join("notes.pdf");
+    std::fs::write(&text, b"just some text").unwrap();
+    let empty = dir.path().join("empty.pdf");
+    std::fs::write(&empty, b"").unwrap();
+    let out = dir.path().join("out.pdf");
+    for bad in [&truncated, &garbage, &text, &empty] {
+        for (tool, extra) in [
+            ("pdf-info", json!({})),
+            ("pdf-to-text", json!({})),
+            ("pdf-to-markdown", json!({})),
+            ("pdf-search", json!({ "query": "page" })),
+            ("pdf-links", json!({})),
+            ("pdf-bookmarks", json!({})),
+            ("pdf-forms", json!({})),
+            ("pdf-rotate", json!({ "output": s(&out) })),
+            ("pdf-compress", json!({ "output": s(&out) })),
+            (
+                "pdf-to-image",
+                json!({ "output": s(&dir.path().join("img")) }),
+            ),
+            (
+                "pdf-split",
+                json!({ "mode": "each", "output": s(&dir.path().join("parts")) }),
+            ),
+        ] {
+            let mut args = extra.as_object().cloned().unwrap();
+            args.insert("input".to_owned(), json!(s(bad)));
+            let result = std::panic::catch_unwind(|| try_run(tool, Value::Object(args)));
+            let result = result.unwrap_or_else(|_| panic!("{tool} panicked on {}", bad.display()));
+            if bad != &truncated {
+                let message = invalid_message(result);
+                assert!(!message.is_empty(), "{tool}");
+            }
+        }
+    }
+    let message = invalid_message(try_run(
+        "pdf-merge",
+        json!({ "inputs": [s(&good), s(&text)], "output": s(&out) }),
+    ));
+    assert!(message.contains("not a PDF"), "{message}");
+}
+
+#[test]
+fn unicode_paths_work() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("résumé 文件");
+    std::fs::create_dir_all(&folder).unwrap();
+    let input = fixture(&folder, "报告 ü.pdf", 3);
+    let parts = folder.join("分割");
+    let result = run(
+        "pdf-split",
+        json!({ "input": s(&input), "mode": "each", "output": s(&parts) }),
+    );
+    assert_eq!(result.files.len(), 3);
+    assert!(
+        result.files[0]
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .starts_with("报告 ü-page-1")
+    );
+    let merged = folder.join("合并 ✓.pdf");
+    run(
+        "pdf-merge",
+        json!({ "inputs": [s(&result.files[2]), s(&input)], "output": s(&merged) }),
+    );
+    assert_eq!(
+        page_texts(&merged),
+        ["Page 3", "Page 1", "Page 2", "Page 3"]
+    );
+    let markdown = folder.join("笔记.md");
+    run(
+        "pdf-to-markdown",
+        json!({ "input": s(&merged), "output": s(&markdown) }),
+    );
+    assert!(
+        std::fs::read_to_string(&markdown)
+            .unwrap()
+            .contains("Page 3")
+    );
+}
+
+#[test]
+fn search_reports_pages_and_lines() {
+    let dir = tempfile::tempdir().unwrap();
+    let five = fixture(dir.path(), "five.pdf", 5);
+    let result = run(
+        "pdf-search",
+        json!({ "input": s(&five), "query": "Page 3" }),
+    );
+    assert_eq!(result.data["matches"], 1);
+    assert_eq!(result.data["pages"], json!([3]));
+    assert_eq!(result.data["results"][0]["line"], 1);
+    assert_eq!(result.data["results"][0]["column"], 1);
+    let result = run("pdf-search", json!({ "input": s(&five), "query": "page" }));
+    assert_eq!(result.data["matches"], 5);
+    let result = run(
+        "pdf-search",
+        json!({ "input": s(&five), "query": "page", "case_sensitive": true }),
+    );
+    assert_eq!(result.data["matches"], 0);
+    assert!(result.text.starts_with("0 matches"));
+    let result = run(
+        "pdf-search",
+        json!({ "input": s(&five), "query": "Pag", "whole_word": true }),
+    );
+    assert_eq!(result.data["matches"], 0);
+    let result = run(
+        "pdf-search",
+        json!({ "input": s(&five), "query": "Page [24]", "regex": true }),
+    );
+    assert_eq!(result.data["pages"], json!([2, 4]));
+    let result = run(
+        "pdf-search",
+        json!({ "input": s(&five), "query": "a", "limit": 2 }),
+    );
+    assert_eq!(result.data["matches"], 2);
+    assert_eq!(result.data["truncated"], true);
+    let result = run(
+        "pdf-search",
+        json!({ "input": s(&five), "query": "page", "pages": "4-5" }),
+    );
+    assert_eq!(result.data["pages"], json!([4, 5]));
+    let message = invalid_message(try_run(
+        "pdf-search",
+        json!({ "input": s(&five), "query": "(", "regex": true }),
+    ));
+    assert!(message.contains("regular expression"), "{message}");
+    let result = run("pdf-search", json!({ "input": s(&five), "query": "(" }));
+    assert_eq!(result.data["matches"], 0);
+}
+
+fn guide(dir: &Path, markdown: &str) -> PathBuf {
+    let out = dir.join("guide.pdf");
+    run(
+        "markdown-to-pdf",
+        json!({ "text": markdown, "output": s(&out) }),
+    );
+    out
+}
+
+#[test]
+fn links_and_bookmarks_come_from_markdown() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = guide(
+        dir.path(),
+        "# Guide\n\nSee [the site](https://example.com/a) and www.kimoyo.test.\n\n## Setup\n\n### Linux\n\nText.\n\n## Usage\n\nMore.\n",
+    );
+    let links = run("pdf-links", json!({ "input": s(&path) }));
+    assert_eq!(links.data["web"], 1);
+    assert_eq!(links.data["urls"], json!(["https://example.com/a"]));
+    let links = run("pdf-links", json!({ "input": s(&path), "text_urls": true }));
+    assert_eq!(
+        links.data["urls"],
+        json!(["https://example.com/a", "www.kimoyo.test"])
+    );
+    let marks = run("pdf-bookmarks", json!({ "input": s(&path) }));
+    let levels: Vec<(i64, String)> = marks.data["bookmarks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| {
+            (
+                m["level"].as_i64().unwrap(),
+                m["title"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        levels,
+        [
+            (1, "Guide".to_owned()),
+            (2, "Setup".to_owned()),
+            (3, "Linux".to_owned()),
+            (2, "Usage".to_owned()),
+        ]
+    );
+    let top = run(
+        "pdf-bookmarks",
+        json!({ "input": s(&path), "max_level": 2 }),
+    );
+    assert_eq!(top.data["count"], 3);
+    let mut long = String::new();
+    for index in 1..=40 {
+        long.push_str(&format!(
+            "## Section {index}\n\n{}\n\n",
+            "Words to fill the page. ".repeat(40)
+        ));
+    }
+    let path = guide(dir.path(), &long);
+    let marks = run("pdf-bookmarks", json!({ "input": s(&path) }));
+    let items = marks.data["bookmarks"].as_array().unwrap();
+    assert_eq!(items.len(), 40);
+    let pages: Vec<i64> = items.iter().map(|m| m["page"].as_i64().unwrap()).collect();
+    assert_eq!(pages[0], 1);
+    assert!(pages.windows(2).all(|w| w[0] <= w[1]), "{pages:?}");
+    assert_eq!(*pages.last().unwrap() as usize, page_count(&path));
+    let plain = fixture(dir.path(), "plain.pdf", 2);
+    assert_eq!(
+        run("pdf-bookmarks", json!({ "input": s(&plain) })).text,
+        "No bookmarks"
+    );
+}
+
+#[test]
+fn internal_links_resolve_to_pages() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = fixture(dir.path(), "nav.pdf", 3);
+    let mut doc = Document::load(&path).unwrap();
+    let pages: Vec<_> = doc.get_pages().into_values().collect();
+    let direct = doc.add_object(dictionary! {
+        "Type" => "Annot",
+        "Subtype" => "Link",
+        "Rect" => vec![0.into(), 0.into(), 10.into(), 10.into()],
+        "Dest" => vec![Object::Reference(pages[2]), "Fit".into()],
+    });
+    let named = doc.add_object(dictionary! {
+        "Type" => "Annot",
+        "Subtype" => "Link",
+        "Rect" => vec![0.into(), 20.into(), 10.into(), 30.into()],
+        "A" => dictionary! { "S" => "GoTo", "D" => Object::string_literal("intro") },
+    });
+    doc.get_dictionary_mut(pages[0]).unwrap().set(
+        "Annots",
+        vec![Object::Reference(direct), Object::Reference(named)],
+    );
+    let catalog_id = doc.trailer.get(b"Root").unwrap().as_reference().unwrap();
+    doc.get_dictionary_mut(catalog_id).unwrap().set(
+        "Names",
+        dictionary! { "Dests" => dictionary! { "Names" => vec![Object::string_literal("intro"), Object::Array(vec![Object::Reference(pages[1]), "Fit".into()])] } },
+    );
+    doc.save(&path).unwrap();
+    let links = run("pdf-links", json!({ "input": s(&path) }));
+    assert_eq!(links.data["internal"], 2);
+    let targets: Vec<i64> = links.data["links"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| l["target_page"].as_i64().unwrap())
+        .collect();
+    assert_eq!(targets, [3, 2]);
+}
+
+#[test]
+fn forms_list_fill_and_flatten() {
+    let dir = tempfile::tempdir().unwrap();
+    let form = dir.path().join("form.pdf");
+    form_fixture(&form);
+    let listed = run("pdf-forms", json!({ "input": s(&form) }));
+    let kinds: Vec<(String, String)> = listed.data["fields"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| {
+            (
+                f["name"].as_str().unwrap().to_owned(),
+                f["type"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            ("name".to_owned(), "text".to_owned()),
+            ("email".to_owned(), "text".to_owned()),
+            ("agree".to_owned(), "checkbox".to_owned()),
+            ("plan".to_owned(), "dropdown".to_owned()),
+        ]
+    );
+    assert_eq!(listed.data["fields"][3]["options"], json!(["Basic", "Pro"]));
+    let filled = dir.path().join("filled.pdf");
+    let result = run(
+        "pdf-forms",
+        json!({ "input": s(&form), "values": { "name": "Ada (Countess) Lovelace", "agree": true, "plan": "Pro" }, "output": s(&filled) }),
+    );
+    assert_eq!(result.data["fields_filled"], 3);
+    let again = run("pdf-forms", json!({ "input": s(&filled) }));
+    assert_eq!(again.data["fields"][0]["value"], "Ada (Countess) Lovelace");
+    assert_eq!(again.data["fields"][1]["value"], Value::Null);
+    assert_eq!(again.data["fields"][2]["value"], "Yes");
+    assert_eq!(again.data["fields"][3]["value"], "Pro");
+    let doc = Document::load(&filled).unwrap();
+    let catalog = doc.catalog().unwrap();
+    let acro = super::common::get_dict(&doc, catalog.get(b"AcroForm").unwrap()).unwrap();
+    assert!(acro.get(b"NeedAppearances").unwrap().as_bool().unwrap());
+    let flat = dir.path().join("flat.pdf");
+    let result = run(
+        "pdf-flatten",
+        json!({ "input": s(&filled), "output": s(&flat) }),
+    );
+    assert_eq!(result.data["form_removed"], true);
+    let text = text_of(&flat);
+    assert!(text.contains("Ada (Countess) Lovelace"), "{text}");
+    assert!(text.contains("Pro"), "{text}");
+    let unchecked = dir.path().join("off.pdf");
+    run(
+        "pdf-forms",
+        json!({ "input": s(&filled), "values": { "agree": false }, "output": s(&unchecked) }),
+    );
+    assert_eq!(
+        run("pdf-forms", json!({ "input": s(&unchecked) })).data["fields"][2]["value"],
+        "Off"
+    );
+    for (values, needle) in [
+        (json!({ "nope": "x" }), "no field named"),
+        (json!({ "plan": "Gold" }), "not an option"),
+        (json!({ "agree": 3 }), "true or false"),
+        (json!({ "name": ["a"] }), "text value"),
+        (json!(["name"]), "must be an object"),
+    ] {
+        let message = invalid_message(try_run(
+            "pdf-forms",
+            json!({ "input": s(&form), "values": values, "output": s(&dir.path().join("bad.pdf")) }),
+        ));
+        assert!(message.contains(needle), "{message}");
+    }
+    let plain = fixture(dir.path(), "plain.pdf", 1);
+    assert_eq!(
+        run("pdf-forms", json!({ "input": s(&plain) })).text,
+        "No form fields"
+    );
+    invalid_message(try_run(
+        "pdf-forms",
+        json!({ "input": s(&plain), "values": { "a": "b" }, "output": s(&dir.path().join("p.pdf")) }),
+    ));
+}
+
+#[test]
+fn markdown_round_trips_through_pdf() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = guide(
+        dir.path(),
+        "# Release notes\n\nThe first paragraph of the release.\n\n## Added\n\n- Faster sync\n- Offline mode\n\n## Fixed\n\nA crash.\n",
+    );
+    let result = run("pdf-to-markdown", json!({ "input": s(&path) }));
+    let markdown = result.text;
+    assert!(markdown.starts_with("# Release notes\n\n"), "{markdown}");
+    assert!(markdown.contains("\n## Added\n"), "{markdown}");
+    assert!(
+        markdown.contains("- Faster sync\n- Offline mode"),
+        "{markdown}"
+    );
+    assert!(markdown.contains("\n## Fixed\n\nA crash."), "{markdown}");
+    assert_eq!(result.data["headings"], 3);
+}
+
+#[test]
+fn html_becomes_a_pdf() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("page.pdf");
+    let html = "<!doctype html><html><head><title>Fish &amp; Chips</title><style>p{color:red}</style><script>alert(1)</script></head><body><h1>Menu</h1><ul><li>Cod</li><li>Haddock</li></ul><table><tr><th>Item</th><th>Price</th></tr><tr><td>Peas</td><td>2</td></tr></table><p>Visit <a href=\"https://example.com/menu\">us</a>.</p></body></html>";
+    let result = run("html-to-pdf", json!({ "text": html, "output": s(&out) }));
+    assert_eq!(result.data["pages"], 1);
+    let text = text_of(&out);
+    for needle in ["Menu", "Cod", "Haddock", "Peas"] {
+        assert!(text.contains(needle), "{needle} missing: {text}");
+    }
+    assert!(!text.contains("alert"), "{text}");
+    let info = run("pdf-info", json!({ "input": s(&out) }));
+    assert!(info.text.contains("Fish & Chips"), "{}", info.text);
+    let links = run("pdf-links", json!({ "input": s(&out) }));
+    assert_eq!(links.data["urls"], json!(["https://example.com/menu"]));
+    invalid_message(try_run(
+        "html-to-pdf",
+        json!({ "text": "<p></p>", "output": s(&out) }),
+    ));
+}
+
+fn noise(width: u32, height: u32, seed: u32) -> Vec<u8> {
+    let mut state = seed;
+    (0..width * height * 3)
+        .map(|index| {
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            let smooth = (index / 3 % width + index / 3 / width) as u8;
+            smooth.wrapping_add((state >> 28) as u8)
+        })
+        .collect()
+}
+
+fn image_pdf(path: &Path) {
+    let mut doc = Document::with_version("1.7");
+    let pages_id = doc.new_object_id();
+    let (w, h) = (2400u32, 1800u32);
+    let alpha: Vec<u8> = (0..w * h)
+        .map(|i| if i % w < w / 2 { 255 } else { 128 })
+        .collect();
+    let mut mask = Stream::new(
+        dictionary! { "Type" => "XObject", "Subtype" => "Image", "Width" => w, "Height" => h, "ColorSpace" => "DeviceGray", "BitsPerComponent" => 8 },
+        alpha,
+    );
+    mask.compress().unwrap();
+    let mask = doc.add_object(mask);
+    let mut ids = Vec::new();
+    for with_mask in [true, false, false] {
+        let mut dict = dictionary! { "Type" => "XObject", "Subtype" => "Image", "Width" => w, "Height" => h, "ColorSpace" => "DeviceRGB", "BitsPerComponent" => 8 };
+        if with_mask {
+            dict.set("SMask", mask);
+        }
+        let mut stream = Stream::new(dict, noise(w, h, 7));
+        stream.compress().unwrap();
+        ids.push(doc.add_object(stream));
+    }
+    let mut kids = Vec::new();
+    for id in &ids {
+        let content = doc.add_object(Stream::new(
+            dictionary! {},
+            b"q 144 0 0 108 72 600 cm /Im1 Do Q".to_vec(),
+        ));
+        kids.push(Object::Reference(doc.add_object(dictionary! {
+            "Type" => "Page",
+            "Parent" => pages_id,
+            "Contents" => content,
+            "Resources" => dictionary! { "XObject" => dictionary! { "Im1" => *id } },
+        })));
+    }
+    doc.objects.insert(
+        pages_id,
+        Object::Dictionary(dictionary! {
+            "Type" => "Pages",
+            "Kids" => kids,
+            "Count" => 3,
+            "MediaBox" => vec![0.into(), 0.into(), 612.into(), 792.into()],
+        }),
+    );
+    let catalog = doc.add_object(dictionary! { "Type" => "Catalog", "Pages" => pages_id });
+    doc.trailer.set("Root", catalog);
+    doc.save(path).unwrap();
+}
+
+fn image_sizes(path: &Path) -> Vec<(i64, i64, bool)> {
+    let doc = Document::load(path).unwrap();
+    let mut sizes: Vec<(i64, i64, bool)> = doc
+        .objects
+        .values()
+        .filter_map(|o| o.as_stream().ok())
+        .filter(|st| st.dict.get(b"Subtype").and_then(Object::as_name).ok() == Some(&b"Image"[..]))
+        .map(|st| {
+            (
+                st.dict.get(b"Width").unwrap().as_i64().unwrap(),
+                st.dict.get(b"Height").unwrap().as_i64().unwrap(),
+                st.dict.has(b"SMask"),
+            )
+        })
+        .collect();
+    sizes.sort_unstable();
+    sizes
+}
+
+#[test]
+fn compress_downsamples_images_by_dpi() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("photos.pdf");
+    image_pdf(&source);
+    let original = std::fs::metadata(&source).unwrap().len();
+    let lossless = dir.path().join("lossless.pdf");
+    let result = run(
+        "pdf-compress",
+        json!({ "input": s(&source), "level": "lossless", "output": s(&lossless) }),
+    );
+    assert_eq!(result.data["duplicate_streams_merged"], 3);
+    assert_eq!(
+        image_sizes(&lossless),
+        [(2400, 1800, false), (2400, 1800, false), (2400, 1800, true)]
+    );
+    let balanced = dir.path().join("balanced.pdf");
+    let result = run(
+        "pdf-compress",
+        json!({ "input": s(&source), "output": s(&balanced) }),
+    );
+    let sizes = image_sizes(&balanced);
+    assert_eq!(sizes.len(), 3, "{sizes:?}");
+    for (w, h, _) in &sizes {
+        assert_eq!((*w, *h), (300, 225), "{sizes:?}");
+    }
+    let after = result.data["compressed_bytes"].as_u64().unwrap();
+    assert!(after * 20 < original, "{after} vs {original}");
+    let strong = dir.path().join("strong.pdf");
+    let result = run(
+        "pdf-compress",
+        json!({ "input": s(&source), "level": "strong", "output": s(&strong) }),
+    );
+    for (w, h, _) in image_sizes(&strong) {
+        assert_eq!((w, h), (220, 165));
+    }
+    assert!(result.data["compressed_bytes"].as_u64().unwrap() < after);
+    let rendered = run(
+        "pdf-to-image",
+        json!({ "input": s(&strong), "pages": "1", "dpi": 36, "output": s(&dir.path().join("p.png")) }),
+    );
+    assert_eq!(rendered.files.len(), 1);
+    assert_eq!(page_count(&strong), 3);
+}
+
+#[test]
+fn compress_keeps_text_documents_intact() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = fixture(dir.path(), "text.pdf", 4);
+    for level in ["lossless", "balanced", "strong"] {
+        let out = dir.path().join(format!("{level}.pdf"));
+        let result = run(
+            "pdf-compress",
+            json!({ "input": s(&source), "level": level, "output": s(&out) }),
+        );
+        assert_eq!(result.data["images_recompressed"], 0);
+        assert_eq!(page_texts(&out), ["Page 1", "Page 2", "Page 3", "Page 4"]);
+    }
+}
+
+#[test]
+fn images_to_pdf_reads_formats_without_magic_bytes() {
+    let dir = tempfile::tempdir().unwrap();
+    let picture =
+        image::RgbImage::from_fn(30, 20, |x, y| image::Rgb([x as u8 * 8, y as u8 * 12, 90]));
+    let mut inputs = Vec::new();
+    for ext in ["tga", "pnm", "ff", "hdr", "dds", "qoi", "bmp"] {
+        let path = dir.path().join(format!("p.{ext}"));
+        let saved = match ext {
+            "hdr" => image::DynamicImage::ImageRgb32F(
+                image::DynamicImage::ImageRgb8(picture.clone()).to_rgb32f(),
+            )
+            .save(&path),
+            "dds" => continue,
+            "ff" => image::DynamicImage::ImageRgb8(picture.clone())
+                .to_rgba16()
+                .save(&path),
+            _ => picture.save(&path),
+        };
+        saved.unwrap();
+        inputs.push(s(&path));
+    }
+    let out = dir.path().join("all.pdf");
+    let result = run(
+        "images-to-pdf",
+        json!({ "inputs": inputs, "output": s(&out) }),
+    );
+    assert_eq!(result.data["pages"], 6);
+    let doc = Document::load(&out).unwrap();
+    let id = doc.get_pages().into_values().next().unwrap();
+    let mb = super::draw::media_box(&doc, id);
+    assert!(
+        (mb[2] - 22.5).abs() < 0.01 && (mb[3] - 15.0).abs() < 0.01,
+        "{mb:?}"
+    );
+    let renamed = dir.path().join("p.dds");
+    std::fs::write(&renamed, b"not an image at all").unwrap();
+    let message = invalid_message(try_run(
+        "images-to-pdf",
+        json!({ "inputs": [s(&renamed)], "output": s(&out) }),
+    ));
+    assert!(message.contains("not a supported image"), "{message}");
 }

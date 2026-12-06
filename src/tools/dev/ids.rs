@@ -7,9 +7,9 @@ use uuid::Uuid;
 
 use super::invalid;
 use crate::output::Output;
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, flag, int, short};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 const NANOID_ALPHABET: &str = "_-0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
@@ -28,6 +28,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             uuid_generate,
         )
+        .examples(examples![
+            example("Name-based v5", r##"{"version":"v5","namespace":"dns","name":"example.com"}"##).expect("cfbff0d1-9375-5685-968c-48ce8b15ae17"),
+            example("Five time-ordered v7", r##"{"version":"v7","count":5}"##).expect("\"count\":5"),
+            example("Nil UUID in braces", r##"{"version":"nil","format":"braces"}"##).expect("{00000000-0000-0000-0000-000000000000}"),
+        ])
         .aliases(aliases![
             alias("uuid-generator", "Generate UUIDs"),
             alias("guid-generator", "Generate GUIDs"),
@@ -42,6 +47,10 @@ pub fn tools() -> Vec<Tool> {
             params![short("uuid", "UUID in any common form (hyphens, braces, urn:uuid:, no hyphens)").len(32, 64).pos()],
             uuid_inspect,
         )
+        .examples(examples![
+            example("Read a v7 timestamp", r##"{"uuid":"017F22E2-79B0-7CC3-98C4-DC0C0C07398F"}"##).expect("Time:     2022-02-22T19:22:22Z"),
+            example("URN form", r##"{"uuid":"urn:uuid:cfbff0d1-9375-5685-968c-48ce8b15ae17"}"##).expect("name-based SHA-1 (v5)"),
+        ])
         .aliases(aliases![
             alias("uuid-validator", "Check whether a UUID is valid"),
             alias("uuid-parser", "Parse a UUID and read its version and time"),
@@ -57,6 +66,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             nanoid,
         )
+        .examples(examples![
+            example("Default Nano ID", r##"{}"##).expect("\"count\":1"),
+            example("Short numeric codes", r##"{"size":6,"count":3,"alphabet":"0123456789"}"##).expect("\"count\":3"),
+        ])
         .aliases(aliases![alias("nanoid-generator", "Generate Nano IDs")]),
         Tool::new(
             "random-string",
@@ -76,6 +89,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             random_string,
         )
+        .examples(examples![
+            example("128-bit hex token", r##"{"length":32,"charset":"hex"}"##).expect("\"entropyBits\":128.0"),
+            example("Readable codes", r##"{"length":10,"count":3,"charset":"uppercase","exclude_similar":true}"##).expect("\"alphabetSize\":24"),
+        ])
         .aliases(aliases![
             alias("random-string-generator", "Random strings of any length"),
             alias("random-token", "Random token for API keys or secrets"),
@@ -324,5 +341,113 @@ mod tests {
         )
         .unwrap();
         assert!(!out.text.contains(['0', 'O', 'l', '1', 'I']));
+    }
+
+    #[test]
+    fn uuid_formats_and_namespaces() {
+        let v5 = |namespace: &str, format: &str| {
+            run(
+                "uuid",
+                json!({ "version": "v5", "namespace": namespace, "name": "example.com", "format": format }),
+            )
+            .unwrap()
+            .text
+        };
+        assert_eq!(
+            v5("dns", "uppercase"),
+            "CFBFF0D1-9375-5685-968C-48CE8B15AE17"
+        );
+        assert_eq!(v5("DNS", "compact"), "cfbff0d193755685968c48ce8b15ae17");
+        assert_eq!(
+            v5("dns", "urn"),
+            "urn:uuid:cfbff0d1-9375-5685-968c-48ce8b15ae17"
+        );
+        assert_eq!(
+            v5("6ba7b810-9dad-11d1-80b4-00c04fd430c8", "standard"),
+            "cfbff0d1-9375-5685-968c-48ce8b15ae17"
+        );
+        let error = run(
+            "uuid",
+            json!({ "version": "v5", "namespace": "nope", "name": "x" }),
+        )
+        .unwrap_err();
+        assert!(error.downcast_ref::<crate::spec::Invalid>().is_some());
+        let out = run("uuid", json!({ "version": "max", "count": 2 })).unwrap();
+        assert_eq!(
+            out.text,
+            "ffffffff-ffff-ffff-ffff-ffffffffffff\nffffffff-ffff-ffff-ffff-ffffffffffff"
+        );
+        let out = run("uuid", json!({ "count": 500 })).unwrap();
+        let unique: std::collections::HashSet<&str> = out.text.lines().collect();
+        assert_eq!(unique.len(), 500);
+    }
+
+    #[test]
+    fn inspects_v1_nil_and_max() {
+        let out = run(
+            "uuid-inspect",
+            json!({ "uuid": "{C232AB00-9414-11EC-B3C8-9F6BDECED846}" }),
+        )
+        .unwrap();
+        assert_eq!(out.data["version"], 1);
+        assert_eq!(out.data["timestamp"]["utc"], "2022-02-22T19:22:22Z");
+        let out = run(
+            "uuid-inspect",
+            json!({ "uuid": "00000000000000000000000000000000" }),
+        )
+        .unwrap();
+        assert_eq!(out.data["kind"], "nil");
+        assert!(out.data["timestamp"].is_null());
+        let out = run(
+            "uuid-inspect",
+            json!({ "uuid": "ffffffff-ffff-ffff-ffff-ffffffffffff" }),
+        )
+        .unwrap();
+        assert_eq!(out.data["kind"], "max");
+        let out = run(
+            "uuid-inspect",
+            json!({ "uuid": "cfbff0d1-9375-5685-968c-48ce8b15ae17" }),
+        )
+        .unwrap();
+        assert_eq!(out.data["kind"], "name-based SHA-1 (v5)");
+        assert_eq!(out.data["variant"], "RFC4122");
+    }
+
+    #[test]
+    fn custom_alphabets() {
+        let out = run(
+            "nanoid",
+            json!({ "size": 8, "count": 20, "alphabet": "ab" }),
+        )
+        .unwrap();
+        assert!(
+            out.text
+                .lines()
+                .all(|id| id.chars().count() == 8 && id.chars().all(|c| c == 'a' || c == 'b'))
+        );
+        let out = run(
+            "random-string",
+            json!({ "length": 12, "alphabet": "αβγ😀" }),
+        )
+        .unwrap();
+        assert_eq!(out.text.chars().count(), 12);
+        assert!(out.text.chars().all(|c| "αβγ😀".contains(c)));
+        assert_eq!(out.data["alphabetSize"], 4);
+        assert_eq!(out.data["entropyBits"], 24.0);
+        let error = run("nanoid", json!({ "alphabet": "aaaa" })).unwrap_err();
+        assert!(error.downcast_ref::<crate::spec::Invalid>().is_some());
+        let error = run(
+            "random-string",
+            json!({ "alphabet": "0O", "exclude_similar": true }),
+        )
+        .unwrap_err();
+        assert!(error.downcast_ref::<crate::spec::Invalid>().is_some());
+        let out = run(
+            "random-string",
+            json!({ "length": 64, "charset": "symbols" }),
+        )
+        .unwrap();
+        assert!(out.text.chars().all(|c| ('!'..='~').contains(&c)));
+        assert_eq!(out.data["alphabetSize"], 94);
     }
 }

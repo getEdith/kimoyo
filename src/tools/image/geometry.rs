@@ -9,9 +9,9 @@ use super::common::{
     pick_format, premultiply, round_corners, rounded_alpha, save, stem, to_u8, unpremultiply,
 };
 use crate::output::Output;
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, flag, float, int, out, short};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 const FILTERS: &[&str] = &["lanczos3", "cubic", "linear", "nearest"];
 
@@ -34,8 +34,17 @@ pub fn tools() -> Vec<Tool> {
             ],
             image_resize,
         )
+        .examples(examples![
+            example("Resize to 320 pixels wide", r##"{"input":["{image}"],"width":320,"output":"{out}/small.png"}"##).expect("height: 200"),
+            example("Square thumbnail, cropped to fill", r##"{"input":["{photo}"],"width":200,"height":200,"fit":"cover","output":"{out}/thumb.jpg"}"##).expect("width: 200"),
+            example("Halve a batch", r##"{"input":["{image}","{photo}"],"percent":50,"output":"{out}"}"##).expect("320x200"),
+        ])
         .writes()
-        .aliases(aliases![alias("batch-resize", "Resize many images at once")]),
+        .aliases(aliases![
+            alias("batch-resize", "Resize many images at once"),
+            alias("bulk-thumbnails", "Make thumbnails of many images at once without enlarging small ones").preset(&[("no_enlarge", "true")]),
+            alias("image-thumbnail", "Make a thumbnail that fits inside a box").preset(&[("no_enlarge", "true")]),
+        ]),
         Tool::new(
             "image-crop",
             Category::Image,
@@ -52,6 +61,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             image_crop,
         )
+        .examples(examples![
+            example("Crop to 16:9", r##"{"input":["{photo}"],"aspect":"16:9","output":"{out}/wide.jpg"}"##).expect("height: 450"),
+            example("Cut out a rectangle", r##"{"input":["{image}"],"x":200,"y":120,"width":240,"height":160,"output":"{out}/box.png"}"##).expect("width: 240"),
+            example("Square from the top", r##"{"input":["{photo}"],"aspect":"1:1","anchor":"top","output":"{out}/square.jpg"}"##).expect("width: 600"),
+        ])
         .writes()
         .aliases(aliases![alias("batch-crop", "Crop many images the same way at once")]),
         Tool::new(
@@ -67,6 +81,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             image_rotate,
         )
+        .examples(examples![
+            example("Quarter turn clockwise", r##"{"input":["{photo}"],"angle":90,"output":"{out}/rotated.jpg"}"##).expect("width: 600"),
+            example("Tilt 15 degrees on white", r##"{"input":["{image}"],"angle":15,"background":"white","output":"{out}/tilted.png"}"##).expect("format: png"),
+            example("Mirror horizontally", r##"{"input":["{image}"],"flip":"horizontal","output":"{out}/mirror.png"}"##).expect("width: 640"),
+        ])
         .writes()
         .aliases(aliases![
             alias("batch-rotate", "Rotate many images at once"),
@@ -85,6 +104,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             image_split,
         )
+        .examples(examples![
+            example("Two by two grid", r##"{"input":"{image}","rows":2,"columns":2,"output":"{out}/tiles"}"##).expect("tile_width: 320"),
+            example("Three-part carousel", r##"{"input":"{photo}","output":"{out}/carousel"}"##).expect("Wrote 3 files"),
+        ])
         .writes(),
         Tool::new(
             "image-border",
@@ -99,6 +122,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             image_border,
         )
+        .examples(examples![
+            example("Dark 24 pixel frame", r##"{"input":["{image}"],"width":24,"color":"#111827","output":"{out}/framed.png"}"##).expect("width: 688"),
+            example("Frame with rounded corners", r##"{"input":["{photo}"],"width":16,"radius":24,"output":"{out}/rounded-frame.png"}"##).expect("height: 632"),
+        ])
         .writes(),
         Tool::new(
             "rounded-corners",
@@ -113,6 +140,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             rounded_corners,
         )
+        .examples(examples![
+            example("32 pixel radius", r##"{"input":["{image}"],"radius":32,"output":"{out}/rounded.png"}"##).expect("width: 640"),
+            example("Percent radius on white", r##"{"input":["{photo}"],"percent":12,"background":"white","output":"{out}/rounded.jpg"}"##).expect("format: jpeg"),
+        ])
         .writes(),
         Tool::new(
             "circle-crop",
@@ -127,6 +158,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             circle_crop,
         )
+        .examples(examples![
+            example("256 pixel avatar", r##"{"input":["{photo}"],"size":256,"output":"{out}/avatar.png"}"##).expect("width: 256"),
+            example("Avatar with a ring", r##"{"input":["{image}"],"border":8,"border_color":"#6366f1","output":"{out}/ring.png"}"##).expect("width: 400"),
+        ])
         .writes(),
     ]
 }

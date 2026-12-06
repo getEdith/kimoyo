@@ -16,9 +16,9 @@ use super::dsp::{
 };
 use super::encode::{Spec, Writer, db, round};
 use crate::output::Output;
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, Param, choice, files, float, int};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 const FADE_IN: Param = float("fade_in", "Fade-in length in seconds", 0.0, 60.0).default("0");
 const FADE_OUT: Param = float("fade_out", "Fade-out length in seconds", 0.0, 60.0).default("0");
@@ -49,6 +49,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             audio_trimmer,
         )
+        .examples(examples![
+            example("Keep one second from 0.5 s", r##"{"input":"{wav}","start":0.5,"end":1.5,"output":"{out}/clip.wav"}"##).expect("duration: 1.0"),
+            example("Half a second with fades, as FLAC", r##"{"input":"{wav}","start":1,"duration":0.5,"fade_in":0.1,"fade_out":0.1,"output":"{out}/clip.flac"}"##).expect("frames: 22050"),
+        ])
         .writes()
         .aliases(aliases![
             alias("audio-cutter", "Cut a clip out of an audio file"),
@@ -63,6 +67,10 @@ pub fn tools() -> Vec<Tool> {
             params![INPUT, FADE_IN, FADE_OUT, CURVE, FORMAT, BITS, OUTPUT],
             audio_fade,
         )
+        .examples(examples![
+            example("Fade in and out", r##"{"input":"{wav}","fade_in":0.5,"fade_out":1,"output":"{out}/faded.wav"}"##).expect("duration: 2.6"),
+            example("Equal-power fade-out", r##"{"input":"{wav2}","fade_out":0.5,"curve":"equal-power","output":"{out}/fade-out.wav"}"##).expect("fade_out: 0.5"),
+        ])
         .writes()
         .aliases(aliases![
             alias("fade-in-audio", "Fade audio in from silence"),
@@ -84,6 +92,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             audio_volume,
         )
+        .examples(examples![
+            example("Make it 6 dB quieter", r##"{"input":"{wav}","gain_db":-6,"output":"{out}/quieter.wav"}"##).expect("gain_db: -6"),
+            example("Boost with a short fade-in", r##"{"input":"{wav2}","gain_db":3,"fade_in":0.2,"output":"{out}/louder.flac"}"##).expect("format: FLAC 16-bit"),
+        ])
         .writes()
         .aliases(aliases![
             alias("change-audio-volume", "Raise or lower the volume of an audio file"),
@@ -106,6 +118,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             normalize_audio,
         )
+        .examples(examples![
+            example("Peak to -1 dBFS", r##"{"input":"{wav}","output":"{out}/normalized.wav"}"##).expect("peak_dbfs: -1"),
+            example("Loudness to -16 LUFS", r##"{"input":"{wav}","mode":"loudness","target_lufs":-16,"output":"{out}/podcast.wav"}"##).expect("mode: loudness"),
+        ])
         .writes()
         .aliases(aliases![
             alias("audio-normalizer", "Normalize audio to a peak or loudness target"),
@@ -125,6 +141,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             audio_speed,
         )
+        .examples(examples![
+            example("Twice as fast", r##"{"input":"{wav}","speed":2,"output":"{out}/fast.wav"}"##).expect("duration: 1.3"),
+            example("Half speed, an octave lower", r##"{"input":"{wav2}","speed":0.5,"output":"{out}/slow.wav"}"##).expect("duration: 2.0"),
+        ])
         .writes()
         .aliases(aliases![
             alias("change-audio-speed", "Change playback speed, pitch included"),
@@ -144,6 +164,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             audio_tempo,
         )
+        .examples(examples![
+            example("30% faster, same pitch", r##"{"input":"{wav}","tempo":1.3,"output":"{out}/faster.wav"}"##).expect("duration: 2.0"),
+            example("Slow down to 80%", r##"{"input":"{wav2}","tempo":0.8,"output":"{out}/slower.wav"}"##).expect("duration: 1.25"),
+        ])
         .writes()
         .aliases(aliases![
             alias("change-tempo", "Faster or slower audio without changing pitch"),
@@ -162,6 +186,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             audio_pitch,
         )
+        .examples(examples![
+            example("One octave up, same length", r##"{"input":"{wav2}","semitones":12,"output":"{out}/octave.wav"}"##).expect("duration: 1.0"),
+            example("Three semitones down", r##"{"input":"{wav}","semitones":-3,"output":"{out}/lower.wav"}"##).expect("semitones: -3"),
+        ])
         .writes()
         .aliases(aliases![
             alias("pitch-shifter", "Shift pitch keeping the duration"),
@@ -174,6 +202,9 @@ pub fn tools() -> Vec<Tool> {
             params![INPUT, FORMAT, BITS, OUTPUT],
             reverse_audio,
         )
+        .examples(examples![
+            example("Play backwards", r##"{"input":"{wav}","output":"{out}/reversed.wav"}"##).expect("frames: 114660"),
+        ])
         .writes()
         .aliases(aliases![alias("audio-reverser", "Play a recording backwards")]),
         Tool::new(
@@ -191,6 +222,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             remove_silence,
         )
+        .examples(examples![
+            example("Cut pauses longer than half a second", r##"{"input":"{wav}","output":"{out}/tight.wav"}"##).expect("pauses_removed: 1"),
+            example("Only cut pauses of a second or more", r##"{"input":"{wav}","min_silence":1,"output":"{out}/kept.wav"}"##).expect("pauses_removed: 0"),
+        ])
         .writes()
         .aliases(aliases![
             alias("silence-remover", "Remove pauses from a recording"),
@@ -209,6 +244,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             audio_channels,
         )
+        .examples(examples![
+            example("Stereo to mono", r##"{"input":"{wav}","mode":"mono","output":"{out}/mono.wav"}"##).expect("channels: 1"),
+            example("Mono to stereo", r##"{"input":"{wav2}","mode":"stereo","output":"{out}/stereo.wav"}"##).expect("channels: 2"),
+            example("Swap left and right", r##"{"input":"{wav}","mode":"swap","output":"{out}/swapped.wav"}"##).expect("mode: swap"),
+        ])
         .writes()
         .aliases(aliases![
             alias("stereo-to-mono", "Mix stereo audio down to mono").preset(&[("mode", "mono")]),
@@ -231,6 +271,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             audio_converter,
         )
+        .examples(examples![
+            example("WAV to FLAC", r##"{"input":"{wav}","output":"{out}/voice.flac"}"##).expect("format: FLAC 16-bit"),
+            example("Resample to 22.05 kHz mono", r##"{"input":"{wav}","rate":22050,"channels":"mono","output":"{out}/small.wav"}"##).expect("sample_rate: 22050"),
+            example("24-bit AIFF", r##"{"input":"{wav2}","format":"aiff","bits":"24","output":"{out}/intro.aiff"}"##).expect("format: AIFF 24-bit"),
+        ])
         .writes()
         .aliases(aliases![
             alias("audio-to-wav", "Convert any audio to WAV").preset(&[("format", "wav")]),
@@ -259,6 +304,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             audio_joiner,
         )
+        .examples(examples![
+            example("Join with a half-second gap", r##"{"inputs":["{wav}","{wav2}"],"gap":0.5,"output":"{out}/joined.wav"}"##).expect("duration: 4.1"),
+            example("Crossfade into the next file", r##"{"inputs":["{wav}","{wav2}"],"crossfade":0.5,"output":"{out}/crossfaded.flac"}"##).expect("duration: 3.1"),
+        ])
         .writes()
         .aliases(aliases![
             alias("audio-merger", "Merge audio files into one"),

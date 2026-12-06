@@ -5,17 +5,23 @@ use crate::output::{self, Output};
 use crate::registry::Tool;
 use crate::spec::{Args, Invalid, Param, choice, out};
 
+mod binary;
 mod chart;
 mod convert;
 mod csvtools;
+mod formats;
+mod har;
 mod json;
 mod markup;
 mod mock;
+mod patch;
 mod schema;
 mod sheet;
+mod sink;
 mod sql;
 mod stats;
 mod table;
+mod tables;
 
 pub const DATA_MAX: usize = 1 << 30;
 
@@ -40,6 +46,11 @@ pub fn tools() -> Vec<Tool> {
     tools.extend(sql::tools());
     tools.extend(mock::tools());
     tools.extend(sheet::tools());
+    tools.extend(formats::tools());
+    tools.extend(binary::tools());
+    tools.extend(patch::tools());
+    tools.extend(tables::tools());
+    tools.extend(har::tools());
     tools
 }
 

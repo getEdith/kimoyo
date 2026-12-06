@@ -5,9 +5,9 @@ use serde_json::json;
 
 use super::render::{self, Face, GRAPHIC, Metrics, Photo, RASTER, Rgba, esc, num};
 use crate::output::{self, Output};
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, file, flag, float, int, out, short};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 pub struct Platform {
     pub key: &'static str,
@@ -196,6 +196,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             social_image_maker,
         )
+        .examples(examples![
+            example("Open Graph card", r##"{"title":"Ship faster with Kimoyo","subtitle":"383 local tools in one binary","label":"Release","footer":"kimoyo.pulkit.page","output":"{out}/og.png"}"##).expect("width: 1200"),
+            example("Instagram post with a photo and logo", r##"{"title":"Big news","platform":"instagram-post","image":"{photo}","logo":"{svg}","align":"center","output":"{out}/post.jpg"}"##).expect("width: 1080"),
+            example("YouTube thumbnail with a custom gradient", r##"{"title":"I tried 383 tools","platform":"youtube-thumbnail","background":"#7c3aed","background2":"#db2777","color":"#ffffff","format":"svg","output":"{out}/thumb.svg"}"##).expect("height: 720"),
+        ])
         .writes()
         .aliases(aliases![
             alias("og-image-maker", "Make a 1200x630 Open Graph image").preset(&[("platform", "og")]),
@@ -224,6 +229,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             social_image_resizer,
         )
+        .examples(examples![
+            example("Instagram story with a blurred fill", r##"{"input":"{photo}","platform":"instagram-story","output":"{out}/story.jpg"}"##).expect("height: 1920"),
+            example("YouTube thumbnail by cropping, with guides", r##"{"input":"{image}","platform":"youtube-thumbnail","mode":"crop","guides":true,"output":"{out}/thumb.png"}"##).expect("width: 1280"),
+        ])
         .writes()
         .aliases(aliases![alias("social-media-resizer", "Resize a photo for a social platform")]),
         Tool::new(
@@ -245,6 +254,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             profile_picture,
         )
+        .examples(examples![
+            example("Round 512 pixel avatar", r##"{"input":"{photo}","size":512,"output":"{out}/avatar.png"}"##).expect("size: 512"),
+            example("Rounded square with a ring, zoomed", r##"{"input":"{image}","shape":"rounded","ring":"#6366f1","zoom":1.5,"focus_x":0.4,"size":256,"output":"{out}/profile.webp"}"##).expect("format: webp"),
+        ])
         .writes()
         .aliases(aliases![alias("avatar-maker", "Make a round avatar from a photo")]),
     ]

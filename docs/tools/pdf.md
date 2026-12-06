@@ -1,13 +1,15 @@
 # PDF
 
-48 tools.
+54 tools.
 
 - [`docx-to-pdf`](#docx-to-pdf): Convert a Word .docx to PDF, keeping headings, paragraphs, lists, tables, bold and italic
+- [`html-to-pdf`](#html-to-pdf): Typeset an HTML page as a PDF: headings, paragraphs, lists, tables, code and links (no CSS or scripts)
 - [`images-to-pdf`](#images-to-pdf): Combine images into a PDF, one per page; JPEGs are embedded without re-encoding
 - [`markdown-to-pdf`](#markdown-to-pdf): Typeset Markdown as a PDF: headings, lists, tables, code, quotes and links
 - [`pdf-attachments`](#pdf-attachments): List files embedded in a PDF and optionally save them
 - [`pdf-bates`](#pdf-bates): Add Bates numbers (prefix, zero-padded counter, suffix) to pages
 - [`pdf-booklet`](#pdf-booklet): Impose pages for saddle-stitch booklet printing (two pages per side, in fold order)
+- [`pdf-bookmarks`](#pdf-bookmarks): List a PDF's bookmarks (outline) with their levels and target pages
 - [`pdf-change-password`](#pdf-change-password): Replace a PDF's password, keeping its permissions
 - [`pdf-color-space`](#pdf-color-space): Report the color spaces each page uses (RGB, CMYK, gray, spot colors, ICC)
 - [`pdf-compare`](#pdf-compare): Compare two PDFs: text differences per page and, optionally, a pixel diff
@@ -19,10 +21,12 @@
 - [`pdf-extract`](#pdf-extract): Keep only the chosen pages, in the order given
 - [`pdf-flatten`](#pdf-flatten): Burn form fields and annotations into the page content so they can no longer be edited
 - [`pdf-fonts`](#pdf-fonts): List the fonts in a PDF with type, embedding, subsetting, encoding and pages
+- [`pdf-forms`](#pdf-forms): List the fields of a PDF form, or fill text fields, checkboxes, radio buttons and dropdowns
 - [`pdf-header-footer`](#pdf-header-footer): Add a header and/or footer; {page}, {total}, {date} and {file} are replaced
 - [`pdf-images`](#pdf-images): Extract embedded images; JPEGs are saved byte for byte, others as PNG
 - [`pdf-info`](#pdf-info): Inspect a PDF: version, pages, page size, encryption, permissions and document properties
 - [`pdf-interleave`](#pdf-interleave): Alternate the pages of two PDFs, for example scanned fronts and backs
+- [`pdf-links`](#pdf-links): List the links in a PDF: web addresses, jumps to other pages and file links
 - [`pdf-margins`](#pdf-margins): Add white margins, either growing the page or shrinking the content
 - [`pdf-merge`](#pdf-merge): Combine several PDFs into one, in the order given
 - [`pdf-metadata`](#pdf-metadata): Set or clear the title, author, subject, keywords, creator and producer; an empty value clears a field
@@ -38,12 +42,14 @@
 - [`pdf-reverse`](#pdf-reverse): Reverse the page order
 - [`pdf-rotate`](#pdf-rotate): Rotate pages by 90, 180 or 270 degrees
 - [`pdf-screenshot`](#pdf-screenshot): Render a region of a page to an image; coordinates start at the top-left corner
+- [`pdf-search`](#pdf-search): Find text in a PDF and list every match with its page and line
 - [`pdf-sign`](#pdf-sign): Place a signature image and/or typed signature on pages (a visual signature, not a digital certificate)
 - [`pdf-size-analyzer`](#pdf-size-analyzer): Break down what takes up space in a PDF: images, fonts, page content, metadata
 - [`pdf-split`](#pdf-split): Split a PDF into several files by page ranges, every page or every N pages
 - [`pdf-structure`](#pdf-structure): Show the internal structure: object types, streams and filters, page tree, xref and revisions
 - [`pdf-to-html`](#pdf-to-html): Convert a PDF's text to a clean HTML page with headings and paragraphs
 - [`pdf-to-image`](#pdf-to-image): Render pages to PNG, JPG or WebP images at a chosen DPI
+- [`pdf-to-markdown`](#pdf-to-markdown): Convert a PDF's text to Markdown, turning large lines into headings and bullets into lists
 - [`pdf-to-text`](#pdf-to-text): Extract the text of a PDF, page by page
 - [`pdf-unlock`](#pdf-unlock): Remove the password and restrictions from a PDF you can open
 - [`pdf-watermark`](#pdf-watermark): Stamp a text or image watermark on pages, centered, tiled, top or bottom
@@ -55,8 +61,28 @@
 
 Convert a Word .docx to PDF, keeping headings, paragraphs, lists, tables, bold and italic
 
+Convert a Word document:
+
 ```bash
-kimoyo docx-to-pdf <file>
+kimoyo docx-to-pdf letter.docx -o out/letter.pdf
+```
+
+Landscape with page numbers:
+
+```bash
+kimoyo docx-to-pdf letter.docx --landscape --page-numbers -o out/letter-wide.pdf
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "docx-to-pdf",
+  "arguments": {
+    "input": "letter.docx",
+    "output": "out/letter.pdf"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -73,17 +99,83 @@ Writes files.
 
 Aliases: `word-to-pdf`.
 
-## images-to-pdf
+## html-to-pdf
 
-Combine images into a PDF, one per page; JPEGs are embedded without re-encoding
+Typeset an HTML page as a PDF: headings, paragraphs, lists, tables, code and links (no CSS or scripts)
+
+Convert an HTML file:
 
 ```bash
-kimoyo images-to-pdf <file>
+kimoyo html-to-pdf -o out/page.pdf --text-file page.html
+```
+
+Inline HTML on letter paper:
+
+```bash
+kimoyo html-to-pdf '<h1>Menu</h1><ul><li>Soup</li><li>Bread</li></ul><p>Open <b>daily</b>.</p>' --page-size letter --page-numbers -o out/menu.pdf
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "html-to-pdf",
+  "arguments": {
+    "text_file": "page.html",
+    "output": "out/page.pdf"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `inputs` | 1 to 1000 paths to existing files | yes |  | Images (JPG, PNG, WebP, GIF, BMP, TIFF) |
+| `text` or `text_file` | text, 1 to 16777216 characters | yes |  | HTML markup |
+| `page_size` | one of: a3, a4, a5, letter, legal, tabloid | no | `a4` | Paper size |
+| `landscape` | boolean | no | `false` | Use landscape pages |
+| `margin` | number, 18 to 144 | no | `56` | Page margin in points (72 per inch) |
+| `font_size` | integer, 6 to 36 | no | `11` | Body font size in points |
+| `page_numbers` | boolean | no | `false` | Print page numbers in the footer |
+| `title` | text, 1 to 300 characters | no |  | Document title stored in the PDF |
+| `output` | output path | no |  | Output PDF file |
+
+Writes files.
+
+Aliases: `htm-to-pdf`, `webpage-to-pdf`.
+
+## images-to-pdf
+
+Combine images into a PDF, one per page; JPEGs are embedded without re-encoding
+
+Combine images into a PDF:
+
+```bash
+kimoyo images-to-pdf photo.png photo.jpg -o out/album.pdf
+```
+
+A photo on an A4 page with margins:
+
+```bash
+kimoyo images-to-pdf photo.jpg --page-size a4 --margin 36 -o out/a4-photo.pdf
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "images-to-pdf",
+  "arguments": {
+    "inputs": [
+      "photo.png",
+      "photo.jpg"
+    ],
+    "output": "out/album.pdf"
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `inputs` | 1 to 1000 paths to existing files | yes |  | Images (JPG, PNG, WebP, GIF, BMP, TIFF, TGA, PNM, HDR, DDS, ICO, QOI, farbfeld) |
 | `page_size` | one of: fit, a3, a4, a5, letter, legal, tabloid | no | `fit` | Page size; fit makes each page the size of its image |
 | `orientation` | one of: auto, portrait, landscape | no | `auto` | Orientation for paper sizes; auto follows each image |
 | `margin` | number, 0 to 144 | no | `0` | Margin in points |
@@ -98,8 +190,28 @@ Aliases: `jpg-to-pdf`, `png-to-pdf`, `image-to-pdf`, `webp-to-pdf`.
 
 Typeset Markdown as a PDF: headings, lists, tables, code, quotes and links
 
+Typeset a Markdown file:
+
 ```bash
-kimoyo markdown-to-pdf "..."
+kimoyo markdown-to-pdf -o out/notes.pdf --text-file notes.md
+```
+
+Letter paper with page numbers:
+
+```bash
+kimoyo markdown-to-pdf $'# Title\n\nSome *emphasis* and `code`.\n\n## Next\n\n- one\n- two' --page-size letter --font-size 12 --page-numbers -o out/title.pdf
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "markdown-to-pdf",
+  "arguments": {
+    "text_file": "notes.md",
+    "output": "out/notes.pdf"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -121,8 +233,27 @@ Aliases: `md-to-pdf`.
 
 List files embedded in a PDF and optionally save them
 
+List attached files:
+
 ```bash
-kimoyo pdf-attachments <file>
+kimoyo pdf-attachments form.pdf
+```
+
+Save the attachments:
+
+```bash
+kimoyo pdf-attachments form.pdf --extract -o out/attachments
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "pdf-attachments",
+  "arguments": {
+    "input": "form.pdf"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -139,8 +270,29 @@ Aliases: `pdf-extract-attachments`.
 
 Add Bates numbers (prefix, zero-padded counter, suffix) to pages
 
+Bates-number a production:
+
 ```bash
-kimoyo pdf-bates <file>
+kimoyo pdf-bates report.pdf --prefix ACME- -o out/bates.pdf
+```
+
+Continue a numbering run:
+
+```bash
+kimoyo pdf-bates report.pdf --prefix CASE- --start 250 --digits 4 -o out/case.pdf
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "pdf-bates",
+  "arguments": {
+    "input": "report.pdf",
+    "prefix": "ACME-",
+    "output": "out/bates.pdf"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -165,8 +317,28 @@ Aliases: `bates-numbering`.
 
 Impose pages for saddle-stitch booklet printing (two pages per side, in fold order)
 
+Impose a booklet:
+
 ```bash
-kimoyo pdf-booklet <file>
+kimoyo pdf-booklet report.pdf -o out/booklet.pdf
+```
+
+Booklet on letter paper:
+
+```bash
+kimoyo pdf-booklet report.pdf --paper letter -o out/booklet-letter.pdf
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "pdf-booklet",
+  "arguments": {
+    "input": "report.pdf",
+    "output": "out/booklet.pdf"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -177,12 +349,63 @@ kimoyo pdf-booklet <file>
 
 Writes files.
 
+## pdf-bookmarks
+
+List a PDF's bookmarks (outline) with their levels and target pages
+
+List bookmarks:
+
+```bash
+kimoyo pdf-bookmarks guide.pdf
+```
+
+Top level only:
+
+```bash
+kimoyo pdf-bookmarks guide.pdf --max-level 1
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "pdf-bookmarks",
+  "arguments": {
+    "input": "guide.pdf"
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `input` | path to an existing file | yes |  | PDF file |
+| `max_level` | integer, 1 to 64 | no | `64` | Deepest level to list |
+| `password` | text, 1 to 128 characters | no |  | Password, if the PDF is protected |
+
+Aliases: `pdf-outline`, `pdf-toc`.
+
 ## pdf-change-password
 
 Replace a PDF's password, keeping its permissions
 
+Change the password:
+
 ```bash
-kimoyo pdf-change-password <file> --password "..." --new-password "..."
+kimoyo pdf-change-password locked.pdf --password correct-horse --new-password battery-staple -o out/rekeyed.pdf
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "pdf-change-password",
+  "arguments": {
+    "input": "locked.pdf",
+    "password": "correct-horse",
+    "new_password": "battery-staple",
+    "output": "out/rekeyed.pdf"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -199,8 +422,27 @@ Writes files.
 
 Report the color spaces each page uses (RGB, CMYK, gray, spot colors, ICC)
 
+Check color spaces:
+
 ```bash
-kimoyo pdf-color-space <file>
+kimoyo pdf-color-space report.pdf
+```
+
+Check a scanned document:
+
+```bash
+kimoyo pdf-color-space scan.pdf
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "pdf-color-space",
+  "arguments": {
+    "input": "report.pdf"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -213,8 +455,34 @@ Aliases: `pdf-color-check`.
 
 Compare two PDFs: text differences per page and, optionally, a pixel diff
 
+Compare the text of two PDFs:
+
 ```bash
-kimoyo pdf-compare <file> --second <file>
+kimoyo pdf-compare report.pdf --second appendix.pdf
+```
+
+Compare a file with itself:
+
+```bash
+kimoyo pdf-compare report.pdf --second report.pdf
+```
+
+Also diff the pixels:
+
+```bash
+kimoyo pdf-compare report.pdf --second appendix.pdf --visual --dpi 36 -o out/diff
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "pdf-compare",
+  "arguments": {
+    "input": "report.pdf",
+    "second": "appendix.pdf"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -233,8 +501,34 @@ Aliases: `compare-pdf`, `pdf-diff`.
 
 Shrink a PDF: compress streams, merge duplicates, drop unused objects and optionally downsample images
 
+Compress a scanned PDF:
+
 ```bash
-kimoyo pdf-compress <file>
+kimoyo pdf-compress scan.pdf -o out/small.pdf
+```
+
+Strong compression for email:
+
+```bash
+kimoyo pdf-compress scan.pdf --level strong -o out/smallest.pdf
+```
+
+Lossless with metadata removed:
+
+```bash
+kimoyo pdf-compress report.pdf --level lossless --strip-metadata -o out/lossless.pdf
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "pdf-compress",
+  "arguments": {
+    "input": "scan.pdf",
+    "output": "out/small.pdf"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -252,8 +546,32 @@ Aliases: `compress-pdf`, `pdf-optimize`.
 
 Crop page edges by fixed margins, or trim surrounding white space automatically
 
+Crop fixed margins:
+
 ```bash
-kimoyo pdf-crop <file>
+kimoyo pdf-crop report.pdf --top 20 --right 15 --bottom 20 --left 15 -o out/cropped.pdf
+```
+
+Trim white space automatically:
+
+```bash
+kimoyo pdf-crop report.pdf --auto --padding 10 -o out/trimmed.pdf
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "pdf-crop",
+  "arguments": {
+    "input": "report.pdf",
+    "top": 20,
+    "bottom": 20,
+    "left": 15,
+    "right": 15,
+    "output": "out/cropped.pdf"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -277,8 +595,28 @@ Aliases: `crop-pdf`, `pdf-trim-whitespace`.
 
 Find and remove blank pages
 
+Remove blank pages:
+
 ```bash
-kimoyo pdf-delete-blank <file>
+kimoyo pdf-delete-blank report.pdf -o out/no-blank.pdf
+```
+
+Stricter blank threshold:
+
+```bash
+kimoyo pdf-delete-blank report.pdf --threshold 0.01 -o out/strict.pdf
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "pdf-delete-blank",
+  "arguments": {
+    "input": "report.pdf",
+    "output": "out/no-blank.pdf"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -295,8 +633,29 @@ Aliases: `pdf-remove-blank-pages`.
 
 Remove the chosen pages
 
+Delete pages 2 to 3:
+
 ```bash
-kimoyo pdf-delete-pages <file> --pages "..."
+kimoyo pdf-delete-pages report.pdf --pages 2-3 -o out/trimmed.pdf
+```
+
+Drop the last page:
+
+```bash
+kimoyo pdf-delete-pages report.pdf --pages last -o out/no-last.pdf
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "pdf-delete-pages",
+  "arguments": {
+    "input": "report.pdf",
+    "pages": "2-3",
+    "output": "out/trimmed.pdf"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -313,8 +672,29 @@ Aliases: `pdf-remove-pages`.
 
 Repeat pages a number of times
 
+Three copies of a one-page form:
+
 ```bash
-kimoyo pdf-duplicate <file>
+kimoyo pdf-duplicate appendix.pdf --copies 3 -o out/copies.pdf
+```
+
+Collate two copies of the first pages:
+
+```bash
+kimoyo pdf-duplicate report.pdf --pages 1-2 --order collated -o out/collated.pdf
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "pdf-duplicate",
+  "arguments": {
+    "input": "appendix.pdf",
+    "copies": 3,
+    "output": "out/copies.pdf"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -333,8 +713,35 @@ Aliases: `pdf-duplicate-pages`.
 
 Keep only the chosen pages, in the order given
 
+Keep pages 1 and 3:
+
 ```bash
-kimoyo pdf-extract <file> --pages "..."
+kimoyo pdf-extract report.pdf --pages 1,3 -o out/picked.pdf
+```
+
+Keep the even pages:
+
+```bash
+kimoyo pdf-extract report.pdf --pages even -o out/even.pdf
+```
+
+Last page first:
+
+```bash
+kimoyo pdf-extract report.pdf --pages last,1-3 -o out/last-first.pdf
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "pdf-extract",
+  "arguments": {
+    "input": "report.pdf",
+    "pages": "1,3",
+    "output": "out/picked.pdf"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -351,8 +758,22 @@ Aliases: `pdf-extract-pages`, `pdf-extract-odd-even`, `pdf-extract-odd`, `pdf-ex
 
 Burn form fields and annotations into the page content so they can no longer be edited
 
+Flatten a filled form:
+
 ```bash
-kimoyo pdf-flatten <file>
+kimoyo pdf-flatten form.pdf -o out/flat.pdf
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "pdf-flatten",
+  "arguments": {
+    "input": "form.pdf",
+    "output": "out/flat.pdf"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -368,8 +789,21 @@ Aliases: `flatten-pdf`.
 
 List the fonts in a PDF with type, embedding, subsetting, encoding and pages
 
+List embedded fonts:
+
 ```bash
-kimoyo pdf-fonts <file>
+kimoyo pdf-fonts report.pdf
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "pdf-fonts",
+  "arguments": {
+    "input": "report.pdf"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -378,12 +812,72 @@ kimoyo pdf-fonts <file>
 
 Aliases: `pdf-font-list`.
 
+## pdf-forms
+
+List the fields of a PDF form, or fill text fields, checkboxes, radio buttons and dropdowns
+
+List the form fields:
+
+```bash
+kimoyo pdf-forms form.pdf
+```
+
+Fill in the form:
+
+```bash
+kimoyo pdf-forms form.pdf --values '{"name":"Ada Lovelace","email":"ada@example.com","agree":true,"plan":"Pro"}' -o out/filled.pdf
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "pdf-forms",
+  "arguments": {
+    "input": "form.pdf"
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `input` | path to an existing file | yes |  | PDF file |
+| `values` | JSON value | no |  | Values to fill, like {"name": "Ada", "agree": true}; omit to list the fields |
+| `password` | text, 1 to 128 characters | no |  | Password, if the PDF is protected |
+| `output` | output path | no |  | Output PDF file, or a folder |
+
+Writes files.
+
+Aliases: `pdf-form-fill`, `pdf-form-fields`, `fill-pdf`.
+
 ## pdf-header-footer
 
 Add a header and/or footer; {page}, {total}, {date} and {file} are replaced
 
+Header and footer with page numbers:
+
 ```bash
-kimoyo pdf-header-footer <file>
+kimoyo pdf-header-footer report.pdf --header 'Quarterly report' --footer '{file} - page {page} of {total}' -o out/headed.pdf
+```
+
+Dated footer on later pages:
+
+```bash
+kimoyo pdf-header-footer report.pdf --footer 'Printed {date}' --align right --date 2026-12-06 --pages 2- -o out/dated.pdf
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "pdf-header-footer",
+  "arguments": {
+    "input": "report.pdf",
+    "header": "Quarterly report",
+    "footer": "{file} - page {page} of {total}",
+    "output": "out/headed.pdf"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -408,8 +902,28 @@ Aliases: `pdf-add-date`, `pdf-header`, `pdf-footer`.
 
 Extract embedded images; JPEGs are saved byte for byte, others as PNG
 
+Extract embedded images:
+
 ```bash
-kimoyo pdf-images <file>
+kimoyo pdf-images scan.pdf -o out/images
+```
+
+Extract everything as PNG:
+
+```bash
+kimoyo pdf-images scan.pdf --format png -o out/png
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "pdf-images",
+  "arguments": {
+    "input": "scan.pdf",
+    "output": "out/images"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -427,8 +941,27 @@ Aliases: `pdf-extract-images`.
 
 Inspect a PDF: version, pages, page size, encryption, permissions and document properties
 
+Inspect a PDF:
+
 ```bash
-kimoyo pdf-info <file>
+kimoyo pdf-info report.pdf
+```
+
+Inspect a password-protected PDF:
+
+```bash
+kimoyo pdf-info locked.pdf --password correct-horse
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "pdf-info",
+  "arguments": {
+    "input": "report.pdf"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -442,8 +975,29 @@ Aliases: `pdf-inspector`, `pdf-version`, `pdf-properties`.
 
 Alternate the pages of two PDFs, for example scanned fronts and backs
 
+Alternate two documents:
+
 ```bash
-kimoyo pdf-interleave <file> --second <file>
+kimoyo pdf-interleave report.pdf --second appendix.pdf -o out/interleaved.pdf
+```
+
+Merge duplex scans with backs in reverse:
+
+```bash
+kimoyo pdf-interleave report.pdf --second report.pdf --reverse-second -o out/duplex.pdf
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "pdf-interleave",
+  "arguments": {
+    "input": "report.pdf",
+    "second": "appendix.pdf",
+    "output": "out/interleaved.pdf"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -457,12 +1011,69 @@ Writes files.
 
 Aliases: `pdf-collate`.
 
+## pdf-links
+
+List the links in a PDF: web addresses, jumps to other pages and file links
+
+List the links:
+
+```bash
+kimoyo pdf-links guide.pdf
+```
+
+Include addresses in the text:
+
+```bash
+kimoyo pdf-links guide.pdf --text-urls
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "pdf-links",
+  "arguments": {
+    "input": "guide.pdf"
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `input` | path to an existing file | yes |  | PDF file |
+| `text_urls` | boolean | no | `false` | Also find web addresses written in the text without a link |
+| `password` | text, 1 to 128 characters | no |  | Password, if the PDF is protected |
+
+Aliases: `pdf-extract-links`, `pdf-urls`.
+
 ## pdf-margins
 
 Add white margins, either growing the page or shrinking the content
 
+Widen the side margins:
+
 ```bash
-kimoyo pdf-margins <file>
+kimoyo pdf-margins report.pdf --right 25 --left 25 -o out/margins.pdf
+```
+
+Shrink content inside one-inch margins:
+
+```bash
+kimoyo pdf-margins report.pdf --top 1 --bottom 1 --unit in --mode shrink -o out/shrunk.pdf
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "pdf-margins",
+  "arguments": {
+    "input": "report.pdf",
+    "left": 25,
+    "right": 25,
+    "output": "out/margins.pdf"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -485,8 +1096,31 @@ Aliases: `pdf-add-margins`.
 
 Combine several PDFs into one, in the order given
 
+Merge two PDFs:
+
 ```bash
-kimoyo pdf-merge <file>
+kimoyo pdf-merge report.pdf appendix.pdf -o out/merged.pdf
+```
+
+Sandwich a report between cover pages:
+
+```bash
+kimoyo pdf-merge appendix.pdf report.pdf appendix.pdf -o out/bundle.pdf
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "pdf-merge",
+  "arguments": {
+    "inputs": [
+      "report.pdf",
+      "appendix.pdf"
+    ],
+    "output": "out/merged.pdf"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -502,8 +1136,30 @@ Aliases: `merge-pdf`, `combine-pdf`.
 
 Set or clear the title, author, subject, keywords, creator and producer; an empty value clears a field
 
+Set the title and author:
+
 ```bash
-kimoyo pdf-metadata <file>
+kimoyo pdf-metadata report.pdf --title 'Quarterly report' --author 'Ada Lovelace' -o out/titled.pdf
+```
+
+Clear the producer:
+
+```bash
+kimoyo pdf-metadata report.pdf --producer '' -o out/cleared.pdf
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "pdf-metadata",
+  "arguments": {
+    "input": "report.pdf",
+    "title": "Quarterly report",
+    "author": "Ada Lovelace",
+    "output": "out/titled.pdf"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -525,8 +1181,28 @@ Aliases: `pdf-metadata-editor`, `pdf-edit-metadata`.
 
 Put 2, 4, 6, 8, 9 or 16 pages on each sheet
 
+Four pages per sheet:
+
 ```bash
-kimoyo pdf-n-up <file>
+kimoyo pdf-n-up report.pdf -o out/4up.pdf
+```
+
+Two pages per A4 sheet with borders:
+
+```bash
+kimoyo pdf-n-up report.pdf --per-sheet 2 --paper a4 --border -o out/2up.pdf
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "pdf-n-up",
+  "arguments": {
+    "input": "report.pdf",
+    "output": "out/4up.pdf"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -547,8 +1223,29 @@ Aliases: `pdf-nup`, `pdf-pages-per-sheet`.
 
 Rebuild a PDF from a page layout: keep, drop, repeat and rotate pages in one pass
 
+Rotate, drop and repeat in one pass:
+
 ```bash
-kimoyo pdf-organize <file> --layout "..."
+kimoyo pdf-organize report.pdf --layout 1,3r90,4,1 -o out/organized.pdf
+```
+
+Keep pages 2 to 4 upside down:
+
+```bash
+kimoyo pdf-organize report.pdf --layout 2-4r180 -o out/flipped.pdf
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "pdf-organize",
+  "arguments": {
+    "input": "report.pdf",
+    "layout": "1,3r90,4,1",
+    "output": "out/organized.pdf"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -565,8 +1262,24 @@ Aliases: `pdf-organizer`.
 
 Count the pages of one or many PDFs
 
+Count pages in several PDFs:
+
 ```bash
-kimoyo pdf-page-count <file>
+kimoyo pdf-page-count report.pdf appendix.pdf
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "pdf-page-count",
+  "arguments": {
+    "inputs": [
+      "report.pdf",
+      "appendix.pdf"
+    ]
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -579,8 +1292,27 @@ Aliases: `pdf-page-counter`.
 
 List every page's size and orientation and match standard paper sizes
 
+Page sizes in points:
+
 ```bash
-kimoyo pdf-page-dimensions <file>
+kimoyo pdf-page-dimensions report.pdf
+```
+
+Page sizes in millimeters:
+
+```bash
+kimoyo pdf-page-dimensions report.pdf --unit mm
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "pdf-page-dimensions",
+  "arguments": {
+    "input": "report.pdf"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -594,8 +1326,34 @@ Aliases: `pdf-page-size`.
 
 Number pages, with formats like {page} or Page {page} of {total}
 
+Number every page:
+
 ```bash
-kimoyo pdf-page-numbers <file>
+kimoyo pdf-page-numbers report.pdf -o out/numbered.pdf
+```
+
+Page X of Y at the top right:
+
+```bash
+kimoyo pdf-page-numbers report.pdf --format 'Page {page} of {total}' --position top-right -o out/page-of.pdf
+```
+
+Start at 10 from page 2:
+
+```bash
+kimoyo pdf-page-numbers report.pdf --start 10 --pages 2- -o out/from-ten.pdf
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "pdf-page-numbers",
+  "arguments": {
+    "input": "report.pdf",
+    "output": "out/numbered.pdf"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -618,8 +1376,29 @@ Aliases: `add-page-numbers`.
 
 Encrypt a PDF with AES-256: a password to open it and/or restrictions on printing, copying and editing
 
+Require a password to open:
+
 ```bash
-kimoyo pdf-protect <file>
+kimoyo pdf-protect report.pdf --user-password open-sesame -o out/protected.pdf
+```
+
+Block printing and copying:
+
+```bash
+kimoyo pdf-protect report.pdf --owner-password admin-pass --no-print --no-copy -o out/restricted.pdf
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "pdf-protect",
+  "arguments": {
+    "input": "report.pdf",
+    "user_password": "open-sesame",
+    "output": "out/protected.pdf"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -642,8 +1421,22 @@ Aliases: `pdf-password`, `pdf-encrypt`, `pdf-restrict`.
 
 Strip the document information dictionary and every XMP metadata stream
 
+Strip all metadata:
+
 ```bash
-kimoyo pdf-remove-metadata <file>
+kimoyo pdf-remove-metadata report.pdf -o out/clean.pdf
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "pdf-remove-metadata",
+  "arguments": {
+    "input": "report.pdf",
+    "output": "out/clean.pdf"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -659,8 +1452,29 @@ Aliases: `pdf-strip-metadata`.
 
 Put every page in a new order; each page must appear exactly once
 
+Move the last page to the front:
+
 ```bash
-kimoyo pdf-reorder <file> --order "..."
+kimoyo pdf-reorder report.pdf --order 4,1-3 -o out/reordered.pdf
+```
+
+Reverse with a backwards range:
+
+```bash
+kimoyo pdf-reorder report.pdf --order 4-1 -o out/backwards.pdf
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "pdf-reorder",
+  "arguments": {
+    "input": "report.pdf",
+    "order": "4,1-3",
+    "output": "out/reordered.pdf"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -675,8 +1489,29 @@ Writes files.
 
 Change the paper size (A3, A4, A5, Letter, Legal, Tabloid), scaling content to fit
 
+Convert A4 to US Letter:
+
 ```bash
-kimoyo pdf-resize <file>
+kimoyo pdf-resize report.pdf --size letter -o out/letter.pdf
+```
+
+A5 landscape with a margin:
+
+```bash
+kimoyo pdf-resize report.pdf --size a5 --orientation landscape --margin 18 -o out/a5.pdf
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "pdf-resize",
+  "arguments": {
+    "input": "report.pdf",
+    "size": "letter",
+    "output": "out/letter.pdf"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -696,8 +1531,22 @@ Aliases: `resize-pdf`, `pdf-to-a4`, `pdf-to-letter`.
 
 Reverse the page order
 
+Reverse the page order:
+
 ```bash
-kimoyo pdf-reverse <file>
+kimoyo pdf-reverse report.pdf -o out/reversed.pdf
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "pdf-reverse",
+  "arguments": {
+    "input": "report.pdf",
+    "output": "out/reversed.pdf"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -711,8 +1560,34 @@ Writes files.
 
 Rotate pages by 90, 180 or 270 degrees
 
+Rotate every page clockwise:
+
 ```bash
-kimoyo pdf-rotate <file>
+kimoyo pdf-rotate report.pdf -o out/rotated.pdf
+```
+
+Turn page 2 upside down:
+
+```bash
+kimoyo pdf-rotate report.pdf --angle 180 --pages 2 -o out/upside.pdf
+```
+
+Rotate odd pages counterclockwise:
+
+```bash
+kimoyo pdf-rotate report.pdf --angle -90 --pages odd -o out/odd.pdf
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "pdf-rotate",
+  "arguments": {
+    "input": "report.pdf",
+    "output": "out/rotated.pdf"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -730,8 +1605,30 @@ Aliases: `rotate-pdf`.
 
 Render a region of a page to an image; coordinates start at the top-left corner
 
+Capture the top-left corner:
+
 ```bash
-kimoyo pdf-screenshot <file>
+kimoyo pdf-screenshot report.pdf --width 300 --height 120 -o out/region.png
+```
+
+Capture a region in percent:
+
+```bash
+kimoyo pdf-screenshot report.pdf --page 2 --x 10 --y 10 --width 50 --height 20 --unit percent --format jpg -o out/region.jpg
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "pdf-screenshot",
+  "arguments": {
+    "input": "report.pdf",
+    "width": 300,
+    "height": 120,
+    "output": "out/region.png"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -751,12 +1648,83 @@ kimoyo pdf-screenshot <file>
 
 Writes files.
 
+## pdf-search
+
+Find text in a PDF and list every match with its page and line
+
+Find a phrase:
+
+```bash
+kimoyo pdf-search report.pdf --query 'Line 100:'
+```
+
+Whole words with a regular expression:
+
+```bash
+kimoyo pdf-search report.pdf --query 'Line 1[0-2]' --whole-word --regex
+```
+
+Search a protected PDF:
+
+```bash
+kimoyo pdf-search locked.pdf --query 'lazy dog' --limit 5 --password correct-horse
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "pdf-search",
+  "arguments": {
+    "input": "report.pdf",
+    "query": "Line 100:"
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `input` | path to an existing file | yes |  | PDF file |
+| `query` | text, 1 to 500 characters | yes |  | Text to look for |
+| `case_sensitive` | boolean | no | `false` | Match upper and lower case exactly |
+| `whole_word` | boolean | no | `false` | Only match whole words |
+| `regex` | boolean | no | `false` | Treat the query as a regular expression |
+| `limit` | integer, 1 to 100000 | no | `1000` | Stop after this many matches |
+| `pages` | text, 1 to 2000 characters | no | `all` | Pages, like 1-3,5,8- or odd, even, last; ranges may run backwards (5-1) |
+| `password` | text, 1 to 128 characters | no |  | Password, if the PDF is protected |
+
+Aliases: `pdf-find`, `search-pdf`.
+
 ## pdf-sign
 
 Place a signature image and/or typed signature on pages (a visual signature, not a digital certificate)
 
+Typed signature on the last page:
+
 ```bash
-kimoyo pdf-sign <file>
+kimoyo pdf-sign report.pdf --text 'Ada Lovelace' --date --date-text 2026-12-06 --line -o out/signed.pdf
+```
+
+Signature image at a fixed spot:
+
+```bash
+kimoyo pdf-sign report.pdf --image photo.png --pages 1 --x 72 --y 72 --width 120 -o out/signed-image.pdf
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "pdf-sign",
+  "arguments": {
+    "input": "report.pdf",
+    "text": "Ada Lovelace",
+    "date": true,
+    "date_text": "2026-12-06",
+    "line": true,
+    "output": "out/signed.pdf"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -784,8 +1752,27 @@ Aliases: `sign-pdf`, `pdf-signature`.
 
 Break down what takes up space in a PDF: images, fonts, page content, metadata
 
+See what takes up space:
+
 ```bash
-kimoyo pdf-size-analyzer <file>
+kimoyo pdf-size-analyzer report.pdf
+```
+
+Analyze an image-heavy PDF:
+
+```bash
+kimoyo pdf-size-analyzer scan.pdf
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "pdf-size-analyzer",
+  "arguments": {
+    "input": "report.pdf"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -796,8 +1783,35 @@ kimoyo pdf-size-analyzer <file>
 
 Split a PDF into several files by page ranges, every page or every N pages
 
+Split by ranges:
+
 ```bash
-kimoyo pdf-split <file>
+kimoyo pdf-split report.pdf --ranges 1-2,3- -o out/parts
+```
+
+One file per page:
+
+```bash
+kimoyo pdf-split report.pdf --mode each -o out/pages
+```
+
+Every three pages:
+
+```bash
+kimoyo pdf-split report.pdf --mode every --size 3 -o out/chunks
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "pdf-split",
+  "arguments": {
+    "input": "report.pdf",
+    "ranges": "1-2,3-",
+    "output": "out/parts"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -816,8 +1830,27 @@ Aliases: `split-pdf`, `pdf-burst`, `pdf-split-every-page`, `pdf-split-every-n`.
 
 Show the internal structure: object types, streams and filters, page tree, xref and revisions
 
+Show the object structure:
+
 ```bash
-kimoyo pdf-structure <file>
+kimoyo pdf-structure report.pdf
+```
+
+Inspect an encrypted file:
+
+```bash
+kimoyo pdf-structure locked.pdf --password correct-horse
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "pdf-structure",
+  "arguments": {
+    "input": "report.pdf"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -829,8 +1862,28 @@ kimoyo pdf-structure <file>
 
 Convert a PDF's text to a clean HTML page with headings and paragraphs
 
+Convert to HTML:
+
 ```bash
-kimoyo pdf-to-html <file>
+kimoyo pdf-to-html report.pdf -o out/report.html
+```
+
+Keep the headings of a guide:
+
+```bash
+kimoyo pdf-to-html guide.pdf -o out/guide.html
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "pdf-to-html",
+  "arguments": {
+    "input": "report.pdf",
+    "output": "out/report.html"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -846,8 +1899,35 @@ Writes files.
 
 Render pages to PNG, JPG or WebP images at a chosen DPI
 
+First page as PNG:
+
 ```bash
-kimoyo pdf-to-image <file>
+kimoyo pdf-to-image report.pdf --pages 1 -o out/page1.png
+```
+
+Every page as JPG at 72 DPI:
+
+```bash
+kimoyo pdf-to-image report.pdf --format jpg --dpi 72 --quality 80 -o out/pages
+```
+
+Pages 2 and 3 as WebP:
+
+```bash
+kimoyo pdf-to-image report.pdf --format webp --dpi 50 --pages 2-3 -o out/webp
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "pdf-to-image",
+  "arguments": {
+    "input": "report.pdf",
+    "pages": "1",
+    "output": "out/page1.png"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -864,12 +1944,76 @@ Writes files.
 
 Aliases: `pdf-to-images`, `pdf-to-png`, `pdf-to-jpg`, `pdf-to-jpeg`, `pdf-to-webp`.
 
+## pdf-to-markdown
+
+Convert a PDF's text to Markdown, turning large lines into headings and bullets into lists
+
+Print a guide as Markdown:
+
+```bash
+kimoyo pdf-to-markdown guide.pdf
+```
+
+Save the first page as a .md file:
+
+```bash
+kimoyo pdf-to-markdown report.pdf --pages 1 -o out/report.md
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "pdf-to-markdown",
+  "arguments": {
+    "input": "guide.pdf"
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `input` | path to an existing file | yes |  | PDF file |
+| `pages` | text, 1 to 2000 characters | no | `all` | Pages, like 1-3,5,8- or odd, even, last; ranges may run backwards (5-1) |
+| `password` | text, 1 to 128 characters | no |  | Password, if the PDF is protected |
+| `output` | output path | no |  | Write the Markdown to this .md file instead of printing it |
+
+Writes files.
+
+Aliases: `pdf-to-md`.
+
 ## pdf-to-text
 
 Extract the text of a PDF, page by page
 
+Text of the first page:
+
 ```bash
-kimoyo pdf-to-text <file>
+kimoyo pdf-to-text report.pdf --pages 1
+```
+
+Save the text with page markers:
+
+```bash
+kimoyo pdf-to-text report.pdf --page-markers -o out/report.txt
+```
+
+Text of a protected PDF:
+
+```bash
+kimoyo pdf-to-text locked.pdf --password correct-horse
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "pdf-to-text",
+  "arguments": {
+    "input": "report.pdf",
+    "pages": "1"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -888,8 +2032,23 @@ Aliases: `pdf-extract-text`, `pdf-text`.
 
 Remove the password and restrictions from a PDF you can open
 
+Remove the password:
+
 ```bash
-kimoyo pdf-unlock <file> --password "..."
+kimoyo pdf-unlock locked.pdf --password correct-horse -o out/unlocked.pdf
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "pdf-unlock",
+  "arguments": {
+    "input": "locked.pdf",
+    "password": "correct-horse",
+    "output": "out/unlocked.pdf"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -906,8 +2065,35 @@ Aliases: `pdf-remove-password`, `pdf-decrypt`.
 
 Stamp a text or image watermark on pages, centered, tiled, top or bottom
 
+Stamp DRAFT across every page:
+
 ```bash
-kimoyo pdf-watermark <file>
+kimoyo pdf-watermark report.pdf --text DRAFT -o out/draft.pdf
+```
+
+Tile a faint text watermark:
+
+```bash
+kimoyo pdf-watermark report.pdf --text CONFIDENTIAL --opacity 0.1 --layout tiled -o out/tiled.pdf
+```
+
+Put a logo at the bottom of page 1:
+
+```bash
+kimoyo pdf-watermark report.pdf --image photo.png --scale 30 --layout bottom --pages 1 -o out/logo.pdf
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "pdf-watermark",
+  "arguments": {
+    "input": "report.pdf",
+    "text": "DRAFT",
+    "output": "out/draft.pdf"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -933,8 +2119,27 @@ Aliases: `watermark-pdf`.
 
 Count words and characters in a PDF, per page and in total
 
+Count words:
+
 ```bash
-kimoyo pdf-word-count <file>
+kimoyo pdf-word-count report.pdf
+```
+
+Count words on pages 1 and 2:
+
+```bash
+kimoyo pdf-word-count report.pdf --pages 1-2
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "pdf-word-count",
+  "arguments": {
+    "input": "report.pdf"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -949,8 +2154,28 @@ Aliases: `pdf-word-counter`.
 
 Convert a PowerPoint .pptx to PDF, one page per slide with its text and tables
 
+Convert slides:
+
 ```bash
-kimoyo pptx-to-pdf <file>
+kimoyo pptx-to-pdf slides.pptx -o out/slides.pdf
+```
+
+Larger body text:
+
+```bash
+kimoyo pptx-to-pdf slides.pptx --font-size 24 -o out/slides-large.pdf
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "pptx-to-pdf",
+  "arguments": {
+    "input": "slides.pptx",
+    "output": "out/slides.pdf"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -967,8 +2192,28 @@ Aliases: `powerpoint-to-pdf`.
 
 Typeset plain text as a PDF with wrapping and pagination
 
+Typeset a text file:
+
 ```bash
-kimoyo text-to-pdf "..."
+kimoyo text-to-pdf -o out/notes.pdf --text-file notes.txt
+```
+
+Monospace landscape with page numbers:
+
+```bash
+kimoyo text-to-pdf 'Hello from Kimoyo' --page-size letter --landscape --font mono --page-numbers --title Hello -o out/hello.pdf
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "text-to-pdf",
+  "arguments": {
+    "text_file": "notes.txt",
+    "output": "out/notes.pdf"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |

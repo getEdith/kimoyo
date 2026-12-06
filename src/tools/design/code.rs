@@ -5,9 +5,9 @@ use serde_json::json;
 
 use super::render::{self, Face, GRAPHIC, Metrics, esc, num};
 use crate::output::{self, Output};
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, flag, int, out, short, text};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 const LANGUAGES: &[&str] = &[
     "auto",
@@ -56,6 +56,10 @@ pub fn tools() -> Vec<Tool> {
         ],
         code_to_image,
     )
+         .examples(examples![
+             example("Rust snippet in a window", r##"{"code":"fn main() {\n    println!(\"hello\");\n}","language":"rust","title":"main.rs","output":"{out}/code.png"}"##).expect("lines: 3"),
+             example("Light SVG with line numbers from a file", r##"{"code_file":"{toml}","theme":"light","no_window":true,"line_numbers":true,"format":"svg","output":"{out}/config.svg"}"##).expect("format: svg"),
+         ])
     .writes()
     .aliases(aliases![
         alias("code-screenshot", "Make a pretty screenshot of code"),

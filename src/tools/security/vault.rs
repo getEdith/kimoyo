@@ -9,9 +9,9 @@ use serde_json::json;
 
 use super::{invalid, random_bytes};
 use crate::output::Output;
-use crate::params;
-use crate::registry::{Category, Tool};
+use crate::registry::{Category, Tool, example};
 use crate::spec::{Args, Param, text};
+use crate::{examples, params};
 
 pub const MAGIC: &[u8; 6] = b"KIMOYO";
 pub const VERSION: u8 = 1;
@@ -166,32 +166,123 @@ fn read_full(reader: &mut impl Read, buffer: &mut [u8]) -> io::Result<usize> {
     Ok(filled)
 }
 
+const BATCH: usize = 32;
+const BATCH_BYTES: usize = 4 * 1024 * 1024;
+
+fn workers() -> usize {
+    std::thread::available_parallelism().map_or(1, |count| count.get().clamp(1, 4))
+}
+
+struct Slot {
+    len: usize,
+    last: bool,
+}
+
+fn run_batch<T: Send>(
+    buffer: &mut [u8],
+    stride: usize,
+    slots: &[Slot],
+    work: &(dyn Fn(usize, &mut [u8], &Slot) -> T + Sync),
+) -> Vec<T> {
+    let mut pieces: Vec<(usize, &mut [u8], &Slot)> = buffer
+        .chunks_mut(stride)
+        .zip(slots)
+        .enumerate()
+        .map(|(index, (piece, slot))| (index, piece, slot))
+        .collect();
+    let threads = workers().min(pieces.len());
+    if threads <= 1 {
+        return pieces
+            .into_iter()
+            .map(|(index, piece, slot)| work(index, piece, slot))
+            .collect();
+    }
+    let per = pieces.len().div_ceil(threads);
+    let mut groups: Vec<Vec<(usize, &mut [u8], &Slot)>> = Vec::new();
+    while !pieces.is_empty() {
+        let rest = pieces.split_off(per.min(pieces.len()));
+        groups.push(pieces);
+        pieces = rest;
+    }
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = groups
+            .into_iter()
+            .map(|group| {
+                scope.spawn(move || {
+                    group
+                        .into_iter()
+                        .map(|(index, piece, slot)| work(index, piece, slot))
+                        .collect::<Vec<T>>()
+                })
+            })
+            .collect();
+        handles
+            .into_iter()
+            .filter_map(|handle| handle.join().ok())
+            .flatten()
+            .collect()
+    })
+}
+
 pub fn encrypt(mut reader: impl Read, mut writer: impl Write, password: &[u8]) -> Result<u64> {
     let header = Header::create()?;
     let cipher = header.cipher(password)?;
     writer
         .write_all(&header.bytes)
         .context("failed to write the encrypted output")?;
-    let mut buffer = vec![0u8; header.chunk];
+    let stride = header.chunk + TAG_LEN;
+    let mut buffer = vec![0u8; stride * (BATCH_BYTES / stride).clamp(1, BATCH)];
     let mut counter = 0u32;
     let mut total = 0u64;
     loop {
-        let read = read_full(&mut reader, &mut buffer).context("failed to read the input")?;
-        total += read as u64;
-        let last = read < header.chunk;
-        let chunk = buffer.get_mut(..read).context("chunk out of range")?;
-        let tag = cipher
-            .encrypt_inout_detached(&header.nonce(counter, last), &header.bytes, chunk.into())
-            .map_err(|_| anyhow!("encryption failed"))?;
-        writer
-            .write_all(chunk)
-            .and_then(|()| writer.write_all(&tag))
-            .context("failed to write the encrypted output")?;
-        if last {
+        let mut slots = Vec::with_capacity(BATCH);
+        for piece in buffer.chunks_mut(stride) {
+            let data = piece
+                .get_mut(..header.chunk)
+                .context("chunk out of range")?;
+            let read = read_full(&mut reader, data).context("failed to read the input")?;
+            total += read as u64;
+            let last = read < header.chunk;
+            slots.push(Slot { len: read, last });
+            if last {
+                break;
+            }
+        }
+        let base = counter;
+        if u32::try_from(slots.len())
+            .ok()
+            .and_then(|count| base.checked_add(count))
+            .is_none()
+        {
+            return Err(invalid("the input is too large to encrypt"));
+        }
+        let tags = run_batch(&mut buffer, stride, &slots, &|index, piece, slot| {
+            let nonce = header.nonce(base.wrapping_add(index as u32), slot.last);
+            let (data, tag) = piece.split_at_mut(slot.len);
+            cipher
+                .encrypt_inout_detached(&nonce, &header.bytes, data.into())
+                .map(|computed| {
+                    if let Some(target) = tag.get_mut(..TAG_LEN) {
+                        target.copy_from_slice(&computed);
+                    }
+                })
+                .is_ok()
+        });
+        if tags.len() != slots.len() || tags.iter().any(|ok| !ok) {
+            return Err(anyhow!("encryption failed"));
+        }
+        let finished = slots.last().is_none_or(|slot| slot.last);
+        for (piece, slot) in buffer.chunks(stride).zip(&slots) {
+            writer
+                .write_all(piece.get(..slot.len + TAG_LEN).unwrap_or_default())
+                .context("failed to write the encrypted output")?;
+        }
+        if finished {
             break;
         }
-        counter = counter
-            .checked_add(1)
+        counter = u32::try_from(slots.len())
+            .ok()
+            .and_then(|count| counter.checked_add(count))
             .ok_or_else(|| invalid("the input is too large to encrypt"))?;
     }
     writer
@@ -213,45 +304,67 @@ pub fn decrypt(mut reader: impl Read, mut writer: impl Write, password: &[u8]) -
     }
     let header = Header::parse(head)?;
     let cipher = header.cipher(password)?;
-    let block = header.chunk + TAG_LEN;
-    let mut buffer = vec![0u8; block];
+    let stride = header.chunk + TAG_LEN;
+    let mut buffer = vec![0u8; stride * (BATCH_BYTES / stride).clamp(1, BATCH)];
     let mut counter = 0u32;
     let mut total = 0u64;
     loop {
-        let read = read_full(&mut reader, &mut buffer).context("failed to read the input")?;
-        if read < TAG_LEN {
-            return Err(invalid("the encrypted data is truncated"));
+        let mut slots = Vec::with_capacity(BATCH);
+        for piece in buffer.chunks_mut(stride) {
+            let read = read_full(&mut reader, piece).context("failed to read the input")?;
+            if read < TAG_LEN {
+                return Err(invalid("the encrypted data is truncated"));
+            }
+            let last = read < stride;
+            slots.push(Slot {
+                len: read - TAG_LEN,
+                last,
+            });
+            if last {
+                break;
+            }
         }
-        let last = read < block;
-        let (data, tag) = buffer
-            .get_mut(..read)
-            .context("chunk out of range")?
-            .split_at_mut(read - TAG_LEN);
-        let tag = Tag::try_from(&*tag).map_err(|_| anyhow!("bad tag length"))?;
-        if cipher
-            .decrypt_inout_detached(
-                &header.nonce(counter, last),
-                &header.bytes,
-                data.into(),
-                &tag,
-            )
-            .is_err()
+        let base = counter;
+        if u32::try_from(slots.len())
+            .ok()
+            .and_then(|count| base.checked_add(count))
+            .is_none()
         {
-            return Err(invalid(if counter == 0 {
+            return Err(invalid("the encrypted data is corrupted"));
+        }
+        let opened = run_batch(&mut buffer, stride, &slots, &|index, piece, slot| {
+            let nonce = header.nonce(base.wrapping_add(index as u32), slot.last);
+            let (data, rest) = piece.split_at_mut(slot.len);
+            let Some(tag) = rest.get(..TAG_LEN).and_then(|tag| Tag::try_from(tag).ok()) else {
+                return false;
+            };
+            cipher
+                .decrypt_inout_detached(&nonce, &header.bytes, data.into(), &tag)
+                .is_ok()
+        });
+        if opened.len() != slots.len() {
+            return Err(anyhow!("decryption failed"));
+        }
+        if let Some(bad) = opened.iter().position(|ok| !ok) {
+            return Err(invalid(if counter == 0 && bad == 0 {
                 "wrong password, or the encrypted data was modified"
             } else {
                 "the encrypted data is corrupted or truncated"
             }));
         }
-        total += data.len() as u64;
-        writer
-            .write_all(data)
-            .context("failed to write the decrypted output")?;
-        if last {
+        let finished = slots.last().is_none_or(|slot| slot.last);
+        for (piece, slot) in buffer.chunks(stride).zip(&slots) {
+            total += slot.len as u64;
+            writer
+                .write_all(piece.get(..slot.len).unwrap_or_default())
+                .context("failed to write the decrypted output")?;
+        }
+        if finished {
             break;
         }
-        counter = counter
-            .checked_add(1)
+        counter = u32::try_from(slots.len())
+            .ok()
+            .and_then(|count| counter.checked_add(count))
             .ok_or_else(|| invalid("the encrypted data is corrupted"))?;
     }
     writer
@@ -268,7 +381,13 @@ pub fn tools() -> Vec<Tool> {
             "Encrypt text with a password (AES-256-GCM, Argon2id) into Base64 that decrypt-text reverses",
             params![text("text", "The text to encrypt").pos(), ENCRYPT_PASSWORD,],
             encrypt_text,
-        ),
+        )
+        .examples(examples![
+            example("Encrypt a note", r##"{"text":"meet at noon","password":"correct-horse"}"##)
+                .expect("S0lNT1lP"),
+            example("Encrypt a text file", r##"{"text_file":"{txt}","password":"correct-horse"}"##)
+                .expect("AES-256-GCM"),
+        ]),
         Tool::new(
             "decrypt-text",
             Category::Security,
@@ -278,7 +397,14 @@ pub fn tools() -> Vec<Tool> {
                 DECRYPT_PASSWORD,
             ],
             decrypt_text,
-        ),
+        )
+        .examples(examples![
+            example(
+                "Decrypt a note",
+                r##"{"text":"S0lNT1lPAQAAAQADAAAAAQAAAAAAAQAYG2Ss6ZkVN1PllakAcj4KBOWqljUkOt5T1ADc8yL1+x8s/FAtzIr70tPRo+YYwktQqb8=","password":"correct-horse"}"##
+            )
+            .expect("meet at noon"),
+        ]),
     ]
 }
 
@@ -325,6 +451,67 @@ mod tests {
         let tool = tools().into_iter().find(|tool| tool.name == name).unwrap();
         let map = value.as_object().cloned().unwrap();
         (tool.run)(&validate(tool.params, map)?)
+    }
+
+    fn sequential_open(sealed: &[u8], password: &[u8]) -> Vec<u8> {
+        let header = Header::parse(sealed[..HEADER_LEN].try_into().unwrap()).unwrap();
+        let cipher = header.cipher(password).unwrap();
+        let pieces: Vec<&[u8]> = sealed[HEADER_LEN..]
+            .chunks(header.chunk + TAG_LEN)
+            .collect();
+        let mut out = Vec::new();
+        for (counter, piece) in pieces.iter().enumerate() {
+            let (data, tag) = piece.split_at(piece.len() - TAG_LEN);
+            let mut data = data.to_vec();
+            cipher
+                .decrypt_inout_detached(
+                    &header.nonce(counter as u32, counter + 1 == pieces.len()),
+                    &header.bytes,
+                    data.as_mut_slice().into(),
+                    &Tag::try_from(tag).unwrap(),
+                )
+                .unwrap();
+            out.extend(data);
+        }
+        out
+    }
+
+    #[test]
+    fn batches_keep_the_chunk_format() {
+        let whole = BATCH * CHUNK;
+        for size in [whole - 1, whole, whole + 1, 2 * whole + 5] {
+            let plain: Vec<u8> = (0..size).map(|index| (index % 253) as u8).collect();
+            let mut sealed = Vec::new();
+            assert_eq!(
+                encrypt(plain.as_slice(), &mut sealed, b"batch pass").unwrap(),
+                size as u64
+            );
+            assert_eq!(
+                sealed.len(),
+                HEADER_LEN + size + (size / CHUNK + 1) * TAG_LEN
+            );
+            assert_eq!(sequential_open(&sealed, b"batch pass"), plain, "{size}");
+            let mut opened = Vec::new();
+            decrypt(sealed.as_slice(), &mut opened, b"batch pass").unwrap();
+            assert_eq!(opened, plain);
+        }
+        let plain = vec![42u8; 2 * whole + 5];
+        let mut sealed = Vec::new();
+        encrypt(plain.as_slice(), &mut sealed, b"batch pass").unwrap();
+        let mut flipped = sealed.clone();
+        flipped[HEADER_LEN + (BATCH + 8) * (CHUNK + TAG_LEN) + 3] ^= 0x80;
+        let error = decrypt(flipped.as_slice(), io::sink(), b"batch pass").unwrap_err();
+        assert!(error.to_string().contains("corrupted"));
+        let mut swapped = sealed.clone();
+        let block = CHUNK + TAG_LEN;
+        let (first, second) = (HEADER_LEN + block, HEADER_LEN + 2 * block);
+        let copy = swapped[first..second].to_vec();
+        swapped.copy_within(second..second + block, first);
+        swapped[second..second + block].copy_from_slice(&copy);
+        assert!(decrypt(swapped.as_slice(), io::sink(), b"batch pass").is_err());
+        let cut = &sealed[..HEADER_LEN + whole + BATCH * TAG_LEN];
+        let error = decrypt(cut, io::sink(), b"batch pass").unwrap_err();
+        assert!(error.downcast_ref::<crate::spec::Invalid>().is_some());
     }
 
     #[test]

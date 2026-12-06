@@ -4,74 +4,79 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, UNIX_EPOCH};
 
 use anyhow::{Context, Result};
-use flate2::Compression;
-use flate2::read::MultiGzDecoder;
-use flate2::write::GzEncoder;
 use serde_json::json;
 use tar::{Archive, Builder, EntryType, Header};
 
+use super::compress::{Encoder, Format, open_any};
 use super::{
     apply_mode, collect_sources, create_new, inside, invalid, is_root_entry, iso, mode_of,
-    output_folder, read_head, safe_relative,
+    output_folder, safe_relative,
 };
 use crate::output::{self, Output, human_bytes};
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, PATH_MAX, choice, file, flag, int, list, out};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 pub fn tools() -> Vec<Tool> {
     vec![
         Tool::new(
             "tar-create",
             Category::Files,
-            "Create a .tar or .tar.gz archive from files and folders",
+            "Create a .tar, .tar.gz, .tar.xz, .tar.bz2 or .tar.zst archive from files and folders",
             params![
                 list("input", "Files and folders to add").len(1, 1000).item_len(PATH_MAX).pos(),
-                choice("compression", "gzip for .tar.gz, none for a plain .tar", &["gzip", "none"]).default("gzip"),
-                int("level", "Gzip level from 1 (fastest) to 9 (smallest)", 1, 9).default("6"),
+                choice("compression", "gzip for .tar.gz, xz for .tar.xz, bzip2 for .tar.bz2, zstd for .tar.zst, none for a plain .tar", &["gzip", "xz", "bzip2", "zstd", "none"]).default("gzip"),
+                int("level", "Compression level from 1 (fastest) to 9 (smallest)", 1, 9).default("6"),
                 out("Archive to write (default: next to the first input, named after it)"),
             ],
             tar_create,
         )
         .writes()
+        .examples(examples![
+            example("Pack a folder as .tar.gz", r##"{"input":["{dir}"],"output":"{out}/project.tar.gz"}"##)
+                .expect("entries: 8"),
+            example("Plain .tar of loose files", r##"{"input":["{txt}","{csv}"],"compression":"none","output":"{out}/docs.tar"}"##)
+                .expect("entries: 2"),
+        ])
         .aliases(aliases![
             alias("tar-gz-create", "Create a .tar.gz archive").preset(&[("compression", "gzip")]),
+            alias("tar-xz-create", "Create a .tar.xz archive").preset(&[("compression", "xz")]),
+            alias("tar-zst-create", "Create a .tar.zst archive").preset(&[("compression", "zstd")]),
             alias("tarball", "Pack files into a tarball"),
         ]),
         Tool::new(
             "tar-list",
             Category::Files,
-            "List the entries of a .tar or .tar.gz archive and check that it reads cleanly",
-            params![file("input", "Tar archive, plain or gzip-compressed").pos()],
+            "List the entries of a tar archive, plain or compressed with gzip, xz, bzip2 or zstd, and check that it reads cleanly",
+            params![file("input", "Tar archive, plain or compressed with gzip, xz, bzip2 or zstd").pos()],
             tar_list,
         )
+        .examples(examples![
+            example("List a tarball", r##"{"input":"{tar}"}"##).expect("8 entries"),
+        ])
         .aliases(aliases![alias("tar-browser", "Browse the contents of a tar archive")]),
         Tool::new(
             "tar-extract",
             Category::Files,
-            "Extract a .tar or .tar.gz archive safely: entries that escape the folder are refused and existing files are kept unless overwrite is set",
+            "Extract a tar archive (plain, .tar.gz, .tar.xz, .tar.bz2 or .tar.zst) safely: entries that escape the folder are refused and existing files are kept unless overwrite is set",
             params![
-                file("input", "Tar archive, plain or gzip-compressed").pos(),
+                file("input", "Tar archive, plain or compressed with gzip, xz, bzip2 or zstd").pos(),
                 flag("overwrite", "Replace files that already exist in the destination"),
                 out("Destination folder (default: next to the archive, named after it)"),
             ],
             tar_extract,
         )
         .writes()
+        .examples(examples![
+            example("Extract into a folder", r##"{"input":"{tar}","output":"{out}/unpacked"}"##)
+                .expect("Extracted 5 files and 3 folders"),
+        ])
         .aliases(aliases![alias("untar", "Extract a tar or tar.gz archive")]),
     ]
 }
 
 fn open(path: &Path) -> Result<Archive<Box<dyn Read>>> {
-    let gzip = read_head(path, 2)? == [0x1f, 0x8b];
-    let file = BufReader::new(
-        File::open(path).with_context(|| format!("failed to open {}", path.display()))?,
-    );
-    let reader: Box<dyn Read> = if gzip {
-        Box::new(MultiGzDecoder::new(file))
-    } else {
-        Box::new(file)
-    };
+    let (_, reader) = open_any(path)?;
     Ok(Archive::new(reader))
 }
 
@@ -85,7 +90,7 @@ fn finish_builder<W: Write>(builder: Builder<W>) -> Result<W> {
 
 fn tar_create(args: &Args) -> Result<Output> {
     let inputs = args.strings("input");
-    let gzip = args.str("compression")? == "gzip";
+    let format = Format::parse(args.str("compression")?);
     let first = PathBuf::from(inputs.first().map_or("archive", String::as_str));
     let first = if first.file_name().is_some() {
         first
@@ -97,13 +102,16 @@ fn tar_create(args: &Args) -> Result<Output> {
         Some(&first),
         "archive",
         "",
-        if gzip { "tar.gz" } else { "tar" },
+        &format.map_or_else(
+            || "tar".to_owned(),
+            |format| format!("tar.{}", format.extension()),
+        ),
     );
     let (sources, skipped) = collect_sources(&inputs, Some(&target))?;
     let file = BufWriter::new(
         File::create(&target).with_context(|| format!("failed to create {}", target.display()))?,
     );
-    let level = Compression::new(args.uint("level")?);
+    let level = args.uint("level")?;
     let mut original = 0u64;
     let mut append = |builder: &mut Builder<&mut dyn Write>| -> Result<()> {
         for source in &sources {
@@ -131,14 +139,15 @@ fn tar_create(args: &Args) -> Result<Output> {
         }
         Ok(())
     };
-    if gzip {
-        let mut encoder = GzEncoder::new(file, level);
+    if let Some(format) = format {
+        let mut encoder = Encoder::new(format, level, None, file)
+            .with_context(|| format!("failed to start the {} stream", format.name()))?;
         let mut builder: Builder<&mut dyn Write> = Builder::new(&mut encoder as &mut dyn Write);
         append(&mut builder)?;
         let _ = finish_builder(builder)?;
         encoder
             .finish()
-            .context("failed to finish the gzip stream")?
+            .with_context(|| format!("failed to finish the {} stream", format.name()))?
             .flush()?;
     } else {
         let mut file = file;

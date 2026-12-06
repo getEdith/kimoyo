@@ -5,9 +5,9 @@ use serde_json::{Map, Value, json};
 
 use super::{DATA_MAX, OUT, emit, excerpt, invalid, line_col};
 use crate::output::{Output, human_bytes};
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, Param, choice, flag, int, short, text};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 const JSON_IN: Param = text("text", "The JSON document").pos().len(1, DATA_MAX);
 
@@ -26,6 +26,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             json_format,
         )
+        .examples(examples![
+            example("Pretty-print a file with 4 spaces", r##"{"text_file":"{json}","indent":4}"##).expect("{\n    \"users\": ["),
+            example("Minify and sort keys", r##"{"text":"{\"b\": [1, 2], \"a\": {\"d\": 1, \"c\": null}}","indent":0,"sort_keys":true}"##).expect(r#"{"a":{"c":null,"d":1},"b":[1,2]}"#),
+            example("Indent with tabs into a file", r##"{"text_file":"{json}","tabs":true,"output":"{out}/pretty.json"}"##).expect("Wrote "),
+        ])
         .writes()
         .aliases(aliases![
             alias("json-formatter", "Pretty-print JSON"),
@@ -42,6 +47,10 @@ pub fn tools() -> Vec<Tool> {
             params![JSON_IN],
             json_validate,
         )
+        .examples(examples![
+            example("Validate a file", r##"{"text_file":"{json}"}"##).expect("Valid JSON: an object with 2 keys, depth 5, 19 values"),
+            example("Locate a trailing comma", r##"{"text":"{\"a\": 1,}"}"##).expect("Invalid JSON at line 1, column 9: trailing comma"),
+        ])
         .aliases(aliases![
             alias("json-validator", "Validate JSON"),
             alias("json-lint", "Find the first error in JSON"),
@@ -57,6 +66,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             json_tree,
         )
+        .examples(examples![
+            example("Top two levels of a file", r##"{"text_file":"{json}","max_depth":2}"##).expect("`-- meta: object, 2 keys, 46 B"),
+            example("Types of mixed values", r##"{"text":"[1,\"two\",null,{\"k\":true}]"}"##).expect("|-- [1]: string, 3 chars = \"two\""),
+        ])
         .aliases(aliases![alias("json-viewer", "Explore JSON as a tree with types and sizes")]),
         Tool::new(
             "json-diff",
@@ -68,6 +81,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             json_diff,
         )
+        .examples(examples![
+            example("Changed, added and removed values", r##"{"before":"{\"a\":1,\"b\":[1,2]}","after":"{\"a\":2,\"b\":[1,2,3],\"c\":true}"}"##).expect("~ $.a: 1 -> 2\n+ $.b[2]: 3\n+ $.c: true"),
+            example("Compare a file with an edited copy", r##"{"before_file":"{json}","after":"{\"users\":[],\"meta\":{\"count\":0}}"}"##).expect("0 added, 3 removed, 1 changed"),
+            example("Formatting differences are ignored", r##"{"before":"{\"x\":[1,2]}","after":"{ \"x\": [1, 2] }"}"##).expect("No differences"),
+        ])
         .aliases(aliases![alias("json-compare", "Compare two JSON documents")]),
         Tool::new(
             "json-flatten",
@@ -81,6 +99,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             json_flatten,
         )
+        .examples(examples![
+            example("Flatten with bracket indexes", r##"{"text_file":"{json}","brackets":true}"##).expect("\"users[0].tags[1]\": \"code\""),
+            example("Custom separator", r##"{"text":"{\"a\":{\"b\":{\"c\":1}}}","separator":"/"}"##).expect("\"a/b/c\": 1"),
+        ])
         .writes(),
         Tool::new(
             "json-unflatten",
@@ -93,6 +115,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             json_unflatten,
         )
+        .examples(examples![
+            example("Rebuild nested objects and arrays", r##"{"text":"{\"user.name\":\"Ada\",\"user.tags[0]\":\"math\"}"}"##).expect("\"tags\": [\n      \"math\"\n    ]"),
+            example("Slash-separated keys into a file", r##"{"text":"{\"a/b\":1,\"a/c\":2}","separator":"/","output":"{out}/nested.json"}"##).expect("Wrote "),
+        ])
         .writes(),
         Tool::new(
             "json-escape",
@@ -105,6 +131,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             json_escape,
         )
+        .examples(examples![
+            example("Escape quotes and new lines", r##"{"text":"He said \"hi\"\nnext"}"##).expect(r#"He said \"hi\"\nnext"#),
+            example("Unescape a JSON string", r##"{"text":"\"caf\\u00e9\\nbar\"","mode":"unescape"}"##).expect("café\nbar"),
+            example("Wrap in quotes", r##"{"text":"tab\there","wrap":true}"##).expect(r#""tab\there""#),
+        ])
         .aliases(aliases![
             alias("json-unescape", "Turn an escaped JSON string back into text").preset(&[("mode", "unescape")]),
             alias("json-stringify", "Escape text as a JSON string").preset(&[("wrap", "true")]),
@@ -120,6 +151,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             json_path,
         )
+        .examples(examples![
+            example("Filter with a condition", r##"{"text_file":"{json}","query":"$.users[?@.active == true].name"}"##).expect("[\n  \"Ada\"\n]"),
+            example("Every id with its path", r##"{"text_file":"{json}","query":"$..id","paths":true}"##).expect("$['users'][1]['manager']['id']"),
+        ])
         .aliases(aliases![
             alias("jsonpath", "Query JSON with JSONPath"),
             alias("json-query", "Query JSON with JSONPath"),
@@ -998,5 +1033,48 @@ mod tests {
         );
         let bad = run("json-path", json!({ "text": doc, "query": "$[" })).unwrap_err();
         assert!(bad.downcast_ref::<crate::spec::Invalid>().is_some());
+    }
+
+    #[test]
+    fn json_edges() {
+        assert_eq!(
+            run("json-format", json!({ "text": "\u{feff}{\"é\":\"🚀\",\"n\":123456789012345678901234567890}", "indent": 0 }))
+                .unwrap()
+                .text,
+            r#"{"é":"🚀","n":123456789012345678901234567890}"#
+        );
+        let surrogate = run(
+            "json-escape",
+            json!({ "text": "\"\\ud800\"", "mode": "unescape" }),
+        )
+        .unwrap_err();
+        assert!(surrogate.downcast_ref::<crate::spec::Invalid>().is_some());
+        assert_eq!(
+            run(
+                "json-escape",
+                json!({ "text": "\"\\ud83d\\ude80\"", "mode": "unescape" })
+            )
+            .unwrap()
+            .text,
+            "🚀"
+        );
+        let query = run("json-path", json!({ "text": "{}", "query": "$[?" })).unwrap_err();
+        assert!(query.downcast_ref::<crate::spec::Invalid>().is_some());
+        assert_eq!(
+            run("json-diff", json!({ "before": "[1,2,3]", "after": "[1]" }))
+                .unwrap()
+                .text,
+            "- $[1]: 2\n- $[2]: 3\n\n0 added, 2 removed, 0 changed"
+        );
+        let mut deep = String::from("0");
+        for _ in 0..120 {
+            deep = format!("[{deep}]");
+        }
+        let valid = run("json-validate", json!({ "text": deep })).unwrap();
+        assert!(
+            valid.text.starts_with("Valid JSON: an array"),
+            "{}",
+            valid.text
+        );
     }
 }

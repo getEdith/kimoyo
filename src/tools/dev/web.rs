@@ -6,9 +6,9 @@ use url::Url;
 
 use super::invalid;
 use crate::output::Output;
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, flag, json_value, list, short, text};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 pub fn tools() -> Vec<Tool> {
     vec![
@@ -27,6 +27,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             url_encode,
         )
+        .examples(examples![
+            example("Encode a component", r##"{"text":"a b&c=d/é"}"##).expect("a%20b%26c%3Dd%2F%C3%A9"),
+            example("Form encoding", r##"{"text":"a b&c=d/é","mode":"form"}"##).expect("a+b%26c%3Dd%2F%C3%A9"),
+            example("Encode a whole URI", r##"{"text":"https://x.dev/a b?q=é","mode":"uri"}"##).expect("https://x.dev/a%20b?q=%C3%A9"),
+        ])
         .aliases(aliases![
             alias("url-encoder", "Percent-encode text for URLs"),
             alias("percent-encode", "Percent-encode text"),
@@ -41,6 +46,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             url_decode,
         )
+        .examples(examples![
+            example("Decode escapes", r##"{"text":"caf%C3%A9%20%26%20bar"}"##).expect("café & bar"),
+            example("Query string with plus signs", r##"{"text":"q=rust+lang%21","plus_as_space":true}"##).expect("q=rust lang!"),
+        ])
         .aliases(aliases![
             alias("url-decoder", "Decode percent-encoded text"),
             alias("percent-decode", "Decode %XX escapes"),
@@ -52,6 +61,11 @@ pub fn tools() -> Vec<Tool> {
             params![text("url", "URL to parse; https:// is assumed when no scheme is given").pos().len(1, 100_000).no_file()],
             url_parse,
         )
+        .examples(examples![
+            example("Full URL", r##"{"url":"https://user:p%40ss@example.com:8443/a/b%20c?q=1&q=2#frag"}"##).expect("Password   p@ss"),
+            example("Internationalized host", r##"{"url":"https://例え.jp/パス"}"##).expect("Host       xn--r8jz45g.jp"),
+            example("No scheme", r##"{"url":"example.com/docs?page=2"}"##).expect("https:// assumed"),
+        ])
         .aliases(aliases![alias("url-parser", "Break a URL into its parts")]),
         Tool::new(
             "url-clean",
@@ -59,13 +73,18 @@ pub fn tools() -> Vec<Tool> {
             "Strip utm_ and other tracking parameters (fbclid, gclid, msclkid, mc_eid, igshid...) from every URL in the text",
             params![
                 text("text", "One or more URLs, or text containing URLs").pos(),
-                list("remove", "Extra parameter names to strip").default("[]").item_len(200),
-                list("keep", "Parameter names to keep even if they look like tracking").default("[]").item_len(200),
+                list("remove", "Extra parameter names to strip").default("[]").len(0, 200).item_len(200),
+                list("keep", "Parameter names to keep even if they look like tracking").default("[]").len(0, 200).item_len(200),
                 flag("utm_only", "Only strip utm_* parameters"),
                 flag("all_params", "Strip the whole query string"),
             ],
             url_clean,
         )
+        .examples(examples![
+            example("Strip tracking from text", r##"{"text":"See https://shop.dev/p?id=9&utm_source=x&fbclid=abc. Thanks"}"##).expect("See https://shop.dev/p?id=9. Thanks"),
+            example("Only utm parameters", r##"{"text":"https://a.dev/?utm_medium=cpc&gclid=1","utm_only":true}"##).expect("https://a.dev/?gclid=1"),
+            example("Drop the whole query", r##"{"text":"https://a.dev/page?x=1&y=2","all_params":true}"##).expect("https://a.dev/page"),
+        ])
         .aliases(aliases![
             alias("url-cleaner", "Remove tracking junk from links"),
             alias("utm-cleaner", "Remove UTM and click-ID parameters from links"),
@@ -86,6 +105,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             utm_build,
         )
+        .examples(examples![
+            example("Newsletter link", r##"{"url":"https://example.com/landing?ref=home","source":"newsletter","medium":"email","campaign":"spring sale"}"##).expect("https://example.com/landing?ref=home&utm_source=newsletter&utm_medium=email&utm_campaign=spring%20sale"),
+            example("Replace an existing source", r##"{"url":"https://example.com/?utm_source=old","source":"google","medium":"cpc","term":"running shoes"}"##).expect("https://example.com/?utm_source=google&utm_medium=cpc&utm_term=running%20shoes"),
+        ])
         .aliases(aliases![
             alias("utm-builder", "Build campaign URLs with UTM parameters"),
             alias("campaign-url-builder", "Tag links for analytics"),
@@ -103,6 +126,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             query_string_build,
         )
+        .examples(examples![
+            example("Arrays with brackets", r##"{"params":{"q":"rust lang","tags":["a","b"],"filter":{"min":1}},"arrays":"brackets"}"##).expect("q=rust%20lang&tags[]=a&tags[]=b&filter[min]=1"),
+            example("Append to a URL", r##"{"params":{"page":2,"sort":"new"},"url":"https://x.dev/list#top"}"##).expect("https://x.dev/list?page=2&sort=new#top"),
+            example("Comma arrays, sorted, plus spaces", r##"{"params":{"z":"a b","ids":[3,1,2]},"arrays":"comma","sort":true,"plus_spaces":true}"##).expect("ids=3,1,2&z=a+b"),
+        ])
         .aliases(aliases![alias("query-string-builder", "Build a query string from JSON")]),
         Tool::new(
             "query-string-parse",
@@ -114,6 +142,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             query_string_parse,
         )
+        .examples(examples![
+            example("Nested and repeated keys", r##"{"text":"https://x.dev/s?q=rust+lang&tags[]=a&tags[]=b&f[min]=1#top"}"##).expect("\"tags\": [\n    \"a\",\n    \"b\"\n  ]"),
+            example("Flat keys", r##"{"text":"?a[b]=1&a[b]=2","flat":true}"##).expect("\"a[b]\": [\n    \"1\",\n    \"2\"\n  ]"),
+        ])
         .aliases(aliases![
             alias("query-string-parser", "Turn a query string into JSON"),
             alias("query-params", "List the query parameters of a URL"),
@@ -125,6 +157,11 @@ pub fn tools() -> Vec<Tool> {
             params![short("url", "GitHub URL: repo, tree, blob, raw, commit, pull, issue, release, SSH clone or owner/repo").pos()],
             github_url_parse,
         )
+        .examples(examples![
+            example("Blob with a line range", r##"{"url":"https://github.com/rust-lang/rust/blob/master/src/main.rs#L10-L20"}"##).expect("raw        https://raw.githubusercontent.com/rust-lang/rust/master/src/main.rs"),
+            example("SSH clone address", r##"{"url":"git@github.com:pulkitxm/kimoyo.git"}"##).expect("Repo:   kimoyo"),
+            example("Pull request", r##"{"url":"https://github.com/o/r/pull/42"}"##).expect("diff       https://github.com/o/r/pull/42.diff"),
+        ])
         .aliases(aliases![
             alias("github-url-parser", "Parse GitHub URLs"),
             alias("github-raw-url", "Raw file link from a GitHub blob URL"),
@@ -200,13 +237,36 @@ fn url_decode(args: &Args) -> Result<Output> {
     )))
 }
 
+const HOSTLESS_SCHEMES: &[&str] = &[
+    "mailto",
+    "tel",
+    "sms",
+    "data",
+    "urn",
+    "file",
+    "about",
+    "blob",
+    "javascript",
+    "magnet",
+    "news",
+];
+
 pub(super) fn parse_url(raw: &str) -> Result<(Url, bool)> {
     let trimmed = raw.trim();
-    match Url::parse(trimmed) {
-        Ok(url) if url.has_host() || !trimmed.contains('.') => Ok((url, false)),
-        _ => Url::parse(&format!("https://{trimmed}"))
-            .map(|url| (url, true))
-            .map_err(|error| invalid(format!("`{trimmed}` is not a valid URL: {error}"))),
+    let parsed = Url::parse(trimmed);
+    match &parsed {
+        Ok(url) if url.has_host() || HOSTLESS_SCHEMES.contains(&url.scheme()) => {
+            return Ok((url.clone(), false));
+        }
+        Err(error) if trimmed.contains("://") => {
+            return Err(invalid(format!("`{trimmed}` is not a valid URL: {error}")));
+        }
+        _ => {}
+    }
+    match (Url::parse(&format!("https://{trimmed}")), parsed) {
+        (Ok(url), _) => Ok((url, true)),
+        (Err(_), Ok(url)) => Ok((url, false)),
+        (Err(error), Err(_)) => Err(invalid(format!("`{trimmed}` is not a valid URL: {error}"))),
     }
 }
 
@@ -567,11 +627,11 @@ fn query_string_build(args: &Args) -> Result<Output> {
     ))
 }
 
-fn insert_path(target: &mut Value, path: &[String], value: Value) {
+fn insert_path(target: &mut Value, path: &[String], value: Value, top: bool) {
     let Some((head, rest)) = path.split_first() else {
         return;
     };
-    if head.is_empty() {
+    if head.is_empty() && !top {
         if !target.is_array() {
             *target = Value::Array(Vec::new());
         }
@@ -580,7 +640,7 @@ fn insert_path(target: &mut Value, path: &[String], value: Value) {
                 items.push(value);
             } else {
                 let mut child = Value::Null;
-                insert_path(&mut child, rest, value);
+                insert_path(&mut child, rest, value, false);
                 items.push(child);
             }
         }
@@ -603,7 +663,7 @@ fn insert_path(target: &mut Value, path: &[String], value: Value) {
         }
     } else {
         let child = map.entry(head.clone()).or_insert(Value::Null);
-        insert_path(child, rest, value);
+        insert_path(child, rest, value, false);
     }
 }
 
@@ -640,7 +700,7 @@ fn query_string_parse(args: &Args) -> Result<Output> {
         } else {
             key_path(key)
         };
-        insert_path(&mut result, &path, Value::String(value.clone()));
+        insert_path(&mut result, &path, Value::String(value.clone()), true);
     }
     let list: Vec<Value> = pairs
         .iter()
@@ -1039,5 +1099,168 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    #[test]
+    fn encode_decode_edges() {
+        let encode = |text: &str, mode: &str| {
+            run("url-encode", json!({ "text": text, "mode": mode }))
+                .unwrap()
+                .text
+        };
+        assert_eq!(encode("~!*'()", "strict"), "~%21%2A%27%28%29");
+        assert_eq!(encode("~!*'()", "component"), "~!*'()");
+        assert_eq!(encode("😀", "component"), "%F0%9F%98%80");
+        assert_eq!(encode("a b+c", "form"), "a+b%2Bc");
+        let decode = |text: &str| run("url-decode", json!({ "text": text })).unwrap().text;
+        assert_eq!(decode("%F0%9F%98%80%2"), "😀%2");
+        assert_eq!(decode("%ff%fe"), "\u{FFFD}\u{FFFD}");
+        assert_eq!(decode("a+b%zz%"), "a+b%zz%");
+        assert_eq!(decode("%E2%9C%93"), "✓");
+    }
+
+    #[test]
+    fn parses_unusual_urls() {
+        let data = |url: &str| run("url-parse", json!({ "url": url })).unwrap().data;
+        let ipv6 = data("http://[::1]:80/");
+        assert_eq!(ipv6["host"], "[::1]");
+        assert_eq!(ipv6["hostType"], "ipv6");
+        assert_eq!(ipv6["port"], Value::Null);
+        assert_eq!(ipv6["effectivePort"], 80);
+        let mail = data("mailto:a@b.co");
+        assert_eq!(mail["scheme"], "mailto");
+        assert_eq!(mail["path"], "a@b.co");
+        assert_eq!(mail["schemeAssumed"], false);
+        let local = data("localhost:3000/api");
+        assert_eq!(local["host"], "localhost");
+        assert_eq!(local["port"], 3000);
+        assert_eq!(local["schemeAssumed"], true);
+        let ip = data("http://192.168.0.1:8080/x");
+        assert_eq!(ip["hostType"], "ipv4");
+        assert_eq!(ip["origin"], "http://192.168.0.1:8080");
+        let unicode = data("https://例え.jp/パス?q=ü#frag");
+        assert_eq!(unicode["host"], "xn--r8jz45g.jp");
+        assert_eq!(unicode["pathSegments"], json!(["パス"]));
+        assert_eq!(unicode["params"][0]["value"], "ü");
+        let error = run("url-parse", json!({ "url": "http://exa mple.com" })).unwrap_err();
+        assert!(error.downcast_ref::<crate::spec::Invalid>().is_some());
+    }
+
+    #[test]
+    fn cleans_and_builds() {
+        let clean = |args: Value| run("url-clean", args).unwrap().text;
+        assert_eq!(
+            clean(
+                json!({ "text": "(https://a.dev/x?utm_source=1&id=2), https://b.dev/?fbclid=z!" })
+            ),
+            "(https://a.dev/x?id=2), https://b.dev/!"
+        );
+        assert_eq!(
+            clean(json!({ "text": "https://a.dev/?ref=1&q=2", "remove": ["REF"], "keep": ["q"] })),
+            "https://a.dev/?q=2"
+        );
+        assert_eq!(
+            clean(
+                json!({ "text": "https://a.dev/?utm_source=x&utm_medium=y", "keep": ["utm_source"] })
+            ),
+            "https://a.dev/?utm_source=x"
+        );
+        assert_eq!(
+            clean(json!({ "text": "https://a.dev/?hsa_cam=1&x=%20y#top" })),
+            "https://a.dev/?x=%20y#top"
+        );
+        let out = run(
+            "utm-build",
+            json!({ "url": "example.com", "source": " Zoë & co ", "id": "42" }),
+        )
+        .unwrap();
+        assert_eq!(
+            out.text,
+            "https://example.com/?utm_source=Zo%C3%AB%20%26%20co&utm_id=42"
+        );
+        let build = |args: Value| run("query-string-build", args).unwrap().text;
+        assert_eq!(
+            build(
+                json!({ "params": { "a": null, "b": true, "c": 1.5, "d": [{ "x": 1 }, { "x": 2 }], "é": "ü" }, "arrays": "index" })
+            ),
+            "a&b=true&c=1.5&d[0][x]=1&d[1][x]=2&%C3%A9=%C3%BC"
+        );
+        assert_eq!(
+            build(json!({ "params": { "t": ["a", "b"] }, "url": "https://x.dev/?p=1" })),
+            "https://x.dev/?p=1&t=a&t=b"
+        );
+        assert_eq!(build(json!({ "params": {} })), "");
+        assert!(run("query-string-build", json!({ "params": [1] })).is_err());
+    }
+
+    #[test]
+    fn parses_query_strings() {
+        let out = run(
+            "query-string-parse",
+            json!({ "text": "a=1&a=2&b[c][d]=3&e[]=x&e[]=y&f&=g&h=%E2%9C%93" }),
+        )
+        .unwrap();
+        assert_eq!(
+            out.data["params"],
+            json!({ "a": ["1", "2"], "b": { "c": { "d": "3" } }, "e": ["x", "y"], "f": "", "": "g", "h": "✓" })
+        );
+        assert_eq!(out.data["count"], 8);
+        let out = run(
+            "query-string-parse",
+            json!({ "text": "https://x.dev/p?q=a+b#frag" }),
+        )
+        .unwrap();
+        assert_eq!(out.data["params"], json!({ "q": "a b" }));
+        let out = run("query-string-parse", json!({ "text": "?" })).unwrap();
+        assert_eq!(out.data["count"], 0);
+        assert_eq!(out.text, "{}");
+    }
+
+    #[test]
+    fn github_url_kinds() {
+        let data = |url: &str| run("github-url-parse", json!({ "url": url })).unwrap().data;
+        let raw = data("https://raw.githubusercontent.com/o/r/refs/heads/main/a/b.md");
+        assert_eq!(raw["type"], "raw");
+        assert_eq!(raw["ref"], "main");
+        assert_eq!(raw["path"], "a/b.md");
+        assert_eq!(
+            raw["links"]["blob"],
+            "https://github.com/o/r/blob/main/a/b.md"
+        );
+        let release = data("https://github.com/o/r/releases/tag/v1.0");
+        assert_eq!(
+            release["links"]["zip"],
+            "https://github.com/o/r/archive/refs/tags/v1.0.zip"
+        );
+        let commit = data("https://github.com/o/r/commit/abc123");
+        assert_eq!(
+            commit["links"]["patch"],
+            "https://github.com/o/r/commit/abc123.patch"
+        );
+        let short = data("o/r");
+        assert_eq!(short["type"], "repo");
+        assert_eq!(short["links"]["sshClone"], "git@github.com:o/r.git");
+        let issue = data("https://www.github.com/o/r/issues/7");
+        assert_eq!(issue["type"], "issue");
+        assert_eq!(issue["number"], 7);
+        assert_eq!(
+            issue["links"]["apiItem"],
+            "https://api.github.com/repos/o/r/issues/7"
+        );
+        let tree = data("https://github.com/o/r/tree/dev/src%20dir");
+        assert_eq!(tree["path"], "src dir");
+        assert_eq!(
+            tree["links"]["tree"],
+            "https://github.com/o/r/tree/dev/src dir"
+        );
+        let line = data("https://github.com/o/r/blob/main/x.rs#L5");
+        assert_eq!(line["lines"], json!({ "start": 5, "end": 5 }));
+        for bad in ["https://gitlab.com/o/r", "https://github.com/o"] {
+            let error = run("github-url-parse", json!({ "url": bad })).unwrap_err();
+            assert!(
+                error.downcast_ref::<crate::spec::Invalid>().is_some(),
+                "{bad}"
+            );
+        }
     }
 }

@@ -75,7 +75,10 @@ pub(super) fn num(x: f64) -> String {
         return "0".to_owned();
     }
     if value.abs() >= 1e15 || value.abs() < 1e-6 {
-        return format!("{value:e}");
+        let text = format!("{value:.11e}");
+        let (mantissa, exponent) = text.split_once('e').unwrap_or((&text, "0"));
+        let mantissa = mantissa.trim_end_matches('0').trim_end_matches('.');
+        return format!("{mantissa}e{exponent}");
     }
     let text = format!("{value}");
     if value.abs() >= 10_000.0 {
@@ -254,6 +257,10 @@ pub(super) mod testing {
         (tool.run)(&validate(tool.params, map)?)
     }
 
+    pub fn is_invalid(result: anyhow::Result<Output>) -> bool {
+        result.is_err_and(|error| error.downcast_ref::<crate::spec::Invalid>().is_some())
+    }
+
     pub fn close(actual: &Value, expected: f64, tolerance: f64) {
         let value = actual.as_f64().unwrap();
         assert!(
@@ -277,5 +284,12 @@ mod tests {
         assert_eq!(pct(10.0), "10%");
         assert_eq!(num(-0.0), "0");
         assert_eq!(group("-1234567.89"), "-1,234,567.89");
+        assert_eq!(num(6.684587122270001e-12), "6.68458712227e-12");
+        assert_eq!(num(8e30), "8e30");
+        assert_eq!(num(-1.5e-7), "-1.5e-7");
+        assert_eq!(num(1e15), "1e15");
+        assert_eq!(num(999_999_999_999_999.0), "1e15");
+        assert_eq!(money(0.005), "0.01");
+        assert_eq!(pct(0.0), "0%");
     }
 }

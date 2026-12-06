@@ -4,9 +4,9 @@ use anyhow::Result;
 use serde_json::json;
 
 use crate::output::Output;
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, Param, choice, flag, int, text};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 const HTML_IN: Param = text("html", "HTML markup").pos();
 const CSS_IN: Param = text("css", "CSS stylesheet").pos();
@@ -24,6 +24,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             html_encode,
         )
+        .examples(examples![
+            example("Escape markup", r##"{"text":"<a href=\"x\">Café & Zoë</a>"}"##).expect("&lt;a href=&quot;x&quot;&gt;Café &amp; Zoë&lt;/a&gt;"),
+            example("Named entities for accents", r##"{"text":"Café ©","scope":"non-ascii"}"##).expect("Caf&eacute; &copy;"),
+            example("Hex entities for emoji", r##"{"text":"Café 😀","scope":"non-ascii","style":"hex"}"##).expect("Caf&#xE9; &#x1F600;"),
+        ])
         .aliases(aliases![
             alias("html-entities", "Encode text as HTML entities"),
             alias("html-encoder", "Escape HTML special characters"),
@@ -36,6 +41,10 @@ pub fn tools() -> Vec<Tool> {
             params![text("text", "Text with entities like &amp;, &eacute;, &#233; or &#xE9;").pos()],
             html_decode,
         )
+        .examples(examples![
+            example("Named, decimal and hex", r##"{"text":"&lt;p&gt;Caf&eacute; &#233; &#xE9; &euro;"}"##).expect("<p>Café é é €"),
+            example("Decode a file", r##"{"text_file":"{html}"}"##).expect("Hello & welcome"),
+        ])
         .aliases(aliases![
             alias("html-entity-decoder", "Decode HTML entities"),
             alias("html-unescape", "Unescape HTML entities"),
@@ -47,6 +56,10 @@ pub fn tools() -> Vec<Tool> {
             params![HTML_IN, int("indent", "Spaces per indentation level", 1, 8).default("2"), flag("tabs", "Indent with tabs")],
             html_format,
         )
+        .examples(examples![
+            example("Indent nested tags", r##"{"html":"<div><p>Hello <b>world</b></p><ul><li>One</li><li>Two</li></ul></div>"}"##).expect("<div>\n  <p>Hello <b>world</b></p>\n  <ul>\n    <li>One</li>"),
+            example("Format a page with tabs", r##"{"html_file":"{html}","tabs":true}"##).expect("\t<head>"),
+        ])
         .aliases(aliases![
             alias("html-formatter", "Format and indent HTML"),
             alias("html-beautifier", "Beautify HTML"),
@@ -58,6 +71,10 @@ pub fn tools() -> Vec<Tool> {
             params![HTML_IN, flag("keep_comments", "Keep HTML comments")],
             html_minify,
         )
+        .examples(examples![
+            example("Collapse whitespace and inline CSS", r##"{"html":"<!-- note --><div>\n   <p>Hello   <b>world</b></p>\n<style> a { color : red ; } </style></div>"}"##).expect("<style>a{color:red}</style>"),
+            example("Keep comments", r##"{"html":"<!-- keep --><p>  a  </p>","keep_comments":true}"##).expect("<!-- keep -->"),
+        ])
         .aliases(aliases![alias("html-minifier", "Shrink HTML")]),
         Tool::new(
             "css-format",
@@ -66,6 +83,10 @@ pub fn tools() -> Vec<Tool> {
             params![CSS_IN, int("indent", "Spaces per indentation level", 1, 8).default("2"), flag("tabs", "Indent with tabs")],
             css_format,
         )
+        .examples(examples![
+            example("Expand rules", r##"{"css":"a{color:red;background:url(\"a b.png\")}"}"##).expect("a {\n  color: red;\n  background: url(\"a b.png\");\n}"),
+            example("Media query with 4 spaces", r##"{"css":"@media (max-width:600px){.x{margin:0 auto}}","indent":4}"##).expect("    .x {\n        margin: 0 auto;"),
+        ])
         .aliases(aliases![
             alias("css-formatter", "Format CSS"),
             alias("css-beautifier", "Beautify CSS"),
@@ -77,6 +98,10 @@ pub fn tools() -> Vec<Tool> {
             params![CSS_IN, flag("keep_license", "Keep /*! license */ comments")],
             css_minify,
         )
+        .examples(examples![
+            example("Strip comments and spaces", r##"{"css":"/* c */ a { color : red ; content: \"a  b\" }"}"##).expect("a{color:red;content:\"a  b\"}"),
+            example("Keep license comments", r##"{"css":"/*! MIT */ a { color: red }","keep_license":true}"##).expect("/*! MIT */a{color:red}"),
+        ])
         .aliases(aliases![alias("css-minifier", "Shrink CSS")]),
     ]
 }
@@ -258,6 +283,19 @@ fn entity_name(c: char) -> Option<&'static str> {
     }
 }
 
+fn numeric_char(digits: &str, radix: u32) -> Option<char> {
+    if digits.is_empty() || !digits.chars().all(|c| c.is_digit(radix)) {
+        return None;
+    }
+    Some(
+        u32::from_str_radix(digits, radix)
+            .ok()
+            .filter(|code| *code != 0)
+            .and_then(char::from_u32)
+            .unwrap_or('\u{FFFD}'),
+    )
+}
+
 pub(super) fn decode_html(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
@@ -274,9 +312,9 @@ pub(super) fn decode_html(text: &str) -> String {
         let decoded = end.and_then(|end| {
             let body = tail.get(1..end)?;
             let c = if let Some(hex) = body.strip_prefix("#x").or_else(|| body.strip_prefix("#X")) {
-                u32::from_str_radix(hex, 16).ok().and_then(char::from_u32)
+                numeric_char(hex, 16)
             } else if let Some(decimal) = body.strip_prefix('#') {
-                decimal.parse().ok().and_then(char::from_u32)
+                numeric_char(decimal, 10)
             } else {
                 entity_char(body)
             }?;
@@ -1066,5 +1104,148 @@ mod tests {
         let out = run("css-format", json!({ "css": css })).text;
         let expected = "a:hover,\n.b>.c {\n  color: red;\n  background: url(\"a b.png\");\n}\n\n@media (min-width:600px) {\n  .d {\n    width: 10px;\n    content: \"a;b\";\n  }\n}";
         assert_eq!(out, expected);
+    }
+
+    #[test]
+    fn numeric_entities_follow_html_rules() {
+        assert_eq!(
+            run(
+                "html-decode",
+                json!({ "text": "&#0;|&#x110000;|&#55296;|&#xD800;|&#99999999999;|&#128512;|&#x1f600;" })
+            )
+            .text,
+            "\u{FFFD}|\u{FFFD}|\u{FFFD}|\u{FFFD}|\u{FFFD}|😀|😀"
+        );
+        assert_eq!(
+            run("html-decode", json!({ "text": "&#;&#x;&#xZZ;&#12a;" })).text,
+            "&#;&#x;&#xZZ;&#12a;"
+        );
+        assert_eq!(
+            run(
+                "html-decode",
+                json!({ "text": "&amp;lt; &Omega;&sigmaf;&hellip;" })
+            )
+            .text,
+            "&lt; Ως…"
+        );
+    }
+
+    #[test]
+    fn encodes_every_style() {
+        assert_eq!(
+            run("html-encode", json!({ "text": "it's <b>" })).text,
+            "it&#39;s &lt;b&gt;"
+        );
+        assert_eq!(
+            run(
+                "html-encode",
+                json!({ "text": "Zoë 😀 ✓", "scope": "non-ascii" })
+            )
+            .text,
+            "Zo&euml; &#x1F600; &check;"
+        );
+        assert_eq!(
+            run(
+                "html-encode",
+                json!({ "text": "Zoë 😀", "scope": "non-ascii", "style": "decimal" })
+            )
+            .text,
+            "Zo&#235; &#128512;"
+        );
+        assert_eq!(run("html-encode", json!({ "text": "Zoë" })).text, "Zoë");
+    }
+
+    #[test]
+    fn html_format_keeps_raw_blocks() {
+        assert_eq!(
+            run(
+                "html-format",
+                json!({ "html": "<!-- c --><script>if (a<b) { x(); }</script><p>Zoë</p>" })
+            )
+            .text,
+            "<!-- c -->\n<script>\n  if (a<b) { x(); }\n</script>\n<p>Zoë</p>"
+        );
+        assert_eq!(
+            run(
+                "html-format",
+                json!({ "html": "<textarea>\n  raw  </textarea>" })
+            )
+            .text,
+            "<textarea>\n  raw  </textarea>"
+        );
+        assert_eq!(
+            run("html-format", json!({ "html": "<p>unclosed <div>x" })).text,
+            "<p>\n  unclosed\n  <div>\n    x"
+        );
+        assert_eq!(
+            run(
+                "html-format",
+                json!({ "html": "<ul><li>a</li></ul>", "indent": 4 })
+            )
+            .text,
+            "<ul>\n    <li>a</li>\n</ul>"
+        );
+        assert_eq!(
+            run(
+                "html-format",
+                json!({ "html": "<ul><li>a</li></ul>", "tabs": true })
+            )
+            .text,
+            "<ul>\n\t<li>a</li>\n</ul>"
+        );
+    }
+
+    #[test]
+    fn html_minify_edges() {
+        assert_eq!(
+            run(
+                "html-minify",
+                json!({ "html": "<p>a\n\n   b</p>\n<pre>\n  x  y\n</pre>" })
+            )
+            .text,
+            "<p>a b</p><pre>\n  x  y\n</pre>"
+        );
+        assert_eq!(
+            run(
+                "html-minify",
+                json!({ "html": "<!-- a --><p>x</p>", "keep_comments": true })
+            )
+            .text,
+            "<!-- a --><p>x</p>"
+        );
+        assert_eq!(
+            run("html-minify", json!({ "html": "<p>Zoë   😀</p>" })).text,
+            "<p>Zoë 😀</p>"
+        );
+    }
+
+    #[test]
+    fn css_edges() {
+        assert_eq!(run("css-format", json!({ "css": "a{}" })).text, "a {\n}");
+        assert_eq!(
+            run("css-format", json!({ "css": "a{color:red}", "tabs": true })).text,
+            "a {\n\tcolor: red;\n}"
+        );
+        assert_eq!(
+            run(
+                "css-format",
+                json!({ "css": "/* keep */a::after{content:\"{;}\"}" })
+            )
+            .text,
+            "/* keep */\na::after {\n  content: \"{;}\";\n}"
+        );
+        assert_eq!(
+            run(
+                "css-minify",
+                json!({ "css": "@import url(\"x y.css\");  a { content: \"Zoë  😀\" }" })
+            )
+            .text,
+            "@import url(\"x y.css\");a{content:\"Zoë  😀\"}"
+        );
+        assert_eq!(
+            run("css-minify", json!({ "css": "/*! MIT */ a{b:c}" })).text,
+            "a{b:c}"
+        );
+        assert_eq!(run("css-minify", json!({ "css": "/* only */" })).text, "");
     }
 }

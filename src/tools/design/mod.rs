@@ -7,6 +7,8 @@ mod colors;
 mod font;
 mod icons;
 mod mockup;
+#[cfg(test)]
+mod property_tests;
 mod render;
 mod social;
 mod svg;

@@ -51,7 +51,7 @@
 - [`sip-calculator`](#sip-calculator): Future value of a monthly SIP (systematic investment plan) with optional yearly step-up
 - [`timezone-converter`](#timezone-converter): Convert a date-time from one time zone to others (IANA zones, city names or offsets)
 - [`tip-calculator`](#tip-calculator): Tip, total and each person's share of a bill
-- [`unit-converter`](#unit-converter): Convert length, weight, temperature, speed, area, volume, data size (SI and IEC), time, pressure, energy, power, data rate, fuel economy, angle and frequency
+- [`unit-converter`](#unit-converter): Convert length, weight, temperature, speed, area, volume, data size (SI and IEC), time, pressure, energy, power, data rate, fuel economy, angle, frequency, force and torque
 - [`unit-price`](#unit-price): Compare unit prices to find the best deal; one item per line as `label: price / quantity`
 - [`week-number`](#week-number): ISO 8601 week number and week-numbering year of a date, with the week's dates, day of year and US week number
 - [`weighted-average`](#weighted-average): Weighted mean of values, for grades, prices or portfolio returns
@@ -62,8 +62,29 @@
 
 Add or subtract years, months, weeks, days, hours and minutes to a date
 
+One month after January 31:
+
 ```bash
-kimoyo add-days
+kimoyo add-days 2024-01-31 --months 1 --timezone UTC
+```
+
+Across the DST change:
+
+```bash
+kimoyo add-days '2026-03-08 01:30' --hours 1 --timezone America/New_York
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "add-days",
+  "arguments": {
+    "date": "2024-01-31",
+    "months": 1,
+    "timezone": "UTC"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -83,8 +104,29 @@ Aliases: `date-calculator`, `add-subtract-days`, `date-add`.
 
 Exact age in years, months and days, totals in months, weeks and days, and the next birthday
 
+Age on a date:
+
 ```bash
-kimoyo age-calculator "..."
+kimoyo age-calculator 1990-05-17 --at 2026-12-06 --timezone UTC
+```
+
+Born on a leap day:
+
+```bash
+kimoyo age-calculator 2000-02-29 --at 2027-03-01 --timezone UTC
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "age-calculator",
+  "arguments": {
+    "birth": "1990-05-17",
+    "at": "2026-12-06",
+    "timezone": "UTC"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -99,8 +141,33 @@ Aliases: `birthday-calculator`.
 
 Write a money amount in words for cheques and invoices, in many currencies with international or Indian grouping
 
+Dollars and cents:
+
 ```bash
-kimoyo amount-in-words "..."
+kimoyo amount-in-words 1234.50
+```
+
+Rupees for a cheque:
+
+```bash
+kimoyo amount-in-words 150000 --currency inr --only
+```
+
+Cheque style in euros:
+
+```bash
+kimoyo amount-in-words 99.99 --currency eur --style cheque
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "amount-in-words",
+  "arguments": {
+    "amount": "1234.50"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -117,8 +184,29 @@ Aliases: `check-writer`, `cheque-amount-in-words`, `currency-to-words`.
 
 Simplify width x height to an aspect ratio, find the nearest standard ratio, and solve a new width or height
 
+Resize 1080p:
+
 ```bash
-kimoyo aspect-ratio --width 1 --height 1
+kimoyo aspect-ratio --width 1920 --height 1080 --new-width 1280
+```
+
+Ultrawide:
+
+```bash
+kimoyo aspect-ratio --width 3440 --height 1440
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "aspect-ratio",
+  "arguments": {
+    "width": 1920,
+    "height": 1080,
+    "new_width": 1280
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -134,8 +222,21 @@ Aliases: `aspect-ratio-calculator`, `image-aspect-ratio`.
 
 Mean, median, mode, range, sum, standard deviation, variance, geometric and harmonic mean of a list of numbers
 
+Statistics of a list:
+
 ```bash
-kimoyo average-calculator "..."
+kimoyo average-calculator '4, 8, 15, 16, 23, 42'
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "average-calculator",
+  "arguments": {
+    "values": "4, 8, 15, 16, 23, 42"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -148,8 +249,28 @@ Aliases: `mean-median-mode`.
 
 Body mass index with the WHO category and the healthy weight range for your height
 
+Metric:
+
 ```bash
-kimoyo bmi-calculator --weight 1 --height 10
+kimoyo bmi-calculator --weight 70 --height 175
+```
+
+Imperial:
+
+```bash
+kimoyo bmi-calculator --weight 180 --height 70 --units imperial
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "bmi-calculator",
+  "arguments": {
+    "weight": 70,
+    "height": 175
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -164,8 +285,23 @@ Aliases: `body-mass-index`.
 
 Compound annual growth rate between a start and end value
 
+Doubling in five years:
+
 ```bash
-kimoyo cagr-calculator --start 1 --end 1 --years 1
+kimoyo cagr-calculator --start 100 --end 200 --years 5
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "cagr-calculator",
+  "arguments": {
+    "start": 100,
+    "end": 200,
+    "years": 5
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -180,8 +316,25 @@ Aliases: `cagr`.
 
 Daily calories with the Mifflin-St Jeor equation: BMR, maintenance (TDEE) and targets to lose or gain weight
 
+Moderately active woman:
+
 ```bash
-kimoyo calorie-calculator --sex male --age 15 --weight 20 --height 30
+kimoyo calorie-calculator --sex female --age 30 --weight 65 --height 168 --activity moderate
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "calorie-calculator",
+  "arguments": {
+    "sex": "female",
+    "age": 30,
+    "weight": 65,
+    "height": 168,
+    "activity": "moderate"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -199,8 +352,30 @@ Aliases: `tdee-calculator`, `bmr-calculator`.
 
 Compound interest with any compounding frequency and optional monthly contributions, with a yearly breakdown
 
+Yearly compounding:
+
 ```bash
-kimoyo compound-interest --principal 1 --rate 1 --years 1
+kimoyo compound-interest --principal 10000 --rate 5 --years 10 --compounding annually
+```
+
+Monthly contributions:
+
+```bash
+kimoyo compound-interest --principal 1000 --rate 7 --years 20 --contribution 200
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "compound-interest",
+  "arguments": {
+    "principal": 10000,
+    "rate": 5,
+    "years": 10,
+    "compounding": "annually"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -217,8 +392,23 @@ Aliases: `compound-interest-calculator`, `investment-calculator`.
 
 Time remaining until a date, or elapsed since it, in days, hours, minutes and seconds
 
+Until New Year:
+
 ```bash
-kimoyo countdown-timer "..."
+kimoyo countdown-timer 2027-01-01 --from '2026-12-06 12:00' --timezone UTC
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "countdown-timer",
+  "arguments": {
+    "target": "2027-01-01",
+    "from": "2026-12-06 12:00",
+    "timezone": "UTC"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -233,8 +423,29 @@ Aliases: `days-until`, `days-since`, `countdown`.
 
 Time between two dates or date-times in years, months and days, plus total days, weeks, hours, minutes and weekdays
 
+From a leap day:
+
 ```bash
-kimoyo date-difference --from "..."
+kimoyo date-difference --from 2024-02-29 --to 2026-12-06 --timezone UTC
+```
+
+Hours in a workday:
+
+```bash
+kimoyo date-difference --from '2026-12-06 09:15' --to '2026-12-06 17:45' --timezone UTC
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "date-difference",
+  "arguments": {
+    "from": "2024-02-29",
+    "to": "2026-12-06",
+    "timezone": "UTC"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -249,8 +460,28 @@ Aliases: `days-between-dates`, `date-duration`, `time-between-dates`.
 
 Roll dice in standard notation (3d6+2, 2d20kh1, 4d6kh3, d%) or flip coins
 
+Ability scores:
+
 ```bash
-kimoyo dice-roller
+kimoyo dice-roller 4d6kh3 --times 6
+```
+
+Flip coins:
+
+```bash
+kimoyo dice-roller coin --times 5
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "dice-roller",
+  "arguments": {
+    "notation": "4d6kh3",
+    "times": 6
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -264,8 +495,29 @@ Aliases: `roll-dice`, `coin-flip`, `coin-flipper`.
 
 Sale price after one or more stacked percent discounts, with savings, effective discount and optional tax
 
+Stacked discounts with tax:
+
 ```bash
-kimoyo discount-calculator --price 1 --discounts "..."
+kimoyo discount-calculator --price 200 --discounts '20, 10' --tax 8
+```
+
+Single discount:
+
+```bash
+kimoyo discount-calculator --price 80 --discounts 25
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "discount-calculator",
+  "arguments": {
+    "price": 200,
+    "discounts": "20, 10",
+    "tax": 8
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -280,8 +532,29 @@ Aliases: `sale-price-calculator`, `percent-off-calculator`.
 
 Pixel density (PPI) of a screen from its resolution and diagonal, or print size from pixels and DPI
 
+27 inch 1440p monitor:
+
 ```bash
-kimoyo dpi-calculator --width 1 --height 1
+kimoyo dpi-calculator --width 2560 --height 1440 --diagonal 27
+```
+
+Print size at 300 DPI:
+
+```bash
+kimoyo dpi-calculator --width 3000 --height 2000 --dpi 300
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "dpi-calculator",
+  "arguments": {
+    "width": 2560,
+    "height": 1440,
+    "diagonal": 27
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -297,8 +570,27 @@ Aliases: `ppi-calculator`, `print-size-calculator`.
 
 Add and subtract durations like 1h 30m + 2:20:00 - PT15M, multiply or divide them, and show the total in every unit
 
+Add and subtract:
+
 ```bash
-kimoyo duration-calculator "..."
+kimoyo duration-calculator '1h 30m + 2:20:00 - PT15M'
+```
+
+Multiply:
+
+```bash
+kimoyo duration-calculator '45m * 3'
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "duration-calculator",
+  "arguments": {
+    "expression": "1h 30m + 2:20:00 - PT15M"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -311,8 +603,23 @@ Aliases: `time-calculator`, `hours-calculator`, `iso-8601-duration`.
 
 Energy use and running cost of an appliance per day, month and year
 
+A 150 W monitor for 8 hours a day:
+
 ```bash
-kimoyo electricity-cost-calculator --watts 1 --rate 1
+kimoyo electricity-cost-calculator --watts 150 --hours 8 --rate 0.15
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "electricity-cost-calculator",
+  "arguments": {
+    "watts": 150,
+    "hours": 8,
+    "rate": 0.15
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -328,8 +635,28 @@ Aliases: `power-cost-calculator`, `energy-cost-calculator`.
 
 Raise a base to a power, exactly for whole numbers (big integers) and in floating point otherwise
 
+Exact big integer:
+
 ```bash
-kimoyo exponent-calculator --base 1 --exponent 1
+kimoyo exponent-calculator --base 2 --exponent 64
+```
+
+Decimal growth:
+
+```bash
+kimoyo exponent-calculator --base 1.05 --exponent 10
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "exponent-calculator",
+  "arguments": {
+    "base": 2,
+    "exponent": 64
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -343,8 +670,27 @@ Aliases: `power-calculator`, `exponents`.
 
 Exact factorial n! for n up to 20000, with digit count and trailing zeros
 
+20 factorial:
+
 ```bash
-kimoyo factorial-calculator 1
+kimoyo factorial-calculator 20
+```
+
+Digits of 1000!:
+
+```bash
+kimoyo factorial-calculator 1000
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "factorial-calculator",
+  "arguments": {
+    "n": 20
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -357,8 +703,27 @@ Aliases: `factorial`.
 
 Exact fraction arithmetic: add, subtract, multiply, divide and raise fractions, with the simplified fraction, mixed number and repeating decimal
 
+Add fractions:
+
 ```bash
-kimoyo fraction-calculator "..."
+kimoyo fraction-calculator '1/2 + 3/4'
+```
+
+Decimals stay exact:
+
+```bash
+kimoyo fraction-calculator '0.75 * 2/3'
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "fraction-calculator",
+  "arguments": {
+    "expression": "1/2 + 3/4"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -371,8 +736,30 @@ Aliases: `fraction-simplifier`, `decimal-to-fraction`.
 
 Fuel needed and trip cost from distance, fuel economy and fuel price, split between passengers
 
+Metric trip split by two:
+
 ```bash
-kimoyo fuel-cost-calculator --distance 1 --economy 1 --price 1
+kimoyo fuel-cost-calculator --distance 500 --economy 6.5 --price 1.8 --passengers 2
+```
+
+US round trip:
+
+```bash
+kimoyo fuel-cost-calculator --distance 300 --distance-unit mi --economy 30 --economy-unit mpg --price 3.5 --price-unit gallon --round-trip
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "fuel-cost-calculator",
+  "arguments": {
+    "distance": 500,
+    "economy": 6.5,
+    "price": 1.8,
+    "passengers": 2
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -392,8 +779,21 @@ Aliases: `trip-cost-calculator`, `gas-cost-calculator`.
 
 Greatest common divisor and least common multiple of whole numbers
 
+Three numbers:
+
 ```bash
-kimoyo gcd-lcm "..."
+kimoyo gcd-lcm '12, 18, 30'
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "gcd-lcm",
+  "arguments": {
+    "numbers": "12, 18, 30"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -406,8 +806,23 @@ Aliases: `gcd-calculator`, `lcm-calculator`, `hcf-calculator`.
 
 What an amount will cost in the future and what it will be worth, at a given inflation rate
 
+Ten years at 3%:
+
 ```bash
-kimoyo inflation-calculator --amount 1 --rate 1 --years 1
+kimoyo inflation-calculator --amount 1000 --rate 3 --years 10
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "inflation-calculator",
+  "arguments": {
+    "amount": 1000,
+    "rate": 3,
+    "years": 10
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -422,8 +837,22 @@ Aliases: `purchasing-power-calculator`.
 
 Show a date-time as ISO 8601, RFC 3339, RFC 9557, RFC 2822, HTTP date, week date, ordinal date and Unix time
 
+Every format of a moment:
+
 ```bash
-kimoyo iso-8601-formatter
+kimoyo iso-8601-formatter 2026-12-06T10:30:00Z --timezone UTC
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "iso-8601-formatter",
+  "arguments": {
+    "date": "2026-12-06T10:30:00Z",
+    "timezone": "UTC"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -437,8 +866,29 @@ Aliases: `iso-date-formatter`, `date-format-converter`.
 
 Monthly payment (EMI), total interest and amortization schedule for a fixed-rate loan, with optional extra payments
 
+15-year loan:
+
 ```bash
-kimoyo loan-calculator --principal 1 --rate 1
+kimoyo loan-calculator --principal 200000 --rate 6.5 --years 15
+```
+
+Extra payments with a monthly schedule:
+
+```bash
+kimoyo loan-calculator --principal 10000 --rate 8 --months 12 --extra-payment 100 --schedule monthly
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "loan-calculator",
+  "arguments": {
+    "principal": 200000,
+    "rate": 6.5,
+    "years": 15
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -456,8 +906,28 @@ Aliases: `emi-calculator`, `car-loan-calculator`, `personal-loan-calculator`, `a
 
 Logarithm of a number in any base, plus ln, log10 and log2
 
+Base 2:
+
 ```bash
-kimoyo logarithm-calculator 1
+kimoyo logarithm-calculator 1024 --base 2
+```
+
+Common logarithm:
+
+```bash
+kimoyo logarithm-calculator 1000
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "logarithm-calculator",
+  "arguments": {
+    "value": 1024,
+    "base": 2
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -471,8 +941,22 @@ Aliases: `log-calculator`.
 
 Remainder and modulo of a division, with truncated, floored and Euclidean conventions
 
+Negative dividend:
+
 ```bash
-kimoyo modulo-calculator --a 1 --b 1
+kimoyo modulo-calculator --a -7 --b 3
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "modulo-calculator",
+  "arguments": {
+    "a": -7,
+    "b": 3
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -486,8 +970,32 @@ Aliases: `mod-calculator`.
 
 Mortgage payment with down payment, property tax, insurance, HOA and PMI, total interest and a yearly or monthly amortization schedule
 
+20% down with tax and insurance:
+
 ```bash
-kimoyo mortgage-calculator --price 1 --rate 1
+kimoyo mortgage-calculator --price 400000 --rate 6.5 --down-percent 20 --property-tax 1.2 --insurance 1500 --schedule none
+```
+
+5% down with PMI over 15 years:
+
+```bash
+kimoyo mortgage-calculator --price 300000 --rate 7 --years 15 --down-payment 15000 --pmi 0.5
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "mortgage-calculator",
+  "arguments": {
+    "price": 400000,
+    "rate": 6.5,
+    "down_percent": 20,
+    "property_tax": 1.2,
+    "insurance": 1500,
+    "schedule": "none"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -510,8 +1018,33 @@ Aliases: `home-loan-calculator`, `mortgage-payment-calculator`.
 
 Spell out a number in English words, including decimals, negatives, ordinals and numbers up to 66 digits
 
+Decimal number:
+
 ```bash
-kimoyo number-to-words "..."
+kimoyo number-to-words 1234567.89
+```
+
+Ordinal:
+
+```bash
+kimoyo number-to-words 21 --ordinal
+```
+
+Indian grouping in title case:
+
+```bash
+kimoyo number-to-words 12345678 --system indian --case title
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "number-to-words",
+  "arguments": {
+    "number": "1234567.89"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -528,8 +1061,34 @@ Aliases: `number-speller`.
 
 Running pace, finish time or distance from the other two, with speed and race time predictions
 
+Pace for a 50 minute 10K:
+
 ```bash
-kimoyo pace-calculator
+kimoyo pace-calculator --distance 10 --time 50:00
+```
+
+Marathon time at 5:00/km:
+
+```bash
+kimoyo pace-calculator --distance 42.195 --pace 5:00
+```
+
+Distance in miles:
+
+```bash
+kimoyo pace-calculator --unit mi --time 25:00 --pace 8:00
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "pace-calculator",
+  "arguments": {
+    "distance": 10,
+    "time": "50:00"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -545,8 +1104,34 @@ Aliases: `running-pace-calculator`, `race-time-predictor`.
 
 Work out X% of Y, X as a percent of Y, Y increased or decreased by X%, or the whole when X is P% of it
 
+15% of 80:
+
 ```bash
-kimoyo percentage-calculator --x 1 --y 1
+kimoyo percentage-calculator --x 15 --y 80
+```
+
+What percent:
+
+```bash
+kimoyo percentage-calculator --mode what-percent --x 30 --y 120
+```
+
+Increase by 10%:
+
+```bash
+kimoyo percentage-calculator --mode increase --x 10 --y 250
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "percentage-calculator",
+  "arguments": {
+    "x": 15,
+    "y": 80
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -561,8 +1146,22 @@ Aliases: `percent-calculator`, `percent-of`, `what-percent`, `percentage-increas
 
 Percent change and percent difference between an old and a new value
 
+From 80 to 100:
+
 ```bash
-kimoyo percentage-change --from 1 --to 1
+kimoyo percentage-change --from 80 --to 100
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "percentage-change",
+  "arguments": {
+    "from": 80,
+    "to": 100
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -576,8 +1175,27 @@ Aliases: `percent-change`, `percentage-difference`.
 
 Check whether a number is prime, factorize it, count divisors and find the next and previous primes
 
+A prime:
+
 ```bash
-kimoyo prime-checker 1
+kimoyo prime-checker 97
+```
+
+Factorize:
+
+```bash
+kimoyo prime-checker 360
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "prime-checker",
+  "arguments": {
+    "number": 97
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -590,8 +1208,23 @@ Aliases: `prime-factorization`, `next-prime`.
 
 Solve A/B = C/X for X (the rule of three)
 
+Rule of three:
+
 ```bash
-kimoyo proportion-calculator --a 1 --b 1 --c 1
+kimoyo proportion-calculator --a 3 --b 4 --c 9
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "proportion-calculator",
+  "arguments": {
+    "a": 3,
+    "b": 4,
+    "c": 9
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -606,8 +1239,35 @@ Aliases: `rule-of-three`.
 
 Make a QR code for text, a URL, Wi-Fi, a vCard contact, email, SMS or a phone number, as PNG, SVG, JPG or WebP
 
+Link to a website:
+
 ```bash
-kimoyo qr-generator
+kimoyo qr-generator https://kimoyo.pulkit.page --kind url -o out/site.png
+```
+
+Join a Wi-Fi network, as SVG:
+
+```bash
+kimoyo qr-generator --kind wifi --ssid 'Home Net' --password correct-horse -o out/wifi.svg
+```
+
+Contact card with high error correction:
+
+```bash
+kimoyo qr-generator --kind vcard --name 'Ada Lovelace' --phone '+44 20 7946 0000' --email ada@example.com --size 600 --ecc high --fg '#1e1b4b' -o out/contact.png
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "qr-generator",
+  "arguments": {
+    "text": "https://kimoyo.pulkit.page",
+    "kind": "url",
+    "output": "out/site.png"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -643,8 +1303,23 @@ Aliases: `qr-code`, `wifi-qr`, `vcard-qr`, `url-qr`.
 
 Read QR codes from images
 
+Read a QR code:
+
 ```bash
-kimoyo qr-scanner <file>
+kimoyo qr-scanner qr.png
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "qr-scanner",
+  "arguments": {
+    "input": [
+      "qr.png"
+    ]
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -657,8 +1332,29 @@ Aliases: `qr-reader`, `qr-decoder`.
 
 Solve ax^2 + bx + c = 0 with real or complex roots, discriminant and vertex
 
+Two real roots:
+
 ```bash
-kimoyo quadratic-solver --a 1 --b 1 --c 1
+kimoyo quadratic-solver --a 1 --b -3 --c 2
+```
+
+Complex roots:
+
+```bash
+kimoyo quadratic-solver --a 1 --b 2 --c 5
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "quadratic-solver",
+  "arguments": {
+    "a": 1,
+    "b": -3,
+    "c": 2
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -673,8 +1369,31 @@ Aliases: `quadratic-equation-solver`.
 
 Secure random numbers in a range: integers or decimals, one or many, optionally unique and sorted
 
+Six unique lottery numbers:
+
 ```bash
-kimoyo random-number
+kimoyo random-number --min 1 --max 49 --count 6 --unique --sort
+```
+
+A decimal between 0.1 and 0.9:
+
+```bash
+kimoyo random-number --min 0.1 --max 0.9 --decimals 3
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "random-number",
+  "arguments": {
+    "min": 1,
+    "max": 49,
+    "count": 6,
+    "unique": true,
+    "sort": true
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -692,8 +1411,28 @@ Aliases: `random-number-generator`, `lottery-numbers`.
 
 Pick random winners from a list or shuffle it, using a secure random source
 
+Pick two winners:
+
 ```bash
-kimoyo random-picker "..."
+kimoyo random-picker $'Ada\nLinus\nGrace\nAlan' --count 2
+```
+
+Split into teams:
+
+```bash
+kimoyo random-picker 'a, b, c, d, e, f' --mode teams --count 2
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "random-picker",
+  "arguments": {
+    "items": "Ada\nLinus\nGrace\nAlan",
+    "count": 2
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -709,8 +1448,23 @@ Aliases: `random-name-picker`, `raffle-picker`, `list-randomizer`, `team-generat
 
 Simplify a ratio A:B and scale it to a new A or B
 
+Simplify and scale:
+
 ```bash
-kimoyo ratio-calculator --a 1 --b 1
+kimoyo ratio-calculator --a 1920 --b 1080 --scale-a 1280
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "ratio-calculator",
+  "arguments": {
+    "a": 1920,
+    "b": 1080,
+    "scale_a": 1280
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -726,8 +1480,29 @@ Aliases: `ratio-simplifier`.
 
 Describe a date relative to now (or another moment): 3 days ago, in 2 hours
 
+Days ago:
+
 ```bash
-kimoyo relative-time "..."
+kimoyo relative-time 2026-12-01 --now 2026-12-06 --timezone UTC
+```
+
+In the future:
+
+```bash
+kimoyo relative-time '2026-12-06 15:00' --now '2026-12-06 13:00' --timezone UTC
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "relative-time",
+  "arguments": {
+    "date": "2026-12-01",
+    "now": "2026-12-06",
+    "timezone": "UTC"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -742,8 +1517,28 @@ Aliases: `time-ago`.
 
 Megapixels, aspect ratio, standard name, print size and uncompressed size of a resolution, with optional scaling
 
+4K:
+
 ```bash
-kimoyo resolution-calculator --width 1 --height 1
+kimoyo resolution-calculator --width 3840 --height 2160
+```
+
+Half scale:
+
+```bash
+kimoyo resolution-calculator --width 1920 --height 1080 --scale 50
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "resolution-calculator",
+  "arguments": {
+    "width": 3840,
+    "height": 2160
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -759,8 +1554,27 @@ Aliases: `megapixel-calculator`, `screen-resolution-calculator`.
 
 Convert numbers 1 to 3999 to Roman numerals and Roman numerals back to numbers
 
+Number to numeral:
+
 ```bash
-kimoyo roman-numerals "..."
+kimoyo roman-numerals 1994
+```
+
+Numeral to number:
+
+```bash
+kimoyo roman-numerals MMXXVI
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "roman-numerals",
+  "arguments": {
+    "input": "1994"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -773,8 +1587,27 @@ Aliases: `roman-numeral-converter`, `roman-to-number`, `number-to-roman`.
 
 Years to double money at a rate, or the rate needed to double in a number of years, with the exact answer
 
+Years to double at 8%:
+
 ```bash
-kimoyo rule-of-72
+kimoyo rule-of-72 --rate 8
+```
+
+Rate to double in 10 years:
+
+```bash
+kimoyo rule-of-72 --years 10
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "rule-of-72",
+  "arguments": {
+    "rate": 8
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -788,8 +1621,29 @@ Aliases: `doubling-time`.
 
 Monthly saving needed to reach a goal by a deadline, or how long a monthly saving takes to reach it
 
+Monthly saving for a deadline:
+
 ```bash
-kimoyo savings-goal --goal 1
+kimoyo savings-goal --goal 20000 --rate 4 --years 3
+```
+
+Time to reach a goal:
+
+```bash
+kimoyo savings-goal --goal 10000 --current 1000 --monthly 500
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "savings-goal",
+  "arguments": {
+    "goal": 20000,
+    "years": 3,
+    "rate": 4
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -806,8 +1660,33 @@ Aliases: `savings-goal-calculator`.
 
 Evaluate math safely: + - \* / % ^ !, parentheses, sin cos tan and inverses, logs, roots, nCr, constants pi e tau phi, degrees or radians, and variables across lines
 
+Powers and roots:
+
 ```bash
-kimoyo scientific-calculator "..."
+kimoyo scientific-calculator '2^10 + sqrt(16)'
+```
+
+Variables across lines:
+
+```bash
+kimoyo scientific-calculator $'r = 3\npi * r^2'
+```
+
+Radians and combinations:
+
+```bash
+kimoyo scientific-calculator 'cos(pi) + nCr(10, 3)' --angle rad
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "scientific-calculator",
+  "arguments": {
+    "expression": "2^10 + sqrt(16)"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -821,8 +1700,23 @@ Aliases: `scientific-calculator-pro`, `calculator`, `math-evaluator`.
 
 Simple interest I = P x r x t and the final amount
 
+Three years at 4%:
+
 ```bash
-kimoyo simple-interest --principal 1 --rate 1 --years 1
+kimoyo simple-interest --principal 5000 --rate 4 --years 3
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "simple-interest",
+  "arguments": {
+    "principal": 5000,
+    "rate": 4,
+    "years": 3
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -837,8 +1731,29 @@ Aliases: `simple-interest-calculator`.
 
 Future value of a monthly SIP (systematic investment plan) with optional yearly step-up
 
+Ten-year SIP:
+
 ```bash
-kimoyo sip-calculator --monthly 1 --rate 1 --years 1
+kimoyo sip-calculator --monthly 5000 --rate 12 --years 10
+```
+
+With a 10% yearly step-up:
+
+```bash
+kimoyo sip-calculator --monthly 5000 --rate 12 --years 10 --step-up 10
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "sip-calculator",
+  "arguments": {
+    "monthly": 5000,
+    "rate": 12,
+    "years": 10
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -854,8 +1769,23 @@ Aliases: `mutual-fund-calculator`.
 
 Convert a date-time from one time zone to others (IANA zones, city names or offsets)
 
+New York morning in Tokyo and UTC:
+
 ```bash
-kimoyo timezone-converter --to "..."
+kimoyo timezone-converter '2026-07-01 09:00' --from America/New_York --to 'Asia/Tokyo, UTC'
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "timezone-converter",
+  "arguments": {
+    "time": "2026-07-01 09:00",
+    "from": "America/New_York",
+    "to": "Asia/Tokyo, UTC"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -870,8 +1800,30 @@ Aliases: `tz-converter`, `time-zone-converter`, `meeting-time-converter`.
 
 Tip, total and each person's share of a bill
 
+Split three ways and round up:
+
 ```bash
-kimoyo tip-calculator --bill 1
+kimoyo tip-calculator --bill 84.5 --tip 18 --people 3 --round-up
+```
+
+Default 15% tip:
+
+```bash
+kimoyo tip-calculator --bill 60
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "tip-calculator",
+  "arguments": {
+    "bill": 84.5,
+    "tip": 18,
+    "people": 3,
+    "round_up": true
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -885,10 +1837,37 @@ Aliases: `split-bill`, `bill-splitter`.
 
 ## unit-converter
 
-Convert length, weight, temperature, speed, area, volume, data size (SI and IEC), time, pressure, energy, power, data rate, fuel economy, angle and frequency
+Convert length, weight, temperature, speed, area, volume, data size (SI and IEC), time, pressure, energy, power, data rate, fuel economy, angle, frequency, force and torque
+
+Kilometers to miles:
 
 ```bash
-kimoyo unit-converter 1 --from "..."
+kimoyo unit-converter 5 --from km --to mi
+```
+
+Every pressure unit:
+
+```bash
+kimoyo unit-converter 1 --from atm
+```
+
+Torque:
+
+```bash
+kimoyo unit-converter 100 --from lb-ft --to Nm
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "unit-converter",
+  "arguments": {
+    "value": 5,
+    "from": "km",
+    "to": "mi"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -896,16 +1875,30 @@ kimoyo unit-converter 1 --from "..."
 | `value` | number, -1000000000000000000 to 1000000000000000000 | yes |  | Amount to convert |
 | `from` | text, 1 to 40 characters | yes |  | Unit to convert from, e.g. km, lb, F, GiB, mph, L/100km |
 | `to` | text, 1 to 40 characters | no |  | Unit to convert to; leave out to see the value in every unit of that quantity |
-| `quantity` | one of: auto, length, mass, temperature, speed, area, volume, data, time, pressure, energy, power, data-rate, fuel-economy, angle, frequency | no | `auto` | Kind of quantity; auto detects it from the units |
+| `quantity` | one of: auto, length, mass, temperature, speed, area, volume, data, time, pressure, energy, power, data-rate, fuel-economy, angle, frequency, force, torque | no | `auto` | Kind of quantity; auto detects it from the units |
 
-Aliases: `unit-convert`, `length-converter`, `distance-converter`, `weight-converter`, `mass-converter`, `temperature-converter`, `speed-converter`, `area-converter`, `volume-converter`, `bytes-converter`, `data-storage-converter`, `time-converter`, `pressure-converter`, `energy-converter`, `power-converter`, `data-rate-converter`, `bandwidth-converter`, `fuel-economy-converter`, `angle-converter`, `frequency-converter`.
+Aliases: `unit-convert`, `length-converter`, `distance-converter`, `weight-converter`, `mass-converter`, `temperature-converter`, `speed-converter`, `area-converter`, `volume-converter`, `bytes-converter`, `data-storage-converter`, `time-converter`, `pressure-converter`, `energy-converter`, `power-converter`, `data-rate-converter`, `bandwidth-converter`, `fuel-economy-converter`, `angle-converter`, `frequency-converter`, `force-converter`, `torque-converter`.
 
 ## unit-price
 
 Compare unit prices to find the best deal; one item per line as `label: price / quantity`
 
+Compare two pack sizes per 100 g:
+
 ```bash
-kimoyo unit-price "..."
+kimoyo unit-price $'Small: 2.49 / 500\nLarge: 4.99 / 1200' --per 100
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "unit-price",
+  "arguments": {
+    "items": "Small: 2.49 / 500\nLarge: 4.99 / 1200",
+    "per": 100
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -919,8 +1912,22 @@ Aliases: `unit-price-calculator`, `price-per-unit`.
 
 ISO 8601 week number and week-numbering year of a date, with the week's dates, day of year and US week number
 
+A 53-week year:
+
 ```bash
-kimoyo week-number
+kimoyo week-number 2026-12-31 --timezone UTC
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "week-number",
+  "arguments": {
+    "date": "2026-12-31",
+    "timezone": "UTC"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -934,8 +1941,22 @@ Aliases: `iso-week-number`, `what-week-is-it`.
 
 Weighted mean of values, for grades, prices or portfolio returns
 
+Weighted grades:
+
 ```bash
-kimoyo weighted-average "..." --weights "..."
+kimoyo weighted-average '90 80 70' --weights '0.5 0.3 0.2'
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "weighted-average",
+  "arguments": {
+    "values": "90 80 70",
+    "weights": "0.5 0.3 0.2"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -949,8 +1970,29 @@ Aliases: `weighted-average-calculator`.
 
 Count business days between dates, skipping weekends and holidays, or add a number of working days to a date
 
+December with a holiday:
+
 ```bash
-kimoyo working-days
+kimoyo working-days --start 2026-12-01 --end 2026-12-31 --holidays 2026-12-25
+```
+
+Five working days later:
+
+```bash
+kimoyo working-days --start 2026-12-24 --add 5 --holidays 2026-12-25
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "working-days",
+  "arguments": {
+    "start": "2026-12-01",
+    "end": "2026-12-31",
+    "holidays": "2026-12-25"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -967,8 +2009,22 @@ Aliases: `business-days-calculator`, `workday-calculator`.
 
 Current time (or any moment) in major cities or the zones you choose
 
+Two cities at noon UTC:
+
 ```bash
-kimoyo world-clock
+kimoyo world-clock --zones 'London, Tokyo' --at 2026-12-06T12:00:00Z
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "world-clock",
+  "arguments": {
+    "zones": "London, Tokyo",
+    "at": "2026-12-06T12:00:00Z"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |

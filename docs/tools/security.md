@@ -1,27 +1,70 @@
 # Security and privacy
 
-13 tools.
+15 tools.
 
+- [`certificate-inspector`](#certificate-inspector): Decode X.509 certificates, chains and certificate signing requests (PEM or DER): subject, issuer, validity, names, key, extensions and fingerprints
 - [`decrypt-text`](#decrypt-text): Decrypt Base64 produced by encrypt-text or encrypt-file back into text
 - [`encrypt-text`](#encrypt-text): Encrypt text with a password (AES-256-GCM, Argon2id) into Base64 that decrypt-text reverses
 - [`exif-remover`](#exif-remover): Strip GPS location, camera serials and all other EXIF/XMP metadata from photos losslessly before sharing them
 - [`exif-viewer`](#exif-viewer): Read every EXIF field in a photo and flag privacy-sensitive ones such as GPS location and serial numbers
-- [`hash-generator`](#hash-generator): Hash text with MD5, SHA-1, SHA-2, SHA-3, BLAKE3 or CRC32, or compute an HMAC with a key
+- [`hash-generator`](#hash-generator): Hash text with MD5, SHA-1, SHA-2, SHA-3, BLAKE3, CRC32 or xxHash, or compute an HMAC with a key
 - [`key-pair-generator`](#key-pair-generator): Generate Ed25519, ECDSA P-256 or RSA key pairs as OpenSSH, PEM (PKCS#8 and SPKI) or JWK; private keys are written with owner-only permissions
 - [`passphrase-generator`](#passphrase-generator): Generate Diceware passphrases from the EFF large or short word list
 - [`password-generator`](#password-generator): Generate strong random passwords from chosen character sets, with their entropy
+- [`password-hash`](#password-hash): Hash a password with Argon2id or bcrypt for storing in a database, or check a password against an existing $argon2 or $2b$ hash
 - [`password-strength`](#password-strength): Rate a password with zxcvbn: score 0 to 4, estimated guesses, crack times and advice
 - [`pin-generator`](#pin-generator): Generate random numeric PINs, optionally avoiding repeated and sequential digits
 - [`secret-generator`](#secret-generator): Generate cryptographically random secrets and API keys as hex, Base64 or Base64URL
 - [`text-redact`](#text-redact): Mask emails, phone numbers, card numbers, IPs, URLs and custom words in text
 - [`totp-generator`](#totp-generator): Show the current TOTP two-factor code from a Base32 secret or otpauth:// URI, or create a new secret
 
+## certificate-inspector
+
+Decode X.509 certificates, chains and certificate signing requests (PEM or DER): subject, issuer, validity, names, key, extensions and fingerprints
+
+Inspect a server certificate:
+
+```bash
+kimoyo certificate-inspector server.pem
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "certificate-inspector",
+  "arguments": {
+    "input": "server.pem"
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `input` | path to an existing file | yes |  | Certificate, chain or CSR file in PEM or DER form |
+
+Aliases: `x509-decoder`, `ssl-certificate-decoder`, `csr-decoder`.
+
 ## decrypt-text
 
 Decrypt Base64 produced by encrypt-text or encrypt-file back into text
 
+Decrypt a note:
+
 ```bash
-kimoyo decrypt-text "..." --password "..."
+kimoyo decrypt-text S0lNT1lPAQAAAQADAAAAAQAAAAAAAQAYG2Ss6ZkVN1PllakAcj4KBOWqljUkOt5T1ADc8yL1+x8s/FAtzIr70tPRo+YYwktQqb8= --password correct-horse
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "decrypt-text",
+  "arguments": {
+    "text": "S0lNT1lPAQAAAQADAAAAAQAAAAAAAQAYG2Ss6ZkVN1PllakAcj4KBOWqljUkOt5T1ADc8yL1+x8s/FAtzIr70tPRo+YYwktQqb8=",
+    "password": "correct-horse"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -33,8 +76,28 @@ kimoyo decrypt-text "..." --password "..."
 
 Encrypt text with a password (AES-256-GCM, Argon2id) into Base64 that decrypt-text reverses
 
+Encrypt a note:
+
 ```bash
-kimoyo encrypt-text "..." --password "..."
+kimoyo encrypt-text 'meet at noon' --password correct-horse
+```
+
+Encrypt a text file:
+
+```bash
+kimoyo encrypt-text --password correct-horse --text-file notes.txt
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "encrypt-text",
+  "arguments": {
+    "text": "meet at noon",
+    "password": "correct-horse"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -46,8 +109,24 @@ kimoyo encrypt-text "..." --password "..."
 
 Strip GPS location, camera serials and all other EXIF/XMP metadata from photos losslessly before sharing them
 
+Make a photo safe to share:
+
 ```bash
-kimoyo exif-remover <file>
+kimoyo exif-remover photo.jpg -o out/shareable.jpg
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "exif-remover",
+  "arguments": {
+    "input": [
+      "photo.jpg"
+    ],
+    "output": "out/shareable.jpg"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -63,8 +142,27 @@ Writes files.
 
 Read every EXIF field in a photo and flag privacy-sensitive ones such as GPS location and serial numbers
 
+Read EXIF and flag private fields:
+
 ```bash
-kimoyo exif-viewer <file>
+kimoyo exif-viewer photo.jpg
+```
+
+Image without EXIF:
+
+```bash
+kimoyo exif-viewer photo.png
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "exif-viewer",
+  "arguments": {
+    "input": "photo.jpg"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -73,16 +171,42 @@ kimoyo exif-viewer <file>
 
 ## hash-generator
 
-Hash text with MD5, SHA-1, SHA-2, SHA-3, BLAKE3 or CRC32, or compute an HMAC with a key
+Hash text with MD5, SHA-1, SHA-2, SHA-3, BLAKE3, CRC32 or xxHash, or compute an HMAC with a key
+
+SHA-256 of a string:
 
 ```bash
-kimoyo hash-generator "..."
+kimoyo hash-generator hello --algorithm sha256
+```
+
+Every algorithm at once:
+
+```bash
+kimoyo hash-generator hello
+```
+
+HMAC-SHA256 with a secret key:
+
+```bash
+kimoyo hash-generator 'The quick brown fox jumps over the lazy dog' --algorithm sha256 --key key
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "hash-generator",
+  "arguments": {
+    "text": "hello",
+    "algorithm": "sha256"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `text` or `text_file` | text, 1 to 16777216 characters | yes |  | The text to hash (as UTF-8 bytes) |
-| `algorithm` | one of: md5, sha1, sha224, sha256, sha384, sha512, sha3-256, sha3-384, sha3-512, blake3, crc32, all | no | `all` | Hash algorithm, or all of them |
+| `algorithm` | one of: md5, sha1, sha224, sha256, sha384, sha512, sha512-256, sha3-256, sha3-384, sha3-512, blake3, crc32, xxh64, xxh3-64, xxh3-128, all | no | `all` | Hash algorithm, or all of them |
 | `key` | text, 1 to 1024 characters | no |  | Secret key: computes an HMAC instead of a plain hash |
 | `key_encoding` | one of: utf8, hex, base64 | no | `utf8` | How the key is written |
 | `encoding` | one of: hex, base64 | no | `hex` | Digest encoding |
@@ -91,8 +215,34 @@ kimoyo hash-generator "..."
 
 Generate Ed25519, ECDSA P-256 or RSA key pairs as OpenSSH, PEM (PKCS#8 and SPKI) or JWK; private keys are written with owner-only permissions
 
+SSH key pair for a laptop:
+
 ```bash
-kimoyo key-pair-generator
+kimoyo key-pair-generator --comment ada@example.com -o out/id_ed25519
+```
+
+ECDSA P-256 as PEM, printed:
+
+```bash
+kimoyo key-pair-generator --type ecdsa-p256 --format pem --print-private
+```
+
+RSA key as JWK:
+
+```bash
+kimoyo key-pair-generator --type rsa-2048 --format jwk --print-private
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "key-pair-generator",
+  "arguments": {
+    "comment": "ada@example.com",
+    "output": "out/id_ed25519"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -111,8 +261,27 @@ Aliases: `ssh-key-generator`, `rsa-key-generator`, `ed25519-key-generator`.
 
 Generate Diceware passphrases from the EFF large or short word list
 
+Five-word Diceware passphrase:
+
 ```bash
-kimoyo passphrase-generator
+kimoyo passphrase-generator --words 5
+```
+
+Short words, capitalized, with digits:
+
+```bash
+kimoyo passphrase-generator --words 4 --wordlist short --separator ' ' --capitalize first --digits 2
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "passphrase-generator",
+  "arguments": {
+    "words": 5
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -130,8 +299,34 @@ Aliases: `diceware`.
 
 Generate strong random passwords from chosen character sets, with their entropy
 
+Three long passwords:
+
 ```bash
-kimoyo password-generator
+kimoyo password-generator --length 24 --count 3
+```
+
+Easy to read aloud:
+
+```bash
+kimoyo password-generator --length 12 --no-symbols --exclude-ambiguous
+```
+
+Only some symbols allowed:
+
+```bash
+kimoyo password-generator --length 16 --no-digits --symbols '!#$'
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "password-generator",
+  "arguments": {
+    "length": 24,
+    "count": 3
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -148,12 +343,88 @@ kimoyo password-generator
 
 Aliases: `random-password`, `strong-password-generator`.
 
+## password-hash
+
+Hash a password with Argon2id or bcrypt for storing in a database, or check a password against an existing $argon2 or $2b$ hash
+
+Argon2id with OWASP settings:
+
+```bash
+kimoyo password-hash --password 'correct horse battery staple'
+```
+
+bcrypt at cost 10:
+
+```bash
+kimoyo password-hash --password hunter2 --algorithm bcrypt --cost 10
+```
+
+Check a login against a stored bcrypt hash:
+
+```bash
+kimoyo password-hash --password hunter2 --verify '$2y$10$t35AQiufcc3xD.V2zY5NleUH/aZYgk35blA/zORB0s1DRoqqAL8YW'
+```
+
+Check against an Argon2id hash:
+
+```bash
+kimoyo password-hash --password password --verify '$argon2id$v=19$m=65536,t=2,p=1$c29tZXNhbHQ$CTFhFdXPJO1aFaMaO6Mm5c8y7cJHAph8ArZWb2GRPPc'
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "password-hash",
+  "arguments": {
+    "password": "correct horse battery staple"
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `password` | text, 1 to 1024 characters | yes |  | The password to hash or check; it is never echoed |
+| `algorithm` | one of: argon2id, bcrypt | no | `argon2id` | Hash to create: argon2id (recommended) or bcrypt |
+| `verify` | text, 20 to 1000 characters | no |  | An existing hash to check the password against instead of creating one |
+| `cost` | integer, 4 to 16 | no | `12` | bcrypt cost; each step doubles the work |
+| `memory_mib` | integer, 1 to 1024 | no | `19` | Argon2 memory in MiB |
+| `iterations` | integer, 1 to 16 | no | `2` | Argon2 passes over memory |
+| `parallelism` | integer, 1 to 16 | no | `1` | Argon2 lanes |
+
+Aliases: `bcrypt-generator`, `argon2-hash`, `password-verify`.
+
 ## password-strength
 
 Rate a password with zxcvbn: score 0 to 4, estimated guesses, crack times and advice
 
+A common password:
+
 ```bash
-kimoyo password-strength --password "..."
+kimoyo password-strength --password password
+```
+
+A long passphrase:
+
+```bash
+kimoyo password-strength --password 'correct-horse-battery-staple-91!'
+```
+
+Penalize the user's own name:
+
+```bash
+kimoyo password-strength --password zorbquaxle1990 --user-inputs zorbquaxle
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "password-strength",
+  "arguments": {
+    "password": "password"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -167,8 +438,23 @@ Aliases: `password-checker`.
 
 Generate random numeric PINs, optionally avoiding repeated and sequential digits
 
+Five 6-digit PINs without easy patterns:
+
 ```bash
-kimoyo pin-generator
+kimoyo pin-generator --length 6 --count 5 --avoid-weak
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "pin-generator",
+  "arguments": {
+    "length": 6,
+    "count": 5,
+    "avoid_weak": true
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -181,8 +467,27 @@ kimoyo pin-generator
 
 Generate cryptographically random secrets and API keys as hex, Base64 or Base64URL
 
+256-bit hex secret:
+
 ```bash
-kimoyo secret-generator
+kimoyo secret-generator --bytes 32
+```
+
+Two URL-safe API keys:
+
+```bash
+kimoyo secret-generator --bytes 24 --encoding base64url --count 2
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "secret-generator",
+  "arguments": {
+    "bytes": 32
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -233,8 +538,35 @@ Aliases: `text-redactor`.
 
 Show the current TOTP two-factor code from a Base32 secret or otpauth:// URI, or create a new secret
 
+Code for a Base32 secret at a fixed time:
+
 ```bash
-kimoyo totp-generator
+kimoyo totp-generator --secret GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ --digits 8 --time 59
+```
+
+Code from an otpauth:// URI:
+
+```bash
+kimoyo totp-generator --secret 'otpauth://totp/ACME%20Co:alice@example.com?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=ACME%20Co&digits=8' --time 1111111109
+```
+
+Create a new secret:
+
+```bash
+kimoyo totp-generator --new --issuer Kimoyo --account ada@example.com
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "totp-generator",
+  "arguments": {
+    "secret": "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
+    "time": 59,
+    "digits": 8
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
