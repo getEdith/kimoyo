@@ -274,6 +274,7 @@ pub fn run_tool(found: &Found, map: Map<String, Value>) -> Result<Output> {
     if let (true, Some(target)) = (found.tool.saves, target) {
         output = crate::output::save_result(&output, &target)?;
     }
+    output.note(args.notes());
     output.finish(started.elapsed());
     Ok(output)
 }
@@ -351,6 +352,7 @@ pub fn describe_value(found: &Found) -> Value {
         "summary": found.alias.map_or(tool.summary, |alias| alias.summary),
         "writes_files": tool.writes,
         "input_schema": alias_schema(found),
+        "result_fields": tool.result_fields(),
     });
     let examples: Vec<Value> = tool
         .examples

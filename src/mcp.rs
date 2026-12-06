@@ -229,6 +229,7 @@ fn direct_tool(tool: &Tool) -> Value {
         "title": tool.name,
         "description": format!("{} ({})", tool.summary, tool.category.label()),
         "inputSchema": spec::input_schema(tool.params),
+        "outputSchema": tool.output_schema(),
         "annotations": {
             "readOnlyHint": !tool.writes,
             "destructiveHint": tool.writes,

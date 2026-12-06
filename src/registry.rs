@@ -280,6 +280,72 @@ fn complete(mut tool: Tool) -> Tool {
     tool
 }
 
+pub const RESULT_FIELDS: &str = include_str!("tools/results.json");
+
+const COMMON_FIELDS: &[(&str, &str, &str)] = &[
+    (
+        "files",
+        "array",
+        "Files written, each with `path` and `bytes`",
+    ),
+    ("elapsed_ms", "number", "How long the tool ran"),
+    ("notes", "array", "Hints about how the arguments were read"),
+    (
+        "warnings",
+        "array",
+        "Things that did not go as asked but did not stop the tool",
+    ),
+    (
+        "truncated",
+        "boolean",
+        "True when the full result was saved to `full_result` instead",
+    ),
+    (
+        "full_result",
+        "string",
+        "Path of the file that holds a truncated result in full",
+    ),
+    ("full_bytes", "number", "Size of the full result"),
+    ("preview", "object", "The start of a truncated result"),
+];
+
+fn result_fields() -> &'static Map<String, Value> {
+    static FIELDS: OnceLock<Map<String, Value>> = OnceLock::new();
+    FIELDS.get_or_init(|| serde_json::from_str(RESULT_FIELDS).unwrap_or_default())
+}
+
+impl Tool {
+    pub fn result_fields(&self) -> Map<String, Value> {
+        result_fields()
+            .get(self.name)
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    pub fn output_schema(&self) -> Value {
+        let mut properties = Map::new();
+        for (name, kind, help) in COMMON_FIELDS {
+            drop(properties.insert(
+                (*name).to_owned(),
+                serde_json::json!({ "type": [kind, "null"], "description": help }),
+            ));
+        }
+        for (name, kinds) in self.result_fields() {
+            let mut kinds: Vec<Value> = kinds.as_array().cloned().unwrap_or_default();
+            if !kinds.contains(&Value::String("null".to_owned())) {
+                kinds.push(Value::String("null".to_owned()));
+            }
+            drop(properties.insert(name, serde_json::json!({ "type": kinds })));
+        }
+        serde_json::json!({
+            "type": "object",
+            "properties": properties,
+            "additionalProperties": true,
+        })
+    }
+}
+
 pub fn tools() -> &'static [Tool] {
     static TOOLS: OnceLock<Vec<Tool>> = OnceLock::new();
     TOOLS.get_or_init(|| {

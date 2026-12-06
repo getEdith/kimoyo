@@ -77,6 +77,18 @@ impl Output {
 }
 
 impl Output {
+    pub fn note(&mut self, notes: &[String]) {
+        if notes.is_empty() {
+            return;
+        }
+        for note in notes {
+            self.text.push_str(&format!("\nNote: {note}"));
+        }
+        if let Some(object) = self.data.as_object_mut() {
+            drop(object.insert("notes".to_owned(), json!(notes)));
+        }
+    }
+
     pub fn finish(&mut self, elapsed: Duration) {
         self.elapsed = elapsed;
         let millis = (elapsed.as_secs_f64() * 100_000.0).round() / 100.0;

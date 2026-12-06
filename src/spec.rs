@@ -710,12 +710,121 @@ fn expand_files(name: &str, value: Value) -> Result<Value> {
     Ok(Value::Array(expanded))
 }
 
+const SYNONYMS: &[&[&str]] = &[
+    &["jpg", "jpeg"],
+    &["tif", "tiff"],
+    &["yml", "yaml"],
+    &["htm", "html"],
+    &["md", "markdown"],
+    &["txt", "text"],
+    &["mpg", "mpeg"],
+    &["ogg", "oga"],
+];
+
+pub fn parse_seconds(text: &str) -> Option<f64> {
+    let text = text.trim();
+    let text = text
+        .strip_suffix("sec")
+        .or_else(|| text.strip_suffix('s'))
+        .unwrap_or(text)
+        .trim();
+    if text.is_empty() {
+        return None;
+    }
+    let mut total = 0.0;
+    let parts: Vec<&str> = text.split(':').collect();
+    if parts.len() > 3 {
+        return None;
+    }
+    for (index, part) in parts.iter().enumerate() {
+        let value: f64 = part.trim().parse().ok()?;
+        if !value.is_finite() || value < 0.0 && index > 0 {
+            return None;
+        }
+        total = total * 60.0 + value;
+    }
+    Some(total)
+}
+
+fn mentions_seconds(param: &Param) -> bool {
+    let help = param.help.to_ascii_lowercase();
+    help.contains("second") || help.contains("timestamp") || help.contains("time in")
+}
+
+fn choose(options: &[&'static str], wanted: &str) -> Option<&'static str> {
+    if let Some(found) = options.iter().find(|option| **option == wanted) {
+        return Some(found);
+    }
+    let lower = wanted.trim().to_ascii_lowercase();
+    if let Some(found) = options
+        .iter()
+        .find(|option| option.eq_ignore_ascii_case(&lower))
+    {
+        return Some(found);
+    }
+    SYNONYMS
+        .iter()
+        .filter(|group| group.contains(&lower.as_str()))
+        .flat_map(|group| group.iter())
+        .find_map(|synonym| options.iter().find(|option| **option == *synonym).copied())
+}
+
+fn coerce(param: &Param, value: Value) -> Value {
+    match (param.kind, &value) {
+        (Kind::Int { .. }, Value::String(text)) => {
+            text.trim().parse::<i64>().map_or(value, Value::from)
+        }
+        (Kind::Int { .. }, Value::Number(number)) => match number.as_f64() {
+            Some(float) if number.as_i64().is_none() && float.fract() == 0.0 => {
+                Value::from(float as i64)
+            }
+            _ => value,
+        },
+        (Kind::Float { .. }, Value::String(text)) => text
+            .trim()
+            .parse::<f64>()
+            .ok()
+            .or_else(|| {
+                mentions_seconds(param)
+                    .then(|| parse_seconds(text))
+                    .flatten()
+            })
+            .map_or(value, Value::from),
+        (Kind::Bool, Value::String(text)) => match text.trim().to_ascii_lowercase().as_str() {
+            "true" => Value::Bool(true),
+            "false" => Value::Bool(false),
+            _ => value,
+        },
+        (Kind::Choice(options), Value::String(text)) => {
+            choose(options, text).map_or(value, |found| Value::String(found.to_owned()))
+        }
+        (Kind::Choice(options), Value::Number(number)) => choose(options, &number.to_string())
+            .map_or(value, |found| Value::String(found.to_owned())),
+        _ => value,
+    }
+}
+
 fn prepare(param: &Param, value: Value) -> Result<Value> {
     match param.kind {
         Kind::File | Kind::Dir | Kind::Out => Ok(normalize_value(value)),
         Kind::Files { .. } => expand_files(param.name, normalize_value(value)),
-        _ => Ok(value),
+        _ => Ok(coerce(param, value)),
     }
+}
+
+fn path_note(param: &Param, value: &Value) -> Option<String> {
+    if !param.accepts_file() {
+        return None;
+    }
+    let text = value.as_str()?;
+    if text.len() > PATH_MAX || text.contains('\n') || !Path::new(text).is_file() {
+        return None;
+    }
+    Some(format!(
+        "`{}` was used as literal text, but it is also the name of a file; pass `{}` to read the file instead",
+        param.name,
+        param.file_key()
+    ))
 }
 
 pub fn validate(params: &[Param], mut raw: Map<String, Value>) -> Result<Args> {
@@ -737,6 +846,7 @@ pub fn validate(params: &[Param], mut raw: Map<String, Value>) -> Result<Args> {
         )));
     }
     let mut map = Map::new();
+    let mut notes = Vec::new();
     for param in params {
         let mut value = raw.remove(param.name).filter(|value| !value.is_null());
         if param.accepts_file() {
@@ -759,6 +869,9 @@ pub fn validate(params: &[Param], mut raw: Map<String, Value>) -> Result<Args> {
                     .map_err(|_| invalid(format!("`{key}`: {path} is not UTF-8 text")))?;
                 value = Some(Value::String(text));
             }
+        }
+        if let Some(note) = value.as_ref().and_then(|value| path_note(param, value)) {
+            notes.push(note);
         }
         let value = match (value, param.default) {
             (Some(value), _) => prepare(param, value)?,
@@ -785,12 +898,13 @@ pub fn validate(params: &[Param], mut raw: Map<String, Value>) -> Result<Args> {
         }
         drop(map.insert(param.name.to_owned(), value));
     }
-    Ok(Args { map })
+    Ok(Args { map, notes })
 }
 
 #[derive(Debug, Clone, Default)]
 pub struct Args {
     map: Map<String, Value>,
+    notes: Vec<String>,
 }
 
 fn missing(key: &str) -> anyhow::Error {
@@ -799,7 +913,14 @@ fn missing(key: &str) -> anyhow::Error {
 
 impl Args {
     pub fn from_map(map: Map<String, Value>) -> Self {
-        Self { map }
+        Self {
+            map,
+            notes: Vec::new(),
+        }
+    }
+
+    pub fn notes(&self) -> &[String] {
+        &self.notes
     }
 
     pub fn has(&self, key: &str) -> bool {
@@ -907,7 +1028,7 @@ mod tests {
     fn rejects_unknown_and_out_of_range() {
         assert!(validate(PARAMS, map(json!({ "text": "hi", "nope": 1 }))).is_err());
         assert!(validate(PARAMS, map(json!({ "text": "hi", "width": 0 }))).is_err());
-        assert!(validate(PARAMS, map(json!({ "text": "hi", "width": "5" }))).is_err());
+        assert!(validate(PARAMS, map(json!({ "text": "hi", "width": "five" }))).is_err());
         assert!(validate(PARAMS, map(json!({ "text": "hi", "mode": "c" }))).is_err());
         assert!(validate(PARAMS, map(json!({ "text": "" }))).is_err());
         assert!(validate(PARAMS, map(json!({}))).is_err());
@@ -920,6 +1041,50 @@ mod tests {
         fs::write(&path, "from file").unwrap();
         let args = validate(PARAMS, map(json!({ "text_file": path.to_string_lossy() }))).unwrap();
         assert_eq!(args.str("text").unwrap(), "from file");
+    }
+
+    #[test]
+    fn coerces_obvious_forms() {
+        const MORE: &[Param] = &[
+            int("count", "Count", 0, 100).default("1"),
+            float("start", "Start time in seconds", 0.0, 100_000.0).default("0"),
+            float("ratio", "Ratio", 0.0, 10.0).default("1"),
+            choice("format", "Format", &["png", "jpeg", "tiff"]).default("png"),
+            choice("rotate", "Rotation", &["0", "90", "180", "270"]).default("0"),
+            flag("loud", "Loud"),
+        ];
+        let args = validate(
+            MORE,
+            map(json!({ "count": "7", "start": "1:02.5", "format": "JPG", "rotate": 90, "loud": "true" })),
+        )
+        .unwrap();
+        assert_eq!(args.int("count").unwrap(), 7);
+        assert!((args.f64("start").unwrap() - 62.5).abs() < 1e-9);
+        assert_eq!(args.str("format").unwrap(), "jpeg");
+        assert_eq!(args.str("rotate").unwrap(), "90");
+        assert!(args.bool("loud"));
+        let tif = validate(
+            MORE,
+            map(json!({ "format": "tif", "start": "1.5s", "count": 3.0 })),
+        )
+        .unwrap();
+        assert_eq!(tif.str("format").unwrap(), "tiff");
+        assert!((tif.f64("start").unwrap() - 1.5).abs() < 1e-9);
+        assert_eq!(tif.int("count").unwrap(), 3);
+        assert!(validate(MORE, map(json!({ "ratio": "1:30" }))).is_err());
+        assert!(validate(MORE, map(json!({ "count": "seven" }))).is_err());
+        assert_eq!(parse_seconds("00:00:01.5"), Some(1.5));
+        assert_eq!(parse_seconds("1"), Some(1.0));
+        assert_eq!(parse_seconds("abc"), None);
+    }
+
+    #[test]
+    fn notes_paths_passed_as_text() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("in.txt");
+        fs::write(&path, "x").unwrap();
+        let args = validate(PARAMS, map(json!({ "text": path.to_string_lossy() }))).unwrap();
+        assert!(args.notes()[0].contains("text_file"));
     }
 
     #[test]

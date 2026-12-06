@@ -415,7 +415,9 @@ fn launcher(selection: &Selection) -> Result<Launcher> {
         .any(|part| part.as_os_str() == "node_modules");
     let on_path_matches = on_path("kimoyo")
         .is_some_and(|found| fs::canonicalize(found).is_ok_and(|found| found == canonical));
-    let command = if on_path_matches || from_npm && on_path("kimoyo").is_some() {
+    let command = if from_npm {
+        canonical.display().to_string()
+    } else if on_path_matches {
         "kimoyo".to_owned()
     } else {
         running.display().to_string()

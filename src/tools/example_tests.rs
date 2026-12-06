@@ -542,13 +542,75 @@ fn examples_are_well_formed() {
     );
 }
 
+fn json_type(value: &Value) -> &'static str {
+    match value {
+        Value::Null => "null",
+        Value::Bool(_) => "boolean",
+        Value::Number(_) => "number",
+        Value::String(_) => "string",
+        Value::Array(_) => "array",
+        Value::Object(_) => "object",
+    }
+}
+
+fn check_result_fields(seen: &Mutex<HashMap<&'static str, Map<String, Value>>>) -> Vec<String> {
+    let seen = seen.lock().unwrap();
+    let mut merged: Map<String, Value> = serde_json::from_str(registry::RESULT_FIELDS).unwrap();
+    let mut problems = Vec::new();
+    for (tool, fields) in seen.iter() {
+        let entry = merged
+            .entry((*tool).to_owned())
+            .or_insert_with(|| Value::Object(Map::new()));
+        let Some(recorded) = entry.as_object_mut() else {
+            continue;
+        };
+        for (field, kinds) in fields {
+            for kind in kinds.as_array().unwrap() {
+                let slot = recorded
+                    .entry(field.clone())
+                    .or_insert_with(|| Value::Array(Vec::new()));
+                let list = slot.as_array_mut().unwrap();
+                if !list.contains(kind) {
+                    problems.push(format!("{tool}: result field `{field}` can be {kind}"));
+                    list.push(kind.clone());
+                    list.sort_by(|a, b| a.as_str().cmp(&b.as_str()));
+                }
+            }
+        }
+    }
+    if std::env::var_os("KIMOYO_WRITE_RESULTS").is_some() {
+        let mut sorted: Vec<(String, Value)> = merged.into_iter().collect();
+        sorted.sort_by(|a, b| a.0.cmp(&b.0));
+        let object: Map<String, Value> = sorted
+            .into_iter()
+            .map(|(tool, fields)| {
+                let mut fields: Vec<(String, Value)> = fields
+                    .as_object()
+                    .cloned()
+                    .unwrap_or_default()
+                    .into_iter()
+                    .collect();
+                fields.sort_by(|a, b| a.0.cmp(&b.0));
+                (tool, Value::Object(fields.into_iter().collect()))
+            })
+            .collect();
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/tools/results.json");
+        let mut text = serde_json::to_string_pretty(&object).unwrap();
+        text.push('\n');
+        fs::write(path, text).unwrap();
+        return Vec::new();
+    }
+    problems
+}
+
 #[test]
 fn every_example_runs() {
     let cases: Vec<(&'static Tool, usize)> = chosen()
         .filter(|tool| runnable(tool))
         .flat_map(|tool| (0..tool.examples.len()).map(move |index| (tool, index)))
         .collect();
-    let failures = parallel(&cases, &|(tool, index)| {
+    let seen: Mutex<HashMap<&'static str, Map<String, Value>>> = Mutex::new(HashMap::new());
+    let mut failures = parallel(&cases, &|(tool, index)| {
         let example = &tool.examples[*index];
         let label = format!("{} \"{}\"", tool.name, example.title);
         let args = resolve_example(tool, *index);
@@ -576,16 +638,32 @@ fn every_example_runs() {
                         ));
                     }
                 }
-                if !output.data.is_object() {
+                if let Some(object) = output.data.as_object() {
+                    let mut seen = seen.lock().unwrap();
+                    let fields = seen.entry(tool.name).or_default();
+                    for (key, value) in object {
+                        let slot = fields
+                            .entry(key.clone())
+                            .or_insert_with(|| Value::Array(Vec::new()));
+                        let kind = Value::String(json_type(value).to_owned());
+                        let list = slot.as_array_mut().unwrap();
+                        if !list.contains(&kind) {
+                            list.push(kind);
+                        }
+                    }
+                } else {
                     problems.push(format!("{label}: structured output is not a JSON object"));
                 }
                 problems
             }
         }
     });
+    if std::env::var_os("KIMOYO_ONLY").is_none() {
+        failures.extend(check_result_fields(&seen));
+    }
     assert!(
         failures.is_empty(),
-        "{} example(s) failed:\n{}",
+        "{} example(s) failed (run with KIMOYO_WRITE_RESULTS=1 to record new result fields):\n{}",
         failures.len(),
         failures.join("\n")
     );
