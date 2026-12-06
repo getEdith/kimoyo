@@ -79,8 +79,9 @@ for pair in x86_64:amd64 aarch64:arm64; do
 done
 
 cd "$out"
+generated=(kimoyo-x86_64.* kimoyo-aarch64.* kimoyo.rb kimoyo.json kimoyo-winget-manifests.zip kimoyo-chocolatey.zip)
 {
-  grep -E ' \*?kimoyo-(macos|linux)-(aarch64|x86_64)$| \*?kimoyo-windows-x86_64\.exe$' "$assets/SHA256SUMS"
-  digest kimoyo-x86_64.* kimoyo-aarch64.* kimoyo.rb kimoyo.json kimoyo-winget-manifests.zip kimoyo-chocolatey.zip
+  printf '%s\n' "${generated[@]}" | awk 'NR == FNR { made[$0] = 1; next } { name = $2; sub(/^\*/, "", name); if (!(name in made)) print }' - "$assets/SHA256SUMS"
+  digest "${generated[@]}"
 } | sort -k2 >SHA256SUMS
 ls -l "$out"
