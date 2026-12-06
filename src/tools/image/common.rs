@@ -185,6 +185,7 @@ pub fn load(path: &Path) -> Result<DynamicImage> {
     let mut decoder = reader
         .into_decoder()
         .map_err(|error| invalid(format!("cannot decode {}: {error}", path.display())))?;
+    crate::tools::guard_decoder(&mut decoder, &path.display().to_string())?;
     let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
     let mut image = DynamicImage::from_decoder(decoder)
         .map_err(|error| invalid(format!("cannot decode {}: {error}", path.display())))?;

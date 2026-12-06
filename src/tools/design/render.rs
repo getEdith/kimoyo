@@ -609,6 +609,7 @@ pub fn decode(path: &Path, bytes: &[u8]) -> Result<DynamicImage> {
         }
     }
     let mut decoder = reader.into_decoder().map_err(|error| unreadable(&error))?;
+    crate::tools::guard_decoder(&mut decoder, "the image")?;
     let (width, height) = decoder.dimensions();
     check_size(width, height)?;
     let orientation = decoder.orientation().ok();
