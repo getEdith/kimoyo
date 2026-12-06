@@ -1,10 +1,20 @@
 {
   description = "Hundreds of file, image, PDF, audio, data and developer tools in one small binary, with a built-in MCP server";
 
-  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+  inputs = {
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+    rust-overlay = {
+      url = "github:oxalica/rust-overlay";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+  };
 
   outputs =
-    { self, nixpkgs }:
+    {
+      self,
+      nixpkgs,
+      rust-overlay,
+    }:
     let
       systems = [
         "x86_64-linux"
@@ -12,12 +22,31 @@
         "x86_64-darwin"
         "aarch64-darwin"
       ];
-      forEach = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
+      forEach =
+        f:
+        nixpkgs.lib.genAttrs systems (
+          system:
+          f (
+            import nixpkgs {
+              inherit system;
+              overlays = [ rust-overlay.overlays.default ];
+            }
+          )
+        );
       manifest = (builtins.fromTOML (builtins.readFile ./Cargo.toml)).package;
     in
     {
-      packages = forEach (pkgs: rec {
-        kimoyo = pkgs.rustPlatform.buildRustPackage {
+      packages = forEach (
+        pkgs:
+        let
+          toolchain = pkgs.rust-bin.stable.${manifest.rust-version}.minimal;
+          rustPlatform = pkgs.makeRustPlatform {
+            cargo = toolchain;
+            rustc = toolchain;
+          };
+        in
+        rec {
+        kimoyo = rustPlatform.buildRustPackage {
           pname = "kimoyo";
           inherit (manifest) version;
           src = pkgs.lib.fileset.toSource {
@@ -39,7 +68,8 @@
           };
         };
         default = kimoyo;
-      });
+      }
+      );
 
       apps = forEach (pkgs: {
         default = {

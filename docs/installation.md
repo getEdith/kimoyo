@@ -225,7 +225,7 @@ The crate's metadata maps every released macOS, Linux and Windows target to its 
 cargo install kimoyo --locked
 ```
 
-This builds the `kimoyo` crate from crates.io. It needs Rust 1.88 or later (the crate uses the 2024 edition); update with `rustup update stable` if Cargo complains about the edition or the version. Every dependency is pure Rust, so no C compiler, system libraries or `pkg-config` are needed beyond what Rust itself requires. The release profile uses fat LTO and a single codegen unit, so the build takes several minutes and a fair amount of memory. `--locked` builds with the exact dependency versions the release was tested with.
+This builds the `kimoyo` crate from crates.io. It needs Rust 1.100.1 or later, the `rust-version` in its `Cargo.toml`; update with `rustup update stable` if Cargo complains about the edition or the version. Every dependency is pure Rust, so no C compiler, system libraries or `pkg-config` are needed beyond what Rust itself requires. The release profile uses fat LTO and a single codegen unit, so the build takes several minutes and a fair amount of memory. `--locked` builds with the exact dependency versions the release was tested with.
 
 ### From the latest source
 

@@ -81,4 +81,4 @@ Text read from a file must be UTF-8. Most tools read the whole input into memory
 
 ## Platforms
 
-Prebuilt binaries cover macOS (Apple silicon and Intel), Linux (x86_64 and arm64) and Windows (x86_64). Windows on arm64, 32-bit systems and the BSDs have no prebuilt binary and need `cargo install kimoyo` with Rust 1.88 or later. The shell installer supports macOS and Linux only. See [Installation](installation.md).
+Prebuilt binaries cover macOS (Apple silicon and Intel), Linux (x86_64 and arm64) and Windows (x86_64). Windows on arm64, 32-bit systems and the BSDs have no prebuilt binary and need `cargo install kimoyo` with Rust 1.100.1 or later. The shell installer supports macOS and Linux only. See [Installation](installation.md).
