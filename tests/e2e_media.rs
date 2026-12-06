@@ -1,0 +1,170 @@
+use std::path::Path;
+use std::process::Command;
+
+use serde_json::Value;
+
+fn run(args: &[&str]) -> (i32, String, String) {
+    let output = Command::new(env!("CARGO_BIN_EXE_kimoyo"))
+        .args(args)
+        .output()
+        .unwrap();
+    (
+        output.status.code().unwrap_or(-1),
+        String::from_utf8(output.stdout).unwrap(),
+        String::from_utf8(output.stderr).unwrap(),
+    )
+}
+
+fn json(args: &[&str]) -> Value {
+    let mut all = args.to_vec();
+    all.push("--json");
+    let (code, out, err) = run(&all);
+    assert_eq!(code, 0, "{args:?}: {err}{out}");
+    serde_json::from_str(&out).unwrap()
+}
+
+fn text(path: &Path) -> &str {
+    path.to_str().unwrap()
+}
+
+fn wav(path: &Path, rate: u32, seconds: f64, freq: f64) {
+    let spec = hound::WavSpec {
+        channels: 2,
+        sample_rate: rate,
+        bits_per_sample: 16,
+        sample_format: hound::SampleFormat::Int,
+    };
+    let mut writer = hound::WavWriter::create(path, spec).unwrap();
+    for index in 0..(seconds * f64::from(rate)) as usize {
+        let value = (std::f64::consts::TAU * freq * index as f64 / f64::from(rate)).sin();
+        let sample = (value * 12_000.0) as i16;
+        writer.write_sample(sample).unwrap();
+        writer.write_sample(sample / 2).unwrap();
+    }
+    writer.finalize().unwrap();
+}
+
+fn frames(path: &Path) -> (u32, u16, u32) {
+    let reader = hound::WavReader::open(path).unwrap();
+    let spec = reader.spec();
+    (spec.sample_rate, spec.channels, reader.duration())
+}
+
+#[test]
+fn generates_and_inspects_audio() {
+    let dir = tempfile::tempdir().unwrap();
+    let tone = dir.path().join("tone.wav");
+    let made = json(&[
+        "tone-generator",
+        "--frequency",
+        "1000",
+        "--duration",
+        "2",
+        "--rate",
+        "48000",
+        "-o",
+        text(&tone),
+    ]);
+    assert_eq!(made["frames"], 96_000);
+    assert_eq!(made["files"][0]["path"], text(&tone));
+    assert_eq!(frames(&tone), (48_000, 1, 96_000));
+    let info = json(&["audio-inspector", text(&tone)]);
+    assert_eq!(info["sample_rate"], 48_000);
+    assert_eq!(info["duration"], 2.0);
+    assert_eq!(info["bits_per_sample"], 16);
+    let spectrum = json(&["audio-spectrogram", text(&tone), "--width", "300"]);
+    assert_eq!(spectrum["note"], "B5");
+    assert!(Path::new(spectrum["files"][0]["path"].as_str().unwrap()).exists());
+}
+
+#[test]
+fn edits_audio_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("song.wav");
+    wav(&input, 44_100, 3.0, 440.0);
+    let trimmed = json(&[
+        "audio-trimmer",
+        text(&input),
+        "--start",
+        "1",
+        "--end",
+        "2.5",
+    ]);
+    let trimmed_path = dir.path().join("song-trimmed.wav");
+    assert_eq!(trimmed["files"][0]["path"], text(&trimmed_path));
+    assert_eq!(frames(&trimmed_path), (44_100, 2, 66_150));
+    let again = json(&[
+        "audio-trimmer",
+        text(&input),
+        "--start",
+        "1",
+        "--end",
+        "2.5",
+    ]);
+    assert_eq!(
+        again["files"][0]["path"],
+        text(&dir.path().join("song-trimmed-2.wav"))
+    );
+    let mono = dir.path().join("mono.wav");
+    json(&["stereo-to-mono", text(&input), "-o", text(&mono)]);
+    assert_eq!(frames(&mono), (44_100, 1, 132_300));
+    let fast = dir.path().join("fast.wav");
+    let result = json(&[
+        "audio-tempo",
+        text(&input),
+        "--tempo",
+        "1.5",
+        "-o",
+        text(&fast),
+    ]);
+    assert_eq!(result["frames"], 88_200);
+    let flac = dir.path().join("song.flac");
+    let converted = json(&["wav-to-flac", text(&input), "-o", text(&flac)]);
+    assert_eq!(converted["format"], "FLAC 16-bit");
+    let joined = dir.path().join("joined.wav");
+    json(&[
+        "audio-joiner",
+        text(&input),
+        text(&flac),
+        "--gap",
+        "0.5",
+        "-o",
+        text(&joined),
+    ]);
+    assert_eq!(frames(&joined), (44_100, 2, 286_650));
+    let waveform = dir.path().join("wave.svg");
+    json(&["audio-waveform", text(&input), "-o", text(&waveform)]);
+    assert!(
+        std::fs::read_to_string(&waveform)
+            .unwrap()
+            .starts_with("<svg")
+    );
+}
+
+#[test]
+fn rejects_bad_arguments_with_exit_code_two() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("a.wav");
+    wav(&input, 8_000, 1.0, 300.0);
+    let (code, _, err) = run(&["audio-speed", text(&input), "--speed", "9"]);
+    assert_eq!(code, 2, "{err}");
+    let (code, _, err) = run(&["metronome", "--bpm", "300"]);
+    assert_eq!(code, 2, "{err}");
+    let (code, out, _) = run(&["audio-trimmer", text(&input), "--start", "5", "--json"]);
+    assert_eq!(code, 2);
+    let value: Value = serde_json::from_str(&out).unwrap();
+    assert!(value["error"].as_str().unwrap().contains("past the end"));
+    let bogus = dir.path().join("bogus.mp3");
+    std::fs::write(&bogus, b"this is not audio").unwrap();
+    let (code, _, err) = run(&["audio-inspector", text(&bogus)]);
+    assert_eq!(code, 2, "{err}");
+    let (code, _, err) = run(&["video-inspector", text(&input)]);
+    assert_eq!(code, 2, "{err}");
+    let (code, _, err) = run(&[
+        "audio-converter",
+        text(&input),
+        "-o",
+        text(&dir.path().join("x.mp3")),
+    ]);
+    assert_eq!(code, 2, "{err}");
+}

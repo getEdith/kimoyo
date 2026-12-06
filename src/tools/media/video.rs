@@ -1,0 +1,1197 @@
+use std::fs::{self, OpenOptions};
+use std::io::{Seek as _, SeekFrom, Write as _};
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, Result};
+use serde_json::{Map, Value, json};
+
+use super::common::{
+    BITS, SECONDS_MAX, check_output_ext, frames_at, invalid, same_file, seconds, transform, written,
+};
+use super::decode::Source;
+use super::dsp::{Chain, Curve, Fade, Resample, Stage, Stretch, Trim};
+use super::encode::round;
+use super::mp4::{self, GENERATED, Layout, Movie, Node, OutTrack, Sample, Track};
+use crate::output::{self, Output};
+use crate::registry::{Category, Tool, alias};
+use crate::spec::{Args, Param, choice, file, flag, float, out};
+use crate::{aliases, params};
+
+const VIDEO: Param = file("input", "Video file: MP4, MOV, M4V or 3GP").pos();
+const VIDEO_OUT: Param = out("Output video file, or a folder");
+const VIDEO_EXTS: [&str; 4] = ["mp4", "mov", "m4v", "3gp"];
+
+pub fn tools() -> Vec<Tool> {
+    vec![
+        Tool::new(
+            "video-inspector",
+            Category::Media,
+            "Show an MP4/MOV video's duration, tracks, codecs, resolution, frame rate, bitrate, rotation and creation time",
+            params![VIDEO],
+            video_inspector,
+        )
+        .aliases(aliases![
+            alias("video-info", "Technical details of a video file"),
+            alias("video-metadata", "Read the metadata of a video file"),
+            alias("mp4-inspector", "Inspect the tracks of an MP4 file"),
+        ]),
+        Tool::new(
+            "extract-audio",
+            Category::Media,
+            "Save a video's soundtrack as WAV or FLAC (decoded, with optional trim and fades) or copy it losslessly to M4A",
+            params![
+                VIDEO,
+                choice("format", "wav or flac decode the audio; m4a copies the original audio track without re-encoding", &["wav", "flac", "m4a"]).optional(),
+                BITS,
+                float("start", "Start time in seconds", 0.0, SECONDS_MAX).default("0"),
+                float("end", "End time in seconds; defaults to the end", 0.001, SECONDS_MAX).optional(),
+                float("fade_in", "Fade-in length in seconds (wav and flac only)", 0.0, 60.0).default("0"),
+                float("fade_out", "Fade-out length in seconds (wav and flac only)", 0.0, 60.0).default("0"),
+                out("Output audio file (.wav, .flac or .m4a), or a folder"),
+            ],
+            extract_audio,
+        )
+        .writes()
+        .aliases(aliases![
+            alias("video-to-audio", "Pull the soundtrack out of a video"),
+            alias("mp4-to-wav", "Save the audio of an MP4 as WAV").preset(&[("format", "wav")]),
+            alias("mp4-to-m4a", "Copy the audio of an MP4 to M4A without re-encoding").preset(&[("format", "m4a")]),
+            alias("video-to-wav", "Save the audio of a video as WAV").preset(&[("format", "wav")]),
+        ]),
+        Tool::new(
+            "mute-video",
+            Category::Media,
+            "Remove the audio from an MP4/MOV video losslessly, without re-encoding",
+            params![VIDEO, VIDEO_OUT],
+            mute_video,
+        )
+        .writes()
+        .aliases(aliases![
+            alias("remove-audio-from-video", "A silent copy of a video"),
+            alias("silent-video", "Strip the soundtrack from a video"),
+        ]),
+        Tool::new(
+            "video-rotate",
+            Category::Media,
+            "Rotate or mirror an MP4/MOV video losslessly by setting its display matrix",
+            params![
+                VIDEO,
+                choice("rotate", "Clockwise rotation in degrees", &["0", "90", "180", "270"]).default("90"),
+                choice("flip", "Mirror the picture", &["none", "horizontal", "vertical"]).default("none"),
+                flag("absolute", "Replace the current orientation instead of adding to it"),
+                VIDEO_OUT,
+            ],
+            video_rotate,
+        )
+        .writes()
+        .aliases(aliases![
+            alias("rotate-video", "Turn a sideways video upright"),
+            alias("flip-video", "Mirror a video").preset(&[("rotate", "0"), ("flip", "horizontal")]),
+            alias("mirror-video", "Mirror a video horizontally").preset(&[("rotate", "0"), ("flip", "horizontal")]),
+        ]),
+        Tool::new(
+            "video-trim",
+            Category::Media,
+            "Cut a clip out of an MP4/MOV video losslessly, without re-encoding",
+            params![
+                VIDEO,
+                float("start", "Start time in seconds", 0.0, SECONDS_MAX).default("0"),
+                float("end", "End time in seconds; defaults to the end", 0.001, SECONDS_MAX).optional(),
+                float("duration", "Length to keep in seconds, instead of `end`", 0.001, SECONDS_MAX).optional(),
+                choice("start_mode", "exact starts at `start` using an edit list (frames back to the previous keyframe are stored but hidden); keyframe moves the start back to that keyframe", &["exact", "keyframe"]).default("exact"),
+                VIDEO_OUT,
+            ],
+            video_trim,
+        )
+        .writes()
+        .aliases(aliases![
+            alias("trim-video", "Cut a clip out of a video"),
+            alias("video-cutter", "Cut a section out of a video"),
+            alias("mp4-cutter", "Cut a section out of an MP4 without re-encoding"),
+        ]),
+        Tool::new(
+            "video-speed",
+            Category::Media,
+            "Speed up or slow down an MP4/MOV video by rescaling its timestamps; the audio is time-stretched with its pitch kept",
+            params![
+                VIDEO,
+                float("speed", "Speed factor; 2 is twice as fast", 0.25, 4.0),
+                choice("audio", "keep time-stretches the soundtrack (pitch kept) into 16-bit PCM in a .mov file; drop removes it", &["keep", "drop"]).default("keep"),
+                VIDEO_OUT,
+            ],
+            video_speed,
+        )
+        .writes()
+        .aliases(aliases![
+            alias("change-video-speed", "Make a video faster or slower"),
+            alias("speed-up-video", "Make a video faster").preset(&[("speed", "2")]),
+            alias("slow-motion-video", "Make a video slower").preset(&[("speed", "0.5")]),
+        ]),
+    ]
+}
+
+fn open_movie(path: &Path) -> Result<Movie> {
+    if !mp4::is_mp4(path) {
+        return Err(invalid(format!(
+            "{} is not an MP4, MOV, M4V or 3GP file; other video formats need a decoder, which Kimoyo does not include",
+            path.display()
+        )));
+    }
+    mp4::read(path)
+}
+
+fn input_ext(path: &Path) -> String {
+    path.extension()
+        .map(|ext| ext.to_string_lossy().to_ascii_lowercase())
+        .filter(|ext| VIDEO_EXTS.contains(&ext.as_str()))
+        .unwrap_or_else(|| "mp4".to_owned())
+}
+
+fn video_target(
+    args: &Args,
+    input: &Path,
+    suffix: &str,
+    ext: &str,
+    allowed: &[&str],
+) -> Result<PathBuf> {
+    check_output_ext(args, allowed)?;
+    let path = output::target(args, Some(input), "video", suffix, ext);
+    if same_file(input, &path) || path == input {
+        return Err(invalid("`output` must not be the input file"));
+    }
+    Ok(path)
+}
+
+fn container_name(movie: &Movie) -> String {
+    match movie.brand.as_str() {
+        "qt" => "QuickTime (MOV)".to_owned(),
+        "M4A" | "M4B" => format!("MPEG-4 audio ({})", movie.brand),
+        "M4V" | "M4VH" | "M4VP" => format!("MPEG-4 video, iTunes ({})", movie.brand),
+        brand if brand.starts_with("3g") => format!("3GPP ({brand})"),
+        "" => "MPEG-4 / QuickTime".to_owned(),
+        brand => format!("MPEG-4 ({brand})"),
+    }
+}
+
+fn frame_rate(track: &Track) -> Option<(f64, bool)> {
+    let first = track.samples.first()?.duration;
+    let total = track.total_duration();
+    if total == 0 || first == 0 {
+        return None;
+    }
+    let constant = track
+        .samples
+        .iter()
+        .take(track.samples.len().saturating_sub(1))
+        .all(|sample| sample.duration == first);
+    let rate = if constant {
+        f64::from(track.timescale) / f64::from(first)
+    } else {
+        track.samples.len() as f64 * f64::from(track.timescale) / total as f64
+    };
+    Some((rate, constant))
+}
+
+fn track_kind(track: &Track) -> &'static str {
+    match &track.handler {
+        b"vide" => "video",
+        b"soun" => "audio",
+        b"text" | b"sbtl" | b"subt" | b"clcp" => "subtitle",
+        b"tmcd" => "timecode",
+        b"meta" => "metadata",
+        b"hint" => "hint",
+        _ => "other",
+    }
+}
+
+fn video_inspector(args: &Args) -> Result<Output> {
+    let input = args.path("input")?;
+    let movie = open_movie(&input)?;
+    let mut duration = movie.duration as f64 / f64::from(movie.timescale);
+    if duration <= 0.0 {
+        duration = movie
+            .tracks
+            .iter()
+            .map(|track| track.presented_seconds(movie.timescale))
+            .fold(0.0, f64::max);
+    }
+    let mut tracks = Vec::new();
+    let mut data = Map::new();
+    let put = |data: &mut Map<String, Value>, key: &str, value: Value| {
+        drop(data.insert(key.to_owned(), value));
+    };
+    put(&mut data, "file", json!(input.display().to_string()));
+    put(&mut data, "size_bytes", json!(movie.file_size));
+    put(&mut data, "container", json!(container_name(&movie)));
+    put(&mut data, "duration", seconds(duration));
+    put(
+        &mut data,
+        "bitrate_kbps",
+        if duration > 0.0 {
+            round(movie.file_size as f64 * 8.0 / duration / 1000.0, 1)
+        } else {
+            Value::Null
+        },
+    );
+    put(
+        &mut data,
+        "created",
+        mp4::seconds_since_1904_to_iso(movie.created).map_or(Value::Null, Value::String),
+    );
+    let mut summary = Map::new();
+    for track in &movie.tracks {
+        let track_seconds = track.presented_seconds(movie.timescale);
+        let mut entry = Map::new();
+        let mut add = |key: &str, value: Value| drop(entry.insert(key.to_owned(), value));
+        add("id", json!(track.id));
+        add("type", json!(track_kind(track)));
+        add("codec", json!(mp4::kind_text(track.codec)));
+        add("codec_name", json!(mp4::codec_name(track.codec)));
+        add("duration", seconds(track_seconds));
+        add(
+            "bitrate_kbps",
+            if track_seconds > 0.0 {
+                round(track.bytes() as f64 * 8.0 / track_seconds / 1000.0, 1)
+            } else {
+                Value::Null
+            },
+        );
+        if !track.language.is_empty() {
+            add("language", json!(track.language));
+        }
+        if track.is_video() {
+            let (width, height) = track
+                .coded_size
+                .map_or((track.width, track.height), |(w, h)| {
+                    (f64::from(w), f64::from(h))
+                });
+            let rotation = track.rotation();
+            add("width", json!(width.round() as u64));
+            add("height", json!(height.round() as u64));
+            let (display_width, display_height) = if rotation % 180 == 90 {
+                (track.height, track.width)
+            } else {
+                (track.width, track.height)
+            };
+            add("display_width", json!(display_width.round() as u64));
+            add("display_height", json!(display_height.round() as u64));
+            add("rotation", json!(rotation));
+            add("mirrored", json!(track.mirrored()));
+            add("frames", json!(track.samples.len()));
+            add(
+                "keyframes",
+                json!(track.samples.iter().filter(|sample| sample.sync).count()),
+            );
+            if let Some((fps, constant)) = frame_rate(track) {
+                add("frame_rate", round(fps, 3));
+                add("constant_frame_rate", json!(constant));
+            }
+            let first_cts = track.samples.first().map_or(0, |sample| sample.cts);
+            add(
+                "b_frames",
+                json!(track.samples.iter().any(|sample| sample.cts != first_cts)),
+            );
+            if !summary.contains_key("video_codec") {
+                drop(summary.insert(
+                    "video_codec".to_owned(),
+                    json!(mp4::codec_name(track.codec)),
+                ));
+                drop(summary.insert("width".to_owned(), json!(width.round() as u64)));
+                drop(summary.insert("height".to_owned(), json!(height.round() as u64)));
+                drop(summary.insert("rotation".to_owned(), json!(rotation)));
+                if let Some((fps, _)) = frame_rate(track) {
+                    drop(summary.insert("frame_rate".to_owned(), round(fps, 3)));
+                }
+            }
+        }
+        if track.is_audio() {
+            add(
+                "channels",
+                track.channels.map_or(Value::Null, |count| json!(count)),
+            );
+            let rate = track
+                .sample_rate
+                .filter(|rate| *rate > 0)
+                .unwrap_or(track.timescale);
+            add("sample_rate", json!(rate));
+            if !summary.contains_key("audio_codec") {
+                drop(summary.insert(
+                    "audio_codec".to_owned(),
+                    json!(mp4::codec_name(track.codec)),
+                ));
+            }
+        }
+        tracks.push(Value::Object(entry));
+    }
+    for (key, value) in summary {
+        put(&mut data, &key, value);
+    }
+    put(&mut data, "tracks", Value::Array(tracks.clone()));
+    let mut text = String::new();
+    for (key, value) in &data {
+        if key == "tracks" {
+            continue;
+        }
+        let shown = match value {
+            Value::String(text) => text.clone(),
+            Value::Null => "unknown".to_owned(),
+            other => other.to_string(),
+        };
+        text.push_str(&format!("{key}: {shown}\n"));
+    }
+    for track in &tracks {
+        if let Some(map) = track.as_object() {
+            let parts: Vec<String> = map
+                .iter()
+                .filter(|(key, _)| key.as_str() != "id")
+                .map(|(key, value)| match value {
+                    Value::String(text) => format!("{key}={text}"),
+                    other => format!("{key}={other}"),
+                })
+                .collect();
+            text.push_str(&format!(
+                "track {}: {}\n",
+                map.get("id").cloned().unwrap_or_default(),
+                parts.join(", ")
+            ));
+        }
+    }
+    Ok(Output::with(
+        text.trim_end().to_owned(),
+        Value::Object(data),
+    ))
+}
+
+fn source_ftyp(movie: &Movie) -> Vec<u8> {
+    movie
+        .ftyp
+        .clone()
+        .unwrap_or_else(|| mp4::ftyp_box(*b"isom", &[b"isom", b"iso2", b"mp41"]))
+}
+
+fn remux(
+    input: &Path,
+    target: &Path,
+    movie: &Movie,
+    ftyp: Vec<u8>,
+    tracks: &[OutTrack],
+    generated: &[&[u8]],
+) -> Result<()> {
+    let mut moov = movie.moov.clone();
+    let next_id = tracks
+        .iter()
+        .filter_map(|track| track.node.child(*b"tkhd"))
+        .filter_map(|tkhd| {
+            let at = if tkhd.payload.first() == Some(&1) {
+                20
+            } else {
+                12
+            };
+            tkhd.payload
+                .get(at..at + 4)
+                .map(|bytes| u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
+        })
+        .chain(movie.tracks.iter().map(|track| track.id))
+        .max()
+        .unwrap_or(0)
+        + 1;
+    if let Some(mvhd) = moov.child_mut(*b"mvhd") {
+        let length = mvhd.payload.len();
+        if length >= 4 {
+            mvhd.payload[length - 4..].copy_from_slice(&next_id.to_be_bytes());
+        }
+    }
+    let layout = Layout {
+        ftyp,
+        moov,
+        timescale: movie.timescale,
+        duration: None,
+    };
+    mp4::write(input, target, &layout, tracks, generated)?;
+    Ok(())
+}
+
+fn mute_video(args: &Args) -> Result<Output> {
+    let input = args.path("input")?;
+    let movie = open_movie(&input)?;
+    if !movie.tracks.iter().any(Track::is_audio) {
+        return Err(invalid("the video has no audio track"));
+    }
+    let kept: Vec<OutTrack> = movie
+        .tracks
+        .iter()
+        .filter(|track| !track.is_audio())
+        .map(OutTrack::from_track)
+        .collect();
+    if kept.is_empty() {
+        return Err(invalid(
+            "the file has only audio, so muting would leave nothing",
+        ));
+    }
+    let ext = input_ext(&input);
+    let path = video_target(args, &input, "muted", &ext, &VIDEO_EXTS)?;
+    remux(&input, &path, &movie, source_ftyp(&movie), &kept, &[])?;
+    let removed = movie.tracks.iter().filter(|track| track.is_audio()).count();
+    Ok(Output::written(
+        &[path],
+        json!({ "audio_tracks_removed": removed, "tracks": kept.len(), "re_encoded": false }),
+    ))
+}
+
+type Matrix2 = [i64; 4];
+
+fn multiply(a: Matrix2, b: Matrix2) -> Matrix2 {
+    [
+        a[0] * b[0] + a[1] * b[2],
+        a[0] * b[1] + a[1] * b[3],
+        a[2] * b[0] + a[3] * b[2],
+        a[2] * b[1] + a[3] * b[3],
+    ]
+}
+
+fn orientation(track: &Track) -> Matrix2 {
+    let unit = |value: i32| -> i64 {
+        if value >= 32_768 {
+            1
+        } else if value <= -32_768 {
+            -1
+        } else {
+            0
+        }
+    };
+    let m = [
+        unit(track.matrix[0]),
+        unit(track.matrix[1]),
+        unit(track.matrix[3]),
+        unit(track.matrix[4]),
+    ];
+    if m[0] * m[3] - m[1] * m[2] == 0 {
+        [1, 0, 0, 1]
+    } else {
+        m
+    }
+}
+
+fn video_rotate(args: &Args) -> Result<Output> {
+    let input = args.path("input")?;
+    let movie = open_movie(&input)?;
+    let videos: Vec<&Track> = movie
+        .tracks
+        .iter()
+        .filter(|track| track.is_video())
+        .collect();
+    if videos.is_empty() {
+        return Err(invalid("the file has no video track"));
+    }
+    let degrees: i64 = args.str("rotate")?.parse().context("bad rotation")?;
+    let flip = args.str("flip")?;
+    let absolute = args.bool("absolute");
+    if degrees == 0 && flip == "none" && !absolute {
+        return Err(invalid("choose a `rotate` angle or a `flip`"));
+    }
+    let rotation: Matrix2 = match degrees {
+        90 => [0, 1, -1, 0],
+        180 => [-1, 0, 0, -1],
+        270 => [0, -1, 1, 0],
+        _ => [1, 0, 0, 1],
+    };
+    let mirror: Matrix2 = match flip {
+        "horizontal" => [-1, 0, 0, 1],
+        "vertical" => [1, 0, 0, -1],
+        _ => [1, 0, 0, 1],
+    };
+    let ext = input_ext(&input);
+    let path = video_target(args, &input, "rotated", &ext, &VIDEO_EXTS)?;
+    let mut patches = Vec::new();
+    let mut final_rotation = 0;
+    let mut mirrored = false;
+    for track in &videos {
+        let current = if absolute {
+            [1, 0, 0, 1]
+        } else {
+            orientation(track)
+        };
+        let m = multiply(multiply(current, rotation), mirror);
+        let (w, h) = (track.width, track.height);
+        let xs = [
+            0.0,
+            m[0] as f64 * w,
+            m[2] as f64 * h,
+            m[0] as f64 * w + m[2] as f64 * h,
+        ];
+        let ys = [
+            0.0,
+            m[1] as f64 * w,
+            m[3] as f64 * h,
+            m[1] as f64 * w + m[3] as f64 * h,
+        ];
+        let tx = -xs.iter().copied().fold(0.0, f64::min);
+        let ty = -ys.iter().copied().fold(0.0, f64::min);
+        let fixed = |value: i64| (value * 65_536) as i32;
+        let matrix = [
+            fixed(m[0]),
+            fixed(m[1]),
+            0,
+            fixed(m[2]),
+            fixed(m[3]),
+            0,
+            (tx * 65_536.0).round() as i32,
+            (ty * 65_536.0).round() as i32,
+            0x4000_0000,
+        ];
+        let tkhd = track
+            .node
+            .child(*b"tkhd")
+            .ok_or_else(|| invalid("damaged video track"))?;
+        let offset = movie.moov_start + tkhd.start as u64 + mp4::matrix_offset(tkhd) as u64;
+        patches.push((offset, mp4::matrix_bytes(&matrix)));
+        let mut probe = (*track).clone();
+        probe.matrix = matrix;
+        final_rotation = probe.rotation();
+        mirrored = probe.mirrored();
+    }
+    if let Some(parent) = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+    {
+        fs::create_dir_all(parent)
+            .with_context(|| format!("failed to create {}", parent.display()))?;
+    }
+    fs::copy(&input, &path).with_context(|| format!("failed to write {}", path.display()))?;
+    let result = (|| -> Result<()> {
+        let mut file = OpenOptions::new().write(true).open(&path)?;
+        for (offset, bytes) in &patches {
+            file.seek(SeekFrom::Start(*offset))?;
+            file.write_all(bytes)?;
+        }
+        file.flush()?;
+        Ok(())
+    })();
+    if let Err(error) = result {
+        drop(fs::remove_file(&path));
+        return Err(error.context(format!("failed to write {}", path.display())));
+    }
+    Ok(Output::written(
+        &[path],
+        json!({ "rotation": final_rotation, "mirrored": mirrored, "re_encoded": false }),
+    ))
+}
+
+struct Timing {
+    empty: f64,
+    media_time: i64,
+    end: f64,
+}
+
+fn timing(track: &Track, movie_timescale: u32) -> Timing {
+    let empty = track.edit.empty as f64 / f64::from(movie_timescale);
+    let media_time = if track.edit.duration.is_some() {
+        track.edit.media_time
+    } else {
+        0
+    };
+    let end = empty + track.presented_seconds(movie_timescale);
+    Timing {
+        empty,
+        media_time,
+        end,
+    }
+}
+
+fn presentation_times(track: &Track, timing: &Timing) -> Vec<f64> {
+    let scale = f64::from(track.timescale);
+    let mut dts = 0i64;
+    track
+        .samples
+        .iter()
+        .map(|sample| {
+            let time =
+                timing.empty + (dts + i64::from(sample.cts) - timing.media_time) as f64 / scale;
+            dts += i64::from(sample.duration);
+            time
+        })
+        .collect()
+}
+
+struct Cut {
+    tracks: Vec<OutTrack>,
+    start: f64,
+    end: f64,
+    keyframe: f64,
+}
+
+fn cut(
+    movie: &Movie,
+    keep: &dyn Fn(&Track) -> bool,
+    start: f64,
+    end: Option<f64>,
+    exact: bool,
+) -> Result<Cut> {
+    let chosen: Vec<&Track> = movie
+        .tracks
+        .iter()
+        .filter(|track| keep(track) && !track.samples.is_empty())
+        .collect();
+    if chosen.is_empty() {
+        return Err(invalid("there is no track to cut"));
+    }
+    let movie_end = chosen
+        .iter()
+        .map(|track| timing(track, movie.timescale).end)
+        .fold(0.0, f64::max);
+    let reference = chosen.iter().find(|track| track.is_video()).copied();
+    let mut keyframe = start;
+    if let Some(track) = reference {
+        let times = presentation_times(track, &timing(track, movie.timescale));
+        let best = track
+            .samples
+            .iter()
+            .zip(&times)
+            .filter(|(sample, time)| sample.sync && **time <= start + 1e-6)
+            .map(|(_, time)| *time)
+            .fold(f64::NEG_INFINITY, f64::max);
+        keyframe = if best.is_finite() {
+            best
+        } else {
+            times.iter().copied().fold(f64::INFINITY, f64::min)
+        };
+    }
+    let begin = if exact {
+        start.max(keyframe)
+    } else {
+        keyframe.min(start)
+    };
+    let finish = end.unwrap_or(movie_end).min(movie_end);
+    if begin >= finish - 1e-6 {
+        return Err(invalid(format!(
+            "`start` ({start} s) is at or past the end ({finish:.3} s)"
+        )));
+    }
+    let mut tracks = Vec::new();
+    for track in chosen {
+        let timing = timing(track, movie.timescale);
+        let track_start = begin.max(timing.empty);
+        let track_end = finish.min(timing.end);
+        if track_start >= track_end - 1e-6 {
+            continue;
+        }
+        let scale = f64::from(track.timescale);
+        let times = presentation_times(track, &timing);
+        if let Some(frame_bytes) = track.pcm_frame {
+            let start_frame =
+                ((track_start - timing.empty) * scale).round() as i64 + timing.media_time;
+            let end_frame = ((track_end - timing.empty) * scale).round() as i64 + timing.media_time;
+            let mut samples = Vec::new();
+            let mut position = 0i64;
+            for sample in &track.samples {
+                let length = i64::from(sample.duration);
+                let from = start_frame.max(position);
+                let to = end_frame.min(position + length);
+                if to > from {
+                    let skip = (from - position) as u64;
+                    let frames = (to - from) as u32;
+                    samples.push(Sample {
+                        offset: sample.offset + skip * u64::from(frame_bytes),
+                        size: frames * frame_bytes,
+                        duration: frames,
+                        cts: 0,
+                        sync: true,
+                    });
+                }
+                position += length;
+            }
+            let mut edits = Vec::new();
+            let lead = ((track_start - begin) * f64::from(movie.timescale)).round() as u64;
+            if lead > 0 {
+                edits.push((lead, -1));
+            }
+            let total: u64 = samples
+                .iter()
+                .map(|sample| u64::from(sample.duration))
+                .sum();
+            edits.push((mp4::scale(total, track.timescale, movie.timescale), 0));
+            tracks.push(OutTrack {
+                node: track.node.clone(),
+                samples,
+                timescale: track.timescale,
+                pcm_frame: Some(frame_bytes),
+                edits,
+                ctts_signed: false,
+            });
+            continue;
+        }
+        let all_sync = track.samples.iter().all(|sample| sample.sync);
+        let anchor = track
+            .samples
+            .iter()
+            .zip(&times)
+            .enumerate()
+            .filter(|(_, (sample, time))| (all_sync || sample.sync) && **time <= track_start + 1e-6)
+            .map(|(index, _)| index)
+            .max()
+            .unwrap_or(0);
+        let first = if track.is_audio() && all_sync {
+            anchor.saturating_sub(if &track.codec == b"mp4a" { 3 } else { 1 })
+        } else {
+            anchor
+        };
+        let last = times
+            .iter()
+            .enumerate()
+            .skip(first)
+            .filter(|(_, time)| **time < track_end - 1e-9)
+            .map(|(index, _)| index + 1)
+            .max()
+            .unwrap_or(first + 1);
+        let samples = track.samples[first..last].to_vec();
+        let dts_first: i64 = track.samples[..first]
+            .iter()
+            .map(|sample| i64::from(sample.duration))
+            .sum();
+        let media_time =
+            (((track_start - timing.empty) * scale).round() as i64 + timing.media_time - dts_first)
+                .max(0);
+        let mut edits = Vec::new();
+        let lead = ((track_start - begin) * f64::from(movie.timescale)).round() as u64;
+        if lead > 0 {
+            edits.push((lead, -1));
+        }
+        let available: i64 = samples
+            .iter()
+            .map(|sample| i64::from(sample.duration))
+            .sum::<i64>()
+            + samples
+                .iter()
+                .map(|sample| i64::from(sample.cts))
+                .max()
+                .unwrap_or(0)
+            - media_time;
+        let wanted = ((track_end - track_start) * f64::from(movie.timescale)).round() as u64;
+        let ceiling = mp4::scale(available.max(0) as u64, track.timescale, movie.timescale);
+        edits.push((wanted.min(ceiling.max(1)), media_time));
+        tracks.push(OutTrack {
+            node: track.node.clone(),
+            samples,
+            timescale: track.timescale,
+            pcm_frame: None,
+            edits,
+            ctts_signed: track.ctts_signed,
+        });
+    }
+    if tracks.is_empty() {
+        return Err(invalid("nothing is left in that time range"));
+    }
+    Ok(Cut {
+        tracks,
+        start: begin,
+        end: finish,
+        keyframe,
+    })
+}
+
+fn video_trim(args: &Args) -> Result<Output> {
+    let input = args.path("input")?;
+    let start = args.f64("start")?;
+    let end = match (args.opt_f64("end"), args.opt_f64("duration")) {
+        (Some(_), Some(_)) => return Err(invalid("pass either `end` or `duration`, not both")),
+        (Some(end), None) => Some(end),
+        (None, Some(duration)) => Some(start + duration),
+        (None, None) => None,
+    };
+    if end.is_some_and(|end| end <= start) {
+        return Err(invalid("`end` must be after `start`"));
+    }
+    let movie = open_movie(&input)?;
+    if !movie.tracks.iter().any(Track::is_video) {
+        return Err(invalid(
+            "the file has no video track; use audio-trimmer for audio",
+        ));
+    }
+    let exact = args.str("start_mode")? == "exact";
+    let cut = cut(
+        &movie,
+        &|track: &Track| track.is_video() || track.is_audio(),
+        start,
+        end,
+        exact,
+    )?;
+    let ext = input_ext(&input);
+    let path = video_target(args, &input, "trimmed", &ext, &VIDEO_EXTS)?;
+    remux(&input, &path, &movie, source_ftyp(&movie), &cut.tracks, &[])?;
+    Ok(Output::written(
+        &[path],
+        json!({
+            "start": seconds(cut.start),
+            "end": seconds(cut.end),
+            "duration": seconds(cut.end - cut.start),
+            "keyframe": seconds(cut.keyframe),
+            "tracks": cut.tracks.len(),
+            "re_encoded": false,
+        }),
+    ))
+}
+
+fn extract_audio(args: &Args) -> Result<Output> {
+    let input = args.path("input")?;
+    let start = args.f64("start")?;
+    let end = args.opt_f64("end");
+    if end.is_some_and(|end| end <= start) {
+        return Err(invalid("`end` must be after `start`"));
+    }
+    let from_ext = args
+        .opt_path("output")
+        .filter(|path| !path.is_dir())
+        .and_then(|path| {
+            path.extension()
+                .map(|ext| ext.to_string_lossy().to_ascii_lowercase())
+        });
+    let format = args
+        .opt_str("format")
+        .map(str::to_owned)
+        .or(from_ext.filter(|ext| ["wav", "flac", "m4a"].contains(&ext.as_str())))
+        .unwrap_or_else(|| "wav".to_owned());
+    if format == "m4a" {
+        if args.f64("fade_in")? > 0.0 || args.f64("fade_out")? > 0.0 {
+            return Err(invalid("fades need decoding; use `format` wav or flac"));
+        }
+        let movie = open_movie(&input)?;
+        let track = movie
+            .tracks
+            .iter()
+            .find(|track| track.is_audio())
+            .ok_or_else(|| invalid("the video has no audio track"))?;
+        if !matches!(
+            &track.codec,
+            b"mp4a" | b"alac" | b"ac-3" | b"ec-3" | b"Opus" | b"fLaC"
+        ) {
+            return Err(invalid(format!(
+                "the audio is {}, which M4A cannot hold; use `format` wav or flac",
+                mp4::codec_name(track.codec)
+            )));
+        }
+        let id = track.id;
+        let entry = mp4::sound_entry(track)
+            .ok_or_else(|| invalid("the audio track has an unreadable sample description"))?;
+        let mut cut = cut(
+            &movie,
+            &|candidate: &Track| candidate.id == id,
+            start,
+            end,
+            true,
+        )?;
+        if entry.version != 0 {
+            if &track.codec != b"mp4a" || entry.decoder_config().is_none() {
+                return Err(invalid(
+                    "this QuickTime audio track cannot be copied to M4A; use `format` wav or flac",
+                ));
+            }
+            let stsd = entry.iso_stsd(track.codec);
+            if let Some(node) = cut
+                .tracks
+                .first_mut()
+                .and_then(|out| out.node.find_mut(&[b"mdia", b"minf", b"stbl", b"stsd"]))
+            {
+                node.payload = stsd;
+            }
+        }
+        let path = video_target(args, &input, "audio", "m4a", &["m4a"])?;
+        remux(
+            &input,
+            &path,
+            &movie,
+            mp4::ftyp_box(*b"M4A ", &[b"M4A ", b"mp42", b"isom"]),
+            &cut.tracks,
+            &[],
+        )?;
+        return Ok(Output::written(
+            &[path],
+            json!({
+                "codec": mp4::codec_name(track.codec),
+                "duration": seconds(cut.end - cut.start),
+                "re_encoded": false,
+            }),
+        ));
+    }
+    let result = transform(args, "audio", |source| {
+        let rate = source.rate;
+        let mut stages: Vec<Box<dyn Stage>> = Vec::new();
+        if start > 0.0 || end.is_some() {
+            stages.push(Box::new(Trim::new(
+                source.channels,
+                frames_at(start, rate),
+                end.map(|end| frames_at(end, rate)),
+            )));
+        }
+        let fade_in = frames_at(args.f64("fade_in")?, rate);
+        let fade_out = frames_at(args.f64("fade_out")?, rate);
+        if fade_in > 0 || fade_out > 0 {
+            stages.push(Box::new(Fade::new(
+                source.channels,
+                fade_in,
+                fade_out,
+                Curve::Linear,
+            )));
+        }
+        Ok(super::common::Plan::same(source, stages))
+    })?;
+    if result.summary.frames == 0 {
+        drop(fs::remove_file(&result.summary.path));
+        return Err(invalid("the selected range holds no audio"));
+    }
+    Ok(written(&result.summary, json!({ "start": seconds(start) })))
+}
+
+fn pcm_trak(id: u32, rate: u32, channels: u16, frames: u64, movie_timescale: u32) -> Node {
+    let now = mp4::now_1904() as u32;
+    let duration = mp4::scale(frames, rate, movie_timescale) as u32;
+    let mut tkhd = vec![0, 0, 0, 3];
+    tkhd.extend_from_slice(&now.to_be_bytes());
+    tkhd.extend_from_slice(&now.to_be_bytes());
+    tkhd.extend_from_slice(&id.to_be_bytes());
+    tkhd.extend_from_slice(&[0; 4]);
+    tkhd.extend_from_slice(&duration.to_be_bytes());
+    tkhd.extend_from_slice(&[0; 8]);
+    tkhd.extend_from_slice(&0u16.to_be_bytes());
+    tkhd.extend_from_slice(&1u16.to_be_bytes());
+    tkhd.extend_from_slice(&0x0100u16.to_be_bytes());
+    tkhd.extend_from_slice(&[0; 2]);
+    tkhd.extend_from_slice(&mp4::matrix_bytes(&[
+        0x0001_0000,
+        0,
+        0,
+        0,
+        0x0001_0000,
+        0,
+        0,
+        0,
+        0x4000_0000,
+    ]));
+    tkhd.extend_from_slice(&[0; 8]);
+    let mut mdhd = vec![0, 0, 0, 0];
+    mdhd.extend_from_slice(&now.to_be_bytes());
+    mdhd.extend_from_slice(&now.to_be_bytes());
+    mdhd.extend_from_slice(&rate.to_be_bytes());
+    mdhd.extend_from_slice(&(frames as u32).to_be_bytes());
+    mdhd.extend_from_slice(&0x55c4u16.to_be_bytes());
+    mdhd.extend_from_slice(&[0; 2]);
+    let mut hdlr = vec![0, 0, 0, 0];
+    hdlr.extend_from_slice(b"mhlr");
+    hdlr.extend_from_slice(b"soun");
+    hdlr.extend_from_slice(&[0; 12]);
+    hdlr.extend_from_slice(b"SoundHandler\0");
+    let mut dinf_hdlr = vec![0, 0, 0, 0];
+    dinf_hdlr.extend_from_slice(b"dhlr");
+    dinf_hdlr.extend_from_slice(b"url ");
+    dinf_hdlr.extend_from_slice(&[0; 12]);
+    dinf_hdlr.extend_from_slice(b"DataHandler\0");
+    let mut dref = vec![0, 0, 0, 0];
+    dref.extend_from_slice(&1u32.to_be_bytes());
+    dref.extend_from_slice(&12u32.to_be_bytes());
+    dref.extend_from_slice(b"url ");
+    dref.extend_from_slice(&[0, 0, 0, 1]);
+    let mut entry = Vec::new();
+    entry.extend_from_slice(&[0; 6]);
+    entry.extend_from_slice(&1u16.to_be_bytes());
+    entry.extend_from_slice(&[0; 8]);
+    entry.extend_from_slice(&channels.to_be_bytes());
+    entry.extend_from_slice(&16u16.to_be_bytes());
+    entry.extend_from_slice(&[0; 4]);
+    entry.extend_from_slice(&(rate << 16).to_be_bytes());
+    let mut sowt = Vec::new();
+    Node::leaf(*b"sowt", entry).encode(&mut sowt);
+    let mut stsd = vec![0, 0, 0, 0];
+    stsd.extend_from_slice(&1u32.to_be_bytes());
+    stsd.extend_from_slice(&sowt);
+    Node::parent(
+        *b"trak",
+        vec![
+            Node::leaf(*b"tkhd", tkhd),
+            Node::parent(
+                *b"mdia",
+                vec![
+                    Node::leaf(*b"mdhd", mdhd),
+                    Node::leaf(*b"hdlr", hdlr),
+                    Node::parent(
+                        *b"minf",
+                        vec![
+                            Node::leaf(*b"smhd", vec![0; 8]),
+                            Node::leaf(*b"hdlr", dinf_hdlr),
+                            Node::leaf(*b"dinf", {
+                                let mut bytes = Vec::new();
+                                Node::leaf(*b"dref", dref).encode(&mut bytes);
+                                bytes
+                            }),
+                            Node::parent(*b"stbl", vec![Node::leaf(*b"stsd", stsd)]),
+                        ],
+                    ),
+                ],
+            ),
+        ],
+    )
+}
+
+fn stretched_audio(input: &Path, tempo: f64) -> Result<Option<(u32, u16, Vec<u8>)>> {
+    let mut source = match Source::open(input) {
+        Ok(source) => source,
+        Err(error) if error.downcast_ref::<crate::spec::Invalid>().is_some() => return Ok(None),
+        Err(error) => return Err(error),
+    };
+    let channels = source.channels.min(2);
+    let rate = if source.rate > 65_535 {
+        48_000
+    } else {
+        source.rate
+    };
+    let mut stages: Vec<Box<dyn Stage>> = Vec::new();
+    if source.channels != channels {
+        stages.push(Box::new(super::dsp::Channels::new(
+            source.channels,
+            channels,
+            super::dsp::Mapping::Fit,
+        )));
+    }
+    if rate != source.rate {
+        stages.push(Box::new(Resample::new(
+            channels,
+            f64::from(rate) / f64::from(source.rate),
+        )?));
+    }
+    stages.push(Box::new(Stretch::new(channels, rate, tempo)));
+    let mut chain = Chain::new(stages);
+    let mut bytes = Vec::new();
+    let push = |samples: &[f32], bytes: &mut Vec<u8>| -> Result<()> {
+        if bytes.len() > (1 << 30) {
+            return Err(invalid(
+                "the soundtrack is too long to time-stretch in memory; use `audio` drop",
+            ));
+        }
+        for &sample in samples {
+            let value = (f64::from(sample) * 32_768.0)
+                .round()
+                .clamp(-32_768.0, 32_767.0) as i16;
+            bytes.extend_from_slice(&value.to_le_bytes());
+        }
+        Ok(())
+    };
+    while let Some(block) = source.next_block()? {
+        let out = chain.push(block)?;
+        push(out, &mut bytes)?;
+    }
+    let tail = chain.finish()?;
+    push(tail, &mut bytes)?;
+    Ok(Some((rate, channels as u16, bytes)))
+}
+
+fn video_speed(args: &Args) -> Result<Output> {
+    let input = args.path("input")?;
+    let speed = args.f64("speed")?;
+    let keep_audio = args.str("audio")? == "keep";
+    let movie = open_movie(&input)?;
+    let videos: Vec<&Track> = movie
+        .tracks
+        .iter()
+        .filter(|track| track.is_video())
+        .collect();
+    if videos.is_empty() {
+        return Err(invalid(
+            "the file has no video track; use audio-speed or audio-tempo for audio",
+        ));
+    }
+    let has_audio = movie.tracks.iter().any(Track::is_audio);
+    let mut actual = speed;
+    let mut tracks = Vec::new();
+    for track in &videos {
+        let mut out = OutTrack::from_track(track);
+        let timescale = (f64::from(track.timescale) * speed).round().max(1.0) as u32;
+        actual = f64::from(timescale) / f64::from(track.timescale);
+        out.timescale = timescale;
+        for edit in &mut out.edits {
+            edit.0 = (edit.0 as f64 / actual).round() as u64;
+        }
+        tracks.push(out);
+    }
+    let mut generated: Vec<u8> = Vec::new();
+    let mut audio_facts = json!("none");
+    let mut ext = input_ext(&input);
+    if has_audio && keep_audio {
+        if let Some((rate, channels, bytes)) = stretched_audio(&input, actual)? {
+            let frame = u32::from(channels) * 2;
+            let frames = bytes.len() as u64 / u64::from(frame);
+            let id = movie.tracks.iter().map(|track| track.id).max().unwrap_or(0) + 1;
+            let lead = videos
+                .iter()
+                .map(|track| track.edit.empty)
+                .min()
+                .unwrap_or(0);
+            let chunk = u64::from(rate / 2).max(1);
+            let mut samples = Vec::new();
+            let mut done = 0u64;
+            while done < frames {
+                let count = chunk.min(frames - done);
+                samples.push(Sample {
+                    offset: GENERATED,
+                    size: (count * u64::from(frame)) as u32,
+                    duration: count as u32,
+                    cts: 0,
+                    sync: true,
+                });
+                done += count;
+            }
+            let mut edits = Vec::new();
+            let lead = (lead as f64 / actual).round() as u64;
+            if lead > 0 {
+                edits.push((lead, -1));
+            }
+            edits.push((mp4::scale(frames, rate, movie.timescale), 0));
+            tracks.push(OutTrack {
+                node: pcm_trak(id, rate, channels, frames, movie.timescale),
+                samples,
+                timescale: rate,
+                pcm_frame: Some(frame),
+                edits,
+                ctts_signed: false,
+            });
+            generated = bytes;
+            audio_facts = json!("time-stretched to 16-bit PCM");
+            "mov".clone_into(&mut ext);
+        }
+    } else if has_audio {
+        audio_facts = json!("removed");
+    }
+    let allowed: &[&str] = if ext == "mov" { &["mov"] } else { &VIDEO_EXTS };
+    let path = video_target(args, &input, "speed", &ext, allowed)?;
+    let ftyp = if ext == "mov" {
+        mp4::ftyp_box(*b"qt  ", &[b"qt  "])
+    } else {
+        source_ftyp(&movie)
+    };
+    let mut sources: Vec<&[u8]> = vec![&[]; tracks.len()];
+    if let Some(last) = sources.last_mut() {
+        *last = &generated;
+    }
+    remux(&input, &path, &movie, ftyp, &tracks, &sources)?;
+    let duration = tracks
+        .iter()
+        .map(|track| {
+            track
+                .edits
+                .iter()
+                .map(|(duration, _)| *duration)
+                .sum::<u64>() as f64
+                / f64::from(movie.timescale)
+        })
+        .fold(0.0, f64::max);
+    Ok(Output::written(
+        &[path],
+        json!({
+            "speed": round(actual, 5),
+            "duration": seconds(duration),
+            "audio": audio_facts,
+            "video_re_encoded": false,
+        }),
+    ))
+}
+
+#[cfg(test)]
+#[path = "video_tests.rs"]
+mod tests;

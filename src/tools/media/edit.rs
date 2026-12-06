@@ -1,0 +1,794 @@
+use std::fs::{self, File};
+use std::io::{BufReader, BufWriter, Read as _, Seek as _, SeekFrom, Write as _};
+
+use anyhow::{Context, Result};
+use ebur128::{EbuR128, Mode};
+use serde_json::{Value, json};
+
+use super::common::{
+    BITS, FORMAT, INPUT, OUTPUT, Plan, SECONDS_MAX, audio_target, empty_check, frames_at, invalid,
+    json_extra, seconds, transform, written,
+};
+use super::decode::Source;
+use super::dsp::{
+    Chain, Channels, Curve, Fade, Gain, Mapping, Resample, Silence, Stage, Stretch, Trim,
+    db_to_gain,
+};
+use super::encode::{Spec, Writer, db, round};
+use crate::output::Output;
+use crate::registry::{Category, Tool, alias};
+use crate::spec::{Args, Param, choice, files, float, int};
+use crate::{aliases, params};
+
+const FADE_IN: Param = float("fade_in", "Fade-in length in seconds", 0.0, 60.0).default("0");
+const FADE_OUT: Param = float("fade_out", "Fade-out length in seconds", 0.0, 60.0).default("0");
+const CURVE: Param = choice(
+    "curve",
+    "Fade shape",
+    &["linear", "equal-power", "exponential", "logarithmic"],
+)
+.default("linear");
+
+pub fn tools() -> Vec<Tool> {
+    vec![
+        Tool::new(
+            "audio-trimmer",
+            Category::Media,
+            "Cut a section out of an audio file by start and end time, with optional fades",
+            params![
+                INPUT,
+                float("start", "Start time in seconds", 0.0, SECONDS_MAX).default("0"),
+                float("end", "End time in seconds; defaults to the end of the file", 0.001, SECONDS_MAX).optional(),
+                float("duration", "Length to keep in seconds, instead of `end`", 0.001, SECONDS_MAX).optional(),
+                FADE_IN,
+                FADE_OUT,
+                CURVE,
+                FORMAT,
+                BITS,
+                OUTPUT,
+            ],
+            audio_trimmer,
+        )
+        .writes()
+        .aliases(aliases![
+            alias("audio-cutter", "Cut a clip out of an audio file"),
+            alias("trim-audio", "Trim audio to a start and end time"),
+            alias("mp3-cutter", "Cut a section out of an MP3 and save it as WAV or FLAC"),
+            alias("ringtone-maker", "Cut a short clip with fades for a ringtone"),
+        ]),
+        Tool::new(
+            "audio-fade",
+            Category::Media,
+            "Add a fade-in and/or fade-out to an audio file",
+            params![INPUT, FADE_IN, FADE_OUT, CURVE, FORMAT, BITS, OUTPUT],
+            audio_fade,
+        )
+        .writes()
+        .aliases(aliases![
+            alias("fade-in-audio", "Fade audio in from silence"),
+            alias("fade-out-audio", "Fade audio out to silence"),
+        ]),
+        Tool::new(
+            "audio-volume",
+            Category::Media,
+            "Make audio louder or quieter by a gain in dB, with optional fades",
+            params![
+                INPUT,
+                float("gain_db", "Gain in decibels; negative values make it quieter", -60.0, 40.0),
+                FADE_IN,
+                FADE_OUT,
+                CURVE,
+                FORMAT,
+                BITS,
+                OUTPUT,
+            ],
+            audio_volume,
+        )
+        .writes()
+        .aliases(aliases![
+            alias("change-audio-volume", "Raise or lower the volume of an audio file"),
+            alias("volume-booster", "Make quiet audio louder"),
+            alias("audio-gain", "Apply a gain in dB"),
+        ]),
+        Tool::new(
+            "normalize-audio",
+            Category::Media,
+            "Set the level so the loudest peak or the integrated loudness (LUFS) hits a target",
+            params![
+                INPUT,
+                choice("mode", "Normalize the sample peak or the EBU R128 integrated loudness", &["peak", "loudness"]).default("peak"),
+                float("target_db", "Peak target in dBFS (peak mode)", -60.0, 0.0).default("-1"),
+                float("target_lufs", "Loudness target in LUFS (loudness mode)", -60.0, -5.0).default("-14"),
+                float("ceiling_db", "Highest allowed peak in dBFS in loudness mode; the gain is reduced to respect it", -20.0, 0.0).default("-1"),
+                FORMAT,
+                BITS,
+                OUTPUT,
+            ],
+            normalize_audio,
+        )
+        .writes()
+        .aliases(aliases![
+            alias("audio-normalizer", "Normalize audio to a peak or loudness target"),
+            alias("loudness-normalizer", "Normalize to a LUFS target").preset(&[("mode", "loudness")]),
+            alias("lufs-normalizer", "Normalize to a LUFS target").preset(&[("mode", "loudness")]),
+        ]),
+        Tool::new(
+            "audio-speed",
+            Category::Media,
+            "Speed up or slow down audio like a tape: pitch follows the speed",
+            params![
+                INPUT,
+                float("speed", "Speed factor; 2 is twice as fast and an octave higher", 0.25, 4.0),
+                FORMAT,
+                BITS,
+                OUTPUT,
+            ],
+            audio_speed,
+        )
+        .writes()
+        .aliases(aliases![
+            alias("change-audio-speed", "Change playback speed, pitch included"),
+            alias("nightcore", "Speed audio up with the pitch").preset(&[("speed", "1.25")]),
+            alias("slowed-audio", "Slow audio down with the pitch").preset(&[("speed", "0.8")]),
+        ]),
+        Tool::new(
+            "audio-tempo",
+            Category::Media,
+            "Change the tempo of audio while keeping its pitch (WSOLA time-stretch)",
+            params![
+                INPUT,
+                float("tempo", "Tempo factor; 1.5 is 50% faster, 0.75 is 25% slower", 0.25, 4.0),
+                FORMAT,
+                BITS,
+                OUTPUT,
+            ],
+            audio_tempo,
+        )
+        .writes()
+        .aliases(aliases![
+            alias("change-tempo", "Faster or slower audio without changing pitch"),
+            alias("time-stretch", "Stretch audio in time keeping the pitch"),
+        ]),
+        Tool::new(
+            "audio-pitch",
+            Category::Media,
+            "Shift the pitch of audio by semitones while keeping its length",
+            params![
+                INPUT,
+                float("semitones", "Pitch shift in semitones; 12 is one octave up", -24.0, 24.0),
+                FORMAT,
+                BITS,
+                OUTPUT,
+            ],
+            audio_pitch,
+        )
+        .writes()
+        .aliases(aliases![
+            alias("pitch-shifter", "Shift pitch keeping the duration"),
+            alias("change-pitch", "Raise or lower the pitch of audio"),
+        ]),
+        Tool::new(
+            "reverse-audio",
+            Category::Media,
+            "Reverse audio so it plays backwards",
+            params![INPUT, FORMAT, BITS, OUTPUT],
+            reverse_audio,
+        )
+        .writes()
+        .aliases(aliases![alias("audio-reverser", "Play a recording backwards")]),
+        Tool::new(
+            "remove-silence",
+            Category::Media,
+            "Cut long pauses and silent starts and ends out of audio",
+            params![
+                INPUT,
+                float("threshold_db", "Level below which audio counts as silence, in dBFS", -90.0, -10.0).default("-45"),
+                float("min_silence", "Only remove pauses at least this long, in seconds", 0.05, 60.0).default("0.5"),
+                float("padding", "Silence kept on each side of a cut, in seconds", 0.0, 2.0).default("0.1"),
+                FORMAT,
+                BITS,
+                OUTPUT,
+            ],
+            remove_silence,
+        )
+        .writes()
+        .aliases(aliases![
+            alias("silence-remover", "Remove pauses from a recording"),
+            alias("trim-silence", "Remove silence at the start and end and long pauses"),
+        ]),
+        Tool::new(
+            "audio-channels",
+            Category::Media,
+            "Mix to mono, duplicate to stereo, swap left and right, or extract one channel",
+            params![
+                INPUT,
+                choice("mode", "mono mixes all channels, left/right keep one channel as mono, stereo makes dual-mono stereo, swap exchanges left and right", &["mono", "left", "right", "stereo", "swap"]),
+                FORMAT,
+                BITS,
+                OUTPUT,
+            ],
+            audio_channels,
+        )
+        .writes()
+        .aliases(aliases![
+            alias("stereo-to-mono", "Mix stereo audio down to mono").preset(&[("mode", "mono")]),
+            alias("mono-to-stereo", "Duplicate mono audio to both stereo channels").preset(&[("mode", "stereo")]),
+            alias("swap-channels", "Swap the left and right channels").preset(&[("mode", "swap")]),
+            alias("extract-left-channel", "Keep only the left channel").preset(&[("mode", "left")]),
+            alias("extract-right-channel", "Keep only the right channel").preset(&[("mode", "right")]),
+        ]),
+        Tool::new(
+            "audio-converter",
+            Category::Media,
+            "Convert MP3, M4A, Ogg, FLAC, AIFF or a video's audio to WAV (16/24/32-bit float) or FLAC, optionally resampled",
+            params![
+                INPUT,
+                FORMAT,
+                BITS,
+                int("rate", "Output sample rate in Hz; defaults to the source rate", 8_000, 192_000).optional(),
+                choice("channels", "Channel layout of the output", &["keep", "mono", "stereo"]).default("keep"),
+                OUTPUT,
+            ],
+            audio_converter,
+        )
+        .writes()
+        .aliases(aliases![
+            alias("audio-to-wav", "Convert any audio to WAV").preset(&[("format", "wav")]),
+            alias("mp3-to-wav", "Convert MP3 to WAV").preset(&[("format", "wav")]),
+            alias("m4a-to-wav", "Convert M4A or AAC to WAV").preset(&[("format", "wav")]),
+            alias("ogg-to-wav", "Convert Ogg Vorbis to WAV").preset(&[("format", "wav")]),
+            alias("flac-to-wav", "Convert FLAC to WAV").preset(&[("format", "wav")]),
+            alias("aiff-to-wav", "Convert AIFF to WAV").preset(&[("format", "wav")]),
+            alias("wav-to-flac", "Compress WAV losslessly to FLAC").preset(&[("format", "flac")]),
+            alias("audio-to-flac", "Convert any audio to FLAC").preset(&[("format", "flac")]),
+            alias("audio-resampler", "Change the sample rate of audio"),
+        ]),
+        Tool::new(
+            "audio-joiner",
+            Category::Media,
+            "Join several audio files into one, with gaps or crossfades, resampling to a common rate",
+            params![
+                files("inputs", "Audio files to join, in order").len(2, 100).pos(),
+                float("gap", "Silence between files in seconds", 0.0, 60.0).default("0"),
+                float("crossfade", "Overlap between files in seconds, with an equal-power crossfade", 0.0, 30.0).default("0"),
+                int("rate", "Output sample rate in Hz; defaults to the highest input rate", 8_000, 192_000).optional(),
+                choice("channels", "Channel layout of the output; keep uses the most channels of any input", &["keep", "mono", "stereo"]).default("keep"),
+                FORMAT,
+                BITS,
+                OUTPUT,
+            ],
+            audio_joiner,
+        )
+        .writes()
+        .aliases(aliases![
+            alias("audio-merger", "Merge audio files into one"),
+            alias("merge-audio", "Merge audio files into one"),
+            alias("mp3-joiner", "Join MP3 files into one WAV or FLAC"),
+        ]),
+    ]
+}
+
+fn fades(args: &Args, source_channels: usize, rate: u32) -> Option<Box<dyn Stage>> {
+    let fade_in = frames_at(args.f64("fade_in").unwrap_or(0.0), rate);
+    let fade_out = frames_at(args.f64("fade_out").unwrap_or(0.0), rate);
+    if fade_in == 0 && fade_out == 0 {
+        return None;
+    }
+    let curve = Curve::parse(args.opt_str("curve").unwrap_or("linear"));
+    Some(Box::new(Fade::new(
+        source_channels,
+        fade_in,
+        fade_out,
+        curve,
+    )))
+}
+
+fn audio_trimmer(args: &Args) -> Result<Output> {
+    let start = args.f64("start")?;
+    let end = match (args.opt_f64("end"), args.opt_f64("duration")) {
+        (Some(_), Some(_)) => return Err(invalid("pass either `end` or `duration`, not both")),
+        (Some(end), None) => Some(end),
+        (None, Some(duration)) => Some(start + duration),
+        (None, None) => None,
+    };
+    if end.is_some_and(|end| end <= start) {
+        return Err(invalid("`end` must be after `start`"));
+    }
+    let result = transform(args, "trimmed", |source| {
+        let rate = source.rate;
+        let mut stages: Vec<Box<dyn Stage>> = vec![Box::new(Trim::new(
+            source.channels,
+            frames_at(start, rate),
+            end.map(|end| frames_at(end, rate)),
+        ))];
+        stages.extend(fades(args, source.channels, rate));
+        Ok(Plan::same(source, stages))
+    })?;
+    if result.summary.frames == 0 {
+        drop(fs::remove_file(&result.summary.path));
+        return Err(invalid(format!(
+            "`start` ({start} s) is past the end of the audio ({:.3} s)",
+            result.source_duration()
+        )));
+    }
+    Ok(written(
+        &result.summary,
+        json_extra(&[
+            ("start", seconds(start)),
+            ("end", seconds(start + result.summary.duration())),
+        ]),
+    ))
+}
+
+fn audio_fade(args: &Args) -> Result<Output> {
+    if args.f64("fade_in")? == 0.0 && args.f64("fade_out")? == 0.0 {
+        return Err(invalid("give `fade_in`, `fade_out` or both"));
+    }
+    let result = transform(args, "faded", |source| {
+        Ok(Plan::same(
+            source,
+            fades(args, source.channels, source.rate)
+                .into_iter()
+                .collect(),
+        ))
+    })?;
+    empty_check(&result.summary)?;
+    Ok(written(
+        &result.summary,
+        json_extra(&[
+            ("fade_in", seconds(args.f64("fade_in")?)),
+            ("fade_out", seconds(args.f64("fade_out")?)),
+        ]),
+    ))
+}
+
+fn audio_volume(args: &Args) -> Result<Output> {
+    let gain_db = args.f64("gain_db")?;
+    let result = transform(args, "volume", |source| {
+        let mut stages: Vec<Box<dyn Stage>> = vec![Box::new(Gain(db_to_gain(gain_db) as f32))];
+        stages.extend(fades(args, source.channels, source.rate));
+        Ok(Plan::same(source, stages))
+    })?;
+    empty_check(&result.summary)?;
+    Ok(written(&result.summary, json!({ "gain_db": gain_db })))
+}
+
+struct Measure {
+    peak: f64,
+    loudness: Option<f64>,
+}
+
+fn measure(source: &mut Source, loudness: bool) -> Result<Measure> {
+    let mut meter = if loudness {
+        Some(
+            EbuR128::new(source.channels as u32, source.rate, Mode::I)
+                .map_err(|error| anyhow::anyhow!("cannot measure loudness: {error}"))?,
+        )
+    } else {
+        None
+    };
+    let mut peak = 0f32;
+    while let Some(block) = source.next_block()? {
+        for &sample in block {
+            peak = peak.max(sample.abs());
+        }
+        if let Some(meter) = meter.as_mut() {
+            meter
+                .add_frames_f32(block)
+                .map_err(|error| anyhow::anyhow!("cannot measure loudness: {error}"))?;
+        }
+    }
+    let loudness = match meter {
+        Some(meter) => Some(
+            meter
+                .loudness_global()
+                .map_err(|error| anyhow::anyhow!("cannot measure loudness: {error}"))?,
+        ),
+        None => None,
+    };
+    Ok(Measure {
+        peak: f64::from(peak),
+        loudness,
+    })
+}
+
+fn normalize_audio(args: &Args) -> Result<Output> {
+    let input = args.path("input")?;
+    let mode = args.str("mode")?;
+    let mut source = Source::open(&input)?;
+    let measured = measure(&mut source, mode == "loudness")?;
+    if measured.peak <= 0.0 {
+        return Err(invalid(
+            "the audio is completely silent, so there is nothing to normalize",
+        ));
+    }
+    let peak_db = db(measured.peak);
+    let mut limited = false;
+    let gain_db = if mode == "loudness" {
+        let lufs = measured
+            .loudness
+            .filter(|lufs| lufs.is_finite())
+            .ok_or_else(|| invalid("the audio is too quiet or short to measure its loudness"))?;
+        let wanted = args.f64("target_lufs")? - lufs;
+        let ceiling = args.f64("ceiling_db")?;
+        if peak_db + wanted > ceiling {
+            limited = true;
+            ceiling - peak_db
+        } else {
+            wanted
+        }
+    } else {
+        args.f64("target_db")? - peak_db
+    };
+    let result = transform(args, "normalized", |source| {
+        Ok(Plan::same(
+            source,
+            vec![Box::new(Gain(db_to_gain(gain_db) as f32))],
+        ))
+    })?;
+    empty_check(&result.summary)?;
+    let mut extra = json!({
+        "mode": mode,
+        "measured_peak_dbfs": round(peak_db, 2),
+        "gain_db": round(gain_db, 2),
+    });
+    if let (Some(map), Some(lufs)) = (extra.as_object_mut(), measured.loudness) {
+        drop(map.insert("measured_lufs".to_owned(), round(lufs, 2)));
+        drop(map.insert("result_lufs".to_owned(), round(lufs + gain_db, 2)));
+        drop(map.insert("limited_by_ceiling".to_owned(), json!(limited)));
+    }
+    Ok(written(&result.summary, extra))
+}
+
+fn audio_speed(args: &Args) -> Result<Output> {
+    let speed = args.f64("speed")?;
+    let result = transform(args, "speed", |source| {
+        Ok(Plan::same(
+            source,
+            vec![Box::new(Resample::new(source.channels, 1.0 / speed)?)],
+        ))
+    })?;
+    empty_check(&result.summary)?;
+    Ok(written(
+        &result.summary,
+        json!({
+            "speed": speed,
+            "original_duration": seconds(result.source_duration()),
+            "pitch_change_semitones": round(12.0 * speed.log2(), 2),
+        }),
+    ))
+}
+
+fn audio_tempo(args: &Args) -> Result<Output> {
+    let tempo = args.f64("tempo")?;
+    let result = transform(args, "tempo", |source| {
+        Ok(Plan::same(
+            source,
+            vec![Box::new(Stretch::new(source.channels, source.rate, tempo))],
+        ))
+    })?;
+    empty_check(&result.summary)?;
+    Ok(written(
+        &result.summary,
+        json!({ "tempo": tempo, "original_duration": seconds(result.source_duration()) }),
+    ))
+}
+
+fn audio_pitch(args: &Args) -> Result<Output> {
+    let semitones = args.f64("semitones")?;
+    if semitones == 0.0 {
+        return Err(invalid("`semitones` must not be 0"));
+    }
+    let factor = 2f64.powf(semitones / 12.0);
+    let result = transform(args, "pitch", |source| {
+        Ok(Plan::same(
+            source,
+            vec![
+                Box::new(Stretch::new(source.channels, source.rate, 1.0 / factor)),
+                Box::new(Resample::new(source.channels, 1.0 / factor)?),
+            ],
+        ))
+    })?;
+    empty_check(&result.summary)?;
+    Ok(written(
+        &result.summary,
+        json!({ "semitones": semitones, "frequency_ratio": round(factor, 5) }),
+    ))
+}
+
+fn reverse_audio(args: &Args) -> Result<Output> {
+    let input = args.path("input")?;
+    let mut source = Source::open(&input)?;
+    let spec = Spec::from_args(args, source.bits, source.float)?;
+    let path = audio_target(args, Some(&input), "audio", "reversed", spec)?;
+    let scratch_path = path.with_extension("kimoyo-reverse.tmp");
+    let channels = source.channels;
+    let result = (|| -> Result<_> {
+        let mut scratch = BufWriter::new(
+            File::create(&scratch_path)
+                .with_context(|| format!("failed to create {}", scratch_path.display()))?,
+        );
+        let mut frames = 0u64;
+        while let Some(block) = source.next_block()? {
+            frames += (block.len() / channels) as u64;
+            for sample in block {
+                scratch.write_all(&sample.to_le_bytes())?;
+            }
+        }
+        scratch.flush()?;
+        drop(scratch);
+        let mut reader = BufReader::new(File::open(&scratch_path)?);
+        let mut writer = Writer::create(&path, spec, source.rate, channels)?;
+        let block_frames = 65_536u64;
+        let mut end = frames;
+        let mut bytes = Vec::new();
+        let mut samples: Vec<f32> = Vec::new();
+        while end > 0 {
+            let start = end.saturating_sub(block_frames);
+            let count = (end - start) as usize * channels;
+            reader.seek(SeekFrom::Start(start * channels as u64 * 4))?;
+            bytes.resize(count * 4, 0);
+            reader.read_exact(&mut bytes)?;
+            samples.clear();
+            for frame in bytes.chunks_exact(4 * channels).rev() {
+                for sample in frame.as_chunks::<4>().0 {
+                    samples.push(f32::from_le_bytes(*sample));
+                }
+            }
+            writer.write(&samples)?;
+            end = start;
+        }
+        writer.finish()
+    })();
+    drop(fs::remove_file(&scratch_path));
+    let summary = result?;
+    empty_check(&summary)?;
+    Ok(written(&summary, json!({})))
+}
+
+fn remove_silence(args: &Args) -> Result<Output> {
+    let threshold = args.f64("threshold_db")?;
+    let min_silence = args.f64("min_silence")?;
+    let padding = args.f64("padding")?;
+    if padding * 2.0 > min_silence {
+        return Err(invalid("`padding` must be at most half of `min_silence`"));
+    }
+    let input = args.path("input")?;
+    let mut source = Source::open(&input)?;
+    let spec = Spec::from_args(args, source.bits, source.float)?;
+    let path = audio_target(args, Some(&input), "audio", "trimmed", spec)?;
+    let mut writer = Writer::create(&path, spec, source.rate, source.channels)?;
+    let mut stage = Silence::new(
+        source.channels,
+        source.rate,
+        threshold,
+        min_silence,
+        padding,
+    );
+    let mut out = Vec::new();
+    let mut frames = 0u64;
+    let channels = source.channels;
+    while let Some(block) = source.next_block()? {
+        frames += (block.len() / channels) as u64;
+        out.clear();
+        stage.push(block, &mut out)?;
+        writer.write(&out)?;
+    }
+    out.clear();
+    stage.finish(&mut out)?;
+    writer.write(&out)?;
+    let summary = writer.finish()?;
+    empty_check(&summary)?;
+    let rate = f64::from(source.rate);
+    Ok(written(
+        &summary,
+        json!({
+            "original_duration": seconds(frames as f64 / rate),
+            "removed_seconds": seconds(stage.removed as f64 / rate),
+            "pauses_removed": stage.cuts,
+        }),
+    ))
+}
+
+fn audio_channels(args: &Args) -> Result<Output> {
+    let mode = args.str("mode")?.to_owned();
+    let result = transform(args, &mode, |source| {
+        let from = source.channels;
+        let (mapping, to) = match mode.as_str() {
+            "mono" => (Mapping::Mix, 1),
+            "left" | "right" if from < 2 => {
+                return Err(invalid(
+                    "the input is mono, so it has no separate left and right channels",
+                ));
+            }
+            "left" => (Mapping::Pick(0), 1),
+            "right" => (Mapping::Pick(1), 1),
+            "stereo" => (Mapping::Duplicate, 2),
+            _ if from < 2 => return Err(invalid("the input is mono, so there is nothing to swap")),
+            _ => (Mapping::Swap, from),
+        };
+        Ok(Plan {
+            stages: vec![Box::new(Channels::new(from, to, mapping))],
+            rate: source.rate,
+            channels: to,
+        })
+    })?;
+    empty_check(&result.summary)?;
+    Ok(written(&result.summary, json!({ "mode": mode })))
+}
+
+fn wanted_channels(choice: &str, current: usize) -> usize {
+    match choice {
+        "mono" => 1,
+        "stereo" => 2,
+        _ => current,
+    }
+}
+
+fn audio_converter(args: &Args) -> Result<Output> {
+    let result = transform(args, "", |source| {
+        let channels = wanted_channels(args.str("channels")?, source.channels);
+        let rate = args.opt_int("rate").map_or(source.rate, |rate| rate as u32);
+        let mut stages: Vec<Box<dyn Stage>> = Vec::new();
+        if channels != source.channels {
+            stages.push(Box::new(Channels::new(
+                source.channels,
+                channels,
+                Mapping::Fit,
+            )));
+        }
+        if rate != source.rate {
+            stages.push(Box::new(Resample::new(
+                channels,
+                f64::from(rate) / f64::from(source.rate),
+            )?));
+        }
+        Ok(Plan {
+            stages,
+            rate,
+            channels,
+        })
+    })?;
+    empty_check(&result.summary)?;
+    Ok(written(
+        &result.summary,
+        json!({ "source_sample_rate": result.source_rate }),
+    ))
+}
+
+fn audio_joiner(args: &Args) -> Result<Output> {
+    let inputs = args.paths("inputs");
+    let gap = args.f64("gap")?;
+    let crossfade = args.f64("crossfade")?;
+    if gap > 0.0 && crossfade > 0.0 {
+        return Err(invalid("use either `gap` or `crossfade`, not both"));
+    }
+    let mut sources = Vec::with_capacity(inputs.len());
+    for input in &inputs {
+        sources.push(Source::open(input)?);
+    }
+    let rate = args.opt_int("rate").map_or_else(
+        || {
+            sources
+                .iter()
+                .map(|source| source.rate)
+                .max()
+                .unwrap_or(44_100)
+        },
+        |rate| rate as u32,
+    );
+    let most = sources
+        .iter()
+        .map(|source| source.channels)
+        .max()
+        .unwrap_or(1);
+    let channels = wanted_channels(args.str("channels")?, most);
+    let bits = sources.iter().filter_map(|source| source.bits).max();
+    let float = sources.iter().any(|source| source.float);
+    let spec = Spec::from_args(args, bits, float)?;
+    let first = inputs
+        .first()
+        .ok_or_else(|| invalid("give at least two inputs"))?;
+    let path = audio_target(args, Some(first), "joined", "joined", spec)?;
+    if inputs
+        .iter()
+        .any(|input| super::common::same_file(input, &path))
+    {
+        return Err(invalid("`output` must not be one of the inputs"));
+    }
+    let mut writer = Writer::create(&path, spec, rate, channels)?;
+    let overlap = frames_at(crossfade, rate) as usize * channels;
+    let gap_samples = frames_at(gap, rate) as usize * channels;
+    let mut tail: Vec<f32> = Vec::new();
+    let mut lengths = Vec::new();
+    for (index, mut source) in sources.into_iter().enumerate() {
+        let mut stages: Vec<Box<dyn Stage>> = Vec::new();
+        if source.channels != channels {
+            stages.push(Box::new(Channels::new(
+                source.channels,
+                channels,
+                Mapping::Fit,
+            )));
+        }
+        if source.rate != rate {
+            stages.push(Box::new(Resample::new(
+                channels,
+                f64::from(rate) / f64::from(source.rate),
+            )?));
+        }
+        let mut chain = Chain::new(stages);
+        if index > 0 {
+            tail.resize(tail.len() + gap_samples, 0.0);
+        }
+        let mut head: Vec<f32> = Vec::new();
+        let mut mixed = index == 0 || overlap == 0;
+        let mut length = 0u64;
+        let feed = |block: &[f32],
+                    tail: &mut Vec<f32>,
+                    writer: &mut Writer,
+                    head: &mut Vec<f32>,
+                    mixed: &mut bool,
+                    last: bool|
+         -> Result<()> {
+            if *mixed {
+                tail.extend_from_slice(block);
+            } else {
+                head.extend_from_slice(block);
+                if head.len() >= overlap || last {
+                    let span = head.len().min(tail.len()) / channels;
+                    let start = tail.len() - span * channels;
+                    for frame in 0..span {
+                        let t = (frame as f64 + 0.5) / span as f64;
+                        let fade_out = (t * std::f64::consts::FRAC_PI_2).cos() as f32;
+                        let fade_in = (t * std::f64::consts::FRAC_PI_2).sin() as f32;
+                        for channel in 0..channels {
+                            let at = start + frame * channels + channel;
+                            tail[at] =
+                                tail[at] * fade_out + head[frame * channels + channel] * fade_in;
+                        }
+                    }
+                    tail.extend_from_slice(&head[span * channels..]);
+                    head.clear();
+                    *mixed = true;
+                }
+            }
+            let keep = overlap.max(channels);
+            if tail.len() > keep && *mixed {
+                let flush = tail.len() - keep;
+                writer.write(&tail[..flush])?;
+                drop(tail.drain(..flush));
+            }
+            Ok(())
+        };
+        while let Some(block) = source.next_block()? {
+            let processed = chain.push(block)?;
+            length += (processed.len() / channels) as u64;
+            feed(
+                processed,
+                &mut tail,
+                &mut writer,
+                &mut head,
+                &mut mixed,
+                false,
+            )?;
+        }
+        let processed = chain.finish()?.to_vec();
+        length += (processed.len() / channels) as u64;
+        feed(
+            &processed,
+            &mut tail,
+            &mut writer,
+            &mut head,
+            &mut mixed,
+            true,
+        )?;
+        lengths.push(seconds(length as f64 / f64::from(rate)));
+    }
+    writer.write(&tail)?;
+    let summary = writer.finish()?;
+    empty_check(&summary)?;
+    Ok(written(
+        &summary,
+        json!({ "inputs": inputs.len(), "input_durations": Value::Array(lengths) }),
+    ))
+}
