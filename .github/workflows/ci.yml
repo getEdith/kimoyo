@@ -164,7 +164,7 @@ jobs:
           echo "2afaa5ffb5e3493402e31e7c67a5a1fb42133e3f66fc315ca0051934125561c7  nfpm.tar.gz" | sha256sum -c -
           tar -xzf nfpm.tar.gz -C "$RUNNER_TEMP" nfpm
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
-          sudo apt-get update && sudo apt-get install -y createrepo-c
+          sudo apt-get update && sudo apt-get install -y createrepo-c apt-utils dpkg-dev
       - name: Throwaway signing keys
         run: |
           export GNUPGHOME="$RUNNER_TEMP/gnupg"

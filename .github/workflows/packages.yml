@@ -51,7 +51,7 @@ jobs:
           printf '%s\n' "$APK_RSA_KEY" > "$RUNNER_TEMP/apk.rsa"
           chmod 600 "$RUNNER_TEMP/gpg.asc" "$RUNNER_TEMP/apk.rsa"
           gpg --batch --import "$RUNNER_TEMP/gpg.asc"
-          sudo apt-get update && sudo apt-get install -y createrepo-c
+          sudo apt-get update && sudo apt-get install -y createrepo-c apt-utils dpkg-dev
           {
             echo "GNUPGHOME=$GNUPGHOME"
             echo "KIMOYO_GPG_KEY_FILE=$RUNNER_TEMP/gpg.asc"
