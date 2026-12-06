@@ -28,6 +28,7 @@ kimoyo mcp install
 ## Project
 
 - [Benchmarks](benchmarks.md): how speed and size are measured and how to reproduce the numbers.
+- [Performance](performance.md): why Kimoyo starts in milliseconds and stays small.
 - [Architecture](architecture.md): one declaration per tool feeds the CLI, the MCP server, these docs and the tests.
 - [Limitations](limitations.md): what Kimoyo does not do yet, and why.
 - [FAQ](faq.md) and [Troubleshooting](troubleshooting.md).
