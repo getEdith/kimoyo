@@ -1,0 +1,561 @@
+use std::path::{Path, PathBuf};
+
+use rusty_h264_common::YuvPlanes;
+use rusty_h264_encoder::{Encoder, EncoderConfig, Preset};
+use serde_json::{Map, Value, json};
+
+use super::frames::{clock, parse_time};
+use super::h264::{Clip, Frames, Picture, annexb_nals, avcc_record, video_trak};
+use super::mp4::{self, GENERATED, Layout, Node, OutTrack, Sample};
+use crate::output::Output;
+use crate::spec::{Invalid, validate};
+
+const WIDTH: usize = 192;
+const HEIGHT: usize = 108;
+const FRAMES: usize = 64;
+
+fn run(name: &str, args: Value) -> anyhow::Result<Output> {
+    let tool = crate::registry::find(name).unwrap().tool;
+    let map: Map<String, Value> = args.as_object().cloned().unwrap();
+    (tool.run)(&validate(tool.params, map)?)
+}
+
+fn ok(name: &str, args: Value) -> Output {
+    run(name, args).unwrap()
+}
+
+fn invalid_message(name: &str, args: Value) -> String {
+    let error = run(name, args).unwrap_err();
+    assert!(error.downcast_ref::<Invalid>().is_some(), "{error:#}");
+    format!("{error:#}")
+}
+
+fn pattern(time: usize) -> Picture {
+    let (cw, ch) = (WIDTH / 2, HEIGHT / 2);
+    let box_x = 8 + time * 2;
+    let y = (0..HEIGHT)
+        .flat_map(|row| {
+            (0..WIDTH).map(move |column| {
+                if (box_x..box_x + 24).contains(&column) && (30..60).contains(&row) {
+                    235
+                } else {
+                    (16 + (column + time * 3) % 200) as u8
+                }
+            })
+        })
+        .collect();
+    let u = (0..ch)
+        .flat_map(|row| (0..cw).map(move |_| (64 + row * 2) as u8))
+        .collect();
+    let v = (0..ch)
+        .flat_map(|_| (0..cw).map(move |column| (200 - column) as u8))
+        .collect();
+    Picture {
+        width: WIDTH,
+        height: HEIGHT,
+        y,
+        u,
+        v,
+    }
+}
+
+fn mvhd(timescale: u32) -> Node {
+    let mut payload = vec![0; 12];
+    payload.extend_from_slice(&timescale.to_be_bytes());
+    payload.extend_from_slice(&[0; 4]);
+    payload.extend_from_slice(&0x0001_0000u32.to_be_bytes());
+    payload.extend_from_slice(&0x0100u16.to_be_bytes());
+    payload.extend_from_slice(&[0; 10]);
+    payload.extend_from_slice(&mp4::matrix_bytes(&[
+        0x0001_0000,
+        0,
+        0,
+        0,
+        0x0001_0000,
+        0,
+        0,
+        0,
+        0x4000_0000,
+    ]));
+    payload.extend_from_slice(&[0; 24]);
+    payload.extend_from_slice(&2u32.to_be_bytes());
+    Node::leaf(*b"mvhd", payload)
+}
+
+fn encoded() -> (Vec<u8>, Vec<Sample>, Vec<u8>) {
+    let mut config = EncoderConfig::new(WIDTH, HEIGHT);
+    config.gop_size = 16;
+    config.min_keyint = 16;
+    config.scenecut = 0;
+    config.qp = 22;
+    config.mbtree = false;
+    config.bframes = 0;
+    config.preset = Preset::Fast;
+    config.framerate = 25.0;
+    let mut encoder = Encoder::new(config).unwrap();
+    let mut data = Vec::new();
+    let mut samples = Vec::new();
+    let (mut sps, mut pps) = (Vec::new(), Vec::new());
+    for time in 0..FRAMES {
+        let picture = pattern(time);
+        let planes = YuvPlanes::new(
+            WIDTH,
+            HEIGHT,
+            &picture.y,
+            &picture.u,
+            &picture.v,
+            WIDTH,
+            WIDTH / 2,
+        )
+        .unwrap();
+        let unit = encoder.encode_planes(&planes).unwrap();
+        let mut size = 0u32;
+        let mut sync = false;
+        for nal in annexb_nals(&unit) {
+            match nal[0] & 0x1f {
+                7 if sps.is_empty() => sps = nal.to_vec(),
+                8 if pps.is_empty() => pps = nal.to_vec(),
+                kind @ (1 | 5) => {
+                    sync |= kind == 5;
+                    data.extend_from_slice(&(nal.len() as u32).to_be_bytes());
+                    data.extend_from_slice(nal);
+                    size += 4 + nal.len() as u32;
+                }
+                _ => {}
+            }
+        }
+        samples.push(Sample {
+            offset: GENERATED,
+            size,
+            duration: 512,
+            cts: 0,
+            sync,
+        });
+    }
+    (data, samples, avcc_record(&sps, &pps).unwrap())
+}
+
+fn write(
+    path: &Path,
+    avcc: Vec<u8>,
+    data: &[u8],
+    samples: Vec<Sample>,
+    extra: Option<(OutTrack, Vec<u8>)>,
+    mov: bool,
+) {
+    let mut tracks = vec![OutTrack {
+        node: video_trak(1, 12_800, WIDTH, HEIGHT, avcc, None, mov),
+        samples,
+        timescale: 12_800,
+        pcm_frame: None,
+        edits: vec![(2_560, 0)],
+        ctts_signed: false,
+    }];
+    let mut generated: Vec<&[u8]> = vec![data];
+    let audio_bytes;
+    if let Some((track, bytes)) = extra {
+        tracks.push(track);
+        audio_bytes = bytes;
+        generated.push(&audio_bytes);
+    }
+    let layout = Layout {
+        ftyp: if mov {
+            mp4::ftyp_box(*b"qt  ", &[b"qt  "])
+        } else {
+            mp4::ftyp_box(*b"isom", &[b"isom", b"avc1", b"mp41"])
+        },
+        moov: Node::parent(*b"moov", vec![mvhd(1_000)]),
+        timescale: 1_000,
+        duration: None,
+    };
+    mp4::write(&[Path::new("unused")], path, &layout, &tracks, &generated).unwrap();
+}
+
+pub(crate) fn fixture(path: &Path) {
+    let (data, samples, avcc) = encoded();
+    write(path, avcc, &data, samples, None, false);
+}
+
+fn with_pcm(dir: &Path) -> (PathBuf, Vec<u8>) {
+    let path = dir.join("talk.mov");
+    let (data, samples, avcc) = encoded();
+    let frames = 8_000 * 256 / 100;
+    let audio: Vec<u8> = (0..frames)
+        .flat_map(|index: u32| ((index as i16).wrapping_mul(37)).to_le_bytes())
+        .collect();
+    let chunks = audio
+        .chunks(8_000)
+        .map(|chunk| Sample {
+            offset: GENERATED,
+            size: chunk.len() as u32,
+            duration: chunk.len() as u32 / 2,
+            cts: 0,
+            sync: true,
+        })
+        .collect();
+    let track = OutTrack {
+        node: super::video::pcm_trak(2, 8_000, 1, u64::from(frames), 1_000),
+        samples: chunks,
+        timescale: 8_000,
+        pcm_frame: Some(2),
+        edits: vec![(2_560, 0)],
+        ctts_signed: false,
+    };
+    write(
+        &path,
+        avcc,
+        &data,
+        samples,
+        Some((track, audio.clone())),
+        true,
+    );
+    (path, audio)
+}
+
+fn psnr(a: &[u8], b: &[u8]) -> f64 {
+    let mse = a
+        .iter()
+        .zip(b)
+        .map(|(x, y)| (f64::from(*x) - f64::from(*y)).powi(2))
+        .sum::<f64>()
+        / a.len() as f64;
+    if mse == 0.0 {
+        99.0
+    } else {
+        10.0 * (255.0 * 255.0 / mse).log10()
+    }
+}
+
+fn decode_all(path: &Path) -> Vec<(usize, Picture)> {
+    let clip = Clip::open(path).unwrap();
+    let jobs = clip.range_jobs(&clip.order, 3, false).unwrap();
+    let parts = clip
+        .run(&jobs, 1, &|_, frames: &mut Frames| {
+            let mut out = Vec::new();
+            while let Some(item) = frames.next()? {
+                out.push(item);
+            }
+            Ok(out)
+        })
+        .unwrap();
+    parts.into_iter().flatten().collect()
+}
+
+fn fixture_in(dir: &Path) -> PathBuf {
+    let path = dir.join("clip.mp4");
+    fixture(&path);
+    path
+}
+
+#[test]
+fn fixture_round_trips_through_the_decoder() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = fixture_in(dir.path());
+    let clip = Clip::open(&path).unwrap();
+    assert_eq!((clip.width, clip.height), (WIDTH, HEIGHT));
+    assert_eq!(clip.order.len(), FRAMES);
+    assert_eq!(clip.profile(), "High");
+    assert!((clip.fps() - 25.0).abs() < 0.01);
+    let jobs = clip.range_jobs(&clip.order, 4, false).unwrap();
+    assert_eq!(jobs.len(), 4);
+    assert!(
+        jobs.iter()
+            .all(|job| job.first % 16 == 0 && job.emit.len() == 16)
+    );
+    let frames = decode_all(&path);
+    assert_eq!(frames.len(), FRAMES);
+    for (position, (index, picture)) in frames.iter().enumerate() {
+        assert_eq!(*index, position);
+        let source = pattern(position);
+        let quality = psnr(&picture.y, &source.y);
+        assert!(quality > 35.0, "frame {position}: {quality:.1} dB");
+    }
+}
+
+#[test]
+fn sparse_jobs_seek_to_keyframes() {
+    let dir = tempfile::tempdir().unwrap();
+    let clip = Clip::open(&fixture_in(dir.path())).unwrap();
+    let jobs = clip.sparse_jobs(&[3, 40, 41, 60]).unwrap();
+    let shape: Vec<(usize, usize, usize)> = jobs
+        .iter()
+        .map(|job| (job.first, job.last, job.emit.len()))
+        .collect();
+    assert_eq!(shape, vec![(0, 3, 1), (32, 41, 2), (48, 60, 1)]);
+}
+
+#[test]
+fn reencoding_tools_write_decodable_mp4() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = fixture_in(dir.path());
+    let cases = [
+        ("video-crop", json!({ "aspect": "9:16" }), (60, 108)),
+        (
+            "video-crop",
+            json!({ "x": 10, "y": 5, "width": 51, "height": 41 }),
+            (50, 40),
+        ),
+        ("video-resize", json!({ "width": 100 }), (100, 56)),
+        (
+            "video-resize",
+            json!({ "width": 64, "height": 64, "fit": "cover" }),
+            (64, 64),
+        ),
+        (
+            "video-resize",
+            json!({ "height": 64, "speed": "quality" }),
+            (114, 64),
+        ),
+        (
+            "video-compress",
+            json!({ "max_resolution": "360" }),
+            (192, 108),
+        ),
+        ("video-compress", json!({ "bitrate": 150 }), (192, 108)),
+        ("video-converter", json!({ "format": "mov" }), (192, 108)),
+    ];
+    for (position, (tool, extra, size)) in cases.into_iter().enumerate() {
+        let mut args = extra.as_object().cloned().unwrap();
+        args.insert("input".to_owned(), json!(input));
+        let ext = if tool == "video-converter" {
+            "mov"
+        } else {
+            "mp4"
+        };
+        let target = dir.path().join(format!("out-{position}.{ext}"));
+        args.insert("output".to_owned(), json!(target));
+        let output = ok(tool, Value::Object(args));
+        assert_eq!(output.data["width"], json!(size.0), "{tool}");
+        assert_eq!(output.data["height"], json!(size.1), "{tool}");
+        let clip = Clip::open(&target).unwrap();
+        assert_eq!((clip.width, clip.height), size, "{tool}");
+        assert_eq!(clip.order.len(), FRAMES, "{tool}");
+        assert!(
+            (clip.duration() - 2.56).abs() < 0.01,
+            "{tool}: {}",
+            clip.duration()
+        );
+        let decoded = decode_all(&target);
+        assert_eq!(decoded.len(), FRAMES, "{tool}");
+    }
+}
+
+#[test]
+fn resized_frames_keep_the_picture() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = fixture_in(dir.path());
+    let target = dir.path().join("same.mp4");
+    ok(
+        "video-converter",
+        json!({ "input": input, "quality": "best", "output": target }),
+    );
+    for (position, (_, picture)) in decode_all(&target).iter().enumerate() {
+        let quality = psnr(&picture.y, &pattern(position).y);
+        assert!(quality > 32.0, "frame {position}: {quality:.1} dB");
+    }
+}
+
+#[test]
+fn rotated_videos_come_out_upright() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = fixture_in(dir.path());
+    let rotated = dir.path().join("rotated.mp4");
+    ok(
+        "video-rotate",
+        json!({ "input": input, "rotate": "90", "output": rotated }),
+    );
+    let clip = Clip::open(&rotated).unwrap();
+    assert_eq!((clip.width, clip.height), (HEIGHT, WIDTH));
+    let still = dir.path().join("still.png");
+    ok(
+        "video-frames",
+        json!({ "input": rotated, "at": ["0"], "output": still }),
+    );
+    let image = image::open(&still).unwrap().to_luma8();
+    assert_eq!(image.dimensions(), (HEIGHT as u32, WIDTH as u32));
+    let source = pattern(0);
+    let bright = |x: usize, y: usize| source.y[y * WIDTH + x];
+    let (x, y) = (20, 40);
+    assert_eq!(bright(x, y), 235);
+    let turned = image.get_pixel((HEIGHT - 1 - y) as u32, x as u32)[0];
+    assert!(turned > 220, "box pixel is {turned}");
+    let upright = dir.path().join("upright.mp4");
+    ok(
+        "video-converter",
+        json!({ "input": rotated, "output": upright }),
+    );
+    let clip = Clip::open(&upright).unwrap();
+    assert_eq!((clip.width, clip.height), (HEIGHT, WIDTH));
+}
+
+#[test]
+fn audio_is_copied_byte_for_byte() {
+    let dir = tempfile::tempdir().unwrap();
+    let (input, audio) = with_pcm(dir.path());
+    let output = ok(
+        "video-converter",
+        json!({ "input": input, "output": dir.path().join("out/") }),
+    );
+    assert_eq!(output.data["container"], json!("mov"));
+    assert_eq!(output.data["audio"], json!("copied"));
+    let path = output.files[0].clone();
+    let movie = mp4::read(&path).unwrap();
+    let track = movie.tracks.iter().find(|track| track.is_audio()).unwrap();
+    let bytes = std::fs::read(&path).unwrap();
+    let copied: Vec<u8> = track
+        .samples
+        .iter()
+        .flat_map(|sample| {
+            bytes[sample.offset as usize..(sample.offset + u64::from(sample.size)) as usize]
+                .to_vec()
+        })
+        .collect();
+    assert_eq!(copied, audio);
+    let message = invalid_message(
+        "video-converter",
+        json!({ "input": input, "format": "mp4", "output": dir.path().join("x.mp4") }),
+    );
+    assert!(message.contains("PCM"), "{message}");
+    let silent = ok(
+        "video-converter",
+        json!({ "input": input, "format": "mp4", "audio": "drop", "output": dir.path().join("silent.mp4") }),
+    );
+    assert_eq!(silent.data["audio"], json!("removed"));
+}
+
+#[test]
+fn unsupported_streams_are_refused_up_front() {
+    let dir = tempfile::tempdir().unwrap();
+    let fake = crate::tools::media::video::tests::fixture(dir.path());
+    let message = invalid_message(
+        "video-frames",
+        json!({ "input": fake, "output": dir.path().join("f") }),
+    );
+    assert!(message.contains("avcC"), "{message}");
+    let (data, samples, mut avcc) = encoded();
+    avcc[1] = 244;
+    let sps_at = 8;
+    avcc[sps_at + 1] = 244;
+    let odd = dir.path().join("444.mp4");
+    write(&odd, avcc, &data, samples, None, false);
+    let message = invalid_message(
+        "video-thumbnails",
+        json!({ "input": odd, "output": dir.path().join("t.jpg") }),
+    );
+    assert!(message.contains("High 4:4:4 Predictive"), "{message}");
+    let text = dir.path().join("notes.mp4");
+    std::fs::write(&text, b"plain text").unwrap();
+    invalid_message("video-compress", json!({ "input": text }));
+}
+
+#[test]
+fn frame_tools_respect_limits_and_ranges() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = fixture_in(dir.path());
+    let message = invalid_message(
+        "video-frames",
+        json!({ "input": input, "every": 0.04, "max_frames": 10, "output": dir.path().join("many") }),
+    );
+    assert!(message.contains("max_frames"), "{message}");
+    invalid_message(
+        "video-frames",
+        json!({ "input": input, "at": ["9"], "output": dir.path().join("late") }),
+    );
+    invalid_message(
+        "video-frames",
+        json!({ "input": input, "at": ["x"], "output": dir.path().join("bad") }),
+    );
+    invalid_message(
+        "video-frames",
+        json!({ "input": input, "every": 1, "every_frame": 2, "output": dir.path().join("both") }),
+    );
+    invalid_message("video-to-gif", json!({ "input": input, "start": 5 }));
+    invalid_message(
+        "video-crop",
+        json!({ "input": input, "width": 400, "height": 20 }),
+    );
+    invalid_message("video-crop", json!({ "input": input }));
+    let all = ok(
+        "video-frames",
+        json!({ "input": input, "every_frame": 1, "format": "jpg", "output": dir.path().join("all") }),
+    );
+    assert_eq!(all.files.len(), FRAMES);
+    let first = image::open(&all.files[0]).unwrap();
+    assert_eq!(
+        (first.width(), first.height()),
+        (WIDTH as u32, HEIGHT as u32)
+    );
+}
+
+#[test]
+fn gif_and_webp_animations_decode() {
+    use image::AnimationDecoder as _;
+    let dir = tempfile::tempdir().unwrap();
+    let input = fixture_in(dir.path());
+    let gif = dir.path().join("clip.gif");
+    let output = ok(
+        "video-to-gif",
+        json!({ "input": input, "fps": 10, "width": 96, "output": gif }),
+    );
+    let decoder = image::codecs::gif::GifDecoder::new(std::io::BufReader::new(
+        std::fs::File::open(&gif).unwrap(),
+    ))
+    .unwrap();
+    let frames = decoder.into_frames().collect_frames().unwrap();
+    assert_eq!(
+        frames.len(),
+        output.data["frames"].as_u64().unwrap() as usize
+    );
+    assert_eq!(frames.len(), 26);
+    let total: u32 = frames
+        .iter()
+        .map(|frame| {
+            let (numer, denom) = frame.delay().numer_denom_ms();
+            numer / denom
+        })
+        .sum();
+    assert!((2550..=2570).contains(&total), "{total} ms");
+    assert_eq!(frames[0].buffer().dimensions(), (96, 54));
+    let webp = dir.path().join("clip.webp");
+    ok(
+        "video-converter",
+        json!({ "input": input, "format": "webp", "width": 64, "fps": 4, "output": webp }),
+    );
+    let decoder = image::codecs::webp::WebPDecoder::new(std::io::BufReader::new(
+        std::fs::File::open(&webp).unwrap(),
+    ))
+    .unwrap();
+    let frames = decoder.into_frames().collect_frames().unwrap();
+    assert_eq!(frames.len(), 11);
+    assert_eq!(frames[0].buffer().dimensions(), (64, 36));
+}
+
+#[test]
+fn thumbnails_fill_the_grid() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = fixture_in(dir.path());
+    let sheet = dir.path().join("sheet.png");
+    let output = ok(
+        "video-thumbnails",
+        json!({ "input": input, "columns": 3, "rows": 2, "tile_width": 64, "gap": 2, "output": sheet }),
+    );
+    assert_eq!(output.data["tiles"], json!(6));
+    let image = image::open(&sheet).unwrap();
+    assert_eq!(
+        (image.width(), image.height()),
+        (3 * 64 + 4 * 2, 2 * 36 + 3 * 2)
+    );
+}
+
+#[test]
+fn times_parse_and_print() {
+    assert_eq!(parse_time("1.5"), Some(1.5));
+    assert_eq!(parse_time("1:05"), Some(65.0));
+    assert_eq!(parse_time("1:02:03.5"), Some(3_723.5));
+    assert_eq!(parse_time("1:75"), None);
+    assert_eq!(parse_time("-1"), None);
+    assert_eq!(parse_time("a:b"), None);
+    assert_eq!(clock(5.25), "0:05.3");
+    assert_eq!(clock(65.0), "1:05");
+    assert_eq!(clock(3_723.0), "1:02:03");
+}

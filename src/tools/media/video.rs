@@ -1012,7 +1012,13 @@ fn extract_audio(args: &Args) -> Result<Output> {
     Ok(written(&result.summary, json!({ "start": seconds(start) })))
 }
 
-fn pcm_trak(id: u32, rate: u32, channels: u16, frames: u64, movie_timescale: u32) -> Node {
+pub(super) fn pcm_trak(
+    id: u32,
+    rate: u32,
+    channels: u16,
+    frames: u64,
+    movie_timescale: u32,
+) -> Node {
     let now = mp4::now_1904() as u32;
     let duration = mp4::scale(frames, rate, movie_timescale) as u32;
     let mut tkhd = vec![0, 0, 0, 3];
