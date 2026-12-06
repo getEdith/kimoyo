@@ -1,5 +1,6 @@
 ---
 import type { GetStaticPaths } from "astro";
+import { Code } from "astro:components";
 import Docs from "../../../../layouts/Docs.astro";
 import { categoryLabel } from "../../../../data/categories";
 import { mcpCall, parameters, toolDocs, toolHref, toolsIn } from "../../../../lib/tools";
@@ -21,6 +22,7 @@ const headings = [
   { depth: 2, slug: "agents", text: "From an AI agent" },
   ...(tool.aliases.length > 0 ? [{ depth: 2, slug: "aliases", text: "Aliases" }] : []),
 ];
+const themes = { light: "github-light", dark: "github-dark-default" };
 const description = `${tool.summary}. Run it locally with kimoyo ${tool.name}, or from Claude Code, Codex and Cursor over MCP. Free, offline, no upload.`;
 ---
 <Docs title={`${tool.name}: ${tool.summary} | Kimoyo`} description={description} headings={headings} source={`docs/tools/${tool.category}.md`}>
@@ -34,11 +36,11 @@ const description = `${tool.summary}. Run it locally with kimoyo ${tool.name}, o
   </p>
 
   <h2 id="usage">Usage</h2>
-  {examples.length === 0 && <pre><code>{`kimoyo ${tool.name} --help`}</code></pre>}
+  {examples.length === 0 && <Code code={`kimoyo ${tool.name} --help`} lang="bash" themes={themes} defaultColor={false} wrap />}
   {examples.map((example) => (
     <section class="example">
       <h3>{example.title}</h3>
-      <pre><code>{example.cli}</code></pre>
+      <Code code={example.cli} lang="bash" themes={themes} defaultColor={false} wrap />
       {example.outputIncludes && (
         <p class="expect">Output includes <code>{example.outputIncludes}</code></p>
       )}
@@ -68,7 +70,7 @@ const description = `${tool.summary}. Run it locally with kimoyo ${tool.name}, o
 
   <h2 id="agents">From an AI agent</h2>
   <p>With <a href="/docs/mcp/">the MCP server</a> connected, an agent finds this tool with <code>search_tools</code>, reads its schema with <code>describe_tool</code>, and runs it with <code>run_tool</code>:</p>
-  <pre><code>{mcpCall(tool)}</code></pre>
+  <Code code={mcpCall(tool)} lang="json" themes={themes} defaultColor={false} wrap />
   <p>Arguments are validated against the schema before the tool runs. Unknown keys, wrong types and out-of-range values come back as a clear error instead of a crash.</p>
 
   {tool.aliases.length > 0 && (
@@ -87,7 +89,6 @@ const description = `${tool.summary}. Run it locally with kimoyo ${tool.name}, o
 
 <style>
   .crumbs { font-size: 13px; margin: 0 0 12px; }
-  pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   .summary { font-size: 18px; color: var(--muted); margin: 0 0 12px; }
   .meta { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; }
   .meta span { border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; font-size: 12.5px; color: var(--muted); }

@@ -139,6 +139,16 @@ h1, h2, h3 { text-wrap: balance; }
   background: var(--code-bg) !important; font-size: 13px; line-height: 1.65; overflow-x: auto;
 }
 .prose pre code { font-size: inherit; }
+.code-block { position: relative; margin: 0 0 20px; }
+.code-block pre { margin: 0; padding-right: 76px; }
+.copy-code {
+  position: absolute; top: 8px; right: 8px; font-family: var(--sans); font-size: 12px; line-height: 1;
+  color: var(--muted); background: var(--bg); border: 1px solid var(--line-2); border-radius: 6px;
+  padding: 6px 10px; cursor: pointer; opacity: 0; transition: opacity 0.15s;
+}
+.code-block:hover .copy-code, .copy-code:focus-visible { opacity: 1; }
+.copy-code:hover { color: var(--text); }
+@media (hover: none) { .copy-code { opacity: 1; } }
 .prose blockquote { margin: 0 0 16px; padding: 4px 16px; border-left: 3px solid var(--line-2); color: var(--muted); }
 .prose hr { border: 0; border-top: 1px solid var(--line); margin: 32px 0; }
 .prose table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; margin: 0 0 20px; font-size: 14px; }
