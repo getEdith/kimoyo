@@ -5,6 +5,7 @@ pub mod hashes;
 mod keys;
 mod passwords;
 mod random;
+mod secrets;
 mod strength;
 mod totp;
 pub mod vault;
@@ -19,6 +20,7 @@ pub fn tools() -> Vec<Tool> {
     tools.extend(passwords::tools());
     tools.extend(certs::tools());
     tools.extend(strength::tools());
+    tools.extend(secrets::tools());
     tools
 }
 
