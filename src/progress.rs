@@ -67,6 +67,12 @@ impl Tracker {
         }
     }
 
+    pub fn cancelled(&self) -> bool {
+        self.reporter
+            .as_ref()
+            .is_some_and(|reporter| reporter.cancel.load(Ordering::Relaxed))
+    }
+
     pub fn advance(&self, count: u64) -> Result<()> {
         let Some(reporter) = &self.reporter else {
             return Ok(());

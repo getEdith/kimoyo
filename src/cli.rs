@@ -149,6 +149,14 @@ fn root() -> Command {
         )
         .subcommand(update::command())
         .subcommand(
+            Command::new(CHILD)
+                .hide(true)
+                .about(
+                    "Run one tool with JSON arguments from standard input (used by the MCP server)",
+                )
+                .arg(Arg::new("tool").required(true)),
+        )
+        .subcommand(
             Command::new("docs")
                 .hide(true)
                 .about("Write the generated tool reference")
@@ -256,7 +264,114 @@ fn collect(found: &Found, matches: &ArgMatches) -> Result<Map<String, Value>> {
     Ok(map)
 }
 
+pub static ISOLATE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+const CHILD: &str = "__call";
+
+fn isolated_call(found: &Found, map: &Map<String, Value>) -> Result<Output> {
+    use std::process::{Command as Process, Stdio};
+    let started = std::time::Instant::now();
+    let exe = std::env::current_exe().context("cannot find the kimoyo binary")?;
+    let mut child = Process::new(exe)
+        .arg(CHILD)
+        .arg(found.alias.map_or(found.tool.name, |alias| alias.name))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .context("cannot start a separate kimoyo process")?;
+    if let Some(mut stdin) = child.stdin.take() {
+        stdin.write_all(serde_json::to_string(map)?.as_bytes())?;
+    }
+    let mut reader = child
+        .stdout
+        .take()
+        .context("no output from the kimoyo process")?;
+    let collector = std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        drop(std::io::Read::read_to_end(&mut reader, &mut bytes));
+        bytes
+    });
+    let watcher = crate::progress::Tracker::new(0, "");
+    let status = loop {
+        if let Some(status) = child.try_wait()? {
+            break status;
+        }
+        if watcher.cancelled() {
+            drop(child.kill());
+            drop(child.wait());
+            return Err(anyhow::Error::new(crate::progress::Cancelled));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    };
+    let bytes = collector
+        .join()
+        .map_err(|_| anyhow!("lost the output of the kimoyo process"))?;
+    let reply: Value = serde_json::from_slice(&bytes).map_err(|_| {
+        anyhow!(
+            "`{}` crashed ({status}); the input or program may recurse without end or need more memory than allowed",
+            found.tool.name
+        )
+    })?;
+    if let Some(message) = reply.get("error").and_then(Value::as_str) {
+        let message = message.to_owned();
+        return Err(match reply.get("kind").and_then(Value::as_str) {
+            Some("invalid") => anyhow::Error::new(Invalid(message)),
+            Some("unsupported") => anyhow::Error::new(spec::Unsupported(message)),
+            _ => anyhow!(message),
+        });
+    }
+    let mut output = Output::with(
+        reply["text"].as_str().unwrap_or_default().to_owned(),
+        reply["data"].clone(),
+    );
+    output.files = reply["files"]
+        .as_array()
+        .map(|files| {
+            files
+                .iter()
+                .filter_map(Value::as_str)
+                .map(std::path::PathBuf::from)
+                .collect()
+        })
+        .unwrap_or_default();
+    if let Some(object) = output.data.as_object_mut() {
+        drop(object.remove("elapsed_ms"));
+    }
+    output.finish(started.elapsed());
+    Ok(output)
+}
+
+fn child_call(name: &str) -> Result<()> {
+    let found = registry::find(name).ok_or_else(|| unknown(name))?;
+    let mut text = String::new();
+    io::Read::read_to_string(&mut io::stdin(), &mut text)?;
+    let map: Map<String, Value> = serde_json::from_str(&text)?;
+    let reply = match run_tool(&found, map) {
+        Ok(output) => json!({
+            "text": output.text,
+            "data": output.data,
+            "files": output.files.iter().map(|path| path.display().to_string()).collect::<Vec<_>>(),
+        }),
+        Err(error) => json!({
+            "error": format!("{error:#}"),
+            "kind": match spec::ErrorKind::of(&error) {
+                spec::ErrorKind::Invalid => "invalid",
+                spec::ErrorKind::Unsupported => "unsupported",
+                _ => "failed",
+            },
+        }),
+    };
+    print(&serde_json::to_string(&reply)?)
+}
+
 pub fn run_tool(found: &Found, map: Map<String, Value>) -> Result<Output> {
+    if found.tool.isolated && ISOLATE.load(std::sync::atomic::Ordering::Relaxed) {
+        let mut checked = map.clone();
+        found.apply_preset(&mut checked);
+        drop(spec::validate(found.tool.params, checked)?);
+        return isolated_call(found, &map);
+    }
     let started = std::time::Instant::now();
     let mut map = map;
     found.apply_preset(&mut map);
@@ -482,6 +597,7 @@ fn dispatch(matches: &ArgMatches) -> Result<()> {
             print(&String::from_utf8_lossy(&buffer))
         }
         "update" => update::run(sub, json),
+        CHILD => child_call(sub.get_one::<String>("tool").map_or("", String::as_str)),
         "docs" => docs::write(
             sub.get_one::<String>("out")
                 .map_or("docs/tools", String::as_str),

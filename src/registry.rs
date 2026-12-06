@@ -134,6 +134,7 @@ impl Example {
 )]
 pub struct Tool {
     pub saves: bool,
+    pub isolated: bool,
     pub name: &'static str,
     pub category: Category,
     pub summary: &'static str,
@@ -157,6 +158,7 @@ impl Tool {
     ) -> Self {
         Self {
             saves: false,
+            isolated: false,
             name,
             category,
             summary,
@@ -185,6 +187,13 @@ impl Tool {
     pub const fn device(self) -> Self {
         Self {
             device: true,
+            ..self
+        }
+    }
+
+    pub const fn isolated(self) -> Self {
+        Self {
+            isolated: true,
             ..self
         }
     }

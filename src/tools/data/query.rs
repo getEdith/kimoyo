@@ -40,6 +40,7 @@ pub fn tools() -> Vec<Tool> {
             example("Strings from YAML, unquoted", r##"{"text":"tags:\n- red\n- blue","query":".tags[]","raw":true}"##).expect("red\nblue"),
         ])
         .writes()
+        .isolated()
         .aliases(aliases![
             alias("jaq", "Run a jq program over JSON, YAML or TOML"),
             alias("json-filter", "Filter, sort and project JSON rows with jq"),

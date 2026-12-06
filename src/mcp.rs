@@ -782,6 +782,7 @@ impl Server {
 }
 
 fn serve(selection: Selection, previews: bool) -> Result<()> {
+    crate::cli::ISOLATE.store(true, Ordering::Relaxed);
     let server = Arc::new(Server {
         initialized: AtomicBool::new(false),
         roots: AtomicBool::new(false),

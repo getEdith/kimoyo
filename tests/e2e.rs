@@ -445,3 +445,31 @@ fn mcp_pipelines_chain_steps() {
             .contains("previous step wrote no files")
     );
 }
+
+#[test]
+fn mcp_survives_a_crashing_isolated_tool() {
+    let mut session = Session::start(&[]);
+    session.initialize(json!({}));
+    let fine = session.run_tool(1, "jq", json!({ "text": "{\"a\":[1,2]}", "query": ".a[]" }));
+    assert_eq!(fine["result"]["isError"], false, "{fine}");
+    assert_eq!(
+        fine["result"]["structuredContent"]["results"],
+        json!([1, 2])
+    );
+    let crash = session.run_tool(
+        2,
+        "jq",
+        json!({ "text": "null", "query": "def f: f + 1; f" }),
+    );
+    assert_eq!(crash["result"]["isError"], true, "{crash}");
+    let bad = session.run_tool(3, "jq", json!({ "text": "null", "query": "def" }));
+    assert!(
+        bad["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .starts_with("Invalid arguments"),
+        "{bad}"
+    );
+    let ping = session.request(4, "ping", json!({}));
+    assert!(ping["result"].is_object());
+}
