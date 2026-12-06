@@ -1,0 +1,3780 @@
+{
+  "version": "0.1.0",
+  "tools": [
+    {
+      "name": "add-caption",
+      "category": "image",
+      "summary": "Add a caption bar with text above or below images",
+      "writesFiles": true,
+      "aliases": []
+    },
+    {
+      "name": "add-text",
+      "category": "image",
+      "summary": "Draw text anywhere on images, with size, color, opacity, outline and wrapping",
+      "writesFiles": true,
+      "aliases": [
+        "add-text-to-image"
+      ]
+    },
+    {
+      "name": "circle-crop",
+      "category": "image",
+      "summary": "Cut a centered circle out of images, for avatars and profile pictures",
+      "writesFiles": true,
+      "aliases": []
+    },
+    {
+      "name": "gif-frames",
+      "category": "image",
+      "summary": "Extract every frame of an animated GIF, WebP or PNG as separate PNG images",
+      "writesFiles": true,
+      "aliases": []
+    },
+    {
+      "name": "gif-maker",
+      "category": "image",
+      "summary": "Make an animated GIF from a sequence of images",
+      "writesFiles": true,
+      "aliases": [
+        "gif-maker-media"
+      ]
+    },
+    {
+      "name": "green-screen-remover",
+      "category": "image",
+      "summary": "Remove a green or blue screen (chroma key) with soft edges and color spill suppression",
+      "writesFiles": true,
+      "aliases": []
+    },
+    {
+      "name": "halftone",
+      "category": "image",
+      "summary": "Recreate images as a halftone dot pattern, in black and white or color",
+      "writesFiles": true,
+      "aliases": [
+        "halftone-generator"
+      ]
+    },
+    {
+      "name": "image-adjust",
+      "category": "image",
+      "summary": "Adjust brightness, contrast, saturation, vibrance, exposure, temperature, tint, highlights and shadows",
+      "writesFiles": true,
+      "aliases": [
+        "photo-editor"
+      ]
+    },
+    {
+      "name": "image-border",
+      "category": "image",
+      "summary": "Add a solid border around images",
+      "writesFiles": true,
+      "aliases": []
+    },
+    {
+      "name": "image-combine",
+      "category": "image",
+      "summary": "Join images side by side, stacked vertically or in a grid, with optional gaps",
+      "writesFiles": true,
+      "aliases": [
+        "screenshot-stitch-vertical",
+        "screenshot-stitch-horizontal"
+      ]
+    },
+    {
+      "name": "image-compare",
+      "category": "image",
+      "summary": "Compare two images pixel by pixel: count differences, compute PSNR and write a highlighted difference image",
+      "writesFiles": true,
+      "aliases": []
+    },
+    {
+      "name": "image-compress",
+      "category": "image",
+      "summary": "Shrink image files: re-encode JPEG at a chosen quality, recompress PNG losslessly or reduce it to a palette, optionally downscale",
+      "writesFiles": true,
+      "aliases": [
+        "image-optimizer",
+        "batch-compress"
+      ]
+    },
+    {
+      "name": "image-convert",
+      "category": "image",
+      "summary": "Convert images between PNG, JPEG, WebP (lossless), GIF, BMP, TIFF, ICO and QOI, optionally shrinking them",
+      "writesFiles": true,
+      "aliases": [
+        "batch-convert",
+        "batch-images",
+        "jpg-to-png",
+        "png-to-jpg",
+        "jpg-to-webp",
+        "png-to-webp",
+        "webp-to-jpg",
+        "webp-to-png",
+        "bmp-to-png",
+        "gif-to-png"
+      ]
+    },
+    {
+      "name": "image-crop",
+      "category": "image",
+      "summary": "Crop images to a rectangle or to an aspect ratio such as 16:9 or 1:1",
+      "writesFiles": true,
+      "aliases": [
+        "batch-crop"
+      ]
+    },
+    {
+      "name": "image-filter",
+      "category": "image",
+      "summary": "Apply a photo filter or effect: grayscale, sepia, invert, posterize, threshold, emboss, edges, sketch, solarize, blur, sharpen, gamma, hue shift, vignette, film grain, colorize or duotone",
+      "writesFiles": true,
+      "aliases": [
+        "image-filters",
+        "image-effects",
+        "grayscale-image",
+        "sepia-filter",
+        "invert-image",
+        "posterize-image",
+        "threshold-image",
+        "emboss-image",
+        "edge-detection",
+        "photo-to-sketch",
+        "solarize-image",
+        "blur-image",
+        "sharpen-image",
+        "gamma-correction",
+        "hue-shift",
+        "vignette-effect",
+        "film-grain",
+        "colorize-image",
+        "duotone-generator"
+      ]
+    },
+    {
+      "name": "image-metadata",
+      "category": "image",
+      "summary": "Show an image's format, dimensions, color type, file size, EXIF fields and other embedded metadata",
+      "writesFiles": false,
+      "aliases": [
+        "image-dimensions"
+      ]
+    },
+    {
+      "name": "image-pixelate",
+      "category": "image",
+      "summary": "Pixelate whole images into large square blocks",
+      "writesFiles": true,
+      "aliases": []
+    },
+    {
+      "name": "image-redact",
+      "category": "image",
+      "summary": "Hide sensitive areas of images with solid boxes, pixelation or blur",
+      "writesFiles": true,
+      "aliases": []
+    },
+    {
+      "name": "image-resize",
+      "category": "image",
+      "summary": "Resize images by width, height or percentage with high-quality Lanczos resampling",
+      "writesFiles": true,
+      "aliases": [
+        "batch-resize"
+      ]
+    },
+    {
+      "name": "image-rotate",
+      "category": "image",
+      "summary": "Rotate images by any angle (clockwise) and flip them horizontally or vertically",
+      "writesFiles": true,
+      "aliases": [
+        "batch-rotate",
+        "image-transform",
+        "image-flip"
+      ]
+    },
+    {
+      "name": "image-split",
+      "category": "image",
+      "summary": "Split an image into a grid of equal tiles, for example for Instagram carousels or puzzle grids",
+      "writesFiles": true,
+      "aliases": []
+    },
+    {
+      "name": "image-to-ascii",
+      "category": "image",
+      "summary": "Turn an image into ASCII art as plain text, Unicode shade blocks or colored HTML",
+      "writesFiles": false,
+      "aliases": []
+    },
+    {
+      "name": "image-to-ico",
+      "category": "image",
+      "summary": "Make a multi-size Windows .ico icon from an image",
+      "writesFiles": true,
+      "aliases": []
+    },
+    {
+      "name": "image-watermark",
+      "category": "image",
+      "summary": "Watermark images with text or a logo, in a corner or tiled across the whole image",
+      "writesFiles": true,
+      "aliases": []
+    },
+    {
+      "name": "meme-generator",
+      "category": "image",
+      "summary": "Make a classic meme: bold white text with a black outline at the top and bottom of an image",
+      "writesFiles": true,
+      "aliases": []
+    },
+    {
+      "name": "pixel-art",
+      "category": "image",
+      "summary": "Turn images into pixel art with chunky pixels and a limited color palette",
+      "writesFiles": true,
+      "aliases": [
+        "pixel-art-maker"
+      ]
+    },
+    {
+      "name": "remove-background",
+      "category": "image",
+      "summary": "Make a flat background transparent: picks the color from the image edges (or uses yours) and keys it out with soft, feathered edges",
+      "writesFiles": true,
+      "aliases": [
+        "remove-white-background"
+      ]
+    },
+    {
+      "name": "remove-metadata",
+      "category": "image",
+      "summary": "Remove EXIF, XMP, IPTC, comments and text chunks from images without re-encoding JPEG, PNG, WebP or GIF pixels",
+      "writesFiles": true,
+      "aliases": []
+    },
+    {
+      "name": "rounded-corners",
+      "category": "image",
+      "summary": "Round the corners of images with smooth, anti-aliased transparent corners",
+      "writesFiles": true,
+      "aliases": []
+    },
+    {
+      "name": "screenshot-studio",
+      "category": "image",
+      "summary": "Beautify screenshots: add padding, a solid or gradient background, rounded corners, a drop shadow and an optional window frame",
+      "writesFiles": true,
+      "aliases": []
+    },
+    {
+      "name": "docx-to-pdf",
+      "category": "pdf",
+      "summary": "Convert a Word .docx to PDF, keeping headings, paragraphs, lists, tables, bold and italic",
+      "writesFiles": true,
+      "aliases": [
+        "word-to-pdf"
+      ]
+    },
+    {
+      "name": "images-to-pdf",
+      "category": "pdf",
+      "summary": "Combine images into a PDF, one per page; JPEGs are embedded without re-encoding",
+      "writesFiles": true,
+      "aliases": [
+        "jpg-to-pdf",
+        "png-to-pdf",
+        "image-to-pdf",
+        "webp-to-pdf"
+      ]
+    },
+    {
+      "name": "markdown-to-pdf",
+      "category": "pdf",
+      "summary": "Typeset Markdown as a PDF: headings, lists, tables, code, quotes and links",
+      "writesFiles": true,
+      "aliases": [
+        "md-to-pdf"
+      ]
+    },
+    {
+      "name": "pdf-attachments",
+      "category": "pdf",
+      "summary": "List files embedded in a PDF and optionally save them",
+      "writesFiles": true,
+      "aliases": [
+        "pdf-extract-attachments"
+      ]
+    },
+    {
+      "name": "pdf-bates",
+      "category": "pdf",
+      "summary": "Add Bates numbers (prefix, zero-padded counter, suffix) to pages",
+      "writesFiles": true,
+      "aliases": [
+        "bates-numbering"
+      ]
+    },
+    {
+      "name": "pdf-booklet",
+      "category": "pdf",
+      "summary": "Impose pages for saddle-stitch booklet printing (two pages per side, in fold order)",
+      "writesFiles": true,
+      "aliases": []
+    },
+    {
+      "name": "pdf-change-password",
+      "category": "pdf",
+      "summary": "Replace a PDF's password, keeping its permissions",
+      "writesFiles": true,
+      "aliases": []
+    },
+    {
+      "name": "pdf-color-space",
+      "category": "pdf",
+      "summary": "Report the color spaces each page uses (RGB, CMYK, gray, spot colors, ICC)",
+      "writesFiles": false,
+      "aliases": [
+        "pdf-color-check"
+      ]
+    },
+    {
+      "name": "pdf-compare",
+      "category": "pdf",
+      "summary": "Compare two PDFs: text differences per page and, optionally, a pixel diff",
+      "writesFiles": true,
+      "aliases": [
+        "compare-pdf",
+        "pdf-diff"
+      ]
+    },
+    {
+      "name": "pdf-compress",
+      "category": "pdf",
+      "summary": "Shrink a PDF: compress streams, merge duplicates, drop unused objects and optionally downsample images",
+      "writesFiles": true,
+      "aliases": [
+        "compress-pdf",
+        "pdf-optimize"
+      ]
+    },
+    {
+      "name": "pdf-crop",
+      "category": "pdf",
+      "summary": "Crop page edges by fixed margins, or trim surrounding white space automatically",
+      "writesFiles": true,
+      "aliases": [
+        "crop-pdf",
+        "pdf-trim-whitespace"
+      ]
+    },
+    {
+      "name": "pdf-delete-blank",
+      "category": "pdf",
+      "summary": "Find and remove blank pages",
+      "writesFiles": true,
+      "aliases": [
+        "pdf-remove-blank-pages"
+      ]
+    },
+    {
+      "name": "pdf-delete-pages",
+      "category": "pdf",
+      "summary": "Remove the chosen pages",
+      "writesFiles": true,
+      "aliases": [
+        "pdf-remove-pages"
+      ]
+    },
+    {
+      "name": "pdf-duplicate",
+      "category": "pdf",
+      "summary": "Repeat pages a number of times",
+      "writesFiles": true,
+      "aliases": [
+        "pdf-duplicate-pages"
+      ]
+    },
+    {
+      "name": "pdf-extract",
+      "category": "pdf",
+      "summary": "Keep only the chosen pages, in the order given",
+      "writesFiles": true,
+      "aliases": [
+        "pdf-extract-pages",
+        "pdf-extract-odd-even",
+        "pdf-extract-odd",
+        "pdf-extract-even"
+      ]
+    },
+    {
+      "name": "pdf-flatten",
+      "category": "pdf",
+      "summary": "Burn form fields and annotations into the page content so they can no longer be edited",
+      "writesFiles": true,
+      "aliases": [
+        "flatten-pdf"
+      ]
+    },
+    {
+      "name": "pdf-fonts",
+      "category": "pdf",
+      "summary": "List the fonts in a PDF with type, embedding, subsetting, encoding and pages",
+      "writesFiles": false,
+      "aliases": [
+        "pdf-font-list"
+      ]
+    },
+    {
+      "name": "pdf-header-footer",
+      "category": "pdf",
+      "summary": "Add a header and/or footer; {page}, {total}, {date} and {file} are replaced",
+      "writesFiles": true,
+      "aliases": [
+        "pdf-add-date",
+        "pdf-header",
+        "pdf-footer"
+      ]
+    },
+    {
+      "name": "pdf-images",
+      "category": "pdf",
+      "summary": "Extract embedded images; JPEGs are saved byte for byte, others as PNG",
+      "writesFiles": true,
+      "aliases": [
+        "pdf-extract-images"
+      ]
+    },
+    {
+      "name": "pdf-info",
+      "category": "pdf",
+      "summary": "Inspect a PDF: version, pages, page size, encryption, permissions and document properties",
+      "writesFiles": false,
+      "aliases": [
+        "pdf-inspector",
+        "pdf-version",
+        "pdf-properties"
+      ]
+    },
+    {
+      "name": "pdf-interleave",
+      "category": "pdf",
+      "summary": "Alternate the pages of two PDFs, for example scanned fronts and backs",
+      "writesFiles": true,
+      "aliases": [
+        "pdf-collate"
+      ]
+    },
+    {
+      "name": "pdf-margins",
+      "category": "pdf",
+      "summary": "Add white margins, either growing the page or shrinking the content",
+      "writesFiles": true,
+      "aliases": [
+        "pdf-add-margins"
+      ]
+    },
+    {
+      "name": "pdf-merge",
+      "category": "pdf",
+      "summary": "Combine several PDFs into one, in the order given",
+      "writesFiles": true,
+      "aliases": [
+        "merge-pdf",
+        "combine-pdf"
+      ]
+    },
+    {
+      "name": "pdf-metadata",
+      "category": "pdf",
+      "summary": "Set or clear the title, author, subject, keywords, creator and producer; an empty value clears a field",
+      "writesFiles": true,
+      "aliases": [
+        "pdf-metadata-editor",
+        "pdf-edit-metadata"
+      ]
+    },
+    {
+      "name": "pdf-n-up",
+      "category": "pdf",
+      "summary": "Put 2, 4, 6, 8, 9 or 16 pages on each sheet",
+      "writesFiles": true,
+      "aliases": [
+        "pdf-nup",
+        "pdf-pages-per-sheet"
+      ]
+    },
+    {
+      "name": "pdf-organize",
+      "category": "pdf",
+      "summary": "Rebuild a PDF from a page layout: keep, drop, repeat and rotate pages in one pass",
+      "writesFiles": true,
+      "aliases": [
+        "pdf-organizer"
+      ]
+    },
+    {
+      "name": "pdf-page-count",
+      "category": "pdf",
+      "summary": "Count the pages of one or many PDFs",
+      "writesFiles": false,
+      "aliases": [
+        "pdf-page-counter"
+      ]
+    },
+    {
+      "name": "pdf-page-dimensions",
+      "category": "pdf",
+      "summary": "List every page's size and orientation and match standard paper sizes",
+      "writesFiles": false,
+      "aliases": [
+        "pdf-page-size"
+      ]
+    },
+    {
+      "name": "pdf-page-numbers",
+      "category": "pdf",
+      "summary": "Number pages, with formats like {page} or Page {page} of {total}",
+      "writesFiles": true,
+      "aliases": [
+        "add-page-numbers"
+      ]
+    },
+    {
+      "name": "pdf-protect",
+      "category": "pdf",
+      "summary": "Encrypt a PDF with AES-256: a password to open it and/or restrictions on printing, copying and editing",
+      "writesFiles": true,
+      "aliases": [
+        "pdf-password",
+        "pdf-encrypt",
+        "pdf-restrict"
+      ]
+    },
+    {
+      "name": "pdf-remove-metadata",
+      "category": "pdf",
+      "summary": "Strip the document information dictionary and every XMP metadata stream",
+      "writesFiles": true,
+      "aliases": [
+        "pdf-strip-metadata"
+      ]
+    },
+    {
+      "name": "pdf-reorder",
+      "category": "pdf",
+      "summary": "Put every page in a new order; each page must appear exactly once",
+      "writesFiles": true,
+      "aliases": []
+    },
+    {
+      "name": "pdf-resize",
+      "category": "pdf",
+      "summary": "Change the paper size (A3, A4, A5, Letter, Legal, Tabloid), scaling content to fit",
+      "writesFiles": true,
+      "aliases": [
+        "resize-pdf",
+        "pdf-to-a4",
+        "pdf-to-letter"
+      ]
+    },
+    {
+      "name": "pdf-reverse",
+      "category": "pdf",
+      "summary": "Reverse the page order",
+      "writesFiles": true,
+      "aliases": []
+    },
+    {
+      "name": "pdf-rotate",
+      "category": "pdf",
+      "summary": "Rotate pages by 90, 180 or 270 degrees",
+      "writesFiles": true,
+      "aliases": [
+        "rotate-pdf"
+      ]
+    },
+    {
+      "name": "pdf-screenshot",
+      "category": "pdf",
+      "summary": "Render a region of a page to an image; coordinates start at the top-left corner",
+      "writesFiles": true,
+      "aliases": []
+    },
+    {
+      "name": "pdf-sign",
+      "category": "pdf",
+      "summary": "Place a signature image and/or typed signature on pages (a visual signature, not a digital certificate)",
+      "writesFiles": true,
+      "aliases": [
+        "sign-pdf",
+        "pdf-signature"
+      ]
+    },
+    {
+      "name": "pdf-size-analyzer",
+      "category": "pdf",
+      "summary": "Break down what takes up space in a PDF: images, fonts, page content, metadata",
+      "writesFiles": false,
+      "aliases": []
+    },
+    {
+      "name": "pdf-split",
+      "category": "pdf",
+      "summary": "Split a PDF into several files by page ranges, every page or every N pages",
+      "writesFiles": true,
+      "aliases": [
+        "split-pdf",
+        "pdf-burst",
+        "pdf-split-every-page",
+        "pdf-split-every-n"
+      ]
+    },
+    {
+      "name": "pdf-structure",
+      "category": "pdf",
+      "summary": "Show the internal structure: object types, streams and filters, page tree, xref and revisions",
+      "writesFiles": false,
+      "aliases": []
+    },
+    {
+      "name": "pdf-to-html",
+      "category": "pdf",
+      "summary": "Convert a PDF's text to a clean HTML page with headings and paragraphs",
+      "writesFiles": true,
+      "aliases": []
+    },
+    {
+      "name": "pdf-to-image",
+      "category": "pdf",
+      "summary": "Render pages to PNG, JPG or WebP images at a chosen DPI",
+      "writesFiles": true,
+      "aliases": [
+        "pdf-to-images",
+        "pdf-to-png",
+        "pdf-to-jpg",
+        "pdf-to-jpeg",
+        "pdf-to-webp"
+      ]
+    },
+    {
+      "name": "pdf-to-text",
+      "category": "pdf",
+      "summary": "Extract the text of a PDF, page by page",
+      "writesFiles": true,
+      "aliases": [
+        "pdf-extract-text",
+        "pdf-text"
+      ]
+    },
+    {
+      "name": "pdf-unlock",
+      "category": "pdf",
+      "summary": "Remove the password and restrictions from a PDF you can open",
+      "writesFiles": true,
+      "aliases": [
+        "pdf-remove-password",
+        "pdf-decrypt"
+      ]
+    },
+    {
+      "name": "pdf-watermark",
+      "category": "pdf",
+      "summary": "Stamp a text or image watermark on pages, centered, tiled, top or bottom",
+      "writesFiles": true,
+      "aliases": [
+        "watermark-pdf"
+      ]
+    },
+    {
+      "name": "pdf-word-count",
+      "category": "pdf",
+      "summary": "Count words and characters in a PDF, per page and in total",
+      "writesFiles": false,
+      "aliases": [
+        "pdf-word-counter"
+      ]
+    },
+    {
+      "name": "pptx-to-pdf",
+      "category": "pdf",
+      "summary": "Convert a PowerPoint .pptx to PDF, one page per slide with its text and tables",
+      "writesFiles": true,
+      "aliases": [
+        "powerpoint-to-pdf"
+      ]
+    },
+    {
+      "name": "text-to-pdf",
+      "category": "pdf",
+      "summary": "Typeset plain text as a PDF with wrapping and pagination",
+      "writesFiles": true,
+      "aliases": [
+        "txt-to-pdf"
+      ]
+    },
+    {
+      "name": "audio-channels",
+      "category": "media",
+      "summary": "Mix to mono, duplicate to stereo, swap left and right, or extract one channel",
+      "writesFiles": true,
+      "aliases": [
+        "stereo-to-mono",
+        "mono-to-stereo",
+        "swap-channels",
+        "extract-left-channel",
+        "extract-right-channel"
+      ]
+    },
+    {
+      "name": "audio-converter",
+      "category": "media",
+      "summary": "Convert MP3, M4A, Ogg, FLAC, AIFF or a video's audio to WAV (16/24/32-bit float) or FLAC, optionally resampled",
+      "writesFiles": true,
+      "aliases": [
+        "audio-to-wav",
+        "mp3-to-wav",
+        "m4a-to-wav",
+        "ogg-to-wav",
+        "flac-to-wav",
+        "aiff-to-wav",
+        "wav-to-flac",
+        "audio-to-flac",
+        "audio-resampler"
+      ]
+    },
+    {
+      "name": "audio-fade",
+      "category": "media",
+      "summary": "Add a fade-in and/or fade-out to an audio file",
+      "writesFiles": true,
+      "aliases": [
+        "fade-in-audio",
+        "fade-out-audio"
+      ]
+    },
+    {
+      "name": "audio-inspector",
+      "category": "media",
+      "summary": "Show an audio file's format, codec, duration, sample rate, channels, bit depth, bitrate, peak, RMS, loudness and tags",
+      "writesFiles": false,
+      "aliases": [
+        "audio-info",
+        "audio-metadata",
+        "audio-analyzer",
+        "loudness-meter"
+      ]
+    },
+    {
+      "name": "audio-joiner",
+      "category": "media",
+      "summary": "Join several audio files into one, with gaps or crossfades, resampling to a common rate",
+      "writesFiles": true,
+      "aliases": [
+        "audio-merger",
+        "merge-audio",
+        "mp3-joiner"
+      ]
+    },
+    {
+      "name": "audio-pitch",
+      "category": "media",
+      "summary": "Shift the pitch of audio by semitones while keeping its length",
+      "writesFiles": true,
+      "aliases": [
+        "pitch-shifter",
+        "change-pitch"
+      ]
+    },
+    {
+      "name": "audio-spectrogram",
+      "category": "media",
+      "summary": "Render a spectrogram PNG and find the dominant frequency and its musical note",
+      "writesFiles": true,
+      "aliases": [
+        "spectrogram",
+        "pitch-detector",
+        "frequency-analyzer"
+      ]
+    },
+    {
+      "name": "audio-speed",
+      "category": "media",
+      "summary": "Speed up or slow down audio like a tape: pitch follows the speed",
+      "writesFiles": true,
+      "aliases": [
+        "change-audio-speed",
+        "nightcore",
+        "slowed-audio"
+      ]
+    },
+    {
+      "name": "audio-tempo",
+      "category": "media",
+      "summary": "Change the tempo of audio while keeping its pitch (WSOLA time-stretch)",
+      "writesFiles": true,
+      "aliases": [
+        "change-tempo",
+        "time-stretch"
+      ]
+    },
+    {
+      "name": "audio-trimmer",
+      "category": "media",
+      "summary": "Cut a section out of an audio file by start and end time, with optional fades",
+      "writesFiles": true,
+      "aliases": [
+        "audio-cutter",
+        "trim-audio",
+        "mp3-cutter",
+        "ringtone-maker"
+      ]
+    },
+    {
+      "name": "audio-volume",
+      "category": "media",
+      "summary": "Make audio louder or quieter by a gain in dB, with optional fades",
+      "writesFiles": true,
+      "aliases": [
+        "change-audio-volume",
+        "volume-booster",
+        "audio-gain"
+      ]
+    },
+    {
+      "name": "audio-waveform",
+      "category": "media",
+      "summary": "Render a waveform image (PNG or SVG) of an audio file",
+      "writesFiles": true,
+      "aliases": [
+        "waveform-generator",
+        "waveform-image",
+        "audio-waveform-svg"
+      ]
+    },
+    {
+      "name": "binaural-beats",
+      "category": "media",
+      "summary": "Generate stereo binaural beats: slightly different tones in each ear",
+      "writesFiles": true,
+      "aliases": []
+    },
+    {
+      "name": "dtmf-generator",
+      "category": "media",
+      "summary": "Generate telephone keypad (DTMF) tones for a number; a comma is a half-second pause",
+      "writesFiles": true,
+      "aliases": [
+        "dtmf-tones"
+      ]
+    },
+    {
+      "name": "extract-audio",
+      "category": "media",
+      "summary": "Save a video's soundtrack as WAV or FLAC (decoded, with optional trim and fades) or copy it losslessly to M4A",
+      "writesFiles": true,
+      "aliases": [
+        "video-to-audio",
+        "mp4-to-wav",
+        "mp4-to-m4a",
+        "video-to-wav"
+      ]
+    },
+    {
+      "name": "frequency-sweep",
+      "category": "media",
+      "summary": "Generate a sine sweep gliding between two frequencies, to test speakers and hearing",
+      "writesFiles": true,
+      "aliases": [
+        "sine-sweep",
+        "chirp-generator"
+      ]
+    },
+    {
+      "name": "metronome",
+      "category": "media",
+      "summary": "Generate an accurate metronome click track with accented downbeats, 30 to 260 BPM",
+      "writesFiles": true,
+      "aliases": [
+        "click-track",
+        "online-metronome"
+      ]
+    },
+    {
+      "name": "mute-video",
+      "category": "media",
+      "summary": "Remove the audio from an MP4/MOV video losslessly, without re-encoding",
+      "writesFiles": true,
+      "aliases": [
+        "remove-audio-from-video",
+        "silent-video"
+      ]
+    },
+    {
+      "name": "noise-generator",
+      "category": "media",
+      "summary": "Generate white, pink or brown noise for focus, sleep or acoustic testing",
+      "writesFiles": true,
+      "aliases": [
+        "white-noise",
+        "pink-noise",
+        "brown-noise"
+      ]
+    },
+    {
+      "name": "normalize-audio",
+      "category": "media",
+      "summary": "Set the level so the loudest peak or the integrated loudness (LUFS) hits a target",
+      "writesFiles": true,
+      "aliases": [
+        "audio-normalizer",
+        "loudness-normalizer",
+        "lufs-normalizer"
+      ]
+    },
+    {
+      "name": "remove-silence",
+      "category": "media",
+      "summary": "Cut long pauses and silent starts and ends out of audio",
+      "writesFiles": true,
+      "aliases": [
+        "silence-remover",
+        "trim-silence"
+      ]
+    },
+    {
+      "name": "reverse-audio",
+      "category": "media",
+      "summary": "Reverse audio so it plays backwards",
+      "writesFiles": true,
+      "aliases": [
+        "audio-reverser"
+      ]
+    },
+    {
+      "name": "tone-generator",
+      "category": "media",
+      "summary": "Generate a sine, square, sawtooth or triangle tone at any frequency",
+      "writesFiles": true,
+      "aliases": [
+        "sine-wave-generator",
+        "square-wave-generator",
+        "sawtooth-wave-generator",
+        "triangle-wave-generator",
+        "test-tone"
+      ]
+    },
+    {
+      "name": "video-inspector",
+      "category": "media",
+      "summary": "Show an MP4/MOV video's duration, tracks, codecs, resolution, frame rate, bitrate, rotation and creation time",
+      "writesFiles": false,
+      "aliases": [
+        "video-info",
+        "video-metadata",
+        "mp4-inspector"
+      ]
+    },
+    {
+      "name": "video-rotate",
+      "category": "media",
+      "summary": "Rotate or mirror an MP4/MOV video losslessly by setting its display matrix",
+      "writesFiles": true,
+      "aliases": [
+        "rotate-video",
+        "flip-video",
+        "mirror-video"
+      ]
+    },
+    {
+      "name": "video-speed",
+      "category": "media",
+      "summary": "Speed up or slow down an MP4/MOV video by rescaling its timestamps; the audio is time-stretched with its pitch kept",
+      "writesFiles": true,
+      "aliases": [
+        "change-video-speed",
+        "speed-up-video",
+        "slow-motion-video"
+      ]
+    },
+    {
+      "name": "video-trim",
+      "category": "media",
+      "summary": "Cut a clip out of an MP4/MOV video losslessly, without re-encoding",
+      "writesFiles": true,
+      "aliases": [
+        "trim-video",
+        "video-cutter",
+        "mp4-cutter"
+      ]
+    },
+    {
+      "name": "csv-analyze",
+      "category": "data",
+      "summary": "Profile every CSV column: type, filled and empty counts, unique values, min, max, mean and median",
+      "writesFiles": false,
+      "aliases": [
+        "csv-analyzer",
+        "csv-profile"
+      ]
+    },
+    {
+      "name": "csv-chart",
+      "category": "data",
+      "summary": "Draw a bar, line or pie chart from CSV columns as an SVG image",
+      "writesFiles": true,
+      "aliases": [
+        "csv-to-chart",
+        "csv-bar-chart",
+        "csv-line-chart",
+        "csv-pie-chart"
+      ]
+    },
+    {
+      "name": "csv-clean",
+      "category": "data",
+      "summary": "Trim cells, drop empty rows and columns, remove duplicate rows and normalize headers; with no step flags every step runs",
+      "writesFiles": true,
+      "aliases": [
+        "csv-cleaner"
+      ]
+    },
+    {
+      "name": "csv-delimiter",
+      "category": "data",
+      "summary": "Change the field separator of CSV data (comma, tab, semicolon, pipe) with correct quoting",
+      "writesFiles": true,
+      "aliases": [
+        "csv-delimiter-converter",
+        "tsv-to-csv",
+        "csv-to-tsv"
+      ]
+    },
+    {
+      "name": "csv-duplicates",
+      "category": "data",
+      "summary": "Find, remove or extract duplicate CSV rows, comparing all columns or chosen ones",
+      "writesFiles": true,
+      "aliases": [
+        "csv-dedupe"
+      ]
+    },
+    {
+      "name": "csv-format",
+      "category": "data",
+      "summary": "Render CSV as an aligned text table or a Markdown table",
+      "writesFiles": true,
+      "aliases": [
+        "csv-formatter",
+        "csv-to-markdown"
+      ]
+    },
+    {
+      "name": "csv-merge-columns",
+      "category": "data",
+      "summary": "Join several CSV columns into one with a separator",
+      "writesFiles": true,
+      "aliases": []
+    },
+    {
+      "name": "csv-missing",
+      "category": "data",
+      "summary": "Report, drop or fill missing CSV values (empty, NA, N/A, null, None, NaN, -)",
+      "writesFiles": true,
+      "aliases": [
+        "csv-missing-values"
+      ]
+    },
+    {
+      "name": "csv-sort-filter",
+      "category": "data",
+      "summary": "Sort CSV rows by columns, filter them with conditions like `age >= 18` or `name contains ann`, and pick columns",
+      "writesFiles": true,
+      "aliases": [
+        "csv-studio",
+        "csv-sort",
+        "csv-filter"
+      ]
+    },
+    {
+      "name": "csv-split-column",
+      "category": "data",
+      "summary": "Split one CSV column into several by a separator",
+      "writesFiles": true,
+      "aliases": []
+    },
+    {
+      "name": "csv-to-json",
+      "category": "data",
+      "summary": "Convert CSV to JSON objects, arrays or JSON Lines, optionally typing numbers, booleans and nulls",
+      "writesFiles": true,
+      "aliases": [
+        "tsv-to-json"
+      ]
+    },
+    {
+      "name": "csv-validate",
+      "category": "data",
+      "summary": "Check CSV for ragged rows, quoting problems, blank lines and bad headers, with line numbers",
+      "writesFiles": false,
+      "aliases": [
+        "csv-validator",
+        "csv-lint"
+      ]
+    },
+    {
+      "name": "json-diff",
+      "category": "data",
+      "summary": "Structural diff of two JSON documents with the JSON path of every change",
+      "writesFiles": false,
+      "aliases": [
+        "json-compare"
+      ]
+    },
+    {
+      "name": "json-flatten",
+      "category": "data",
+      "summary": "Flatten nested JSON into a single object of path keys",
+      "writesFiles": true,
+      "aliases": []
+    },
+    {
+      "name": "json-format",
+      "category": "data",
+      "summary": "Pretty-print or minify JSON with any indent, tabs and optional recursive key sorting",
+      "writesFiles": true,
+      "aliases": [
+        "json-formatter",
+        "json-beautifier",
+        "json-studio",
+        "json-minifier",
+        "json-minify",
+        "json-sort-keys"
+      ]
+    },
+    {
+      "name": "json-path",
+      "category": "data",
+      "summary": "Query JSON with a JSONPath expression (RFC 9535), like $.store.book[?@.price < 10].title",
+      "writesFiles": false,
+      "aliases": [
+        "jsonpath",
+        "json-query"
+      ]
+    },
+    {
+      "name": "json-schema",
+      "category": "data",
+      "summary": "Generate a JSON Schema (draft 2020-12) from one or more JSON samples",
+      "writesFiles": true,
+      "aliases": [
+        "json-schema-generator"
+      ]
+    },
+    {
+      "name": "json-to-csv",
+      "category": "data",
+      "summary": "Convert a JSON array of objects (or JSON Lines) to CSV, flattening nested objects into dotted columns",
+      "writesFiles": true,
+      "aliases": [
+        "json-to-tsv"
+      ]
+    },
+    {
+      "name": "json-tree",
+      "category": "data",
+      "summary": "Show JSON as an indented tree with the type and size of every node",
+      "writesFiles": false,
+      "aliases": [
+        "json-viewer"
+      ]
+    },
+    {
+      "name": "json-unflatten",
+      "category": "data",
+      "summary": "Rebuild nested JSON from an object of path keys like a.b[0].c",
+      "writesFiles": true,
+      "aliases": []
+    },
+    {
+      "name": "json-validate",
+      "category": "data",
+      "summary": "Check JSON and report the line and column of the first error with a readable message",
+      "writesFiles": false,
+      "aliases": [
+        "json-validator",
+        "json-lint"
+      ]
+    },
+    {
+      "name": "mock-data",
+      "category": "data",
+      "summary": "Generate realistic fake records (users, orders, products, companies...) or rows from a field:type schema, as JSON, CSV, SQL or TypeScript; seedable",
+      "writesFiles": true,
+      "aliases": [
+        "mock-data-generator",
+        "fake-data",
+        "mock-json",
+        "mock-csv",
+        "mock-sql"
+      ]
+    },
+    {
+      "name": "percentile",
+      "category": "data",
+      "summary": "Percentiles of a list of numbers, and the percentile rank of a value",
+      "writesFiles": false,
+      "aliases": [
+        "percentile-calculator"
+      ]
+    },
+    {
+      "name": "random-name",
+      "category": "data",
+      "summary": "Generate random person names, seedable, in several locales",
+      "writesFiles": false,
+      "aliases": [
+        "random-name-generator"
+      ]
+    },
+    {
+      "name": "sql-insert",
+      "category": "data",
+      "summary": "Generate SQL INSERT statements (and optionally CREATE TABLE) from CSV or JSON for PostgreSQL, MySQL, SQLite or SQL Server",
+      "writesFiles": true,
+      "aliases": [
+        "sql-insert-generator",
+        "csv-to-sql",
+        "json-to-sql"
+      ]
+    },
+    {
+      "name": "statistics",
+      "category": "data",
+      "summary": "Descriptive statistics: count, sum, mean, median, mode, range, variance, standard deviation, quartiles, IQR and outliers",
+      "writesFiles": false,
+      "aliases": [
+        "standard-deviation",
+        "standard-deviation-calculator",
+        "statistics-calculator",
+        "descriptive-statistics"
+      ]
+    },
+    {
+      "name": "toml-json",
+      "category": "data",
+      "summary": "Convert TOML to JSON or JSON to TOML",
+      "writesFiles": true,
+      "aliases": [
+        "toml-to-json",
+        "json-to-toml"
+      ]
+    },
+    {
+      "name": "xlsx-to-csv",
+      "category": "data",
+      "summary": "Convert Excel and OpenDocument spreadsheets (.xlsx, .xlsm, .xlsb, .xls, .ods) to CSV, TSV or JSON, one file per sheet",
+      "writesFiles": true,
+      "aliases": [
+        "excel-to-csv",
+        "ods-to-csv",
+        "xlsx-to-json",
+        "excel-to-json"
+      ]
+    },
+    {
+      "name": "xml-format",
+      "category": "data",
+      "summary": "Pretty-print or minify XML, keeping comments, CDATA and mixed content intact",
+      "writesFiles": true,
+      "aliases": [
+        "xml-formatter",
+        "xml-beautifier",
+        "xml-minifier"
+      ]
+    },
+    {
+      "name": "xml-to-json",
+      "category": "data",
+      "summary": "Convert XML to JSON with attributes, text and repeated elements as arrays",
+      "writesFiles": true,
+      "aliases": [
+        "xml-json-converter"
+      ]
+    },
+    {
+      "name": "xml-validate",
+      "category": "data",
+      "summary": "Check that XML is well-formed and report the line and column of the first error",
+      "writesFiles": false,
+      "aliases": [
+        "xml-validator"
+      ]
+    },
+    {
+      "name": "yaml-format",
+      "category": "data",
+      "summary": "Validate and normalize YAML, reporting the line and column of syntax errors",
+      "writesFiles": true,
+      "aliases": [
+        "yaml-formatter",
+        "yaml-validator"
+      ]
+    },
+    {
+      "name": "yaml-json",
+      "category": "data",
+      "summary": "Convert YAML to JSON or JSON to YAML, with multi-document YAML and merge keys",
+      "writesFiles": true,
+      "aliases": [
+        "yaml-to-json",
+        "json-to-yaml",
+        "yaml-json-converter"
+      ]
+    },
+    {
+      "name": "ascii-table",
+      "category": "developer",
+      "summary": "ASCII table with decimal, hex, octal, binary, character and control-code names",
+      "writesFiles": false,
+      "aliases": [
+        "ascii-chart"
+      ]
+    },
+    {
+      "name": "base32",
+      "category": "developer",
+      "summary": "Encode or decode base32 (RFC 4648 standard or extended hex, or Crockford)",
+      "writesFiles": false,
+      "aliases": [
+        "base32-encoder",
+        "base32-decoder"
+      ]
+    },
+    {
+      "name": "base64-decode",
+      "category": "developer",
+      "summary": "Decode base64 or a data: URL; text is printed, binary data is saved to a file with the right extension",
+      "writesFiles": true,
+      "aliases": [
+        "base64-decoder",
+        "base64-to-file",
+        "base64-to-image"
+      ]
+    },
+    {
+      "name": "base64-encode",
+      "category": "developer",
+      "summary": "Encode text or any file as base64, standard or URL-safe, optionally as a data URL",
+      "writesFiles": false,
+      "aliases": [
+        "base64",
+        "base64-encoder",
+        "base64-url-encode"
+      ]
+    },
+    {
+      "name": "chmod",
+      "category": "developer",
+      "summary": "Translate Unix permissions between octal (755), symbolic (u=rwx,g=rx,o=rx) and ls form (rwxr-xr-x), or apply a umask",
+      "writesFiles": false,
+      "aliases": [
+        "chmod-calculator",
+        "umask-calculator"
+      ]
+    },
+    {
+      "name": "cidr-split",
+      "category": "developer",
+      "summary": "Split a CIDR block into smaller subnets by new prefix length or by count",
+      "writesFiles": false,
+      "aliases": [
+        "cidr-splitter",
+        "subnet-divider"
+      ]
+    },
+    {
+      "name": "code-points",
+      "category": "developer",
+      "summary": "List the Unicode code points of text (U+1F600, 0x41 or 65), or build text from code points",
+      "writesFiles": false,
+      "aliases": [
+        "code-point-converter"
+      ]
+    },
+    {
+      "name": "conventional-commit",
+      "category": "developer",
+      "summary": "Build a Conventional Commits message, or validate an existing one",
+      "writesFiles": false,
+      "aliases": [
+        "commit-message",
+        "commitlint"
+      ]
+    },
+    {
+      "name": "cron",
+      "category": "developer",
+      "summary": "Explain a cron expression in plain English and list its next run times in a time zone",
+      "writesFiles": false,
+      "aliases": [
+        "cron-helper",
+        "cron-explainer",
+        "crontab-guru"
+      ]
+    },
+    {
+      "name": "css-format",
+      "category": "developer",
+      "summary": "Pretty-print CSS one declaration per line, with strings, url() and comments kept intact",
+      "writesFiles": false,
+      "aliases": [
+        "css-formatter",
+        "css-beautifier"
+      ]
+    },
+    {
+      "name": "css-minify",
+      "category": "developer",
+      "summary": "Minify CSS by removing comments and whitespace, leaving strings and url() untouched",
+      "writesFiles": false,
+      "aliases": [
+        "css-minifier"
+      ]
+    },
+    {
+      "name": "curl-convert",
+      "category": "developer",
+      "summary": "Convert a curl command into fetch, axios, Python requests, Go, PHP, HTTPie or Rust reqwest code",
+      "writesFiles": false,
+      "aliases": [
+        "curl-converter",
+        "curl-to-fetch",
+        "curl-to-python",
+        "curl-to-go",
+        "curl-to-axios",
+        "curl-to-php",
+        "curl-to-rust",
+        "curl-to-httpie"
+      ]
+    },
+    {
+      "name": "data-uri",
+      "category": "developer",
+      "summary": "Turn any file into a base64 data URI with its MIME type detected, ready for HTML, CSS or Markdown",
+      "writesFiles": false,
+      "aliases": [
+        "image-to-base64",
+        "file-to-base64",
+        "data-uri-generator"
+      ]
+    },
+    {
+      "name": "git-branch-name",
+      "category": "developer",
+      "summary": "Turn an issue title into a clean git branch name such as feature/ABC-12-add-login",
+      "writesFiles": false,
+      "aliases": [
+        "branch-name-generator"
+      ]
+    },
+    {
+      "name": "git-commands",
+      "category": "developer",
+      "summary": "Searchable reference of everyday git commands, each with how to undo it",
+      "writesFiles": false,
+      "aliases": [
+        "git-cheatsheet",
+        "git-undo"
+      ]
+    },
+    {
+      "name": "github-url-parse",
+      "category": "developer",
+      "summary": "Read owner, repo, branch, path and lines from any GitHub URL and build raw, clone, zip and API links",
+      "writesFiles": false,
+      "aliases": [
+        "github-url-parser",
+        "github-raw-url"
+      ]
+    },
+    {
+      "name": "gitignore",
+      "category": "developer",
+      "summary": "Build a .gitignore from built-in templates (Node, Python, Go, Rust, Java, Next.js, Vite, macOS, Windows, JetBrains, VS Code...), merged without duplicates",
+      "writesFiles": false,
+      "aliases": [
+        "gitignore-generator"
+      ]
+    },
+    {
+      "name": "hex-decode",
+      "category": "developer",
+      "summary": "Decode hexadecimal bytes (any spacing, 0x or \\x prefixes) back to text or a file",
+      "writesFiles": true,
+      "aliases": [
+        "hex-decoder",
+        "hex-to-text"
+      ]
+    },
+    {
+      "name": "hex-encode",
+      "category": "developer",
+      "summary": "Encode text or a file as hexadecimal bytes",
+      "writesFiles": false,
+      "aliases": [
+        "hex-encoder",
+        "text-to-hex"
+      ]
+    },
+    {
+      "name": "html-decode",
+      "category": "developer",
+      "summary": "Decode HTML entities (named, decimal and hex) back to plain characters",
+      "writesFiles": false,
+      "aliases": [
+        "html-entity-decoder",
+        "html-unescape"
+      ]
+    },
+    {
+      "name": "html-encode",
+      "category": "developer",
+      "summary": "Escape text as HTML entities: just the special characters, or every non-ASCII character too",
+      "writesFiles": false,
+      "aliases": [
+        "html-entities",
+        "html-encoder",
+        "html-escape"
+      ]
+    },
+    {
+      "name": "html-format",
+      "category": "developer",
+      "summary": "Pretty-print HTML with consistent indentation, keeping pre, textarea, script and style content intact",
+      "writesFiles": false,
+      "aliases": [
+        "html-formatter",
+        "html-beautifier"
+      ]
+    },
+    {
+      "name": "html-minify",
+      "category": "developer",
+      "summary": "Minify HTML: drop comments and collapse whitespace, keeping pre and textarea exact and minifying inline CSS",
+      "writesFiles": false,
+      "aliases": [
+        "html-minifier"
+      ]
+    },
+    {
+      "name": "http-headers",
+      "category": "developer",
+      "summary": "Reference for common HTTP request, response and security headers with examples",
+      "writesFiles": false,
+      "aliases": [
+        "http-headers-reference",
+        "http-header-lookup"
+      ]
+    },
+    {
+      "name": "http-snippet",
+      "category": "developer",
+      "summary": "Generate an HTTP request as curl, fetch, axios, Python, Go, PHP, HTTPie or Rust code from method, URL, headers and body",
+      "writesFiles": false,
+      "aliases": [
+        "curl-generator",
+        "fetch-generator",
+        "axios-generator",
+        "httpie-generator",
+        "python-requests-generator"
+      ]
+    },
+    {
+      "name": "http-status",
+      "category": "developer",
+      "summary": "Look up HTTP status codes by number, class (4xx) or keyword, or list them all",
+      "writesFiles": false,
+      "aliases": [
+        "http-status-codes",
+        "status-code-lookup"
+      ]
+    },
+    {
+      "name": "ip-convert",
+      "category": "developer",
+      "summary": "Convert an IP address between dotted, integer, hex, binary, IPv4-mapped IPv6 and reverse-DNS forms",
+      "writesFiles": false,
+      "aliases": [
+        "ip-converter",
+        "ip-to-decimal",
+        "ip-to-binary"
+      ]
+    },
+    {
+      "name": "ip-range-to-cidr",
+      "category": "developer",
+      "summary": "Turn an IP range (start and end) into the smallest list of CIDR blocks",
+      "writesFiles": false,
+      "aliases": [
+        "range-to-cidr"
+      ]
+    },
+    {
+      "name": "json-escape",
+      "category": "developer",
+      "summary": "Escape text into a JSON string literal, or unescape a JSON string back to text",
+      "writesFiles": false,
+      "aliases": [
+        "json-unescape",
+        "json-stringify"
+      ]
+    },
+    {
+      "name": "json-to-typescript",
+      "category": "developer",
+      "summary": "Generate TypeScript interfaces from JSON samples, with optional fields and union types",
+      "writesFiles": true,
+      "aliases": [
+        "json-to-ts",
+        "json-to-interface"
+      ]
+    },
+    {
+      "name": "jwt-decode",
+      "category": "developer",
+      "summary": "Decode a JSON Web Token: header, claims, issued/expiry times and status, with optional signature verification",
+      "writesFiles": false,
+      "aliases": [
+        "jwt-decoder",
+        "jwt-inspect",
+        "jwt-verify"
+      ]
+    },
+    {
+      "name": "jwt-sign",
+      "category": "developer",
+      "summary": "Create a signed JSON Web Token with HS256/384/512, RS256/384/512, PS256/384/512, ES256/384 or EdDSA",
+      "writesFiles": false,
+      "aliases": [
+        "jwt-generator",
+        "jwt-encode"
+      ]
+    },
+    {
+      "name": "mime-lookup",
+      "category": "developer",
+      "summary": "Find the MIME type for a file extension or name, or the extensions for a MIME type",
+      "writesFiles": false,
+      "aliases": [
+        "mime-type-lookup",
+        "mime-types"
+      ]
+    },
+    {
+      "name": "nanoid",
+      "category": "developer",
+      "summary": "Generate compact, URL-safe Nano IDs with a custom size or alphabet",
+      "writesFiles": false,
+      "aliases": [
+        "nanoid-generator"
+      ]
+    },
+    {
+      "name": "number-base",
+      "category": "developer",
+      "summary": "Convert whole numbers of any size between bases 2 to 36 (binary, octal, decimal, hex, base36...)",
+      "writesFiles": false,
+      "aliases": [
+        "number-base-converter",
+        "base-converter",
+        "hex-to-decimal",
+        "decimal-to-hex",
+        "decimal-to-binary",
+        "binary-to-decimal"
+      ]
+    },
+    {
+      "name": "query-string-build",
+      "category": "developer",
+      "summary": "Build a URL query string from a JSON object, with arrays and nested objects",
+      "writesFiles": false,
+      "aliases": [
+        "query-string-builder"
+      ]
+    },
+    {
+      "name": "query-string-parse",
+      "category": "developer",
+      "summary": "Parse a query string or URL into JSON; repeated and key[] parameters become arrays, a[b] nests",
+      "writesFiles": false,
+      "aliases": [
+        "query-string-parser",
+        "query-params"
+      ]
+    },
+    {
+      "name": "random-string",
+      "category": "developer",
+      "summary": "Generate random strings from letters, digits, hex, symbols or your own alphabet",
+      "writesFiles": false,
+      "aliases": [
+        "random-string-generator",
+        "random-token"
+      ]
+    },
+    {
+      "name": "regex-escape",
+      "category": "developer",
+      "summary": "Escape text so it matches literally inside a regular expression",
+      "writesFiles": false,
+      "aliases": [
+        "escape-regex"
+      ]
+    },
+    {
+      "name": "regex-extract",
+      "category": "developer",
+      "summary": "Pull out every match of a regular expression, or one capture group of it, one per line",
+      "writesFiles": false,
+      "aliases": [
+        "regex-match-extractor",
+        "regex-extractor"
+      ]
+    },
+    {
+      "name": "regex-library",
+      "category": "developer",
+      "summary": "Ready-made regular expressions for emails, URLs, IPs, dates, UUIDs, colors, phones, postal codes, semver and more; list, show or test them",
+      "writesFiles": false,
+      "aliases": [
+        "common-regex",
+        "regex-cheatsheet"
+      ]
+    },
+    {
+      "name": "regex-split",
+      "category": "developer",
+      "summary": "Split text wherever a regular expression matches",
+      "writesFiles": false,
+      "aliases": [
+        "regex-splitter"
+      ]
+    },
+    {
+      "name": "regex-test",
+      "category": "developer",
+      "summary": "Run a regular expression against text and list every match with positions, numbered and named groups",
+      "writesFiles": false,
+      "aliases": [
+        "regex-tester",
+        "regex-match"
+      ]
+    },
+    {
+      "name": "semver-bump",
+      "category": "developer",
+      "summary": "Increment a version the way npm version does: major, minor, patch, pre* or prerelease",
+      "writesFiles": false,
+      "aliases": [
+        "version-bump"
+      ]
+    },
+    {
+      "name": "semver-compare",
+      "category": "developer",
+      "summary": "Compare two semantic versions, or sort a list of them, using semver precedence",
+      "writesFiles": false,
+      "aliases": [
+        "semver-sort"
+      ]
+    },
+    {
+      "name": "semver-parse",
+      "category": "developer",
+      "summary": "Parse a semantic version into major, minor, patch, prerelease and build, with its next versions",
+      "writesFiles": false,
+      "aliases": [
+        "semver-parser",
+        "semver-validate"
+      ]
+    },
+    {
+      "name": "semver-range",
+      "category": "developer",
+      "summary": "Check versions against an npm range (^1.2, ~1.2.3, >=1 <2, 1.x, 1 - 2, ||) and find the best match",
+      "writesFiles": false,
+      "aliases": [
+        "semver-calculator",
+        "semver-checker",
+        "npm-range"
+      ]
+    },
+    {
+      "name": "sql-format",
+      "category": "developer",
+      "summary": "Pretty-print SQL with indentation and optional keyword case",
+      "writesFiles": true,
+      "aliases": [
+        "sql-formatter",
+        "sql-beautifier"
+      ]
+    },
+    {
+      "name": "sql-in-clause",
+      "category": "developer",
+      "summary": "Turn a list of values into a SQL IN (...) clause with correct quoting",
+      "writesFiles": false,
+      "aliases": []
+    },
+    {
+      "name": "sql-minify",
+      "category": "developer",
+      "summary": "Minify SQL: strip comments and collapse whitespace, keeping strings and quoted names intact",
+      "writesFiles": true,
+      "aliases": [
+        "sql-minifier"
+      ]
+    },
+    {
+      "name": "subnet",
+      "category": "developer",
+      "summary": "IPv4 and IPv6 subnet calculator: network, broadcast, masks, host range, address count and type",
+      "writesFiles": false,
+      "aliases": [
+        "subnet-calculator",
+        "ip-subnet-calculator",
+        "cidr-calculator",
+        "ipv6-calculator"
+      ]
+    },
+    {
+      "name": "text-codes",
+      "category": "developer",
+      "summary": "Convert text to binary, octal, decimal (ASCII) or hex codes and back",
+      "writesFiles": false,
+      "aliases": [
+        "binary-converter",
+        "text-to-binary",
+        "binary-to-text",
+        "ascii-converter",
+        "text-to-ascii",
+        "octal-converter"
+      ]
+    },
+    {
+      "name": "timestamp",
+      "category": "developer",
+      "summary": "Convert between Unix time (s, ms, us, ns), ISO 8601, RFC 2822 and HTTP dates in any IANA time zone, with relative time",
+      "writesFiles": false,
+      "aliases": [
+        "timestamp-converter",
+        "unix-timestamp",
+        "epoch-converter"
+      ]
+    },
+    {
+      "name": "unicode-escape",
+      "category": "developer",
+      "summary": "Escape text as \\u sequences (JS, ES6, Python, Rust, CSS, HTML) or decode any of those escapes",
+      "writesFiles": false,
+      "aliases": [
+        "unicode-converter",
+        "unicode-unescape"
+      ]
+    },
+    {
+      "name": "unicode-inspect",
+      "category": "developer",
+      "summary": "Show every character's code point, name, category, UTF-8 bytes and UTF-16 units",
+      "writesFiles": false,
+      "aliases": [
+        "unicode-inspector",
+        "character-info"
+      ]
+    },
+    {
+      "name": "url-clean",
+      "category": "developer",
+      "summary": "Strip utm_ and other tracking parameters (fbclid, gclid, msclkid, mc_eid, igshid...) from every URL in the text",
+      "writesFiles": false,
+      "aliases": [
+        "url-cleaner",
+        "utm-cleaner",
+        "tracking-param-remover"
+      ]
+    },
+    {
+      "name": "url-decode",
+      "category": "developer",
+      "summary": "Decode percent-encoded URL text; malformed escapes are left as they are",
+      "writesFiles": false,
+      "aliases": [
+        "url-decoder",
+        "percent-decode"
+      ]
+    },
+    {
+      "name": "url-encode",
+      "category": "developer",
+      "summary": "Percent-encode text for URLs: a component, a whole URI, form data or every reserved character",
+      "writesFiles": false,
+      "aliases": [
+        "url-encoder",
+        "percent-encode"
+      ]
+    },
+    {
+      "name": "url-parse",
+      "category": "developer",
+      "summary": "Split a URL into scheme, user, host, port, path segments, query parameters and fragment",
+      "writesFiles": false,
+      "aliases": [
+        "url-parser"
+      ]
+    },
+    {
+      "name": "user-agent",
+      "category": "developer",
+      "summary": "Parse a User-Agent string into browser, engine, operating system and device",
+      "writesFiles": false,
+      "aliases": [
+        "user-agent-parser",
+        "ua-parser"
+      ]
+    },
+    {
+      "name": "utm-build",
+      "category": "developer",
+      "summary": "Add utm_source, utm_medium, utm_campaign and other campaign parameters to a URL",
+      "writesFiles": false,
+      "aliases": [
+        "utm-builder",
+        "campaign-url-builder"
+      ]
+    },
+    {
+      "name": "uuid",
+      "category": "developer",
+      "summary": "Generate UUIDs: random v4, time-ordered v7, name-based v5, nil or max, in several formats",
+      "writesFiles": false,
+      "aliases": [
+        "uuid-generator",
+        "guid-generator",
+        "uuid-v4",
+        "uuid-v7",
+        "uuid-v5"
+      ]
+    },
+    {
+      "name": "uuid-inspect",
+      "category": "developer",
+      "summary": "Validate a UUID and show its version, variant, embedded timestamp and other forms",
+      "writesFiles": false,
+      "aliases": [
+        "uuid-validator",
+        "uuid-parser"
+      ]
+    },
+    {
+      "name": "case",
+      "category": "text",
+      "summary": "Convert text between camelCase, snake_case, kebab-case, Title Case and other cases",
+      "writesFiles": false,
+      "aliases": [
+        "case-converter",
+        "camel-case",
+        "pascal-case",
+        "snake-case",
+        "kebab-case",
+        "constant-case",
+        "dot-case",
+        "path-case",
+        "lowercase",
+        "uppercase",
+        "title-case",
+        "sentence-case"
+      ]
+    },
+    {
+      "name": "dedupe-lines",
+      "category": "text",
+      "summary": "Remove repeated lines, keeping the first of each",
+      "writesFiles": false,
+      "aliases": [
+        "remove-duplicate-lines"
+      ]
+    },
+    {
+      "name": "duplicate-words",
+      "category": "text",
+      "summary": "Find accidental doubled words like \"the the\"",
+      "writesFiles": false,
+      "aliases": [
+        "duplicate-word-finder"
+      ]
+    },
+    {
+      "name": "extract",
+      "category": "text",
+      "summary": "Pull URLs, emails, numbers, phone numbers, hashtags, mentions or IP addresses out of text",
+      "writesFiles": false,
+      "aliases": [
+        "extract-urls",
+        "extract-emails",
+        "extract-numbers",
+        "extract-phone-numbers",
+        "extract-hashtags",
+        "extract-mentions"
+      ]
+    },
+    {
+      "name": "find-replace",
+      "category": "text",
+      "summary": "Find and replace text with plain or regular-expression search",
+      "writesFiles": false,
+      "aliases": []
+    },
+    {
+      "name": "html-to-markdown",
+      "category": "text",
+      "summary": "Convert HTML to clean Markdown",
+      "writesFiles": false,
+      "aliases": []
+    },
+    {
+      "name": "line-numbers",
+      "category": "text",
+      "summary": "Add or remove line numbers",
+      "writesFiles": false,
+      "aliases": []
+    },
+    {
+      "name": "lorem-ipsum",
+      "category": "text",
+      "summary": "Generate placeholder words, sentences or paragraphs",
+      "writesFiles": false,
+      "aliases": []
+    },
+    {
+      "name": "markdown-format",
+      "category": "text",
+      "summary": "Reformat Markdown consistently: headings, lists, emphasis, code fences and tables",
+      "writesFiles": false,
+      "aliases": [
+        "markdown-formatter"
+      ]
+    },
+    {
+      "name": "markdown-links",
+      "category": "text",
+      "summary": "List every link and image in a Markdown document",
+      "writesFiles": false,
+      "aliases": [
+        "markdown-link-extractor"
+      ]
+    },
+    {
+      "name": "markdown-to-html",
+      "category": "text",
+      "summary": "Convert Markdown (with tables, task lists and footnotes) to HTML",
+      "writesFiles": false,
+      "aliases": [
+        "markdown-preview"
+      ]
+    },
+    {
+      "name": "markdown-toc",
+      "category": "text",
+      "summary": "Generate a linked table of contents from Markdown headings",
+      "writesFiles": false,
+      "aliases": []
+    },
+    {
+      "name": "morse-code",
+      "category": "text",
+      "summary": "Convert text to Morse code or Morse code back to text",
+      "writesFiles": false,
+      "aliases": []
+    },
+    {
+      "name": "plain-text",
+      "category": "text",
+      "summary": "Turn Unicode-styled text (bold, italic, circled, small caps...) back into normal letters",
+      "writesFiles": false,
+      "aliases": [
+        "fancy-to-plain-text"
+      ]
+    },
+    {
+      "name": "quotes",
+      "category": "text",
+      "summary": "Turn curly quotes and apostrophes into straight ones, or the reverse",
+      "writesFiles": false,
+      "aliases": [
+        "smart-quotes"
+      ]
+    },
+    {
+      "name": "remove-empty-lines",
+      "category": "text",
+      "summary": "Delete blank and whitespace-only lines",
+      "writesFiles": false,
+      "aliases": []
+    },
+    {
+      "name": "remove-extra-spaces",
+      "category": "text",
+      "summary": "Collapse runs of spaces and tabs into one space",
+      "writesFiles": false,
+      "aliases": []
+    },
+    {
+      "name": "repeated-phrases",
+      "category": "text",
+      "summary": "Find phrases of two or more words that appear more than once",
+      "writesFiles": false,
+      "aliases": [
+        "repeated-phrase-finder"
+      ]
+    },
+    {
+      "name": "reverse-lines",
+      "category": "text",
+      "summary": "Reverse the order of lines",
+      "writesFiles": false,
+      "aliases": []
+    },
+    {
+      "name": "reverse-text",
+      "category": "text",
+      "summary": "Reverse text by characters or by words",
+      "writesFiles": false,
+      "aliases": []
+    },
+    {
+      "name": "rot13",
+      "category": "text",
+      "summary": "Rotate letters by 13 (or any shift), the classic Caesar cipher",
+      "writesFiles": false,
+      "aliases": [
+        "caesar-cipher"
+      ]
+    },
+    {
+      "name": "shuffle-lines",
+      "category": "text",
+      "summary": "Randomize the order of lines",
+      "writesFiles": false,
+      "aliases": []
+    },
+    {
+      "name": "slug",
+      "category": "text",
+      "summary": "Turn a title into a clean URL slug",
+      "writesFiles": false,
+      "aliases": [
+        "slug-generator"
+      ]
+    },
+    {
+      "name": "sort-lines",
+      "category": "text",
+      "summary": "Sort lines alphabetically, naturally, numerically or by length",
+      "writesFiles": false,
+      "aliases": []
+    },
+    {
+      "name": "strip-html",
+      "category": "text",
+      "summary": "Remove HTML tags and decode entities, leaving plain text",
+      "writesFiles": false,
+      "aliases": [
+        "strip-html-tags"
+      ]
+    },
+    {
+      "name": "text-clean",
+      "category": "text",
+      "summary": "Clean pasted text: normalize line endings, remove invisible characters, collapse spaces and blank lines",
+      "writesFiles": false,
+      "aliases": [
+        "text-cleaner"
+      ]
+    },
+    {
+      "name": "text-diff",
+      "category": "text",
+      "summary": "Compare two texts and show the differences as a unified diff",
+      "writesFiles": false,
+      "aliases": [
+        "diff-checker",
+        "markdown-diff"
+      ]
+    },
+    {
+      "name": "text-stats",
+      "category": "text",
+      "summary": "Count words, characters, bytes, lines, sentences and paragraphs, with reading time and readability",
+      "writesFiles": false,
+      "aliases": [
+        "word-counter",
+        "character-counter",
+        "reading-time",
+        "sentence-counter",
+        "paragraph-counter",
+        "line-counter",
+        "text-analyzer"
+      ]
+    },
+    {
+      "name": "trim-whitespace",
+      "category": "text",
+      "summary": "Remove spaces and tabs at the start and/or end of every line",
+      "writesFiles": false,
+      "aliases": []
+    },
+    {
+      "name": "whitespace-visualizer",
+      "category": "text",
+      "summary": "Reveal tabs, non-breaking spaces, zero-width and other invisible characters",
+      "writesFiles": false,
+      "aliases": []
+    },
+    {
+      "name": "word-frequency",
+      "category": "text",
+      "summary": "Most used words, with common stop words optionally ignored",
+      "writesFiles": false,
+      "aliases": []
+    },
+    {
+      "name": "app-icon-generator",
+      "category": "design",
+      "summary": "Make every iOS (AppIcon.appiconset with Contents.json) and Android launcher icon size from one image",
+      "writesFiles": true,
+      "aliases": [
+        "ios-app-icon",
+        "android-app-icon"
+      ]
+    },
+    {
+      "name": "background-generator",
+      "category": "design",
+      "summary": "Make layered waves, peaks, blobs or ring backgrounds from a palette",
+      "writesFiles": true,
+      "aliases": [
+        "wave-generator",
+        "blob-background"
+      ]
+    },
+    {
+      "name": "border-radius",
+      "category": "design",
+      "summary": "Generate a CSS border-radius with per-corner values and the shortest shorthand",
+      "writesFiles": false,
+      "aliases": [
+        "border-radius-generator",
+        "css-border-radius"
+      ]
+    },
+    {
+      "name": "clamp-generator",
+      "category": "design",
+      "summary": "Fluid CSS clamp() that scales a size between two viewport widths, with sizes at common screens",
+      "writesFiles": false,
+      "aliases": [
+        "responsive-font-calculator",
+        "css-clamp-generator",
+        "fluid-typography-calculator"
+      ]
+    },
+    {
+      "name": "code-to-image",
+      "category": "design",
+      "summary": "Turn source code into a shareable image with a window frame, syntax colors and the bundled mono font",
+      "writesFiles": true,
+      "aliases": [
+        "code-screenshot",
+        "carbon-image"
+      ]
+    },
+    {
+      "name": "color-blindness-simulator",
+      "category": "design",
+      "summary": "Show how an image looks with protanopia, deuteranopia, tritanopia or achromatopsia (Machado 2009 model)",
+      "writesFiles": true,
+      "aliases": [
+        "image-color-blindness",
+        "colorblind-simulator"
+      ]
+    },
+    {
+      "name": "color-extractor",
+      "category": "design",
+      "summary": "Find the dominant colors of an image with k-means, as hex codes with shares, and optionally a swatch PNG",
+      "writesFiles": true,
+      "aliases": [
+        "image-palette",
+        "palette-from-image"
+      ]
+    },
+    {
+      "name": "color-tools",
+      "category": "design",
+      "summary": "Convert any CSS color to hex, rgb, hsl, hsv, hwb, cmyk, lab, lch, oklab and oklch, with the nearest named color",
+      "writesFiles": false,
+      "aliases": [
+        "color-converter",
+        "hex-to-rgb",
+        "rgb-to-hex",
+        "hex-to-hsl",
+        "hsl-to-hex",
+        "rgb-to-hsl",
+        "hex-to-cmyk",
+        "cmyk-to-hex",
+        "hex-to-oklch",
+        "color-name-finder",
+        "color-picker"
+      ]
+    },
+    {
+      "name": "contrast-checker",
+      "category": "design",
+      "summary": "WCAG 2 contrast ratio of two colors with AA and AAA results, and a passing color suggestion",
+      "writesFiles": false,
+      "aliases": [
+        "color-contrast-checker",
+        "wcag-contrast-checker",
+        "accessible-color"
+      ]
+    },
+    {
+      "name": "css-blob-generator",
+      "category": "design",
+      "summary": "Generate an organic blob as an SVG path and as a CSS border-radius shape",
+      "writesFiles": false,
+      "aliases": [
+        "blob-generator",
+        "svg-blob-generator"
+      ]
+    },
+    {
+      "name": "css-button-generator",
+      "category": "design",
+      "summary": "Generate a styled button: CSS with hover, active and focus states plus the HTML",
+      "writesFiles": false,
+      "aliases": [
+        "button-generator"
+      ]
+    },
+    {
+      "name": "css-gradient",
+      "category": "design",
+      "summary": "Build linear, radial or conic CSS gradients from a list of colors",
+      "writesFiles": false,
+      "aliases": [
+        "css-gradient-generator",
+        "linear-gradient",
+        "radial-gradient",
+        "conic-gradient"
+      ]
+    },
+    {
+      "name": "css-noise-generator",
+      "category": "design",
+      "summary": "Generate a grain or noise texture as an inline SVG data URI for CSS backgrounds",
+      "writesFiles": false,
+      "aliases": [
+        "grain-generator"
+      ]
+    },
+    {
+      "name": "css-pattern-generator",
+      "category": "design",
+      "summary": "Generate pure-CSS background patterns: dots, grid, lines, stripes, checkerboard, zigzag",
+      "writesFiles": false,
+      "aliases": [
+        "background-pattern-generator",
+        "css-background-pattern"
+      ]
+    },
+    {
+      "name": "css-shadow",
+      "category": "design",
+      "summary": "Generate a CSS box-shadow, optionally as smooth stacked layers",
+      "writesFiles": false,
+      "aliases": [
+        "box-shadow-generator",
+        "css-box-shadow",
+        "shadow-generator"
+      ]
+    },
+    {
+      "name": "favicon-generator",
+      "category": "design",
+      "summary": "Turn an image or SVG into favicon.ico, PNG icons, an Apple touch icon and a web manifest",
+      "writesFiles": true,
+      "aliases": [
+        "ico-generator"
+      ]
+    },
+    {
+      "name": "font-inspector",
+      "category": "design",
+      "summary": "Read a TTF, OTF or TTC font's names, metrics, glyph count, variable axes, OpenType features and script coverage, with an optional sample image",
+      "writesFiles": true,
+      "aliases": [
+        "font-info",
+        "font-preview"
+      ]
+    },
+    {
+      "name": "font-pairing",
+      "category": "design",
+      "summary": "Curated heading and body Google Font pairs with ready @import and CSS",
+      "writesFiles": false,
+      "aliases": [
+        "font-pairing-generator",
+        "google-font-pairs"
+      ]
+    },
+    {
+      "name": "glassmorphism-generator",
+      "category": "design",
+      "summary": "Generate frosted-glass CSS with backdrop blur, translucent fill and a light border",
+      "writesFiles": false,
+      "aliases": [
+        "glassmorphism"
+      ]
+    },
+    {
+      "name": "golden-ratio",
+      "category": "design",
+      "summary": "Golden ratio (1.618) companions of a number: larger, smaller, split and a phi sequence",
+      "writesFiles": false,
+      "aliases": [
+        "golden-ratio-calculator"
+      ]
+    },
+    {
+      "name": "gradient-image",
+      "category": "design",
+      "summary": "Make a linear or radial gradient image from any colors, as PNG, JPG, WebP or SVG, with the matching CSS",
+      "writesFiles": true,
+      "aliases": [
+        "gradient-generator",
+        "gradient-wallpaper"
+      ]
+    },
+    {
+      "name": "grid-calculator",
+      "category": "design",
+      "summary": "Column and gutter widths for a layout grid, every column span, and the CSS grid rule",
+      "writesFiles": false,
+      "aliases": [
+        "css-grid-calculator",
+        "column-width-calculator"
+      ]
+    },
+    {
+      "name": "mesh-gradient-generator",
+      "category": "design",
+      "summary": "Make a soft mesh gradient of blurred color blobs, with optional film grain",
+      "writesFiles": true,
+      "aliases": [
+        "aurora-gradient"
+      ]
+    },
+    {
+      "name": "neo-brutalism-generator",
+      "category": "design",
+      "summary": "Generate neo-brutalist CSS: thick borders, hard offset shadows and a pressable hover",
+      "writesFiles": false,
+      "aliases": [
+        "neubrutalism-generator"
+      ]
+    },
+    {
+      "name": "neumorphism-generator",
+      "category": "design",
+      "summary": "Generate soft-UI (neumorphism) CSS with paired light and dark shadows",
+      "writesFiles": false,
+      "aliases": [
+        "neumorphism"
+      ]
+    },
+    {
+      "name": "noise-texture",
+      "category": "design",
+      "summary": "Make film grain, cloud or turbulence noise textures (seamless) over a base color",
+      "writesFiles": true,
+      "aliases": [
+        "noise-texture-generator",
+        "film-grain-texture"
+      ]
+    },
+    {
+      "name": "palette-generator",
+      "category": "design",
+      "summary": "Build color harmonies, tints, shades or a 50 to 950 scale from one color, as hex and CSS variables",
+      "writesFiles": false,
+      "aliases": [
+        "color-palette-generator",
+        "color-scale-generator",
+        "tailwind-color-generator",
+        "complementary-colors",
+        "analogous-colors",
+        "triadic-colors",
+        "tetradic-colors",
+        "split-complementary-colors",
+        "monochromatic-colors",
+        "tint-generator",
+        "shade-generator"
+      ]
+    },
+    {
+      "name": "pattern-generator",
+      "category": "design",
+      "summary": "Make seamless dot, grid, stripe, diagonal, checker, zigzag, cross, triangle, wave or ring patterns",
+      "writesFiles": true,
+      "aliases": [
+        "seamless-pattern"
+      ]
+    },
+    {
+      "name": "placeholder-image",
+      "category": "design",
+      "summary": "Make a placeholder image of any size with its dimensions or custom text, as PNG, JPG, WebP or SVG",
+      "writesFiles": true,
+      "aliases": [
+        "dummy-image"
+      ]
+    },
+    {
+      "name": "px-to-rem",
+      "category": "design",
+      "summary": "Convert between px, rem and em for one or many values",
+      "writesFiles": false,
+      "aliases": [
+        "rem-to-px",
+        "px-to-em",
+        "em-to-px",
+        "rem-converter"
+      ]
+    },
+    {
+      "name": "random-color",
+      "category": "design",
+      "summary": "Generate random colors from a secure random source",
+      "writesFiles": false,
+      "aliases": [
+        "random-color-generator"
+      ]
+    },
+    {
+      "name": "screenshot-mockup",
+      "category": "design",
+      "summary": "Frame a screenshot in a browser window, macOS or Windows window, phone or laptop, on a backdrop with a shadow",
+      "writesFiles": true,
+      "aliases": [
+        "browser-mockup",
+        "macos-window-frame",
+        "windows-window-frame",
+        "phone-mockup",
+        "laptop-mockup",
+        "device-mockup"
+      ]
+    },
+    {
+      "name": "spacing-calculator",
+      "category": "design",
+      "summary": "Spacing scale (linear, geometric or Tailwind-style) as px, rem and CSS variables",
+      "writesFiles": false,
+      "aliases": [
+        "spacing-scale-generator",
+        "spacing-system"
+      ]
+    },
+    {
+      "name": "sprite-sheet-generator",
+      "category": "design",
+      "summary": "Pack images into one PNG sprite sheet with matching CSS classes and a JSON frame map",
+      "writesFiles": true,
+      "aliases": [
+        "css-sprite-generator"
+      ]
+    },
+    {
+      "name": "svg-inspector",
+      "category": "design",
+      "summary": "Report an SVG's size, viewBox, element counts, colors, fonts, embedded images and risky content",
+      "writesFiles": false,
+      "aliases": []
+    },
+    {
+      "name": "svg-optimizer",
+      "category": "design",
+      "summary": "Shrink SVG files: drop comments, metadata and editor junk, round numbers and collapse whitespace",
+      "writesFiles": true,
+      "aliases": [
+        "svg-tools",
+        "svg-minifier"
+      ]
+    },
+    {
+      "name": "svg-to-png",
+      "category": "design",
+      "summary": "Render SVG files to PNG, JPG or WebP at any size, with the bundled fonts",
+      "writesFiles": true,
+      "aliases": [
+        "svg-rasterizer"
+      ]
+    },
+    {
+      "name": "text-favicon",
+      "category": "design",
+      "summary": "Make a favicon set from a letter, initials or an emoji on a colored shape",
+      "writesFiles": true,
+      "aliases": [
+        "emoji-favicon",
+        "letter-favicon"
+      ]
+    },
+    {
+      "name": "text-shadow-generator",
+      "category": "design",
+      "summary": "Generate CSS text-shadow: custom, glow, neon, outline or 3D",
+      "writesFiles": false,
+      "aliases": [
+        "css-text-shadow",
+        "neon-text-generator"
+      ]
+    },
+    {
+      "name": "type-scale",
+      "category": "design",
+      "summary": "Modular type scale from a base size and ratio, as px, rem and CSS variables",
+      "writesFiles": false,
+      "aliases": [
+        "type-scale-generator",
+        "modular-scale",
+        "typography-scale"
+      ]
+    },
+    {
+      "name": "viewport-calculator",
+      "category": "design",
+      "summary": "Convert a size between px, vw, vh, vmin, vmax and rem for a given viewport",
+      "writesFiles": false,
+      "aliases": [
+        "px-to-vw",
+        "vw-to-px",
+        "px-to-vh"
+      ]
+    },
+    {
+      "name": "batch-rename",
+      "category": "files",
+      "summary": "Rename many files with a pattern, find and replace, numbering and case changes; previews unless apply is set",
+      "writesFiles": true,
+      "aliases": [
+        "bulk-rename",
+        "file-renamer"
+      ]
+    },
+    {
+      "name": "contact-sheet",
+      "category": "files",
+      "summary": "Make a contact sheet: a grid of labeled thumbnails of many images in one picture",
+      "writesFiles": true,
+      "aliases": []
+    },
+    {
+      "name": "decrypt-file",
+      "category": "files",
+      "summary": "Decrypt a file made by encrypt-file; a wrong password is reported and nothing is written",
+      "writesFiles": true,
+      "aliases": [
+        "file-decryption",
+        "aes-file-decrypt"
+      ]
+    },
+    {
+      "name": "duplicate-files",
+      "category": "files",
+      "summary": "Find identical files in a folder by size, then by BLAKE3 hash",
+      "writesFiles": false,
+      "aliases": [
+        "duplicate-file-finder",
+        "find-duplicates"
+      ]
+    },
+    {
+      "name": "encrypt-file",
+      "category": "files",
+      "summary": "Encrypt a file with a password using AES-256-GCM and Argon2id, streaming in chunks",
+      "writesFiles": true,
+      "aliases": [
+        "file-encryption",
+        "aes-file-encrypt"
+      ]
+    },
+    {
+      "name": "file-compare",
+      "category": "files",
+      "summary": "Compare two files byte for byte and report the first difference",
+      "writesFiles": false,
+      "aliases": [
+        "binary-diff",
+        "file-diff"
+      ]
+    },
+    {
+      "name": "file-hash",
+      "category": "files",
+      "summary": "Compute MD5, SHA-1, SHA-2, SHA-3, BLAKE3 or CRC32 checksums of files, and verify them against an expected digest",
+      "writesFiles": false,
+      "aliases": [
+        "checksum-calculator",
+        "checksum-verifier",
+        "md5-checksum",
+        "sha256-checksum"
+      ]
+    },
+    {
+      "name": "file-inspector",
+      "category": "files",
+      "summary": "Show a file's size, real type from its content, MIME, timestamps, permissions and hashes",
+      "writesFiles": false,
+      "aliases": [
+        "file-info",
+        "file-metadata-viewer"
+      ]
+    },
+    {
+      "name": "file-type-detector",
+      "category": "files",
+      "summary": "Detect file types from magic bytes rather than the extension, and flag mismatched extensions",
+      "writesFiles": false,
+      "aliases": [
+        "mime-type-detector",
+        "file-signature-checker"
+      ]
+    },
+    {
+      "name": "folder-inspector",
+      "category": "files",
+      "summary": "Walk a folder and report totals by type and extension, the largest files and the deepest paths",
+      "writesFiles": false,
+      "aliases": [
+        "file-size-analyzer",
+        "disk-usage-analyzer"
+      ]
+    },
+    {
+      "name": "hex-viewer",
+      "category": "files",
+      "summary": "Hex dump part of a file with offsets and an ASCII column, and search for text or bytes",
+      "writesFiles": false,
+      "aliases": [
+        "hex-dump"
+      ]
+    },
+    {
+      "name": "tar-create",
+      "category": "files",
+      "summary": "Create a .tar or .tar.gz archive from files and folders",
+      "writesFiles": true,
+      "aliases": [
+        "tar-gz-create",
+        "tarball"
+      ]
+    },
+    {
+      "name": "tar-extract",
+      "category": "files",
+      "summary": "Extract a .tar or .tar.gz archive safely: entries that escape the folder are refused and existing files are kept unless overwrite is set",
+      "writesFiles": true,
+      "aliases": [
+        "untar"
+      ]
+    },
+    {
+      "name": "tar-list",
+      "category": "files",
+      "summary": "List the entries of a .tar or .tar.gz archive and check that it reads cleanly",
+      "writesFiles": false,
+      "aliases": [
+        "tar-browser"
+      ]
+    },
+    {
+      "name": "zip-create",
+      "category": "files",
+      "summary": "Create a ZIP archive from files and folders, keeping folder structure, permissions and dates",
+      "writesFiles": true,
+      "aliases": [
+        "zip-files",
+        "zip-folder"
+      ]
+    },
+    {
+      "name": "zip-extract",
+      "category": "files",
+      "summary": "Extract a ZIP archive safely: entries that escape the folder are refused and existing files are kept unless overwrite is set",
+      "writesFiles": true,
+      "aliases": [
+        "unzip",
+        "zip-extractor"
+      ]
+    },
+    {
+      "name": "zip-list",
+      "category": "files",
+      "summary": "List the entries of a ZIP archive with sizes and compression ratios, and test their integrity",
+      "writesFiles": false,
+      "aliases": [
+        "zip-tool",
+        "zip-browser",
+        "zip-test"
+      ]
+    },
+    {
+      "name": "decrypt-text",
+      "category": "security",
+      "summary": "Decrypt Base64 produced by encrypt-text or encrypt-file back into text",
+      "writesFiles": false,
+      "aliases": []
+    },
+    {
+      "name": "encrypt-text",
+      "category": "security",
+      "summary": "Encrypt text with a password (AES-256-GCM, Argon2id) into Base64 that decrypt-text reverses",
+      "writesFiles": false,
+      "aliases": []
+    },
+    {
+      "name": "exif-remover",
+      "category": "security",
+      "summary": "Strip GPS location, camera serials and all other EXIF/XMP metadata from photos losslessly before sharing them",
+      "writesFiles": true,
+      "aliases": []
+    },
+    {
+      "name": "exif-viewer",
+      "category": "security",
+      "summary": "Read every EXIF field in a photo and flag privacy-sensitive ones such as GPS location and serial numbers",
+      "writesFiles": false,
+      "aliases": []
+    },
+    {
+      "name": "hash-generator",
+      "category": "security",
+      "summary": "Hash text with MD5, SHA-1, SHA-2, SHA-3, BLAKE3 or CRC32, or compute an HMAC with a key",
+      "writesFiles": false,
+      "aliases": []
+    },
+    {
+      "name": "key-pair-generator",
+      "category": "security",
+      "summary": "Generate Ed25519, ECDSA P-256 or RSA key pairs as OpenSSH, PEM (PKCS#8 and SPKI) or JWK; private keys are written with owner-only permissions",
+      "writesFiles": true,
+      "aliases": [
+        "ssh-key-generator",
+        "rsa-key-generator",
+        "ed25519-key-generator"
+      ]
+    },
+    {
+      "name": "passphrase-generator",
+      "category": "security",
+      "summary": "Generate Diceware passphrases from the EFF large or short word list",
+      "writesFiles": false,
+      "aliases": [
+        "diceware"
+      ]
+    },
+    {
+      "name": "password-generator",
+      "category": "security",
+      "summary": "Generate strong random passwords from chosen character sets, with their entropy",
+      "writesFiles": false,
+      "aliases": [
+        "random-password",
+        "strong-password-generator"
+      ]
+    },
+    {
+      "name": "password-strength",
+      "category": "security",
+      "summary": "Rate a password with zxcvbn: score 0 to 4, estimated guesses, crack times and advice",
+      "writesFiles": false,
+      "aliases": [
+        "password-checker"
+      ]
+    },
+    {
+      "name": "pin-generator",
+      "category": "security",
+      "summary": "Generate random numeric PINs, optionally avoiding repeated and sequential digits",
+      "writesFiles": false,
+      "aliases": []
+    },
+    {
+      "name": "secret-generator",
+      "category": "security",
+      "summary": "Generate cryptographically random secrets and API keys as hex, Base64 or Base64URL",
+      "writesFiles": false,
+      "aliases": [
+        "random-hex",
+        "random-base64",
+        "api-key-generator"
+      ]
+    },
+    {
+      "name": "text-redact",
+      "category": "security",
+      "summary": "Mask emails, phone numbers, card numbers, IPs, URLs and custom words in text",
+      "writesFiles": false,
+      "aliases": [
+        "text-redactor"
+      ]
+    },
+    {
+      "name": "totp-generator",
+      "category": "security",
+      "summary": "Show the current TOTP two-factor code from a Base32 secret or otpauth:// URI, or create a new secret",
+      "writesFiles": false,
+      "aliases": [
+        "2fa-code-generator",
+        "otp-generator"
+      ]
+    },
+    {
+      "name": "barcode-generator",
+      "category": "business",
+      "summary": "Make Code 128, EAN-13, UPC-A, EAN-8 or Code 39 barcodes with check digits, as PNG, SVG, JPG or WebP",
+      "writesFiles": true,
+      "aliases": [
+        "ean-barcode",
+        "upc-barcode",
+        "code128-barcode"
+      ]
+    },
+    {
+      "name": "break-even-calculator",
+      "category": "business",
+      "summary": "Units and revenue needed to break even, contribution margin, and units for a target profit",
+      "writesFiles": false,
+      "aliases": [
+        "break-even-point"
+      ]
+    },
+    {
+      "name": "business-document",
+      "category": "business",
+      "summary": "Create a professional invoice, receipt, quote, bill, expense report, packing slip, purchase order, proforma or credit note as PDF",
+      "writesFiles": true,
+      "aliases": [
+        "invoice-generator",
+        "receipt-generator",
+        "quote-generator",
+        "bill-generator",
+        "expense-report",
+        "packing-slip",
+        "invoice-hours",
+        "purchase-order",
+        "proforma-invoice",
+        "credit-note"
+      ]
+    },
+    {
+      "name": "commission-calculator",
+      "category": "business",
+      "summary": "Sales commission at a flat rate or in tiers, plus base pay",
+      "writesFiles": false,
+      "aliases": [
+        "sales-commission-calculator"
+      ]
+    },
+    {
+      "name": "conversion-rate",
+      "category": "business",
+      "summary": "Conversion rate from conversions and visitors, with cost per conversion",
+      "writesFiles": false,
+      "aliases": [
+        "conversion-rate-calculator"
+      ]
+    },
+    {
+      "name": "cpc-calculator",
+      "category": "business",
+      "summary": "Cost per click: give any two of cost, clicks and CPC to get the third",
+      "writesFiles": false,
+      "aliases": [
+        "cost-per-click"
+      ]
+    },
+    {
+      "name": "cpm-calculator",
+      "category": "business",
+      "summary": "Cost per thousand impressions: give any two of cost, impressions and CPM to get the third",
+      "writesFiles": false,
+      "aliases": [
+        "cost-per-mille"
+      ]
+    },
+    {
+      "name": "ctr-calculator",
+      "category": "business",
+      "summary": "Click-through rate from clicks and impressions",
+      "writesFiles": false,
+      "aliases": [
+        "click-through-rate"
+      ]
+    },
+    {
+      "name": "freelance-rate-calculator",
+      "category": "business",
+      "summary": "Hourly and day rate needed to reach a take-home income after expenses, taxes, time off and non-billable hours",
+      "writesFiles": false,
+      "aliases": [
+        "hourly-rate-calculator"
+      ]
+    },
+    {
+      "name": "markup-calculator",
+      "category": "business",
+      "summary": "Selling price from cost and a markup percent, or from a target margin",
+      "writesFiles": false,
+      "aliases": [
+        "price-from-margin"
+      ]
+    },
+    {
+      "name": "profit-margin",
+      "category": "business",
+      "summary": "Profit, gross margin and markup from cost and selling price",
+      "writesFiles": false,
+      "aliases": [
+        "profit-margin-calculator",
+        "margin-calculator"
+      ]
+    },
+    {
+      "name": "revenue-calculator",
+      "category": "business",
+      "summary": "Revenue from price and units sold, with optional cost per unit for gross profit",
+      "writesFiles": false,
+      "aliases": [
+        "sales-revenue-calculator"
+      ]
+    },
+    {
+      "name": "roas-calculator",
+      "category": "business",
+      "summary": "Return on ad spend, with break-even ROAS from your profit margin",
+      "writesFiles": false,
+      "aliases": [
+        "return-on-ad-spend"
+      ]
+    },
+    {
+      "name": "roi-calculator",
+      "category": "business",
+      "summary": "Return on investment, net gain and annualized ROI",
+      "writesFiles": false,
+      "aliases": [
+        "return-on-investment"
+      ]
+    },
+    {
+      "name": "salary-calculator",
+      "category": "business",
+      "summary": "Convert pay between hourly, daily, weekly, biweekly, semimonthly, monthly and annual",
+      "writesFiles": false,
+      "aliases": [
+        "hourly-to-salary",
+        "salary-to-hourly",
+        "wage-calculator"
+      ]
+    },
+    {
+      "name": "signature-extractor",
+      "category": "business",
+      "summary": "Lift a handwritten signature off a photo or scan onto a transparent background, cropped tight",
+      "writesFiles": true,
+      "aliases": []
+    },
+    {
+      "name": "vat-calculator",
+      "category": "business",
+      "summary": "Add VAT, GST or sales tax to a net price, or remove it from a gross price",
+      "writesFiles": false,
+      "aliases": [
+        "gst-calculator",
+        "sales-tax-calculator",
+        "tax-calculator",
+        "reverse-vat"
+      ]
+    },
+    {
+      "name": "fancy-text",
+      "category": "social",
+      "summary": "Style text with Unicode letters (bold, italic, script, bubble, small caps, upside down...) that paste anywhere",
+      "writesFiles": false,
+      "aliases": [
+        "fancy-text-generator",
+        "bold-text-generator",
+        "italic-text-generator",
+        "cursive-text-generator",
+        "strikethrough-text",
+        "upside-down-text",
+        "small-caps-text",
+        "bubble-text"
+      ]
+    },
+    {
+      "name": "hashtags",
+      "category": "social",
+      "summary": "Turn words or phrases into clean, unique #CamelCase hashtags",
+      "writesFiles": false,
+      "aliases": [
+        "hashtag-formatter"
+      ]
+    },
+    {
+      "name": "line-break-formatter",
+      "category": "social",
+      "summary": "Keep blank lines in Instagram and LinkedIn posts by filling them with an invisible character",
+      "writesFiles": false,
+      "aliases": [
+        "caption-formatter"
+      ]
+    },
+    {
+      "name": "profile-picture-maker",
+      "category": "social",
+      "summary": "Crop a photo into a circle, rounded or square profile picture with optional ring and background",
+      "writesFiles": true,
+      "aliases": [
+        "avatar-maker"
+      ]
+    },
+    {
+      "name": "social-count",
+      "category": "social",
+      "summary": "Count characters the way X, Threads, Bluesky, Mastodon, Instagram, LinkedIn and others do, with limits",
+      "writesFiles": false,
+      "aliases": [
+        "social-character-counter"
+      ]
+    },
+    {
+      "name": "social-image-maker",
+      "category": "social",
+      "summary": "Make Open Graph, Instagram, X, LinkedIn, YouTube and other social images from a title, subtitle, logo and background",
+      "writesFiles": true,
+      "aliases": [
+        "og-image-maker",
+        "instagram-post-image",
+        "instagram-story-image",
+        "x-post-image",
+        "x-header-image",
+        "linkedin-post-image",
+        "linkedin-banner-image",
+        "youtube-thumbnail-image",
+        "youtube-banner-image",
+        "open-graph-image"
+      ]
+    },
+    {
+      "name": "social-image-resizer",
+      "category": "social",
+      "summary": "Fit a photo to a social platform size with a blurred or solid background, or crop it, with optional safe-area guides",
+      "writesFiles": true,
+      "aliases": [
+        "social-media-resizer"
+      ]
+    },
+    {
+      "name": "thread-splitter",
+      "category": "social",
+      "summary": "Split long text into numbered posts that fit a platform's limit",
+      "writesFiles": false,
+      "aliases": []
+    },
+    {
+      "name": "add-days",
+      "category": "utilities",
+      "summary": "Add or subtract years, months, weeks, days, hours and minutes to a date",
+      "writesFiles": false,
+      "aliases": [
+        "date-calculator",
+        "add-subtract-days",
+        "date-add"
+      ]
+    },
+    {
+      "name": "age-calculator",
+      "category": "utilities",
+      "summary": "Exact age in years, months and days, totals in months, weeks and days, and the next birthday",
+      "writesFiles": false,
+      "aliases": [
+        "birthday-calculator"
+      ]
+    },
+    {
+      "name": "amount-in-words",
+      "category": "utilities",
+      "summary": "Write a money amount in words for cheques and invoices, in many currencies with international or Indian grouping",
+      "writesFiles": false,
+      "aliases": [
+        "check-writer",
+        "cheque-amount-in-words",
+        "currency-to-words"
+      ]
+    },
+    {
+      "name": "aspect-ratio",
+      "category": "utilities",
+      "summary": "Simplify width x height to an aspect ratio, find the nearest standard ratio, and solve a new width or height",
+      "writesFiles": false,
+      "aliases": [
+        "aspect-ratio-calculator",
+        "image-aspect-ratio"
+      ]
+    },
+    {
+      "name": "average-calculator",
+      "category": "utilities",
+      "summary": "Mean, median, mode, range, sum, standard deviation, variance, geometric and harmonic mean of a list of numbers",
+      "writesFiles": false,
+      "aliases": [
+        "mean-median-mode"
+      ]
+    },
+    {
+      "name": "bmi-calculator",
+      "category": "utilities",
+      "summary": "Body mass index with the WHO category and the healthy weight range for your height",
+      "writesFiles": false,
+      "aliases": [
+        "body-mass-index"
+      ]
+    },
+    {
+      "name": "cagr-calculator",
+      "category": "utilities",
+      "summary": "Compound annual growth rate between a start and end value",
+      "writesFiles": false,
+      "aliases": [
+        "cagr"
+      ]
+    },
+    {
+      "name": "calorie-calculator",
+      "category": "utilities",
+      "summary": "Daily calories with the Mifflin-St Jeor equation: BMR, maintenance (TDEE) and targets to lose or gain weight",
+      "writesFiles": false,
+      "aliases": [
+        "tdee-calculator",
+        "bmr-calculator"
+      ]
+    },
+    {
+      "name": "compound-interest",
+      "category": "utilities",
+      "summary": "Compound interest with any compounding frequency and optional monthly contributions, with a yearly breakdown",
+      "writesFiles": false,
+      "aliases": [
+        "compound-interest-calculator",
+        "investment-calculator"
+      ]
+    },
+    {
+      "name": "countdown-timer",
+      "category": "utilities",
+      "summary": "Time remaining until a date, or elapsed since it, in days, hours, minutes and seconds",
+      "writesFiles": false,
+      "aliases": [
+        "days-until",
+        "days-since",
+        "countdown"
+      ]
+    },
+    {
+      "name": "date-difference",
+      "category": "utilities",
+      "summary": "Time between two dates or date-times in years, months and days, plus total days, weeks, hours, minutes and weekdays",
+      "writesFiles": false,
+      "aliases": [
+        "days-between-dates",
+        "date-duration",
+        "time-between-dates"
+      ]
+    },
+    {
+      "name": "dice-roller",
+      "category": "utilities",
+      "summary": "Roll dice in standard notation (3d6+2, 2d20kh1, 4d6kh3, d%) or flip coins",
+      "writesFiles": false,
+      "aliases": [
+        "roll-dice",
+        "coin-flip",
+        "coin-flipper"
+      ]
+    },
+    {
+      "name": "discount-calculator",
+      "category": "utilities",
+      "summary": "Sale price after one or more stacked percent discounts, with savings, effective discount and optional tax",
+      "writesFiles": false,
+      "aliases": [
+        "sale-price-calculator",
+        "percent-off-calculator"
+      ]
+    },
+    {
+      "name": "dpi-calculator",
+      "category": "utilities",
+      "summary": "Pixel density (PPI) of a screen from its resolution and diagonal, or print size from pixels and DPI",
+      "writesFiles": false,
+      "aliases": [
+        "ppi-calculator",
+        "print-size-calculator"
+      ]
+    },
+    {
+      "name": "duration-calculator",
+      "category": "utilities",
+      "summary": "Add and subtract durations like 1h 30m + 2:20:00 - PT15M, multiply or divide them, and show the total in every unit",
+      "writesFiles": false,
+      "aliases": [
+        "time-calculator",
+        "hours-calculator",
+        "iso-8601-duration"
+      ]
+    },
+    {
+      "name": "electricity-cost-calculator",
+      "category": "utilities",
+      "summary": "Energy use and running cost of an appliance per day, month and year",
+      "writesFiles": false,
+      "aliases": [
+        "power-cost-calculator",
+        "energy-cost-calculator"
+      ]
+    },
+    {
+      "name": "exponent-calculator",
+      "category": "utilities",
+      "summary": "Raise a base to a power, exactly for whole numbers (big integers) and in floating point otherwise",
+      "writesFiles": false,
+      "aliases": [
+        "power-calculator",
+        "exponents"
+      ]
+    },
+    {
+      "name": "factorial-calculator",
+      "category": "utilities",
+      "summary": "Exact factorial n! for n up to 20000, with digit count and trailing zeros",
+      "writesFiles": false,
+      "aliases": [
+        "factorial"
+      ]
+    },
+    {
+      "name": "fraction-calculator",
+      "category": "utilities",
+      "summary": "Exact fraction arithmetic: add, subtract, multiply, divide and raise fractions, with the simplified fraction, mixed number and repeating decimal",
+      "writesFiles": false,
+      "aliases": [
+        "fraction-simplifier",
+        "decimal-to-fraction"
+      ]
+    },
+    {
+      "name": "fuel-cost-calculator",
+      "category": "utilities",
+      "summary": "Fuel needed and trip cost from distance, fuel economy and fuel price, split between passengers",
+      "writesFiles": false,
+      "aliases": [
+        "trip-cost-calculator",
+        "gas-cost-calculator"
+      ]
+    },
+    {
+      "name": "gcd-lcm",
+      "category": "utilities",
+      "summary": "Greatest common divisor and least common multiple of whole numbers",
+      "writesFiles": false,
+      "aliases": [
+        "gcd-calculator",
+        "lcm-calculator",
+        "hcf-calculator"
+      ]
+    },
+    {
+      "name": "inflation-calculator",
+      "category": "utilities",
+      "summary": "What an amount will cost in the future and what it will be worth, at a given inflation rate",
+      "writesFiles": false,
+      "aliases": [
+        "purchasing-power-calculator"
+      ]
+    },
+    {
+      "name": "iso-8601-formatter",
+      "category": "utilities",
+      "summary": "Show a date-time as ISO 8601, RFC 3339, RFC 9557, RFC 2822, HTTP date, week date, ordinal date and Unix time",
+      "writesFiles": false,
+      "aliases": [
+        "iso-date-formatter",
+        "date-format-converter"
+      ]
+    },
+    {
+      "name": "loan-calculator",
+      "category": "utilities",
+      "summary": "Monthly payment (EMI), total interest and amortization schedule for a fixed-rate loan, with optional extra payments",
+      "writesFiles": false,
+      "aliases": [
+        "emi-calculator",
+        "car-loan-calculator",
+        "personal-loan-calculator",
+        "amortization-calculator"
+      ]
+    },
+    {
+      "name": "logarithm-calculator",
+      "category": "utilities",
+      "summary": "Logarithm of a number in any base, plus ln, log10 and log2",
+      "writesFiles": false,
+      "aliases": [
+        "log-calculator"
+      ]
+    },
+    {
+      "name": "modulo-calculator",
+      "category": "utilities",
+      "summary": "Remainder and modulo of a division, with truncated, floored and Euclidean conventions",
+      "writesFiles": false,
+      "aliases": [
+        "mod-calculator"
+      ]
+    },
+    {
+      "name": "mortgage-calculator",
+      "category": "utilities",
+      "summary": "Mortgage payment with down payment, property tax, insurance, HOA and PMI, total interest and a yearly or monthly amortization schedule",
+      "writesFiles": false,
+      "aliases": [
+        "home-loan-calculator",
+        "mortgage-payment-calculator"
+      ]
+    },
+    {
+      "name": "number-to-words",
+      "category": "utilities",
+      "summary": "Spell out a number in English words, including decimals, negatives, ordinals and numbers up to 66 digits",
+      "writesFiles": false,
+      "aliases": [
+        "number-speller"
+      ]
+    },
+    {
+      "name": "pace-calculator",
+      "category": "utilities",
+      "summary": "Running pace, finish time or distance from the other two, with speed and race time predictions",
+      "writesFiles": false,
+      "aliases": [
+        "running-pace-calculator",
+        "race-time-predictor"
+      ]
+    },
+    {
+      "name": "percentage-calculator",
+      "category": "utilities",
+      "summary": "Work out X% of Y, X as a percent of Y, Y increased or decreased by X%, or the whole when X is P% of it",
+      "writesFiles": false,
+      "aliases": [
+        "percent-calculator",
+        "percent-of",
+        "what-percent",
+        "percentage-increase",
+        "percentage-decrease"
+      ]
+    },
+    {
+      "name": "percentage-change",
+      "category": "utilities",
+      "summary": "Percent change and percent difference between an old and a new value",
+      "writesFiles": false,
+      "aliases": [
+        "percent-change",
+        "percentage-difference"
+      ]
+    },
+    {
+      "name": "prime-checker",
+      "category": "utilities",
+      "summary": "Check whether a number is prime, factorize it, count divisors and find the next and previous primes",
+      "writesFiles": false,
+      "aliases": [
+        "prime-factorization",
+        "next-prime"
+      ]
+    },
+    {
+      "name": "proportion-calculator",
+      "category": "utilities",
+      "summary": "Solve A/B = C/X for X (the rule of three)",
+      "writesFiles": false,
+      "aliases": [
+        "rule-of-three"
+      ]
+    },
+    {
+      "name": "qr-generator",
+      "category": "utilities",
+      "summary": "Make a QR code for text, a URL, Wi-Fi, a vCard contact, email, SMS or a phone number, as PNG, SVG, JPG or WebP",
+      "writesFiles": true,
+      "aliases": [
+        "qr-code",
+        "wifi-qr",
+        "vcard-qr",
+        "url-qr"
+      ]
+    },
+    {
+      "name": "qr-scanner",
+      "category": "utilities",
+      "summary": "Read QR codes from images",
+      "writesFiles": false,
+      "aliases": [
+        "qr-reader",
+        "qr-decoder"
+      ]
+    },
+    {
+      "name": "quadratic-solver",
+      "category": "utilities",
+      "summary": "Solve ax^2 + bx + c = 0 with real or complex roots, discriminant and vertex",
+      "writesFiles": false,
+      "aliases": [
+        "quadratic-equation-solver"
+      ]
+    },
+    {
+      "name": "random-number",
+      "category": "utilities",
+      "summary": "Secure random numbers in a range: integers or decimals, one or many, optionally unique and sorted",
+      "writesFiles": false,
+      "aliases": [
+        "random-number-generator",
+        "lottery-numbers"
+      ]
+    },
+    {
+      "name": "random-picker",
+      "category": "utilities",
+      "summary": "Pick random winners from a list or shuffle it, using a secure random source",
+      "writesFiles": false,
+      "aliases": [
+        "random-name-picker",
+        "raffle-picker",
+        "list-randomizer",
+        "team-generator"
+      ]
+    },
+    {
+      "name": "ratio-calculator",
+      "category": "utilities",
+      "summary": "Simplify a ratio A:B and scale it to a new A or B",
+      "writesFiles": false,
+      "aliases": [
+        "ratio-simplifier"
+      ]
+    },
+    {
+      "name": "relative-time",
+      "category": "utilities",
+      "summary": "Describe a date relative to now (or another moment): 3 days ago, in 2 hours",
+      "writesFiles": false,
+      "aliases": [
+        "time-ago"
+      ]
+    },
+    {
+      "name": "resolution-calculator",
+      "category": "utilities",
+      "summary": "Megapixels, aspect ratio, standard name, print size and uncompressed size of a resolution, with optional scaling",
+      "writesFiles": false,
+      "aliases": [
+        "megapixel-calculator",
+        "screen-resolution-calculator"
+      ]
+    },
+    {
+      "name": "roman-numerals",
+      "category": "utilities",
+      "summary": "Convert numbers 1 to 3999 to Roman numerals and Roman numerals back to numbers",
+      "writesFiles": false,
+      "aliases": [
+        "roman-numeral-converter",
+        "roman-to-number",
+        "number-to-roman"
+      ]
+    },
+    {
+      "name": "rule-of-72",
+      "category": "utilities",
+      "summary": "Years to double money at a rate, or the rate needed to double in a number of years, with the exact answer",
+      "writesFiles": false,
+      "aliases": [
+        "doubling-time"
+      ]
+    },
+    {
+      "name": "savings-goal",
+      "category": "utilities",
+      "summary": "Monthly saving needed to reach a goal by a deadline, or how long a monthly saving takes to reach it",
+      "writesFiles": false,
+      "aliases": [
+        "savings-goal-calculator"
+      ]
+    },
+    {
+      "name": "scientific-calculator",
+      "category": "utilities",
+      "summary": "Evaluate math safely: + - * / % ^ !, parentheses, sin cos tan and inverses, logs, roots, nCr, constants pi e tau phi, degrees or radians, and variables across lines",
+      "writesFiles": false,
+      "aliases": [
+        "scientific-calculator-pro",
+        "calculator",
+        "math-evaluator"
+      ]
+    },
+    {
+      "name": "simple-interest",
+      "category": "utilities",
+      "summary": "Simple interest I = P x r x t and the final amount",
+      "writesFiles": false,
+      "aliases": [
+        "simple-interest-calculator"
+      ]
+    },
+    {
+      "name": "sip-calculator",
+      "category": "utilities",
+      "summary": "Future value of a monthly SIP (systematic investment plan) with optional yearly step-up",
+      "writesFiles": false,
+      "aliases": [
+        "mutual-fund-calculator"
+      ]
+    },
+    {
+      "name": "timezone-converter",
+      "category": "utilities",
+      "summary": "Convert a date-time from one time zone to others (IANA zones, city names or offsets)",
+      "writesFiles": false,
+      "aliases": [
+        "tz-converter",
+        "time-zone-converter",
+        "meeting-time-converter"
+      ]
+    },
+    {
+      "name": "tip-calculator",
+      "category": "utilities",
+      "summary": "Tip, total and each person's share of a bill",
+      "writesFiles": false,
+      "aliases": [
+        "split-bill",
+        "bill-splitter"
+      ]
+    },
+    {
+      "name": "unit-converter",
+      "category": "utilities",
+      "summary": "Convert length, weight, temperature, speed, area, volume, data size (SI and IEC), time, pressure, energy, power, data rate, fuel economy, angle and frequency",
+      "writesFiles": false,
+      "aliases": [
+        "unit-convert",
+        "length-converter",
+        "distance-converter",
+        "weight-converter",
+        "mass-converter",
+        "temperature-converter",
+        "speed-converter",
+        "area-converter",
+        "volume-converter",
+        "bytes-converter",
+        "data-storage-converter",
+        "time-converter",
+        "pressure-converter",
+        "energy-converter",
+        "power-converter",
+        "data-rate-converter",
+        "bandwidth-converter",
+        "fuel-economy-converter",
+        "angle-converter",
+        "frequency-converter"
+      ]
+    },
+    {
+      "name": "unit-price",
+      "category": "utilities",
+      "summary": "Compare unit prices to find the best deal; one item per line as `label: price / quantity`",
+      "writesFiles": false,
+      "aliases": [
+        "unit-price-calculator",
+        "price-per-unit"
+      ]
+    },
+    {
+      "name": "week-number",
+      "category": "utilities",
+      "summary": "ISO 8601 week number and week-numbering year of a date, with the week's dates, day of year and US week number",
+      "writesFiles": false,
+      "aliases": [
+        "iso-week-number",
+        "what-week-is-it"
+      ]
+    },
+    {
+      "name": "weighted-average",
+      "category": "utilities",
+      "summary": "Weighted mean of values, for grades, prices or portfolio returns",
+      "writesFiles": false,
+      "aliases": [
+        "weighted-average-calculator"
+      ]
+    },
+    {
+      "name": "working-days",
+      "category": "utilities",
+      "summary": "Count business days between dates, skipping weekends and holidays, or add a number of working days to a date",
+      "writesFiles": false,
+      "aliases": [
+        "business-days-calculator",
+        "workday-calculator"
+      ]
+    },
+    {
+      "name": "world-clock",
+      "category": "utilities",
+      "summary": "Current time (or any moment) in major cities or the zones you choose",
+      "writesFiles": false,
+      "aliases": [
+        "world-time"
+      ]
+    }
+  ]
+}

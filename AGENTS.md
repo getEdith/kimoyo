@@ -20,7 +20,7 @@ src/
   output.rs        Output, output path derivation, file writing
   docs.rs          generated Markdown reference and catalog.json
   tools/           one module per area, each exporting `pub fn tools() -> Vec<Tool>`
-tests/e2e.rs       runs the built binary against real sample files
+tests/e2e*.rs      run the built binary against real sample files
 ```
 
 ## Adding a tool

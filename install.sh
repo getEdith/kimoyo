@@ -7,7 +7,7 @@ dir="${KIMOYO_INSTALL_DIR:-$HOME/.local/bin}"
 case "$(uname -s)" in
   Darwin) os="macos" ;;
   Linux) os="linux" ;;
-  *) echo "kimoyo: unsupported OS $(uname -s); use npm i -g kimoyo or cargo install --git https://github.com/$repo" >&2; exit 1 ;;
+  *) echo "kimoyo: unsupported OS $(uname -s); use npm i -g kimoyo or cargo install kimoyo" >&2; exit 1 ;;
 esac
 
 case "$(uname -m)" in

@@ -213,7 +213,7 @@
         <div class="tabs" role="tablist">
           <button role="tab" aria-selected="true" data-cmd="npm i -g kimoyo">npm</button>
           <button role="tab" aria-selected="false" data-cmd="curl -fsSL https://kimoyo.pulkit.page/install.sh | sh">curl</button>
-          <button role="tab" aria-selected="false" data-cmd="cargo install --git https://github.com/pulkitxm/kimoyo">cargo</button>
+          <button role="tab" aria-selected="false" data-cmd="cargo install kimoyo">cargo</button>
           <button role="tab" aria-selected="false" data-cmd="npx -y kimoyo mcp install">connect agents</button>
         </div>
         <div class="cmd"><code id="cmd">npm i -g kimoyo</code><button class="copy" id="copy" type="button">Copy</button></div>
@@ -261,7 +261,7 @@ Cursor       connected          ~/.cursor/mcp.json</pre></div>
   }
 }</pre></div>
         <div class="term" style="margin-top:16px"><div class="bar"><i></i><i></i><i></i></div><pre><span class="p">$</span> kimoyo image-resize photo.jpg --width 1200
-Wrote photo-1200w.jpg (182.4 KB)
+Wrote photo-resized.jpg (298.3 KB)
 <span class="p">$</span> kimoyo pdf-merge a.pdf b.pdf -o both.pdf
 Wrote both.pdf (1.2 MB)
 <span class="p">$</span> echo "Hello World" | kimoyo kebab-case

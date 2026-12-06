@@ -14,7 +14,7 @@ const packages = {
 const key = `${process.platform} ${process.arch}`;
 const name = packages[key];
 if (!name) {
-  process.stderr.write(`kimoyo: no prebuilt binary for ${key}. Build from source: cargo install --git https://github.com/pulkitxm/kimoyo\n`);
+  process.stderr.write(`kimoyo: no prebuilt binary for ${key}. Build from source: cargo install kimoyo\n`);
   process.exit(1);
 }
 

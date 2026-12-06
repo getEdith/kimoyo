@@ -10,7 +10,7 @@ license = "MIT"
 rust-version = "1.88"
 keywords = ["cli", "mcp", "image", "pdf", "tools"]
 categories = ["command-line-utilities"]
-exclude = [".github/", "site/", "docs/"]
+exclude = [".github/", "site/", "docs/", "npm/", "scripts/", "install.sh"]
 
 [dependencies]
 ab_glyph = { version = "0.2", default-features = false, features = ["std"] }
