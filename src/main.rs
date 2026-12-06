@@ -1,3 +1,8 @@
+#![allow(
+    dead_code,
+    reason = "shared tool helpers are consumed by the tool modules as they land"
+)]
+
 mod cli;
 mod docs;
 mod mcp;

@@ -962,7 +962,7 @@ fn markdown_toc(args: &Args) -> Result<Output> {
     for event in Parser::new_ext(args.str("text")?, markdown_options()) {
         match event {
             Event::Start(Tag::Heading { level, .. }) => {
-                current = Some((level as i64, String::new()))
+                current = Some((level as i64, String::new()));
             }
             Event::Text(text) | Event::Code(text) => {
                 if let Some((_, title)) = current.as_mut() {

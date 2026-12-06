@@ -65,7 +65,10 @@ fn text_can_come_from_a_file() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("words.txt");
     std::fs::write(&path, "b\na\nb\n").unwrap();
-    let (code, out, _) = run(&["dedupe-lines", "--text-file", path.to_str().unwrap()], None);
+    let (code, out, _) = run(
+        &["dedupe-lines", "--text-file", path.to_str().unwrap()],
+        None,
+    );
     assert_eq!(code, 0);
     assert_eq!(out, "b\na\n");
 }
@@ -161,13 +164,22 @@ fn mcp_compact_session() {
         "tools/call",
         json!({ "name": "search_tools", "arguments": { "query": "slug" } }),
     );
-    assert!(found["result"]["structuredContent"]["tools"].as_array().unwrap().iter().any(|tool| tool["name"] == "slug"));
+    assert!(
+        found["result"]["structuredContent"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|tool| tool["name"] == "slug")
+    );
     let described = session.request(
         4,
         "tools/call",
         json!({ "name": "describe_tool", "arguments": { "name": "slug" } }),
     );
-    assert_eq!(described["result"]["structuredContent"]["inputSchema"]["type"], "object");
+    assert_eq!(
+        described["result"]["structuredContent"]["inputSchema"]["type"],
+        "object"
+    );
     let ran = session.request(
         5,
         "tools/call",
@@ -181,7 +193,12 @@ fn mcp_compact_session() {
         json!({ "name": "run_tool", "arguments": { "name": "slug", "arguments": { "text": "x", "max_length": "ten" } } }),
     );
     assert_eq!(invalid["result"]["isError"], true);
-    assert!(invalid["result"]["content"][0]["text"].as_str().unwrap().starts_with("Invalid arguments"));
+    assert!(
+        invalid["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .starts_with("Invalid arguments")
+    );
     let unknown = session.request(7, "nope/method", json!({}));
     assert_eq!(unknown["error"]["code"], -32601);
 }
@@ -192,7 +209,11 @@ fn mcp_direct_tools() {
     let list = session.request(1, "tools/list", json!({}));
     let tools = list["result"]["tools"].as_array().unwrap();
     assert!(tools.iter().any(|tool| tool["name"] == "text_stats"));
-    assert!(tools.iter().all(|tool| tool["annotations"]["readOnlyHint"].is_boolean()));
+    assert!(
+        tools
+            .iter()
+            .all(|tool| tool["annotations"]["readOnlyHint"].is_boolean())
+    );
     let ran = session.request(
         2,
         "tools/call",
