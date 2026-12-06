@@ -25,6 +25,7 @@ clap = { version = "4.5", features = ["string", "wrap_help"] }
 clap_complete = "4.5"
 color_quant = "1.1"
 crc32fast = "1.5"
+croner = { version = "5.0", default-features = false, features = ["std", "jiff"] }
 csscolorparser = "0.9"
 csv = "1.4"
 data-encoding = "2.11"
@@ -45,12 +46,15 @@ image = { version = "0.25", default-features = false, features = ["bmp", "gif", 
 imageproc = { version = "0.27", default-features = false }
 img-parts = "0.4"
 infer = "0.22"
+ipnet = "2.12"
 jiff = { version = "1.1", default-features = false, features = ["std", "tz-system", "tzdb-bundle-always"] }
+jsonwebtoken = { version = "12.0", features = ["rust_crypto"] }
 kamadak-exif = "0.6"
 lipsum = "0.9"
 lopdf = { version = "0.48", default-features = false }
 md-5 = "0.11"
 mime_guess = "2.0"
+nodejs-semver = "8.0"
 num-bigint = "0.4"
 num-integer = "0.1"
 num-prime = { version = "0.7", default-features = false }
@@ -85,10 +89,14 @@ symphonia = { version = "0.6", default-features = false, features = ["aac", "adp
 tar = { version = "0.4", default-features = false }
 toml = { version = "1.2", features = ["preserve_order"] }
 ttf-parser = { version = "0.25", default-features = false, features = ["glyph-names", "opentype-layout", "std", "variable-fonts"] }
+unicode-general-category = "1.1"
 unicode-normalization = "0.1"
 unicode-segmentation = "1.12"
+unicode_names2 = "4.0"
 url = "2.5"
+uuid = { version = "1.29", features = ["v4", "v5", "v7"] }
 walkdir = "2.5"
+woothee = "0.13"
 yaml_serde = "0.10"
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 zxcvbn = { version = "3.1", default-features = false }

@@ -1,0 +1,328 @@
+use std::collections::HashSet;
+
+use anyhow::Result;
+use rand::Rng as _;
+use serde_json::json;
+use uuid::Uuid;
+
+use super::invalid;
+use crate::output::Output;
+use crate::registry::{Category, Tool, alias};
+use crate::spec::{Args, choice, flag, int, short};
+use crate::{aliases, params};
+
+const NANOID_ALPHABET: &str = "_-0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+
+pub fn tools() -> Vec<Tool> {
+    vec![
+        Tool::new(
+            "uuid",
+            Category::Developer,
+            "Generate UUIDs: random v4, time-ordered v7, name-based v5, nil or max, in several formats",
+            params![
+                choice("version", "UUID version", &["v4", "v7", "v5", "nil", "max"]).default("v4"),
+                int("count", "How many to generate", 1, 10_000).default("1"),
+                short("namespace", "v5 namespace: dns, url, oid, x500 or any UUID").len(1, 64).default("dns"),
+                short("name", "v5 name to hash, such as example.com").len(1, 2000).optional(),
+                choice("format", "Output format", &["standard", "uppercase", "braces", "urn", "compact"]).default("standard"),
+            ],
+            uuid_generate,
+        )
+        .aliases(aliases![
+            alias("uuid-generator", "Generate UUIDs"),
+            alias("guid-generator", "Generate GUIDs"),
+            alias("uuid-v4", "Random UUID v4").preset(&[("version", "v4")]),
+            alias("uuid-v7", "Time-ordered UUID v7").preset(&[("version", "v7")]),
+            alias("uuid-v5", "Name-based UUID v5").preset(&[("version", "v5")]),
+        ]),
+        Tool::new(
+            "uuid-inspect",
+            Category::Developer,
+            "Validate a UUID and show its version, variant, embedded timestamp and other forms",
+            params![short("uuid", "UUID in any common form (hyphens, braces, urn:uuid:, no hyphens)").len(32, 64).pos()],
+            uuid_inspect,
+        )
+        .aliases(aliases![
+            alias("uuid-validator", "Check whether a UUID is valid"),
+            alias("uuid-parser", "Parse a UUID and read its version and time"),
+        ]),
+        Tool::new(
+            "nanoid",
+            Category::Developer,
+            "Generate compact, URL-safe Nano IDs with a custom size or alphabet",
+            params![
+                int("size", "Characters per ID", 2, 256).default("21"),
+                int("count", "How many to generate", 1, 10_000).default("1"),
+                short("alphabet", "Characters to draw from").len(2, 256).default(NANOID_ALPHABET),
+            ],
+            nanoid,
+        )
+        .aliases(aliases![alias("nanoid-generator", "Generate Nano IDs")]),
+        Tool::new(
+            "random-string",
+            Category::Developer,
+            "Generate random strings from letters, digits, hex, symbols or your own alphabet",
+            params![
+                int("length", "Characters per string", 1, 4096).default("16"),
+                int("count", "How many strings", 1, 1000).default("1"),
+                choice(
+                    "charset",
+                    "Characters to use",
+                    &["alphanumeric", "letters", "lowercase", "uppercase", "digits", "hex", "base64url", "symbols"]
+                )
+                .default("alphanumeric"),
+                short("alphabet", "Custom characters to use instead of `charset`").len(2, 1024).optional(),
+                flag("exclude_similar", "Leave out look-alike characters such as 0 O o 1 l I"),
+            ],
+            random_string,
+        )
+        .aliases(aliases![
+            alias("random-string-generator", "Random strings of any length"),
+            alias("random-token", "Random token for API keys or secrets"),
+        ]),
+    ]
+}
+
+fn format_uuid(id: &Uuid, format: &str) -> String {
+    match format {
+        "uppercase" => id.hyphenated().to_string().to_uppercase(),
+        "braces" => id.braced().to_string(),
+        "urn" => id.urn().to_string(),
+        "compact" => id.simple().to_string(),
+        _ => id.hyphenated().to_string(),
+    }
+}
+
+fn namespace(raw: &str) -> Result<Uuid> {
+    Ok(match raw.to_ascii_lowercase().as_str() {
+        "dns" => Uuid::NAMESPACE_DNS,
+        "url" => Uuid::NAMESPACE_URL,
+        "oid" => Uuid::NAMESPACE_OID,
+        "x500" => Uuid::NAMESPACE_X500,
+        _ => Uuid::parse_str(raw)
+            .map_err(|_| invalid("`namespace` must be dns, url, oid, x500 or a UUID"))?,
+    })
+}
+
+fn uuid_generate(args: &Args) -> Result<Output> {
+    let version = args.str("version")?;
+    let count = args.usize("count")?;
+    let format = args.str("format")?;
+    let ids: Vec<String> = match version {
+        "v5" => {
+            let name = args
+                .opt_str("name")
+                .ok_or_else(|| invalid("v5 UUIDs need `name`, the value to hash"))?;
+            let id = Uuid::new_v5(&namespace(args.str("namespace")?)?, name.as_bytes());
+            vec![format_uuid(&id, format); count]
+        }
+        "nil" => vec![format_uuid(&Uuid::nil(), format); count],
+        "max" => vec![format_uuid(&Uuid::max(), format); count],
+        "v7" => (0..count)
+            .map(|_| format_uuid(&Uuid::now_v7(), format))
+            .collect(),
+        _ => (0..count)
+            .map(|_| format_uuid(&Uuid::new_v4(), format))
+            .collect(),
+    };
+    Ok(Output::with(
+        ids.join("\n"),
+        json!({ "version": version, "count": ids.len(), "uuids": ids }),
+    ))
+}
+
+fn uuid_inspect(args: &Args) -> Result<Output> {
+    let raw = args.str("uuid")?.trim();
+    let id = Uuid::parse_str(raw).map_err(|error| invalid(format!("not a valid UUID: {error}")))?;
+    let version = id.get_version_num();
+    let variant = format!("{:?}", id.get_variant());
+    let timestamp = id.get_timestamp().map(|ts| {
+        let (seconds, nanos) = ts.to_unix();
+        let millis = seconds as i64 * 1000 + i64::from(nanos / 1_000_000);
+        let iso = jiff::Timestamp::from_millisecond(millis)
+            .map_or_else(|_| String::new(), |t| t.to_string());
+        json!({ "unixMilliseconds": millis, "utc": iso })
+    });
+    let kind = match version {
+        0 if id.is_nil() => "nil",
+        1 => "time-based (v1)",
+        2 => "DCE security (v2)",
+        3 => "name-based MD5 (v3)",
+        4 => "random (v4)",
+        5 => "name-based SHA-1 (v5)",
+        6 => "reordered time (v6)",
+        7 => "Unix time-ordered (v7)",
+        8 => "custom (v8)",
+        _ if id.is_max() => "max",
+        _ => "unknown",
+    };
+    let mut text = format!(
+        "Valid UUID\nStandard: {}\nVersion:  {version} {kind}\nVariant:  {variant}\nURN:      {}\nCompact:  {}",
+        id.hyphenated(),
+        id.urn(),
+        id.simple()
+    );
+    if let Some(ts) = &timestamp {
+        text.push_str(&format!(
+            "\nTime:     {}",
+            ts["utc"].as_str().unwrap_or_default()
+        ));
+    }
+    Ok(Output::with(
+        text,
+        json!({
+            "valid": true,
+            "uuid": id.hyphenated().to_string(),
+            "version": version,
+            "kind": kind,
+            "variant": variant,
+            "urn": id.urn().to_string(),
+            "compact": id.simple().to_string(),
+            "timestamp": timestamp,
+        }),
+    ))
+}
+
+fn draw(alphabet: &[char], length: usize, count: usize) -> Vec<String> {
+    let mut rng = rand::rng();
+    (0..count)
+        .map(|_| {
+            (0..length)
+                .map(|_| alphabet[rng.random_range(0..alphabet.len())])
+                .collect()
+        })
+        .collect()
+}
+
+fn unique_chars(text: &str) -> Vec<char> {
+    let mut seen = HashSet::new();
+    text.chars().filter(|c| seen.insert(*c)).collect()
+}
+
+fn nanoid(args: &Args) -> Result<Output> {
+    let alphabet = unique_chars(args.str("alphabet")?);
+    if alphabet.len() < 2 {
+        return Err(invalid(
+            "`alphabet` needs at least two different characters",
+        ));
+    }
+    let ids = draw(&alphabet, args.usize("size")?, args.usize("count")?);
+    Ok(Output::with(
+        ids.join("\n"),
+        json!({ "count": ids.len(), "ids": ids }),
+    ))
+}
+
+fn random_string(args: &Args) -> Result<Output> {
+    let source = match args.opt_str("alphabet") {
+        Some(custom) => custom.to_owned(),
+        None => match args.str("charset")? {
+            "letters" => "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ".to_owned(),
+            "lowercase" => "abcdefghijklmnopqrstuvwxyz".to_owned(),
+            "uppercase" => "ABCDEFGHIJKLMNOPQRSTUVWXYZ".to_owned(),
+            "digits" => "0123456789".to_owned(),
+            "hex" => "0123456789abcdef".to_owned(),
+            "base64url" => NANOID_ALPHABET.to_owned(),
+            "symbols" => (33u8..=126).map(char::from).collect(),
+            _ => "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789".to_owned(),
+        },
+    };
+    let mut alphabet = unique_chars(&source);
+    if args.bool("exclude_similar") {
+        alphabet.retain(|c| !"0Oo1lI|`'\"".contains(*c));
+    }
+    if alphabet.len() < 2 {
+        return Err(invalid(
+            "the alphabet needs at least two different characters",
+        ));
+    }
+    let length = args.usize("length")?;
+    let strings = draw(&alphabet, length, args.usize("count")?);
+    let entropy = (length as f64 * (alphabet.len() as f64).log2() * 10.0).round() / 10.0;
+    Ok(Output::with(
+        strings.join("\n"),
+        json!({ "count": strings.len(), "strings": strings, "entropyBits": entropy, "alphabetSize": alphabet.len() }),
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Map, Value};
+
+    use super::*;
+    use crate::spec::validate;
+
+    fn run(name: &str, args: Value) -> Result<Output> {
+        let tool = tools().into_iter().find(|tool| tool.name == name).unwrap();
+        let map: Map<String, Value> = args.as_object().cloned().unwrap();
+        (tool.run)(&validate(tool.params, map)?)
+    }
+
+    #[test]
+    fn generates_uuids() {
+        let out = run("uuid", json!({ "count": 3, "version": "v7" })).unwrap();
+        let ids: Vec<&str> = out.text.lines().collect();
+        assert_eq!(ids.len(), 3);
+        assert!(
+            ids.iter()
+                .all(|id| id.len() == 36 && id.as_bytes()[14] == b'7')
+        );
+        let out = run(
+            "uuid",
+            json!({ "version": "v5", "namespace": "dns", "name": "example.com" }),
+        )
+        .unwrap();
+        assert_eq!(out.text, "cfbff0d1-9375-5685-968c-48ce8b15ae17");
+        let out = run("uuid", json!({ "version": "nil", "format": "braces" })).unwrap();
+        assert_eq!(out.text, "{00000000-0000-0000-0000-000000000000}");
+        assert!(run("uuid", json!({ "version": "v5" })).is_err());
+    }
+
+    #[test]
+    fn inspects_uuids() {
+        let out = run(
+            "uuid-inspect",
+            json!({ "uuid": "urn:uuid:017F22E2-79B0-7CC3-98C4-DC0C0C07398F" }),
+        )
+        .unwrap();
+        assert_eq!(out.data["version"], 7);
+        assert_eq!(
+            out.data["timestamp"]["unixMilliseconds"],
+            1_645_557_742_000_i64
+        );
+        assert!(
+            run(
+                "uuid-inspect",
+                json!({ "uuid": "not-a-uuid-not-a-uuid-not-a-uuid-xx" })
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn generates_ids_and_strings() {
+        let out = run("nanoid", json!({ "count": 5 })).unwrap();
+        assert!(
+            out.text
+                .lines()
+                .all(|id| id.len() == 21 && id.chars().all(|c| NANOID_ALPHABET.contains(c)))
+        );
+        let out = run(
+            "random-string",
+            json!({ "length": 40, "charset": "hex", "count": 2 }),
+        )
+        .unwrap();
+        assert!(
+            out.text
+                .lines()
+                .all(|s| s.len() == 40 && s.chars().all(|c| c.is_ascii_hexdigit()))
+        );
+        assert_eq!(out.data["entropyBits"], 160.0);
+        let out = run(
+            "random-string",
+            json!({ "length": 200, "exclude_similar": true }),
+        )
+        .unwrap();
+        assert!(!out.text.contains(['0', 'O', 'l', '1', 'I']));
+    }
+}
