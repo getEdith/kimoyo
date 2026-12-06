@@ -409,7 +409,7 @@ fn selected(tool: &Tool) -> bool {
 }
 
 const fn runnable(tool: &Tool) -> bool {
-    !tool.terminal && !tool.device
+    !tool.terminal && !tool.device && !tool.network
 }
 
 fn chosen() -> impl Iterator<Item = &'static Tool> {

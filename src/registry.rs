@@ -128,6 +128,10 @@ impl Example {
 }
 
 #[derive(Debug, Clone, Copy)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "writes, terminal, device and network are independent markers"
+)]
 pub struct Tool {
     pub name: &'static str,
     pub category: Category,
@@ -137,6 +141,7 @@ pub struct Tool {
     pub writes: bool,
     pub terminal: bool,
     pub device: bool,
+    pub network: bool,
     pub aliases: &'static [Alias],
     pub examples: &'static [Example],
 }
@@ -158,6 +163,7 @@ impl Tool {
             writes: false,
             terminal: false,
             device: false,
+            network: false,
             aliases: &[],
             examples: &[],
         }
@@ -177,6 +183,13 @@ impl Tool {
     pub const fn device(self) -> Self {
         Self {
             device: true,
+            ..self
+        }
+    }
+
+    pub const fn network(self) -> Self {
+        Self {
+            network: true,
             ..self
         }
     }
@@ -399,6 +412,11 @@ mod tests {
             let mut names = HashSet::new();
             let mut positional = 0;
             for param in tool.params {
+                assert!(
+                    param.name != "json",
+                    "{}: `json` clashes with the global --json flag",
+                    tool.name
+                );
                 assert!(
                     names.insert(param.name),
                     "{}: duplicate param {}",
