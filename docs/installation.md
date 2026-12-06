@@ -1,6 +1,6 @@
 # Installation
 
-Kimoyo is a single native binary, about 19 MB, with every tool and the MCP server built in. Pick whichever route fits your machine: Homebrew, Scoop, the apt, dnf, zypper and apk repositories, a JavaScript package manager, a one-line installer for macOS, Linux or Windows, Cargo, a container image, Nix, a GitHub release tool such as mise, or the plain binary from a GitHub release. Every route can later be updated with `kimoyo update`. Every route installs the same Rust binary, and it needs no other software at runtime: no ffmpeg, ImageMagick, Ghostscript, qpdf, Python or Node.
+Kimoyo is a single native binary, about 19 MB, with every tool and the MCP server built in. Pick whichever route fits your machine: Homebrew, WinGet, Chocolatey, Scoop, Snap, PyPI, the apt, dnf, zypper and apk repositories, a JavaScript package manager, a one-line installer for macOS, Linux or Windows, Cargo, a container image, Nix, a GitHub release tool such as mise, or the plain binary from a GitHub release. Every route can later be updated with `kimoyo update`. Every route installs the same Rust binary, and it needs no other software at runtime: no ffmpeg, ImageMagick, Ghostscript, qpdf, Python or Node.
 
 ## Quick reference
 
@@ -9,14 +9,18 @@ Kimoyo is a single native binary, about 19 MB, with every tool and the MCP serve
 | macOS, Linux | `brew install pulkitxm/tap/kimoyo` |
 | macOS, Linux | `curl -fsSL https://kimoyo.pulkit.page/install.sh \| sh` |
 | Windows | `powershell -c "irm https://kimoyo.pulkit.page/install.ps1 \| iex"` |
+| Windows | `winget install Pulkitxm.Kimoyo` |
+| Windows | `choco install kimoyo` |
 | Windows | `scoop bucket add pulkitxm https://github.com/pulkitxm/scoop-bucket` then `scoop install kimoyo` |
 | Debian, Ubuntu | [apt repository](#debian-and-ubuntu), then `sudo apt install kimoyo` |
 | Fedora, RHEL, Rocky, Alma | [dnf repository](#fedora-rhel-and-friends), then `sudo dnf install kimoyo` |
 | openSUSE | [zypper repository](#opensuse), then `sudo zypper install kimoyo` |
 | Alpine | [apk repository](#alpine), then `apk add kimoyo` |
+| Linux with snapd | `sudo snap install kimoyo` |
 | Any, with Node | `npm i -g kimoyo` (or bun, pnpm, yarn, deno) |
+| Any, with Python | `uvx kimoyo`, `uv tool install kimoyo` or `pipx install kimoyo` |
 | Any, with Rust | `cargo binstall kimoyo` or `cargo install kimoyo --locked` |
-| Any, with Docker | `docker run --rm -v "$PWD:/work" ghcr.io/pulkitxm/kimoyo --help` |
+| Any, with Docker | `docker run --rm -v "$PWD:/work" pulkitxm/kimoyo --help` |
 | Any, with Nix | `nix profile install github:pulkitxm/kimoyo` |
 | Any, with mise | `mise use -g github:pulkitxm/kimoyo` |
 
@@ -155,6 +159,22 @@ $env:KIMOYO_INSTALL_DIR = "C:\tools\kimoyo"; irm https://kimoyo.pulkit.page/inst
 
 Run the same line again to update.
 
+### WinGet
+
+```powershell
+winget install Pulkitxm.Kimoyo
+```
+
+WinGet installs the release executable as a portable command. Every release is submitted to the [WinGet community repository](https://github.com/microsoft/winget-pkgs) and appears after Microsoft's validation, usually within a day.
+
+### Chocolatey
+
+```powershell
+choco install kimoyo
+```
+
+The [kimoyo package](https://community.chocolatey.org/packages/kimoyo) downloads the release executable and checks its SHA-256. Chocolatey moderates every version, so a release can take a few days to appear there.
+
 ### Scoop
 
 ```powershell
@@ -203,9 +223,31 @@ echo https://kimoyo.pulkit.page/apk >> /etc/apk/repositories
 apk add kimoyo
 ```
 
+### Snap
+
+On any Linux with snapd:
+
+```bash
+sudo snap install kimoyo
+```
+
+The snap is strictly confined: Kimoyo can read and write files in your home folder and on removable media, and reach the network for `kimoyo update --check` and the HTTP tools. snapd refreshes it automatically.
+
 ### Arch Linux
 
 Use the [shell installer](#shell-installer-macos-and-linux), [Homebrew](#homebrew) or [mise](#mise-eget-and-ubi). Every release also carries `kimoyo-x86_64.pkg.tar.zst` and `kimoyo-aarch64.pkg.tar.zst` for `pacman -U`.
+
+## Python
+
+The [kimoyo package on PyPI](https://pypi.org/project/kimoyo/) ships the same native binary in a wheel for each platform, so no Python code runs when you use it:
+
+```bash
+uvx kimoyo image-resize photo.jpg --width 1200
+uv tool install kimoyo
+pipx install kimoyo
+```
+
+`uvx` runs Kimoyo without installing it, like `npx`. `pip install kimoyo` works too, inside a virtual environment.
 
 ## Cargo
 
@@ -237,14 +279,14 @@ Cargo puts the binary in `~/.cargo/bin`, which `rustup` normally adds to your `P
 
 ## Docker
 
-A multi-architecture image (linux/amd64 and linux/arm64) is published to the GitHub Container Registry with every release, tagged with the version and `latest`. Mount the folder you want to work on at `/work`, the image's working directory:
+A multi-architecture image (linux/amd64 and linux/arm64) is published to Docker Hub as `pulkitxm/kimoyo` and to the GitHub Container Registry as `ghcr.io/pulkitxm/kimoyo` with every release, tagged with the version and `latest`. Mount the folder you want to work on at `/work`, the image's working directory:
 
 ```bash
-docker run --rm -v "$PWD:/work" ghcr.io/pulkitxm/kimoyo image-resize photo.jpg --width 1200
-echo "Hello World" | docker run --rm -i ghcr.io/pulkitxm/kimoyo kebab-case
+docker run --rm -v "$PWD:/work" pulkitxm/kimoyo image-resize photo.jpg --width 1200
+echo "Hello World" | docker run --rm -i pulkitxm/kimoyo kebab-case
 ```
 
-The image holds only the static binary on a distroless base. Files it writes belong to root on Linux; add `--user "$(id -u):$(id -g)"` to keep your own ownership. Podman takes the same commands. For an MCP client, use `docker` as the command with `run --rm -i ghcr.io/pulkitxm/kimoyo mcp` as its arguments, and add a `-v` mount for the folders the agent should reach.
+The image holds only the static binary on a distroless base. Files it writes belong to root on Linux; add `--user "$(id -u):$(id -g)"` to keep your own ownership. Podman takes the same commands. For an MCP client, use `docker` as the command with `run --rm -i pulkitxm/kimoyo mcp` as its arguments, and add a `-v` mount for the folders the agent should reach.
 
 ## Nix
 
@@ -403,8 +445,13 @@ kimoyo update
 | Scoop | Prints `scoop update kimoyo` and exits with code 1, because Scoop will not replace a program that is running |
 | WinGet | Prints `winget upgrade --id Pulkitxm.Kimoyo --exact` and exits with code 1, for the same reason |
 | Nix | Prints `nix profile upgrade kimoyo` and exits with code 1 |
-| The container image | Prints `docker pull ghcr.io/pulkitxm/kimoyo` and exits with code 1 |
-| `npx`, `bunx`, `pnpm dlx`, `yarn dlx`, `deno run` | Nothing to replace; prints the `kimoyo@latest` form of the runner command, for example `npx -y kimoyo@latest` |
+| Chocolatey | Prints `choco upgrade kimoyo` and exits with code 1, because it needs an administrator shell |
+| Snap | Prints `sudo snap refresh kimoyo` and exits with code 1; snapd also refreshes it on its own |
+| `uv tool install` | Runs `uv tool upgrade kimoyo` |
+| pipx | Runs `pipx upgrade kimoyo` |
+| pip | Prints `python -m pip install --upgrade kimoyo` and exits with code 1, since the environment that owns it is yours to choose |
+| The container image | Prints `docker pull pulkitxm/kimoyo` and exits with code 1 |
+| `npx`, `bunx`, `pnpm dlx`, `yarn dlx`, `deno run`, `uvx` | Nothing to replace; prints the `kimoyo@latest` form of the runner command, for example `npx -y kimoyo@latest` |
 | A project's `node_modules` | Stops with an error naming the project, since its `package.json` owns the version |
 
 The package manager's own output is shown as it runs. Afterwards Kimoyo checks the installed version and fails if it did not change, which happens when a release has reached GitHub but not yet the package manager.
@@ -430,7 +477,7 @@ Updated kimoyo from 0.2.0 to 0.3.0 with npm
 }
 ```
 
-`status` is `up_to_date`, `available` or `updated`. `method` is `npm`, `bun`, `pnpm`, `yarn`, `deno`, `homebrew`, `mise`, `cargo-binstall`, `cargo`, `standalone`, `apt`, `dnf`, `zypper`, `yum`, `apk`, `pacman`, `scoop`, `winget`, `nix`, `docker`, `npx`, `bunx`, `pnpm-dlx`, `yarn-dlx`, `deno-run` or `project`. Kimoyo never runs `sudo` or an elevated command itself.
+`status` is `up_to_date`, `available` or `updated`. `method` is `npm`, `bun`, `pnpm`, `yarn`, `deno`, `homebrew`, `mise`, `cargo-binstall`, `cargo`, `standalone`, `apt`, `dnf`, `zypper`, `yum`, `apk`, `pacman`, `scoop`, `winget`, `chocolatey`, `snap`, `uv-tool`, `pipx`, `pip`, `nix`, `docker`, `npx`, `bunx`, `pnpm-dlx`, `yarn-dlx`, `deno-run`, `uvx` or `project`. Kimoyo never runs `sudo` or an elevated command itself.
 
 Downloads use `curl`, or `wget` where `curl` is missing. On Windows, and where neither is installed, as in the container image, Kimoyo downloads over its own HTTPS client. A standalone binary in a folder you cannot write to, such as `/usr/local/bin`, needs `sudo kimoyo update`.
 
@@ -457,8 +504,13 @@ Remove the binary with the command for your install method:
 | pacman | `sudo pacman -R kimoyo` |
 | apk | `apk del kimoyo`, then remove the line from `/etc/apk/repositories` |
 | Nix | `nix profile remove kimoyo` |
+| WinGet | `winget uninstall --id Pulkitxm.Kimoyo --exact` |
+| Chocolatey | `choco uninstall kimoyo` |
+| Snap | `sudo snap remove kimoyo` |
+| uv | `uv tool uninstall kimoyo` |
+| pipx | `pipx uninstall kimoyo` |
 | Cargo, cargo-binstall | `cargo uninstall kimoyo` |
-| Docker | `docker rmi ghcr.io/pulkitxm/kimoyo` |
+| Docker | `docker rmi pulkitxm/kimoyo` |
 | mise | `mise uninstall github:pulkitxm/kimoyo` and remove it from your mise config |
 | eget, ubi, prebuilt binary | Delete the file, and on Windows remove its folder from your user `PATH` |
 

@@ -37,6 +37,14 @@ curl -fsSL https://kimoyo.pulkit.page/install.sh | sh
 Windows:
 
 ```powershell
+winget install Pulkitxm.Kimoyo
+```
+
+```powershell
+choco install kimoyo
+```
+
+```powershell
 powershell -c "irm https://kimoyo.pulkit.page/install.ps1 | iex"
 ```
 
@@ -48,20 +56,21 @@ scoop install kimoyo
 Debian and Ubuntu, Fedora and RHEL, openSUSE and Alpine have signed package
 repositories: add one as shown in [Installation](docs/installation.md#linux-package-repositories),
 then `apt install kimoyo`, `dnf install kimoyo`, `zypper install kimoyo` or
-`apk add kimoyo`.
+`apk add kimoyo`. Any Linux with snapd can `sudo snap install kimoyo`.
 
-Anywhere with Node, Rust, Docker, Nix or mise:
+Anywhere with Node, Python, Rust, Docker, Nix or mise:
 
 ```bash
 npm i -g kimoyo
+uvx kimoyo --help
 cargo binstall kimoyo
-docker run --rm -v "$PWD:/work" ghcr.io/pulkitxm/kimoyo --help
+docker run --rm -v "$PWD:/work" pulkitxm/kimoyo --help
 nix profile install github:pulkitxm/kimoyo
 mise use -g github:pulkitxm/kimoyo
 ```
 
-bun, pnpm, yarn and deno work too, as do `cargo install kimoyo`, `eget` and
-`ubi`. Update later with `kimoyo update`, which uses the same method you
+bun, pnpm, yarn and deno work too, as do `uv tool install kimoyo`,
+`pipx install kimoyo`, `cargo install kimoyo`, `eget` and `ubi`. Update later with `kimoyo update`, which uses the same method you
 installed with. Prebuilt binaries for macOS (Apple silicon and Intel), Linux
 (x86_64 and arm64, static) and Windows (x86_64) are attached to every
 [GitHub release](https://github.com/pulkitxm/kimoyo/releases) with a
