@@ -35,6 +35,26 @@ fn invalid(name: &str, args: Value) -> String {
     error.to_string()
 }
 
+fn unsupported(name: &str, args: Value) -> String {
+    let error = run(name, args).unwrap_err();
+    assert_eq!(
+        crate::spec::ErrorKind::of(&error),
+        crate::spec::ErrorKind::Unsupported,
+        "{error:#}"
+    );
+    error.to_string()
+}
+
+fn failed(name: &str, args: Value) -> String {
+    let error = run(name, args).unwrap_err();
+    assert_eq!(
+        crate::spec::ErrorKind::of(&error),
+        crate::spec::ErrorKind::Failed,
+        "{error:#}"
+    );
+    error.to_string()
+}
+
 fn path_str(path: &Path) -> String {
     path.display().to_string()
 }
@@ -839,7 +859,7 @@ fn keys_out_backgrounds() {
         "solid.png",
         &RgbaImage::from_pixel(10, 10, Rgba([9, 9, 9, 255])),
     );
-    invalid(
+    failed(
         "remove-background",
         json!({ "input": [path_str(&solid)], "color": "white", "mode": "global" }),
     );
@@ -925,11 +945,11 @@ fn makes_gifs_and_rejects_bad_input() {
 
     let junk = dir.path().join("junk.png");
     fs::write(&junk, b"not an image at all").unwrap();
-    invalid(
+    unsupported(
         "image-resize",
         json!({ "input": [path_str(&junk)], "width": 10 }),
     );
-    invalid("image-metadata", json!({ "input": path_str(&junk) }));
+    unsupported("image-metadata", json!({ "input": path_str(&junk) }));
     invalid(
         "image-resize",
         json!({ "input": [path_str(&a)], "width": 10, "output": path_str(&dir.path().join("x.xyz")) }),

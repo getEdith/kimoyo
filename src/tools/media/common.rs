@@ -34,6 +34,10 @@ pub fn invalid(message: impl Into<String>) -> anyhow::Error {
     anyhow::Error::new(Invalid(message.into()))
 }
 
+pub fn unsupported(message: impl Into<String>) -> anyhow::Error {
+    crate::spec::unsupported(message)
+}
+
 pub fn check_output_ext(args: &Args, allowed: &[&str]) -> Result<()> {
     let Some(path) = args.opt_path("output") else {
         return Ok(());

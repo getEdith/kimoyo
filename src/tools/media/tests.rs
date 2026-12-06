@@ -25,6 +25,13 @@ fn is_invalid(name: &str, args: Value) -> bool {
     run(name, args).is_err_and(|error| crate::spec::ErrorKind::of(&error).is_clean())
 }
 
+fn is_failed(name: &str, args: Value) -> bool {
+    run(name, args)
+        .is_err_and(|error| crate::spec::ErrorKind::of(&error) == crate::spec::ErrorKind::Failed)
+}
+
+const OUTCOME_TOOLS: &[&str] = &["normalize-audio", "audio-bpm", "audio-split"];
+
 fn write_wav(path: &Path, rate: u32, channels: u16, bits: u16, samples: &[f32]) {
     let spec = hound::WavSpec {
         channels,
@@ -577,7 +584,7 @@ fn ok_or_invalid(name: &str, args: Value) -> Option<Output> {
         Ok(output) => Some(output),
         Err(error) => {
             assert!(
-                crate::spec::ErrorKind::of(&error).is_clean(),
+                crate::spec::ErrorKind::of(&error).is_clean() || OUTCOME_TOOLS.contains(&name),
                 "{name} {args}: unexpected error {error:#}"
             );
             None
@@ -817,17 +824,17 @@ fn silence_only_audio_is_handled() {
     let path = dir.path().join("silence.wav");
     write_wav(&path, 16_000, 2, 16, &vec![0.0; 32_000]);
     let input = text_of(&path);
-    assert!(is_invalid("normalize-audio", json!({ "input": input })));
-    assert!(is_invalid(
+    assert!(is_failed("normalize-audio", json!({ "input": input })));
+    assert!(is_failed(
         "normalize-audio",
         json!({ "input": input, "mode": "loudness" })
     ));
     assert!(is_invalid("remove-silence", json!({ "input": input })));
-    assert!(is_invalid(
+    assert!(is_failed(
         "audio-split",
         json!({ "input": input, "mode": "silence" })
     ));
-    assert!(is_invalid("audio-bpm", json!({ "input": input })));
+    assert!(is_failed("audio-bpm", json!({ "input": input })));
     let report = ok("audio-silence-detect", json!({ "input": input })).data;
     assert_eq!(report["silent_ranges"], json!(1));
     assert_eq!(
@@ -1065,7 +1072,7 @@ fn estimates_tempo_of_click_tracks() {
         assert!(found["confidence"].as_f64().unwrap() > 0.3);
     }
     let short = mono_fixture(dir.path(), "short.wav", 44_100, 440.0, 0.3, 0.5);
-    assert!(is_invalid("audio-bpm", json!({ "input": short })));
+    assert!(is_failed("audio-bpm", json!({ "input": short })));
     assert!(is_invalid(
         "audio-bpm",
         json!({ "input": short, "min_bpm": 150.0, "max_bpm": 100.0 })

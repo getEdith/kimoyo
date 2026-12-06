@@ -12,7 +12,7 @@ use img_parts::{ImageEXIF, ImageICC};
 use serde_json::{Map, Value, json};
 
 use super::common::{
-    Format, OUT_HELP, decode_bytes, decoder_for, detect, encode, invalid, parallel,
+    Format, OUT_HELP, decode_bytes, decoder_for, detect, encode, parallel, unsupported_input,
 };
 use crate::output::{self, Output};
 use crate::registry::{Category, Tool, example};
@@ -283,11 +283,11 @@ fn frame_count(bytes: &[u8]) -> Result<usize> {
     options.set_color_output(gif::ColorOutput::Indexed);
     let mut decoder = options
         .read_info(Cursor::new(bytes))
-        .map_err(|error| invalid(format!("cannot read GIF: {error}")))?;
+        .map_err(|error| unsupported_input(format!("cannot read GIF: {error}")))?;
     let mut count = 0;
     while decoder
         .read_next_frame()
-        .map_err(|error| invalid(format!("cannot read GIF: {error}")))?
+        .map_err(|error| unsupported_input(format!("cannot read GIF: {error}")))?
         .is_some()
     {
         count += 1;
@@ -300,7 +300,7 @@ fn image_metadata(args: &Args) -> Result<Output> {
     let format = detect(&path)?;
     let bytes = fs::read(&path).with_context(|| format!("failed to read {}", path.display()))?;
     let decoder = decoder_for(Cursor::new(&bytes), format.image_format())
-        .map_err(|error| invalid(format!("cannot decode {}: {error}", path.display())))?;
+        .map_err(|error| unsupported_input(format!("cannot decode {}: {error}", path.display())))?;
     let (stored_width, stored_height) = decoder.dimensions();
     let color = decoder.color_type();
     let exif = read_exif(&bytes);
@@ -443,7 +443,7 @@ fn kept_orientation(bytes: &[u8], keep: bool) -> Option<u16> {
 
 fn strip_jpeg(bytes: &[u8], keep_icc: bool, orientation: Option<u16>) -> Result<Vec<u8>> {
     let mut jpeg = Jpeg::from_bytes(bytes.to_vec().into())
-        .map_err(|error| invalid(format!("cannot parse JPEG: {error}")))?;
+        .map_err(|error| unsupported_input(format!("cannot parse JPEG: {error}")))?;
     jpeg.segments_mut().retain(|segment| {
         let contents = segment.contents();
         match segment.marker() {
@@ -462,7 +462,7 @@ fn strip_jpeg(bytes: &[u8], keep_icc: bool, orientation: Option<u16>) -> Result<
 
 fn strip_png(bytes: &[u8], keep_icc: bool, orientation: Option<u16>) -> Result<Vec<u8>> {
     let mut png = Png::from_bytes(bytes.to_vec().into())
-        .map_err(|error| invalid(format!("cannot parse PNG: {error}")))?;
+        .map_err(|error| unsupported_input(format!("cannot parse PNG: {error}")))?;
     png.chunks_mut().retain(|chunk| {
         let kind = chunk.kind();
         !(PNG_TEXT.contains(&kind) || &kind == b"eXIf" || (&kind == b"iCCP" && !keep_icc))
@@ -475,7 +475,7 @@ fn strip_png(bytes: &[u8], keep_icc: bool, orientation: Option<u16>) -> Result<V
 
 fn strip_webp(bytes: &[u8], keep_icc: bool, orientation: Option<u16>) -> Result<Vec<u8>> {
     let mut webp = WebP::from_bytes(bytes.to_vec().into())
-        .map_err(|error| invalid(format!("cannot parse WebP: {error}")))?;
+        .map_err(|error| unsupported_input(format!("cannot parse WebP: {error}")))?;
     webp.remove_chunks_by_id(CHUNK_XMP);
     if !keep_icc {
         webp.set_icc_profile(None);
@@ -492,7 +492,7 @@ pub fn strip_gif(bytes: &[u8]) -> Result<Vec<u8>> {
     options.set_color_output(gif::ColorOutput::Indexed);
     let mut decoder = options
         .read_info(Cursor::new(bytes))
-        .map_err(|error| invalid(format!("cannot read GIF: {error}")))?;
+        .map_err(|error| unsupported_input(format!("cannot read GIF: {error}")))?;
     let palette = decoder
         .global_palette()
         .map(<[u8]>::to_vec)
@@ -509,7 +509,7 @@ pub fn strip_gif(bytes: &[u8]) -> Result<Vec<u8>> {
         }
         while let Some(frame) = decoder
             .read_next_frame()
-            .map_err(|error| invalid(format!("cannot read GIF frame: {error}")))?
+            .map_err(|error| unsupported_input(format!("cannot read GIF frame: {error}")))?
         {
             encoder
                 .write_frame(frame)
@@ -542,7 +542,7 @@ pub fn strip(
         Format::Avif => (super::avif_meta::strip(bytes, keep_icc)?, true),
         Format::Tiff => {
             let image = image::load_from_memory_with_format(bytes, image::ImageFormat::Tiff)
-                .map_err(|error| invalid(format!("cannot decode TIFF: {error}")))?;
+                .map_err(|error| unsupported_input(format!("cannot decode TIFF: {error}")))?;
             (
                 encode(&image, Format::Tiff, super::common::Encoding::default())?,
                 false,

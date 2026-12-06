@@ -11,6 +11,7 @@ use serde_json::json;
 
 use super::common::{
     Encoding, Format, color_arg, detect, folder_target, invalid, load_rgba, new_folder, save, stem,
+    unsupported_input,
 };
 use crate::output::{self, Output};
 use crate::registry::{Category, Tool, alias, example};
@@ -209,8 +210,9 @@ fn open(path: &std::path::Path) -> Result<BufReader<File>> {
 }
 
 fn frames_of(path: &std::path::Path, format: Format) -> Result<Frames<'static>> {
-    let bad =
-        |error: image::ImageError| invalid(format!("cannot decode {}: {error}", path.display()));
+    let bad = |error: image::ImageError| {
+        unsupported_input(format!("cannot decode {}: {error}", path.display()))
+    };
     Ok(match format {
         Format::Gif => GifDecoder::new(open(path)?).map_err(bad)?.into_frames(),
         Format::Webp => WebPDecoder::new(open(path)?).map_err(bad)?.into_frames(),
@@ -225,7 +227,7 @@ fn frames_of(path: &std::path::Path, format: Format) -> Result<Frames<'static>> 
             decoder.apng().map_err(bad)?.into_frames()
         }
         other => {
-            return Err(invalid(format!(
+            return Err(unsupported_input(format!(
                 "{} is a {} image; frames can be extracted from GIF, WebP or APNG",
                 path.display(),
                 other.name()
@@ -248,8 +250,9 @@ fn gif_frames(args: &Args) -> Result<Output> {
     let mut total = 0usize;
     let mut size = (0, 0);
     for (index, frame) in frames.enumerate() {
-        let frame = frame
-            .map_err(|error| invalid(format!("cannot decode frame {}: {error}", index + 1)))?;
+        let frame = frame.map_err(|error| {
+            unsupported_input(format!("cannot decode frame {}: {error}", index + 1))
+        })?;
         total += 1;
         let (numer, denom) = frame.delay().numer_denom_ms();
         let delay = numer.checked_div(denom).unwrap_or(0);
@@ -277,7 +280,10 @@ fn gif_frames(args: &Args) -> Result<Output> {
         paths.push(path);
     }
     if total == 0 {
-        return Err(invalid(format!("{} has no frames", input.display())));
+        return Err(unsupported_input(format!(
+            "{} has no frames",
+            input.display()
+        )));
     }
     Ok(Output::written(
         &paths,

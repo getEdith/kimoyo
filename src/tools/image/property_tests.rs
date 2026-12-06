@@ -6,7 +6,7 @@ use image::{ColorType, DynamicImage, ImageBuffer, ImageFormat, Luma, Rgb, Rgba, 
 use img_parts::ImageEXIF;
 use serde_json::json;
 
-use super::edge_tests::{run_invalid, run_ok, text};
+use super::edge_tests::{run_failed, run_invalid, run_ok, run_unsupported, text};
 use super::meta::read_exif;
 
 fn gradient(width: u32, height: u32) -> RgbaImage {
@@ -321,7 +321,7 @@ fn a_broken_file_in_a_batch_is_named_and_nothing_is_written() {
     let bytes = fs::read(&good).unwrap();
     fs::write(&broken, &bytes[..20]).unwrap();
     let out = dir.path().join("out");
-    let error = run_invalid(
+    let error = run_unsupported(
         "image-resize",
         json!({ "input": [text(&good), text(&broken)], "width": 5, "output": text(&out) }),
     );
@@ -349,11 +349,11 @@ fn decompression_bombs_are_refused() {
     chunk(b"IEND", &[]);
     let path = dir.path().join("bomb.png");
     fs::write(&path, png).unwrap();
-    run_invalid(
+    run_unsupported(
         "image-resize",
         json!({ "input": [text(&path)], "width": 10 }),
     );
-    run_invalid("image-to-ascii", json!({ "input": text(&path) }));
+    run_unsupported("image-to-ascii", json!({ "input": text(&path) }));
 }
 
 fn exif_photo(dir: &Path, orientation: u16) -> PathBuf {
@@ -725,7 +725,7 @@ fn traced_svgs_render_back_to_the_picture() {
         "clear.png",
         DynamicImage::ImageRgba8(RgbaImage::new(8, 8)),
     );
-    let error = run_invalid("image-to-svg", json!({ "input": text(&clear) }));
+    let error = run_failed("image-to-svg", json!({ "input": text(&clear) }));
     assert!(error.contains("nothing to trace"), "{error}");
 }
 

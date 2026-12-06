@@ -28,6 +28,10 @@ pub fn invalid(message: impl Into<String>) -> anyhow::Error {
     anyhow::Error::new(Invalid(message.into()))
 }
 
+pub fn unsupported_input(message: impl Into<String>) -> anyhow::Error {
+    crate::spec::unsupported(message)
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Format {
     Png,
@@ -211,7 +215,7 @@ fn open_decoder(path: &Path) -> Result<(Format, Box<dyn ImageDecoder>)> {
         return Err(unsupported(path));
     };
     let decoder = decoder_for(reader, image_format)
-        .map_err(|error| invalid(format!("cannot decode {}: {error}", path.display())))?;
+        .map_err(|error| unsupported_input(format!("cannot decode {}: {error}", path.display())))?;
     Ok((format, decoder))
 }
 
@@ -231,7 +235,7 @@ pub fn load(path: &Path) -> Result<DynamicImage> {
     crate::tools::guard_decoder(&mut decoder, &path.display().to_string())?;
     let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
     let mut image = DynamicImage::from_decoder(decoder)
-        .map_err(|error| invalid(format!("cannot decode {}: {error}", path.display())))?;
+        .map_err(|error| unsupported_input(format!("cannot decode {}: {error}", path.display())))?;
     image.apply_orientation(orientation);
     Ok(image)
 }

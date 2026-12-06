@@ -263,11 +263,11 @@ fn audio_split(args: &Args) -> Result<Output> {
     }
     parts.close()?;
     if parts.done.is_empty() {
-        return Err(invalid(if mode == "time" {
-            "the audio is empty"
+        return Err(if mode == "time" {
+            super::common::unsupported("the audio is empty")
         } else {
-            "the audio is silent throughout, so there is nothing to split"
-        }));
+            anyhow::anyhow!("the audio is silent throughout, so there is nothing to split")
+        });
     }
     let rate_f = f64::from(rate);
     let list: Vec<Value> = parts

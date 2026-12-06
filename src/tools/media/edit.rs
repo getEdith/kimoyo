@@ -447,8 +447,8 @@ fn normalize_audio(args: &Args) -> Result<Output> {
     let mut source = Source::open(&input)?;
     let measured = measure(&mut source, mode == "loudness")?;
     if measured.peak <= 0.0 {
-        return Err(invalid(
-            "the audio is completely silent, so there is nothing to normalize",
+        return Err(anyhow::anyhow!(
+            "the audio is completely silent, so there is nothing to normalize"
         ));
     }
     let peak_db = db(measured.peak);
@@ -457,7 +457,9 @@ fn normalize_audio(args: &Args) -> Result<Output> {
         let lufs = measured
             .loudness
             .filter(|lufs| lufs.is_finite())
-            .ok_or_else(|| invalid("the audio is too quiet or short to measure its loudness"))?;
+            .ok_or_else(|| {
+                anyhow::anyhow!("the audio is too quiet or short to measure its loudness")
+            })?;
         let wanted = args.f64("target_lufs")? - lufs;
         let ceiling = args.f64("ceiling_db")?;
         if peak_db + wanted > ceiling {

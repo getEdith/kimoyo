@@ -359,7 +359,7 @@ fn audio_waveform(args: &Args) -> Result<Output> {
         }
     }
     if frames == 0 {
-        return Err(invalid("the audio is empty"));
+        return Err(super::common::unsupported("the audio is empty"));
     }
     let total = buckets[0].len();
     let columns: Vec<Vec<Bucket>> = buckets
@@ -594,7 +594,7 @@ fn audio_spectrogram(args: &Args) -> Result<Output> {
         _ => count_frames(&input)?,
     };
     if total == 0 {
-        return Err(invalid("the audio is empty"));
+        return Err(super::common::unsupported("the audio is empty"));
     }
     let per_column = total as f64 / width as f64;
     let hop = ((per_column / 24.0)
