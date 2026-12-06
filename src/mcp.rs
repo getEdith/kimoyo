@@ -268,8 +268,7 @@ fn object_arg(params: &Value, key: &str) -> Map<String, Value> {
 }
 
 fn not_found(name: &str) -> anyhow::Error {
-    let hits = registry::search(name, None);
-    let names: Vec<&str> = hits.iter().take(5).map(|hit| hit.name).collect();
+    let names = registry::search(name, None).names(5);
     anyhow::Error::new(Invalid(if names.is_empty() {
         format!("no tool called `{name}`; call {SEARCH} to find one")
     } else {
@@ -285,54 +284,10 @@ fn search_tool(arguments: Map<String, Value>) -> Result<crate::output::Output> {
     ];
     let args = spec::validate(&params, arguments)?;
     let category = args.opt_str("category").and_then(Category::from_slug);
-    let hits: Vec<registry::Hit> =
-        registry::search(args.opt_str("query").unwrap_or_default(), category)
-            .into_iter()
-            .filter(|hit| hit.tool.for_agents())
-            .collect();
-    let limit = args.usize("limit")?;
-    let items: Vec<Value> = hits
-        .iter()
-        .take(limit)
-        .map(|hit| {
-            let mut item = json!({
-                "name": hit.name,
-                "category": hit.tool.category.slug(),
-                "summary": hit.summary,
-                "writesFiles": hit.tool.writes,
-            });
-            if let (Some(alias), Some(object)) = (hit.alias, item.as_object_mut()) {
-                drop(object.insert(
-                    "aliasOf".to_owned(),
-                    Value::String(hit.tool.name.to_owned()),
-                ));
-                if !alias.preset.is_empty() {
-                    let preset: Map<String, Value> = alias
-                        .preset
-                        .iter()
-                        .map(|(key, raw)| ((*key).to_owned(), Value::String((*raw).to_owned())))
-                        .collect();
-                    drop(object.insert("preset".to_owned(), Value::Object(preset)));
-                }
-            }
-            item
-        })
-        .collect();
-    let mut text = String::new();
-    for item in &items {
-        text.push_str(&format!(
-            "{}: {}\n",
-            item["name"].as_str().unwrap_or_default(),
-            item["summary"].as_str().unwrap_or_default()
-        ));
-    }
-    if items.is_empty() {
-        text.push_str("No tools matched. Try fewer or different keywords, or a category.");
-    }
-    Ok(crate::output::Output::with(
-        text,
-        json!({ "tools": items, "total": hits.len() }),
-    ))
+    let mut result = registry::search(args.opt_str("query").unwrap_or_default(), category);
+    result.hits.retain(|hit| hit.tool.for_agents());
+    let (text, data) = result.render(args.usize("limit")?);
+    Ok(crate::output::Output::with(text, data))
 }
 
 const CATEGORY_SLUGS: &[&str] = &[

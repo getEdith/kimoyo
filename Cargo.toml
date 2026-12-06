@@ -131,6 +131,7 @@ roxmltree = "0.21"
 rqrr = { version = "0.11", default-features = false }
 rsa = { version = "0.10", default-features = false, features = ["encoding", "std"] }
 rubato = { version = "5.1", default-features = false }
+rust-stemmers = "1.2"
 rust_h264 = { version = "0.6", default-features = false, features = ["std"] }
 rustfft = "6.4"
 rustls = { version = "0.23", default-features = false, features = ["std", "tls12"] }
@@ -148,6 +149,7 @@ sha1 = "0.11"
 sha2 = "0.11"
 sha3 = "0.12"
 similar = "3.2"
+strsim = "0.11"
 sqlformat = "0.5"
 ssh-key = { version = "0.7", default-features = false, features = [
   "ed25519",

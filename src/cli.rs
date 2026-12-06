@@ -324,34 +324,9 @@ fn list(category: Option<Category>, json: bool) -> Result<()> {
 }
 
 fn search(query: &str, json: bool) -> Result<()> {
-    let hits = registry::search(query, None);
+    let (text, data) = registry::search(query, None).render(30);
     if json {
-        let items: Vec<Value> = hits
-            .iter()
-            .take(50)
-            .map(|hit| {
-                json!({
-                    "name": hit.name,
-                    "tool": hit.tool.name,
-                    "category": hit.tool.category.slug(),
-                    "summary": hit.summary,
-                })
-            })
-            .collect();
-        return print_json(&Value::Array(items));
-    }
-    if hits.is_empty() {
-        return print(&format!("No tool matches \"{query}\". Try `kimoyo list`."));
-    }
-    let width = hits
-        .iter()
-        .take(30)
-        .map(|hit| hit.name.len())
-        .max()
-        .unwrap_or(10);
-    let mut text = String::new();
-    for hit in hits.iter().take(30) {
-        text.push_str(&format!("{:<width$}  {}\n", hit.name, hit.summary));
+        return print_json(&data);
     }
     print(&text)
 }
@@ -440,8 +415,7 @@ fn describe(name: &str, json: bool) -> Result<()> {
 }
 
 fn unknown(name: &str) -> anyhow::Error {
-    let hits = registry::search(name, None);
-    let suggestions: Vec<&str> = hits.iter().take(5).map(|hit| hit.name).collect();
+    let suggestions = registry::search(name, None).names(5);
     if suggestions.is_empty() {
         anyhow::Error::new(Invalid(format!("no tool called `{name}`")))
     } else {
