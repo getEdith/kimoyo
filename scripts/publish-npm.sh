@@ -10,11 +10,20 @@ trap 'rm -rf "$work"' EXIT
 gh release download "v${version}" --repo pulkitxm/kimoyo --dir "$work/assets" --pattern 'kimoyo-*'
 
 publish() {
-  if [ "$dry_run" = "--dry-run" ]; then
-    npm publish --access public --dry-run "$1"
-  else
-    npm publish --access public "$1"
+  local name
+  name="$(node -p "require('$1/package.json').name")"
+  if [ "$dry_run" != "--dry-run" ] && npm view "$name@$version" version >/dev/null 2>&1; then
+    echo "$name@$version is already published"
+    return
   fi
+  local args=(publish --access public)
+  if [ "$dry_run" = "--dry-run" ]; then
+    args+=(--dry-run)
+  fi
+  if [ -n "${NPM_OTP:-}" ]; then
+    args+=(--otp "$NPM_OTP")
+  fi
+  npm "${args[@]}" "$1"
 }
 
 while read -r npm_name asset os cpu exe; do
