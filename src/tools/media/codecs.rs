@@ -366,3 +366,134 @@ impl Av1 {
         })
     }
 }
+
+pub struct Vp9 {
+    decoder: filmcraft_vp9::Decoder,
+}
+
+fn vp9_plane(
+    data: &filmcraft_vp9::Plane,
+    width: u32,
+    height: u32,
+    stride: usize,
+) -> Option<Plane<'_>> {
+    let samples = match (data.as_u8(), data.as_u16()) {
+        (Some(bytes), _) => Samples::Bytes(bytes),
+        (None, Some(wide)) => Samples::Wide(wide),
+        _ => return None,
+    };
+    Some(Plane {
+        samples,
+        width: width as usize,
+        height: height as usize,
+        stride,
+    })
+}
+
+fn vp9_picture(frame: &filmcraft_vp9::Picture) -> Option<Picture> {
+    let plane = vp9_plane;
+    let luma = plane(&frame.y, frame.width, frame.height, frame.y_stride)?;
+    let u = plane(
+        &frame.u,
+        frame.chroma_width,
+        frame.chroma_height,
+        frame.uv_stride,
+    )?;
+    let v = plane(
+        &frame.v,
+        frame.chroma_width,
+        frame.chroma_height,
+        frame.uv_stride,
+    )?;
+    Some(picture(
+        frame.width as usize,
+        frame.height as usize,
+        frame.bit_depth,
+        &luma,
+        Some((&u, &v)),
+    ))
+}
+
+pub fn vp9_matrix(color_space: u8) -> u8 {
+    match color_space {
+        1 | 3 => 6,
+        2 => 1,
+        4 => 7,
+        5 => 9,
+        _ => 2,
+    }
+}
+
+impl Vp9 {
+    pub fn new() -> Self {
+        Self {
+            decoder: filmcraft_vp9::Decoder::with_threads(1),
+        }
+    }
+
+    fn convert(pictures: Vec<filmcraft_vp9::Picture>) -> Decoded {
+        pictures
+            .iter()
+            .filter_map(|frame| Some((vp9_picture(frame)?, usize::try_from(frame.pts).ok()?)))
+            .collect()
+    }
+
+    pub fn feed(&mut self, sample: &[u8], index: usize) -> Result<Decoded, filmcraft_vp9::Error> {
+        Ok(Self::convert(self.decoder.decode(sample, index as i64)?))
+    }
+
+    pub fn flush(&mut self) -> Decoded {
+        Self::convert(self.decoder.flush())
+    }
+}
+
+fn wide_plane(data: &[u16], width: usize, height: usize) -> Plane<'_> {
+    Plane {
+        samples: Samples::Wide(data),
+        width,
+        height,
+        stride: width,
+    }
+}
+
+pub fn prores(sample: &[u8], index: usize) -> Result<(Picture, usize), filmcraft_prores::Error> {
+    let frame = filmcraft_prores::decode_frame(sample)?;
+    let (width, height) = (frame.width as usize, frame.height as usize);
+    let chroma_width = match frame.chroma {
+        filmcraft_prores::ChromaFormat::Yuv444 => width,
+        filmcraft_prores::ChromaFormat::Yuv422 => width.div_ceil(2),
+    };
+    let luma = wide_plane(&frame.y, width, height);
+    let u = wide_plane(&frame.cb, chroma_width, height);
+    let v = wide_plane(&frame.cr, chroma_width, height);
+    Ok((
+        picture(
+            width,
+            height,
+            u32::from(frame.bit_depth),
+            &luma,
+            Some((&u, &v)),
+        ),
+        index,
+    ))
+}
+
+pub fn prores_signal(sample: &[u8]) -> Option<(u8, u8, u8)> {
+    let header = filmcraft_prores::probe(sample).ok()?;
+    Some((
+        header.color.primaries,
+        header.color.transfer,
+        header.color.matrix,
+    ))
+}
+
+pub fn prores_name(codec: [u8; 4]) -> &'static str {
+    match &codec {
+        b"apco" => "ProRes 422 Proxy",
+        b"apcs" => "ProRes 422 LT",
+        b"apch" => "ProRes 422 HQ",
+        b"ap4h" => "ProRes 4444",
+        b"ap4x" => "ProRes 4444 XQ",
+        _ => "ProRes 422",
+    }
+}

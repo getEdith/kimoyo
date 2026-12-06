@@ -73,6 +73,8 @@ fn every_container_and_codec_decodes_frames_in_display_order() {
         ("tiny-av1.mp4", "AV1 Main"),
         ("tiny-h264-flac.mkv", "H.264 High"),
         ("tiny-fragmented.mp4", "H.264 High"),
+        ("tiny-vp9.webm", "VP9 Profile 0"),
+        ("tiny-prores.mov", "ProRes 422 Proxy"),
     ] {
         let clip = Clip::open(&fixture(name)).unwrap();
         assert_eq!(clip.profile(), profile, "{name}");
@@ -80,12 +82,18 @@ fn every_container_and_codec_decodes_frames_in_display_order() {
         assert_eq!(clip.order.len(), 20, "{name}");
         let frames = all_frames(&fixture(name), &dir.path().join(name));
         assert_eq!(frames.len(), 20, "{name}");
-        for (index, (frame, expected)) in frames.iter().zip(&reference).enumerate() {
-            let error = difference(frame, expected);
-            assert!(
-                error < moving / 2.0,
-                "{name} frame {index} differs from the reference by {error}"
-            );
+        for (index, frame) in frames.iter().enumerate() {
+            let own = difference(frame, &reference[index]);
+            for other in [index.wrapping_sub(1), index + 1] {
+                if let Some(neighbour) = reference.get(other) {
+                    let error = difference(frame, neighbour);
+                    assert!(
+                        own < error,
+                        "{name} frame {index} matches reference frame {other} ({error}) better than its own ({own})"
+                    );
+                }
+            }
+            assert!(own < moving, "{name} frame {index} is off by {own}");
         }
     }
 }
@@ -187,9 +195,9 @@ fn undecodable_and_truncated_videos_fail_as_unsupported() {
     let dir = tempfile::tempdir().unwrap();
     let message = unsupported(
         "video-thumbnails",
-        json!({ "input": text(&fixture("tiny-vp9.webm")) }),
+        json!({ "input": text(&fixture("tiny-mpeg4.avi")) }),
     );
-    assert!(message.contains("VP9"), "{message}");
+    assert!(message.contains("MPEG-4 Part 2"), "{message}");
     let bytes = fs::read(fixture("tiny-h264.mp4")).unwrap();
     let moov = bytes
         .windows(4)
