@@ -185,12 +185,7 @@ fn folder_inspector(args: &Args) -> Result<Output> {
     largest.truncate(top);
     deepest.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
     deepest.truncate(top);
-    let relative = |path: &Path| {
-        path.strip_prefix(&root)
-            .unwrap_or(path)
-            .display()
-            .to_string()
-    };
+    let relative = |path: &Path| relative_to(&root, path);
     let mut lines = vec![
         format!(
             "{}: {files} files in {folders} folders, {}",
@@ -290,12 +285,7 @@ fn duplicate_files(args: &Args) -> Result<Output> {
         let wasted = |group: &(u64, String, Vec<PathBuf>)| group.0 * (group.2.len() as u64 - 1);
         wasted(b).cmp(&wasted(a)).then(a.2.cmp(&b.2))
     });
-    let relative = |path: &Path| {
-        path.strip_prefix(&root)
-            .unwrap_or(path)
-            .display()
-            .to_string()
-    };
+    let relative = |path: &Path| relative_to(&root, path);
     let wasted: u64 = groups
         .iter()
         .map(|(size, _, paths)| size * (paths.len() as u64 - 1))
@@ -324,6 +314,19 @@ fn duplicate_files(args: &Args) -> Result<Output> {
             })).collect::<Vec<_>>(),
         }),
     ))
+}
+
+fn relative_to(root: &Path, path: &Path) -> String {
+    path.strip_prefix(root).map_or_else(
+        |_| path.display().to_string(),
+        |stripped| {
+            stripped
+                .components()
+                .map(|part| part.as_os_str().to_string_lossy())
+                .collect::<Vec<_>>()
+                .join("/")
+        },
+    )
 }
 
 #[cfg(test)]
