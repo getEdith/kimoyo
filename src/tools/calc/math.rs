@@ -10,9 +10,9 @@ use serde_json::{Value, json};
 use super::expr::{Expr, Op, parse};
 use super::{bad, clean, num, parse_number, parse_numbers, pct, report, split_items};
 use crate::output::Output;
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, float, int, short, text};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 const BIG: f64 = 1e15;
 
@@ -29,6 +29,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             percentage,
         )
+        .examples(examples![
+            example("15% of 80", r##"{"x":15,"y":80}"##).expect("15% of 80 = 12"),
+            example("What percent", r##"{"mode":"what-percent","x":30,"y":120}"##).expect("30 is 25% of 120"),
+            example("Increase by 10%", r##"{"mode":"increase","x":10,"y":250}"##).expect("250 increased by 10% = 275"),
+        ])
         .aliases(aliases![
             alias("percent-calculator", "Percentages of numbers"),
             alias("percent-of", "What is X% of Y").preset(&[("mode", "of")]),
@@ -46,6 +51,9 @@ pub fn tools() -> Vec<Tool> {
             ],
             percentage_change,
         )
+        .examples(examples![
+            example("From 80 to 100", r##"{"from":80,"to":100}"##).expect("Percent change:      25%"),
+        ])
         .aliases(aliases![
             alias("percent-change", "Percent increase or decrease from one value to another"),
             alias("percentage-difference", "Percent difference between two values"),
@@ -62,6 +70,9 @@ pub fn tools() -> Vec<Tool> {
             ],
             ratio,
         )
+        .examples(examples![
+            example("Simplify and scale", r##"{"a":1920,"b":1080,"scale_a":1280}"##).expect("Scaled:      1280:720"),
+        ])
         .aliases(aliases![alias("ratio-simplifier", "Reduce a ratio to lowest terms")]),
         Tool::new(
             "proportion-calculator",
@@ -74,6 +85,9 @@ pub fn tools() -> Vec<Tool> {
             ],
             proportion,
         )
+        .examples(examples![
+            example("Rule of three", r##"{"a":3,"b":4,"c":9}"##).expect("X = 4 * 9 / 3 = 12"),
+        ])
         .aliases(aliases![alias("rule-of-three", "Solve a direct proportion")]),
         Tool::new(
             "average-calculator",
@@ -82,6 +96,9 @@ pub fn tools() -> Vec<Tool> {
             params![text("values", "Numbers separated by commas, spaces or new lines").len(1, 1_000_000).pos()],
             average,
         )
+        .examples(examples![
+            example("Statistics of a list", r##"{"values":"4, 8, 15, 16, 23, 42"}"##).expect("Median:                 15.5"),
+        ])
         .aliases(aliases![
             alias("mean-median-mode", "Mean, median and mode of numbers"),
         ]),
@@ -95,6 +112,9 @@ pub fn tools() -> Vec<Tool> {
             ],
             weighted_average,
         )
+        .examples(examples![
+            example("Weighted grades", r##"{"values":"90 80 70","weights":"0.5 0.3 0.2"}"##).expect("Weighted average:       83"),
+        ])
         .aliases(aliases![alias("weighted-average-calculator", "Weighted mean of values")]),
         Tool::new(
             "prime-checker",
@@ -103,6 +123,10 @@ pub fn tools() -> Vec<Tool> {
             params![int("number", "Whole number to check", 0, i64::MAX).pos()],
             prime_checker,
         )
+        .examples(examples![
+            example("A prime", r##"{"number":97}"##).expect("97 is prime"),
+            example("Factorize", r##"{"number":360}"##).expect("2^3 x 3^2 x 5"),
+        ])
         .aliases(aliases![
             alias("prime-factorization", "Break a number into prime factors"),
             alias("next-prime", "Next and previous prime numbers"),
@@ -114,6 +138,9 @@ pub fn tools() -> Vec<Tool> {
             params![short("numbers", "Two or more whole numbers separated by commas or spaces").len(1, 5_000).pos()],
             gcd_lcm,
         )
+        .examples(examples![
+            example("Three numbers", r##"{"numbers":"12, 18, 30"}"##).expect("LCM:        180"),
+        ])
         .aliases(aliases![
             alias("gcd-calculator", "Greatest common divisor (HCF)"),
             alias("lcm-calculator", "Least common multiple"),
@@ -126,6 +153,10 @@ pub fn tools() -> Vec<Tool> {
             params![int("n", "Whole number", 0, 20_000).pos()],
             factorial_calculator,
         )
+        .examples(examples![
+            example("20 factorial", r##"{"n":20}"##).expect("20! = 2432902008176640000"),
+            example("Digits of 1000!", r##"{"n":1000}"##).expect("digits: 2568"),
+        ])
         .aliases(aliases![alias("factorial", "Exact factorial of a number")]),
         Tool::new(
             "exponent-calculator",
@@ -137,6 +168,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             exponent,
         )
+        .examples(examples![
+            example("Exact big integer", r##"{"base":2,"exponent":64}"##).expect("2^64 = 18446744073709551616"),
+            example("Decimal growth", r##"{"base":1.05,"exponent":10}"##).expect("1.05^10 = 1.62889462678"),
+        ])
         .aliases(aliases![
             alias("power-calculator", "Base to the power of an exponent"),
             alias("exponents", "Calculate powers"),
@@ -151,6 +186,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             logarithm,
         )
+        .examples(examples![
+            example("Base 2", r##"{"value":1024,"base":2}"##).expect("log_2(1024):  10"),
+            example("Common logarithm", r##"{"value":1000}"##).expect("log_10(1000):  3"),
+        ])
         .aliases(aliases![alias("log-calculator", "Logarithm in any base")]),
         Tool::new(
             "modulo-calculator",
@@ -162,6 +201,9 @@ pub fn tools() -> Vec<Tool> {
             ],
             modulo,
         )
+        .examples(examples![
+            example("Negative dividend", r##"{"a":-7,"b":3}"##).expect("-7 = 3 x -3 + 2"),
+        ])
         .aliases(aliases![alias("mod-calculator", "A mod B")]),
         Tool::new(
             "quadratic-solver",
@@ -174,6 +216,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             quadratic,
         )
+        .examples(examples![
+            example("Two real roots", r##"{"a":1,"b":-3,"c":2}"##).expect("x1 = 2"),
+            example("Complex roots", r##"{"a":1,"b":2,"c":5}"##).expect("two complex roots"),
+        ])
         .aliases(aliases![alias("quadratic-equation-solver", "Roots of a quadratic equation")]),
         Tool::new(
             "fraction-calculator",
@@ -182,6 +228,10 @@ pub fn tools() -> Vec<Tool> {
             params![short("expression", "Expression such as 1/2 + 3/4 * (2/3)^2; decimals like 0.25 are exact").len(1, 2_000).pos()],
             fraction,
         )
+        .examples(examples![
+            example("Add fractions", r##"{"expression":"1/2 + 3/4"}"##).expect("Mixed number:  1 1/4"),
+            example("Decimals stay exact", r##"{"expression":"0.75 * 2/3"}"##).expect("Result:        1/2"),
+        ])
         .aliases(aliases![
             alias("fraction-simplifier", "Reduce a fraction to lowest terms"),
             alias("decimal-to-fraction", "Turn a decimal into an exact fraction"),
@@ -193,6 +243,10 @@ pub fn tools() -> Vec<Tool> {
             params![short("input", "A number like 2026 or a numeral like MMXXVI").len(1, 20).pos()],
             roman_numerals,
         )
+        .examples(examples![
+            example("Number to numeral", r##"{"input":"1994"}"##).expect("1994 = MCMXCIV"),
+            example("Numeral to number", r##"{"input":"MMXXVI"}"##).expect("MMXXVI = 2026"),
+        ])
         .aliases(aliases![
             alias("roman-numeral-converter", "Numbers to and from Roman numerals"),
             alias("roman-to-number", "Read a Roman numeral"),
@@ -302,7 +356,7 @@ fn percentage_change(args: &Args) -> Result<Output> {
     ))
 }
 
-fn integer_ratio(a: f64, b: f64) -> (u128, u128) {
+fn integer_ratio(a: f64, b: f64) -> Option<(u128, u128)> {
     let mut scale = 1.0;
     for _ in 0..9 {
         let sa = a * scale;
@@ -314,8 +368,11 @@ fn integer_ratio(a: f64, b: f64) -> (u128, u128) {
     }
     let ia = (a * scale).round() as u128;
     let ib = (b * scale).round() as u128;
+    if ia == 0 || ib == 0 {
+        return None;
+    }
     let divisor = ia.gcd(&ib).max(1);
-    (ia / divisor, ib / divisor)
+    Some((ia / divisor, ib / divisor))
 }
 
 fn ratio(args: &Args) -> Result<Output> {
@@ -327,7 +384,13 @@ fn ratio(args: &Args) -> Result<Output> {
     if args.has("scale_a") && args.has("scale_b") {
         return Err(bad("give `scale_a` or `scale_b`, not both"));
     }
-    let (sa, sb) = integer_ratio(a, b);
+    let (sa, sb) = integer_ratio(a, b).map_or_else(
+        || {
+            let smaller = a.min(b);
+            (num(a / smaller), num(b / smaller))
+        },
+        |(sa, sb)| (sa.to_string(), sb.to_string()),
+    );
     let mut rows = vec![
         ("Simplified", format!("{sa}:{sb}")),
         ("As 1:n", format!("1:{}", num(b / a))),
@@ -359,8 +422,8 @@ fn ratio(args: &Args) -> Result<Output> {
             "a": clean(a),
             "b": clean(b),
             "simplified": format!("{sa}:{sb}"),
-            "simplifiedA": sa.to_string(),
-            "simplifiedB": sb.to_string(),
+            "simplifiedA": sa,
+            "simplifiedB": sb,
             "quotient": clean(a / b),
             "shareA": clean(a / (a + b) * 100.0),
             "shareB": clean(b / (a + b) * 100.0),
@@ -775,7 +838,7 @@ fn exponent(args: &Args) -> Result<Output> {
     let result = base.powf(power);
     if !result.is_finite() {
         return Err(bad(format!(
-            "{}^{} is too large for floating point; about 10^{} ",
+            "{}^{} is too large for floating point; about 10^{}",
             num(base),
             num(power),
             num(estimated_digits.floor())
@@ -849,6 +912,32 @@ fn complex_text(re: f64, im: f64) -> String {
     format!("{} {sign} {}i", num(re), num(im.abs()))
 }
 
+fn equation_text(a: f64, b: f64, c: f64) -> String {
+    let mut out = String::new();
+    for (coefficient, power) in [(a, "x^2"), (b, "x"), (c, "")] {
+        if coefficient == 0.0 {
+            continue;
+        }
+        let size = coefficient.abs();
+        let shown = if size == 1.0 && !power.is_empty() {
+            String::new()
+        } else {
+            num(size)
+        };
+        let sign = if coefficient < 0.0 { "-" } else { "+" };
+        if out.is_empty() {
+            if coefficient < 0.0 {
+                out.push('-');
+            }
+        } else {
+            out.push_str(&format!(" {sign} "));
+        }
+        out.push_str(&shown);
+        out.push_str(power);
+    }
+    format!("{out} = 0")
+}
+
 fn quadratic(args: &Args) -> Result<Output> {
     let a = args.f64("a")?;
     let b = args.f64("b")?;
@@ -894,10 +983,8 @@ fn quadratic(args: &Args) -> Result<Output> {
         )
     };
     let text = format!(
-        "{}x^2 + {}x + {} = 0\n{}\n{}",
-        num(a),
-        num(b),
-        num(c),
+        "{}\n{}\n{}",
+        equation_text(a, b, c),
         shown.join("\n"),
         report(&[
             ("Discriminant", num(discriminant)),
@@ -1329,5 +1416,216 @@ mod tests {
         assert!(run("roman-numerals", json!({ "input": "IIII" })).is_err());
         assert!(run("roman-numerals", json!({ "input": "4000" })).is_err());
         assert!(run("roman-numerals", json!({ "input": "ABC" })).is_err());
+    }
+
+    #[test]
+    fn roman_numeral_edges() {
+        let roman = |input: &str| run("roman-numerals", json!({ "input": input }));
+        for (number, numeral) in [
+            ("1", "I"),
+            ("4", "IV"),
+            ("9", "IX"),
+            ("14", "XIV"),
+            ("40", "XL"),
+            ("49", "XLIX"),
+            ("90", "XC"),
+            ("400", "CD"),
+            ("944", "CMXLIV"),
+            ("3888", "MMMDCCCLXXXVIII"),
+            ("3999", "MMMCMXCIX"),
+        ] {
+            assert_eq!(roman(number).unwrap().text, format!("{number} = {numeral}"));
+            assert_eq!(
+                roman(&numeral.to_lowercase()).unwrap().text,
+                format!("{numeral} = {number}")
+            );
+        }
+        for bad in [
+            "0", "4000", "-1", "MMMM", "IC", "IIII", "VV", "IL", "XM", "MCMC", "ABC",
+        ] {
+            assert!(crate::tools::calc::testing::is_invalid(roman(bad)), "{bad}");
+        }
+        for n in 1..=3999 {
+            assert_eq!(from_roman(&to_roman(n)).unwrap(), n);
+        }
+    }
+
+    #[test]
+    fn number_theory_extremes() {
+        let out = run("prime-checker", json!({ "number": i64::MAX })).unwrap();
+        assert_eq!(out.data["isPrime"], false);
+        assert_eq!(
+            out.data["factorization"],
+            "7^2 x 73 x 127 x 337 x 92737 x 649657"
+        );
+        let out = run(
+            "prime-checker",
+            json!({ "number": 9_223_372_036_854_775_783_i64 }),
+        )
+        .unwrap();
+        assert_eq!(out.data["isPrime"], true);
+        assert_eq!(out.data["nextPrime"], 9_223_372_036_854_775_837_u64);
+        let out = run("prime-checker", json!({ "number": 1_000_000_007 })).unwrap();
+        assert_eq!(out.data["previousPrime"], 999_999_937);
+        let out = run("prime-checker", json!({ "number": 1 })).unwrap();
+        assert_eq!(out.data["verdict"], "1 is neither prime nor composite");
+        assert_eq!(out.data["previousPrime"], Value::Null);
+        let out = run("prime-checker", json!({ "number": 2 })).unwrap();
+        assert_eq!(out.data["nextPrime"], 3);
+        let out = run("factorial-calculator", json!({ "n": 0 })).unwrap();
+        assert_eq!(out.data["value"], "1");
+        let out = run("factorial-calculator", json!({ "n": 100 })).unwrap();
+        assert_eq!(out.data["digits"], 158);
+        assert_eq!(out.data["trailingZeros"], 24);
+        assert_eq!(out.data["scientific"], "9.332621544e157");
+        let out = run("factorial-calculator", json!({ "n": 20000 })).unwrap();
+        assert_eq!(out.data["digits"], 77338);
+        assert_eq!(out.data["trailingZeros"], 4999);
+        let out = run(
+            "gcd-lcm",
+            json!({ "numbers": "123456789012345678901234567890 987654321098765432109876543210" }),
+        )
+        .unwrap();
+        assert_eq!(out.data["gcd"], "9000000000900000000090");
+        assert_eq!(out.data["lcm"], "13548070124980948012498094801236261410");
+        let out = run("gcd-lcm", json!({ "numbers": "0, 0" })).unwrap();
+        assert_eq!(out.data["gcd"], "0");
+        assert_eq!(out.data["lcm"], "0");
+        let out = run("gcd-lcm", json!({ "numbers": "-12 18" })).unwrap();
+        assert_eq!(out.data["gcd"], "6");
+        assert!(run("gcd-lcm", json!({ "numbers": "7" })).is_err());
+        assert!(
+            run(
+                "gcd-lcm",
+                json!({ "numbers": format!("1 {}", "9".repeat(41)) })
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn powers_logs_and_modulo() {
+        let out = run("exponent-calculator", json!({ "base": -3, "exponent": 3 })).unwrap();
+        assert_eq!(out.data["value"], "-27");
+        let out = run("exponent-calculator", json!({ "base": 0, "exponent": 0 })).unwrap();
+        assert_eq!(out.data["value"], "1");
+        let out = run("exponent-calculator", json!({ "base": 2, "exponent": -2 })).unwrap();
+        assert_eq!(out.data["value"], "0.25");
+        let out = run(
+            "exponent-calculator",
+            json!({ "base": 10, "exponent": 100000 }),
+        )
+        .unwrap();
+        assert_eq!(out.data["digits"], 100001);
+        let out = run(
+            "exponent-calculator",
+            json!({ "base": 1, "exponent": 1_000_000 }),
+        )
+        .unwrap();
+        assert_eq!(out.data["value"], "1");
+        assert!(run("exponent-calculator", json!({ "base": 0, "exponent": -1 })).is_err());
+        assert!(
+            run(
+                "exponent-calculator",
+                json!({ "base": -8, "exponent": 0.5 })
+            )
+            .is_err()
+        );
+        let error = run(
+            "exponent-calculator",
+            json!({ "base": 1.5, "exponent": 1_000_000 }),
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(error.ends_with("about 10^176,091"), "{error}");
+        let out = run("logarithm-calculator", json!({ "value": 8, "base": 0.5 })).unwrap();
+        close(&out.data["result"], -3.0, 1e-12);
+        let out = run(
+            "logarithm-calculator",
+            json!({ "value": 1e300, "base": 1e-300 }),
+        )
+        .unwrap();
+        close(&out.data["result"], -1.0, 1e-12);
+        assert!(run("logarithm-calculator", json!({ "value": 0, "base": 10 })).is_err());
+        assert!(run("logarithm-calculator", json!({ "value": 5, "base": 1 })).is_err());
+        let out = run(
+            "modulo-calculator",
+            json!({ "a": -1_000_000_000_000_000_000_i64, "b": 7 }),
+        )
+        .unwrap();
+        assert_eq!(out.data["remainder"], -1);
+        assert_eq!(out.data["euclidean"], 6);
+        assert_eq!(out.data["quotient"], -142_857_142_857_142_858_i64);
+        let out = run("modulo-calculator", json!({ "a": 7, "b": -3 })).unwrap();
+        assert_eq!(out.data["remainder"], 1);
+        assert_eq!(out.data["floored"], -2);
+        assert_eq!(out.data["euclidean"], 1);
+        assert!(run("modulo-calculator", json!({ "a": 7, "b": 0 })).is_err());
+    }
+
+    #[test]
+    fn quadratic_text_and_precision() {
+        let out = run("quadratic-solver", json!({ "a": 1, "b": -3, "c": 2 })).unwrap();
+        assert!(
+            out.text.starts_with("x^2 - 3x + 2 = 0\nx1 = 2\nx2 = 1\n"),
+            "{}",
+            out.text
+        );
+        let out = run("quadratic-solver", json!({ "a": -2, "b": 0, "c": 8 })).unwrap();
+        assert!(
+            out.text.starts_with("-2x^2 + 8 = 0\nx1 = 2\nx2 = -2\n"),
+            "{}",
+            out.text
+        );
+        let out = run("quadratic-solver", json!({ "a": 1, "b": 2, "c": 1 })).unwrap();
+        assert_eq!(out.data["nature"], "one repeated real root");
+        assert!(
+            out.text.starts_with("x^2 + 2x + 1 = 0\nx = -1\n"),
+            "{}",
+            out.text
+        );
+        let out = run("quadratic-solver", json!({ "a": 1, "b": 1e12, "c": 1 })).unwrap();
+        close(&out.data["roots"][0]["re"], -1e-12, 1e-24);
+        close(&out.data["roots"][1]["re"], -1e12, 1.0);
+        let out = run("quadratic-solver", json!({ "a": 1, "b": 0, "c": 4 })).unwrap();
+        assert!(
+            out.text.contains("x1 = 0 + 2i\nx2 = 0 - 2i"),
+            "{}",
+            out.text
+        );
+    }
+
+    #[test]
+    fn exact_fractions_and_ratios() {
+        let out = run(
+            "fraction-calculator",
+            json!({ "expression": "1/3 + 1/3 + 1/3" }),
+        )
+        .unwrap();
+        assert_eq!(out.data["fraction"], "1");
+        let out = run("fraction-calculator", json!({ "expression": "1/7" })).unwrap();
+        assert_eq!(out.data["decimal"], "0.(142857)");
+        let out = run(
+            "fraction-calculator",
+            json!({ "expression": "-3/4 / (1/2)" }),
+        )
+        .unwrap();
+        assert_eq!(out.data["mixed"], "-1 1/2");
+        let out = run("fraction-calculator", json!({ "expression": "2^-3" })).unwrap();
+        assert_eq!(out.data["fraction"], "1/8");
+        assert!(run("fraction-calculator", json!({ "expression": "1/0" })).is_err());
+        assert!(run("fraction-calculator", json!({ "expression": "(1/3)^1001" })).is_err());
+        let out = run("ratio-calculator", json!({ "a": 2.5, "b": 7.5 })).unwrap();
+        assert_eq!(out.data["simplified"], "1:3");
+        let out = run("ratio-calculator", json!({ "a": 1e-10, "b": 3 })).unwrap();
+        assert_eq!(out.data["simplified"], "1:30,000,000,000");
+        let out = run("ratio-calculator", json!({ "a": 1e15, "b": 1 })).unwrap();
+        assert_eq!(out.data["simplified"], "1000000000000000:1");
+        let out = run("average-calculator", json!({ "values": "5 5 3 1" })).unwrap();
+        close(&out.data["median"], 4.0, 1e-12);
+        assert_eq!(out.data["modes"], json!([5.0]));
+        close(&out.data["sampleVariance"], 11.0 / 3.0, 1e-9);
+        let out = run("average-calculator", json!({ "values": "-1e15 1e15" })).unwrap();
+        close(&out.data["mean"], 0.0, 1e-9);
     }
 }

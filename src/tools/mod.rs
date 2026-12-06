@@ -30,3 +30,20 @@ pub fn all() -> Vec<Tool> {
     tools.extend(style::tools());
     tools
 }
+
+pub const MAX_DECODE_BYTES: u64 = 1 << 30;
+
+pub fn guard_decoder(decoder: &mut impl ::image::ImageDecoder, label: &str) -> anyhow::Result<()> {
+    let (width, height) = decoder.dimensions();
+    if decoder.total_bytes() > MAX_DECODE_BYTES {
+        return Err(anyhow::Error::new(crate::spec::Invalid(format!(
+            "{label} is {width}x{height} pixels, which needs more than {} MB to decode",
+            MAX_DECODE_BYTES / 1024 / 1024
+        ))));
+    }
+    let mut limits = ::image::Limits::default();
+    limits.max_alloc = Some(MAX_DECODE_BYTES);
+    decoder
+        .set_limits(limits)
+        .map_err(|error| anyhow::Error::new(crate::spec::Invalid(format!("{label}: {error}"))))
+}

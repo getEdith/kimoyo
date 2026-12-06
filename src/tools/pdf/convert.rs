@@ -264,6 +264,44 @@ pub fn markdown_to_pdf(args: &Args) -> Result<Output> {
     finish(args, &blocks, setup, None, "markdown")
 }
 
+pub fn html_to_pdf(args: &Args) -> Result<Output> {
+    let markdown = htmd::HtmlToMarkdown::builder()
+        .skip_tags(vec!["script", "style", "noscript", "template", "head"])
+        .build()
+        .convert(args.str("text")?)
+        .context("failed to convert the HTML")?;
+    let blocks = markdown_blocks(&markdown);
+    let title = html_title(args.str("text")?).or_else(|| {
+        blocks.iter().find_map(|block| match block {
+            Block::Heading(_, spans) => {
+                Some(spans.iter().map(|s| s.text.as_str()).collect::<String>())
+            }
+            _ => None,
+        })
+    });
+    let setup = setup(args, args.opt_str("title").map(str::to_owned).or(title))?;
+    finish(args, &blocks, setup, None, "page")
+}
+
+fn html_title(html: &str) -> Option<String> {
+    let lower = html.to_ascii_lowercase();
+    let start = lower.find("<title")?;
+    let open_end = lower[start..].find('>')? + start + 1;
+    let close = lower[open_end..].find("</title")? + open_end;
+    let title = html
+        .get(open_end..close)?
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    let title = title
+        .replace("&amp;", "&")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'");
+    (!title.is_empty()).then_some(title)
+}
+
 const W: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const R: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const A: &str = "http://schemas.openxmlformats.org/drawingml/2006/main";

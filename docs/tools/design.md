@@ -48,8 +48,28 @@
 
 Make every iOS (AppIcon.appiconset with Contents.json) and Android launcher icon size from one image
 
+iOS and Android icons from an SVG:
+
 ```bash
-kimoyo app-icon-generator <file>
+kimoyo app-icon-generator icon.svg -o out/appicons
+```
+
+iOS only on white:
+
+```bash
+kimoyo app-icon-generator logo.png --platform ios --background '#ffffff' --padding 8 -o out/ios
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "app-icon-generator",
+  "arguments": {
+    "input": "icon.svg",
+    "output": "out/appicons"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -68,8 +88,34 @@ Aliases: `ios-app-icon`, `android-app-icon`.
 
 Make layered waves, peaks, blobs or ring backgrounds from a palette
 
+Layered waves as SVG:
+
 ```bash
-kimoyo background-generator
+kimoyo background-generator --style waves --colors '#0f172a' '#1e40af' '#38bdf8' --seed 3 -o out/waves.svg
+```
+
+Blobs:
+
+```bash
+kimoyo background-generator --style blobs --colors '#fdf2f8' '#f472b6' '#a78bfa' --layers 5 --width 1200 --height 630 --seed 11 -o out/blobs.png
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "background-generator",
+  "arguments": {
+    "style": "waves",
+    "colors": [
+      "#0f172a",
+      "#1e40af",
+      "#38bdf8"
+    ],
+    "seed": 3,
+    "output": "out/waves.svg"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -91,8 +137,33 @@ Aliases: `wave-generator`, `blob-background`.
 
 Generate a CSS border-radius with per-corner values and the shortest shorthand
 
+Same radius everywhere:
+
 ```bash
-kimoyo border-radius
+kimoyo border-radius --radius 12
+```
+
+Opposite corners only:
+
+```bash
+kimoyo border-radius --radius 8 --top-right 0 --bottom-left 0
+```
+
+Pill in percent:
+
+```bash
+kimoyo border-radius --radius 50 --unit %
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "border-radius",
+  "arguments": {
+    "radius": 12
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -110,8 +181,34 @@ Aliases: `border-radius-generator`, `css-border-radius`.
 
 Fluid CSS clamp() that scales a size between two viewport widths, with sizes at common screens
 
+Fluid heading from 16px to 24px:
+
 ```bash
-kimoyo clamp-generator --min-size 1 --max-size 1
+kimoyo clamp-generator --min-size 16 --max-size 24
+```
+
+Sizes in rem:
+
+```bash
+kimoyo clamp-generator --min-size 1 --max-size 3 --unit rem --min-viewport 320 --max-viewport 1280
+```
+
+Fluid padding:
+
+```bash
+kimoyo clamp-generator --min-size 16 --max-size 48 --property padding-block
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "clamp-generator",
+  "arguments": {
+    "min_size": 16,
+    "max_size": 24
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -130,8 +227,30 @@ Aliases: `responsive-font-calculator`, `css-clamp-generator`, `fluid-typography-
 
 Turn source code into a shareable image with a window frame, syntax colors and the bundled mono font
 
+Rust snippet in a window:
+
 ```bash
-kimoyo code-to-image "..."
+kimoyo code-to-image $'fn main() {\n    println!("hello");\n}' --language rust --title main.rs -o out/code.png
+```
+
+Light SVG with line numbers from a file:
+
+```bash
+kimoyo code-to-image --theme light --line-numbers --no-window --format svg -o out/config.svg --code-file config.toml
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "code-to-image",
+  "arguments": {
+    "code": "fn main() {\n    println!(\"hello\");\n}",
+    "language": "rust",
+    "title": "main.rs",
+    "output": "out/code.png"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -159,8 +278,31 @@ Aliases: `code-screenshot`, `carbon-image`.
 
 Show how an image looks with protanopia, deuteranopia, tritanopia or achromatopsia (Machado 2009 model)
 
+Deuteranopia:
+
 ```bash
-kimoyo color-blindness-simulator <file>
+kimoyo color-blindness-simulator photo.png --type deuteranopia -o out/deut.png
+```
+
+All four types into a folder:
+
+```bash
+kimoyo color-blindness-simulator photo.jpg -o out/cvd
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "color-blindness-simulator",
+  "arguments": {
+    "input": [
+      "photo.png"
+    ],
+    "type": "deuteranopia",
+    "output": "out/deut.png"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -179,8 +321,28 @@ Aliases: `image-color-blindness`, `colorblind-simulator`.
 
 Find the dominant colors of an image with k-means, as hex codes with shares, and optionally a swatch PNG
 
+Four dominant colors:
+
 ```bash
-kimoyo color-extractor <file>
+kimoyo color-extractor photo.png --count 4
+```
+
+Palette with a swatch image:
+
+```bash
+kimoyo color-extractor logo.png --count 2 -o out/swatch.png
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "color-extractor",
+  "arguments": {
+    "input": "photo.png",
+    "count": 4
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -198,8 +360,33 @@ Aliases: `image-palette`, `palette-from-image`.
 
 Convert any CSS color to hex, rgb, hsl, hsv, hwb, cmyk, lab, lch, oklab and oklch, with the nearest named color
 
+Hex to every format:
+
 ```bash
-kimoyo color-tools "..."
+kimoyo color-tools '#3b82f6'
+```
+
+Name an hsl() color:
+
+```bash
+kimoyo color-tools 'hsl(0 100% 50%)'
+```
+
+From CMYK print values:
+
+```bash
+kimoyo color-tools 'cmyk(0%, 100%, 100%, 0%)'
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "color-tools",
+  "arguments": {
+    "color": "#3b82f6"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -212,8 +399,34 @@ Aliases: `color-converter`, `hex-to-rgb`, `rgb-to-hex`, `hex-to-hsl`, `hsl-to-he
 
 WCAG 2 contrast ratio of two colors with AA and AAA results, and a passing color suggestion
 
+Black on white:
+
 ```bash
-kimoyo contrast-checker "..."
+kimoyo contrast-checker '#000000' --background '#ffffff'
+```
+
+Gray text that just fails AA:
+
+```bash
+kimoyo contrast-checker '#777777' --background '#ffffff'
+```
+
+Blue on navy for AAA:
+
+```bash
+kimoyo contrast-checker '#3b82f6' --background '#0f172a' --target aaa
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "contrast-checker",
+  "arguments": {
+    "foreground": "#000000",
+    "background": "#ffffff"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -228,8 +441,27 @@ Aliases: `color-contrast-checker`, `wcag-contrast-checker`, `accessible-color`.
 
 Generate an organic blob as an SVG path and as a CSS border-radius shape
 
+Repeatable blob:
+
 ```bash
-kimoyo css-blob-generator
+kimoyo css-blob-generator --seed 7
+```
+
+Spiky pink blob:
+
+```bash
+kimoyo css-blob-generator --points 8 --randomness 60 --size 300 --color '#f472b6' --seed 42
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "css-blob-generator",
+  "arguments": {
+    "seed": 7
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -246,8 +478,34 @@ Aliases: `blob-generator`, `svg-blob-generator`.
 
 Generate a styled button: CSS with hover, active and focus states plus the HTML
 
+Solid blue button:
+
 ```bash
-kimoyo css-button-generator
+kimoyo css-button-generator --label 'Buy now' --background '#1d4ed8'
+```
+
+Outline variant:
+
+```bash
+kimoyo css-button-generator --label Cancel --background '#1d4ed8' --variant outline
+```
+
+Gradient with shadow:
+
+```bash
+kimoyo css-button-generator --label Start --background '#7c3aed' --variant gradient --shadow
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "css-button-generator",
+  "arguments": {
+    "label": "Buy now",
+    "background": "#1d4ed8"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -270,8 +528,36 @@ Aliases: `button-generator`.
 
 Build linear, radial or conic CSS gradients from a list of colors
 
+Two-color linear:
+
 ```bash
-kimoyo css-gradient a b c
+kimoyo css-gradient '#ff0000' '#0000ff'
+```
+
+Radial with stops in oklch:
+
+```bash
+kimoyo css-gradient '#ffffff 10%' 'rgb(0 0 0) 50% 70%' --kind radial --position top-left --interpolation oklch
+```
+
+Repeating conic:
+
+```bash
+kimoyo css-gradient red lime blue --kind conic --angle 45 --repeating
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "css-gradient",
+  "arguments": {
+    "colors": [
+      "#ff0000",
+      "#0000ff"
+    ]
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -290,8 +576,27 @@ Aliases: `css-gradient-generator`, `linear-gradient`, `radial-gradient`, `conic-
 
 Generate a grain or noise texture as an inline SVG data URI for CSS backgrounds
 
+Grain with four octaves:
+
 ```bash
-kimoyo css-noise-generator
+kimoyo css-noise-generator --octaves 4
+```
+
+Colored turbulence on slate:
+
+```bash
+kimoyo css-noise-generator --opacity 0.2 --kind turbulence --colored --background '#1e293b'
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "css-noise-generator",
+  "arguments": {
+    "octaves": 4
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -311,8 +616,33 @@ Aliases: `grain-generator`.
 
 Generate pure-CSS background patterns: dots, grid, lines, stripes, checkerboard, zigzag
 
+Polka dots:
+
 ```bash
-kimoyo css-pattern-generator
+kimoyo css-pattern-generator --pattern dots
+```
+
+Checkerboard:
+
+```bash
+kimoyo css-pattern-generator --pattern checkerboard --foreground '#111827' --background '#f9fafb' --size 20
+```
+
+Diagonal stripes:
+
+```bash
+kimoyo css-pattern-generator --pattern diagonal-stripes --size 16 --thickness 4
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "css-pattern-generator",
+  "arguments": {
+    "pattern": "dots"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -329,8 +659,34 @@ Aliases: `background-pattern-generator`, `css-background-pattern`.
 
 Generate a CSS box-shadow, optionally as smooth stacked layers
 
+Soft card shadow:
+
 ```bash
-kimoyo css-shadow
+kimoyo css-shadow --y 10 --blur 25
+```
+
+Three smooth layers:
+
+```bash
+kimoyo css-shadow --x 0 --y 8 --blur 16 --spread 0 --layers 3
+```
+
+Colored inset:
+
+```bash
+kimoyo css-shadow --y 4 --blur 12 --spread 0 --color '#3b82f6' --opacity 0.5 --inset
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "css-shadow",
+  "arguments": {
+    "y": 10,
+    "blur": 25
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -350,8 +706,28 @@ Aliases: `box-shadow-generator`, `css-box-shadow`, `shadow-generator`.
 
 Turn an image or SVG into favicon.ico, PNG icons, an Apple touch icon and a web manifest
 
+Favicons from a PNG logo:
+
 ```bash
-kimoyo favicon-generator <file>
+kimoyo favicon-generator logo.png -o out/favicons
+```
+
+From an SVG with padding on white:
+
+```bash
+kimoyo favicon-generator icon.svg --background '#ffffff' --padding 10 --name Kimoyo --theme-color '#0070f3' -o out/icons
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "favicon-generator",
+  "arguments": {
+    "input": "logo.png",
+    "output": "out/favicons"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -372,8 +748,27 @@ Aliases: `ico-generator`.
 
 Read a TTF, OTF or TTC font's names, metrics, glyph count, variable axes, OpenType features and script coverage, with an optional sample image
 
+Names, metrics and coverage:
+
 ```bash
-kimoyo font-inspector <file>
+kimoyo font-inspector Geist-Regular.ttf
+```
+
+With a specimen image:
+
+```bash
+kimoyo font-inspector Geist-Regular.ttf --sample 'Sphinx of black quartz, judge my vow' -o out/specimen.png
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "font-inspector",
+  "arguments": {
+    "input": "Geist-Regular.ttf"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -392,8 +787,34 @@ Aliases: `font-info`, `font-preview`.
 
 Curated heading and body Google Font pairs with ready @import and CSS
 
+Technical pairs:
+
 ```bash
-kimoyo font-pairing
+kimoyo font-pairing --mood technical --count 3
+```
+
+Pairs with Playfair:
+
+```bash
+kimoyo font-pairing --font Playfair
+```
+
+Two random playful pairs:
+
+```bash
+kimoyo font-pairing --mood playful --count 2 --shuffle
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "font-pairing",
+  "arguments": {
+    "mood": "technical",
+    "count": 3
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -409,8 +830,29 @@ Aliases: `font-pairing-generator`, `google-font-pairs`.
 
 Generate frosted-glass CSS with backdrop blur, translucent fill and a light border
 
+Light frosted glass:
+
 ```bash
-kimoyo glassmorphism-generator
+kimoyo glassmorphism-generator --color '#ffffff' --opacity 0.2 --blur 12
+```
+
+Dark glass panel:
+
+```bash
+kimoyo glassmorphism-generator --color '#0f172a' --opacity 0.4 --blur 20 --selector .panel
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "glassmorphism-generator",
+  "arguments": {
+    "color": "#ffffff",
+    "opacity": 0.2,
+    "blur": 12
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -429,8 +871,27 @@ Aliases: `glassmorphism`.
 
 Golden ratio (1.618) companions of a number: larger, smaller, split and a phi sequence
 
+Companions of 100:
+
 ```bash
-kimoyo golden-ratio 1
+kimoyo golden-ratio 100
+```
+
+Heading for 16px body text:
+
+```bash
+kimoyo golden-ratio 16
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "golden-ratio",
+  "arguments": {
+    "value": 100
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -443,8 +904,31 @@ Aliases: `golden-ratio-calculator`.
 
 Make a linear or radial gradient image from any colors, as PNG, JPG, WebP or SVG, with the matching CSS
 
+Two color diagonal gradient:
+
 ```bash
-kimoyo gradient-image
+kimoyo gradient-image --colors '#6366f1' '#ec4899' -o out/gradient.png
+```
+
+Radial SVG:
+
+```bash
+kimoyo gradient-image --colors '#0ea5e9' '#22c55e' '#facc15' --kind radial --width 800 --height 800 --format svg -o out/radial.svg
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "gradient-image",
+  "arguments": {
+    "colors": [
+      "#6366f1",
+      "#ec4899"
+    ],
+    "output": "out/gradient.png"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -465,8 +949,29 @@ Aliases: `gradient-generator`, `gradient-wallpaper`.
 
 Column and gutter widths for a layout grid, every column span, and the CSS grid rule
 
+12-column 1200px grid:
+
 ```bash
-kimoyo grid-calculator
+kimoyo grid-calculator --container 1200 --columns 12 --gutter 24
+```
+
+Four columns with margins:
+
+```bash
+kimoyo grid-calculator --container 1440 --columns 4 --gutter 16 --margin 20
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "grid-calculator",
+  "arguments": {
+    "container": 1200,
+    "columns": 12,
+    "gutter": 24
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -482,8 +987,36 @@ Aliases: `css-grid-calculator`, `column-width-calculator`.
 
 Make a soft mesh gradient of blurred color blobs, with optional film grain
 
+Soft mesh:
+
 ```bash
-kimoyo mesh-gradient-generator
+kimoyo mesh-gradient-generator --colors '#0f172a' '#6366f1' '#ec4899' '#22d3ee' --width 1200 --height 800 --seed 7 -o out/mesh.png
+```
+
+Grainy aurora:
+
+```bash
+kimoyo mesh-gradient-generator --colors '#022c22' '#10b981' '#a3e635' --points 4 --softness 0.9 --grain 0.3 --width 800 --height 800 --seed 3 -o out/aurora.jpg
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "mesh-gradient-generator",
+  "arguments": {
+    "colors": [
+      "#0f172a",
+      "#6366f1",
+      "#ec4899",
+      "#22d3ee"
+    ],
+    "seed": 7,
+    "width": 1200,
+    "height": 800,
+    "output": "out/mesh.png"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -506,8 +1039,27 @@ Aliases: `aurora-gradient`.
 
 Generate neo-brutalist CSS: thick borders, hard offset shadows and a pressable hover
 
+Yellow card:
+
 ```bash
-kimoyo neo-brutalism-generator
+kimoyo neo-brutalism-generator --background '#ffde59'
+```
+
+Rounded lime card:
+
+```bash
+kimoyo neo-brutalism-generator --background '#a3e635' --offset 8 --radius 12 --selector .card
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "neo-brutalism-generator",
+  "arguments": {
+    "background": "#ffde59"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -526,8 +1078,33 @@ Aliases: `neubrutalism-generator`.
 
 Generate soft-UI (neumorphism) CSS with paired light and dark shadows
 
+Flat soft surface:
+
 ```bash
-kimoyo neumorphism-generator
+kimoyo neumorphism-generator --color '#e0e0e0'
+```
+
+Pressed button:
+
+```bash
+kimoyo neumorphism-generator --color '#e0e0e0' --distance 10 --shape pressed
+```
+
+Concave lit from the top right:
+
+```bash
+kimoyo neumorphism-generator --color '#e0e0e0' --shape concave --light top-right
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "neumorphism-generator",
+  "arguments": {
+    "color": "#e0e0e0"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -548,8 +1125,31 @@ Aliases: `neumorphism`.
 
 Make film grain, cloud or turbulence noise textures (seamless) over a base color
 
+Film grain:
+
 ```bash
-kimoyo noise-texture
+kimoyo noise-texture --kind grain --width 512 --height 512 --seed 1 -o out/grain.png
+```
+
+Colored clouds:
+
+```bash
+kimoyo noise-texture --kind clouds --intensity 0.8 --background '#1e293b' --color --width 640 --height 360 --seed 5 -o out/clouds.png
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "noise-texture",
+  "arguments": {
+    "kind": "grain",
+    "width": 512,
+    "height": 512,
+    "seed": 1,
+    "output": "out/grain.png"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -574,8 +1174,34 @@ Aliases: `noise-texture-generator`, `film-grain-texture`.
 
 Build color harmonies, tints, shades or a 50 to 950 scale from one color, as hex and CSS variables
 
+Tailwind-style scale:
+
 ```bash
-kimoyo palette-generator "..."
+kimoyo palette-generator '#3b82f6' --name brand
+```
+
+Complementary pair:
+
+```bash
+kimoyo palette-generator '#ff0000' --scheme complementary
+```
+
+Four tints:
+
+```bash
+kimoyo palette-generator '#000080' --scheme tints --count 4
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "palette-generator",
+  "arguments": {
+    "color": "#3b82f6",
+    "name": "brand"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -591,8 +1217,28 @@ Aliases: `color-palette-generator`, `color-scale-generator`, `tailwind-color-gen
 
 Make seamless dot, grid, stripe, diagonal, checker, zigzag, cross, triangle, wave or ring patterns
 
+Dot pattern:
+
 ```bash
-kimoyo pattern-generator
+kimoyo pattern-generator --pattern dots -o out/dots.png
+```
+
+One seamless checkerboard tile as SVG:
+
+```bash
+kimoyo pattern-generator --pattern checkerboard --size 32 --tile --format svg -o out/checker.svg
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "pattern-generator",
+  "arguments": {
+    "pattern": "dots",
+    "output": "out/dots.png"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -616,8 +1262,29 @@ Aliases: `seamless-pattern`.
 
 Make a placeholder image of any size with its dimensions or custom text, as PNG, JPG, WebP or SVG
 
+800x450 placeholder:
+
 ```bash
-kimoyo placeholder-image
+kimoyo placeholder-image --width 800 --height 450 -o out/placeholder.png
+```
+
+Labeled SVG banner:
+
+```bash
+kimoyo placeholder-image 'Hero image' --width 1200 --height 630 --background '#0f172a' --color '#e2e8f0' --format svg -o out/hero.svg
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "placeholder-image",
+  "arguments": {
+    "width": 800,
+    "height": 450,
+    "output": "out/placeholder.png"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -638,8 +1305,33 @@ Aliases: `dummy-image`.
 
 Convert between px, rem and em for one or many values
 
+Mixed values:
+
 ```bash
-kimoyo px-to-rem "..."
+kimoyo px-to-rem '24px, 1.5rem 12'
+```
+
+rem to px with a 10px root:
+
+```bash
+kimoyo px-to-rem 2 --to px --root 10
+```
+
+px to em:
+
+```bash
+kimoyo px-to-rem 18px --to em --root 12
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "px-to-rem",
+  "arguments": {
+    "values": "24px, 1.5rem 12"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -654,8 +1346,28 @@ Aliases: `rem-to-px`, `px-to-em`, `em-to-px`, `rem-converter`.
 
 Generate random colors from a secure random source
 
+Five pastel colors:
+
 ```bash
-kimoyo random-color
+kimoyo random-color --count 5 --mood pastel
+```
+
+Three colors as oklch():
+
+```bash
+kimoyo random-color --count 3 --format oklch
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "random-color",
+  "arguments": {
+    "count": 5,
+    "mood": "pastel"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -670,8 +1382,29 @@ Aliases: `random-color-generator`.
 
 Frame a screenshot in a browser window, macOS or Windows window, phone or laptop, on a backdrop with a shadow
 
+Browser window:
+
 ```bash
-kimoyo screenshot-mockup <file>
+kimoyo screenshot-mockup photo.png --title kimoyo.pulkit.page -o out/browser.png
+```
+
+Dark phone without a shadow:
+
+```bash
+kimoyo screenshot-mockup photo.jpg --frame phone --theme dark --no-shadow -o out/phone.jpg
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "screenshot-mockup",
+  "arguments": {
+    "input": "photo.png",
+    "title": "kimoyo.pulkit.page",
+    "output": "out/browser.png"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -695,8 +1428,33 @@ Aliases: `browser-mockup`, `macos-window-frame`, `windows-window-frame`, `phone-
 
 Spacing scale (linear, geometric or Tailwind-style) as px, rem and CSS variables
 
+Tailwind spacing:
+
 ```bash
-kimoyo spacing-calculator
+kimoyo spacing-calculator --method tailwind
+```
+
+8px linear grid:
+
+```bash
+kimoyo spacing-calculator --base 8 --steps 6
+```
+
+Doubling scale:
+
+```bash
+kimoyo spacing-calculator --base 4 --method geometric --steps 5 --ratio 2 --prefix gap
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "spacing-calculator",
+  "arguments": {
+    "method": "tailwind"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -714,8 +1472,32 @@ Aliases: `spacing-scale-generator`, `spacing-system`.
 
 Pack images into one PNG sprite sheet with matching CSS classes and a JSON frame map
 
+Packed sheet with CSS and JSON:
+
 ```bash
-kimoyo sprite-sheet-generator <file>
+kimoyo sprite-sheet-generator logo.png photo.png photo.jpg -o out/sprites.png
+```
+
+Grid layout with a custom prefix:
+
+```bash
+kimoyo sprite-sheet-generator logo.png logo.png photo.png photo.jpg --layout grid --padding 4 --columns 2 --prefix icon -o out/grid.png
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "sprite-sheet-generator",
+  "arguments": {
+    "input": [
+      "logo.png",
+      "photo.png",
+      "photo.jpg"
+    ],
+    "output": "out/sprites.png"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -735,8 +1517,21 @@ Aliases: `css-sprite-generator`.
 
 Report an SVG's size, viewBox, element counts, colors, fonts, embedded images and risky content
 
+Inspect an icon:
+
 ```bash
-kimoyo svg-inspector <file>
+kimoyo svg-inspector icon.svg
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "svg-inspector",
+  "arguments": {
+    "input": "icon.svg"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -747,8 +1542,28 @@ kimoyo svg-inspector <file>
 
 Shrink SVG files: drop comments, metadata and editor junk, round numbers and collapse whitespace
 
+Minify an SVG:
+
 ```bash
-kimoyo svg-optimizer <file>
+kimoyo svg-optimizer icon.svg -o out/icon.min.svg
+```
+
+Normalize shapes to paths:
+
+```bash
+kimoyo svg-optimizer icon.svg --mode normalize --precision 2 -o out/icon.paths.svg
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "svg-optimizer",
+  "arguments": {
+    "input": "icon.svg",
+    "output": "out/icon.min.svg"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -766,8 +1581,31 @@ Aliases: `svg-tools`, `svg-minifier`.
 
 Render SVG files to PNG, JPG or WebP at any size, with the bundled fonts
 
+Render at 512 pixels wide:
+
 ```bash
-kimoyo svg-to-png <file>
+kimoyo svg-to-png icon.svg --width 512 -o out/icon.png
+```
+
+Double size JPG on white:
+
+```bash
+kimoyo svg-to-png icon.svg --scale 2 --background white --format jpg -o out/icon.jpg
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "svg-to-png",
+  "arguments": {
+    "input": [
+      "icon.svg"
+    ],
+    "width": 512,
+    "output": "out/icon.png"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -788,8 +1626,28 @@ Aliases: `svg-rasterizer`.
 
 Make a favicon set from a letter, initials or an emoji on a colored shape
 
+Single letter on a rounded square:
+
 ```bash
-kimoyo text-favicon "..."
+kimoyo text-favicon K -o out/letter
+```
+
+Initials in a circle:
+
+```bash
+kimoyo text-favicon PK --shape circle --background '#6366f1' --color '#ffffff' --font-size 50 --name Pulkit -o out/initials
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "text-favicon",
+  "arguments": {
+    "text": "K",
+    "output": "out/letter"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -811,8 +1669,37 @@ Aliases: `emoji-favicon`, `letter-favicon`.
 
 Generate CSS text-shadow: custom, glow, neon, outline or 3D
 
+Simple drop shadow:
+
 ```bash
-kimoyo text-shadow-generator
+kimoyo text-shadow-generator --x 2 --y 2 --blur 4 --color '#000000' --opacity 0.5
+```
+
+Magenta neon:
+
+```bash
+kimoyo text-shadow-generator --effect neon --blur 5 --color '#ff00ff' --opacity 1
+```
+
+One-pixel outline:
+
+```bash
+kimoyo text-shadow-generator --effect outline --x 1 --y 1 --color '#000000' --opacity 1
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "text-shadow-generator",
+  "arguments": {
+    "x": 2,
+    "y": 2,
+    "blur": 4,
+    "color": "#000000",
+    "opacity": 0.5
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -830,8 +1717,34 @@ Aliases: `css-text-shadow`, `neon-text-generator`.
 
 Modular type scale from a base size and ratio, as px, rem and CSS variables
 
+Major third from 16px:
+
 ```bash
-kimoyo type-scale
+kimoyo type-scale --base 16 --ratio major-third
+```
+
+Golden ratio from 18px:
+
+```bash
+kimoyo type-scale --base 18 --ratio golden --steps-up 3 --steps-down 1 --prefix text
+```
+
+Custom ratio:
+
+```bash
+kimoyo type-scale --base 16 --custom-ratio 1.4
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "type-scale",
+  "arguments": {
+    "base": 16,
+    "ratio": "major-third"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -850,8 +1763,33 @@ Aliases: `type-scale-generator`, `modular-scale`, `typography-scale`.
 
 Convert a size between px, vw, vh, vmin, vmax and rem for a given viewport
 
+px on a desktop viewport:
+
 ```bash
-kimoyo viewport-calculator "..."
+kimoyo viewport-calculator 72px
+```
+
+vw to px:
+
+```bash
+kimoyo viewport-calculator 10vw
+```
+
+Half the height of a phone:
+
+```bash
+kimoyo viewport-calculator 50vh --viewport-width 390 --viewport-height 844
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "viewport-calculator",
+  "arguments": {
+    "value": "72px"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |

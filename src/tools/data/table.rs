@@ -120,6 +120,72 @@ pub fn parse(text: &str, delimiter: u8, header: bool) -> Result<Table> {
     Ok(table)
 }
 
+fn reader(text: &str, delimiter: u8) -> csv::Reader<&[u8]> {
+    csv::ReaderBuilder::new()
+        .delimiter(delimiter)
+        .has_headers(false)
+        .flexible(true)
+        .from_reader(strip_bom(text).as_bytes())
+}
+
+pub struct Shape {
+    pub headers: Vec<String>,
+    pub rows: usize,
+}
+
+pub fn shape(text: &str, delimiter: u8, header: bool) -> Result<Shape> {
+    let mut reader = reader(text, delimiter);
+    let mut record = csv::ByteRecord::new();
+    let mut headers = Vec::new();
+    let mut width = 0;
+    let mut rows = 0;
+    let mut first = true;
+    while reader
+        .read_byte_record(&mut record)
+        .map_err(|error| invalid(format!("CSV could not be read: {error}")))?
+    {
+        width = width.max(record.len());
+        if first && header {
+            headers = record
+                .iter()
+                .map(|cell| String::from_utf8_lossy(cell).into_owned())
+                .collect();
+        } else {
+            rows += 1;
+        }
+        first = false;
+    }
+    for index in headers.len()..width {
+        headers.push(format!("column_{}", index + 1));
+    }
+    if headers.is_empty() {
+        return Err(invalid("the CSV has no columns"));
+    }
+    Ok(Shape { headers, rows })
+}
+
+pub fn each_row(
+    text: &str,
+    delimiter: u8,
+    header: bool,
+    mut visit: impl FnMut(&csv::StringRecord) -> Result<()>,
+) -> Result<()> {
+    let mut reader = reader(text, delimiter);
+    let mut record = csv::StringRecord::new();
+    let mut first = header;
+    while reader
+        .read_record(&mut record)
+        .map_err(|error| invalid(format!("CSV could not be read: {error}")))?
+    {
+        if first {
+            first = false;
+            continue;
+        }
+        visit(&record)?;
+    }
+    Ok(())
+}
+
 pub fn read(args: &Args) -> Result<(Table, u8)> {
     let text = args.str("text")?;
     let delimiter = resolve_delimiter(text, args.opt_str("delimiter").unwrap_or("auto"));
@@ -254,8 +320,17 @@ pub fn is_date(cell: &str) -> bool {
 }
 
 pub fn format_number(value: f64) -> String {
+    if !value.is_finite() {
+        return value.to_string();
+    }
+    if value == 0.0 {
+        return "0".to_owned();
+    }
     if value.fract() == 0.0 && value.abs() < 1e15 {
         return format!("{value:.0}");
+    }
+    if value.abs() >= 1e15 || value.abs() < 1e-6 {
+        return format!("{value:e}");
     }
     let text = format!("{value:.6}");
     let text = text.trim_end_matches('0').trim_end_matches('.');
@@ -313,5 +388,11 @@ mod tests {
         assert_eq!(format_number(2.0), "2");
         assert_eq!(format_number(2.5), "2.5");
         assert_eq!(format_number(1.0 / 3.0), "0.333333");
+        assert_eq!(format_number(1e308), "1e308");
+        assert_eq!(format_number(-1.5e20), "-1.5e20");
+        assert_eq!(format_number(1.5e-7), "1.5e-7");
+        assert_eq!(format_number(0.000001), "0.000001");
+        assert_eq!(format_number(-0.0), "0");
+        assert_eq!(format_number(f64::INFINITY), "inf");
     }
 }

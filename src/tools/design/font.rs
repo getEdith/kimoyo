@@ -8,9 +8,9 @@ use ttf_parser::name_id;
 
 use super::render::{self, Face, Metrics, esc, invalid, num};
 use crate::output::{self, Output};
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, file, flag, int, out, short};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 pub fn tools() -> Vec<Tool> {
     vec![Tool::new(
@@ -26,6 +26,10 @@ pub fn tools() -> Vec<Tool> {
         ],
         font_inspector,
     )
+         .examples(examples![
+             example("Names, metrics and coverage", r##"{"input":"{font}"}"##).expect("Geist Regular"),
+             example("With a specimen image", r##"{"input":"{font}","sample":"Sphinx of black quartz, judge my vow","output":"{out}/specimen.png"}"##).expect("Specimen:"),
+         ])
     .writes()
     .aliases(aliases![
         alias("font-info", "Show what is inside a font file"),

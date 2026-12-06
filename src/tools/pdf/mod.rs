@@ -1,6 +1,6 @@
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Param, choice, file, files, flag, float, int, json_value, out, short, text};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 mod assemble;
 mod business;
@@ -10,9 +10,11 @@ mod draw;
 mod extract;
 mod flow;
 mod font;
+mod forms;
 mod images;
 mod inspect;
 mod layout;
+mod navigate;
 mod render;
 mod secure;
 mod stamp;
@@ -63,6 +65,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             assemble::merge,
         )
+        .examples(examples![
+            example("Merge two PDFs", r##"{"inputs":["{pdf}","{pdf2}"],"output":"{out}/merged.pdf"}"##).expect("pages: 5"),
+            example("Sandwich a report between cover pages", r##"{"inputs":["{pdf2}","{pdf}","{pdf2}"],"output":"{out}/bundle.pdf"}"##).expect("files_merged: 3"),
+        ])
         .writes()
         .aliases(aliases![
             alias("merge-pdf", "Merge PDF files into one"),
@@ -81,6 +87,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             assemble::split,
         )
+        .examples(examples![
+            example("Split by ranges", r##"{"input":"{pdf}","ranges":"1-2,3-","output":"{out}/parts"}"##).expect("files_created: 2"),
+            example("One file per page", r##"{"input":"{pdf}","mode":"each","output":"{out}/pages"}"##).expect("files_created: 4"),
+            example("Every three pages", r##"{"input":"{pdf}","mode":"every","size":3,"output":"{out}/chunks"}"##).expect("report-page-4.pdf"),
+        ])
         .writes()
         .aliases(aliases![
             alias("split-pdf", "Split a PDF into parts"),
@@ -95,6 +106,11 @@ pub fn tools() -> Vec<Tool> {
             params![INPUT, PAGES, OUT_PDF],
             assemble::extract,
         )
+        .examples(examples![
+            example("Keep pages 1 and 3", r##"{"input":"{pdf}","pages":"1,3","output":"{out}/picked.pdf"}"##).expect("pages: 2"),
+            example("Keep the even pages", r##"{"input":"{pdf}","pages":"even","output":"{out}/even.pdf"}"##).expect("pages: 2"),
+            example("Last page first", r##"{"input":"{pdf}","pages":"last,1-3","output":"{out}/last-first.pdf"}"##).expect("pages: 4"),
+        ])
         .writes()
         .aliases(aliases![
             alias("pdf-extract-pages", "Pull selected pages into a new PDF"),
@@ -109,6 +125,10 @@ pub fn tools() -> Vec<Tool> {
             params![INPUT, PAGES, OUT_PDF],
             assemble::delete,
         )
+        .examples(examples![
+            example("Delete pages 2 to 3", r##"{"input":"{pdf}","pages":"2-3","output":"{out}/trimmed.pdf"}"##).expect("deleted: 2"),
+            example("Drop the last page", r##"{"input":"{pdf}","pages":"last","output":"{out}/no-last.pdf"}"##).expect("pages: 3"),
+        ])
         .writes()
         .aliases(aliases![alias("pdf-remove-pages", "Remove pages from a PDF")]),
         Tool::new(
@@ -122,6 +142,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             assemble::reorder,
         )
+        .examples(examples![
+            example("Move the last page to the front", r##"{"input":"{pdf}","order":"4,1-3","output":"{out}/reordered.pdf"}"##).expect("order: [4,1,2,3]"),
+            example("Reverse with a backwards range", r##"{"input":"{pdf}","order":"4-1","output":"{out}/backwards.pdf"}"##).expect("order: [4,3,2,1]"),
+        ])
         .writes(),
         Tool::new(
             "pdf-organize",
@@ -134,6 +158,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             assemble::organize,
         )
+        .examples(examples![
+            example("Rotate, drop and repeat in one pass", r##"{"input":"{pdf}","layout":"1,3r90,4,1","output":"{out}/organized.pdf"}"##).expect("pages: 4"),
+            example("Keep pages 2 to 4 upside down", r##"{"input":"{pdf}","layout":"2-4r180","output":"{out}/flipped.pdf"}"##).expect("pages: 3"),
+        ])
         .writes()
         .aliases(aliases![alias("pdf-organizer", "Reorder, drop, repeat and rotate pages")]),
         Tool::new(
@@ -149,6 +177,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             assemble::duplicate,
         )
+        .examples(examples![
+            example("Three copies of a one-page form", r##"{"input":"{pdf2}","copies":3,"output":"{out}/copies.pdf"}"##).expect("pages: 3"),
+            example("Collate two copies of the first pages", r##"{"input":"{pdf}","pages":"1-2","order":"collated","output":"{out}/collated.pdf"}"##).expect("pages: 4"),
+        ])
         .writes()
         .aliases(aliases![alias("pdf-duplicate-pages", "Repeat pages in a PDF")]),
         Tool::new(
@@ -158,6 +190,9 @@ pub fn tools() -> Vec<Tool> {
             params![INPUT, OUT_PDF],
             assemble::reverse,
         )
+        .examples(examples![
+            example("Reverse the page order", r##"{"input":"{pdf}","output":"{out}/reversed.pdf"}"##).expect("pages: 4"),
+        ])
         .writes(),
         Tool::new(
             "pdf-interleave",
@@ -171,6 +206,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             assemble::interleave,
         )
+        .examples(examples![
+            example("Alternate two documents", r##"{"input":"{pdf}","second":"{pdf2}","output":"{out}/interleaved.pdf"}"##).expect("pages: 5"),
+            example("Merge duplex scans with backs in reverse", r##"{"input":"{pdf}","second":"{pdf}","reverse_second":true,"output":"{out}/duplex.pdf"}"##).expect("pages: 8"),
+        ])
         .writes()
         .aliases(aliases![alias("pdf-collate", "Interleave the pages of two PDFs")]),
         Tool::new(
@@ -185,6 +224,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             assemble::rotate,
         )
+        .examples(examples![
+            example("Rotate every page clockwise", r##"{"input":"{pdf}","output":"{out}/rotated.pdf"}"##).expect("pages_rotated: 4"),
+            example("Turn page 2 upside down", r##"{"input":"{pdf}","angle":"180","pages":"2","output":"{out}/upside.pdf"}"##).expect("pages_rotated: 1"),
+            example("Rotate odd pages counterclockwise", r##"{"input":"{pdf}","angle":"-90","pages":"odd","output":"{out}/odd.pdf"}"##).expect("pages_rotated: 2"),
+        ])
         .writes()
         .aliases(aliases![alias("rotate-pdf", "Rotate PDF pages")]),
         Tool::new(
@@ -194,6 +238,10 @@ pub fn tools() -> Vec<Tool> {
             params![INPUT, PASSWORD],
             inspect::info,
         )
+        .examples(examples![
+            example("Inspect a PDF", r##"{"input":"{pdf}"}"##).expect("Pages: 4"),
+            example("Inspect a password-protected PDF", r##"{"input":"{locked_pdf}","password":"correct-horse"}"##).expect("Encrypted: yes"),
+        ])
         .aliases(aliases![
             alias("pdf-inspector", "Inspect a PDF's properties"),
             alias("pdf-version", "Show which PDF version a file uses"),
@@ -215,6 +263,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             inspect::edit_metadata,
         )
+        .examples(examples![
+            example("Set the title and author", r##"{"input":"{pdf}","title":"Quarterly report","author":"Ada Lovelace","output":"{out}/titled.pdf"}"##).expect("Quarterly report"),
+            example("Clear the producer", r##"{"input":"{pdf}","producer":"","output":"{out}/cleared.pdf"}"##).expect("\"producer\":null"),
+        ])
         .writes()
         .aliases(aliases![
             alias("pdf-metadata-editor", "Edit PDF document properties"),
@@ -227,6 +279,9 @@ pub fn tools() -> Vec<Tool> {
             params![INPUT, OUT_PDF],
             inspect::remove_metadata,
         )
+        .examples(examples![
+            example("Strip all metadata", r##"{"input":"{pdf}","output":"{out}/clean.pdf"}"##).expect("info_removed: true"),
+        ])
         .writes()
         .aliases(aliases![alias("pdf-strip-metadata", "Remove all metadata from a PDF")]),
         Tool::new(
@@ -235,7 +290,11 @@ pub fn tools() -> Vec<Tool> {
             "Show the internal structure: object types, streams and filters, page tree, xref and revisions",
             params![INPUT, PASSWORD],
             inspect::structure,
-        ),
+        )
+        .examples(examples![
+            example("Show the object structure", r##"{"input":"{pdf}"}"##).expect("4 pages"),
+            example("Inspect an encrypted file", r##"{"input":"{locked_pdf}","password":"correct-horse"}"##).expect("1 pages"),
+        ]),
         Tool::new(
             "pdf-page-count",
             Category::Pdf,
@@ -243,6 +302,9 @@ pub fn tools() -> Vec<Tool> {
             params![files("inputs", "PDF files").len(1, 1000).pos()],
             inspect::page_count,
         )
+        .examples(examples![
+            example("Count pages in several PDFs", r##"{"inputs":["{pdf}","{pdf2}"]}"##).expect("Total: 5"),
+        ])
         .aliases(aliases![alias("pdf-page-counter", "Count pages in PDFs")]),
         Tool::new(
             "pdf-page-dimensions",
@@ -251,6 +313,10 @@ pub fn tools() -> Vec<Tool> {
             params![INPUT, choice("unit", "Unit for the sizes", &["pt", "mm", "cm", "in", "px"]).default("pt")],
             inspect::dimensions,
         )
+        .examples(examples![
+            example("Page sizes in points", r##"{"input":"{pdf}"}"##).expect("(A4): 4 pages"),
+            example("Page sizes in millimeters", r##"{"input":"{pdf}","unit":"mm"}"##).expect("210 x 297 mm"),
+        ])
         .aliases(aliases![alias("pdf-page-size", "Show the size of each PDF page")]),
         Tool::new(
             "pdf-fonts",
@@ -259,6 +325,9 @@ pub fn tools() -> Vec<Tool> {
             params![INPUT],
             inspect::fonts,
         )
+        .examples(examples![
+            example("List embedded fonts", r##"{"input":"{pdf}"}"##).expect("1 font, 0 not embedded"),
+        ])
         .aliases(aliases![alias("pdf-font-list", "List fonts used in a PDF")]),
         Tool::new(
             "pdf-attachments",
@@ -271,6 +340,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             inspect::attachments,
         )
+        .examples(examples![
+            example("List attached files", r##"{"input":"{form_pdf}"}"##).expect("1 attachment"),
+            example("Save the attachments", r##"{"input":"{form_pdf}","extract":true,"output":"{out}/attachments"}"##).expect("terms.txt"),
+        ])
         .writes()
         .aliases(aliases![
             alias("pdf-extract-attachments", "Save the files embedded in a PDF").preset(&[("extract", "true")]),
@@ -282,6 +355,10 @@ pub fn tools() -> Vec<Tool> {
             params![INPUT],
             inspect::color_spaces,
         )
+        .examples(examples![
+            example("Check color spaces", r##"{"input":"{pdf}"}"##).expect("DeviceRGB"),
+            example("Check a scanned document", r##"{"input":"{scan_pdf}"}"##).expect("pages 1-2"),
+        ])
         .aliases(aliases![alias("pdf-color-check", "Check whether a PDF uses RGB, CMYK or spot colors")]),
         Tool::new(
             "pdf-size-analyzer",
@@ -289,7 +366,11 @@ pub fn tools() -> Vec<Tool> {
             "Break down what takes up space in a PDF: images, fonts, page content, metadata",
             params![INPUT],
             inspect::size_analyzer,
-        ),
+        )
+        .examples(examples![
+            example("See what takes up space", r##"{"input":"{pdf}"}"##).expect("page content"),
+            example("Analyze an image-heavy PDF", r##"{"input":"{scan_pdf}"}"##).expect("images"),
+        ]),
         Tool::new(
             "pdf-watermark",
             Category::Pdf,
@@ -310,6 +391,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             stamp::watermark,
         )
+        .examples(examples![
+            example("Stamp DRAFT across every page", r##"{"input":"{pdf}","text":"DRAFT","output":"{out}/draft.pdf"}"##).expect("pages_stamped: 4"),
+            example("Tile a faint text watermark", r##"{"input":"{pdf}","text":"CONFIDENTIAL","layout":"tiled","opacity":0.1,"output":"{out}/tiled.pdf"}"##).expect("pages_stamped: 4"),
+            example("Put a logo at the bottom of page 1", r##"{"input":"{pdf}","image":"{image}","scale":30,"layout":"bottom","pages":"1","output":"{out}/logo.pdf"}"##).expect("pages_stamped: 1"),
+        ])
         .writes()
         .aliases(aliases![alias("watermark-pdf", "Add a watermark to a PDF")]),
         Tool::new(
@@ -329,6 +415,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             stamp::page_numbers,
         )
+        .examples(examples![
+            example("Number every page", r##"{"input":"{pdf}","output":"{out}/numbered.pdf"}"##).expect("last_number: 4"),
+            example("Page X of Y at the top right", r##"{"input":"{pdf}","format":"Page {page} of {total}","position":"top-right","output":"{out}/page-of.pdf"}"##).expect("pages_numbered: 4"),
+            example("Start at 10 from page 2", r##"{"input":"{pdf}","start":10,"pages":"2-","output":"{out}/from-ten.pdf"}"##).expect("last_number: 12"),
+        ])
         .writes()
         .aliases(aliases![alias("add-page-numbers", "Add page numbers to a PDF")]),
         Tool::new(
@@ -350,6 +441,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             stamp::header_footer,
         )
+        .examples(examples![
+            example("Header and footer with page numbers", r##"{"input":"{pdf}","header":"Quarterly report","footer":"{file} - page {page} of {total}","output":"{out}/headed.pdf"}"##).expect("pages_stamped: 4"),
+            example("Dated footer on later pages", r##"{"input":"{pdf}","footer":"Printed {date}","date":"2026-12-06","align":"right","pages":"2-","output":"{out}/dated.pdf"}"##).expect("pages_stamped: 3"),
+        ])
         .writes()
         .aliases(aliases![
             alias("pdf-add-date", "Stamp today's date on every page").preset(&[("footer", "{date}"), ("align", "right")]),
@@ -375,6 +470,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             stamp::bates,
         )
+        .examples(examples![
+            example("Bates-number a production", r##"{"input":"{pdf}","prefix":"ACME-","output":"{out}/bates.pdf"}"##).expect("first: ACME-000001"),
+            example("Continue a numbering run", r##"{"input":"{pdf}","prefix":"CASE-","start":250,"digits":4,"output":"{out}/case.pdf"}"##).expect("last: CASE-0253"),
+        ])
         .writes()
         .aliases(aliases![alias("bates-numbering", "Bates-number a PDF")]),
         Tool::new(
@@ -399,6 +498,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             stamp::sign,
         )
+        .examples(examples![
+            example("Typed signature on the last page", r##"{"input":"{pdf}","text":"Ada Lovelace","date":true,"date_text":"2026-12-06","line":true,"output":"{out}/signed.pdf"}"##).expect("pages: [4]"),
+            example("Signature image at a fixed spot", r##"{"input":"{pdf}","image":"{image}","pages":"1","x":72,"y":72,"width":120,"output":"{out}/signed-image.pdf"}"##).expect("pages: [1]"),
+        ])
         .writes()
         .aliases(aliases![
             alias("sign-pdf", "Add a signature to a PDF"),
@@ -419,6 +522,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             layout::n_up,
         )
+        .examples(examples![
+            example("Four pages per sheet", r##"{"input":"{pdf}","output":"{out}/4up.pdf"}"##).expect("grid: 2x2"),
+            example("Two pages per A4 sheet with borders", r##"{"input":"{pdf}","per_sheet":"2","paper":"a4","border":true,"output":"{out}/2up.pdf"}"##).expect("sheets: 2"),
+        ])
         .writes()
         .aliases(aliases![
             alias("pdf-nup", "Several pages per sheet"),
@@ -431,6 +538,10 @@ pub fn tools() -> Vec<Tool> {
             params![INPUT, PAPER_AUTO, OUT_PDF],
             layout::booklet,
         )
+        .examples(examples![
+            example("Impose a booklet", r##"{"input":"{pdf}","output":"{out}/booklet.pdf"}"##).expect("sheet_sides: 2"),
+            example("Booklet on letter paper", r##"{"input":"{pdf}","paper":"letter","output":"{out}/booklet-letter.pdf"}"##).expect("paper_sheets: 1"),
+        ])
         .writes(),
         Tool::new(
             "pdf-crop",
@@ -450,6 +561,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             layout::crop,
         )
+        .examples(examples![
+            example("Crop fixed margins", r##"{"input":"{pdf}","top":20,"bottom":20,"left":15,"right":15,"output":"{out}/cropped.pdf"}"##).expect("510.24"),
+            example("Trim white space automatically", r##"{"input":"{pdf}","auto":true,"padding":10,"output":"{out}/trimmed.pdf"}"##).expect("pages_cropped: 4"),
+        ])
         .writes()
         .aliases(aliases![
             alias("crop-pdf", "Crop PDF pages"),
@@ -469,6 +584,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             layout::resize,
         )
+        .examples(examples![
+            example("Convert A4 to US Letter", r##"{"input":"{pdf}","size":"letter","output":"{out}/letter.pdf"}"##).expect("size: letter"),
+            example("A5 landscape with a margin", r##"{"input":"{pdf}","size":"a5","orientation":"landscape","margin":18,"output":"{out}/a5.pdf"}"##).expect("size: a5"),
+        ])
         .writes()
         .aliases(aliases![
             alias("resize-pdf", "Change the page size of a PDF"),
@@ -492,6 +611,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             layout::margins,
         )
+        .examples(examples![
+            example("Widen the side margins", r##"{"input":"{pdf}","left":25,"right":25,"output":"{out}/margins.pdf"}"##).expect("pages_changed: 4"),
+            example("Shrink content inside one-inch margins", r##"{"input":"{pdf}","top":1,"bottom":1,"unit":"in","mode":"shrink","output":"{out}/shrunk.pdf"}"##).expect("pages_changed: 4"),
+        ])
         .writes()
         .aliases(aliases![alias("pdf-add-margins", "Add margins to PDF pages")]),
         Tool::new(
@@ -501,6 +624,9 @@ pub fn tools() -> Vec<Tool> {
             params![INPUT, OUT_PDF],
             layout::flatten,
         )
+        .examples(examples![
+            example("Flatten a filled form", r##"{"input":"{form_pdf}","output":"{out}/flat.pdf"}"##).expect("form_removed: true"),
+        ])
         .writes()
         .aliases(aliases![alias("flatten-pdf", "Flatten a PDF form")]),
         Tool::new(
@@ -514,6 +640,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             layout::delete_blank,
         )
+        .examples(examples![
+            example("Remove blank pages", r##"{"input":"{pdf}","output":"{out}/no-blank.pdf"}"##).expect("pages: 4"),
+            example("Stricter blank threshold", r##"{"input":"{pdf}","threshold":0.01,"output":"{out}/strict.pdf"}"##).expect("blank_pages_removed: []"),
+        ])
         .writes()
         .aliases(aliases![alias("pdf-remove-blank-pages", "Delete empty pages from a PDF")]),
         Tool::new(
@@ -529,6 +659,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             extract::to_text,
         )
+        .examples(examples![
+            example("Text of the first page", r##"{"input":"{pdf}","pages":"1"}"##).expect("Line 1: the quick brown fox"),
+            example("Save the text with page markers", r##"{"input":"{pdf}","page_markers":true,"output":"{out}/report.txt"}"##).expect("pages: 4"),
+            example("Text of a protected PDF", r##"{"input":"{locked_pdf}","password":"correct-horse"}"##).expect("Line 40:"),
+        ])
         .writes()
         .aliases(aliases![
             alias("pdf-extract-text", "Pull the text out of a PDF"),
@@ -541,6 +676,10 @@ pub fn tools() -> Vec<Tool> {
             params![INPUT, PAGES_ALL, PASSWORD],
             extract::word_count,
         )
+        .examples(examples![
+            example("Count words", r##"{"input":"{pdf}"}"##).expect("Pages: 4"),
+            example("Count words on pages 1 and 2", r##"{"input":"{pdf}","pages":"1-2"}"##).expect("Pages: 2"),
+        ])
         .aliases(aliases![alias("pdf-word-counter", "Count words in a PDF")]),
         Tool::new(
             "pdf-to-html",
@@ -549,6 +688,10 @@ pub fn tools() -> Vec<Tool> {
             params![INPUT, PAGES_ALL, PASSWORD, out("Output HTML file")],
             extract::to_html,
         )
+        .examples(examples![
+            example("Convert to HTML", r##"{"input":"{pdf}","output":"{out}/report.html"}"##).expect("pages: 4"),
+            example("Keep the headings of a guide", r##"{"input":"{guide_pdf}","output":"{out}/guide.html"}"##).expect("headings: 3"),
+        ])
         .writes(),
         Tool::new(
             "pdf-compare",
@@ -563,6 +706,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             extract::compare,
         )
+        .examples(examples![
+            example("Compare the text of two PDFs", r##"{"input":"{pdf}","second":"{pdf2}"}"##).expect("text differs on 4 page(s)"),
+            example("Compare a file with itself", r##"{"input":"{pdf}","second":"{pdf}"}"##).expect("identical"),
+            example("Also diff the pixels", r##"{"input":"{pdf}","second":"{pdf2}","visual":true,"dpi":36,"output":"{out}/diff"}"##).expect("pixels differ on 4 page(s)"),
+        ])
         .writes()
         .aliases(aliases![
             alias("compare-pdf", "Find differences between two PDFs"),
@@ -583,6 +731,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             render::to_images,
         )
+        .examples(examples![
+            example("First page as PNG", r##"{"input":"{pdf}","pages":"1","output":"{out}/page1.png"}"##).expect("\"width\":1240"),
+            example("Every page as JPG at 72 DPI", r##"{"input":"{pdf}","format":"jpg","dpi":72,"quality":80,"output":"{out}/pages"}"##).expect("\"height\":842"),
+            example("Pages 2 and 3 as WebP", r##"{"input":"{pdf}","format":"webp","dpi":50,"pages":"2-3","output":"{out}/webp"}"##).expect("pages: 2"),
+        ])
         .writes()
         .aliases(aliases![
             alias("pdf-to-images", "Render PDF pages to images"),
@@ -611,6 +764,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             render::screenshot,
         )
+        .examples(examples![
+            example("Capture the top-left corner", r##"{"input":"{pdf}","width":300,"height":120,"output":"{out}/region.png"}"##).expect("width: 833"),
+            example("Capture a region in percent", r##"{"input":"{pdf}","page":2,"x":10,"y":10,"width":50,"height":20,"unit":"percent","format":"jpg","output":"{out}/region.jpg"}"##).expect("page: 2"),
+        ])
         .writes(),
         Tool::new(
             "pdf-images",
@@ -624,6 +781,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             images::extract_images,
         )
+        .examples(examples![
+            example("Extract embedded images", r##"{"input":"{scan_pdf}","output":"{out}/images"}"##).expect("count: 2"),
+            example("Extract everything as PNG", r##"{"input":"{scan_pdf}","format":"png","output":"{out}/png"}"##).expect("\"format\":\"png\""),
+        ])
         .writes()
         .aliases(aliases![alias("pdf-extract-images", "Save the images inside a PDF")]),
         Tool::new(
@@ -638,6 +799,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             images::compress,
         )
+        .examples(examples![
+            example("Compress a scanned PDF", r##"{"input":"{scan_pdf}","output":"{out}/small.pdf"}"##).expect("level: balanced"),
+            example("Strong compression for email", r##"{"input":"{scan_pdf}","level":"strong","output":"{out}/smallest.pdf"}"##).expect("level: strong"),
+            example("Lossless with metadata removed", r##"{"input":"{pdf}","level":"lossless","strip_metadata":true,"output":"{out}/lossless.pdf"}"##).expect("images_recompressed: 0"),
+        ])
         .writes()
         .aliases(aliases![
             alias("compress-pdf", "Make a PDF smaller"),
@@ -660,6 +826,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             secure::protect,
         )
+        .examples(examples![
+            example("Require a password to open", r##"{"input":"{pdf}","user_password":"open-sesame","output":"{out}/protected.pdf"}"##).expect("needs_password_to_open: true"),
+            example("Block printing and copying", r##"{"input":"{pdf}","owner_password":"admin-pass","no_print":true,"no_copy":true,"output":"{out}/restricted.pdf"}"##).expect("print: false"),
+        ])
         .writes()
         .aliases(aliases![
             alias("pdf-password", "Password-protect a PDF"),
@@ -673,6 +843,9 @@ pub fn tools() -> Vec<Tool> {
             params![INPUT, short("password", "The PDF's password").len(1, 128), OUT_PDF],
             secure::unlock,
         )
+        .examples(examples![
+            example("Remove the password", r##"{"input":"{locked_pdf}","password":"correct-horse","output":"{out}/unlocked.pdf"}"##).expect("encrypted: false"),
+        ])
         .writes()
         .aliases(aliases![
             alias("pdf-remove-password", "Remove a PDF's password"),
@@ -691,13 +864,16 @@ pub fn tools() -> Vec<Tool> {
             ],
             secure::change_password,
         )
+        .examples(examples![
+            example("Change the password", r##"{"input":"{locked_pdf}","password":"correct-horse","new_password":"battery-staple","output":"{out}/rekeyed.pdf"}"##).expect("encryption: AES-256"),
+        ])
         .writes(),
         Tool::new(
             "images-to-pdf",
             Category::Pdf,
             "Combine images into a PDF, one per page; JPEGs are embedded without re-encoding",
             params![
-                files("inputs", "Images (JPG, PNG, WebP, GIF, BMP, TIFF)").len(1, 1000).pos(),
+                files("inputs", "Images (JPG, PNG, WebP, GIF, BMP, TIFF, TGA, PNM, HDR, DDS, ICO, QOI, farbfeld)").len(1, 1000).pos(),
                 choice("page_size", "Page size; fit makes each page the size of its image", &["fit", "a3", "a4", "a5", "letter", "legal", "tabloid"]).default("fit"),
                 choice("orientation", "Orientation for paper sizes; auto follows each image", &["auto", "portrait", "landscape"]).default("auto"),
                 float("margin", "Margin in points", 0.0, 144.0).default("0"),
@@ -706,6 +882,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             images::images_to_pdf,
         )
+        .examples(examples![
+            example("Combine images into a PDF", r##"{"inputs":["{image}","{photo}"],"output":"{out}/album.pdf"}"##).expect("pages: 2"),
+            example("A photo on an A4 page with margins", r##"{"inputs":["{photo}"],"page_size":"a4","margin":36,"output":"{out}/a4-photo.pdf"}"##).expect("pages: 1"),
+        ])
         .writes()
         .aliases(aliases![
             alias("jpg-to-pdf", "Turn JPG photos into a PDF"),
@@ -730,6 +910,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             convert::text_to_pdf,
         )
+        .examples(examples![
+            example("Typeset a text file", r##"{"text_file":"{txt}","output":"{out}/notes.pdf"}"##).expect("pages: 1"),
+            example("Monospace landscape with page numbers", r##"{"text":"Hello from Kimoyo","font":"mono","page_size":"letter","landscape":true,"page_numbers":true,"title":"Hello","output":"{out}/hello.pdf"}"##).expect("pages: 1"),
+        ])
         .writes()
         .aliases(aliases![alias("txt-to-pdf", "Convert a .txt file to PDF")]),
         Tool::new(
@@ -748,6 +932,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             convert::markdown_to_pdf,
         )
+        .examples(examples![
+            example("Typeset a Markdown file", r##"{"text_file":"{md}","output":"{out}/notes.pdf"}"##).expect("pages: 1"),
+            example("Letter paper with page numbers", r##"{"text":"# Title\n\nSome *emphasis* and `code`.\n\n## Next\n\n- one\n- two","page_size":"letter","font_size":12,"page_numbers":true,"output":"{out}/title.pdf"}"##).expect("pages: 1"),
+        ])
         .writes()
         .aliases(aliases![alias("md-to-pdf", "Convert Markdown to PDF")]),
         Tool::new(
@@ -765,6 +953,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             convert::docx_to_pdf,
         )
+        .examples(examples![
+            example("Convert a Word document", r##"{"input":"{docx}","output":"{out}/letter.pdf"}"##).expect("pages: 1"),
+            example("Landscape with page numbers", r##"{"input":"{docx}","landscape":true,"page_numbers":true,"output":"{out}/letter-wide.pdf"}"##).expect("pages: 1"),
+        ])
         .writes()
         .aliases(aliases![alias("word-to-pdf", "Convert a Word document to PDF")]),
         Tool::new(
@@ -778,8 +970,137 @@ pub fn tools() -> Vec<Tool> {
             ],
             convert::pptx_to_pdf,
         )
+        .examples(examples![
+            example("Convert slides", r##"{"input":"{pptx}","output":"{out}/slides.pdf"}"##).expect("slides: 1"),
+            example("Larger body text", r##"{"input":"{pptx}","font_size":24,"output":"{out}/slides-large.pdf"}"##).expect("pages: 1"),
+        ])
         .writes()
         .aliases(aliases![alias("powerpoint-to-pdf", "Convert slides to PDF")]),
+        Tool::new(
+            "pdf-search",
+            Category::Pdf,
+            "Find text in a PDF and list every match with its page and line",
+            params![
+                INPUT,
+                short("query", "Text to look for").len(1, 500),
+                flag("case_sensitive", "Match upper and lower case exactly"),
+                flag("whole_word", "Only match whole words"),
+                flag("regex", "Treat the query as a regular expression"),
+                int("limit", "Stop after this many matches", 1, 100_000).default("1000"),
+                PAGES_ALL,
+                PASSWORD,
+            ],
+            navigate::search,
+        )
+        .examples(examples![
+            example("Find a phrase", r##"{"input":"{pdf}","query":"Line 100:"}"##).expect("1 match for \"Line 100:\" on 1 page (3)"),
+            example("Whole words with a regular expression", r##"{"input":"{pdf}","query":"Line 1[0-2]","regex":true,"whole_word":true}"##).expect("3 matches"),
+            example("Search a protected PDF", r##"{"input":"{locked_pdf}","query":"lazy dog","password":"correct-horse","limit":5}"##).expect("Stopped after 5 matches"),
+        ])
+        .aliases(aliases![
+            alias("pdf-find", "Find text in a PDF"),
+            alias("search-pdf", "Search a PDF for words"),
+        ]),
+        Tool::new(
+            "pdf-links",
+            Category::Pdf,
+            "List the links in a PDF: web addresses, jumps to other pages and file links",
+            params![
+                INPUT,
+                flag("text_urls", "Also find web addresses written in the text without a link"),
+                PASSWORD,
+            ],
+            navigate::links,
+        )
+        .examples(examples![
+            example("List the links", r##"{"input":"{guide_pdf}"}"##).expect("https://example.com"),
+            example("Include addresses in the text", r##"{"input":"{guide_pdf}","text_urls":true}"##).expect("in text only"),
+        ])
+        .aliases(aliases![
+            alias("pdf-extract-links", "Pull every link out of a PDF"),
+            alias("pdf-urls", "List the web addresses in a PDF"),
+        ]),
+        Tool::new(
+            "pdf-bookmarks",
+            Category::Pdf,
+            "List a PDF's bookmarks (outline) with their levels and target pages",
+            params![
+                INPUT,
+                int("max_level", "Deepest level to list", 1, 64).default("64"),
+                PASSWORD,
+            ],
+            navigate::bookmarks,
+        )
+        .examples(examples![
+            example("List bookmarks", r##"{"input":"{guide_pdf}"}"##).expect("Release notes (p1)"),
+            example("Top level only", r##"{"input":"{guide_pdf}","max_level":1}"##).expect("1 bookmark"),
+        ])
+        .aliases(aliases![
+            alias("pdf-outline", "Show the outline of a PDF"),
+            alias("pdf-toc", "Show a PDF's table of contents"),
+        ]),
+        Tool::new(
+            "pdf-forms",
+            Category::Pdf,
+            "List the fields of a PDF form, or fill text fields, checkboxes, radio buttons and dropdowns",
+            params![
+                INPUT,
+                json_value("values", "Values to fill, like {\"name\": \"Ada\", \"agree\": true}; omit to list the fields").optional(),
+                PASSWORD,
+                OUT_PDF,
+            ],
+            forms::forms,
+        )
+        .writes()
+        .examples(examples![
+            example("List the form fields", r##"{"input":"{form_pdf}"}"##).expect("4 fields"),
+            example("Fill in the form", r##"{"input":"{form_pdf}","values":{"name":"Ada Lovelace","email":"ada@example.com","agree":true,"plan":"Pro"},"output":"{out}/filled.pdf"}"##).expect("fields_filled: 4"),
+        ])
+        .aliases(aliases![
+            alias("pdf-form-fill", "Fill in a PDF form"),
+            alias("pdf-form-fields", "List the fields of a PDF form"),
+            alias("fill-pdf", "Fill in a PDF form"),
+        ]),
+        Tool::new(
+            "pdf-to-markdown",
+            Category::Pdf,
+            "Convert a PDF's text to Markdown, turning large lines into headings and bullets into lists",
+            params![INPUT, PAGES_ALL, PASSWORD, out("Write the Markdown to this .md file instead of printing it")],
+            extract::to_markdown,
+        )
+        .writes()
+        .examples(examples![
+            example("Print a guide as Markdown", r##"{"input":"{guide_pdf}"}"##).expect("# Release notes"),
+            example("Save the first page as a .md file", r##"{"input":"{pdf}","pages":"1","output":"{out}/report.md"}"##).expect("pages: 1"),
+        ])
+        .aliases(aliases![
+            alias("pdf-to-md", "Convert a PDF to Markdown"),
+        ]),
+        Tool::new(
+            "html-to-pdf",
+            Category::Pdf,
+            "Typeset an HTML page as a PDF: headings, paragraphs, lists, tables, code and links (no CSS or scripts)",
+            params![
+                text("text", "HTML markup").pos(),
+                PAPER,
+                LANDSCAPE,
+                MARGIN_PT,
+                FONT_SIZE,
+                PAGE_NUMBERS,
+                TITLE,
+                out("Output PDF file"),
+            ],
+            convert::html_to_pdf,
+        )
+        .writes()
+        .examples(examples![
+            example("Convert an HTML file", r##"{"text_file":"{html}","output":"{out}/page.pdf"}"##).expect("pages: 1"),
+            example("Inline HTML on letter paper", r##"{"text":"<h1>Menu</h1><ul><li>Soup</li><li>Bread</li></ul><p>Open <b>daily</b>.</p>","page_size":"letter","page_numbers":true,"output":"{out}/menu.pdf"}"##).expect("pages: 1"),
+        ])
+        .aliases(aliases![
+            alias("htm-to-pdf", "Convert an .htm page to PDF"),
+            alias("webpage-to-pdf", "Turn a saved web page into a PDF"),
+        ]),
         Tool::new(
             "business-document",
             Category::Business,
@@ -814,6 +1135,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             business::business_document,
         )
+        .examples(examples![
+            example("Invoice with tax and due date", r##"{"seller":{"name":"Acme Studio","address":"1 Main St\nSpringfield","email":"billing@acme.test"},"client":{"name":"Globex Corp"},"items":[{"description":"Design work","quantity":10,"unit_price":120},{"description":"Hosting","quantity":1,"unit_price":30}],"number":"INV-1001","date":"2026-12-01","due_days":30,"tax_rate":10,"output":"{out}/invoice.pdf"}"##).expect("total_formatted: $1,353.00"),
+            example("Paid receipt in euros", r##"{"kind":"receipt","seller":{"name":"Corner Cafe"},"client":{"name":"Walk-in customer"},"items":[{"description":"Coffee","quantity":2,"unit_price":3.5}],"number":"R-42","date":"2026-12-06","currency":"EUR","paid":7,"output":"{out}/receipt.pdf"}"##).expect("balance_due: 0.0"),
+            example("Hourly invoice from a timesheet", r##"{"kind":"timesheet","seller":{"name":"Jo Freelancer"},"client":{"name":"Initech"},"items":[{"description":"Backend work","hours":12.5,"rate":95,"date":"2026-11-03"}],"number":"TS-7","date":"2026-12-01","output":"{out}/hours.pdf"}"##).expect("total: 1187.5"),
+        ])
         .writes()
         .aliases(aliases![
             alias("invoice-generator", "Create an invoice PDF").preset(&[("kind", "invoice")]),
@@ -831,4 +1157,4 @@ pub fn tools() -> Vec<Tool> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

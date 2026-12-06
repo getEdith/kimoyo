@@ -1,6 +1,7 @@
 use std::fmt::Write as _;
+use std::io::Write as _;
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use fake::Fake as _;
 use fake::faker::address::raw::{BuildingNumber, StateName, StreetName, ZipCode};
 use fake::faker::company::raw::{CatchPhrase, CompanyName, Industry};
@@ -17,12 +18,15 @@ use serde_json::{Map, Number, Value, json};
 
 use super::convert::cell_text;
 use super::schema::typescript;
-use super::sql::{DIALECTS, InsertOptions, insert_sql};
-use super::{OUT, emit, invalid, table};
+use super::sink::{ArrayWriter, stream};
+use super::sql::{
+    ColumnType, DIALECTS, InsertOptions, InsertWriter, column_names, column_type, create_table,
+};
+use super::{OUT, invalid};
 use crate::output::Output;
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, int, short};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 const SEED_MAX: i64 = 9_007_199_254_740_991;
 
@@ -55,6 +59,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             mock_data,
         )
+        .examples(examples![
+            example("Seeded products as CSV", r##"{"dataset":"products","count":2,"seed":42,"format":"csv"}"##).expect("1,SKU-D52655,Handmade Glass Bicycle,Beauty,366.5,USD,309,2.39,true,2023-10-11T03:09:02Z"),
+            example("Custom schema as JSON Lines", r##"{"schema":"id:id, plan:enum(free|pro), age:int(18..20)","count":3,"seed":7,"format":"ndjson"}"##).expect(r#"{"id":3,"plan":"pro","age":19}"#),
+            example("Orders as a MySQL script", r##"{"dataset":"orders","count":20,"seed":1,"format":"sql","dialect":"mysql","output":"{out}/orders.sql"}"##).expect("records: 20"),
+        ])
         .writes()
         .aliases(aliases![
             alias("mock-data-generator", "Fake records for testing"),
@@ -75,6 +84,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             random_name,
         )
+        .examples(examples![
+            example("Seeded full names", r##"{"count":3,"seed":1}"##).expect("Reuben Wiza\nPhilip Pollich\nCleveland Kautzer"),
+            example("German first names", r##"{"count":2,"seed":1,"locale":"de","part":"first"}"##).expect("Christian\nAlexander"),
+        ])
         .aliases(aliases![alias("random-name-generator", "Random person names")]),
     ]
 }
@@ -724,12 +737,13 @@ impl Generator {
     }
 
     fn row(&mut self, index: usize) -> Value {
-        let mut row = Map::new();
-        let fields = self.fields.clone();
+        let fields = std::mem::take(&mut self.fields);
+        let mut row = Map::with_capacity(fields.len());
         for field in &fields {
             let value = self.value(&field.kind, index, &row);
             drop(row.insert(field.name.clone(), value));
         }
+        self.fields = fields;
         Value::Object(row)
     }
 }
@@ -758,12 +772,28 @@ fn seed(args: &Args) -> u64 {
         .unwrap_or_else(|| rand::rng().random_range(0..1u64 << 32))
 }
 
-fn generate(fields: Vec<Field>, count: usize, seed: u64) -> Vec<Value> {
-    let mut generator = Generator {
-        rng: StdRng::seed_from_u64(seed),
-        fields,
-    };
-    (0..count).map(|index| generator.row(index)).collect()
+fn sql_column(kind: &Kind) -> ColumnType {
+    match kind {
+        Kind::Id => ColumnType::Integer,
+        Kind::Int(low, high) => {
+            if i32::try_from(*low).is_ok() && i32::try_from(*high).is_ok() {
+                ColumnType::Integer
+            } else {
+                ColumnType::BigInteger
+            }
+        }
+        Kind::Float(..) | Kind::Price(..) | Kind::Latitude | Kind::Longitude | Kind::Total => {
+            ColumnType::Real
+        }
+        Kind::Bool => ColumnType::Boolean,
+        Kind::Date(..) => ColumnType::Date,
+        Kind::DateTime(..) => ColumnType::Timestamp,
+        Kind::Status(options) => {
+            let values: Vec<Value> = options.iter().map(|option| json!(option)).collect();
+            column_type(&values.iter().collect::<Vec<_>>())
+        }
+        _ => ColumnType::Text,
+    }
 }
 
 fn singular_name(dataset: &str) -> String {
@@ -782,59 +812,95 @@ fn mock_data(args: &Args) -> Result<Output> {
     let headers: Vec<String> = fields.iter().map(|field| field.name.clone()).collect();
     let count = args.usize("count")?;
     let seed = seed(args);
-    let rows = generate(fields, count, seed);
     let name = if custom.is_some() { "records" } else { dataset };
     let format = args.str("format")?;
-    let (result, ext) = match format {
-        "ndjson" => {
-            let mut out = String::new();
-            for row in &rows {
-                out.push_str(&serde_json::to_string(row)?);
-                out.push('\n');
-            }
-            (out.trim_end().to_owned(), "ndjson")
-        }
-        "csv" => {
-            let cells: Vec<Vec<String>> = rows
-                .iter()
-                .map(|row| headers.iter().map(|key| cell_text(&row[key])).collect())
-                .collect();
-            (table::write(Some(&headers), &cells, b',')?, "csv")
-        }
-        "sql" => {
-            let values: Vec<Vec<Value>> = rows
-                .iter()
-                .map(|row| headers.iter().map(|key| row[key].clone()).collect())
-                .collect();
-            let table_name = args.opt_str("table").unwrap_or(name);
-            let options = InsertOptions {
-                table: table_name,
-                dialect: args.str("dialect")?,
-                batch: 500,
-                create: true,
-            };
-            (insert_sql(&headers, &values, &options), "sql")
-        }
-        "typescript" => {
-            let type_name = singular_name(name);
-            let mut out = typescript(&rows, &type_name, "interface", true);
-            let _ = write!(
-                out,
-                "\n\nexport const {}: {type_name}[] = {};",
-                name.to_lower_camel_case(),
-                serde_json::to_string_pretty(&rows)?
-            );
-            (out, "ts")
-        }
-        _ => (serde_json::to_string_pretty(&rows)?, "json"),
+    let ext = match format {
+        "ndjson" => "ndjson",
+        "csv" => "csv",
+        "sql" => "sql",
+        "typescript" => "ts",
+        _ => "json",
     };
-    emit(
-        args,
-        result,
-        name,
-        ext,
-        json!({ "records": count, "fields": headers, "seed": seed }),
-    )
+    let facts = json!({ "records": count, "fields": headers, "seed": seed });
+    let mut generator = Generator {
+        rng: StdRng::seed_from_u64(seed),
+        fields,
+    };
+    stream(args, name, ext, |sink| {
+        match format {
+            "ndjson" => {
+                for index in 0..count {
+                    if index > 0 {
+                        sink.write_all(b"\n")?;
+                    }
+                    serde_json::to_writer(&mut *sink, &generator.row(index))?;
+                }
+            }
+            "csv" => {
+                let mut writer = csv::WriterBuilder::new().from_writer(&mut *sink);
+                writer
+                    .write_record(&headers)
+                    .context("failed to write CSV")?;
+                for index in 0..count {
+                    let row = generator.row(index);
+                    writer
+                        .write_record(headers.iter().map(|key| cell_text(&row[key])))
+                        .context("failed to write CSV")?;
+                }
+                writer.flush().context("failed to write CSV")?;
+            }
+            "sql" => {
+                let dialect = args.str("dialect")?;
+                let table_name = args.opt_str("table").unwrap_or(name);
+                let options = InsertOptions {
+                    table: table_name,
+                    dialect,
+                    batch: 500,
+                    create: true,
+                };
+                let columns = column_names(&headers, dialect);
+                let definitions: Vec<(String, ColumnType, bool)> = columns
+                    .iter()
+                    .zip(&generator.fields)
+                    .map(|(column, field)| (column.clone(), sql_column(&field.kind), true))
+                    .collect();
+                let mut writer = InsertWriter::new(table_name, &columns, &options);
+                writer.statement(sink, &create_table(table_name, &definitions, dialect))?;
+                for index in 0..count {
+                    let row = generator.row(index);
+                    let values: Vec<Value> = headers.iter().map(|key| row[key].clone()).collect();
+                    writer.row(sink, &values)?;
+                }
+                writer.close(sink)?;
+            }
+            "typescript" => {
+                let type_name = singular_name(name);
+                let first = generator.row(0);
+                let declaration =
+                    typescript(std::slice::from_ref(&first), &type_name, "interface", true);
+                write!(
+                    sink,
+                    "{declaration}\n\nexport const {}: {type_name}[] = ",
+                    name.to_lower_camel_case()
+                )?;
+                let mut writer = ArrayWriter::new(Some("  "));
+                writer.item(sink, &first)?;
+                for index in 1..count {
+                    writer.item(sink, &generator.row(index))?;
+                }
+                writer.finish(sink)?;
+                sink.write_all(b";")?;
+            }
+            _ => {
+                let mut writer = ArrayWriter::new(Some("  "));
+                for index in 0..count {
+                    writer.item(sink, &generator.row(index))?;
+                }
+                writer.finish(sink)?;
+            }
+        }
+        Ok(facts)
+    })
 }
 
 fn names_in<L: Data + Copy>(locale: L, part: &str, count: usize, rng: &mut StdRng) -> Vec<String> {
@@ -870,6 +936,7 @@ fn random_name(args: &Args) -> Result<Output> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tools::data::table;
 
     fn run(name: &str, args: Value) -> Result<Output> {
         crate::tools::data::run_tool(name, args)
@@ -994,5 +1061,75 @@ mod tests {
         )
         .unwrap();
         assert!(first.text.lines().all(|line| !line.is_empty()));
+    }
+
+    #[test]
+    fn streams_identically_to_files() {
+        let dir = tempfile::tempdir().unwrap();
+        for format in ["json", "ndjson", "csv", "sql", "typescript"] {
+            let path = dir.path().join(format!("out.{format}"));
+            let printed = run(
+                "mock-data",
+                json!({ "dataset": "orders", "count": 1200, "seed": 5, "format": format }),
+            )
+            .unwrap();
+            let written = run(
+                "mock-data",
+                json!({ "dataset": "orders", "count": 1200, "seed": 5, "format": format, "output": path.display().to_string() }),
+            )
+            .unwrap();
+            assert!(written.text.starts_with("Wrote "), "{}", written.text);
+            let body = std::fs::read_to_string(&path).unwrap();
+            assert_eq!(
+                body.trim_end_matches('\n'),
+                printed.text.trim_end_matches('\n'),
+                "{format}"
+            );
+            assert!(body.ends_with('\n'));
+        }
+        let json_rows: Vec<Value> = serde_json::from_str(
+            &run("mock-data", json!({ "count": 3, "seed": 2 }))
+                .unwrap()
+                .text,
+        )
+        .unwrap();
+        let pretty = serde_json::to_string_pretty(&json_rows).unwrap();
+        assert_eq!(
+            run("mock-data", json!({ "count": 3, "seed": 2 }))
+                .unwrap()
+                .text,
+            pretty
+        );
+    }
+
+    #[test]
+    fn sql_batches_and_static_types() {
+        let sql = run(
+            "mock-data",
+            json!({ "schema": "id:id, big:int(0..9999999999), when:date(2020..2020), at:datetime, state:enum(2024-01-01|2024-02-01), ok:bool, p:price", "count": 501, "seed": 1, "format": "sql" }),
+        )
+        .unwrap();
+        assert!(
+            sql.text.starts_with("CREATE TABLE \"records\" (\n  \"id\" INTEGER NOT NULL,\n  \"big\" BIGINT NOT NULL,\n  \"when\" DATE NOT NULL,\n  \"at\" TIMESTAMP NOT NULL,\n  \"state\" DATE NOT NULL,\n  \"ok\" BOOLEAN NOT NULL,\n  \"p\" DOUBLE PRECISION NOT NULL\n);\n\nINSERT INTO \"records\""),
+            "{}",
+            &sql.text[..400]
+        );
+        assert_eq!(sql.text.matches("INSERT INTO").count(), 2);
+        assert!(sql.text.ends_with(");"));
+    }
+
+    #[test]
+    fn typescript_streams_after_the_interface() {
+        let ts = run(
+            "mock-data",
+            json!({ "schema": "id:id, name:name", "count": 2, "seed": 4, "format": "typescript" }),
+        )
+        .unwrap();
+        assert!(
+            ts.text.starts_with("export interface Record {\n  id: number;\n  name: string;\n}\n\nexport const records: Record[] = [\n  {\n    \"id\": 1,"),
+            "{}",
+            ts.text
+        );
+        assert!(ts.text.ends_with("  }\n];"));
     }
 }

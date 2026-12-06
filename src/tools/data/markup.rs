@@ -6,9 +6,9 @@ use super::convert::typed_cell;
 use super::json::{indent_unit, render};
 use super::{DATA_MAX, OUT, emit, invalid, line_col};
 use crate::output::Output;
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, Param, flag, int, short, text};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 const XML_IN: Param = text("text", "The XML document").pos().len(1, DATA_MAX);
 
@@ -27,6 +27,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             xml_format,
         )
+        .examples(examples![
+            example("Pretty-print a feed", r##"{"text_file":"{xml}"}"##).expect("<entry id=\"1\">\n    <title>Hello</title>"),
+            example("Minify and drop comments", r##"{"text":"<a> <b>1</b> <!-- c --> </a>","indent":0,"strip_comments":true}"##).expect("<a><b>1</b></a>"),
+        ])
         .writes()
         .aliases(aliases![
             alias("xml-formatter", "Pretty-print XML"),
@@ -40,6 +44,10 @@ pub fn tools() -> Vec<Tool> {
             params![XML_IN],
             xml_validate,
         )
+        .examples(examples![
+            example("Check a file", r##"{"text_file":"{xml}"}"##).expect("Well-formed XML: root <feed>, 9 elements, 2 attributes, depth 4"),
+            example("Find a mismatched tag", r##"{"text":"<a><b></a>"}"##).expect("Invalid XML at line 1, column 7"),
+        ])
         .aliases(aliases![alias(
             "xml-validator",
             "Check XML for well-formedness"
@@ -68,6 +76,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             xml_to_json,
         )
+        .examples(examples![
+            example("Repeated elements become arrays", r##"{"text_file":"{xml}","indent":0}"##).expect(r#""tags":{"tag":["a","b"]}"#),
+            example("Typed values", r##"{"text":"<p n=\"2\">7</p>","typed":true,"indent":0}"##).expect(r##"{"p":{"@n":2,"#text":7}}"##),
+            example("Plain attribute keys and a custom text key", r##"{"text":"<item sku=\"A1\">Pen</item>","attr_prefix":"","text_key":"value","indent":0}"##).expect(r#"{"item":{"sku":"A1","value":"Pen"}}"#),
+        ])
         .writes()
         .aliases(aliases![alias("xml-json-converter", "Convert XML to JSON")]),
     ]
@@ -532,5 +545,38 @@ mod tests {
             output.text,
             "{\"catalog\":{\"book\":[{\"@id\":1,\"@x:lang\":\"en\",\"title\":\"Rust & XML\",\"p\":{\"b\":\"bold\",\"#text\":\"Mixed  text\"},\"empty\":null,\"#text\":\"<raw>\"},{\"@id\":2,\"title\":\"Two\"}]}}"
         );
+    }
+
+    #[test]
+    fn xml_entities_namespaces_and_cdata() {
+        let output = run(
+            "xml-to-json",
+            json!({ "text": "<a xmlns:x=\"u\"><x:b>&lt;é&gt;</x:b><![CDATA[<raw>]]></a>", "indent": 0 }),
+        )
+        .unwrap();
+        assert_eq!(output.text, r##"{"a":{"x:b":"<é>","#text":"<raw>"}}"##);
+        let bom = run(
+            "xml-validate",
+            json!({ "text": "\u{feff}<?xml version=\"1.0\"?>\r\n<r>\r\n  <c/>\r\n</r>\r\n" }),
+        )
+        .unwrap();
+        assert!(
+            bom.text.starts_with("Well-formed XML: root <r>"),
+            "{}",
+            bom.text
+        );
+        let mut deep = String::new();
+        for _ in 0..500 {
+            deep.push_str("<d>");
+        }
+        for _ in 0..500 {
+            deep.push_str("</d>");
+        }
+        let formatted = run("xml-format", json!({ "text": deep, "indent": 0 })).unwrap();
+        assert_eq!(formatted.text.len(), 3497);
+        assert_eq!(formatted.text.matches("</d>").count(), 499);
+        assert!(formatted.text.contains("<d><d/></d>"));
+        let bad = run("xml-format", json!({ "text": "<a></b>" })).unwrap_err();
+        assert!(bad.downcast_ref::<crate::spec::Invalid>().is_some());
     }
 }

@@ -9,9 +9,9 @@ use super::common::{
 };
 use super::text_draw::{Align, Face, Styled, fit_size, paint};
 use crate::output::{self, Output};
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, file, files, flag, int, out, short};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 pub fn tools() -> Vec<Tool> {
     vec![
@@ -31,10 +31,17 @@ pub fn tools() -> Vec<Tool> {
             ],
             image_combine,
         )
+        .examples(examples![
+            example("Side by side", r##"{"input":["{image}","{photo}"],"output":"{out}/side.png"}"##).expect("width: 1440"),
+            example("Stacked, same width, with a gap", r##"{"input":["{image}","{photo}"],"direction":"vertical","gap":20,"match_size":true,"output":"{out}/stack.png"}"##).expect("height: 900"),
+            example("Grid on a dark background", r##"{"input":["{image}","{photo}","{alpha}","{image}"],"direction":"grid","gap":8,"background":"#0f172a","output":"{out}/grid.jpg"}"##).expect("width: 1448"),
+        ])
         .writes()
         .aliases(aliases![
             alias("screenshot-stitch-vertical", "Stack screenshots on top of each other into one tall image").preset(&[("direction", "vertical")]),
             alias("screenshot-stitch-horizontal", "Place screenshots next to each other in one wide image").preset(&[("direction", "horizontal")]),
+            alias("image-collage", "Arrange photos into a grid collage").preset(&[("direction", "grid")]),
+            alias("photo-grid", "Lay photos out in an even grid").preset(&[("direction", "grid")]),
         ]),
         Tool::new(
             "contact-sheet",
@@ -52,6 +59,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             contact_sheet,
         )
+        .examples(examples![
+            example("Labeled sheet with a title", r##"{"input":["{image}","{photo}","{alpha}","{gif}"],"columns":2,"thumb":160,"title":"Shoot 2026-12-06","output":"{out}/sheet.png"}"##).expect("images: 4"),
+            example("Thumbnails only", r##"{"input":["{image}","{photo}","{alpha}"],"columns":3,"thumb":120,"gap":8,"no_labels":true,"output":"{out}/strip.jpg"}"##).expect("width: 392"),
+        ])
         .writes(),
         Tool::new(
             "image-compare",
@@ -68,6 +79,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             image_compare,
         )
+        .examples(examples![
+            example("Identical images", r##"{"input":"{image}","other":"{image}","output":"{out}/same.png"}"##).expect("identical: true"),
+            example("Different images side by side", r##"{"input":"{image}","other":"{photo}","resize":true,"mode":"side-by-side","output":"{out}/diff.png"}"##).expect("identical: false"),
+        ])
         .writes(),
         Tool::new(
             "screenshot-studio",
@@ -86,6 +101,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             screenshot_studio,
         )
+        .examples(examples![
+            example("Padding, shadow and rounded corners", r##"{"input":["{image}"],"output":"{out}/pretty.png"}"##).expect("width: 768"),
+            example("Window frame on a gradient", r##"{"input":["{image}"],"window":true,"background":"#0ea5e9","background2":"#6366f1","padding":48,"output":"{out}/window.png"}"##).expect("width: 736"),
+        ])
         .writes(),
     ]
 }

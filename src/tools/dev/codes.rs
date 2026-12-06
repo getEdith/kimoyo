@@ -8,9 +8,9 @@ use unicode_segmentation::UnicodeSegmentation as _;
 
 use super::invalid;
 use crate::output::Output;
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, short, text};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 const DIRECTIONS: &[&str] = &["auto", "encode", "decode"];
 
@@ -29,6 +29,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             text_codes,
         )
+        .examples(examples![
+            example("Text to binary", r##"{"text":"Hi"}"##).expect("01001000 01101001"),
+            example("Hex bytes back to text", r##"{"text":"C3 A9","format":"hex","direction":"decode"}"##).expect("é"),
+            example("Decimal code points", r##"{"text":"Hé","format":"decimal","unit":"codepoints"}"##).expect("72 233"),
+        ])
         .aliases(aliases![
             alias("binary-converter", "Text to binary and back").preset(&[("format", "binary")]),
             alias("text-to-binary", "Text to binary").preset(&[("format", "binary"), ("direction", "encode")]),
@@ -49,6 +54,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             unicode_escape,
         )
+        .examples(examples![
+            example("Escape for JavaScript", r##"{"text":"é😀"}"##).expect("\\u00E9\\uD83D\\uDE00"),
+            example("Rust escapes", r##"{"text":"Zoë 👍","style":"rust"}"##).expect("Zo\\u{EB} \\u{1F44D}"),
+            example("Decode mixed escapes", r##"{"text":"\\u00e9\\u{1F44D} &#x41;&#66;"}"##).expect("é👍 AB"),
+        ])
         .aliases(aliases![
             alias("unicode-converter", "Text to \\u escapes and back"),
             alias("unicode-unescape", "Decode \\u escapes").preset(&[("direction", "unescape")]),
@@ -64,6 +74,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             code_points,
         )
+        .examples(examples![
+            example("List code points", r##"{"text":"A😀"}"##).expect("U+0041 U+1F600"),
+            example("Hex notation", r##"{"text":"Zoë","format":"hex"}"##).expect("0x5A 0x6F 0xEB"),
+            example("Build text from decimals", r##"{"text":"72, 105","format":"decimal"}"##).expect("Hi"),
+        ])
         .aliases(aliases![alias("code-point-converter", "Code points to text and back")]),
         Tool::new(
             "unicode-inspect",
@@ -72,6 +87,10 @@ pub fn tools() -> Vec<Tool> {
             params![text("text", "Text to inspect").pos().len(1, 10_000)],
             unicode_inspect,
         )
+        .examples(examples![
+            example("Inspect an emoji and an accent", r##"{"text":"é😀"}"##).expect("GRINNING FACE"),
+            example("Find invisible characters", r##"{"text":"a\u200bb"}"##).expect("ZERO WIDTH SPACE"),
+        ])
         .aliases(aliases![
             alias("unicode-inspector", "Inspect characters in text"),
             alias("character-info", "Name and code point of characters"),
@@ -86,6 +105,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             ascii_table,
         )
+        .examples(examples![
+            example("Printable characters", r##"{"range":"printable"}"##).expect("Tilde"),
+            example("Search by name", r##"{"query":"escape"}"##).expect("Escape"),
+            example("Control codes only", r##"{"range":"control"}"##).expect("\"count\":33"),
+        ])
         .aliases(aliases![alias("ascii-chart", "ASCII character chart")]),
     ]
 }
@@ -415,6 +439,16 @@ fn parse_code_point(token: &str, format: &str) -> Result<char> {
         .ok_or_else(|| invalid(format!("`{token}` is not a valid Unicode scalar value")))
 }
 
+fn prefixed_code_point(piece: &str) -> bool {
+    let lower = piece.to_ascii_lowercase();
+    ["u+", "0x", "\\u"].iter().any(|prefix| {
+        lower.strip_prefix(prefix).is_some_and(|rest| {
+            let digits = rest.trim_matches(['{', '}']);
+            !digits.is_empty() && digits.chars().all(|c| c.is_ascii_hexdigit())
+        })
+    })
+}
+
 fn code_points(args: &Args) -> Result<Output> {
     let text = args.str("text")?;
     let format = args.str("format")?;
@@ -427,9 +461,10 @@ fn code_points(args: &Args) -> Result<Output> {
         "decode" => true,
         _ => {
             !pieces.is_empty()
-                && pieces
-                    .iter()
-                    .all(|piece| parse_code_point(piece, format).is_ok())
+                && (pieces.iter().all(|piece| prefixed_code_point(piece))
+                    || pieces
+                        .iter()
+                        .all(|piece| parse_code_point(piece, format).is_ok()))
                 && pieces.iter().any(|piece| {
                     let lower = piece.to_ascii_lowercase();
                     lower.starts_with("u+")
@@ -608,12 +643,16 @@ fn unicode_inspect(args: &Args) -> Result<Output> {
         }));
     }
     let graphemes = text.graphemes(true).count();
-    let summary = format!(
-        "{} characters, {graphemes} graphemes, {} UTF-8 bytes, {} UTF-16 units",
-        rows.len(),
-        text.len(),
-        text.encode_utf16().count()
-    );
+    let count = |number: usize, noun: &str| {
+        format!("{number} {noun}{}", if number == 1 { "" } else { "s" })
+    };
+    let summary = [
+        count(rows.len(), "character"),
+        count(graphemes, "grapheme"),
+        count(text.len(), "UTF-8 byte"),
+        count(text.encode_utf16().count(), "UTF-16 unit"),
+    ]
+    .join(", ");
     out.push_str(&summary);
     Ok(Output::with(
         out,
@@ -850,5 +889,179 @@ mod tests {
             .map(|row| row["decimal"].as_u64().unwrap())
             .collect();
         assert_eq!(codes, [16, 27]);
+    }
+
+    #[test]
+    fn text_codes_handle_emoji_and_separators() {
+        assert_eq!(
+            run("text-codes", json!({ "text": "😀" })).unwrap().text,
+            "11110000 10011111 10011000 10000000"
+        );
+        assert_eq!(
+            run(
+                "text-codes",
+                json!({ "text": "11110000 10011111 10011000 10000000" })
+            )
+            .unwrap()
+            .text,
+            "😀"
+        );
+        assert_eq!(
+            run(
+                "text-codes",
+                json!({ "text": "😀", "format": "hex", "unit": "codepoints" })
+            )
+            .unwrap()
+            .text,
+            "1F600"
+        );
+        assert_eq!(
+            run(
+                "text-codes",
+                json!({ "text": "Hi", "format": "decimal", "separator": "," })
+            )
+            .unwrap()
+            .text,
+            "72,105"
+        );
+        assert_eq!(
+            run(
+                "text-codes",
+                json!({ "text": "72,105", "format": "decimal" })
+            )
+            .unwrap()
+            .text,
+            "Hi"
+        );
+        assert_eq!(
+            run(
+                "text-codes",
+                json!({ "text": "a", "format": "octal", "separator": "" })
+            )
+            .unwrap()
+            .text,
+            "141"
+        );
+        let error = run(
+            "text-codes",
+            json!({ "text": "99999999999", "format": "decimal", "direction": "decode" }),
+        )
+        .unwrap_err();
+        assert!(error.downcast_ref::<crate::spec::Invalid>().is_some());
+        let error = run(
+            "text-codes",
+            json!({ "text": "1114112", "format": "decimal", "direction": "decode" }),
+        )
+        .unwrap_err();
+        assert!(error.downcast_ref::<crate::spec::Invalid>().is_some());
+    }
+
+    #[test]
+    fn escape_styles_and_scopes() {
+        assert_eq!(
+            run("unicode-escape", json!({ "text": "A", "scope": "all" }))
+                .unwrap()
+                .text,
+            "\\u0041"
+        );
+        assert_eq!(
+            run(
+                "unicode-escape",
+                json!({ "text": "é", "style": "html-dec" })
+            )
+            .unwrap()
+            .text,
+            "&#233;"
+        );
+        assert_eq!(
+            run("unicode-escape", json!({ "text": "é!", "style": "css" }))
+                .unwrap()
+                .text,
+            "\\E9 !"
+        );
+        assert_eq!(
+            run(
+                "unicode-escape",
+                json!({ "text": "Zoë 👍", "style": "rust" })
+            )
+            .unwrap()
+            .text,
+            "Zo\\u{EB} \\u{1F44D}"
+        );
+        assert_eq!(
+            run(
+                "unicode-escape",
+                json!({ "text": "\\uD800x", "direction": "unescape" })
+            )
+            .unwrap()
+            .text,
+            "\u{FFFD}x"
+        );
+        assert_eq!(
+            run("unicode-escape", json!({ "text": "plain ascii" }))
+                .unwrap()
+                .text,
+            "plain ascii"
+        );
+    }
+
+    #[test]
+    fn code_points_reject_invalid_scalars() {
+        for bad in ["U+D800", "U+110000", "0xDFFF"] {
+            let error = run("code-points", json!({ "text": bad })).unwrap_err();
+            assert!(
+                error.downcast_ref::<crate::spec::Invalid>().is_some(),
+                "{bad}"
+            );
+        }
+        assert_eq!(
+            run("code-points", json!({ "text": "U+1F600, 0x41 \\u{E9}" }))
+                .unwrap()
+                .text,
+            "😀Aé"
+        );
+        assert_eq!(
+            run("code-points", json!({ "text": "Zoë", "format": "decimal" }))
+                .unwrap()
+                .text,
+            "90 111 235"
+        );
+        assert_eq!(
+            run(
+                "code-points",
+                json!({ "text": "U+0041", "direction": "encode" })
+            )
+            .unwrap()
+            .text,
+            "U+0055 U+002B U+0030 U+0030 U+0034 U+0031"
+        );
+    }
+
+    #[test]
+    fn inspects_graphemes_and_counts() {
+        let out = run("unicode-inspect", json!({ "text": "e\u{301}" })).unwrap();
+        assert_eq!(out.data["characters"], 2);
+        assert_eq!(out.data["graphemes"], 1);
+        assert_eq!(out.data["chars"][1]["name"], "COMBINING ACUTE ACCENT");
+        assert_eq!(out.data["chars"][1]["category"], "Mn");
+        assert!(
+            out.text
+                .ends_with("2 characters, 1 grapheme, 3 UTF-8 bytes, 2 UTF-16 units")
+        );
+        let out = run("unicode-inspect", json!({ "text": "👩‍💻" })).unwrap();
+        assert_eq!(out.data["characters"], 3);
+        assert_eq!(out.data["graphemes"], 1);
+        assert_eq!(out.data["utf8Bytes"], 11);
+        assert_eq!(out.data["chars"][1]["name"], "ZERO WIDTH JOINER");
+        let out = run("ascii-table", json!({ "range": "printable" })).unwrap();
+        assert_eq!(out.data["count"], 95);
+        assert_eq!(out.data["rows"][0]["decimal"], 32);
+        let out = run("ascii-table", json!({ "range": "extended" })).unwrap();
+        assert_eq!(out.data["count"], 128);
+        assert_eq!(out.data["rows"][0]["decimal"], 128);
+        let out = run("ascii-table", json!({ "range": "control" })).unwrap();
+        assert_eq!(out.data["count"], 33);
+        assert_eq!(out.data["rows"][32]["decimal"], 127);
+        assert!(run("ascii-table", json!({ "query": "no such thing" })).is_err());
     }
 }

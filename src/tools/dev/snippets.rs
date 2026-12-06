@@ -8,9 +8,9 @@ use serde_json::{Map, Value, json};
 use super::invalid;
 use super::web::percent_encode;
 use crate::output::Output;
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, flag, int, list, short, text};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 const TARGETS: &[&str] = &[
     "curl", "fetch", "axios", "python", "go", "php", "httpie", "rust", "all",
@@ -29,6 +29,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             curl_convert,
         )
+        .examples(examples![
+            example("JSON POST to fetch", r##"{"command":"curl -X POST https://api.example.com/users -H 'Content-Type: application/json' -d '{\"name\":\"Zoë\",\"admin\":true}'"}"##).expect("body: JSON.stringify({\n    \"name\": \"Zoë\",\n    \"admin\": true\n  }),"),
+            example("To Python requests", r##"{"command":"curl -X POST https://api.example.com/users -H 'Content-Type: application/json' -d '{\"name\":\"Zoë\",\"admin\":true}'","target":"python"}"##).expect("json_data = {\n    \"name\": \"Zoë\",\n    \"admin\": True,\n}"),
+            example("Auth, timeout and TLS flags to Go", r##"{"command":"curl -sL -u ann:pw --max-time 10 -k https://x.dev/api -o out.json","target":"go"}"##).expect("Ignored curl options: -o out.json"),
+        ])
         .aliases(aliases![
             alias("curl-converter", "Convert curl to code"),
             alias("curl-to-fetch", "curl to JavaScript fetch").preset(&[("target", "fetch")]),
@@ -58,6 +63,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             http_snippet,
         )
+        .examples(examples![
+            example("POST JSON as curl", r##"{"url":"https://api.example.com/items","method":"POST","headers":["Accept: application/json"],"body":"{\"a\":1}"}"##).expect("curl https://api.example.com/items \\\n  -H 'Accept: application/json' \\\n  -H 'Content-Type: application/json' \\\n  --data-raw '{\"a\":1}'"),
+            example("Bearer token with fetch", r##"{"url":"https://api.example.com/me","bearer":"tok123","target":"fetch"}"##).expect("\"Authorization\": \"Bearer tok123\","),
+            example("Multipart upload with HTTPie", r##"{"url":"x.dev/up","method":"POST","form":["n=1","f=@a.txt"],"target":"httpie"}"##).expect("http --multipart POST https://x.dev/up n=1 f@a.txt"),
+        ])
         .aliases(aliases![
             alias("curl-generator", "Build a curl command").preset(&[("target", "curl")]),
             alias("fetch-generator", "Build a fetch() call").preset(&[("target", "fetch")]),
@@ -500,8 +510,19 @@ fn parse_curl(command: &str) -> Result<Request> {
                         .push((name.trim().to_owned(), String::new()));
                 }
             }
-            "-d" | "--data" | "--data-ascii" => data.push(value.replace(['\r', '\n'], "")),
-            "--data-raw" | "--data-binary" => data.push(value),
+            "-d" | "--data" | "--data-ascii" | "--data-binary" => {
+                if let Some(path) = value.strip_prefix('@') {
+                    request.notes.push(format!(
+                        "curl reads the body from the file `{path}`; the code sends the text `{value}`, so load that file's contents instead"
+                    ));
+                }
+                if flag == "--data-binary" {
+                    data.push(value);
+                } else {
+                    data.push(value.replace(['\r', '\n'], ""));
+                }
+            }
+            "--data-raw" => data.push(value),
             "--data-urlencode" => {
                 let encoded = match value.split_once('=') {
                     Some((name, content)) if !name.is_empty() => {
@@ -1666,5 +1687,181 @@ mod tests {
             "http --multipart POST https://x.dev/up n=1 f@a.txt"
         );
         assert!(run("http-snippet", json!({ "url": "x.dev", "body": "a" })).is_err());
+    }
+
+    fn summary(command: &str) -> Value {
+        parse_curl(command).unwrap().summary()
+    }
+
+    #[test]
+    fn curl_flag_combinations() {
+        let data = summary("curl -I https://x.dev");
+        assert_eq!(data["method"], "HEAD");
+        let data = summary(
+            "curl --head --url https://x.dev/a -A 'Bot/1' -e https://ref.dev -b 'a=1; b=2' --oauth2-bearer tok",
+        );
+        assert_eq!(data["method"], "HEAD");
+        assert_eq!(
+            data["headers"],
+            json!({ "User-Agent": "Bot/1", "Referer": "https://ref.dev", "Cookie": "a=1; b=2", "Authorization": "Bearer tok" })
+        );
+        let data = summary(
+            "curl -X patch https://x.dev -H 'X-Empty;' -H 'X-Drop:' --data-binary @file.json -H 'Content-Type: application/json'",
+        );
+        assert_eq!(data["method"], "PATCH");
+        assert_eq!(
+            data["headers"],
+            json!({ "X-Empty": "", "Content-Type": "application/json" })
+        );
+        assert_eq!(data["body"], "@file.json");
+        assert!(data["notes"][0].as_str().unwrap().contains("`file.json`"));
+        let data = summary(
+            "curl https://x.dev --form-string 'note=@literal' -F 'doc=@a.pdf;type=application/pdf'",
+        );
+        assert_eq!(data["method"], "POST");
+        assert_eq!(
+            data["multipart"],
+            json!([{ "name": "note", "value": "@literal" }, { "name": "doc", "file": "a.pdf" }])
+        );
+        let data =
+            summary("curl.exe x.dev/path -m 2.5 --connect-timeout 3 -x proxy:8080 --retry 3");
+        assert_eq!(data["url"], "http://x.dev/path");
+        assert_eq!(data["timeoutSeconds"], 3);
+        assert_eq!(
+            data["ignoredOptions"],
+            json!(["--connect-timeout 3", "-x proxy:8080", "--retry 3"])
+        );
+        let data = summary("curl -sSfL --compressed -H $'X-Tab: a\\tb' https://x.dev");
+        assert_eq!(data["followRedirects"], true);
+        assert_eq!(data["compressed"], true);
+        assert_eq!(data["headers"]["X-Tab"], "a\tb");
+        assert_eq!(data["ignoredOptions"], json!([]));
+        let data = summary("curl https://x.dev -d 'a=1' -G --data-urlencode 'q=héllo wörld'");
+        assert_eq!(data["method"], "GET");
+        assert_eq!(data["url"], "https://x.dev?a=1&q=h%C3%A9llo%20w%C3%B6rld");
+        assert!(data["body"].is_null());
+        let data = summary("curl --json '[1,2]' -H 'Accept: text/plain' https://x.dev");
+        assert_eq!(
+            data["headers"],
+            json!({ "Accept": "text/plain", "Content-Type": "application/json" })
+        );
+        assert_eq!(data["body"], "[1,2]");
+        assert_eq!(
+            summary("/usr/bin/curl -d $'line1\\nline2' https://x.dev")["body"],
+            "line1line2"
+        );
+        assert_eq!(
+            summary("curl --data-raw $'line1\\nline2' https://x.dev")["body"],
+            "line1\nline2"
+        );
+        assert_eq!(
+            summary("curl --data-binary $'a\\nb' https://x.dev")["body"],
+            "a\nb"
+        );
+        let data = summary("curl -kLv --user=ann https://x.dev --request=DELETE");
+        assert_eq!(data["method"], "DELETE");
+        assert_eq!(data["insecure"], true);
+        assert_eq!(data["basicAuth"], "ann");
+        let data = summary("curl -u ann:pa:ss -H 'X-A: 1' -H 'X-A: 2' https://x.dev extra");
+        assert_eq!(data["ignoredOptions"], json!(["extra"]));
+        assert_eq!(data["basicAuth"], "ann");
+        let request = parse_curl("curl -u ann:pa:ss https://x.dev").unwrap();
+        assert_eq!(request.user, Some(("ann".to_owned(), "pa:ss".to_owned())));
+        let data = summary("curl \"https://x.dev/?q=\\$HOME\" -H \"X-Q: \\\"quoted\\\"\"");
+        assert_eq!(data["url"], "https://x.dev/?q=$HOME");
+        assert_eq!(data["headers"]["X-Q"], "\"quoted\"");
+        let data = summary("curl https://x.dev \\\r\n  -H 'A: b'");
+        assert_eq!(data["headers"]["A"], "b");
+        let data = summary("curl $'https://x.dev/\\u00e9\\x41\\U0001F600'");
+        assert_eq!(data["url"], "https://x.dev/éA😀");
+        for bad in [
+            "curl -X",
+            "curl -H",
+            "curl 'https://x.dev",
+            "curl \"x",
+            "curl -s -L",
+        ] {
+            let error = parse_curl(bad).unwrap_err();
+            assert!(
+                error.downcast_ref::<crate::spec::Invalid>().is_some(),
+                "{bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn every_target_renders_every_request() {
+        let commands = [
+            "curl https://x.dev",
+            "curl -I https://x.dev",
+            "curl -X DELETE -u a:b -k -L -m 9 https://x.dev",
+            "curl -H 'Content-Type: application/x-www-form-urlencoded' -d 'a=1&b=two%20words' https://x.dev",
+            "curl -F n=Zoë -F 'f=@my file.png' https://x.dev/up",
+            "curl --json '{\"emoji\":\"😀\",\"quote\":\"it'\\''s\",\"nested\":{\"a\":[1,null,true]}}' https://x.dev",
+            "curl -d 'raw text with \"quotes\" and `ticks` and $vars' -H 'Content-Type: text/plain' https://x.dev",
+        ];
+        for command in commands {
+            let request = parse_curl(command).unwrap();
+            for target in TARGETS.iter().filter(|target| **target != "all") {
+                let code = generate(&request, target);
+                assert!(!code.is_empty(), "{target} {command}");
+                assert!(code.contains("x.dev"), "{target} {command}");
+            }
+        }
+        let request = parse_curl("curl -d 'a=1&b=two%20words' https://x.dev").unwrap();
+        assert_eq!(
+            request.form_body(),
+            Some(vec![
+                ("a".to_owned(), "1".to_owned()),
+                ("b".to_owned(), "two words".to_owned())
+            ])
+        );
+        let python = generate(&request, "python");
+        assert!(python.contains("\"b\": \"two words\""), "{python}");
+    }
+
+    #[test]
+    fn snippet_options() {
+        let out = run(
+            "http-snippet",
+            json!({ "url": "https://x.dev/a b", "method": "PUT", "user": "ann:p w", "timeout": 5, "insecure": true, "follow": true, "body": "héllo" }),
+        )
+        .unwrap();
+        assert_eq!(
+            out.text,
+            "curl 'https://x.dev/a b' \\\n  -X PUT \\\n  -H 'Content-Type: text/plain' \\\n  -u 'ann:p w' \\\n  --data-raw 'héllo' \\\n  --max-time 5 \\\n  -L \\\n  -k"
+        );
+        let round = parse_curl(&out.text).unwrap();
+        assert_eq!(round.method, "PUT");
+        assert_eq!(round.timeout, Some(5));
+        assert_eq!(round.user, Some(("ann".to_owned(), "p w".to_owned())));
+        assert!(round.insecure && round.follow);
+        let out = run(
+            "http-snippet",
+            json!({ "url": "x.dev", "method": "POST", "form": ["n=Zoë", "f=@my file.png"] }),
+        )
+        .unwrap();
+        assert_eq!(
+            out.text,
+            "curl https://x.dev \\\n  -F 'n=Zoë' \\\n  -F 'f=@my file.png'"
+        );
+        let out = run(
+            "http-snippet",
+            json!({ "url": "x.dev", "method": "HEAD", "target": "python" }),
+        )
+        .unwrap();
+        assert!(out.text.contains("requests.head(\"https://x.dev\")"));
+        for bad in [
+            json!({ "url": "x.dev", "headers": ["NoColon"] }),
+            json!({ "url": "x.dev", "method": "POST", "body": "a", "form": ["b=1"] }),
+            json!({ "url": "x.dev", "method": "POST", "form": ["novalue"] }),
+            json!({ "url": "x.dev", "method": "HEAD", "body": "a" }),
+        ] {
+            let error = run("http-snippet", bad.clone()).unwrap_err();
+            assert!(
+                error.downcast_ref::<crate::spec::Invalid>().is_some(),
+                "{bad}"
+            );
+        }
     }
 }

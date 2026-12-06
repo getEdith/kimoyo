@@ -3,9 +3,9 @@ use serde_json::{Value, json};
 
 use super::{bad, clean, finite, money, num, one_of, parse_number, pct, report, table};
 use crate::output::Output;
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, flag, float, int, short, text};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 const AMOUNT: f64 = 1e12;
 const COMPOUNDING: &[&str] = &[
@@ -34,6 +34,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             loan_calculator,
         )
+        .examples(examples![
+            example("15-year loan", r##"{"principal":200000,"rate":6.5,"years":15}"##).expect("Monthly payment:  1,742.21"),
+            example("Extra payments with a monthly schedule", r##"{"principal":10000,"rate":8,"months":12,"extra_payment":100,"schedule":"monthly"}"##).expect("Interest saved:       43.17"),
+        ])
         .aliases(aliases![
             alias("emi-calculator", "Equated monthly installment for a loan"),
             alias("car-loan-calculator", "Monthly payment for a car loan"),
@@ -59,6 +63,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             mortgage_calculator,
         )
+        .examples(examples![
+            example("20% down with tax and insurance", r##"{"price":400000,"rate":6.5,"down_percent":20,"property_tax":1.2,"insurance":1500,"schedule":"none"}"##).expect("Total monthly payment:   2,547.62"),
+            example("5% down with PMI over 15 years", r##"{"price":300000,"rate":7,"years":15,"down_payment":15000,"pmi":0.5}"##).expect("118.75 for 3 years 9 months"),
+        ])
         .aliases(aliases![
             alias("home-loan-calculator", "Monthly payment for a home loan"),
             alias("mortgage-payment-calculator", "Monthly mortgage payment with taxes and insurance"),
@@ -74,6 +82,9 @@ pub fn tools() -> Vec<Tool> {
             ],
             simple_interest,
         )
+        .examples(examples![
+            example("Three years at 4%", r##"{"principal":5000,"rate":4,"years":3}"##).expect("Total amount:       5,600.00"),
+        ])
         .aliases(aliases![alias("simple-interest-calculator", "Interest without compounding")]),
         Tool::new(
             "compound-interest",
@@ -88,6 +99,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             compound_interest,
         )
+        .examples(examples![
+            example("Yearly compounding", r##"{"principal":10000,"rate":5,"years":10,"compounding":"annually"}"##).expect("Final balance:          16,288.95"),
+            example("Monthly contributions", r##"{"principal":1000,"rate":7,"years":20,"contribution":200}"##).expect("Final balance:          108,224.07"),
+        ])
         .aliases(aliases![
             alias("compound-interest-calculator", "Growth with compounding interest"),
             alias("investment-calculator", "Future value of savings with monthly contributions"),
@@ -103,6 +118,9 @@ pub fn tools() -> Vec<Tool> {
             ],
             cagr,
         )
+        .examples(examples![
+            example("Doubling in five years", r##"{"start":100,"end":200,"years":5}"##).expect("CAGR:          14.87%"),
+        ])
         .aliases(aliases![alias("cagr", "Compound annual growth rate")]),
         Tool::new(
             "sip-calculator",
@@ -116,6 +134,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             sip_calculator,
         )
+        .examples(examples![
+            example("Ten-year SIP", r##"{"monthly":5000,"rate":12,"years":10}"##).expect("Maturity value:   1,161,695.38"),
+            example("With a 10% yearly step-up", r##"{"monthly":5000,"rate":12,"years":10,"step_up":10}"##).expect("Maturity value:   1,687,163.13"),
+        ])
         .aliases(aliases![alias("mutual-fund-calculator", "Monthly investment growth")]),
         Tool::new(
             "inflation-calculator",
@@ -128,6 +150,9 @@ pub fn tools() -> Vec<Tool> {
             ],
             inflation,
         )
+        .examples(examples![
+            example("Ten years at 3%", r##"{"amount":1000,"rate":3,"years":10}"##).expect("Future cost of the same goods:  1,343.92"),
+        ])
         .aliases(aliases![alias("purchasing-power-calculator", "Future value of money after inflation")]),
         Tool::new(
             "savings-goal",
@@ -142,6 +167,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             savings_goal,
         )
+        .examples(examples![
+            example("Monthly saving for a deadline", r##"{"goal":20000,"years":3,"rate":4}"##).expect("Save every month:  523.81"),
+            example("Time to reach a goal", r##"{"goal":10000,"current":1000,"monthly":500}"##).expect("Time to goal:     1 year 6 months"),
+        ])
         .aliases(aliases![alias("savings-goal-calculator", "Plan monthly savings toward a target")]),
         Tool::new(
             "rule-of-72",
@@ -153,6 +182,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             rule_of_72,
         )
+        .examples(examples![
+            example("Years to double at 8%", r##"{"rate":8}"##).expect("9.006468342 years"),
+            example("Rate to double in 10 years", r##"{"years":10}"##).expect("Exact rate (annual compounding):  7.18%"),
+        ])
         .aliases(aliases![alias("doubling-time", "How long until money doubles")]),
         Tool::new(
             "unit-price",
@@ -164,6 +197,9 @@ pub fn tools() -> Vec<Tool> {
             ],
             unit_price,
         )
+        .examples(examples![
+            example("Compare two pack sizes per 100 g", r##"{"items":"Small: 2.49 / 500\nLarge: 4.99 / 1200","per":100}"##).expect("+19.76%"),
+        ])
         .aliases(aliases![
             alias("unit-price-calculator", "Price per unit comparison"),
             alias("price-per-unit", "Which pack size is cheaper"),
@@ -179,6 +215,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             discount,
         )
+        .examples(examples![
+            example("Stacked discounts with tax", r##"{"price":200,"discounts":"20, 10","tax":8}"##).expect("Total with tax:      155.52"),
+            example("Single discount", r##"{"price":80,"discounts":"25"}"##).expect("Sale price:          60.00"),
+        ])
         .aliases(aliases![
             alias("sale-price-calculator", "Price after discount"),
             alias("percent-off-calculator", "What a percent off saves"),
@@ -195,6 +235,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             tip,
         )
+        .examples(examples![
+            example("Split three ways and round up", r##"{"bill":84.5,"tip":18,"people":3,"round_up":true}"##).expect("Each person pays:          34.00"),
+            example("Default 15% tip", r##"{"bill":60}"##).expect("Total:  69.00"),
+        ])
         .aliases(aliases![
             alias("split-bill", "Split a bill between people, optionally with a tip").preset(&[("tip", "0")]),
             alias("bill-splitter", "Each person's share of a bill").preset(&[("tip", "0")]),
@@ -318,13 +362,21 @@ fn term_months(args: &Args) -> Result<u32> {
     Ok(months.round() as u32)
 }
 
+fn count_text(count: usize, unit: &str) -> String {
+    if count == 1 {
+        format!("1 {unit}")
+    } else {
+        format!("{count} {unit}s")
+    }
+}
+
 fn duration_text(months: usize) -> String {
     let years = months / 12;
     let rest = months % 12;
     match (years, rest) {
-        (0, m) => format!("{m} months"),
-        (y, 0) => format!("{y} years"),
-        (y, m) => format!("{y} years {m} months"),
+        (0, m) => count_text(m, "month"),
+        (y, 0) => count_text(y, "year"),
+        (y, m) => format!("{} {}", count_text(y, "year"), count_text(m, "month")),
     }
 }
 
@@ -711,7 +763,11 @@ fn inflation(args: &Args) -> Result<Output> {
         ("Future cost of the same goods", money(future_cost)),
         ("Future value of today's money", money(purchasing_power)),
         ("Cumulative inflation", pct(cumulative)),
-        ("Purchasing power lost", pct((1.0 - 1.0 / factor) * 100.0)),
+        if factor >= 1.0 {
+            ("Purchasing power lost", pct((1.0 - 1.0 / factor) * 100.0))
+        } else {
+            ("Purchasing power gained", pct((1.0 / factor - 1.0) * 100.0))
+        },
     ]);
     Ok(Output::with(
         text,
@@ -1177,5 +1233,135 @@ mod tests {
         assert_eq!(out.data["best"], "Large");
         close(&out.data["items"][0]["unitPrice"], 0.429, 1e-9);
         assert!(run("unit-price", json!({ "items": "2.49" })).is_err());
+    }
+
+    #[test]
+    fn exact_reference_values() {
+        let out = run(
+            "loan-calculator",
+            json!({ "principal": 200000, "rate": 6.5, "years": 15 }),
+        )
+        .unwrap();
+        close(&out.data["monthlyPayment"], 1742.21473059, 1e-6);
+        close(&out.data["totalInterest"], 113598.651507, 1e-4);
+        assert!(
+            out.text.contains("Payments:         180 (15 years)"),
+            "{}",
+            out.text
+        );
+        let out = run(
+            "loan-calculator",
+            json!({ "principal": 1, "rate": 0.0001, "months": 1 }),
+        )
+        .unwrap();
+        assert!(out.text.contains("1 (1 month)"), "{}", out.text);
+        let out = run(
+            "compound-interest",
+            json!({ "principal": 10000, "rate": 5, "years": 10, "compounding": "annually" }),
+        )
+        .unwrap();
+        close(&out.data["finalBalance"], 16288.946267774, 1e-6);
+        let out = run(
+            "compound-interest",
+            json!({ "principal": 1000, "rate": 5, "years": 1, "compounding": "continuously" }),
+        )
+        .unwrap();
+        close(&out.data["finalBalance"], 1000.0 * 0.05f64.exp(), 1e-6);
+        let out = run("rule-of-72", json!({ "rate": 8 })).unwrap();
+        assert!(out.text.contains("9.006468342 years"), "{}", out.text);
+        let out = run(
+            "savings-goal",
+            json!({ "goal": 10000, "current": 1000, "monthly": 500 }),
+        )
+        .unwrap();
+        assert!(
+            out.text.contains("Time to goal:     1 year 6 months"),
+            "{}",
+            out.text
+        );
+        let out = run(
+            "mortgage-calculator",
+            json!({ "price": 300000, "rate": 7, "years": 15, "down_payment": 15000, "pmi": 0.5 }),
+        )
+        .unwrap();
+        assert!(
+            out.text.contains("118.75 for 3 years 9 months"),
+            "{}",
+            out.text
+        );
+        assert!(
+            run(
+                "mortgage-calculator",
+                json!({ "price": 100000, "rate": 5, "down_percent": 100 })
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn extreme_but_valid_inputs_stay_finite() {
+        let out = run(
+            "loan-calculator",
+            json!({ "principal": 1e12, "rate": 100, "months": 1200 }),
+        )
+        .unwrap();
+        close(&out.data["monthlyPayment"], 1e12 / 12.0, 1.0);
+        let out = run(
+            "compound-interest",
+            json!({ "principal": 1e12, "rate": 100, "years": 100, "compounding": "daily" }),
+        )
+        .unwrap();
+        assert!(out.data["finalBalance"].as_f64().unwrap().is_finite());
+        let out = run(
+            "sip-calculator",
+            json!({ "monthly": 1e10, "rate": 100, "years": 60, "step_up": 100 }),
+        )
+        .unwrap();
+        assert!(out.data["maturityValue"].as_f64().unwrap().is_finite());
+        let out = run(
+            "inflation-calculator",
+            json!({ "amount": 1000, "rate": -50, "years": 10 }),
+        )
+        .unwrap();
+        close(&out.data["futureCost"], 0.9765625, 1e-12);
+        assert!(
+            out.text
+                .contains("Purchasing power gained:        102,300%"),
+            "{}",
+            out.text
+        );
+        let out = run(
+            "inflation-calculator",
+            json!({ "amount": 1000, "rate": 3, "years": 0 }),
+        )
+        .unwrap();
+        close(&out.data["futureCost"], 1000.0, 1e-9);
+        let out = run(
+            "discount-calculator",
+            json!({ "price": 100, "discounts": "100, 50" }),
+        )
+        .unwrap();
+        close(&out.data["salePrice"], 0.0, 1e-12);
+        assert!(
+            run(
+                "discount-calculator",
+                json!({ "price": 100, "discounts": "150" })
+            )
+            .is_err()
+        );
+        assert!(run("savings-goal", json!({ "goal": 1e12, "monthly": 0.01 })).is_err());
+        assert!(
+            run(
+                "cagr-calculator",
+                json!({ "start": 0, "end": 100, "years": 1 })
+            )
+            .is_err()
+        );
+        let out = run(
+            "cagr-calculator",
+            json!({ "start": 100, "end": 0, "years": 1 }),
+        )
+        .unwrap();
+        close(&out.data["cagr"], -100.0, 1e-9);
     }
 }

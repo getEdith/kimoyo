@@ -79,7 +79,9 @@
       "writesFiles": true,
       "aliases": [
         "screenshot-stitch-vertical",
-        "screenshot-stitch-horizontal"
+        "screenshot-stitch-horizontal",
+        "image-collage",
+        "photo-grid"
       ]
     },
     {
@@ -102,7 +104,7 @@
     {
       "name": "image-convert",
       "category": "image",
-      "summary": "Convert images between PNG, JPEG, WebP (lossless), GIF, BMP, TIFF, ICO and QOI, optionally shrinking them",
+      "summary": "Convert images between PNG, JPEG, WebP (lossless), GIF, BMP, TIFF, ICO, QOI, TGA, PNM, HDR and farbfeld (DDS is read too), optionally shrinking them",
       "writesFiles": true,
       "aliases": [
         "batch-convert",
@@ -114,7 +116,15 @@
         "webp-to-jpg",
         "webp-to-png",
         "bmp-to-png",
-        "gif-to-png"
+        "gif-to-png",
+        "tiff-to-png",
+        "tga-to-png",
+        "png-to-tga",
+        "ppm-to-png",
+        "dds-to-png",
+        "hdr-to-png",
+        "qoi-to-png",
+        "png-to-qoi"
       ]
     },
     {
@@ -182,7 +192,9 @@
       "summary": "Resize images by width, height or percentage with high-quality Lanczos resampling",
       "writesFiles": true,
       "aliases": [
-        "batch-resize"
+        "batch-resize",
+        "bulk-thumbnails",
+        "image-thumbnail"
       ]
     },
     {
@@ -216,6 +228,18 @@
       "summary": "Make a multi-size Windows .ico icon from an image",
       "writesFiles": true,
       "aliases": []
+    },
+    {
+      "name": "image-to-svg",
+      "category": "image",
+      "summary": "Trace a bitmap into a scalable SVG: color layers for logos, icons and illustrations, or black and white for scans and line art",
+      "writesFiles": true,
+      "aliases": [
+        "vectorize-image",
+        "png-to-svg",
+        "jpg-to-svg",
+        "image-tracer"
+      ]
     },
     {
       "name": "image-watermark",
@@ -280,6 +304,16 @@
       ]
     },
     {
+      "name": "html-to-pdf",
+      "category": "pdf",
+      "summary": "Typeset an HTML page as a PDF: headings, paragraphs, lists, tables, code and links (no CSS or scripts)",
+      "writesFiles": true,
+      "aliases": [
+        "htm-to-pdf",
+        "webpage-to-pdf"
+      ]
+    },
+    {
       "name": "images-to-pdf",
       "category": "pdf",
       "summary": "Combine images into a PDF, one per page; JPEGs are embedded without re-encoding",
@@ -324,6 +358,16 @@
       "summary": "Impose pages for saddle-stitch booklet printing (two pages per side, in fold order)",
       "writesFiles": true,
       "aliases": []
+    },
+    {
+      "name": "pdf-bookmarks",
+      "category": "pdf",
+      "summary": "List a PDF's bookmarks (outline) with their levels and target pages",
+      "writesFiles": false,
+      "aliases": [
+        "pdf-outline",
+        "pdf-toc"
+      ]
     },
     {
       "name": "pdf-change-password",
@@ -429,6 +473,17 @@
       ]
     },
     {
+      "name": "pdf-forms",
+      "category": "pdf",
+      "summary": "List the fields of a PDF form, or fill text fields, checkboxes, radio buttons and dropdowns",
+      "writesFiles": true,
+      "aliases": [
+        "pdf-form-fill",
+        "pdf-form-fields",
+        "fill-pdf"
+      ]
+    },
+    {
       "name": "pdf-header-footer",
       "category": "pdf",
       "summary": "Add a header and/or footer; {page}, {total}, {date} and {file} are replaced",
@@ -466,6 +521,16 @@
       "writesFiles": true,
       "aliases": [
         "pdf-collate"
+      ]
+    },
+    {
+      "name": "pdf-links",
+      "category": "pdf",
+      "summary": "List the links in a PDF: web addresses, jumps to other pages and file links",
+      "writesFiles": false,
+      "aliases": [
+        "pdf-extract-links",
+        "pdf-urls"
       ]
     },
     {
@@ -605,6 +670,16 @@
       "aliases": []
     },
     {
+      "name": "pdf-search",
+      "category": "pdf",
+      "summary": "Find text in a PDF and list every match with its page and line",
+      "writesFiles": false,
+      "aliases": [
+        "pdf-find",
+        "search-pdf"
+      ]
+    },
+    {
       "name": "pdf-sign",
       "category": "pdf",
       "summary": "Place a signature image and/or typed signature on pages (a visual signature, not a digital certificate)",
@@ -658,6 +733,15 @@
         "pdf-to-jpg",
         "pdf-to-jpeg",
         "pdf-to-webp"
+      ]
+    },
+    {
+      "name": "pdf-to-markdown",
+      "category": "pdf",
+      "summary": "Convert a PDF's text to Markdown, turning large lines into headings and bullets into lists",
+      "writesFiles": true,
+      "aliases": [
+        "pdf-to-md"
       ]
     },
     {
@@ -717,6 +801,16 @@
       ]
     },
     {
+      "name": "audio-bpm",
+      "category": "media",
+      "summary": "Estimate the tempo of music in beats per minute",
+      "writesFiles": false,
+      "aliases": [
+        "bpm-detector",
+        "tempo-detector"
+      ]
+    },
+    {
       "name": "audio-channels",
       "category": "media",
       "summary": "Mix to mono, duplicate to stereo, swap left and right, or extract one channel",
@@ -757,6 +851,21 @@
       ]
     },
     {
+      "name": "audio-filter",
+      "category": "media",
+      "summary": "Filter or equalize audio: low-pass, high-pass, band-pass, notch, peaking and shelving EQ",
+      "writesFiles": true,
+      "aliases": [
+        "low-pass-filter",
+        "high-pass-filter",
+        "band-pass-filter",
+        "notch-filter",
+        "audio-equalizer",
+        "bass-boost",
+        "treble-boost"
+      ]
+    },
+    {
       "name": "audio-inspector",
       "category": "media",
       "summary": "Show an audio file's format, codec, duration, sample rate, channels, bit depth, bitrate, peak, RMS, loudness and tags",
@@ -780,6 +889,27 @@
       ]
     },
     {
+      "name": "audio-loop",
+      "category": "media",
+      "summary": "Repeat audio a number of times or until it fills a length, with optional gaps",
+      "writesFiles": true,
+      "aliases": [
+        "loop-audio",
+        "audio-repeat"
+      ]
+    },
+    {
+      "name": "audio-mix",
+      "category": "media",
+      "summary": "Mix several audio files on top of each other, with a gain and start time for each",
+      "writesFiles": true,
+      "aliases": [
+        "audio-overlay",
+        "mix-audio",
+        "add-background-music"
+      ]
+    },
+    {
       "name": "audio-pitch",
       "category": "media",
       "summary": "Shift the pitch of audio by semitones while keeping its length",
@@ -787,6 +917,16 @@
       "aliases": [
         "pitch-shifter",
         "change-pitch"
+      ]
+    },
+    {
+      "name": "audio-silence-detect",
+      "category": "media",
+      "summary": "Find the silent stretches of a recording and report where each starts and ends",
+      "writesFiles": false,
+      "aliases": [
+        "silence-detector",
+        "detect-silence"
       ]
     },
     {
@@ -809,6 +949,16 @@
         "change-audio-speed",
         "nightcore",
         "slowed-audio"
+      ]
+    },
+    {
+      "name": "audio-split",
+      "category": "media",
+      "summary": "Split audio into parts of a fixed length, or at every pause",
+      "writesFiles": true,
+      "aliases": [
+        "audio-splitter",
+        "split-audio-by-silence"
       ]
     },
     {
@@ -968,6 +1118,17 @@
       ]
     },
     {
+      "name": "video-concat",
+      "category": "media",
+      "summary": "Join MP4/MOV videos end to end losslessly; every file must share the same codecs and encoding settings",
+      "writesFiles": true,
+      "aliases": [
+        "video-joiner",
+        "merge-videos",
+        "mp4-joiner"
+      ]
+    },
+    {
       "name": "video-inspector",
       "category": "media",
       "summary": "Show an MP4/MOV video's duration, tracks, codecs, resolution, frame rate, bitrate, rotation and creation time",
@@ -1009,6 +1170,15 @@
         "trim-video",
         "video-cutter",
         "mp4-cutter"
+      ]
+    },
+    {
+      "name": "cbor-to-json",
+      "category": "data",
+      "summary": "Decode a CBOR file (or a CBOR sequence) to JSON, with byte strings, bignums and tags",
+      "writesFiles": true,
+      "aliases": [
+        "cbor-decode"
       ]
     },
     {
@@ -1116,6 +1286,16 @@
       ]
     },
     {
+      "name": "csv-to-xlsx",
+      "category": "data",
+      "summary": "Convert CSV to an Excel .xlsx workbook with a bold, frozen, filterable header, real numbers and sized columns",
+      "writesFiles": true,
+      "aliases": [
+        "csv-to-excel",
+        "tsv-to-xlsx"
+      ]
+    },
+    {
       "name": "csv-validate",
       "category": "data",
       "summary": "Check CSV for ragged rows, quoting problems, blank lines and bad headers, with line numbers",
@@ -1123,6 +1303,47 @@
       "aliases": [
         "csv-validator",
         "csv-lint"
+      ]
+    },
+    {
+      "name": "env-json",
+      "category": "data",
+      "summary": "Convert .env files to JSON or JSON to .env, with quotes, multi-line values, export and ${VAR} expansion",
+      "writesFiles": true,
+      "aliases": [
+        "env-to-json",
+        "dotenv-to-json",
+        "json-to-env"
+      ]
+    },
+    {
+      "name": "har-summary",
+      "category": "data",
+      "summary": "Summarize a browser .har capture: requests, bytes, timing, status codes, slowest and largest requests, by domain and type",
+      "writesFiles": false,
+      "aliases": [
+        "har-analyze",
+        "har-viewer"
+      ]
+    },
+    {
+      "name": "html-table-to-csv",
+      "category": "data",
+      "summary": "Extract a table from HTML to CSV, TSV or JSON, expanding colspan and rowspan and decoding entities",
+      "writesFiles": true,
+      "aliases": [
+        "html-table-to-json",
+        "html-table-extractor"
+      ]
+    },
+    {
+      "name": "ini-json",
+      "category": "data",
+      "summary": "Convert INI files to JSON or JSON to INI, with sections, quoted values and key[] arrays",
+      "writesFiles": true,
+      "aliases": [
+        "ini-to-json",
+        "json-to-ini"
       ]
     },
     {
@@ -1156,6 +1377,35 @@
       ]
     },
     {
+      "name": "json-merge",
+      "category": "data",
+      "summary": "Deep-merge JSON documents, or apply an RFC 7386 JSON Merge Patch where null deletes a key",
+      "writesFiles": true,
+      "aliases": [
+        "json-merge-patch",
+        "json-deep-merge"
+      ]
+    },
+    {
+      "name": "json-patch",
+      "category": "data",
+      "summary": "Apply a JSON Patch (RFC 6902: add, remove, replace, move, copy, test) to a JSON document, all or nothing",
+      "writesFiles": true,
+      "aliases": [
+        "json-patch-apply"
+      ]
+    },
+    {
+      "name": "json-patch-diff",
+      "category": "data",
+      "summary": "Create the JSON Patch (RFC 6902) that turns one JSON document into another",
+      "writesFiles": true,
+      "aliases": [
+        "json-patch-create",
+        "json-patch-generate"
+      ]
+    },
+    {
       "name": "json-path",
       "category": "data",
       "summary": "Query JSON with a JSONPath expression (RFC 9535), like $.store.book[?@.price < 10].title",
@@ -1175,12 +1425,30 @@
       ]
     },
     {
+      "name": "json-to-cbor",
+      "category": "data",
+      "summary": "Encode JSON as a CBOR (RFC 8949) file, reporting the size saved",
+      "writesFiles": true,
+      "aliases": [
+        "cbor-encode"
+      ]
+    },
+    {
       "name": "json-to-csv",
       "category": "data",
       "summary": "Convert a JSON array of objects (or JSON Lines) to CSV, flattening nested objects into dotted columns",
       "writesFiles": true,
       "aliases": [
         "json-to-tsv"
+      ]
+    },
+    {
+      "name": "json-to-msgpack",
+      "category": "data",
+      "summary": "Encode JSON as a MessagePack file, reporting the size saved",
+      "writesFiles": true,
+      "aliases": [
+        "msgpack-encode"
       ]
     },
     {
@@ -1210,6 +1478,16 @@
       ]
     },
     {
+      "name": "markdown-table-to-csv",
+      "category": "data",
+      "summary": "Convert a GitHub-flavored Markdown table to CSV, TSV or JSON, with inline formatting stripped",
+      "writesFiles": true,
+      "aliases": [
+        "markdown-table-to-json",
+        "md-table-to-csv"
+      ]
+    },
+    {
       "name": "mock-data",
       "category": "data",
       "summary": "Generate realistic fake records (users, orders, products, companies...) or rows from a field:type schema, as JSON, CSV, SQL or TypeScript; seedable",
@@ -1223,12 +1501,44 @@
       ]
     },
     {
+      "name": "msgpack-to-json",
+      "category": "data",
+      "summary": "Decode a MessagePack file (or a stream of values) to JSON, with binary, extension and timestamp values",
+      "writesFiles": true,
+      "aliases": [
+        "msgpack-decode"
+      ]
+    },
+    {
+      "name": "ndjson-json",
+      "category": "data",
+      "summary": "Convert NDJSON / JSON Lines to a JSON array, or a JSON array to one record per line",
+      "writesFiles": true,
+      "aliases": [
+        "ndjson-to-json",
+        "jsonl-to-json",
+        "json-to-ndjson",
+        "json-to-jsonl",
+        "json-lines"
+      ]
+    },
+    {
       "name": "percentile",
       "category": "data",
       "summary": "Percentiles of a list of numbers, and the percentile rank of a value",
       "writesFiles": false,
       "aliases": [
         "percentile-calculator"
+      ]
+    },
+    {
+      "name": "properties-json",
+      "category": "data",
+      "summary": "Convert Java .properties files to JSON or JSON to .properties, with escapes, \\uXXXX and line continuations",
+      "writesFiles": true,
+      "aliases": [
+        "properties-to-json",
+        "json-to-properties"
       ]
     },
     {
@@ -1249,6 +1559,16 @@
         "sql-insert-generator",
         "csv-to-sql",
         "json-to-sql"
+      ]
+    },
+    {
+      "name": "sql-insert-to-csv",
+      "category": "data",
+      "summary": "Turn SQL INSERT statements (MySQL, PostgreSQL, SQLite dumps) back into CSV, TSV or typed JSON rows",
+      "writesFiles": true,
+      "aliases": [
+        "sql-to-csv",
+        "sql-insert-to-json"
       ]
     },
     {
@@ -1355,6 +1675,17 @@
       ]
     },
     {
+      "name": "base58",
+      "category": "developer",
+      "summary": "Encode or decode Base58 (Bitcoin, Ripple or Flickr alphabet), optionally with a Base58Check checksum",
+      "writesFiles": false,
+      "aliases": [
+        "base58-encode",
+        "base58-decode",
+        "base58check"
+      ]
+    },
+    {
       "name": "base64-decode",
       "category": "developer",
       "summary": "Decode base64 or a data: URL; text is printed, binary data is saved to a file with the right extension",
@@ -1374,6 +1705,17 @@
         "base64",
         "base64-encoder",
         "base64-url-encode"
+      ]
+    },
+    {
+      "name": "base85",
+      "category": "developer",
+      "summary": "Encode or decode Base85: Ascii85 (Adobe, with z for zero groups), ZeroMQ Z85 or RFC 1924 (git, Python b85)",
+      "writesFiles": false,
+      "aliases": [
+        "ascii85",
+        "z85",
+        "base85-decode"
       ]
     },
     {
@@ -1644,6 +1986,16 @@
       ]
     },
     {
+      "name": "jwk-inspect",
+      "category": "developer",
+      "summary": "Inspect a JWK or JWKS: key type, size, curve, use, algorithm, private parts, RFC 7638 thumbprints and problems",
+      "writesFiles": false,
+      "aliases": [
+        "jwks-inspect",
+        "jwk-thumbprint"
+      ]
+    },
+    {
       "name": "jwt-decode",
       "category": "developer",
       "summary": "Decode a JSON Web Token: header, claims, issued/expiry times and status, with optional signature verification",
@@ -1695,6 +2047,17 @@
         "decimal-to-hex",
         "decimal-to-binary",
         "binary-to-decimal"
+      ]
+    },
+    {
+      "name": "punycode",
+      "category": "developer",
+      "summary": "Convert internationalized domain names and URLs to Punycode (xn--) and back, using IDNA (UTS 46) rules",
+      "writesFiles": false,
+      "aliases": [
+        "idn",
+        "idn-to-ascii",
+        "punycode-decode"
       ]
     },
     {
@@ -2687,11 +3050,37 @@
       ]
     },
     {
+      "name": "compress-file",
+      "category": "files",
+      "summary": "Compress single files with gzip, xz, bzip2 or zstd, streaming with bounded memory",
+      "writesFiles": true,
+      "aliases": [
+        "gzip",
+        "xz-compress",
+        "bzip2-compress",
+        "zstd-compress",
+        "file-compressor"
+      ]
+    },
+    {
       "name": "contact-sheet",
       "category": "files",
       "summary": "Make a contact sheet: a grid of labeled thumbnails of many images in one picture",
       "writesFiles": true,
       "aliases": []
+    },
+    {
+      "name": "decompress-file",
+      "category": "files",
+      "summary": "Decompress gzip, xz, bzip2 or zstd files, detecting the format from the content; a corrupt or truncated stream is reported and nothing is written",
+      "writesFiles": true,
+      "aliases": [
+        "gunzip",
+        "unxz",
+        "bunzip2",
+        "zstd-decompress",
+        "file-decompressor"
+      ]
     },
     {
       "name": "decrypt-file",
@@ -2736,7 +3125,7 @@
     {
       "name": "file-hash",
       "category": "files",
-      "summary": "Compute MD5, SHA-1, SHA-2, SHA-3, BLAKE3 or CRC32 checksums of files, and verify them against an expected digest",
+      "summary": "Compute MD5, SHA-1, SHA-2, SHA-3, BLAKE3, CRC32 or xxHash checksums of files in parallel, and verify them against an expected digest",
       "writesFiles": false,
       "aliases": [
         "checksum-calculator",
@@ -2787,17 +3176,19 @@
     {
       "name": "tar-create",
       "category": "files",
-      "summary": "Create a .tar or .tar.gz archive from files and folders",
+      "summary": "Create a .tar, .tar.gz, .tar.xz, .tar.bz2 or .tar.zst archive from files and folders",
       "writesFiles": true,
       "aliases": [
         "tar-gz-create",
+        "tar-xz-create",
+        "tar-zst-create",
         "tarball"
       ]
     },
     {
       "name": "tar-extract",
       "category": "files",
-      "summary": "Extract a .tar or .tar.gz archive safely: entries that escape the folder are refused and existing files are kept unless overwrite is set",
+      "summary": "Extract a tar archive (plain, .tar.gz, .tar.xz, .tar.bz2 or .tar.zst) safely: entries that escape the folder are refused and existing files are kept unless overwrite is set",
       "writesFiles": true,
       "aliases": [
         "untar"
@@ -2806,7 +3197,7 @@
     {
       "name": "tar-list",
       "category": "files",
-      "summary": "List the entries of a .tar or .tar.gz archive and check that it reads cleanly",
+      "summary": "List the entries of a tar archive, plain or compressed with gzip, xz, bzip2 or zstd, and check that it reads cleanly",
       "writesFiles": false,
       "aliases": [
         "tar-browser"
@@ -2844,6 +3235,17 @@
       ]
     },
     {
+      "name": "certificate-inspector",
+      "category": "security",
+      "summary": "Decode X.509 certificates, chains and certificate signing requests (PEM or DER): subject, issuer, validity, names, key, extensions and fingerprints",
+      "writesFiles": false,
+      "aliases": [
+        "x509-decoder",
+        "ssl-certificate-decoder",
+        "csr-decoder"
+      ]
+    },
+    {
       "name": "decrypt-text",
       "category": "security",
       "summary": "Decrypt Base64 produced by encrypt-text or encrypt-file back into text",
@@ -2874,7 +3276,7 @@
     {
       "name": "hash-generator",
       "category": "security",
-      "summary": "Hash text with MD5, SHA-1, SHA-2, SHA-3, BLAKE3 or CRC32, or compute an HMAC with a key",
+      "summary": "Hash text with MD5, SHA-1, SHA-2, SHA-3, BLAKE3, CRC32 or xxHash, or compute an HMAC with a key",
       "writesFiles": false,
       "aliases": []
     },
@@ -2906,6 +3308,17 @@
       "aliases": [
         "random-password",
         "strong-password-generator"
+      ]
+    },
+    {
+      "name": "password-hash",
+      "category": "security",
+      "summary": "Hash a password with Argon2id or bcrypt for storing in a database, or check a password against an existing $argon2 or $2b$ hash",
+      "writesFiles": false,
+      "aliases": [
+        "bcrypt-generator",
+        "argon2-hash",
+        "password-verify"
       ]
     },
     {
@@ -3703,7 +4116,7 @@
     {
       "name": "unit-converter",
       "category": "utilities",
-      "summary": "Convert length, weight, temperature, speed, area, volume, data size (SI and IEC), time, pressure, energy, power, data rate, fuel economy, angle and frequency",
+      "summary": "Convert length, weight, temperature, speed, area, volume, data size (SI and IEC), time, pressure, energy, power, data rate, fuel economy, angle, frequency, force and torque",
       "writesFiles": false,
       "aliases": [
         "unit-convert",
@@ -3725,7 +4138,9 @@
         "bandwidth-converter",
         "fuel-economy-converter",
         "angle-converter",
-        "frequency-converter"
+        "frequency-converter",
+        "force-converter",
+        "torque-converter"
       ]
     },
     {

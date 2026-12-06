@@ -230,11 +230,11 @@ impl Stage for Channels {
                     out.extend(std::iter::repeat_n(value, self.to));
                 }
                 Mapping::Swap => {
-                    let mut swapped = frame.to_vec();
-                    if swapped.len() >= 2 {
-                        swapped.swap(0, 1);
+                    let start = out.len();
+                    out.extend_from_slice(frame);
+                    if frame.len() >= 2 {
+                        out.swap(start, start + 1);
                     }
-                    out.extend_from_slice(&swapped);
                 }
                 Mapping::Fit => {
                     if self.to == 1 {
@@ -498,20 +498,23 @@ impl Stretch {
             self.previous = Some(chosen);
             self.frame += 1;
             let ready = (self.frame * self.hop as u64 - self.output_base) as usize;
-            let mut ready_frames: Vec<f32> = self.output.drain(..ready * channels).collect();
-            self.output_base += ready as u64;
             let padding = self.hop as u64;
-            let ready_start = self.output_base - ready as u64;
-            if ready_start < padding {
-                let skip = ((padding - ready_start) as usize).min(ready);
-                drop(ready_frames.drain(..skip * channels));
-            }
-            let mut count = (ready_frames.len() / channels) as u64;
+            let ready_start = self.output_base;
+            self.output_base += ready as u64;
+            let skip = if ready_start < padding {
+                ((padding - ready_start) as usize).min(ready)
+            } else {
+                0
+            };
+            let mut count = (ready - skip) as u64;
             if last {
                 let left = self.expected().saturating_sub(self.emitted);
                 count = count.min(left);
             }
-            out.extend_from_slice(&ready_frames[..count as usize * channels]);
+            out.extend_from_slice(
+                &self.output[skip * channels..(skip + count as usize) * channels],
+            );
+            drop(self.output.drain(..ready * channels));
             self.emitted += count;
             let keep_from = self
                 .nominal(self.frame)
@@ -651,11 +654,12 @@ impl Stage for Silence {
         self.partial.extend_from_slice(input);
         let size = self.window * self.channels;
         let mut offset = 0;
-        while self.partial.len() - offset >= size {
-            let block: Vec<f32> = self.partial[offset..offset + size].to_vec();
-            self.window_in(&block, out);
+        let partial = std::mem::take(&mut self.partial);
+        while partial.len() - offset >= size {
+            self.window_in(&partial[offset..offset + size], out);
             offset += size;
         }
+        self.partial = partial;
         drop(self.partial.drain(..offset));
         Ok(())
     }

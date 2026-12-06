@@ -7,9 +7,9 @@ use serde_json::{Value, json};
 
 use super::{check_ident, clamped, hex, invalid, num, parse_color, round};
 use crate::output::Output;
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, int, short};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 pub fn tools() -> Vec<Tool> {
     vec![
@@ -27,6 +27,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             color_tools,
         )
+        .examples(examples![
+            example("Hex to every format", r##"{"color":"#3b82f6"}"##).expect("rgb(59 130 246)"),
+            example("Name an hsl() color", r##"{"color":"hsl(0 100% 50%)"}"##).expect("red (exact)"),
+            example("From CMYK print values", r##"{"color":"cmyk(0%, 100%, 100%, 0%)"}"##).expect("#ff0000"),
+        ])
         .aliases(aliases![
             alias("color-converter", "Convert a color between every CSS color format"),
             alias("hex-to-rgb", "Convert a hex color to rgb()"),
@@ -58,6 +63,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             contrast_checker,
         )
+        .examples(examples![
+            example("Black on white", r##"{"foreground":"#000000","background":"#ffffff"}"##).expect("Contrast ratio 21:1"),
+            example("Gray text that just fails AA", r##"{"foreground":"#777777","background":"#ffffff"}"##).expect("Contrast ratio 4.48:1"),
+            example("Blue on navy for AAA", r##"{"foreground":"#3b82f6","background":"#0f172a","target":"aaa"}"##).expect("Suggested foreground for AAA"),
+        ])
         .aliases(aliases![
             alias("color-contrast-checker", "Check text and background contrast"),
             alias("wcag-contrast-checker", "WCAG AA and AAA contrast check"),
@@ -83,6 +93,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             palette_generator,
         )
+        .examples(examples![
+            example("Tailwind-style scale", r##"{"color":"#3b82f6","name":"brand"}"##).expect("--brand-500: #3b82f6;"),
+            example("Complementary pair", r##"{"color":"#ff0000","scheme":"complementary"}"##).expect("#ff0000 #00ffff"),
+            example("Four tints", r##"{"color":"#000080","scheme":"tints","count":4}"##).expect("#8080c0"),
+        ])
         .aliases(aliases![
             alias("color-palette-generator", "Generate a color palette from one color"),
             alias("color-scale-generator", "A 50 to 950 color scale as CSS variables")
@@ -119,6 +134,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             random_color,
         )
+        .examples(examples![
+            example("Five pastel colors", r##"{"count":5,"mood":"pastel"}"##).expect("#"),
+            example("Three colors as oklch()", r##"{"count":3,"format":"oklch"}"##).expect("oklch("),
+        ])
         .aliases(aliases![alias("random-color-generator", "Random hex colors")]),
     ]
 }
@@ -874,5 +893,193 @@ mod tests {
             let parsed = parse_color("c", color.as_str().unwrap()).unwrap();
             assert!(parsed.to_hsla()[2] > 0.7);
         }
+    }
+
+    fn hex_of(raw: &str) -> String {
+        run("color-tools", json!({ "color": raw })).data["hex"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    }
+
+    #[test]
+    fn parses_every_hex_length() {
+        assert_eq!(hex_of("#f00"), "#ff0000");
+        assert_eq!(hex_of("#f008"), "#ff000088");
+        assert_eq!(hex_of("#3b82f6"), "#3b82f6");
+        assert_eq!(hex_of("#3b82f680"), "#3b82f680");
+        assert_eq!(hex_of("  #FFF  "), "#ffffff");
+        assert_eq!(hex_of("fff"), "#ffffff");
+        assert_eq!(hex_of("3b82f680"), "#3b82f680");
+        let output = run("color-tools", json!({ "color": "#3b82f680" }));
+        assert_eq!(output.data["alpha"], 0.502);
+        assert_eq!(output.data["css"]["rgb"], "rgb(59 130 246 / 0.502)");
+        assert!(run_err("color-tools", json!({ "color": "#12345" })).contains("CSS color"));
+        assert!(run_err("color-tools", json!({ "color": "ff" })).contains("CSS color"));
+    }
+
+    #[test]
+    fn parses_functional_syntaxes() {
+        assert_eq!(hex_of("rgb(59, 130, 246)"), "#3b82f6");
+        assert_eq!(hex_of("rgb(59 130 246)"), "#3b82f6");
+        assert_eq!(hex_of("rgba(59, 130, 246, 0.5)"), "#3b82f680");
+        assert_eq!(hex_of("rgb(59 130 246 / 50%)"), "#3b82f680");
+        assert_eq!(hex_of("rgb(100% 0% 0%)"), "#ff0000");
+        assert_eq!(hex_of("hsl(217 91% 60%)"), "#3c83f6");
+        assert_eq!(hex_of("hsl(217, 91%, 60%)"), "#3c83f6");
+        assert_eq!(hex_of("hsla(0, 100%, 50%, 0.5)"), "#ff000080");
+        assert_eq!(hex_of("hwb(0 0% 0%)"), "#ff0000");
+        assert_eq!(hex_of("hwb(120 0% 50%)"), "#008000");
+        assert_eq!(hex_of("oklch(100% 0 0)"), "#ffffff");
+        assert_eq!(hex_of("oklch(0% 0 0)"), "#000000");
+        assert_eq!(hex_of("lab(100% 0 0)"), "#ffffff");
+        assert_eq!(hex_of("oklab(0% 0 0)"), "#000000");
+        assert!(run_err("color-tools", json!({ "color": "rgb(1, 2)" })).contains("CSS color"));
+    }
+
+    #[test]
+    fn names_and_keywords() {
+        let output = run("color-tools", json!({ "color": "rebeccapurple" }));
+        assert_eq!(output.data["hex"], "#663399");
+        assert_eq!(output.data["name"]["nearest"], "rebeccapurple");
+        assert!(output.text.contains("name   rebeccapurple (exact)"));
+        assert_eq!(hex_of("transparent"), "#00000000");
+        let output = run("color-tools", json!({ "color": "#3b82f6" }));
+        assert_eq!(output.data["name"]["exact"], false);
+        assert!(output.text.contains("(nearest, #"));
+        for raw in ["oklch(62.8% 0.2577 29.23)", "lab(54.29% 80.8 69.89)"] {
+            let output = run("color-tools", json!({ "color": raw }));
+            assert_eq!(output.data["name"]["nearest"], "red", "{raw}");
+        }
+    }
+
+    #[test]
+    fn cmyk_variants_and_gamut() {
+        assert_eq!(hex_of("device-cmyk(0 0 0 0)"), "#ffffff");
+        assert_eq!(hex_of("cmyk(76, 47, 0, 4)"), "#3b82f5");
+        assert_eq!(hex_of("cmyk(0.76, 0.47, 0, 0.04)"), "#3b82f5");
+        assert!(run_err("color-tools", json!({ "color": "cmyk(150%, 0, 0, 0)" })).contains("cmyk"));
+        assert!(run_err("color-tools", json!({ "color": "cmyk(a, b, c, d)" })).contains("cmyk"));
+        let output = run("color-tools", json!({ "color": "#000000" }));
+        assert_eq!(output.data["css"]["cmyk"], "cmyk(0%, 0%, 0%, 100%)");
+        assert_eq!(output.data["oklch"]["h"], 0.0);
+        let output = run("color-tools", json!({ "color": "oklch(70% 0.4 150)" }));
+        assert_eq!(output.data["inGamut"], false);
+        assert!(output.text.contains("outside sRGB"));
+        let output = run("color-tools", json!({ "color": "#808080" }));
+        assert_eq!(output.data["inGamut"], true);
+        assert_eq!(output.data["css"]["hsl"], "hsl(0 0% 50.2%)");
+    }
+
+    #[test]
+    fn contrast_edge_cases() {
+        let same = run(
+            "contrast-checker",
+            json!({ "foreground": "#ffffff", "background": "#ffffff" }),
+        );
+        assert_eq!(same.data["ratio"], 1.0);
+        assert_eq!(same.data["results"]["uiComponents"], false);
+        assert_eq!(same.data["suggestion"]["direction"], "darker");
+        let flipped = run(
+            "contrast-checker",
+            json!({ "foreground": "#ffffff", "background": "#000000" }),
+        );
+        assert_eq!(flipped.data["ratio"], 21.0);
+        assert!(
+            flipped
+                .text
+                .starts_with("Contrast ratio 21:1 (#ffffff on #000000)")
+        );
+        let blended = run(
+            "contrast-checker",
+            json!({ "foreground": "rgba(0, 0, 0, 0.5)", "background": "#ffffff" }),
+        );
+        assert_eq!(blended.data["foreground"], "#808080");
+        assert_eq!(blended.data["ratio"], 3.95);
+        assert_eq!(blended.data["results"]["aaLarge"], true);
+        assert_eq!(blended.data["results"]["aaNormal"], false);
+        let unreachable = run(
+            "contrast-checker",
+            json!({ "foreground": "#777777", "background": "#777777", "target": "aaa" }),
+        );
+        assert_eq!(unreachable.data["suggestion"]["direction"], "fallback");
+        assert_eq!(unreachable.data["suggestion"]["hex"], "#000000");
+        assert!(
+            unreachable
+                .text
+                .contains("No shade of this hue reaches AAA")
+        );
+        let large = run(
+            "contrast-checker",
+            json!({ "foreground": "#949494", "background": "#ffffff", "target": "aa-large" }),
+        );
+        assert!(large.data["ratioExact"].as_f64().unwrap() >= 3.0);
+        assert!(large.data["suggestion"].is_null());
+        assert!(
+            run_err(
+                "contrast-checker",
+                json!({ "foreground": "#000", "background": "nope" })
+            )
+            .contains("background")
+        );
+    }
+
+    #[test]
+    fn harmony_schemes() {
+        let colors = |scheme: &str, count: u32| {
+            run(
+                "palette-generator",
+                json!({ "color": "#ff0000", "scheme": scheme, "count": count }),
+            )
+            .data["colors"]
+                .clone()
+        };
+        assert_eq!(
+            colors("square", 5),
+            json!(["#ff0000", "#80ff00", "#00ffff", "#8000ff"])
+        );
+        assert_eq!(
+            colors("split-complementary", 5),
+            json!(["#ff0000", "#00ff80", "#0080ff"])
+        );
+        assert_eq!(
+            colors("analogous", 3),
+            json!(["#ff0080", "#ff0000", "#ff8000"])
+        );
+        assert_eq!(colors("shades", 2), json!(["#ff0000", "#800000"]));
+        assert_eq!(colors("monochromatic", 2).as_array().unwrap().len(), 2);
+        assert_eq!(colors("tetradic", 5).as_array().unwrap().len(), 4);
+        let output = run(
+            "palette-generator",
+            json!({ "color": "rgba(255, 0, 0, 0.3)", "scheme": "complementary", "name": "--accent" }),
+        );
+        assert_eq!(output.data["base"], "#ff00004d");
+        assert_eq!(output.data["colors"][0], "#ff0000");
+        assert!(output.text.contains("--accent-2: #00ffff;"));
+        assert!(
+            run_err(
+                "palette-generator",
+                json!({ "color": "red", "name": "1bad" })
+            )
+            .contains("name")
+        );
+    }
+
+    #[test]
+    fn random_color_formats() {
+        let output = run("random-color", json!({ "count": 20, "mood": "gray" }));
+        for raw in output.data["hex"].as_array().unwrap() {
+            let raw = raw.as_str().unwrap();
+            assert_eq!(&raw[1..3], &raw[3..5]);
+            assert_eq!(&raw[3..5], &raw[5..7]);
+        }
+        let output = run("random-color", json!({ "count": 4, "format": "hsl" }));
+        assert!(output.text.lines().all(|line| line.starts_with("hsl(")));
+        let output = run(
+            "random-color",
+            json!({ "count": 4, "format": "rgb", "mood": "dark" }),
+        );
+        assert_eq!(output.text.lines().count(), 4);
+        assert!(output.text.lines().all(|line| line.starts_with("rgb(")));
     }
 }

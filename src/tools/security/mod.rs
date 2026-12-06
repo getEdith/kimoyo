@@ -1,7 +1,9 @@
 use crate::registry::Tool;
 
+pub mod certs;
 pub mod hashes;
 mod keys;
+mod passwords;
 mod random;
 mod strength;
 mod totp;
@@ -14,6 +16,8 @@ pub fn tools() -> Vec<Tool> {
     tools.extend(vault::tools());
     tools.extend(totp::tools());
     tools.extend(keys::tools());
+    tools.extend(passwords::tools());
+    tools.extend(certs::tools());
     tools.extend(strength::tools());
     tools
 }

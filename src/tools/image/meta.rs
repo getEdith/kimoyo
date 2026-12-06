@@ -1,6 +1,6 @@
 use std::fs;
 use std::io::Cursor;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 use exif::{Exif, In, Tag};
@@ -11,11 +11,11 @@ use img_parts::webp::{CHUNK_XMP, WebP};
 use img_parts::{ImageEXIF, ImageICC};
 use serde_json::{Map, Value, json};
 
-use super::common::{Format, OUT_HELP, detect, encode, invalid};
+use super::common::{Format, OUT_HELP, detect, encode, invalid, parallel};
 use crate::output::{self, Output};
-use crate::params;
-use crate::registry::{Category, Tool};
+use crate::registry::{Category, Tool, example};
 use crate::spec::{Args, flag, out};
+use crate::{examples, params};
 
 const XMP_PREFIX: &[u8] = b"http://ns.adobe.com/xap/1.0/";
 const ICC_PREFIX: &[u8] = b"ICC_PROFILE\0";
@@ -60,6 +60,11 @@ pub fn tools() -> Vec<Tool> {
             params![super::INPUT],
             image_metadata,
         )
+        .examples(examples![
+            example("Photo dimensions and EXIF", r##"{"input":"{photo}"}"##).expect("JPEG 800x600"),
+            example("Animated GIF frames", r##"{"input":"{gif}"}"##).expect("3 frame(s)"),
+            example("Transparent PNG", r##"{"input":"{alpha}"}"##).expect("RGBA, 8-bit"),
+        ])
         .aliases(crate::aliases![crate::registry::alias(
             "image-dimensions",
             "Get the width, height, aspect ratio and megapixels of an image"
@@ -70,7 +75,11 @@ pub fn tools() -> Vec<Tool> {
             "Read every EXIF field in a photo and flag privacy-sensitive ones such as GPS location and serial numbers",
             params![super::INPUT],
             exif_viewer,
-        ),
+        )
+        .examples(examples![
+            example("Read EXIF and flag private fields", r##"{"input":"{photo}"}"##).expect("Privacy-sensitive: Make"),
+            example("Image without EXIF", r##"{"input":"{image}"}"##).expect("No EXIF data"),
+        ]),
         Tool::new(
             "remove-metadata",
             Category::Image,
@@ -78,6 +87,10 @@ pub fn tools() -> Vec<Tool> {
             strip_params,
             remove_metadata,
         )
+        .examples(examples![
+            example("Strip a JPEG without re-encoding", r##"{"input":["{photo}"],"output":"{out}/clean.jpg"}"##).expect("lossless: true"),
+            example("Clean a batch, color profiles too", r##"{"input":["{photo}","{image}"],"strip_icc":true,"output":"{out}"}"##).expect("Wrote 2 files"),
+        ])
         .writes(),
         Tool::new(
             "exif-remover",
@@ -86,6 +99,9 @@ pub fn tools() -> Vec<Tool> {
             strip_params,
             remove_metadata,
         )
+        .examples(examples![
+            example("Make a photo safe to share", r##"{"input":["{photo}"],"output":"{out}/shareable.jpg"}"##).expect("removed: [\"EXIF\"]"),
+        ])
         .writes(),
     ]
 }
@@ -274,9 +290,7 @@ fn image_metadata(args: &Args) -> Result<Output> {
     let path = args.path("input")?;
     let format = detect(&path)?;
     let bytes = fs::read(&path).with_context(|| format!("failed to read {}", path.display()))?;
-    let decoder = ImageReader::new(Cursor::new(&bytes))
-        .with_guessed_format()
-        .context("failed to read image header")?
+    let decoder = ImageReader::with_format(Cursor::new(&bytes), format.image_format())
         .into_decoder()
         .map_err(|error| invalid(format!("cannot decode {}: {error}", path.display())))?;
     let (stored_width, stored_height) = decoder.dimensions();
@@ -509,9 +523,16 @@ pub fn strip(
         Format::Png => (strip_png(bytes, keep_icc, orientation)?, true),
         Format::Webp => (strip_webp(bytes, keep_icc, orientation)?, true),
         Format::Gif => (strip_gif(bytes)?, true),
-        Format::Bmp | Format::Qoi | Format::Ico => (bytes.to_vec(), true),
+        Format::Bmp
+        | Format::Qoi
+        | Format::Ico
+        | Format::Tga
+        | Format::Pnm
+        | Format::Hdr
+        | Format::Farbfeld
+        | Format::Dds => (bytes.to_vec(), true),
         Format::Tiff => {
-            let image = image::load_from_memory(bytes)
+            let image = image::load_from_memory_with_format(bytes, image::ImageFormat::Tiff)
                 .map_err(|error| invalid(format!("cannot decode TIFF: {error}")))?;
             (
                 encode(&image, Format::Tiff, super::common::Encoding::default())?,
@@ -519,6 +540,15 @@ pub fn strip(
             )
         }
     })
+}
+
+struct Cleaned {
+    found: Vec<&'static str>,
+    remaining: Vec<&'static str>,
+    exact: bool,
+    oriented: bool,
+    before: u64,
+    after: u64,
 }
 
 fn remove_metadata(args: &Args) -> Result<Output> {
@@ -538,39 +568,50 @@ fn remove_metadata(args: &Args) -> Result<Output> {
     let targets = output::targets(args, &inputs, "clean", &ext_of);
     let keep_icc = !args.bool("strip_icc");
     let keep_orientation = !args.bool("strip_orientation");
-    let mut removed_all: Vec<&'static str> = Vec::new();
-    let mut lossless = true;
-    let mut before = 0u64;
-    let mut after = 0u64;
-    let mut orientation_kept = false;
-    for ((input, target), format) in inputs.iter().zip(&targets).zip(&formats) {
+    let jobs: Vec<(&PathBuf, &PathBuf, Format)> = inputs
+        .iter()
+        .zip(&targets)
+        .zip(formats.iter().copied())
+        .map(|((input, target), format)| (input, target, format))
+        .collect();
+    let cleaned = parallel(&jobs, |(input, target, format)| {
         let bytes =
             fs::read(input).with_context(|| format!("failed to read {}", input.display()))?;
         let found = blocks(&bytes, *format);
         let (clean, exact) = strip(&bytes, *format, keep_icc, keep_orientation)?;
         if exact {
-            drop(load_check(&clean, input)?);
+            drop(load_check(&clean, *format, input)?);
         }
         let remaining = blocks(&clean, *format);
-        let trimmed_exif = found.contains(&"EXIF") && remaining.contains(&"EXIF");
-        for name in found {
-            let name = if trimmed_exif && name == "EXIF" {
+        let oriented = remaining.contains(&"EXIF") && kept_orientation(&clean, true).is_some();
+        output::write(target, &clean)?;
+        Ok(Cleaned {
+            found,
+            remaining,
+            exact,
+            oriented,
+            before: bytes.len() as u64,
+            after: clean.len() as u64,
+        })
+    })?;
+    let mut removed_all: Vec<&'static str> = Vec::new();
+    for file in &cleaned {
+        let trimmed_exif = file.found.contains(&"EXIF") && file.remaining.contains(&"EXIF");
+        for name in &file.found {
+            let name = if trimmed_exif && *name == "EXIF" {
                 "EXIF (all but orientation)"
             } else {
                 name
             };
-            if !remaining.contains(&name) && !removed_all.contains(&name) {
+            if !file.remaining.contains(&name) && !removed_all.contains(&name) {
                 removed_all.push(name);
             }
         }
-        if remaining.contains(&"EXIF") && kept_orientation(&clean, true).is_some() {
-            orientation_kept = true;
-        }
-        lossless &= exact;
-        before += bytes.len() as u64;
-        after += clean.len() as u64;
-        output::write(target, &clean)?;
     }
+    let lossless = cleaned.iter().all(|file| file.exact);
+    let orientation_kept = cleaned.iter().any(|file| file.oriented);
+    let before: u64 = cleaned.iter().map(|file| file.before).sum();
+    let after: u64 = cleaned.iter().map(|file| file.after).sum();
     let mut extra = json!({
         "removed": removed_all,
         "lossless": lossless,
@@ -588,8 +629,8 @@ fn remove_metadata(args: &Args) -> Result<Output> {
     Ok(Output::written(&targets, extra))
 }
 
-fn load_check(bytes: &[u8], input: &Path) -> Result<DynamicImage> {
-    image::load_from_memory(bytes).map_err(|error| {
+fn load_check(bytes: &[u8], format: Format, input: &Path) -> Result<DynamicImage> {
+    image::load_from_memory_with_format(bytes, format.image_format()).map_err(|error| {
         anyhow::anyhow!(
             "cleaning {} produced an unreadable image: {error}",
             input.display()

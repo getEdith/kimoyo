@@ -7,9 +7,9 @@ use serde_json::{Value, json};
 
 use super::{bad, num};
 use crate::output::Output;
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, flag, float, int, short, text};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 const LIMIT: f64 = 1e15;
 
@@ -29,6 +29,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             random_number,
         )
+        .examples(examples![
+            example("Six unique lottery numbers", r##"{"min":1,"max":49,"count":6,"unique":true,"sort":true}"##),
+            example("A decimal between 0.1 and 0.9", r##"{"min":0.1,"max":0.9,"decimals":3}"##).expect("0."),
+        ])
         .aliases(aliases![
             alias("random-number-generator", "Random numbers in a range"),
             alias("lottery-numbers", "Unique random numbers, sorted").preset(&[("unique", "true"), ("sort", "true")]),
@@ -43,6 +47,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             dice_roller,
         )
+        .examples(examples![
+            example("Ability scores", r##"{"notation":"4d6kh3","times":6}"##).expect("(4d6kh3 ["),
+            example("Flip coins", r##"{"notation":"coin","times":5}"##).expect("heads: "),
+        ])
         .aliases(aliases![
             alias("roll-dice", "Roll dice with standard notation"),
             alias("coin-flip", "Flip one or more coins").preset(&[("notation", "coin")]),
@@ -60,6 +68,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             random_picker,
         )
+        .examples(examples![
+            example("Pick two winners", r##"{"items":"Ada\nLinus\nGrace\nAlan","count":2}"##).expect("2. "),
+            example("Split into teams", r##"{"items":"a, b, c, d, e, f","mode":"teams","count":2}"##).expect("Team 2: "),
+        ])
         .aliases(aliases![
             alias("random-name-picker", "Draw names at random"),
             alias("raffle-picker", "Draw raffle winners").preset(&[("mode", "pick")]),
@@ -573,5 +585,54 @@ mod tests {
         .unwrap();
         assert_eq!(out.data["teams"].as_array().unwrap().len(), 2);
         assert!(run("random-picker", json!({ "items": "a\nb", "count": 3 })).is_err());
+    }
+
+    #[test]
+    fn random_extremes_keep_their_shape() {
+        let out = run(
+            "random-number",
+            json!({ "min": -1e15, "max": 1e15, "count": 10000, "unique": true }),
+        )
+        .unwrap();
+        let numbers = out.data["numbers"].as_array().unwrap();
+        assert_eq!(numbers.len(), 10000);
+        let distinct: std::collections::HashSet<i64> =
+            numbers.iter().map(|v| v.as_i64().unwrap()).collect();
+        assert_eq!(distinct.len(), 10000);
+        assert!(distinct.iter().all(|v| v.abs() <= 1_000_000_000_000_000));
+        let out = run("random-number", json!({ "min": 7, "max": 7, "count": 3 })).unwrap();
+        assert_eq!(out.data["numbers"], json!([7, 7, 7]));
+        assert!(
+            run(
+                "random-number",
+                json!({ "min": -1e15, "max": 1e15, "count": 10, "decimals": 10, "unique": true })
+            )
+            .is_err()
+        );
+        for _ in 0..20 {
+            let out = run("dice-roller", json!({ "notation": "d%" })).unwrap();
+            let total = out.data["totals"][0].as_i64().unwrap();
+            assert!((1..=100).contains(&total));
+        }
+        let out = run(
+            "random-picker",
+            json!({ "items": "a\nb\nc\nd\ne", "mode": "teams", "count": 2 }),
+        )
+        .unwrap();
+        let sizes: Vec<usize> = out.data["teams"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|team| team.as_array().unwrap().len())
+            .collect();
+        assert_eq!(sizes.iter().sum::<usize>(), 5);
+        assert!(sizes.iter().max().unwrap() - sizes.iter().min().unwrap() <= 1);
+        let out = run(
+            "random-picker",
+            json!({ "items": "x\nx\nx", "count": 3, "keep_duplicates": true }),
+        )
+        .unwrap();
+        assert_eq!(out.data["picked"], json!(["x", "x", "x"]));
+        assert!(run("random-picker", json!({ "items": "x\nx\nx", "count": 2 })).is_err());
     }
 }

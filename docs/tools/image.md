@@ -1,6 +1,6 @@
 # Images
 
-30 tools.
+31 tools.
 
 - [`add-caption`](#add-caption): Add a caption bar with text above or below images
 - [`add-text`](#add-text): Draw text anywhere on images, with size, color, opacity, outline and wrapping
@@ -14,7 +14,7 @@
 - [`image-combine`](#image-combine): Join images side by side, stacked vertically or in a grid, with optional gaps
 - [`image-compare`](#image-compare): Compare two images pixel by pixel: count differences, compute PSNR and write a highlighted difference image
 - [`image-compress`](#image-compress): Shrink image files: re-encode JPEG at a chosen quality, recompress PNG losslessly or reduce it to a palette, optionally downscale
-- [`image-convert`](#image-convert): Convert images between PNG, JPEG, WebP (lossless), GIF, BMP, TIFF, ICO and QOI, optionally shrinking them
+- [`image-convert`](#image-convert): Convert images between PNG, JPEG, WebP (lossless), GIF, BMP, TIFF, ICO, QOI, TGA, PNM, HDR and farbfeld (DDS is read too), optionally shrinking them
 - [`image-crop`](#image-crop): Crop images to a rectangle or to an aspect ratio such as 16:9 or 1:1
 - [`image-filter`](#image-filter): Apply a photo filter or effect: grayscale, sepia, invert, posterize, threshold, emboss, edges, sketch, solarize, blur, sharpen, gamma, hue shift, vignette, film grain, colorize or duotone
 - [`image-metadata`](#image-metadata): Show an image's format, dimensions, color type, file size, EXIF fields and other embedded metadata
@@ -25,6 +25,7 @@
 - [`image-split`](#image-split): Split an image into a grid of equal tiles, for example for Instagram carousels or puzzle grids
 - [`image-to-ascii`](#image-to-ascii): Turn an image into ASCII art as plain text, Unicode shade blocks or colored HTML
 - [`image-to-ico`](#image-to-ico): Make a multi-size Windows .ico icon from an image
+- [`image-to-svg`](#image-to-svg): Trace a bitmap into a scalable SVG: color layers for logos, icons and illustrations, or black and white for scans and line art
 - [`image-watermark`](#image-watermark): Watermark images with text or a logo, in a corner or tiled across the whole image
 - [`meme-generator`](#meme-generator): Make a classic meme: bold white text with a black outline at the top and bottom of an image
 - [`pixel-art`](#pixel-art): Turn images into pixel art with chunky pixels and a limited color palette
@@ -37,8 +38,31 @@
 
 Add a caption bar with text above or below images
 
+Caption bar below:
+
 ```bash
-kimoyo add-caption <file> --text "..."
+kimoyo add-caption photo.png --text 'Sunset over the bay' -o out/captioned.png
+```
+
+Bold dark bar on top:
+
+```bash
+kimoyo add-caption photo.jpg --text 'Figure 1' --position top --color white --background '#111827' --bold -o out/figure.jpg
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "add-caption",
+  "arguments": {
+    "input": [
+      "photo.png"
+    ],
+    "text": "Sunset over the bay",
+    "output": "out/captioned.png"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -59,8 +83,34 @@ Writes files.
 
 Draw text anywhere on images, with size, color, opacity, outline and wrapping
 
+Outlined label in a corner:
+
 ```bash
-kimoyo add-text <file> --text "..."
+kimoyo add-text photo.png --text 'SALE 50% OFF' --position bottom-right --size 48 --stroke 3 -o out/sale.png
+```
+
+Semi-transparent mono text at a point:
+
+```bash
+kimoyo add-text photo.jpg --text Draft --x 40 --y 40 --color '#ff0055' --opacity 60 --font mono -o out/draft.jpg
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "add-text",
+  "arguments": {
+    "input": [
+      "photo.png"
+    ],
+    "text": "SALE 50% OFF",
+    "position": "bottom-right",
+    "size": 48,
+    "stroke": 3,
+    "output": "out/sale.png"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -88,8 +138,31 @@ Aliases: `add-text-to-image`.
 
 Cut a centered circle out of images, for avatars and profile pictures
 
+256 pixel avatar:
+
 ```bash
-kimoyo circle-crop <file>
+kimoyo circle-crop photo.jpg --size 256 -o out/avatar.png
+```
+
+Avatar with a ring:
+
+```bash
+kimoyo circle-crop photo.png --border 8 --border-color '#6366f1' -o out/ring.png
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "circle-crop",
+  "arguments": {
+    "input": [
+      "photo.jpg"
+    ],
+    "size": 256,
+    "output": "out/avatar.png"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -106,8 +179,28 @@ Writes files.
 
 Extract every frame of an animated GIF, WebP or PNG as separate PNG images
 
+Every frame:
+
 ```bash
-kimoyo gif-frames <file>
+kimoyo gif-frames animation.gif -o out/frames
+```
+
+Every second frame:
+
+```bash
+kimoyo gif-frames animation.gif --every 2 -o out/some
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "gif-frames",
+  "arguments": {
+    "input": "animation.gif",
+    "output": "out/frames"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -123,8 +216,34 @@ Writes files.
 
 Make an animated GIF from a sequence of images
 
+Slideshow GIF:
+
 ```bash
-kimoyo gif-maker <file>
+kimoyo gif-maker photo.png photo.jpg logo.png --delay 400 --width 320 -o out/slides.gif
+```
+
+Boomerang that plays twice:
+
+```bash
+kimoyo gif-maker photo.png photo.jpg logo.png --loops 2 --width 200 --boomerang -o out/boomerang.gif
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "gif-maker",
+  "arguments": {
+    "input": [
+      "photo.png",
+      "photo.jpg",
+      "logo.png"
+    ],
+    "delay": 400,
+    "width": 320,
+    "output": "out/slides.gif"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -146,8 +265,30 @@ Aliases: `gif-maker-media`.
 
 Remove a green or blue screen (chroma key) with soft edges and color spill suppression
 
+Key out a green screen:
+
 ```bash
-kimoyo green-screen-remover <file>
+kimoyo green-screen-remover greenscreen.png -o out/keyed.png
+```
+
+Custom key color with strong spill removal:
+
+```bash
+kimoyo green-screen-remover greenscreen.png --key custom --color '#00b140' --softness 10 --spill 80 -o out/custom.png
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "green-screen-remover",
+  "arguments": {
+    "input": [
+      "greenscreen.png"
+    ],
+    "output": "out/keyed.png"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -166,8 +307,31 @@ Writes files.
 
 Recreate images as a halftone dot pattern, in black and white or color
 
+Black and white dots:
+
 ```bash
-kimoyo halftone <file>
+kimoyo halftone photo.png --cell 8 -o out/halftone.png
+```
+
+Color dots at 15 degrees:
+
+```bash
+kimoyo halftone photo.jpg --cell 12 --angle 15 --mode color -o out/dots.jpg
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "halftone",
+  "arguments": {
+    "input": [
+      "photo.png"
+    ],
+    "cell": 8,
+    "output": "out/halftone.png"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -187,8 +351,33 @@ Aliases: `halftone-generator`.
 
 Adjust brightness, contrast, saturation, vibrance, exposure, temperature, tint, highlights and shadows
 
+Brighter and punchier:
+
 ```bash
-kimoyo image-adjust <file>
+kimoyo image-adjust photo.jpg --brightness 10 --contrast 15 --saturation 20 -o out/edited.jpg
+```
+
+Warm tones, lifted shadows:
+
+```bash
+kimoyo image-adjust photo.png --temperature 40 --shadows 25 -o out/warm.png
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "image-adjust",
+  "arguments": {
+    "input": [
+      "photo.jpg"
+    ],
+    "brightness": 10,
+    "contrast": 15,
+    "saturation": 20,
+    "output": "out/edited.jpg"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -213,8 +402,32 @@ Aliases: `photo-editor`.
 
 Add a solid border around images
 
+Dark 24 pixel frame:
+
 ```bash
-kimoyo image-border <file>
+kimoyo image-border photo.png --width 24 --color '#111827' -o out/framed.png
+```
+
+Frame with rounded corners:
+
+```bash
+kimoyo image-border photo.jpg --width 16 --radius 24 -o out/rounded-frame.png
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "image-border",
+  "arguments": {
+    "input": [
+      "photo.png"
+    ],
+    "width": 24,
+    "color": "#111827",
+    "output": "out/framed.png"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -231,8 +444,37 @@ Writes files.
 
 Join images side by side, stacked vertically or in a grid, with optional gaps
 
+Side by side:
+
 ```bash
-kimoyo image-combine <file>
+kimoyo image-combine photo.png photo.jpg -o out/side.png
+```
+
+Stacked, same width, with a gap:
+
+```bash
+kimoyo image-combine photo.png photo.jpg --direction vertical --gap 20 --match-size -o out/stack.png
+```
+
+Grid on a dark background:
+
+```bash
+kimoyo image-combine photo.png photo.jpg logo.png photo.png --direction grid --gap 8 --background '#0f172a' -o out/grid.jpg
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "image-combine",
+  "arguments": {
+    "input": [
+      "photo.png",
+      "photo.jpg"
+    ],
+    "output": "out/side.png"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -248,14 +490,35 @@ kimoyo image-combine <file>
 
 Writes files.
 
-Aliases: `screenshot-stitch-vertical`, `screenshot-stitch-horizontal`.
+Aliases: `screenshot-stitch-vertical`, `screenshot-stitch-horizontal`, `image-collage`, `photo-grid`.
 
 ## image-compare
 
 Compare two images pixel by pixel: count differences, compute PSNR and write a highlighted difference image
 
+Identical images:
+
 ```bash
-kimoyo image-compare <file> --other <file>
+kimoyo image-compare photo.png --other photo.png -o out/same.png
+```
+
+Different images side by side:
+
+```bash
+kimoyo image-compare photo.png --other photo.jpg --mode side-by-side --resize -o out/diff.png
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "image-compare",
+  "arguments": {
+    "input": "photo.png",
+    "other": "photo.png",
+    "output": "out/same.png"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -274,8 +537,37 @@ Writes files.
 
 Shrink image files: re-encode JPEG at a chosen quality, recompress PNG losslessly or reduce it to a palette, optionally downscale
 
+Recompress a JPEG at quality 70:
+
 ```bash
-kimoyo image-compress <file>
+kimoyo image-compress photo.jpg --quality 70 -o out/photo-small.jpg
+```
+
+Reduce a PNG to 32 colors:
+
+```bash
+kimoyo image-compress photo.png --colors 32 -o out/photo-32.png
+```
+
+Downscale for the web:
+
+```bash
+kimoyo image-compress photo.jpg --max-width 400 -o out/web.jpg
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "image-compress",
+  "arguments": {
+    "input": [
+      "photo.jpg"
+    ],
+    "quality": 70,
+    "output": "out/photo-small.jpg"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -295,16 +587,45 @@ Aliases: `image-optimizer`, `batch-compress`.
 
 ## image-convert
 
-Convert images between PNG, JPEG, WebP (lossless), GIF, BMP, TIFF, ICO and QOI, optionally shrinking them
+Convert images between PNG, JPEG, WebP (lossless), GIF, BMP, TIFF, ICO, QOI, TGA, PNM, HDR and farbfeld (DDS is read too), optionally shrinking them
+
+PNG to lossless WebP:
 
 ```bash
-kimoyo image-convert <file> --format png
+kimoyo image-convert photo.png --format webp -o out/photo.webp
+```
+
+Batch to JPEG, at most 400 pixels wide:
+
+```bash
+kimoyo image-convert photo.png logo.png --format jpeg --max-width 400 -o out
+```
+
+JPEG to Targa:
+
+```bash
+kimoyo image-convert photo.jpg --format tga -o out/photo.tga
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "image-convert",
+  "arguments": {
+    "input": [
+      "photo.png"
+    ],
+    "format": "webp",
+    "output": "out/photo.webp"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `input` | 1 to 1000 paths to existing files | yes |  | Images to convert |
-| `format` | one of: png, jpeg, webp, gif, bmp, tiff, ico, qoi | yes |  | Target format |
+| `format` | one of: png, jpeg, webp, gif, bmp, tiff, ico, qoi, tga, pnm, hdr, farbfeld | yes |  | Target format |
 | `quality` | integer, 1 to 100 | no | `90` | JPEG quality |
 | `background` | text, 1 to 32 characters | no | `white` | Color behind transparent areas when the target has no alpha (JPEG) |
 | `max_width` | integer, 1 to 20000 | no |  | Shrink wider images to this width, keeping the aspect ratio |
@@ -313,14 +634,43 @@ kimoyo image-convert <file> --format png
 
 Writes files.
 
-Aliases: `batch-convert`, `batch-images`, `jpg-to-png`, `png-to-jpg`, `jpg-to-webp`, `png-to-webp`, `webp-to-jpg`, `webp-to-png`, `bmp-to-png`, `gif-to-png`.
+Aliases: `batch-convert`, `batch-images`, `jpg-to-png`, `png-to-jpg`, `jpg-to-webp`, `png-to-webp`, `webp-to-jpg`, `webp-to-png`, `bmp-to-png`, `gif-to-png`, `tiff-to-png`, `tga-to-png`, `png-to-tga`, `ppm-to-png`, `dds-to-png`, `hdr-to-png`, `qoi-to-png`, `png-to-qoi`.
 
 ## image-crop
 
 Crop images to a rectangle or to an aspect ratio such as 16:9 or 1:1
 
+Crop to 16:9:
+
 ```bash
-kimoyo image-crop <file>
+kimoyo image-crop photo.jpg --aspect 16:9 -o out/wide.jpg
+```
+
+Cut out a rectangle:
+
+```bash
+kimoyo image-crop photo.png --x 200 --y 120 --width 240 --height 160 -o out/box.png
+```
+
+Square from the top:
+
+```bash
+kimoyo image-crop photo.jpg --aspect 1:1 --anchor top -o out/square.jpg
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "image-crop",
+  "arguments": {
+    "input": [
+      "photo.jpg"
+    ],
+    "aspect": "16:9",
+    "output": "out/wide.jpg"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -342,8 +692,37 @@ Aliases: `batch-crop`.
 
 Apply a photo filter or effect: grayscale, sepia, invert, posterize, threshold, emboss, edges, sketch, solarize, blur, sharpen, gamma, hue shift, vignette, film grain, colorize or duotone
 
+Black and white:
+
 ```bash
-kimoyo image-filter <file> --filter grayscale
+kimoyo image-filter photo.jpg --filter grayscale -o out/gray.jpg
+```
+
+Soft blur:
+
+```bash
+kimoyo image-filter photo.png --filter blur --radius 6 -o out/blur.png
+```
+
+Duotone:
+
+```bash
+kimoyo image-filter photo.png --filter duotone --dark '#1e1b4b' --light '#f472b6' -o out/duotone.png
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "image-filter",
+  "arguments": {
+    "input": [
+      "photo.jpg"
+    ],
+    "filter": "grayscale",
+    "output": "out/gray.jpg"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -370,8 +749,33 @@ Aliases: `image-filters`, `image-effects`, `grayscale-image`, `sepia-filter`, `i
 
 Show an image's format, dimensions, color type, file size, EXIF fields and other embedded metadata
 
+Photo dimensions and EXIF:
+
 ```bash
-kimoyo image-metadata <file>
+kimoyo image-metadata photo.jpg
+```
+
+Animated GIF frames:
+
+```bash
+kimoyo image-metadata animation.gif
+```
+
+Transparent PNG:
+
+```bash
+kimoyo image-metadata logo.png
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "image-metadata",
+  "arguments": {
+    "input": "photo.jpg"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -384,8 +788,25 @@ Aliases: `image-dimensions`.
 
 Pixelate whole images into large square blocks
 
+20 pixel blocks:
+
 ```bash
-kimoyo image-pixelate <file>
+kimoyo image-pixelate photo.png --block 20 -o out/pixelated.png
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "image-pixelate",
+  "arguments": {
+    "input": [
+      "photo.png"
+    ],
+    "block": 20,
+    "output": "out/pixelated.png"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -400,8 +821,39 @@ Writes files.
 
 Hide sensitive areas of images with solid boxes, pixelation or blur
 
+Black box over an area:
+
 ```bash
-kimoyo image-redact <file> --regions a b c
+kimoyo image-redact photo.png --regions 200,120,240,160 -o out/redacted.png
+```
+
+Pixelate two areas:
+
+```bash
+kimoyo image-redact photo.jpg --regions 100,100,200,80 400,300,120,120 --style pixelate --strength 12 -o out/hidden.jpg
+```
+
+Blur a strip:
+
+```bash
+kimoyo image-redact photo.png --regions 0,0,640,60 --style blur --strength 10 -o out/blurred.png
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "image-redact",
+  "arguments": {
+    "input": [
+      "photo.png"
+    ],
+    "regions": [
+      "200,120,240,160"
+    ],
+    "output": "out/redacted.png"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -419,8 +871,37 @@ Writes files.
 
 Resize images by width, height or percentage with high-quality Lanczos resampling
 
+Resize to 320 pixels wide:
+
 ```bash
-kimoyo image-resize <file>
+kimoyo image-resize photo.png --width 320 -o out/small.png
+```
+
+Square thumbnail, cropped to fill:
+
+```bash
+kimoyo image-resize photo.jpg --width 200 --height 200 --fit cover -o out/thumb.jpg
+```
+
+Halve a batch:
+
+```bash
+kimoyo image-resize photo.png photo.jpg --percent 50 -o out
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "image-resize",
+  "arguments": {
+    "input": [
+      "photo.png"
+    ],
+    "width": 320,
+    "output": "out/small.png"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -437,14 +918,43 @@ kimoyo image-resize <file>
 
 Writes files.
 
-Aliases: `batch-resize`.
+Aliases: `batch-resize`, `bulk-thumbnails`, `image-thumbnail`.
 
 ## image-rotate
 
 Rotate images by any angle (clockwise) and flip them horizontally or vertically
 
+Quarter turn clockwise:
+
 ```bash
-kimoyo image-rotate <file>
+kimoyo image-rotate photo.jpg --angle 90 -o out/rotated.jpg
+```
+
+Tilt 15 degrees on white:
+
+```bash
+kimoyo image-rotate photo.png --angle 15 --background white -o out/tilted.png
+```
+
+Mirror horizontally:
+
+```bash
+kimoyo image-rotate photo.png --flip horizontal -o out/mirror.png
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "image-rotate",
+  "arguments": {
+    "input": [
+      "photo.jpg"
+    ],
+    "angle": 90,
+    "output": "out/rotated.jpg"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -463,8 +973,30 @@ Aliases: `batch-rotate`, `image-transform`, `image-flip`.
 
 Split an image into a grid of equal tiles, for example for Instagram carousels or puzzle grids
 
+Two by two grid:
+
 ```bash
-kimoyo image-split <file>
+kimoyo image-split photo.png --rows 2 --columns 2 -o out/tiles
+```
+
+Three-part carousel:
+
+```bash
+kimoyo image-split photo.jpg -o out/carousel
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "image-split",
+  "arguments": {
+    "input": "photo.png",
+    "rows": 2,
+    "columns": 2,
+    "output": "out/tiles"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -480,8 +1012,34 @@ Writes files.
 
 Turn an image into ASCII art as plain text, Unicode shade blocks or colored HTML
 
+60 column ASCII art:
+
 ```bash
-kimoyo image-to-ascii <file>
+kimoyo image-to-ascii photo.png --columns 60
+```
+
+Unicode shade blocks:
+
+```bash
+kimoyo image-to-ascii logo.png --columns 40 --style blocks
+```
+
+Colored HTML:
+
+```bash
+kimoyo image-to-ascii photo.jpg --columns 40 --style html
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "image-to-ascii",
+  "arguments": {
+    "input": "photo.png",
+    "columns": 60
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -495,8 +1053,28 @@ kimoyo image-to-ascii <file>
 
 Make a multi-size Windows .ico icon from an image
 
+Every standard size:
+
 ```bash
-kimoyo image-to-ico <file>
+kimoyo image-to-ico logo.png -o out/favicon.ico
+```
+
+Only 16 and 32 pixels:
+
+```bash
+kimoyo image-to-ico photo.png --sizes 16 32 -o out/small.ico
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "image-to-ico",
+  "arguments": {
+    "input": "logo.png",
+    "output": "out/favicon.ico"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -507,12 +1085,92 @@ kimoyo image-to-ico <file>
 
 Writes files.
 
+## image-to-svg
+
+Trace a bitmap into a scalable SVG: color layers for logos, icons and illustrations, or black and white for scans and line art
+
+Trace a logo in color:
+
+```bash
+kimoyo image-to-svg logo.png -o out/logo.svg
+```
+
+Black and white line art:
+
+```bash
+kimoyo image-to-svg signature.png --mode binary -o out/signature.svg
+```
+
+Flat posterized shapes with straight edges:
+
+```bash
+kimoyo image-to-svg photo.png --colors 4 --gradient-step 48 --speckle 8 --curves polygon -o out/poster.svg
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "image-to-svg",
+  "arguments": {
+    "input": "logo.png",
+    "output": "out/logo.svg"
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `input` | path to an existing file | yes |  | Image file |
+| `mode` | one of: color, binary | no | `color` | color traces every color region; binary traces dark shapes only |
+| `colors` | integer, 1 to 8 | no | `6` | Color precision: higher keeps more distinct colors (color mode) |
+| `gradient_step` | integer, 0 to 255 | no | `16` | Color difference between stacked layers; higher means fewer layers (color mode) |
+| `speckle` | integer, 0 to 128 | no | `4` | Drop blobs smaller than this many pixels across |
+| `curves` | one of: spline, polygon, pixel | no | `spline` | spline fits smooth curves, polygon straight lines, pixel keeps the staircase |
+| `corner_threshold` | integer, 0 to 180 | no | `60` | Angles sharper than this many degrees stay corners (spline mode) |
+| `threshold` | integer, 1 to 254 | no | `128` | Brightness below which a pixel counts as ink (binary mode) |
+| `max_size` | integer, 16 to 8000 | no | `2000` | Downscale larger images to this many pixels on the longest side first |
+| `output` | output path | no |  | Output SVG file |
+
+Writes files.
+
+Aliases: `vectorize-image`, `png-to-svg`, `jpg-to-svg`, `image-tracer`.
+
 ## image-watermark
 
 Watermark images with text or a logo, in a corner or tiled across the whole image
 
+Text in the corner:
+
 ```bash
-kimoyo image-watermark <file>
+kimoyo image-watermark photo.jpg --text '© Kimoyo' -o out/marked.jpg
+```
+
+Logo at the top left:
+
+```bash
+kimoyo image-watermark photo.png --logo logo.png --position top-left --opacity 80 --scale 15 -o out/branded.png
+```
+
+Tiled diagonal text:
+
+```bash
+kimoyo image-watermark photo.jpg --text CONFIDENTIAL --position tile --opacity 25 -o out/tiled.jpg
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "image-watermark",
+  "arguments": {
+    "input": [
+      "photo.jpg"
+    ],
+    "text": "© Kimoyo",
+    "output": "out/marked.jpg"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -534,8 +1192,30 @@ Writes files.
 
 Make a classic meme: bold white text with a black outline at the top and bottom of an image
 
+Top and bottom text:
+
 ```bash
-kimoyo meme-generator <file>
+kimoyo meme-generator photo.jpg --top 'one does not simply' --bottom 'resize a photo' -o out/meme.jpg
+```
+
+Bottom only, yellow, keep case:
+
+```bash
+kimoyo meme-generator photo.png --bottom 'When the build passes' --color '#facc15' --keep-case -o out/meme.png
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "meme-generator",
+  "arguments": {
+    "input": "photo.jpg",
+    "top": "one does not simply",
+    "bottom": "resize a photo",
+    "output": "out/meme.jpg"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -555,8 +1235,32 @@ Writes files.
 
 Turn images into pixel art with chunky pixels and a limited color palette
 
+Chunky 12 color art:
+
 ```bash
-kimoyo pixel-art <file>
+kimoyo pixel-art photo.jpg --block 10 --colors 12 -o out/pixel.png
+```
+
+One pixel per block, for sprites:
+
+```bash
+kimoyo pixel-art photo.png --block 8 --colors 16 --small -o out/sprite.png
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "pixel-art",
+  "arguments": {
+    "input": [
+      "photo.jpg"
+    ],
+    "block": 10,
+    "colors": 12,
+    "output": "out/pixel.png"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -575,8 +1279,30 @@ Aliases: `pixel-art-maker`.
 
 Make a flat background transparent: picks the color from the image edges (or uses yours) and keys it out with soft, feathered edges
 
+Detect and remove a flat background:
+
 ```bash
-kimoyo remove-background <file>
+kimoyo remove-background signature.png -o out/cut.png
+```
+
+Remove an exact color and trim:
+
+```bash
+kimoyo remove-background greenscreen.png --color '#00b140' --trim -o out/subject.png
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "remove-background",
+  "arguments": {
+    "input": [
+      "signature.png"
+    ],
+    "output": "out/cut.png"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -597,8 +1323,30 @@ Aliases: `remove-white-background`.
 
 Remove EXIF, XMP, IPTC, comments and text chunks from images without re-encoding JPEG, PNG, WebP or GIF pixels
 
+Strip a JPEG without re-encoding:
+
 ```bash
-kimoyo remove-metadata <file>
+kimoyo remove-metadata photo.jpg -o out/clean.jpg
+```
+
+Clean a batch, color profiles too:
+
+```bash
+kimoyo remove-metadata photo.jpg photo.png --strip-icc -o out
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "remove-metadata",
+  "arguments": {
+    "input": [
+      "photo.jpg"
+    ],
+    "output": "out/clean.jpg"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -614,8 +1362,31 @@ Writes files.
 
 Round the corners of images with smooth, anti-aliased transparent corners
 
+32 pixel radius:
+
 ```bash
-kimoyo rounded-corners <file>
+kimoyo rounded-corners photo.png --radius 32 -o out/rounded.png
+```
+
+Percent radius on white:
+
+```bash
+kimoyo rounded-corners photo.jpg --percent 12 --background white -o out/rounded.jpg
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "rounded-corners",
+  "arguments": {
+    "input": [
+      "photo.png"
+    ],
+    "radius": 32,
+    "output": "out/rounded.png"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -632,8 +1403,30 @@ Writes files.
 
 Beautify screenshots: add padding, a solid or gradient background, rounded corners, a drop shadow and an optional window frame
 
+Padding, shadow and rounded corners:
+
 ```bash
-kimoyo screenshot-studio <file>
+kimoyo screenshot-studio photo.png -o out/pretty.png
+```
+
+Window frame on a gradient:
+
+```bash
+kimoyo screenshot-studio photo.png --padding 48 --background '#0ea5e9' --background2 '#6366f1' --window -o out/window.png
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "screenshot-studio",
+  "arguments": {
+    "input": [
+      "photo.png"
+    ],
+    "output": "out/pretty.png"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |

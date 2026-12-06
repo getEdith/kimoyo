@@ -231,3 +231,30 @@ fn icons_palettes_and_svg_tools() {
     );
     assert_eq!(blind["files"][0]["path"], "logo-deuteranopia.png");
 }
+
+#[test]
+fn design_tools_accept_new_raster_formats() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = image::RgbaImage::from_fn(30, 20, |x, y| {
+        image::Rgba([(x * 8) as u8, (y * 12) as u8, 160, 255])
+    });
+    source.save(dir.path().join("photo.tga")).unwrap();
+    let value = json(
+        dir.path(),
+        &[
+            "profile-picture-maker",
+            "photo.tga",
+            "--size",
+            "64",
+            "-o",
+            "avatar.png",
+        ],
+    );
+    assert_eq!(value["size"], 64);
+    assert_eq!(dimensions(&dir.path().join("avatar.png")), (64, 64));
+    let palette = json(
+        dir.path(),
+        &["color-extractor", "photo.tga", "--count", "2"],
+    );
+    assert!(palette.to_string().contains('#'));
+}

@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, anyhow};
 use flacenc::bitsink::ByteSink;
-use flacenc::component::{BitRepr as _, Stream};
+use flacenc::component::{BitRepr as _, Frame, Stream};
 use flacenc::config::Encoder;
 use flacenc::error::{Verified, Verify as _};
 use flacenc::source::{Context as FlacContext, Fill as _, FrameBuf};
@@ -16,6 +16,18 @@ use crate::spec::{Args, Invalid};
 pub enum Container {
     Wav,
     Flac,
+    Aiff,
+}
+
+impl Container {
+    fn from_name(name: &str) -> Option<Self> {
+        match name {
+            "wav" => Some(Self::Wav),
+            "flac" => Some(Self::Flac),
+            "aiff" | "aif" => Some(Self::Aiff),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -36,6 +48,7 @@ impl Spec {
         match self.container {
             Container::Wav => "wav",
             Container::Flac => "flac",
+            Container::Aiff => "aiff",
         }
     }
 
@@ -55,15 +68,17 @@ impl Spec {
             .and_then(|path| {
                 path.extension()
                     .map(|ext| ext.to_string_lossy().to_ascii_lowercase())
-            });
-        let container = match (args.opt_str("format"), from_ext.as_deref()) {
-            (Some("flac"), Some("wav")) | (Some("wav"), Some("flac")) => {
+            })
+            .and_then(|ext| Container::from_name(&ext));
+        let from_format = args.opt_str("format").and_then(Container::from_name);
+        let container = match (from_format, from_ext) {
+            (Some(format), Some(ext)) if format != ext => {
                 return Err(anyhow::Error::new(Invalid(
                     "`format` contradicts the output file extension".to_owned(),
                 )));
             }
-            (Some("flac"), _) | (None, Some("flac")) => Container::Flac,
-            _ => Container::Wav,
+            (Some(container), _) | (None, Some(container)) => container,
+            (None, None) => Container::Wav,
         };
         let depth = match args.opt_str("bits").unwrap_or("auto") {
             "16" => Depth::I16,
@@ -74,25 +89,37 @@ impl Spec {
             _ => Depth::I16,
         };
         let depth = match (container, depth, args.opt_str("bits")) {
-            (Container::Flac, Depth::F32, Some("32f")) => {
+            (Container::Flac | Container::Aiff, Depth::F32, Some("32f")) => {
                 return Err(anyhow::Error::new(Invalid(
-                    "FLAC stores integer samples; use `bits` 16 or 24".to_owned(),
+                    "FLAC and AIFF store integer samples; use `bits` 16 or 24".to_owned(),
                 )));
             }
-            (Container::Flac, Depth::F32, _) => Depth::I24,
+            (Container::Flac | Container::Aiff, Depth::F32, _) => Depth::I24,
             (_, depth, _) => depth,
         };
         Ok(Self { container, depth })
     }
 }
 
+const FLAC_BATCH: usize = 8;
+
+type Encoded = (Frame, Vec<u8>);
+
+fn flac_workers() -> usize {
+    std::thread::available_parallelism().map_or(1, |count| count.get().clamp(1, 8))
+}
+
 struct FlacSink {
     file: BufWriter<File>,
     stream: Stream,
     config: Verified<Encoder>,
-    fill: (FrameBuf, FlacContext),
+    context: FlacContext,
+    buffers: Vec<FrameBuf>,
+    numbers: Vec<usize>,
     pending: Vec<i32>,
     block: usize,
+    channels: usize,
+    workers: usize,
 }
 
 impl FlacSink {
@@ -107,11 +134,14 @@ impl FlacSink {
             .stream_info_mut()
             .set_block_sizes(block, block)
             .map_err(|error| anyhow!("invalid FLAC block size: {error}"))?;
-        let fill = (
-            FrameBuf::with_size(channels, block)
-                .map_err(|error| anyhow!("cannot encode this audio as FLAC: {error}"))?,
-            FlacContext::new(bits, channels),
-        );
+        let workers = flac_workers();
+        let mut buffers = Vec::with_capacity(workers * FLAC_BATCH);
+        for _ in 0..workers * FLAC_BATCH {
+            buffers.push(
+                FrameBuf::with_size(channels, block)
+                    .map_err(|error| anyhow!("cannot encode this audio as FLAC: {error}"))?,
+            );
+        }
         let mut file = BufWriter::new(
             File::create(path).with_context(|| format!("failed to create {}", path.display()))?,
         );
@@ -121,55 +151,109 @@ impl FlacSink {
             file,
             stream,
             config,
-            fill,
-            pending: Vec::new(),
+            context: FlacContext::new(bits, channels),
+            buffers,
+            numbers: Vec::with_capacity(workers * FLAC_BATCH),
+            pending: Vec::with_capacity(block * channels * workers * FLAC_BATCH),
             block,
+            channels,
+            workers,
         })
     }
 
-    fn push(&mut self, samples: &[i32], channels: usize) -> Result<()> {
-        self.pending.extend_from_slice(samples);
-        let size = self.block * channels;
-        while self.pending.len() >= size {
-            let rest = self.pending.split_off(size);
-            let full = std::mem::replace(&mut self.pending, rest);
-            self.encode(&full)?;
+    fn batch_len(&self) -> usize {
+        self.block * self.channels * self.buffers.len()
+    }
+
+    fn push(&mut self, samples: &[i32]) -> Result<()> {
+        let mut rest = samples;
+        while !rest.is_empty() {
+            let room = self.batch_len() - self.pending.len();
+            let take = room.min(rest.len());
+            self.pending.extend_from_slice(&rest[..take]);
+            rest = &rest[take..];
+            if self.pending.len() == self.batch_len() {
+                self.flush_batch()?;
+            }
         }
         Ok(())
     }
 
-    fn encode(&mut self, samples: &[i32]) -> Result<()> {
-        self.fill
-            .fill_interleaved(samples)
-            .map_err(|error| anyhow!("FLAC encoding failed: {error}"))?;
-        let number = self
-            .fill
-            .1
-            .current_frame_number()
-            .ok_or_else(|| anyhow!("FLAC encoding failed: no frame number"))?;
-        let frame = flacenc::encode_fixed_size_frame(
-            &self.config,
-            &self.fill.0,
-            number,
-            self.stream.stream_info(),
-        )
-        .map_err(|error| anyhow!("FLAC encoding failed: {error}"))?;
-        self.stream.stream_info_mut().update_frame_info(&frame);
-        let mut sink = ByteSink::new();
-        frame
-            .write(&mut sink)
-            .map_err(|error| anyhow!("FLAC encoding failed: {error:?}"))?;
-        self.file
-            .write_all(sink.as_slice())
-            .context("failed to write FLAC data")
+    fn flush_batch(&mut self) -> Result<()> {
+        if self.pending.is_empty() {
+            return Ok(());
+        }
+        let size = self.block * self.channels;
+        self.numbers.clear();
+        for (chunk, buffer) in self.pending.chunks(size).zip(self.buffers.iter_mut()) {
+            self.context
+                .fill_interleaved(chunk)
+                .map_err(|error| anyhow!("FLAC encoding failed: {error}"))?;
+            buffer
+                .fill_interleaved(chunk)
+                .map_err(|error| anyhow!("FLAC encoding failed: {error}"))?;
+            let number = self
+                .context
+                .current_frame_number()
+                .ok_or_else(|| anyhow!("FLAC encoding failed: no frame number"))?;
+            self.numbers.push(number);
+        }
+        self.pending.clear();
+        let count = self.numbers.len();
+        let config = &self.config;
+        let info = self.stream.stream_info();
+        let jobs: Vec<(&FrameBuf, usize)> = self
+            .buffers
+            .iter()
+            .zip(self.numbers.iter().copied())
+            .take(count)
+            .collect();
+        let per_worker = count.div_ceil(self.workers.min(count).max(1));
+        let encoded: Vec<Result<Vec<Encoded>>> = std::thread::scope(|scope| {
+            let handles: Vec<_> =
+                jobs.chunks(per_worker)
+                    .map(|group| {
+                        scope.spawn(move || {
+                            group
+                                .iter()
+                                .map(|&(buffer, number)| {
+                                    let frame = flacenc::encode_fixed_size_frame(
+                                        config, buffer, number, info,
+                                    )
+                                    .map_err(|error| anyhow!("FLAC encoding failed: {error}"))?;
+                                    let mut sink = ByteSink::new();
+                                    frame.write(&mut sink).map_err(|error| {
+                                        anyhow!("FLAC encoding failed: {error:?}")
+                                    })?;
+                                    Ok((frame, sink.as_slice().to_vec()))
+                                })
+                                .collect::<Result<Vec<_>>>()
+                        })
+                    })
+                    .collect();
+            handles
+                .into_iter()
+                .map(|handle| {
+                    handle
+                        .join()
+                        .unwrap_or_else(|_| Err(anyhow!("FLAC encoding failed: a worker stopped")))
+                })
+                .collect()
+        });
+        for group in encoded {
+            for (frame, bytes) in group? {
+                self.stream.stream_info_mut().update_frame_info(&frame);
+                self.file
+                    .write_all(&bytes)
+                    .context("failed to write FLAC data")?;
+            }
+        }
+        Ok(())
     }
 
     fn finish(mut self) -> Result<()> {
-        if !self.pending.is_empty() {
-            let rest = std::mem::take(&mut self.pending);
-            self.encode(&rest)?;
-        }
-        let digest = self.fill.1.md5_digest();
+        self.flush_batch()?;
+        let digest = self.context.md5_digest();
         let info = self.stream.stream_info_mut();
         info.set_md5_digest(&digest);
         info.set_block_sizes(self.block, self.block)
@@ -196,9 +280,105 @@ fn header(stream: &Stream) -> Result<Vec<u8>> {
     Ok(sink.as_slice().to_vec())
 }
 
+struct AiffSink {
+    file: BufWriter<File>,
+    channels: usize,
+    bytes_per_sample: usize,
+    rate: u32,
+    frames: u64,
+    data: u64,
+}
+
+fn extended(rate: u32) -> [u8; 10] {
+    let mut out = [0u8; 10];
+    if rate == 0 {
+        return out;
+    }
+    let value = u64::from(rate);
+    let log2 = value.ilog2();
+    let exponent = 16_383 + log2 as u16;
+    let mantissa = value << (63 - log2);
+    out[..2].copy_from_slice(&exponent.to_be_bytes());
+    out[2..].copy_from_slice(&mantissa.to_be_bytes());
+    out
+}
+
+impl AiffSink {
+    fn create(path: &Path, rate: u32, channels: usize, bits: usize) -> Result<Self> {
+        let file =
+            File::create(path).with_context(|| format!("failed to create {}", path.display()))?;
+        let mut sink = Self {
+            file: BufWriter::new(file),
+            channels,
+            bytes_per_sample: bits / 8,
+            rate,
+            frames: 0,
+            data: 0,
+        };
+        let head = sink.header()?;
+        sink.file
+            .write_all(&head)
+            .with_context(|| format!("failed to write {}", path.display()))?;
+        Ok(sink)
+    }
+
+    fn header(&self) -> Result<Vec<u8>> {
+        let frames = u32::try_from(self.frames).context("the audio is too long for AIFF")?;
+        let pad = self.data % 2;
+        let form = u32::try_from(4 + 26 + 16 + self.data + pad)
+            .context("the audio is too long for AIFF")?;
+        let mut head = Vec::with_capacity(54);
+        head.extend_from_slice(b"FORM");
+        head.extend_from_slice(&form.to_be_bytes());
+        head.extend_from_slice(b"AIFFCOMM");
+        head.extend_from_slice(&18u32.to_be_bytes());
+        head.extend_from_slice(&(self.channels as u16).to_be_bytes());
+        head.extend_from_slice(&frames.to_be_bytes());
+        head.extend_from_slice(&((self.bytes_per_sample * 8) as u16).to_be_bytes());
+        head.extend_from_slice(&extended(self.rate));
+        head.extend_from_slice(b"SSND");
+        head.extend_from_slice(&((8 + self.data) as u32).to_be_bytes());
+        head.extend_from_slice(&[0; 8]);
+        Ok(head)
+    }
+
+    fn push(&mut self, samples: &[i32]) -> Result<()> {
+        let width = self.bytes_per_sample;
+        for &sample in samples {
+            let bytes = sample.to_be_bytes();
+            self.file
+                .write_all(&bytes[4 - width..])
+                .context("failed to write AIFF data")?;
+        }
+        self.data += (samples.len() * width) as u64;
+        self.frames += (samples.len() / self.channels.max(1)) as u64;
+        Ok(())
+    }
+
+    fn finish(mut self) -> Result<()> {
+        if self.data % 2 == 1 {
+            self.file
+                .write_all(&[0])
+                .context("failed to write AIFF data")?;
+        }
+        let head = self.header()?;
+        self.file.flush().context("failed to write AIFF data")?;
+        let mut file = self
+            .file
+            .into_inner()
+            .map_err(|error| anyhow!("failed to write AIFF data: {error}"))?;
+        file.seek(SeekFrom::Start(0))
+            .context("failed to update the AIFF header")?;
+        file.write_all(&head)
+            .context("failed to update the AIFF header")?;
+        file.flush().context("failed to write AIFF data")
+    }
+}
+
 enum Sink {
     Wav(hound::WavWriter<BufWriter<File>>),
     Flac(Box<FlacSink>),
+    Aiff(AiffSink),
 }
 
 pub struct Writer {
@@ -308,6 +488,10 @@ impl Writer {
                 let bits = if spec.depth == Depth::I16 { 16 } else { 24 };
                 Sink::Flac(Box::new(FlacSink::create(path, rate, channels, bits)?))
             }
+            Container::Aiff => {
+                let bits = if spec.depth == Depth::I16 { 16 } else { 24 };
+                Sink::Aiff(AiffSink::create(path, rate, channels, bits)?)
+            }
         };
         Ok(Self {
             sink: Some(sink),
@@ -365,7 +549,8 @@ impl Writer {
                 }
                 Ok(())
             }
-            Sink::Flac(flac) => flac.push(&self.scratch, self.channels),
+            Sink::Flac(flac) => flac.push(&self.scratch),
+            Sink::Aiff(aiff) => aiff.push(&self.scratch),
         }
     }
 
@@ -375,6 +560,7 @@ impl Writer {
                 .finalize()
                 .with_context(|| format!("failed to finish {}", self.path.display()))?,
             Some(Sink::Flac(flac)) => flac.finish()?,
+            Some(Sink::Aiff(aiff)) => aiff.finish()?,
             None => {}
         }
         Ok(Summary {

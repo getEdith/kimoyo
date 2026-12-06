@@ -9,13 +9,13 @@ use super::common::{BITS, FORMAT, audio_target, frames_at, invalid, seconds};
 use super::dsp::db_to_gain;
 use super::encode::{Spec, Writer, extend};
 use crate::output::Output;
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, Param, choice, flag, float, int, out, short};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 const RATE: Param = int("rate", "Sample rate in Hz", 8_000, 192_000).default("44100");
 const VOLUME: Param = float("volume_db", "Peak level in dBFS", -60.0, 0.0).default("-6");
-const OUTPUT: Param = out("Output audio file (.wav or .flac), or a folder");
+const OUTPUT: Param = out("Output audio file (.wav, .flac or .aiff), or a folder");
 
 pub fn tools() -> Vec<Tool> {
     vec![
@@ -54,6 +54,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             tone_generator,
         )
+        .examples(examples![
+            example("Two seconds of A440", r##"{"frequency":440,"duration":2,"output":"{out}/a440.wav"}"##).expect("frames: 88200"),
+            example("Stereo square wave as FLAC", r##"{"frequency":1000,"waveform":"square","duration":1,"channels":"stereo","output":"{out}/square.flac"}"##).expect("channels: 2"),
+        ])
         .writes()
         .aliases(aliases![
             alias("sine-wave-generator", "Generate a pure sine tone")
@@ -94,6 +98,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             noise_generator,
         )
+        .examples(examples![
+            example("Reproducible pink noise", r##"{"color":"pink","duration":3,"seed":7,"output":"{out}/pink.wav"}"##).expect("duration: 3.0"),
+            example("Mono brown noise at 48 kHz", r##"{"color":"brown","duration":2,"channels":"mono","rate":48000,"output":"{out}/brown.flac"}"##).expect("sample_rate: 48000"),
+        ])
         .writes()
         .aliases(aliases![
             alias("white-noise", "Generate white noise").preset(&[("color", "white")]),
@@ -123,6 +131,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             frequency_sweep,
         )
+        .examples(examples![
+            example("Five-second log sweep", r##"{"start_freq":20,"end_freq":20000,"duration":5,"output":"{out}/sweep.wav"}"##).expect("duration: 5.0"),
+            example("Linear downward sweep", r##"{"start_freq":2000,"end_freq":200,"duration":2,"curve":"linear","output":"{out}/down.wav"}"##).expect("curve: linear"),
+        ])
         .writes()
         .aliases(aliases![
             alias("sine-sweep", "Generate a sine sweep"),
@@ -160,6 +172,9 @@ pub fn tools() -> Vec<Tool> {
             ],
             binaural_beats,
         )
+        .examples(examples![
+            example("10 Hz alpha beat", r##"{"base_freq":200,"beat_freq":10,"duration":10,"fade":1,"output":"{out}/alpha.wav"}"##).expect("left_freq: 195"),
+        ])
         .writes(),
         Tool::new(
             "dtmf-generator",
@@ -181,6 +196,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             dtmf_generator,
         )
+        .examples(examples![
+            example("Dial a number", r##"{"digits":"5550123","output":"{out}/dial.wav"}"##).expect("digits: 5550123"),
+            example("Pauses and star codes", r##"{"digits":"*67,,5550123#","tone":0.1,"gap":0.05,"output":"{out}/code.wav"}"##).expect("sample_rate: 44100"),
+        ])
         .writes()
         .aliases(aliases![alias("dtmf-tones", "Telephone keypad tones")]),
         Tool::new(
@@ -213,6 +232,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             metronome,
         )
+        .examples(examples![
+            example("Four bars at 120 BPM", r##"{"bpm":120,"bars":4,"output":"{out}/click.wav"}"##).expect("duration: 8.0"),
+            example("Waltz click without accents", r##"{"bpm":90,"beats_per_bar":3,"duration":4,"no_accent":true,"output":"{out}/waltz.wav"}"##).expect("beats_per_bar: 3"),
+        ])
         .writes()
         .aliases(aliases![
             alias("click-track", "Generate a click track"),

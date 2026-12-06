@@ -4,9 +4,9 @@ use serde_json::{Value, json};
 
 use super::{bad, clean, fixed, num, one_of, report};
 use crate::output::Output;
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, float, int};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 const COMMON_RATIOS: &[(&str, f64)] = &[
     ("1:1", 1.0),
@@ -67,6 +67,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             aspect_ratio,
         )
+        .examples(examples![
+            example("Resize 1080p", r##"{"width":1920,"height":1080,"new_width":1280}"##).expect("Resized:           1280 x 720"),
+            example("Ultrawide", r##"{"width":3440,"height":1440}"##).expect("21:9 (approximate)"),
+        ])
         .aliases(aliases![
             alias("aspect-ratio-calculator", "Aspect ratio of a size"),
             alias("image-aspect-ratio", "Keep proportions when resizing"),
@@ -83,6 +87,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             resolution,
         )
+        .examples(examples![
+            example("4K", r##"{"width":3840,"height":2160}"##).expect("Name:                   4K UHD"),
+            example("Half scale", r##"{"width":1920,"height":1080,"scale":50}"##).expect("Resolution:             960 x 540"),
+        ])
         .aliases(aliases![
             alias("megapixel-calculator", "Megapixels from width and height"),
             alias("screen-resolution-calculator", "Details of a screen resolution"),
@@ -99,6 +107,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             dpi,
         )
+        .examples(examples![
+            example("27 inch 1440p monitor", r##"{"width":2560,"height":1440,"diagonal":27}"##).expect("Pixel density:       108.79 PPI"),
+            example("Print size at 300 DPI", r##"{"width":3000,"height":2000,"dpi":300}"##).expect("Print size:       10.00 x 6.67 in"),
+        ])
         .aliases(aliases![
             alias("ppi-calculator", "Pixels per inch of a display"),
             alias("print-size-calculator", "Print size from pixels and DPI"),
@@ -342,5 +354,40 @@ mod tests {
         .unwrap();
         close(&out.data["printInches"]["width"], 10.0, 1e-12);
         assert!(run("dpi-calculator", json!({ "width": 10, "height": 10 })).is_err());
+    }
+
+    #[test]
+    fn screen_edges() {
+        let out = run("aspect-ratio", json!({ "width": 1080, "height": 1920 })).unwrap();
+        assert_eq!(out.data["ratio"], "9:16");
+        assert!(
+            out.text.contains("Orientation:       portrait"),
+            "{}",
+            out.text
+        );
+        let out = run("aspect-ratio", json!({ "width": 1000, "height": 1000 })).unwrap();
+        assert_eq!(out.data["ratio"], "1:1");
+        assert!(out.text.contains("square"), "{}", out.text);
+        let out = run("aspect-ratio", json!({ "width": 1, "height": 1_000_000 })).unwrap();
+        assert_eq!(out.data["ratio"], "1:1000000");
+        assert!(
+            run(
+                "aspect-ratio",
+                json!({ "width": 1920, "height": 1080, "new_width": 1, "new_height": 1 })
+            )
+            .is_err()
+        );
+        let out = run(
+            "dpi-calculator",
+            json!({ "width": 2560, "height": 1600, "diagonal": 13.3 }),
+        )
+        .unwrap();
+        close(&out.data["ppi"], 226.98, 0.01);
+        let out = run(
+            "resolution-calculator",
+            json!({ "width": 1_000_000, "height": 1_000_000, "scale": 10000, "dpi": 1 }),
+        )
+        .unwrap();
+        assert!(out.text.contains("100000000 x 100000000"), "{}", out.text);
     }
 }

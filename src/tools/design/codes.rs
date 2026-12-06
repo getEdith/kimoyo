@@ -12,9 +12,9 @@ use serde_json::{Value, json};
 
 use super::render::{self, Face, GRAPHIC, Metrics, Rgba, esc, invalid, num};
 use crate::output::{self, Output};
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, files, flag, int, out, short, text};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 pub fn tools() -> Vec<Tool> {
     vec![
@@ -48,6 +48,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             qr_generator,
         )
+        .examples(examples![
+            example("Link to a website", r##"{"text":"https://kimoyo.pulkit.page","kind":"url","output":"{out}/site.png"}"##).expect("payload: https://kimoyo.pulkit.page"),
+            example("Join a Wi-Fi network, as SVG", r##"{"kind":"wifi","ssid":"Home Net","password":"correct-horse","output":"{out}/wifi.svg"}"##).expect("WIFI:S:Home Net;T:WPA;P:correct-horse;;"),
+            example("Contact card with high error correction", r##"{"kind":"vcard","name":"Ada Lovelace","email":"ada@example.com","phone":"+44 20 7946 0000","ecc":"high","size":600,"fg":"#1e1b4b","output":"{out}/contact.png"}"##).expect("BEGIN:VCARD"),
+        ])
         .writes()
         .aliases(aliases![
             alias("qr-code", "Make a QR code"),
@@ -62,6 +67,9 @@ pub fn tools() -> Vec<Tool> {
             params![files("input", "Images that contain QR codes").len(1, 100).pos()],
             qr_scanner,
         )
+        .examples(examples![
+            example("Read a QR code", r##"{"input":["{qr}"]}"##).expect("https://kimoyo.pulkit.page"),
+        ])
         .aliases(aliases![
             alias("qr-reader", "Decode QR codes in images"),
             alias("qr-decoder", "Decode QR codes in images"),
@@ -85,6 +93,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             barcode_generator,
         )
+        .examples(examples![
+            example("EAN-13 with its check digit", r##"{"data":"590123412345","symbology":"ean13","output":"{out}/ean.png"}"##).expect("5901234123457"),
+            example("Code 128 as SVG", r##"{"data":"KIMOYO-2026","output":"{out}/code128.svg"}"##).expect("symbology: code128"),
+            example("UPC-A without text", r##"{"data":"03600029145","symbology":"upca","no_text":true,"module":2,"height":80,"output":"{out}/upc.png"}"##).expect("036000291452"),
+        ])
         .writes()
         .aliases(aliases![
             alias("ean-barcode", "Make an EAN-13 barcode with its check digit").preset(&[("symbology", "ean13")]),

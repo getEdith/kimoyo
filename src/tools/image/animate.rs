@@ -13,9 +13,9 @@ use super::common::{
     Encoding, Format, color_arg, detect, folder_target, invalid, load_rgba, new_folder, save, stem,
 };
 use crate::output::{self, Output};
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, files, flag, int, out, short};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 pub fn tools() -> Vec<Tool> {
     vec![
@@ -64,6 +64,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             gif_maker,
         )
+        .examples(examples![
+            example("Slideshow GIF", r##"{"input":["{image}","{photo}","{alpha}"],"delay":400,"width":320,"output":"{out}/slides.gif"}"##).expect("frames: 3"),
+            example("Boomerang that plays twice", r##"{"input":["{image}","{photo}","{alpha}"],"boomerang":true,"loops":2,"width":200,"output":"{out}/boomerang.gif"}"##).expect("frames: 4"),
+        ])
         .writes()
         .aliases(aliases![alias(
             "gif-maker-media",
@@ -81,6 +85,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             gif_frames,
         )
+        .examples(examples![
+            example("Every frame", r##"{"input":"{gif}","output":"{out}/frames"}"##).expect("frames_total: 3"),
+            example("Every second frame", r##"{"input":"{gif}","every":2,"output":"{out}/some"}"##).expect("frames_written: 2"),
+        ])
         .writes(),
     ]
 }

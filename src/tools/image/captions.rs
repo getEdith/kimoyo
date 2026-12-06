@@ -5,9 +5,9 @@ use image::{DynamicImage, Rgba, RgbaImage};
 use super::common::{OUT_HELP, color_arg, invalid, load_rgba, map_each, overlay};
 use super::text_draw::{Align, Face, Mask, Styled, block_size, fit_size, paint, wrap};
 use crate::output::Output;
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, file, flag, float, int, out, short};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 const POSITIONS: &[&str] = &[
     "top-left",
@@ -39,6 +39,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             meme,
         )
+        .examples(examples![
+            example("Top and bottom text", r##"{"input":"{photo}","top":"one does not simply","bottom":"resize a photo","output":"{out}/meme.jpg"}"##).expect("width: 800"),
+            example("Bottom only, yellow, keep case", r##"{"input":"{image}","bottom":"When the build passes","color":"#facc15","keep_case":true,"output":"{out}/meme.png"}"##).expect("height: 400"),
+        ])
         .writes(),
         Tool::new(
             "add-caption",
@@ -57,6 +61,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             add_caption,
         )
+        .examples(examples![
+            example("Caption bar below", r##"{"input":["{image}"],"text":"Sunset over the bay","output":"{out}/captioned.png"}"##).expect("width: 640"),
+            example("Bold dark bar on top", r##"{"input":["{photo}"],"text":"Figure 1","position":"top","bold":true,"background":"#111827","color":"white","output":"{out}/figure.jpg"}"##).expect("format: jpeg"),
+        ])
         .writes(),
         Tool::new(
             "add-text",
@@ -80,6 +88,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             add_text,
         )
+        .examples(examples![
+            example("Outlined label in a corner", r##"{"input":["{image}"],"text":"SALE 50% OFF","position":"bottom-right","size":48,"stroke":3,"output":"{out}/sale.png"}"##).expect("width: 640"),
+            example("Semi-transparent mono text at a point", r##"{"input":["{photo}"],"text":"Draft","x":40,"y":40,"color":"#ff0055","opacity":60,"font":"mono","output":"{out}/draft.jpg"}"##).expect("height: 600"),
+        ])
         .writes()
         .aliases(aliases![alias("add-text-to-image", "Write text on top of a picture")]),
         Tool::new(
@@ -100,6 +112,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             watermark,
         )
+        .examples(examples![
+            example("Text in the corner", r##"{"input":["{photo}"],"text":"© Kimoyo","output":"{out}/marked.jpg"}"##).expect("format: jpeg"),
+            example("Logo at the top left", r##"{"input":["{image}"],"logo":"{alpha}","position":"top-left","scale":15,"opacity":80,"output":"{out}/branded.png"}"##).expect("width: 640"),
+            example("Tiled diagonal text", r##"{"input":["{photo}"],"text":"CONFIDENTIAL","position":"tile","opacity":25,"output":"{out}/tiled.jpg"}"##).expect("width: 800"),
+        ])
         .writes(),
     ]
 }

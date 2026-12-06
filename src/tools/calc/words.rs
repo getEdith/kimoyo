@@ -3,9 +3,9 @@ use serde_json::json;
 
 use super::bad;
 use crate::output::Output;
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, flag, short};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 const ONES: [&str; 20] = [
     "zero",
@@ -229,6 +229,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             number_to_words,
         )
+        .examples(examples![
+            example("Decimal number", r##"{"number":"1234567.89"}"##).expect("one million two hundred thirty-four thousand five hundred sixty-seven point eight nine"),
+            example("Ordinal", r##"{"number":"21","ordinal":true}"##).expect("twenty-first"),
+            example("Indian grouping in title case", r##"{"number":"12345678","system":"indian","case":"title"}"##).expect("One Crore Twenty-Three Lakh"),
+        ])
         .aliases(aliases![alias("number-speller", "Write numbers as words")]),
         Tool::new(
             "amount-in-words",
@@ -243,6 +248,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             amount_in_words,
         )
+        .examples(examples![
+            example("Dollars and cents", r##"{"amount":"1234.50"}"##).expect("One Thousand Two Hundred Thirty-Four Dollars and Fifty Cents"),
+            example("Rupees for a cheque", r##"{"amount":"150000","currency":"inr","only":true}"##).expect("One Lakh Fifty Thousand Rupees Only"),
+            example("Cheque style in euros", r##"{"amount":"99.99","currency":"eur","style":"cheque"}"##).expect("Ninety-nine and 99/100 euros"),
+        ])
         .aliases(aliases![
             alias("check-writer", "Spell out an amount for a cheque"),
             alias("cheque-amount-in-words", "Amount in words for a cheque"),
@@ -510,10 +520,17 @@ fn amount_in_words(args: &Args) -> Result<Output> {
     }
     let digits = currency.digits as usize;
     if parsed.frac.len() > digits && parsed.frac.chars().skip(digits).any(|c| c != '0') {
-        return Err(bad(format!(
-            "`amount` has more than {digits} decimal places for {}",
-            code.to_uppercase()
-        )));
+        return Err(bad(if digits == 0 {
+            format!(
+                "`amount` must be a whole number for {}",
+                code.to_uppercase()
+            )
+        } else {
+            format!(
+                "`amount` has more than {digits} decimal places for {}",
+                code.to_uppercase()
+            )
+        }));
     }
     let minor_digits: String = format!("{:0<digits$}", parsed.frac)
         .chars()
@@ -708,5 +725,123 @@ mod tests {
         assert_eq!(out.text, "One Pound and One Penny");
         assert!(run("amount-in-words", json!({ "amount": "1.234" })).is_err());
         assert!(run("amount-in-words", json!({ "amount": "-5" })).is_err());
+    }
+
+    #[test]
+    fn spells_extreme_numbers() {
+        let words = |args: serde_json::Value| run("number-to-words", args).unwrap().text;
+        let largest = "9".repeat(66);
+        let text = words(json!({ "number": largest }));
+        assert!(
+            text.starts_with(
+                "nine hundred ninety-nine vigintillion nine hundred ninety-nine novemdecillion"
+            ),
+            "{text}"
+        );
+        assert!(
+            text.ends_with("nine hundred ninety-nine thousand nine hundred ninety-nine"),
+            "{text}"
+        );
+        assert_eq!(
+            words(json!({ "number": format!("1{}", "0".repeat(65)) })),
+            "one hundred vigintillion"
+        );
+        assert!(
+            run(
+                "number-to-words",
+                json!({ "number": format!("1{}", "0".repeat(66)) })
+            )
+            .is_err()
+        );
+        assert_eq!(words(json!({ "number": "1000001" })), "one million one");
+        assert_eq!(words(json!({ "number": "1010" })), "one thousand ten");
+        assert_eq!(
+            words(json!({ "number": "101", "and": true })),
+            "one hundred and one"
+        );
+        assert_eq!(words(json!({ "number": "0.05" })), "zero point zero five");
+        assert_eq!(words(json!({ "number": "-0" })), "zero");
+        assert_eq!(words(json!({ "number": "00012" })), "twelve");
+        assert_eq!(
+            words(json!({ "number": "10000000000", "system": "indian" })),
+            "one thousand crore"
+        );
+        assert_eq!(
+            words(json!({ "number": "1234567", "case": "upper" })),
+            "ONE MILLION TWO HUNDRED THIRTY-FOUR THOUSAND FIVE HUNDRED SIXTY-SEVEN"
+        );
+        for (number, ordinal) in [
+            ("0", "zeroth"),
+            ("1", "first"),
+            ("2", "second"),
+            ("3", "third"),
+            ("5", "fifth"),
+            ("8", "eighth"),
+            ("9", "ninth"),
+            ("12", "twelfth"),
+            ("20", "twentieth"),
+            ("21", "twenty-first"),
+            ("100", "one hundredth"),
+            ("112", "one hundred twelfth"),
+            ("1000000", "one millionth"),
+        ] {
+            assert_eq!(words(json!({ "number": number, "ordinal": true })), ordinal);
+        }
+        for bad in ["1e3", "1.2.3", "abc", "--5", "1,2.3.4"] {
+            assert!(
+                run("number-to-words", json!({ "number": bad })).is_err(),
+                "{bad}"
+            );
+        }
+        assert!(
+            run(
+                "number-to-words",
+                json!({ "number": "1.5", "ordinal": true })
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn writes_amounts_in_many_currencies() {
+        let amount = |args: serde_json::Value| run("amount-in-words", args).unwrap().text;
+        assert_eq!(amount(json!({ "amount": "0" })), "Zero Dollars");
+        assert_eq!(
+            amount(json!({ "amount": "0.01" })),
+            "Zero Dollars and One Cent"
+        );
+        assert_eq!(amount(json!({ "amount": "1" })), "One Dollar");
+        assert_eq!(
+            amount(json!({ "amount": "1.5", "currency": "gbp" })),
+            "One Pound and Fifty Pence"
+        );
+        assert_eq!(
+            amount(json!({ "amount": "100", "currency": "jpy" })),
+            "One Hundred Yen"
+        );
+        assert_eq!(
+            amount(json!({ "amount": "2500000", "currency": "inr", "style": "cheque" })),
+            "Twenty-five lakh and 00/100 rupees"
+        );
+        assert_eq!(
+            amount(json!({ "amount": "1000000", "currency": "eur", "system": "indian" })),
+            "Ten Lakh Euros"
+        );
+        assert_eq!(
+            amount(json!({ "amount": "1", "style": "cheque", "only": true })),
+            "One and 00/100 dollars only"
+        );
+        assert_eq!(
+            amount(json!({ "amount": "12.50" })),
+            amount(json!({ "amount": "12.5" }))
+        );
+        let error = run(
+            "amount-in-words",
+            json!({ "amount": "100.5", "currency": "jpy" }),
+        )
+        .unwrap_err()
+        .to_string();
+        assert_eq!(error, "`amount` must be a whole number for JPY");
+        assert!(run("amount-in-words", json!({ "amount": "0.005" })).is_err());
     }
 }

@@ -11,9 +11,9 @@ use serde_json::{Map, Value, json};
 use super::invalid;
 use super::time::{iso_utc, parse_duration, relative};
 use crate::output::Output;
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, file, flag, int, json_value, short, text};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 const ALGORITHMS: &[&str] = &[
     "HS256", "HS384", "HS512", "RS256", "RS384", "RS512", "PS256", "PS384", "PS512", "ES256",
@@ -35,6 +35,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             jwt_decode,
         )
+        .examples(examples![
+            example("Inspect a token", r##"{"token":"Bearer eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJzdWIiOiI0MiIsImV4cCI6MTcwMDAwMDAwMH0.YtAGwVmbSqO-1-OVgVzcvxNO6mor7H6OMBKx8jSP9ZM"}"##).expect("Status: expired"),
+            example("Verify an HMAC signature", r##"{"token":"eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJzdWIiOiI0MiIsImV4cCI6MTcwMDAwMDAwMH0.YtAGwVmbSqO-1-OVgVzcvxNO6mor7H6OMBKx8jSP9ZM","secret":"s3cret"}"##).expect("Signature: valid"),
+            example("Allow clock skew", r##"{"token":"eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJzdWIiOiI0MiIsImV4cCI6MTcwMDAwMDAwMH0.YtAGwVmbSqO-1-OVgVzcvxNO6mor7H6OMBKx8jSP9ZM","leeway":3600}"##).expect("exp: 2023-11-14T22:13:20Z"),
+        ])
         .aliases(aliases![
             alias("jwt-decoder", "Decode and inspect a JWT"),
             alias("jwt-inspect", "Inspect JWT header, claims and expiry"),
@@ -61,6 +66,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             jwt_sign,
         )
+        .examples(examples![
+            example("HS256 with fixed claims", r##"{"claims":{"sub":"1234567890","name":"Zoë","admin":true},"secret":"your-256-bit-secret","no_iat":true}"##).expect("eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6Ilpvw6siLCJhZG1pbiI6dHJ1ZX0.A4OwIuqSGYtzBPfRNFWWEPzHBYRF_MqOf5Xrp0SBQ9E"),
+            example("Expiring session token", r##"{"claims":{"role":"editor"},"secret":"s3cret","subject":"user-42","issuer":"kimoyo","expires_in":"1h30m","key_id":"main"}"##).expect("\"kid\":\"main\""),
+            example("HS512 with a base64 secret and jti", r##"{"algorithm":"HS512","secret":"c2VjcmV0LWtleQ==","secret_base64":true,"jti":true}"##).expect("\"alg\":\"HS512\""),
+        ])
         .aliases(aliases![
             alias("jwt-generator", "Generate a signed JWT"),
             alias("jwt-encode", "Encode claims into a signed JWT"),
@@ -86,7 +96,7 @@ fn time_claim(value: &Value, now: i64) -> Option<Value> {
     Some(json!({
         "unix": seconds,
         "utc": iso_utc(seconds),
-        "relative": relative(seconds - now),
+        "relative": relative(seconds.saturating_sub(now)),
     }))
 }
 
@@ -201,8 +211,8 @@ fn jwt_decode(args: &Args) -> Result<Output> {
     let exp = payload.get("exp").and_then(Value::as_i64);
     let nbf = payload.get("nbf").and_then(Value::as_i64);
     let status = match (exp, nbf) {
-        (Some(exp), _) if now > exp + leeway => "expired",
-        (_, Some(nbf)) if now + leeway < nbf => "not yet valid",
+        (Some(exp), _) if now > exp.saturating_add(leeway) => "expired",
+        (_, Some(nbf)) if now.saturating_add(leeway) < nbf => "not yet valid",
         (None, _) => "no expiry",
         _ => "active",
     };
@@ -217,10 +227,20 @@ fn jwt_decode(args: &Args) -> Result<Output> {
         match decoding_key(args, algorithm, kid)? {
             Some(key) => {
                 let message = format!("{header_b64}.{payload_b64}");
-                let ok =
-                    jsonwebtoken::crypto::verify(signature, message.as_bytes(), &key, algorithm)
-                        .unwrap_or(false);
-                Value::Bool(ok)
+                let used = if args.has("secret") { "secret" } else { "key" };
+                match jsonwebtoken::crypto::verify(signature, message.as_bytes(), &key, algorithm) {
+                    Ok(true) => Value::Bool(true),
+                    Ok(false) => {
+                        return Err(invalid(format!(
+                            "the {alg} signature does not verify with this {used}; the token was signed with a different {used} or has been altered"
+                        )));
+                    }
+                    Err(error) => {
+                        return Err(invalid(format!(
+                            "the {alg} signature could not be verified with this {used}: {error}"
+                        )));
+                    }
+                }
             }
             None => Value::Null,
         }
@@ -229,7 +249,6 @@ fn jwt_decode(args: &Args) -> Result<Output> {
     };
     let signature_text = match verification {
         Value::Bool(true) => "valid".to_owned(),
-        Value::Bool(false) => "INVALID".to_owned(),
         _ => "not verified (pass `secret` or `key`)".to_owned(),
     };
     let mut text = format!(
@@ -244,7 +263,7 @@ fn jwt_decode(args: &Args) -> Result<Output> {
             info["relative"].as_str().unwrap_or_default()
         ));
     }
-    let expires_in = exp.map(|exp| exp - now);
+    let expires_in = exp.map(|exp| exp.saturating_sub(now));
     Ok(Output::with(
         text,
         json!({
@@ -307,7 +326,7 @@ fn jwt_sign(args: &Args) -> Result<Output> {
                     "`{param}` must be a duration such as 3600, 90s, 15m, 1h30m, 7d or 2w"
                 ))
             })?;
-            drop(claims.insert(claim.to_owned(), json!(now + seconds)));
+            drop(claims.insert(claim.to_owned(), json!(now.saturating_add(seconds))));
         }
     }
     for (param, claim) in [("issuer", "iss"), ("subject", "sub"), ("audience", "aud")] {
@@ -360,8 +379,12 @@ mod tests {
         assert_eq!(out.data["verified"], true);
         assert_eq!(out.data["status"], "no expiry");
         assert_eq!(out.data["times"]["iat"]["utc"], "2018-01-18T01:30:22Z");
-        let out = run("jwt-decode", json!({ "token": token, "secret": "wrong" })).unwrap();
-        assert_eq!(out.data["verified"], false);
+        let error = run("jwt-decode", json!({ "token": token, "secret": "wrong" })).unwrap_err();
+        assert!(error.downcast_ref::<crate::spec::Invalid>().is_some());
+        assert_eq!(
+            error.to_string(),
+            "the HS256 signature does not verify with this secret; the token was signed with a different secret or has been altered"
+        );
         assert!(run("jwt-decode", json!({ "token": "abc.def" })).is_err());
     }
 
@@ -398,8 +421,11 @@ mod tests {
             assert_eq!(out.data["status"], "active");
             let tampered = token.replacen(".ey", ".eyJ4Ijox", 1);
             verify["token"] = json!(tampered);
-            let out = run("jwt-decode", verify).unwrap();
-            assert_ne!(out.data["verified"], true, "{alg} tampered");
+            let error = run("jwt-decode", verify).unwrap_err();
+            assert!(
+                error.downcast_ref::<crate::spec::Invalid>().is_some(),
+                "{alg} tampered"
+            );
         }
     }
 
@@ -426,5 +452,206 @@ mod tests {
         let out = run("jwt-decode", json!({ "token": token })).unwrap();
         assert_eq!(out.data["status"], "expired");
         assert_eq!(out.data["verified"], Value::Null);
+    }
+
+    fn sign(claims: Value) -> String {
+        run(
+            "jwt-sign",
+            json!({ "secret": "k", "claims": claims, "no_iat": true }),
+        )
+        .unwrap()
+        .text
+    }
+
+    fn unsigned(header: &str, payload: &str) -> String {
+        format!(
+            "{}.{}.",
+            URL_SAFE_NO_PAD.encode(header),
+            URL_SAFE_NO_PAD.encode(payload)
+        )
+    }
+
+    #[test]
+    fn time_claim_statuses() {
+        let now = now_unix();
+        let status = |claims: Value, leeway: i64| {
+            run(
+                "jwt-decode",
+                json!({ "token": sign(claims), "leeway": leeway, "secret": "k" }),
+            )
+            .unwrap()
+            .data
+        };
+        assert_eq!(
+            status(json!({ "exp": 1_700_000_000 }), 86_400)["status"],
+            "expired"
+        );
+        assert_eq!(
+            status(
+                json!({ "nbf": 4_102_444_800_i64, "exp": 4_102_444_900_i64 }),
+                0
+            )["status"],
+            "not yet valid"
+        );
+        assert_eq!(status(json!({ "exp": now - 30 }), 0)["status"], "expired");
+        assert_eq!(status(json!({ "exp": now - 30 }), 120)["status"], "active");
+        assert_eq!(
+            status(json!({ "nbf": now + 30, "exp": now + 600 }), 120)["status"],
+            "active"
+        );
+        assert_eq!(status(json!({ "nbf": now - 10 }), 0)["status"], "no expiry");
+        let data = status(json!({ "exp": 2_000_000_000, "iat": 1_000_000_000 }), 0);
+        assert_eq!(data["times"]["exp"]["utc"], "2033-05-18T03:33:20Z");
+        assert_eq!(data["times"]["iat"]["utc"], "2001-09-09T01:46:40Z");
+        assert_eq!(data["verified"], true);
+    }
+
+    #[test]
+    fn extreme_time_claims_do_not_overflow() {
+        for exp in [i64::MIN, i64::MAX, -1, 0] {
+            let data = run(
+                "jwt-decode",
+                json!({ "token": sign(json!({ "exp": exp })) }),
+            )
+            .unwrap()
+            .data;
+            let expected = if exp == i64::MAX { "active" } else { "expired" };
+            assert_eq!(data["status"], expected, "{exp}");
+        }
+        let data = run(
+            "jwt-decode",
+            json!({ "token": sign(json!({ "exp": 1.7e9, "nbf": "soon" })) }),
+        )
+        .unwrap()
+        .data;
+        assert_eq!(data["times"]["exp"]["unix"], 1_700_000_000);
+        assert!(data["times"].get("nbf").is_none());
+        let data = run(
+            "jwt-decode",
+            json!({ "token": sign(json!({ "iat": 1e300 })), "leeway": 86_400 }),
+        )
+        .unwrap()
+        .data;
+        assert_eq!(data["times"]["iat"]["unix"], i64::MAX);
+    }
+
+    #[test]
+    fn malformed_and_unsigned_tokens() {
+        for bad in ["a.b.c.d", "abcde", "a.b.c.d.e", "!!!.e30.x", "e30.e30"] {
+            let error = run("jwt-decode", json!({ "token": bad })).unwrap_err();
+            assert!(
+                error.downcast_ref::<crate::spec::Invalid>().is_some(),
+                "{bad}"
+            );
+        }
+        let token = unsigned(r#"{"alg":"none"}"#, r#"{"sub":"Zoë"}"#);
+        let out = run("jwt-decode", json!({ "token": format!("bearer {token}") })).unwrap();
+        assert_eq!(out.data["algorithm"], "none");
+        assert_eq!(out.data["payload"]["sub"], "Zoë");
+        assert!(
+            out.text
+                .contains("Signature: not verified (pass `secret` or `key`)")
+        );
+        let error = run("jwt-decode", json!({ "token": token, "secret": "x" })).unwrap_err();
+        assert!(error.to_string().contains("unsigned"));
+        let raw = unsigned(r#"{"alg":"HS256"}"#, "not json");
+        let out = run("jwt-decode", json!({ "token": raw })).unwrap();
+        assert_eq!(out.data["payload"], "not json");
+        let padded = format!(
+            "{}=.{}==.sig",
+            URL_SAFE_NO_PAD.encode(r#"{"alg":"HS256"}"#),
+            URL_SAFE_NO_PAD.encode("{}")
+        );
+        assert!(run("jwt-decode", json!({ "token": padded })).is_ok());
+    }
+
+    #[test]
+    fn sign_options() {
+        let out = run(
+            "jwt-sign",
+            json!({ "secret": "k", "expires_in": "1h30m", "not_before": "30s", "issuer": "kimoyo", "audience": "api", "jti": true, "key_id": "k1" }),
+        )
+        .unwrap();
+        let claims = &out.data["claims"];
+        let iat = claims["iat"].as_i64().unwrap();
+        assert_eq!(claims["exp"].as_i64().unwrap() - iat, 5_400);
+        assert_eq!(claims["nbf"].as_i64().unwrap() - iat, 30);
+        assert_eq!(claims["iss"], "kimoyo");
+        assert_eq!(claims["aud"], "api");
+        assert_eq!(claims["jti"].as_str().unwrap().len(), 36);
+        assert_eq!(out.data["header"]["kid"], "k1");
+        let out = run("jwt-sign", json!({ "secret": "k", "claims": { "iat": 5 } })).unwrap();
+        assert_eq!(out.data["claims"]["iat"], 5);
+        let base64 = run(
+            "jwt-sign",
+            json!({ "secret": "c2VjcmV0", "secret_base64": true, "no_iat": true }),
+        )
+        .unwrap()
+        .text;
+        let plain = run("jwt-sign", json!({ "secret": "secret", "no_iat": true }))
+            .unwrap()
+            .text;
+        assert_eq!(base64, plain);
+        for bad in [
+            json!({ "secret": "k", "claims": [1] }),
+            json!({ "secret": "k", "expires_in": "soon" }),
+            json!({ "secret": "!!", "secret_base64": true }),
+            json!({ "algorithm": "HS256" }),
+            json!({ "algorithm": "ES256" }),
+            json!({ "secret": "k", "key": key("rsa.pem") }),
+        ] {
+            let error = run("jwt-sign", bad.clone()).unwrap_err();
+            assert!(
+                error.downcast_ref::<crate::spec::Invalid>().is_some(),
+                "{bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn failed_verification_is_an_invalid_argument() {
+        let hs = run("jwt-sign", json!({ "secret": "right", "no_iat": true }))
+            .unwrap()
+            .text;
+        let error = run("jwt-decode", json!({ "token": hs, "secret": "wrong" })).unwrap_err();
+        assert!(error.downcast_ref::<crate::spec::Invalid>().is_some());
+        let error = run(
+            "jwt-decode",
+            json!({ "token": hs, "secret": "!!", "secret_base64": true }),
+        )
+        .unwrap_err();
+        assert!(error.downcast_ref::<crate::spec::Invalid>().is_some());
+        let mut parts: Vec<&str> = hs.split('.').collect();
+        parts[2] = "not-a-signature";
+        let error = run(
+            "jwt-decode",
+            json!({ "token": parts.join("."), "secret": "right" }),
+        )
+        .unwrap_err();
+        assert!(error.downcast_ref::<crate::spec::Invalid>().is_some());
+        let rs = run(
+            "jwt-sign",
+            json!({ "algorithm": "RS256", "key": key("rsa.pem") }),
+        )
+        .unwrap()
+        .text;
+        for wrong in ["ec256.pub.pem", "ed.pub.pem", "rsa.pem"] {
+            let error = run("jwt-decode", json!({ "token": rs, "key": key(wrong) })).unwrap_err();
+            assert!(
+                error.downcast_ref::<crate::spec::Invalid>().is_some(),
+                "{wrong}"
+            );
+        }
+        let error = run("jwt-decode", json!({ "token": rs, "secret": "x" })).unwrap_err();
+        assert!(error.downcast_ref::<crate::spec::Invalid>().is_some());
+        let out = run("jwt-decode", json!({ "token": rs })).unwrap();
+        assert_eq!(out.data["verified"], Value::Null);
+        let out = run(
+            "jwt-decode",
+            json!({ "token": rs, "key": key("rsa.pub.pem") }),
+        )
+        .unwrap();
+        assert_eq!(out.data["verified"], true);
+        assert!(out.text.contains("Signature: valid"));
     }
 }

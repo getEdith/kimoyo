@@ -12,9 +12,9 @@ use serde_json::json;
 
 use super::render::{self, RASTER, Rgba, invalid};
 use crate::output::{self, Output};
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, file, files, float, int, out, short};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 pub fn tools() -> Vec<Tool> {
     vec![
@@ -30,6 +30,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             svg_optimizer,
         )
+        .examples(examples![
+            example("Minify an SVG", r##"{"input":"{svg}","output":"{out}/icon.min.svg"}"##).expect("mode: minify"),
+            example("Normalize shapes to paths", r##"{"input":"{svg}","mode":"normalize","precision":2,"output":"{out}/icon.paths.svg"}"##).expect("mode: normalize"),
+        ])
         .writes()
         .aliases(aliases![
             alias("svg-tools", "Clean up, minify and normalize SVG files"),
@@ -50,6 +54,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             svg_to_png,
         )
+        .examples(examples![
+            example("Render at 512 pixels wide", r##"{"input":["{svg}"],"width":512,"output":"{out}/icon.png"}"##).expect("\"width\":512"),
+            example("Double size JPG on white", r##"{"input":["{svg}"],"scale":2,"background":"white","format":"jpg","output":"{out}/icon.jpg"}"##).expect("\"height\":240"),
+        ])
         .writes()
         .aliases(aliases![alias("svg-rasterizer", "Turn SVG into a bitmap image")]),
         Tool::new(
@@ -58,7 +66,10 @@ pub fn tools() -> Vec<Tool> {
             "Report an SVG's size, viewBox, element counts, colors, fonts, embedded images and risky content",
             params![file("input", "SVG file to inspect").pos()],
             svg_inspector,
-        ),
+        )
+        .examples(examples![
+            example("Inspect an icon", r##"{"input":"{svg}"}"##).expect("viewBox: 0 0 120 120"),
+        ]),
     ]
 }
 
@@ -401,9 +412,8 @@ fn svg_to_png(args: &Args) -> Result<Output> {
     let format = render::format(args, RASTER, "png");
     let background = render::opt_color(args, "background")?;
     let targets = output::targets(args, &inputs, "", &|_: &Path| format.clone());
-    let mut written: Vec<PathBuf> = Vec::new();
-    let mut sizes = Vec::new();
-    for (input, path) in inputs.iter().zip(targets) {
+    let jobs: Vec<(&PathBuf, &PathBuf)> = inputs.iter().zip(&targets).collect();
+    let sizes = crate::tools::image::parallel(&jobs, |(input, path)| {
         let text = read_svg(input)?;
         let tree = render::tree(&text, render::font_db(&text, None))?;
         let size = tree.size();
@@ -425,12 +435,10 @@ fn svg_to_png(args: &Args) -> Result<Output> {
             height.round().max(1.0) as u32,
         );
         let image = render::render_tree(&tree, width, height, background)?;
-        output::write(&path, &render::encode(&image, &format, 92)?)?;
-        sizes.push(
-            json!({ "input": input.display().to_string(), "width": width, "height": height }),
-        );
-        written.push(path);
-    }
+        output::write(path, &render::encode(&image, &format, 92)?)?;
+        Ok(json!({ "input": input.display().to_string(), "width": width, "height": height }))
+    })?;
+    let written = targets;
     Ok(Output::written(
         &written,
         json!({ "format": format, "images": sizes }),

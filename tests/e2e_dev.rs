@@ -124,8 +124,20 @@ fn signs_and_verifies_jwts() {
     assert_eq!(data["header"]["alg"], "ES256");
     assert_eq!(data["payload"]["sub"], "42");
     let token = ok(&["jwt-generator", "--secret", "shh", "--algorithm", "HS512"]);
-    let data = json(&["jwt-inspect", &token, "--secret", "nope"]);
-    assert_eq!(data["verified"], false);
+    let (stdout, stderr, code) = kimoyo(&["jwt-inspect", &token, "--secret", "nope"]);
+    assert_eq!(code, 2, "{stdout}");
+    assert!(stderr.contains("does not verify"), "{stderr}");
+    let (stdout, _, code) = kimoyo(&["jwt-decode", &token, "--secret", "nope", "--json"]);
+    assert_eq!(code, 2);
+    let error: Value = serde_json::from_str(&stdout).unwrap();
+    assert!(error["error"].as_str().unwrap().contains("HS512 signature"));
+    assert_eq!(
+        json(&["jwt-decode", &token, "--secret", "shh"])["verified"],
+        true
+    );
+    assert_eq!(json(&["jwt-decode", &token])["verified"], Value::Null);
+    let (_, _, code) = kimoyo(&["jwt-decode", &token, "--key", &key("ec256.pub.pem")]);
+    assert_eq!(code, 2);
     let (_, stderr, code) = kimoyo(&["jwt-decode", &token, "--key", &key("rsa.pub.pem")]);
     assert_eq!(code, 2);
     assert!(stderr.contains("secret"));
@@ -253,5 +265,250 @@ fn rejects_invalid_arguments() {
             .as_str()
             .unwrap()
             .contains("not a valid semantic version")
+    );
+}
+
+fn write(dir: &std::path::Path, name: &str, bytes: &[u8]) -> String {
+    let path = dir.join(name);
+    std::fs::write(&path, bytes).unwrap();
+    path.display().to_string()
+}
+
+#[test]
+fn binary_and_unicode_inputs() {
+    let dir = tempfile::tempdir().unwrap();
+    let bad = write(dir.path(), "bad.bin", &[0xFF, 0xFE, 0x00, b'a']);
+    assert_eq!(ok(&["base64-encode", "--input", &bad]), "//4AYQ==");
+    assert_eq!(
+        ok(&["hex-encode", "--input", &bad, "--separator", "space"]),
+        "ff fe 00 61"
+    );
+    let (_, stderr, code) = kimoyo(&["base64-encode", "--text-file", &bad]);
+    assert_eq!(code, 2);
+    assert!(stderr.contains("not UTF-8 text"));
+    let crlf = write(dir.path(), "crlf.txt", b"a\r\nb");
+    assert_eq!(ok(&["hex-encode", "--text-file", &crlf]), "610d0a62");
+    assert_eq!(ok(&["base64-encode", "Zoë 😀"]), "Wm/DqyDwn5iA");
+    assert_eq!(ok(&["base64-decode", "Wm_DqyDwn5iA"]), "Zoë 😀");
+    assert_eq!(
+        ok(&["code-points", "Zoë", "--format", "hex"]),
+        "0x5A 0x6F 0xEB"
+    );
+    assert_eq!(
+        ok(&["html-encode", "<é>", "--scope", "non-ascii"]),
+        "&lt;&eacute;&gt;"
+    );
+    assert_eq!(ok(&["url-encode", "Zoë 😀"]), "Zo%C3%AB%20%F0%9F%98%80");
+    let (_, _, code) = kimoyo(&["code-points", "U+D800"]);
+    assert_eq!(code, 2);
+}
+
+#[test]
+fn decodes_binary_to_files_with_extensions() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = format!("{}/", dir.path().display());
+    let data = json(&["base64-decode", "//4AYQ==", "-o", &folder]);
+    assert_eq!(data["mime"], "application/octet-stream");
+    let path = data["files"][0]["path"].as_str().unwrap();
+    assert!(path.ends_with("decoded.bin"), "{path}");
+    assert_eq!(std::fs::read(path).unwrap(), [0xFF, 0xFE, 0x00, b'a']);
+    let again = json(&["hex-decode", "ff fe 00 61", "-o", &folder]);
+    assert!(
+        again["files"][0]["path"]
+            .as_str()
+            .unwrap()
+            .ends_with("decoded-2.bin")
+    );
+    let text = ok(&["hex-to-text", "5a6fc3ab"]);
+    assert_eq!(text, "Zoë");
+}
+
+#[test]
+fn jwt_time_claims_end_to_end() {
+    let expired = ok(&[
+        "jwt-sign",
+        "--secret",
+        "k",
+        "--no-iat",
+        "--claims",
+        "{\"exp\":1700000000}",
+    ]);
+    let data = json(&["jwt-decode", &expired, "--secret", "k"]);
+    assert_eq!(data["status"], "expired");
+    assert_eq!(data["verified"], true);
+    assert_eq!(data["times"]["exp"]["utc"], "2023-11-14T22:13:20Z");
+    let future = ok(&[
+        "jwt-sign",
+        "--secret",
+        "k",
+        "--not-before",
+        "1h",
+        "--expires-in",
+        "2h",
+    ]);
+    assert_eq!(json(&["jwt-decode", &future])["status"], "not yet valid");
+    assert_eq!(
+        json(&["jwt-decode", &future, "--leeway", "3600"])["status"],
+        "active"
+    );
+    let extreme = ok(&[
+        "jwt-sign",
+        "--secret",
+        "k",
+        "--no-iat",
+        "--claims",
+        "{\"exp\":-9223372036854775808,\"nbf\":9223372036854775807}",
+    ]);
+    let (stdout, stderr, code) = kimoyo(&["jwt-decode", &extreme, "--json"]);
+    assert_eq!(code, 0, "{stderr}");
+    let data: Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(data["status"], "expired");
+    let (_, _, code) = kimoyo(&["jwt-decode", "a.b.c.d.e"]);
+    assert_eq!(code, 2);
+}
+
+#[test]
+fn every_curl_target_from_one_command() {
+    let command = "curl -sSL -X PUT 'https://api.example.com/v1/items/42?draft=true' -H 'Content-Type: application/json' -H 'X-Trace: Zoë' -u ann:pw --max-time 7 -k --compressed --data-raw '{\"name\":\"Zoë\",\"tags\":[\"a\",\"b\"],\"ok\":true}'";
+    let data = json(&["curl-convert", command, "--target", "all"]);
+    assert_eq!(data["method"], "PUT");
+    assert_eq!(data["timeoutSeconds"], 7);
+    assert_eq!(data["insecure"], true);
+    assert_eq!(data["followRedirects"], true);
+    assert_eq!(data["compressed"], true);
+    assert_eq!(data["basicAuth"], "ann");
+    let code = data["code"].as_object().unwrap();
+    for target in [
+        "curl", "fetch", "axios", "python", "go", "php", "httpie", "rust",
+    ] {
+        let snippet = code[target].as_str().unwrap();
+        assert!(
+            snippet.contains("api.example.com/v1/items/42"),
+            "{target}: {snippet}"
+        );
+    }
+    let round = json(&[
+        "curl-convert",
+        code["curl"].as_str().unwrap(),
+        "--target",
+        "curl",
+    ]);
+    assert_eq!(round["method"], "PUT");
+    assert_eq!(round["body"], data["body"]);
+    assert_eq!(round["headers"], data["headers"]);
+    let data = json(&["curl-convert", "curl -d @payload.json https://x.dev"]);
+    assert!(
+        data["notes"][0]
+            .as_str()
+            .unwrap()
+            .contains("`payload.json`")
+    );
+}
+
+#[test]
+fn network_edge_prefixes() {
+    let data = json(&["subnet", "0.0.0.0/0"]);
+    assert_eq!(data["totalAddresses"], 4_294_967_296_u64);
+    assert_eq!(data["usableHosts"], 4_294_967_294_u64);
+    let data = json(&["subnet", "203.0.113.9/32"]);
+    assert_eq!(data["firstHost"], "203.0.113.9");
+    assert_eq!(data["usableHosts"], 1);
+    let data = json(&["subnet", "203.0.113.9/31"]);
+    assert_eq!(data["network"], "203.0.113.8");
+    assert_eq!(data["usableHosts"], 2);
+    let data = json(&["subnet", "::/0"]);
+    assert_eq!(
+        data["totalAddresses"],
+        "340282366920938463463374607431768211456"
+    );
+    let data = json(&["ipv6-calculator", "2001:db8::42/128"]);
+    assert_eq!(data["totalAddresses"], "1");
+    assert_eq!(data["lastAddress"], "2001:db8::42");
+    assert_eq!(
+        ok(&["ip-range-to-cidr", "0.0.0.0 - 255.255.255.255"]),
+        "0.0.0.0/0"
+    );
+    assert_eq!(
+        json(&["ip-to-decimal", "255.255.255.255"])["integer"],
+        4_294_967_295_u64
+    );
+}
+
+#[test]
+fn huge_numbers_and_semver_order() {
+    let big = "123456789012345678901234567890123456789012345678901234567890";
+    let hex = ok(&["decimal-to-hex", big]);
+    assert_eq!(hex, "13aaf504e4bc1e62173f87a4378c37b49c8ccff196ce3f0ad2");
+    assert_eq!(ok(&["hex-to-decimal", &hex]), big);
+    assert_eq!(ok(&["number-base", "--to", "10", "--", "-0b1111"]), "-15");
+    let sorted = ok(&[
+        "semver-sort",
+        "--versions",
+        "1.0.0",
+        "1.0.0-rc.1",
+        "1.0.0-beta.11",
+        "1.0.0-beta.2",
+        "1.0.0-alpha",
+    ]);
+    assert_eq!(
+        sorted,
+        "1.0.0-alpha\n1.0.0-beta.2\n1.0.0-beta.11\n1.0.0-rc.1\n1.0.0"
+    );
+    let (_, _, code) = kimoyo(&["semver-parse", "01.2.3"]);
+    assert_eq!(code, 2);
+}
+
+#[test]
+fn cron_dst_end_to_end() {
+    let data = json(&[
+        "cron",
+        "30 2 * * *",
+        "--zone",
+        "America/New_York",
+        "--from",
+        "2026-03-07",
+        "--count",
+        "3",
+    ]);
+    let local: Vec<&str> = data["next"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|run| run["local"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        local,
+        [
+            "2026-03-07T02:30:00-05:00",
+            "2026-03-08T03:00:00-04:00",
+            "2026-03-09T02:30:00-04:00"
+        ]
+    );
+    let data = json(&[
+        "timestamp",
+        "2026-11-01 01:30",
+        "--zone",
+        "America/New_York",
+    ]);
+    assert_eq!(data["utc"], "2026-11-01T05:30:00Z");
+}
+
+#[test]
+fn urls_and_queries() {
+    let data = json(&["url-parse", "mailto:a@b.co"]);
+    assert_eq!(data["scheme"], "mailto");
+    assert_eq!(data["schemeAssumed"], false);
+    let data = json(&["url-parse", "localhost:8080/health"]);
+    assert_eq!(data["port"], 8080);
+    let (_, _, code) = kimoyo(&["url-parse", "http://exa mple.com"]);
+    assert_eq!(code, 2);
+    let data = json(&["query-string-parse", "a=1&=x&b[]=2"]);
+    assert_eq!(
+        data["params"],
+        serde_json::json!({ "a": "1", "": "x", "b": ["2"] })
+    );
+    assert_eq!(
+        piped(&["url-clean"], "go https://a.dev/?utm_source=x&id=1 now"),
+        "go https://a.dev/?id=1 now"
     );
 }

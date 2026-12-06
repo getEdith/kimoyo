@@ -32,6 +32,18 @@ pub const PLACEHOLDERS: &[(&str, &str)] = &[
     ("pptx", "slides.pptx"),
     ("xlsx", "book.xlsx"),
     ("enc", "secret.enc"),
+    ("scan", "signature.png"),
+    ("greenscreen", "greenscreen.png"),
+    ("qr", "qr.png"),
+    ("scan_pdf", "scan.pdf"),
+    ("guide_pdf", "guide.pdf"),
+    ("form_pdf", "form.pdf"),
+    ("beat", "click.wav"),
+    ("gz", "notes.txt.gz"),
+    ("cert", "server.pem"),
+    ("msgpack", "data.msgpack"),
+    ("cbor", "data.cbor"),
+    ("har", "session.har"),
     ("out", "out"),
 ];
 

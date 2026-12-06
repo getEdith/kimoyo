@@ -3,9 +3,9 @@ use serde_json::{Value, json};
 
 use super::{bad, clean, num, table};
 use crate::output::Output;
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, float, short};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 #[derive(Debug, Clone, Copy)]
 enum Conv {
@@ -645,6 +645,114 @@ const FREQUENCY: &[Unit] = &[
     u("rpm", "revolution per minute", &["rev/min"], 1.0 / 60.0),
 ];
 
+const FORCE: &[Unit] = &[
+    u("N", "newton", &["newton", "newtons"], 1.0),
+    u("kN", "kilonewton", &["kilonewton", "kilonewtons"], 1e3),
+    u("MN", "meganewton", &["meganewton", "meganewtons"], 1e6),
+    u("dyn", "dyne", &["dyne", "dynes"], 1e-5),
+    u(
+        "kgf",
+        "kilogram-force",
+        &["kilogram-force", "kilopond", "kp"],
+        9.806_65,
+    ),
+    u(
+        "lbf",
+        "pound-force",
+        &["pound-force", "pounds-force"],
+        4.448_221_615_260_5,
+    ),
+    u(
+        "ozf",
+        "ounce-force",
+        &["ounce-force"],
+        0.278_013_850_953_781_2,
+    ),
+    u(
+        "kip",
+        "kip",
+        &["kips", "kilopound-force"],
+        4_448.221_615_260_5,
+    ),
+    u(
+        "pdl",
+        "poundal",
+        &["poundal", "poundals"],
+        0.138_254_954_376,
+    ),
+];
+
+const TORQUE: &[Unit] = &[
+    u(
+        "Nm",
+        "newton meter",
+        &[
+            "N m",
+            "N*m",
+            "N-m",
+            "N.m",
+            "N·m",
+            "newton meter",
+            "newton meters",
+            "newton metre",
+            "newton metres",
+        ],
+        1.0,
+    ),
+    u(
+        "kNm",
+        "kilonewton meter",
+        &["kN m", "kN*m", "kN-m", "kN·m", "kilonewton meter"],
+        1e3,
+    ),
+    u(
+        "Ncm",
+        "newton centimeter",
+        &["N cm", "N*cm", "N-cm", "N·cm"],
+        0.01,
+    ),
+    u(
+        "lbf-ft",
+        "pound-foot",
+        &[
+            "lb-ft",
+            "lbf ft",
+            "lb ft",
+            "lbf*ft",
+            "pound-foot",
+            "pound-feet",
+            "pound foot",
+        ],
+        1.355_817_948_331_400_4,
+    ),
+    u(
+        "lbf-in",
+        "pound-inch",
+        &[
+            "lb-in",
+            "lbf in",
+            "lb in",
+            "lbf*in",
+            "pound-inch",
+            "inch-pound",
+            "in-lb",
+        ],
+        0.112_984_829_027_616_7,
+    ),
+    u(
+        "ozf-in",
+        "ounce-inch",
+        &["oz-in", "ozf in", "oz in", "ounce-inch", "inch-ounce"],
+        0.007_061_551_814_226_04,
+    ),
+    u(
+        "kgf-m",
+        "kilogram-force meter",
+        &["kgf m", "kgf*m", "kgm", "kilogram-force meter"],
+        9.806_65,
+    ),
+];
+
 const QUANTITIES: &[Quantity] = &[
     Quantity {
         key: "length",
@@ -736,6 +844,18 @@ const QUANTITIES: &[Quantity] = &[
         signed: false,
         units: FREQUENCY,
     },
+    Quantity {
+        key: "force",
+        label: "Force",
+        signed: false,
+        units: FORCE,
+    },
+    Quantity {
+        key: "torque",
+        label: "Torque",
+        signed: false,
+        units: TORQUE,
+    },
 ];
 
 const QUANTITY_CHOICES: &[&str] = &[
@@ -755,6 +875,8 @@ const QUANTITY_CHOICES: &[&str] = &[
     "fuel-economy",
     "angle",
     "frequency",
+    "force",
+    "torque",
 ];
 
 pub fn tools() -> Vec<Tool> {
@@ -762,7 +884,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "unit-converter",
             Category::Utilities,
-            "Convert length, weight, temperature, speed, area, volume, data size (SI and IEC), time, pressure, energy, power, data rate, fuel economy, angle and frequency",
+            "Convert length, weight, temperature, speed, area, volume, data size (SI and IEC), time, pressure, energy, power, data rate, fuel economy, angle, frequency, force and torque",
             params![
                 float("value", "Amount to convert", -1e18, 1e18).pos(),
                 short("from", "Unit to convert from, e.g. km, lb, F, GiB, mph, L/100km").len(1, 40),
@@ -771,6 +893,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             unit_converter,
         )
+        .examples(examples![
+            example("Kilometers to miles", r##"{"value":5,"from":"km","to":"mi"}"##).expect("5 km = 3.10685596119 mi"),
+            example("Every pressure unit", r##"{"value":1,"from":"atm"}"##).expect("101,325"),
+            example("Torque", r##"{"value":100,"from":"lb-ft","to":"Nm"}"##).expect("100 lbf-ft = 135.581794833 Nm"),
+        ])
         .aliases(aliases![
             alias("unit-convert", "Convert between units of any common quantity"),
             alias("length-converter", "Convert meters, feet, inches, miles and more").preset(&[("quantity", "length")]),
@@ -792,6 +919,8 @@ pub fn tools() -> Vec<Tool> {
             alias("fuel-economy-converter", "Convert mpg, km/L and L/100km").preset(&[("quantity", "fuel-economy")]),
             alias("angle-converter", "Convert degrees, radians, gradians and turns").preset(&[("quantity", "angle")]),
             alias("frequency-converter", "Convert Hz, kHz, MHz, GHz and rpm").preset(&[("quantity", "frequency")]),
+            alias("force-converter", "Convert newtons, kilonewtons, pound-force and kilogram-force").preset(&[("quantity", "force")]),
+            alias("torque-converter", "Convert newton meters, pound-feet and pound-inches").preset(&[("quantity", "torque")]),
         ]),
     ]
 }
@@ -1154,5 +1283,160 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    #[test]
+    fn exact_definitions() {
+        let convert = |value: f64, from: &str, to: &str| {
+            run(
+                "unit-converter",
+                json!({ "value": value, "from": from, "to": to }),
+            )
+            .unwrap()
+            .data["result"]
+                .as_f64()
+                .unwrap()
+        };
+        let cases = [
+            (1.0, "in", "cm", 2.54),
+            (1.0, "mi", "km", 1.609344),
+            (1.0, "lb", "kg", 0.45359237),
+            (1.0, "oz", "g", 28.349523125),
+            (1.0, "st", "lb", 14.0),
+            (0.0, "C", "F", 32.0),
+            (-40.0, "C", "F", -40.0),
+            (0.0, "K", "F", -459.67),
+            (0.0, "K", "R", 0.0),
+            (1.0, "KiB", "B", 1024.0),
+            (1.0, "TB", "GiB", 931.322574615),
+            (1.0, "m/s", "km/h", 3.6),
+            (1.0, "kn", "km/h", 1.852),
+            (1.0, "acre", "m2", 4046.8564224),
+            (1.0, "gal", "L", 3.785411784),
+            (1.0, "kWh", "J", 3.6e6),
+            (1.0, "cal", "J", 4.184),
+            (1.0, "Gbps", "MB/s", 125.0),
+            (1.0, "day", "s", 86400.0),
+            (180.0, "deg", "rad", std::f64::consts::PI),
+            (5.0, "L/100km", "mpg", 47.0429166667),
+            (1.0, "kgf", "N", 9.80665),
+            (1.0, "lbf", "N", 4.4482216152605),
+            (1.0, "kip", "lbf", 1000.0),
+            (100.0, "lb-ft", "Nm", 135.581794833),
+            (1.0, "N*m", "lbf-in", 8.85074579133),
+            (1.0, "kgf-m", "Nm", 9.80665),
+        ];
+        for (value, from, to, expected) in cases {
+            let result = convert(value, from, to);
+            assert!(
+                (result - expected).abs() <= expected.abs() * 1e-10 + 1e-12,
+                "{value} {from} -> {to}: expected {expected}, got {result}"
+            );
+        }
+    }
+
+    #[test]
+    fn force_and_torque_lists_and_ambiguity() {
+        let out = run("unit-converter", json!({ "value": 1, "from": "kN" })).unwrap();
+        assert_eq!(out.data["quantity"], "force");
+        assert!(out.text.contains("pound-force"), "{}", out.text);
+        let out = run(
+            "torque-converter",
+            json!({ "value": 50, "from": "Nm", "to": "lb-ft" }),
+        )
+        .unwrap();
+        assert_eq!(out.data["quantity"], "torque");
+        assert_eq!(out.text, "50 Nm = 36.8781074639 lbf-ft");
+        let out = run(
+            "unit-converter",
+            json!({ "value": 3, "from": "nm", "to": "m" }),
+        )
+        .unwrap();
+        assert_eq!(out.data["quantity"], "length");
+        let out = run(
+            "unit-converter",
+            json!({ "value": 1, "from": "ft-lbf", "to": "J" }),
+        )
+        .unwrap();
+        assert_eq!(out.data["quantity"], "energy");
+        assert!(
+            run(
+                "unit-converter",
+                json!({ "value": 1, "from": "Nm", "to": "J" })
+            )
+            .is_err()
+        );
+        assert!(
+            run(
+                "unit-converter",
+                json!({ "value": -1, "from": "N", "to": "lbf" })
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn extreme_values_and_formatting() {
+        let out = run(
+            "unit-converter",
+            json!({ "value": 1e18, "from": "TB", "to": "bit" }),
+        )
+        .unwrap();
+        assert_eq!(out.text, "1e18 TB = 8e30 b");
+        let out = run("unit-converter", json!({ "value": 1, "from": "m" })).unwrap();
+        assert!(out.text.contains("6.68458712227e-12"), "{}", out.text);
+        assert!(
+            run(
+                "unit-converter",
+                json!({ "value": -1, "from": "K", "to": "C" })
+            )
+            .is_err()
+        );
+        assert!(
+            run(
+                "unit-converter",
+                json!({ "value": -459.68, "from": "F", "to": "C" })
+            )
+            .is_err()
+        );
+        let out = run(
+            "unit-converter",
+            json!({ "value": -459.67, "from": "F", "to": "K" }),
+        )
+        .unwrap();
+        close(&out.data["result"], 0.0, 1e-9);
+        assert!(
+            run(
+                "unit-converter",
+                json!({ "value": 0, "from": "L/100km", "to": "mpg" })
+            )
+            .is_err()
+        );
+        assert!(
+            run(
+                "unit-converter",
+                json!({ "value": 0, "from": "mpg", "to": "L/100km" })
+            )
+            .is_err()
+        );
+        assert!(
+            run(
+                "unit-converter",
+                json!({ "value": 1, "from": "parsec", "to": "m" })
+            )
+            .is_err()
+        );
+        let out = run(
+            "unit-converter",
+            json!({ "value": 20, "from": "°C", "to": "°F" }),
+        )
+        .unwrap();
+        close(&out.data["result"], 68.0, 1e-9);
+        let out = run(
+            "unit-converter",
+            json!({ "value": 1, "from": "µm", "to": "nm" }),
+        )
+        .unwrap();
+        close(&out.data["result"], 1000.0, 1e-9);
     }
 }

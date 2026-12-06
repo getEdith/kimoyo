@@ -292,3 +292,98 @@ fn ascii_gif_and_combine() {
     let sheet = json(&["contact-sheet", s(&a), s(&b), "--columns", "2"]);
     assert!(first_file(&sheet).exists());
 }
+
+#[test]
+fn new_formats_work_through_the_binary() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = photo(dir.path(), "src.png", 48, 32);
+    for (alias, ext, label) in [("png-to-tga", "tga", "TGA"), ("png-to-qoi", "qoi", "QOI")] {
+        let made = json(&[alias, s(&input)]);
+        let file = first_file(&made);
+        assert_eq!(file.extension().unwrap(), ext);
+        let meta = json(&["image-metadata", s(&file)]);
+        assert_eq!(meta["format"], ext);
+        assert_eq!(
+            (meta["width"].as_u64(), meta["height"].as_u64()),
+            (Some(48), Some(32))
+        );
+        let text = kimoyo(&["image-metadata", s(&file)]);
+        assert!(String::from_utf8_lossy(&text.stdout).starts_with(label));
+        let back = first_file(&json(&[
+            "image-convert",
+            s(&file),
+            "--format",
+            "png",
+            "-o",
+            s(&dir.path().join(format!("back-{ext}.png"))),
+        ]));
+        assert_eq!(
+            image::open(&back).unwrap().to_rgba8(),
+            image::open(&input).unwrap().to_rgba8()
+        );
+    }
+    for (format, ext) in [("pnm", "ppm"), ("farbfeld", "ff"), ("hdr", "hdr")] {
+        let made = json(&["image-convert", s(&input), "--format", format]);
+        let file = first_file(&made);
+        assert_eq!(file.extension().unwrap(), ext);
+        let resized = json(&["image-resize", s(&file), "--width", "24"]);
+        assert_eq!(resized["height"], 16);
+        assert_eq!(first_file(&resized).extension().unwrap(), ext);
+    }
+}
+
+#[test]
+fn batches_run_in_parallel_and_keep_order() {
+    let dir = tempfile::tempdir().unwrap();
+    let inputs: Vec<PathBuf> = (1..=12)
+        .map(|index| photo(dir.path(), &format!("p{index:02}.png"), 20 + index, 10))
+        .collect();
+    let mut args = vec!["image-resize"];
+    args.extend(inputs.iter().map(|path| s(path)));
+    let out = dir.path().join("out");
+    args.extend(["--percent", "50", "-o", s(&out)]);
+    let value = json(&args);
+    let sizes: Vec<String> = value["sizes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|size| size.as_str().unwrap().to_owned())
+        .collect();
+    let expected: Vec<String> = (1..=12u32)
+        .map(|index| format!("{}x5", ((20 + index) as f64 / 2.0).round() as u32))
+        .collect();
+    assert_eq!(sizes, expected);
+    for (index, file) in value["files"].as_array().unwrap().iter().enumerate() {
+        let path = PathBuf::from(file["path"].as_str().unwrap());
+        assert_eq!(path, out.join(format!("p{:02}-resized.png", index + 1)));
+    }
+}
+
+#[test]
+fn traces_images_into_svg() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = photo(dir.path(), "art.png", 40, 30);
+    let value = json(&[
+        "image-to-svg",
+        s(&input),
+        "--colors",
+        "3",
+        "--curves",
+        "polygon",
+    ]);
+    let svg = first_file(&value);
+    assert_eq!(svg, dir.path().join("art.svg"));
+    let text = fs::read_to_string(&svg).unwrap();
+    assert!(text.starts_with("<svg") && text.contains("<path"));
+    assert!(value["paths"].as_u64().unwrap() > 0);
+    let rendered = json(&[
+        "svg-to-png",
+        s(&svg),
+        "-o",
+        s(&dir.path().join("art-back.png")),
+    ]);
+    assert_eq!(
+        image::open(first_file(&rendered)).unwrap().dimensions(),
+        (40, 30)
+    );
+}

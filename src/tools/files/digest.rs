@@ -4,17 +4,17 @@ use serde_json::{Map, Value, json};
 
 use super::invalid;
 use crate::output::Output;
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, files, short};
-use crate::tools::security::hashes::{ALGORITHM_CHOICES, Algo, hash_file};
-use crate::{aliases, params};
+use crate::tools::security::hashes::{ALGORITHM_CHOICES, Algo, hash_files};
+use crate::{aliases, examples, params};
 
 pub fn tools() -> Vec<Tool> {
     vec![
         Tool::new(
             "file-hash",
             Category::Files,
-            "Compute MD5, SHA-1, SHA-2, SHA-3, BLAKE3 or CRC32 checksums of files, and verify them against an expected digest",
+            "Compute MD5, SHA-1, SHA-2, SHA-3, BLAKE3, CRC32 or xxHash checksums of files in parallel, and verify them against an expected digest",
             params![
                 files("input", "Files to hash").pos(),
                 choice("algorithm", "Hash algorithm, or all (default: sha256, or every algorithm matching the expected digest's length)", ALGORITHM_CHOICES).optional(),
@@ -22,6 +22,17 @@ pub fn tools() -> Vec<Tool> {
             ],
             file_hash,
         )
+        .examples(examples![
+            example("SHA-256 of a file", r##"{"input":["{txt}"]}"##)
+                .expect("ee5f45811dfb6e6be2b2c6e9e808cf026af41849a8081de6337e66a956a2fcf9"),
+            example("Every checksum of several files", r##"{"input":["{txt}","{csv}"],"algorithm":"all"}"##)
+                .expect("ded0a50bd9b80c3f90ad5426fa5a024e"),
+            example(
+                "Verify a download against its published digest",
+                r##"{"input":["{txt}"],"expected":"sha256:EE5F45811DFB6E6BE2B2C6E9E808CF026AF41849A8081DE6337E66A956A2FCF9"}"##
+            )
+            .expect("OK (sha256 matches)"),
+        ])
         .aliases(aliases![
             alias("checksum-calculator", "Calculate file checksums"),
             alias("checksum-verifier", "Verify a download against its checksum"),
@@ -88,8 +99,9 @@ fn file_hash(args: &Args) -> Result<Output> {
     let mut items = Vec::new();
     let mut lines = Vec::new();
     let mut all_match = true;
-    for path in args.paths("input") {
-        let (size, digests) = hash_file(&path, &algos)?;
+    let paths = args.paths("input");
+    for (path, result) in paths.iter().zip(hash_files(&paths, &algos)) {
+        let (size, digests) = result?;
         let mut map = Map::new();
         let mut matched: Option<&'static str> = None;
         for (algo, bytes) in &digests {

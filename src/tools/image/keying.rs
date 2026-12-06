@@ -5,9 +5,9 @@ use image::{DynamicImage, GrayImage, Luma, Rgba, RgbaImage};
 
 use super::common::{OUT_HELP, hex, invalid, luma, map_each, parse_color, to_u8};
 use crate::output::Output;
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, flag, float, int, out, short};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 pub fn tools() -> Vec<Tool> {
     vec![
@@ -26,6 +26,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             remove_background,
         )
+        .examples(examples![
+            example("Detect and remove a flat background", r##"{"input":["{scan}"],"output":"{out}/cut.png"}"##).expect("format: png"),
+            example("Remove an exact color and trim", r##"{"input":["{greenscreen}"],"color":"#00b140","trim":true,"output":"{out}/subject.png"}"##).expect("width: 120"),
+        ])
         .writes()
         .aliases(aliases![
             alias("remove-white-background", "Make white backgrounds transparent").preset(&[("color", "white"), ("mode", "global")]),
@@ -45,6 +49,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             green_screen,
         )
+        .examples(examples![
+            example("Key out a green screen", r##"{"input":["{greenscreen}"],"output":"{out}/keyed.png"}"##).expect("width: 320"),
+            example("Custom key color with strong spill removal", r##"{"input":["{greenscreen}"],"key":"custom","color":"#00b140","spill":80,"softness":10,"output":"{out}/custom.png"}"##).expect("format: png"),
+        ])
         .writes(),
         Tool::new(
             "signature-extractor",
@@ -60,6 +68,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             signature_extractor,
         )
+        .examples(examples![
+            example("Lift a signature off paper", r##"{"input":["{scan}"],"output":"{out}/signature.png"}"##).expect("format: png"),
+            example("Recolor the ink blue", r##"{"input":["{scan}"],"color":"#1a3a8f","padding":4,"output":"{out}/blue.png"}"##).expect("format: png"),
+        ])
         .writes(),
     ]
 }

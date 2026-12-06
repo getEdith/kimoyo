@@ -1,17 +1,18 @@
-use std::collections::{BTreeMap, HashMap};
+use std::cmp::Reverse;
+use std::collections::{BTreeMap, BinaryHeap, HashMap};
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use data_encoding::HEXLOWER;
 use serde_json::{Value, json};
 use walkdir::{DirEntry, WalkDir};
 
 use super::iso;
 use crate::output::{Output, human_bytes};
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, dir, flag, int};
-use crate::tools::security::hashes::{Algo, hash_file};
-use crate::{aliases, params};
+use crate::tools::security::hashes::{Algo, hash_files};
+use crate::{aliases, examples, params};
 
 pub fn tools() -> Vec<Tool> {
     vec![
@@ -27,6 +28,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             folder_inspector,
         )
+        .examples(examples![
+            example("Summarize a project folder", r##"{"input":"{dir}"}"##).expect("5 files in 2 folders"),
+            example("Only the top level, three largest", r##"{"input":"{dir}","top":3,"max_depth":1}"##)
+                .expect("2 files in 1 folders"),
+        ])
         .aliases(aliases![
             alias("file-size-analyzer", "Find what takes up space in a folder"),
             alias("disk-usage-analyzer", "Summarize disk usage of a folder"),
@@ -42,6 +48,12 @@ pub fn tools() -> Vec<Tool> {
             ],
             duplicate_files,
         )
+        .examples(examples![
+            example("Find identical files", r##"{"input":"{dir}"}"##)
+                .expect("1 duplicate groups among 5 files; 13 B could be freed"),
+            example("Ignore small files", r##"{"input":"{dir}","min_size":100}"##)
+                .expect("0 duplicate groups among 5 files"),
+        ])
         .aliases(aliases![
             alias("duplicate-file-finder", "Find duplicate files"),
             alias("find-duplicates", "Group identical files"),
@@ -106,6 +118,41 @@ fn tally_json(map: &BTreeMap<String, Tally>) -> Vec<Value> {
         .collect()
 }
 
+struct Top<K: Ord> {
+    limit: usize,
+    heap: BinaryHeap<Reverse<(K, Reverse<PathBuf>)>>,
+}
+
+impl<K: Ord + Copy> Top<K> {
+    fn new(limit: usize) -> Self {
+        Self {
+            limit,
+            heap: BinaryHeap::with_capacity(limit + 1),
+        }
+    }
+
+    fn offer(&mut self, key: K, path: &Path) {
+        if self.heap.len() >= self.limit {
+            let Some(Reverse((smallest, Reverse(last)))) = self.heap.peek() else {
+                return;
+            };
+            if key < *smallest || (key == *smallest && path >= last.as_path()) {
+                return;
+            }
+            let _ = self.heap.pop();
+        }
+        self.heap.push(Reverse((key, Reverse(path.to_path_buf()))));
+    }
+
+    fn sorted(self) -> Vec<(K, PathBuf)> {
+        self.heap
+            .into_sorted_vec()
+            .into_iter()
+            .map(|Reverse((key, Reverse(path)))| (key, path))
+            .collect()
+    }
+}
+
 fn folder_inspector(args: &Args) -> Result<Output> {
     let root = args.path("input")?;
     let top = args.usize("top")?;
@@ -118,8 +165,8 @@ fn folder_inspector(args: &Args) -> Result<Output> {
     let mut errors = 0u64;
     let mut by_ext: BTreeMap<String, Tally> = BTreeMap::new();
     let mut by_type: BTreeMap<String, Tally> = BTreeMap::new();
-    let mut largest: Vec<(u64, PathBuf)> = Vec::new();
-    let mut deepest: Vec<(usize, PathBuf)> = Vec::new();
+    let mut largest = Top::new(top);
+    let mut deepest = Top::new(top);
     let mut newest: Option<(std::time::SystemTime, PathBuf)> = None;
     for entry in walker(&root, args.bool("skip_hidden"), max_depth) {
         let Ok(entry) = entry else {
@@ -164,27 +211,16 @@ fn folder_inspector(args: &Args) -> Result<Output> {
         let type_tally = by_type.entry(category(&ext).to_owned()).or_default();
         type_tally.files += 1;
         type_tally.bytes += size;
-        let path = entry.path().to_path_buf();
-        largest.push((size, path.clone()));
-        if largest.len() > top * 4 {
-            largest.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
-            largest.truncate(top);
-        }
-        deepest.push((entry.depth(), path.clone()));
-        if deepest.len() > top * 4 {
-            deepest.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
-            deepest.truncate(top);
-        }
+        largest.offer(size, entry.path());
+        deepest.offer(entry.depth(), entry.path());
         if let Ok(modified) = meta.modified() {
             if newest.as_ref().is_none_or(|(time, _)| modified > *time) {
-                newest = Some((modified, path));
+                newest = Some((modified, entry.path().to_path_buf()));
             }
         }
     }
-    largest.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
-    largest.truncate(top);
-    deepest.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
-    deepest.truncate(top);
+    let largest = largest.sorted();
+    let deepest = deepest.sorted();
     let relative = |path: &Path| relative_to(&root, path);
     let mut lines = vec![
         format!(
@@ -263,24 +299,34 @@ fn duplicate_files(args: &Args) -> Result<Output> {
                 .push(entry.into_path());
         }
     }
-    let mut groups: Vec<(u64, String, Vec<PathBuf>)> = Vec::new();
-    for (size, paths) in by_size.into_iter().filter(|(_, paths)| paths.len() > 1) {
-        let mut by_hash: HashMap<Vec<u8>, Vec<PathBuf>> = HashMap::new();
-        for path in paths {
-            let (_, digests) = hash_file(&path, &[Algo::Blake3])
-                .with_context(|| format!("failed to hash {}", path.display()))?;
-            let digest = digests
-                .into_iter()
-                .next()
-                .map(|(_, bytes)| bytes)
-                .unwrap_or_default();
-            by_hash.entry(digest).or_default().push(path);
-        }
-        for (digest, mut same) in by_hash.into_iter().filter(|(_, same)| same.len() > 1) {
-            same.sort();
-            groups.push((size, HEXLOWER.encode(&digest), same));
-        }
+    let (sizes, paths): (Vec<u64>, Vec<PathBuf>) = by_size
+        .into_iter()
+        .filter(|(_, paths)| paths.len() > 1)
+        .flat_map(|(size, paths)| paths.into_iter().map(move |path| (size, path)))
+        .unzip();
+    let results = hash_files(&paths, &[Algo::Blake3]);
+    let mut by_hash: HashMap<(u64, Vec<u8>), Vec<PathBuf>> = HashMap::new();
+    let mut unreadable = 0u64;
+    for ((size, path), result) in sizes.into_iter().zip(paths).zip(results) {
+        let Ok((_, digests)) = result else {
+            unreadable += 1;
+            continue;
+        };
+        let digest = digests
+            .into_iter()
+            .next()
+            .map(|(_, bytes)| bytes)
+            .unwrap_or_default();
+        by_hash.entry((size, digest)).or_default().push(path);
     }
+    let mut groups: Vec<(u64, String, Vec<PathBuf>)> = by_hash
+        .into_iter()
+        .filter(|(_, same)| same.len() > 1)
+        .map(|((size, digest), mut same)| {
+            same.sort();
+            (size, HEXLOWER.encode(&digest), same)
+        })
+        .collect();
     groups.sort_by(|a, b| {
         let wasted = |group: &(u64, String, Vec<PathBuf>)| group.0 * (group.2.len() as u64 - 1);
         wasted(b).cmp(&wasted(a)).then(a.2.cmp(&b.2))
@@ -306,6 +352,7 @@ fn duplicate_files(args: &Args) -> Result<Output> {
         lines.join("\n"),
         json!({
             "scanned": scanned,
+            "unreadable": unreadable,
             "wasted_bytes": wasted,
             "groups": groups.iter().map(|(size, hash, paths)| json!({
                 "size": size,
@@ -374,6 +421,99 @@ mod tests {
             json!({ "input": dir.path().display().to_string(), "skip_hidden": true }),
         );
         assert_eq!(output.data["files"], 5);
+    }
+
+    #[test]
+    fn top_lists_break_ties_by_path_and_respect_limits() {
+        let dir = tempfile::tempdir().unwrap();
+        for name in ["d.bin", "b.bin", "a.bin", "c.bin", "e.bin"] {
+            fs::write(dir.path().join(name), [0u8; 10]).unwrap();
+        }
+        fs::write(dir.path().join("big ünï.bin"), [0u8; 50]).unwrap();
+        let output = run(
+            "folder-inspector",
+            json!({ "input": dir.path().display().to_string(), "top": 3 }),
+        );
+        let largest: Vec<&str> = output.data["largest"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|item| item["path"].as_str().unwrap())
+            .collect();
+        assert_eq!(largest, vec!["big ünï.bin", "a.bin", "b.bin"]);
+        let mut top = Top::new(2);
+        for (key, name) in [(1, "z"), (5, "y"), (5, "x"), (3, "w"), (5, "a")] {
+            top.offer(key, Path::new(name));
+        }
+        assert_eq!(
+            top.sorted(),
+            vec![(5, PathBuf::from("a")), (5, PathBuf::from("x"))]
+        );
+    }
+
+    #[test]
+    fn handles_empty_folders_and_links() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir_all(dir.path().join("nothing/here")).unwrap();
+        let output = run(
+            "folder-inspector",
+            json!({ "input": dir.path().display().to_string() }),
+        );
+        assert_eq!(output.data["files"], 0);
+        assert_eq!(output.data["folders"], 2);
+        assert_eq!(output.data["bytes"], 0);
+        assert!(output.data["newest"].is_null());
+        let dupes = run(
+            "duplicate-files",
+            json!({ "input": dir.path().display().to_string() }),
+        );
+        assert_eq!(dupes.data["scanned"], 0);
+        assert!(dupes.text.starts_with("0 duplicate groups among 0 files"));
+        #[cfg(unix)]
+        {
+            fs::write(dir.path().join("real.txt"), "same bytes").unwrap();
+            std::os::unix::fs::symlink(dir.path().join("real.txt"), dir.path().join("link.txt"))
+                .unwrap();
+            std::os::unix::fs::symlink(dir.path(), dir.path().join("nothing/loop")).unwrap();
+            let output = run(
+                "folder-inspector",
+                json!({ "input": dir.path().display().to_string() }),
+            );
+            assert_eq!(output.data["files"], 1);
+            assert_eq!(output.data["symlinks"], 2);
+            let dupes = run(
+                "duplicate-files",
+                json!({ "input": dir.path().display().to_string() }),
+            );
+            assert_eq!(dupes.data["groups"].as_array().unwrap().len(), 0);
+        }
+    }
+
+    #[test]
+    fn duplicates_need_equal_size_and_content() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("one.bin"), "AAAA").unwrap();
+        fs::write(dir.path().join("two.bin"), "AAAB").unwrap();
+        fs::write(dir.path().join("three .bin"), "AAAA").unwrap();
+        fs::write(dir.path().join("empty1"), "").unwrap();
+        fs::write(dir.path().join("empty2"), "").unwrap();
+        let output = run(
+            "duplicate-files",
+            json!({ "input": dir.path().display().to_string() }),
+        );
+        assert_eq!(
+            output.data["groups"],
+            json!([{
+                "size": 4,
+                "blake3": HEXLOWER.encode(blake3::hash(b"AAAA").as_bytes()),
+                "files": ["one.bin", "three .bin"],
+            }])
+        );
+        let output = run(
+            "duplicate-files",
+            json!({ "input": dir.path().display().to_string(), "min_size": 0 }),
+        );
+        assert_eq!(output.data["groups"].as_array().unwrap().len(), 2);
     }
 
     #[test]

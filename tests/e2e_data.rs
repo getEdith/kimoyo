@@ -337,3 +337,118 @@ fn conversions_and_mock_data() {
     let bad_schema = kimoyo(&["mock-data", "--schema", "x:nope"]);
     assert_eq!(bad_schema.code, 2);
 }
+
+#[test]
+fn large_streams_match_printed_output() {
+    let dir = tempfile::tempdir().unwrap();
+    let csv_path = dir.path().join("big.csv");
+    let original = sample_csv(20_000);
+    fs::write(&csv_path, &original).unwrap();
+    for layout in ["objects", "arrays", "ndjson"] {
+        let path = dir.path().join(format!("big-{layout}.json"));
+        let written = json(&[
+            "csv-to-json",
+            "--text-file",
+            &text(&csv_path),
+            "--layout",
+            layout,
+            "--typed",
+            "--output",
+            &text(&path),
+        ]);
+        assert_eq!(written["rows"], 20_000);
+        let printed = ok(&[
+            "csv-to-json",
+            "--text-file",
+            &text(&csv_path),
+            "--layout",
+            layout,
+            "--typed",
+        ]);
+        assert_eq!(fs::read_to_string(&path).unwrap(), printed, "{layout}");
+    }
+    let lines = fs::read_to_string(dir.path().join("big-ndjson.json")).unwrap();
+    assert_eq!(lines.lines().count(), 20_000);
+    let back = dir.path().join("back.csv");
+    ok(&[
+        "json-to-csv",
+        "--text-file",
+        &text(&dir.path().join("big-objects.json")),
+        "--output",
+        &text(&back),
+    ]);
+    let rows = fs::read_to_string(&back).unwrap();
+    assert_eq!(
+        rows.lines().next(),
+        Some("id,name,city,score,active,joined")
+    );
+    let mock = dir.path().join("users.json");
+    let written = json(&[
+        "mock-data",
+        "--count",
+        "20000",
+        "--seed",
+        "3",
+        "--output",
+        &text(&mock),
+    ]);
+    assert_eq!(written["records"], 20_000);
+    let users: Vec<Value> = serde_json::from_str(&fs::read_to_string(&mock).unwrap()).unwrap();
+    assert_eq!(users.len(), 20_000);
+    assert_eq!(users[19_999]["id"], 20_000);
+}
+
+#[test]
+fn failed_conversions_leave_no_file_and_exit_2() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("never.csv");
+    let bad = kimoyo(&["json-to-csv", "[{\"a\":1},5]", "--output", &text(&out)]);
+    assert_eq!(bad.code, 2);
+    assert!(
+        bad.stderr
+            .contains("record 2 is a number; every record must be an object"),
+        "{}",
+        bad.stderr
+    );
+    assert!(!out.exists());
+    let nested = dir.path().join("never.json");
+    let clash = kimoyo(&[
+        "csv-to-json",
+        "a,a.b\n1,2",
+        "--unflatten",
+        "--output",
+        &text(&nested),
+    ]);
+    assert_eq!(clash.code, 2, "{}", clash.stderr);
+    assert!(!nested.exists());
+    let binary = dir.path().join("binary.csv");
+    fs::write(&binary, [b'a', b'\n', 0xc3, 0x28, b'\n']).unwrap();
+    let invalid = kimoyo(&["csv-to-json", "--text-file", &text(&binary)]);
+    assert_eq!(invalid.code, 2);
+    assert!(
+        invalid.stderr.contains("is not UTF-8 text"),
+        "{}",
+        invalid.stderr
+    );
+    let empty = kimoyo(&["csv-to-json", ""]);
+    assert_eq!(empty.code, 2);
+}
+
+#[test]
+fn csv_inputs_with_bom_crlf_and_ragged_rows() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("excel.csv");
+    fs::write(
+        &path,
+        "\u{feff}name;note\r\nZoë;\"multi\r\nline\"\r\nBob\r\n李;x;extra\r\n",
+    )
+    .unwrap();
+    assert_eq!(
+        ok(&["csv-to-json", "--text-file", &text(&path), "--indent", "0"]),
+        "[{\"name\":\"Zoë\",\"note\":\"multi\\r\\nline\",\"column_3\":\"\"},{\"name\":\"Bob\",\"note\":\"\",\"column_3\":\"\"},{\"name\":\"李\",\"note\":\"x\",\"column_3\":\"extra\"}]\n"
+    );
+    let report = json(&["csv-validate", "--text-file", &text(&path)]);
+    assert_eq!(report["errors"], 2);
+    let table = ok(&["csv-to-markdown", "--text-file", &text(&path)]);
+    assert!(table.contains("| Zoë  | multi\\nline | "), "{table}");
+}

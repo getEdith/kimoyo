@@ -7,9 +7,9 @@ use serde_json::json;
 use super::hashes::{Algo, hmac};
 use super::{invalid, random_bytes};
 use crate::output::Output;
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, flag, int, short};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 pub fn tools() -> Vec<Tool> {
     vec![
@@ -29,6 +29,17 @@ pub fn tools() -> Vec<Tool> {
             ],
             totp_generator,
         )
+        .examples(examples![
+            example("Code for a Base32 secret at a fixed time", r##"{"secret":"GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ","time":59,"digits":8}"##)
+                .expect("94287082"),
+            example(
+                "Code from an otpauth:// URI",
+                r##"{"secret":"otpauth://totp/ACME%20Co:alice@example.com?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=ACME%20Co&digits=8","time":1111111109}"##
+            )
+            .expect("07081804"),
+            example("Create a new secret", r##"{"new":true,"issuer":"Kimoyo","account":"ada@example.com"}"##)
+                .expect("otpauth://totp/Kimoyo:ada%40example.com?secret="),
+        ])
         .aliases(aliases![
             alias("2fa-code-generator", "Get the current two-factor authentication code"),
             alias("otp-generator", "Generate one-time passwords"),

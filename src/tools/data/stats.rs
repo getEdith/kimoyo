@@ -7,9 +7,9 @@ use serde_json::{Value, json};
 use super::table::{self, format_number, parse_number};
 use super::{DATA_MAX, DELIMITER, invalid};
 use crate::output::Output;
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, Param, choice, float, list, short, text};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 const NUMBERS_IN: Param = text(
     "text",
@@ -34,6 +34,10 @@ pub fn tools() -> Vec<Tool> {
             params![NUMBERS_IN, COLUMN, DELIMITER],
             statistics,
         )
+        .examples(examples![
+            example("Numbers separated by spaces", r##"{"text":"4 8 15 16 23 42"}"##).expect("Std dev (sample)          13.490738"),
+            example("One CSV column", r##"{"text_file":"{csv}","column":"age"}"##).expect("Mean                      41.5"),
+        ])
         .aliases(aliases![
             alias("standard-deviation", "Sample and population standard deviation"),
             alias("standard-deviation-calculator", "Population and sample standard deviation"),
@@ -54,6 +58,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             percentile,
         )
+        .examples(examples![
+            example("Chosen percentiles and a rank", r##"{"text":"1 2 3 4 5 6 7 8 9 10","p":["50","90"],"rank":7}"##).expect("p50: 5.5\np90: 9.1\n7 is at percentile rank 65"),
+            example("Nearest rank on a CSV column", r##"{"text_file":"{csv}","column":"score","method":"nearest","p":["50"]}"##).expect("p50: 91.5"),
+        ])
         .aliases(aliases![
             alias("percentile-calculator", "Percentiles and percentile rank"),
         ]),
@@ -366,5 +374,38 @@ mod tests {
         assert_eq!(exclusive.text, "p25: 17.5\n35 is at percentile rank 50");
         let bad = run("percentile", json!({ "text": values, "p": ["101"] })).unwrap_err();
         assert!(bad.downcast_ref::<crate::spec::Invalid>().is_some());
+    }
+
+    #[test]
+    fn extreme_magnitudes_stay_readable() {
+        let output = run("statistics", json!({ "text": "1e308 1e308 -1e308" })).unwrap();
+        assert!(
+            output.text.contains("Max                       1e308"),
+            "{}",
+            output.text
+        );
+        assert!(
+            output.text.contains("Min                       -1e308"),
+            "{}",
+            output.text
+        );
+        let tiny = run("statistics", json!({ "text": "0.0000001 0.0000003" })).unwrap();
+        assert!(
+            tiny.text.contains("Mean                      2e-7"),
+            "{}",
+            tiny.text
+        );
+        let single = run("statistics", json!({ "text": "42" })).unwrap();
+        assert!(
+            single.text.contains("Count                     1"),
+            "{}",
+            single.text
+        );
+        let rank = run(
+            "percentile",
+            json!({ "text": "5", "p": ["0", "100"], "rank": 5 }),
+        )
+        .unwrap();
+        assert!(rank.text.starts_with("p0: 5\np100: 5"), "{}", rank.text);
     }
 }

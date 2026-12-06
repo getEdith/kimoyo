@@ -6,9 +6,9 @@ use serde_json::{Value, json};
 
 use super::{extension_for, invalid};
 use crate::output::Output;
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, short, text};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 pub fn tools() -> Vec<Tool> {
     vec![
@@ -19,6 +19,11 @@ pub fn tools() -> Vec<Tool> {
             params![short("query", "Code (404), class (5xx) or keyword (redirect, rate limit); leave out to list all").len(1, 100).optional().pos()],
             http_status,
         )
+        .examples(examples![
+            example("Look up a code", r##"{"query":"418"}"##).expect("418 I'm a teapot"),
+            example("Search by keyword", r##"{"query":"rate limit"}"##).expect("429 Too Many Requests"),
+            example("Every redirect", r##"{"query":"3xx"}"##).expect("\"count\":8"),
+        ])
         .aliases(aliases![
             alias("http-status-codes", "Every HTTP status code explained"),
             alias("status-code-lookup", "What an HTTP status code means"),
@@ -30,6 +35,10 @@ pub fn tools() -> Vec<Tool> {
             params![short("query", "Header name or keyword (cache, cors, security); leave out to list all").len(1, 100).optional().pos()],
             http_headers,
         )
+        .examples(examples![
+            example("One header", r##"{"query":"content-security-policy"}"##).expect("Content-Security-Policy (response)"),
+            example("CORS headers", r##"{"query":"cors"}"##).expect("Access-Control-Allow-Origin"),
+        ])
         .aliases(aliases![
             alias("http-headers-reference", "HTTP header reference"),
             alias("http-header-lookup", "What an HTTP header does"),
@@ -41,6 +50,11 @@ pub fn tools() -> Vec<Tool> {
             params![short("query", "Extension (png, .tar.gz), file name (photo.JPG) or MIME type (image/webp, image/*)").len(1, 255).pos()],
             mime_lookup,
         )
+        .examples(examples![
+            example("From a file name", r##"{"query":"photo.JPG"}"##).expect("MIME type: image/jpeg"),
+            example("Extensions for a MIME type", r##"{"query":"image/webp"}"##).expect("Preferred extension: .webp"),
+            example("Compound extension", r##"{"query":"archive.tar.gz"}"##).expect("application/gzip"),
+        ])
         .aliases(aliases![
             alias("mime-type-lookup", "MIME type and extension lookup"),
             alias("mime-types", "File extension to MIME type"),
@@ -52,6 +66,11 @@ pub fn tools() -> Vec<Tool> {
             params![text("user_agent", "The User-Agent header value").pos().len(1, 4096).no_file()],
             user_agent,
         )
+        .examples(examples![
+            example("iPhone Safari", r##"{"user_agent":"Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1"}"##).expect("OS:      iOS 17.4"),
+            example("Edge on Windows", r##"{"user_agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36 Edg/124.0.2478.51"}"##).expect("Browser: Edge 124.0.2478.51"),
+            example("Search crawler", r##"{"user_agent":"Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"}"##).expect("Browser: Googlebot 2.1"),
+        ])
         .aliases(aliases![
             alias("user-agent-parser", "Parse user agent strings"),
             alias("ua-parser", "Read browser and OS from a user agent"),
@@ -1267,7 +1286,10 @@ fn user_agent(args: &Args) -> Result<Output> {
     };
     let mut browser = unknown(name);
     let mut browser_version = unknown(version);
-    let checks: [(&str, &str); 9] = [
+    let checks: [(&str, &str); 12] = [
+        ("Googlebot", r"Googlebot/([\d.]+)"),
+        ("Bingbot", r"(?i)bingbot/([\d.]+)"),
+        ("GPTBot", r"GPTBot/([\d.]+)"),
         ("Edge", r"(?:Edg|EdgA|EdgiOS)/([\d.]+)"),
         ("Opera", r"(?:OPR|OPiOS)/([\d.]+)"),
         ("Samsung Internet", r"SamsungBrowser/([\d.]+)"),
@@ -1352,14 +1374,20 @@ fn user_agent(args: &Args) -> Result<Output> {
             .as_str()
             .map_or_else(|| "unknown".to_owned(), str::to_owned)
     };
+    let line = |label: &str, part: &Value| {
+        format!(
+            "{label}{} {}",
+            show(&part["name"]),
+            part["version"].as_str().unwrap_or_default()
+        )
+        .trim_end()
+        .to_owned()
+    };
     let mut text = format!(
-        "Browser: {} {}\nEngine:  {} {}\nOS:      {} {}\nDevice:  {}",
-        show(&data["browser"]["name"]),
-        data["browser"]["version"].as_str().unwrap_or_default(),
-        show(&data["engine"]["name"]),
-        data["engine"]["version"].as_str().unwrap_or_default(),
-        show(&data["os"]["name"]),
-        data["os"]["version"].as_str().unwrap_or_default(),
+        "{}\n{}\n{}\nDevice:  {}",
+        line("Browser: ", &data["browser"]),
+        line("Engine:  ", &data["engine"]),
+        line("OS:      ", &data["os"]),
         device_type
     );
     if let Some(model) = data["device"]["model"].as_str() {
@@ -1455,5 +1483,94 @@ mod tests {
         assert_eq!(out.data["isBot"], true);
         let out = run("user-agent", json!({ "user_agent": "curl/8.7.1" })).unwrap();
         assert_eq!(out.data["browser"]["name"], "curl");
+    }
+
+    #[test]
+    fn status_classes_and_misses() {
+        assert_eq!(
+            run("http-status", json!({ "query": "1xx" })).unwrap().data["count"],
+            4
+        );
+        let out = run("http-status", json!({ "query": "5XX" })).unwrap();
+        assert!(
+            out.data["statuses"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|status| status["class"] == "Server error")
+        );
+        for bad in ["9xx", "abc", "0"] {
+            let error = run("http-status", json!({ "query": bad })).unwrap_err();
+            assert!(
+                error.downcast_ref::<crate::spec::Invalid>().is_some(),
+                "{bad}"
+            );
+        }
+        let out = run("http-status", json!({ "query": "  404 " })).unwrap();
+        assert_eq!(
+            out.text,
+            "404 Not Found\n    No resource exists at this URL.\n"
+        );
+    }
+
+    #[test]
+    fn mime_wildcards_and_case() {
+        let out = run("mime-lookup", json!({ "query": "image/*" })).unwrap();
+        assert!(out.data["preferredExtension"].is_null());
+        assert!(
+            out.data["extensions"]
+                .as_array()
+                .unwrap()
+                .contains(&json!("png"))
+        );
+        let out = run("mime-lookup", json!({ "query": "font/woff2" })).unwrap();
+        assert_eq!(
+            out.text,
+            "font/woff2\nPreferred extension: .woff2\nAll extensions: woff2"
+        );
+        let out = run("mime-lookup", json!({ "query": ".TAR.GZ" })).unwrap();
+        assert_eq!(out.data["mime"], "application/gzip");
+        assert!(run("mime-lookup", json!({ "query": "x-nope/zzz" })).is_err());
+    }
+
+    #[test]
+    fn user_agent_text_and_bots() {
+        let out = run("user-agent", json!({ "user_agent": "x" })).unwrap();
+        assert_eq!(
+            out.text,
+            "Browser: unknown\nEngine:  unknown\nOS:      unknown\nDevice:  unknown"
+        );
+        let out = run(
+            "user-agent",
+            json!({ "user_agent": "Googlebot/2.1 (+http://www.google.com/bot.html)" }),
+        )
+        .unwrap();
+        assert!(out.text.starts_with("Browser: Googlebot 2.1\n"));
+        assert_eq!(out.data["isBot"], true);
+        let out = run(
+            "user-agent",
+            json!({ "user_agent": "Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)" }),
+        )
+        .unwrap();
+        assert_eq!(out.data["browser"]["name"], "Bingbot");
+        assert_eq!(out.data["browser"]["major"], "2");
+        let ipad = "Mozilla/5.0 (iPad; CPU OS 17_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/120.0.6099.119 Mobile/15E148 Safari/604.1";
+        let out = run("user-agent", json!({ "user_agent": ipad })).unwrap();
+        assert_eq!(
+            out.text,
+            "Browser: Chrome 120.0.6099.119\nEngine:  WebKit 605.1.15\nOS:      iPadOS 17.2\nDevice:  tablet (Apple iPad)"
+        );
+        let samsung = "Mozilla/5.0 (Linux; Android 13; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/23.0 Chrome/115.0.0.0 Mobile Safari/537.36";
+        let out = run("user-agent", json!({ "user_agent": samsung })).unwrap();
+        assert_eq!(out.data["browser"]["name"], "Samsung Internet");
+        assert_eq!(out.data["device"]["vendor"], "Samsung");
+        assert_eq!(out.data["isMobile"], true);
+        let out = run(
+            "user-agent",
+            json!({ "user_agent": "python-requests/2.31.0" }),
+        )
+        .unwrap();
+        assert_eq!(out.data["browser"]["name"], "Python requests");
+        assert_eq!(out.data["browser"]["version"], "2.31.0");
     }
 }

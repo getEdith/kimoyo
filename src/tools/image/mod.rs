@@ -12,9 +12,16 @@ mod keying;
 mod meta;
 mod pixel;
 mod text_draw;
+mod vector;
 
 #[cfg(test)]
+pub mod edge_tests;
+#[cfg(test)]
+mod property_tests;
+#[cfg(test)]
 mod tests;
+
+pub use common::parallel;
 
 pub const INPUT: Param = file("input", "Image file").pos();
 pub const INPUTS: Param = files("input", "One or more image files").pos();
@@ -30,5 +37,6 @@ pub fn tools() -> Vec<Tool> {
     tools.extend(compose::tools());
     tools.extend(animate::tools());
     tools.extend(keying::tools());
+    tools.extend(vector::tools());
     tools
 }

@@ -6,13 +6,14 @@ use anyhow::Result;
 use heck::ToSnakeCase;
 use regex::Regex;
 use serde_json::{Value, json};
+use unicode_width::UnicodeWidthStr as _;
 
 use super::table::{self, Table, format_number, is_bool, is_date, is_integer, parse_number};
 use super::{DATA_MAX, DELIMITER, OUT, emit, invalid};
 use crate::output::Output;
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, Param, choice, flag, int, list, short, text};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 const CSV_IN: Param = text("text", "CSV data").pos().len(1, DATA_MAX);
 const NO_HEADER: Param = flag(
@@ -29,6 +30,10 @@ pub fn tools() -> Vec<Tool> {
             params![CSV_IN, DELIMITER, NO_HEADER],
             csv_analyze,
         )
+        .examples(examples![
+            example("Profile a file", r##"{"text_file":"{csv}"}"##).expect("age     integer       6      0       5     23     85   41.5      36"),
+            example("Semicolon data", r##"{"text":"a;b\n1;x\n2;y","delimiter":"semicolon"}"##).expect("2 rows, 2 columns, semicolon separated"),
+        ])
         .aliases(aliases![
             alias("csv-analyzer", "Profile CSV columns"),
             alias("csv-profile", "Profile CSV columns"),
@@ -49,6 +54,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             csv_clean,
         )
+        .examples(examples![
+            example("Every cleanup step", r##"{"text":"  Name ,Age\n Ada , 36\n,\nAda,36\n"}"##).expect("name,age\nAda,36\n"),
+            example("Only remove duplicate rows", r##"{"text_file":"{csv}","dedupe":true,"output":"{out}/clean.csv"}"##).expect("Wrote "),
+        ])
         .writes()
         .aliases(aliases![alias("csv-cleaner", "Clean up messy CSV")]),
         Tool::new(
@@ -67,6 +76,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             csv_duplicates,
         )
+        .examples(examples![
+            example("Report duplicate rows", r##"{"text_file":"{csv}"}"##).expect("lines 2, 6: Ada, 36, London, 91.5"),
+            example("Keep the first row per name", r##"{"text_file":"{csv}","action":"remove","columns":["name"]}"##).expect("Zoë,23,Zürich,\nGrace,85,Arlington,99"),
+            example("Rows whose email repeats in any case", r##"{"text":"email\nA@x.com\na@x.com\nb@x.com","action":"extract","ignore_case":true}"##).expect("email\nA@x.com\na@x.com\n"),
+        ])
         .writes()
         .aliases(aliases![alias("csv-dedupe", "Remove duplicate CSV rows").preset(&[("action", "remove")])]),
         Tool::new(
@@ -86,6 +100,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             csv_missing,
         )
+        .examples(examples![
+            example("Report missing values", r##"{"text_file":"{csv}"}"##).expect("score: 1 missing (16.7%) on line 5"),
+            example("Fill with the column mean", r##"{"text_file":"{csv}","action":"fill","fill":"mean","columns":["score"]}"##).expect("Zoë,23,Zürich,89.45"),
+            example("Drop incomplete rows", r##"{"text_file":"{csv}","action":"drop","output":"{out}/complete.csv"}"##).expect("Wrote "),
+        ])
         .writes()
         .aliases(aliases![alias("csv-missing-values", "Find and fill missing CSV values")]),
         Tool::new(
@@ -104,6 +123,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             csv_split_column,
         )
+        .examples(examples![
+            example("Split full names", r##"{"text":"id,full\n1,Ada Lovelace\n2,Linus Torvalds","column":"full","separator":" ","into":["first","last"]}"##).expect("id,first,last\n1,Ada,Lovelace\n2,Linus,Torvalds"),
+            example("Keep the original column", r##"{"text":"tags\na;b","column":"tags","separator":";","keep":true}"##).expect("tags,tags_1,tags_2\na;b,a,b"),
+        ])
         .writes(),
         Tool::new(
             "csv-merge-columns",
@@ -121,6 +144,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             csv_merge_columns,
         )
+        .examples(examples![
+            example("Join first and last name", r##"{"text":"first,last,age\nAda,Lovelace,36","columns":["first","last"],"name":"full"}"##).expect("full,age\nAda Lovelace,36"),
+            example("Address without empty parts", r##"{"text":"street,city,zip\nMain St,,10001","columns":["street","city","zip"],"separator":", ","skip_empty":true,"name":"address"}"##).expect("address\n\"Main St, 10001\""),
+        ])
         .writes(),
         Tool::new(
             "csv-sort-filter",
@@ -139,6 +166,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             csv_sort_filter,
         )
+        .examples(examples![
+            example("Filter, sort and select", r##"{"text_file":"{csv}","where":["age >= 30"],"sort":["age:desc"],"select":["name","age"]}"##).expect("name,age\nGrace,85\n\"Doe, Jane\",41\nAda,36"),
+            example("First city containing on", r##"{"text_file":"{csv}","where":["city contains on"],"limit":1}"##).expect("name,age,city,score\nAda,36,London,91.5\n"),
+            example("Match any condition", r##"{"text_file":"{csv}","where":["score empty","name startswith G"],"any":true,"select":["name"]}"##).expect("name\nZoë\nGrace"),
+        ])
         .writes()
         .aliases(aliases![
             alias("csv-studio", "Sort, filter and select CSV columns"),
@@ -157,6 +189,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             csv_delimiter,
         )
+        .examples(examples![
+            example("Comma to semicolon", r##"{"text_file":"{csv}","to":"semicolon"}"##).expect("name;age;city;score\nAda;36;London;91.5"),
+            example("TSV to CSV with quoting", r##"{"text":"a\tb\n1\tx,y","delimiter":"tab","to":"comma"}"##).expect("a,b\n1,\"x,y\""),
+        ])
         .writes()
         .aliases(aliases![
             alias("csv-delimiter-converter", "Change the CSV separator"),
@@ -175,6 +211,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             csv_validate,
         )
+        .examples(examples![
+            example("Find ragged rows and blank lines", r##"{"text":"a,b\n1,2,3\n\n4\n"}"##).expect("line 2: error: row has 3 fields, expected 2\nline 3: warning: blank line"),
+            example("A clean file", r##"{"text_file":"{csv}"}"##).expect("Valid CSV: 6 rows, 4 columns, comma separated"),
+        ])
         .aliases(aliases![
             alias("csv-validator", "Find problems in CSV"),
             alias("csv-lint", "Find problems in CSV"),
@@ -193,12 +233,25 @@ pub fn tools() -> Vec<Tool> {
             ],
             csv_format,
         )
+        .examples(examples![
+            example("Aligned text table", r##"{"text_file":"{csv}"}"##).expect("Doe, Jane   41  New York   77.25"),
+            example("Markdown table", r##"{"text_file":"{csv}","style":"markdown"}"##).expect("| --------- | --: | --------- | ----: |"),
+            example("Cut long cells", r##"{"text":"id,note\n1,a very long note indeed","max_width":8}"##),
+        ])
         .writes()
         .aliases(aliases![
             alias("csv-formatter", "Align CSV as a readable table"),
             alias("csv-to-markdown", "Convert CSV to a Markdown table").preset(&[("style", "markdown")]),
         ]),
     ]
+}
+
+fn plural(count: usize, word: &str) -> String {
+    if count == 1 {
+        format!("1 {word}")
+    } else {
+        format!("{count} {word}s")
+    }
 }
 
 fn csv_result(args: &Args, table: &Table, delimiter: u8, extra: Value) -> Result<Output> {
@@ -361,7 +414,7 @@ fn align(lines: &[Vec<String>], right: &[bool]) -> String {
             lines
                 .iter()
                 .filter_map(|line| line.get(index))
-                .map(|cell| cell.chars().count())
+                .map(|cell| cell.width())
                 .max()
                 .unwrap_or(0)
         })
@@ -370,7 +423,7 @@ fn align(lines: &[Vec<String>], right: &[bool]) -> String {
     for (row, line) in lines.iter().enumerate() {
         let mut cells = Vec::new();
         for (index, cell) in line.iter().enumerate() {
-            let pad = widths[index].saturating_sub(cell.chars().count());
+            let pad = widths[index].saturating_sub(cell.width());
             if right.get(index).copied().unwrap_or(false) && row > 0 {
                 cells.push(format!("{}{cell}", " ".repeat(pad)));
             } else {
@@ -550,12 +603,13 @@ fn csv_duplicates(args: &Args) -> Result<Output> {
         }
         _ => {
             let mut text = if repeated.is_empty() {
-                format!("No duplicates among {} rows", table.rows.len())
+                format!("No duplicates among {}", plural(table.rows.len(), "row"))
             } else {
                 format!(
-                    "{duplicate_rows} duplicate rows in {} groups (of {} rows):\n",
-                    repeated.len(),
-                    table.rows.len()
+                    "{} in {} (of {}):\n",
+                    plural(duplicate_rows, "duplicate row"),
+                    plural(repeated.len(), "group"),
+                    plural(table.rows.len(), "row")
                 )
             };
             let mut report = Vec::new();
@@ -736,10 +790,11 @@ fn csv_missing(args: &Args) -> Result<Output> {
                     };
                     let _ = writeln!(
                         text,
-                        "{}: {} missing ({}%) on lines {}{more}",
+                        "{}: {} missing ({}%) on {} {}{more}",
                         table.headers[column],
                         gaps.len(),
                         format_number((percent * 10.0).round() / 10.0),
+                        if lines.len() == 1 { "line" } else { "lines" },
                         shown.join(", ")
                     );
                 }
@@ -751,12 +806,17 @@ fn csv_missing(args: &Args) -> Result<Output> {
                 }));
             }
             let summary = if rows_with_missing.is_empty() {
-                format!("No missing values in {} rows", table.rows.len())
+                format!("No missing values in {}", plural(table.rows.len(), "row"))
             } else {
                 format!(
-                    "{} of {} rows have missing values",
+                    "{} of {} {} missing values",
                     rows_with_missing.len(),
-                    table.rows.len()
+                    plural(table.rows.len(), "row"),
+                    if rows_with_missing.len() == 1 {
+                        "has"
+                    } else {
+                        "have"
+                    }
                 )
             };
             let text = if text.is_empty() {
@@ -1284,7 +1344,10 @@ fn csv_validate(args: &Args) -> Result<Output> {
                 line: *line,
                 field: None,
                 severity: "error",
-                message: format!("row has {} fields, expected {expected}", fields.len()),
+                message: format!(
+                    "row has {}, expected {expected}",
+                    plural(fields.len(), "field")
+                ),
             });
         }
     }
@@ -1303,12 +1366,14 @@ fn csv_validate(args: &Args) -> Result<Output> {
         )
     } else {
         format!(
-            "Invalid CSV: {errors} errors in {rows} rows ({expected} columns expected, {} separated)",
+            "Invalid CSV: {} in {} ({expected} columns expected, {} separated)",
+            plural(errors, "error"),
+            plural(rows, "row"),
             table::delimiter_name(delimiter)
         )
     };
     if warnings > 0 {
-        let _ = write!(text_out, ", {warnings} warnings");
+        let _ = write!(text_out, ", {}", plural(warnings, "warning"));
     }
     for issue in issues.iter().take(max) {
         let place = issue.field.map_or_else(
@@ -1379,7 +1444,7 @@ fn csv_format(args: &Args) -> Result<Output> {
                 lines
                     .iter()
                     .filter_map(|line| line.get(index))
-                    .map(|cell| cell.replace('|', "\\|").chars().count())
+                    .map(|cell| cell.replace('|', "\\|").width())
                     .max()
                     .unwrap_or(0)
                     .max(3)
@@ -1392,7 +1457,7 @@ fn csv_format(args: &Args) -> Result<Output> {
                 .enumerate()
                 .map(|(index, cell)| {
                     let cell = cell.replace('|', "\\|");
-                    let pad = widths[index].saturating_sub(cell.chars().count());
+                    let pad = widths[index].saturating_sub(cell.width());
                     if numeric[index] && row > 0 {
                         format!("{}{cell}", " ".repeat(pad))
                     } else {
@@ -1483,7 +1548,7 @@ mod tests {
         let report = run("csv-duplicates", json!({ "text": PEOPLE })).unwrap();
         assert_eq!(
             report.text,
-            "1 duplicate rows in 1 groups (of 4 rows):\nlines 2, 5: Ada, 36, London, 2020-01-05"
+            "1 duplicate row in 1 group (of 4 rows):\nlines 2, 5: Ada, 36, London, 2020-01-05"
         );
         let removed = run(
             "csv-duplicates",
@@ -1509,7 +1574,7 @@ mod tests {
         let report = run("csv-missing", json!({ "text": data })).unwrap();
         assert_eq!(
             report.text,
-            "1 of 3 rows have missing values\n\na: 1 missing (33.3%) on lines 3\nb: 1 missing (33.3%) on lines 3"
+            "1 of 3 rows has missing values\n\na: 1 missing (33.3%) on line 3\nb: 1 missing (33.3%) on line 3"
         );
         let mean = run(
             "csv-missing",
@@ -1651,6 +1716,131 @@ mod tests {
         assert_eq!(
             markdown.text,
             "| item        | qty |\n| ----------- | --: |\n| apple       |   3 |\n| pipe\\|fruit |  12 |"
+        );
+    }
+
+    fn text_of(name: &str, args: Value) -> String {
+        run(name, args).unwrap().text
+    }
+
+    #[test]
+    fn pluralizes_messages() {
+        assert_eq!(
+            text_of("csv-validate", json!({ "text": "a,b\n1\n" })),
+            "Invalid CSV: 1 error in 1 row (2 columns expected, comma separated)\nline 2: error: row has 1 field, expected 2"
+        );
+        assert_eq!(
+            text_of("csv-duplicates", json!({ "text": "a\n1\n2\n" })),
+            "No duplicates among 2 rows"
+        );
+        assert_eq!(
+            text_of("csv-duplicates", json!({ "text": "a\n1\n" })),
+            "No duplicates among 1 row"
+        );
+        assert_eq!(
+            text_of("csv-missing", json!({ "text": "a,b\n1,2\n" })),
+            "No missing values in 1 row"
+        );
+    }
+
+    #[test]
+    fn validates_crlf_bom_and_quotes() {
+        assert_eq!(
+            text_of(
+                "csv-validate",
+                json!({ "text": "\u{feff}a,b\r\n1,2\r\n\"x\r\ny\",3\r\n" })
+            ),
+            "Valid CSV: 2 rows, 2 columns, comma separated"
+        );
+        let unclosed = run("csv-validate", json!({ "text": "a,b\n\"1,2\n3,4\n" })).unwrap();
+        assert!(
+            unclosed.text.starts_with("Invalid CSV"),
+            "{}",
+            unclosed.text
+        );
+        assert!(unclosed.data["errors"].as_u64().unwrap() >= 1);
+    }
+
+    #[test]
+    fn formats_wide_characters_by_display_width() {
+        assert_eq!(
+            text_of("csv-format", json!({ "text": "名前,v\n太郎,1\nab,22\n" })),
+            "名前  v\n----  --\n太郎   1\nab    22"
+        );
+        assert_eq!(
+            text_of(
+                "csv-format",
+                json!({ "text": "名前,v\n太郎,1\n", "style": "markdown" })
+            ),
+            "| 名前 | v   |\n| ---- | --: |\n| 太郎 |   1 |"
+        );
+        assert_eq!(
+            text_of(
+                "csv-format",
+                json!({ "text": "id,note\n1,a very long note indeed\n", "max_width": 8 })
+            ),
+            "id  note\n--  --------\n 1  a ver..."
+        );
+    }
+
+    #[test]
+    fn sorts_numbers_naturally_and_filters_unicode() {
+        assert_eq!(
+            text_of(
+                "csv-sort-filter",
+                json!({ "text": "v\n10\n9\n-2\n1.5\n", "sort": ["v"] })
+            ),
+            "v\n-2\n1.5\n9\n10\n"
+        );
+        assert_eq!(
+            text_of(
+                "csv-sort-filter",
+                json!({ "text": "city\nZürich\nzug\nÅre\n", "where": ["city startswith z"] })
+            ),
+            "city\nZürich\nzug\n"
+        );
+        let bad = run(
+            "csv-sort-filter",
+            json!({ "text": "a\n1\n", "where": ["missing > 3"] }),
+        )
+        .unwrap_err();
+        assert!(bad.downcast_ref::<crate::spec::Invalid>().is_some());
+        assert!(
+            bad.to_string().starts_with("no column named `missing`"),
+            "{bad}"
+        );
+    }
+
+    #[test]
+    fn converts_delimiters_with_quoting() {
+        assert_eq!(
+            text_of(
+                "csv-delimiter",
+                json!({ "text": "a;b\n\"x;y\";\"q\"\"t\"\n", "delimiter": "semicolon", "to": "pipe" })
+            ),
+            "a|b\nx;y|\"q\"\"t\"\n"
+        );
+        assert_eq!(
+            text_of("tsv-to-csv", json!({ "text": "a\tb\n1\t\"x,y\"\n" })),
+            "a,b\n1,\"x,y\"\n"
+        );
+    }
+
+    #[test]
+    fn split_and_merge_edge_cases() {
+        assert_eq!(
+            text_of(
+                "csv-split-column",
+                json!({ "text": "p\na-b-c\nx\n", "column": "p", "separator": "-", "into": ["one", "rest"] })
+            ),
+            "one,rest\na,b-c\nx,\n"
+        );
+        assert_eq!(
+            text_of(
+                "csv-merge-columns",
+                json!({ "text": "a,b,c\n1,,3\n", "columns": ["a", "b", "c"], "separator": "-" })
+            ),
+            "a_b_c\n1--3\n"
         );
     }
 }

@@ -10,9 +10,9 @@ use serde_json::{Value, json};
 
 use super::{detect_mime, extension_for, invalid, read_input};
 use crate::output::{self, Output};
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, file, flag, int, out, short, text};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 pub fn tools() -> Vec<Tool> {
     vec![
@@ -30,6 +30,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             base64_encode,
         )
+        .examples(examples![
+            example("Encode text", r##"{"text":"Hello, Zoë"}"##).expect("SGVsbG8sIFpvw6s="),
+            example("URL-safe without padding", r##"{"text":"<<???>>","variant":"url","no_padding":true}"##).expect("PDw_Pz8-Pg"),
+            example("Image as a data URL", r##"{"input":"{image}","data_url":true}"##).expect("data:image/png;base64,iVBORw0KGgo"),
+        ])
         .aliases(aliases![
             alias("base64", "Encode text or files as base64"),
             alias("base64-encoder", "Encode to base64"),
@@ -46,6 +51,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             base64_decode,
         )
+        .examples(examples![
+            example("Save a data URL as an image", r##"{"text":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==","output":"{out}/pixel.png"}"##).expect("\"mime\":\"image/png\""),
+            example("Decode text", r##"{"text":"SGVsbG8sIFpvw6s="}"##).expect("Hello, Zoë"),
+            example("URL-safe input", r##"{"text":"PDw_Pz8-Pg"}"##).expect("<<???>>"),
+        ])
         .writes()
         .aliases(aliases![
             alias("base64-decoder", "Decode base64 back to text or a file"),
@@ -63,6 +73,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             data_uri,
         )
+        .examples(examples![
+            example("Image to a data URI", r##"{"input":"{image}"}"##).expect("data:image/png;base64,iVBORw0KGgo"),
+            example("SVG as a CSS url()", r##"{"input":"{svg}","format":"css"}"##).expect("url(\"data:image/svg+xml;base64,"),
+            example("Markdown image", r##"{"input":"{image}","format":"markdown"}"##).expect("![photo](data:image/png;base64,"),
+        ])
         .aliases(aliases![
             alias("image-to-base64", "Image to a base64 data URI"),
             alias("file-to-base64", "Any file to base64"),
@@ -81,6 +96,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             base32,
         )
+        .examples(examples![
+            example("Encode text", r##"{"text":"foobar"}"##).expect("MZXW6YTBOI======"),
+            example("Decode", r##"{"text":"MZXW6YTBOI======","direction":"decode"}"##).expect("foobar"),
+            example("Crockford alphabet", r##"{"text":"hello","variant":"crockford"}"##).expect("D1JPRV3F"),
+        ])
         .aliases(aliases![
             alias("base32-encoder", "Encode to base32"),
             alias("base32-decoder", "Decode base32").preset(&[("direction", "decode")]),
@@ -98,6 +118,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             hex_encode,
         )
+        .examples(examples![
+            example("Bytes with 0x prefixes", r##"{"text":"Hi!","separator":"space","prefix":true}"##).expect("0x48 0x69 0x21"),
+            example("Uppercase UTF-8 bytes", r##"{"text":"Zoë","uppercase":true}"##).expect("5A6FC3AB"),
+            example("Encode a file with colons", r##"{"input":"{txt}","separator":"colon"}"##).expect("4b:69:6d:6f:79:6f"),
+        ])
         .aliases(aliases![
             alias("hex-encoder", "Text to hex"),
             alias("text-to-hex", "Convert text to hexadecimal"),
@@ -113,6 +138,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             hex_decode,
         )
+        .examples(examples![
+            example("Save raw bytes", r##"{"text":"de ad be ef","output":"{out}/bytes.bin"}"##).expect("Wrote "),
+            example("Hex to text", r##"{"text":"48 65 6c 6c 6f"}"##).expect("Hello"),
+            example("Escaped bytes", r##"{"text":"\\x5a\\x6f\\xc3\\xab"}"##).expect("Zoë"),
+        ])
         .writes()
         .aliases(aliases![
             alias("hex-decoder", "Hex to text"),
@@ -535,6 +565,193 @@ mod tests {
             .unwrap()
             .text,
             "hello"
+        );
+    }
+
+    fn bytes_file(dir: &std::path::Path, name: &str, bytes: &[u8]) -> String {
+        let path = dir.join(name);
+        std::fs::write(&path, bytes).unwrap();
+        path.display().to_string()
+    }
+
+    #[test]
+    fn encodes_invalid_utf8_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = bytes_file(dir.path(), "bad.bin", &[0xFF, 0xFE, 0x00, b'a', b'b', b'c']);
+        assert_eq!(
+            run("base64-encode", json!({ "input": input }))
+                .unwrap()
+                .text,
+            "//4AYWJj"
+        );
+        assert_eq!(
+            run(
+                "base64-encode",
+                json!({ "input": input, "variant": "url", "no_padding": true })
+            )
+            .unwrap()
+            .text,
+            "__4AYWJj"
+        );
+        assert_eq!(
+            run(
+                "hex-encode",
+                json!({ "input": input, "separator": "comma" })
+            )
+            .unwrap()
+            .text,
+            "ff, fe, 00, 61, 62, 63"
+        );
+        assert_eq!(
+            run("base32", json!({ "input": input })).unwrap().text,
+            "777AAYLCMM======"
+        );
+        let out = run("base64-encode", json!({ "input": input, "data_url": true })).unwrap();
+        assert_eq!(out.text, "data:application/octet-stream;base64,//4AYWJj");
+        assert!(run("base64-encode", json!({ "text": "a", "input": input })).is_err());
+    }
+
+    #[test]
+    fn decodes_binary_with_bin_extension() {
+        let dir = tempfile::tempdir().unwrap();
+        let out = run(
+            "base64-decode",
+            json!({ "text": "//4AYWJj", "output": format!("{}/", dir.path().display()) }),
+        )
+        .unwrap();
+        assert_eq!(out.files[0], dir.path().join("decoded.bin"));
+        assert_eq!(
+            std::fs::read(&out.files[0]).unwrap(),
+            [0xFF, 0xFE, 0x00, b'a', b'b', b'c']
+        );
+        assert_eq!(out.data["mime"], "application/octet-stream");
+        let target = dir.path().join("raw.dat");
+        let out = run(
+            "hex-decode",
+            json!({ "text": "00 01 ff", "output": target.display().to_string() }),
+        )
+        .unwrap();
+        assert_eq!(out.files, std::slice::from_ref(&target));
+        assert_eq!(std::fs::read(&target).unwrap(), [0, 1, 255]);
+        let out = run(
+            "base64-decode",
+            json!({ "text": "aGk=", "to_file": true, "output": dir.path().join("hi.txt").display().to_string() }),
+        )
+        .unwrap();
+        assert_eq!(std::fs::read(&out.files[0]).unwrap(), b"hi");
+    }
+
+    #[test]
+    fn tolerant_base64_input() {
+        assert_eq!(
+            run("base64-encode", json!({ "text": "Zoë", "wrap": 4 }))
+                .unwrap()
+                .text,
+            "Wm/D\nqw=="
+        );
+        assert_eq!(
+            run("base64-decode", json!({ "text": "  Wm/D\nqw  " }))
+                .unwrap()
+                .text,
+            "Zoë"
+        );
+        assert_eq!(
+            run("base64-decode", json!({ "text": "8J+YgA" }))
+                .unwrap()
+                .text,
+            "😀"
+        );
+        assert_eq!(
+            run(
+                "base64-decode",
+                json!({ "text": "data:application/json;base64,eyJhIjoxfQ==" })
+            )
+            .unwrap()
+            .text,
+            "{\"a\":1}"
+        );
+        for bad in ["a$b", "data:text/plain;base64", "A"] {
+            let error = run("base64-decode", json!({ "text": bad })).unwrap_err();
+            assert!(
+                error.downcast_ref::<crate::spec::Invalid>().is_some(),
+                "{bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn base32_and_hex_edges() {
+        assert_eq!(
+            run("base32", json!({ "text": "fooba", "no_padding": true }))
+                .unwrap()
+                .text,
+            "MZXW6YTB"
+        );
+        assert_eq!(
+            run(
+                "base32",
+                json!({ "text": "mzxw6yq", "direction": "decode" })
+            )
+            .unwrap()
+            .text,
+            "foob"
+        );
+        let out = run(
+            "base32",
+            json!({ "text": "74======", "direction": "decode" }),
+        )
+        .unwrap();
+        assert_eq!(out.text, "(binary data, shown as hex)\nff");
+        assert_eq!(out.data["binary"], true);
+        assert!(
+            run("base32", json!({ "text": "zz", "direction": "decode" }))
+                .unwrap_err()
+                .downcast_ref::<crate::spec::Invalid>()
+                .is_some()
+        );
+        assert!(run("base32", json!({ "direction": "decode" })).is_err());
+        assert_eq!(
+            run(
+                "hex-encode",
+                json!({ "text": "Zoë", "uppercase": true, "separator": "colon" })
+            )
+            .unwrap()
+            .text,
+            "5A:6F:C3:AB"
+        );
+        assert_eq!(
+            run("hex-decode", json!({ "text": "0x5A,0x6F;c3-ab" }))
+                .unwrap()
+                .text,
+            "Zoë"
+        );
+        assert!(run("hex-decode", json!({ "text": "zz" })).is_err());
+    }
+
+    #[test]
+    fn data_uri_forms() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = bytes_file(dir.path(), "notes.txt", b"hello");
+        assert_eq!(
+            run("data-uri", json!({ "input": input, "format": "html" }))
+                .unwrap()
+                .text,
+            "<a href=\"data:text/plain;base64,aGVsbG8=\" download=\"notes\">notes</a>"
+        );
+        assert_eq!(
+            run(
+                "data-uri",
+                json!({ "input": input, "mime": "text/markdown", "format": "css" })
+            )
+            .unwrap()
+            .text,
+            "url(\"data:text/markdown;base64,aGVsbG8=\")"
+        );
+        assert_eq!(
+            run("data-uri", json!({ "input": input, "format": "base64" }))
+                .unwrap()
+                .text,
+            "aGVsbG8="
         );
     }
 }

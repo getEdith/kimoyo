@@ -332,6 +332,149 @@ pub fn to_html(args: &Args) -> Result<Output> {
     ))
 }
 
+fn markdown_item(text: &str) -> Option<String> {
+    let trimmed = text.trim_start();
+    for bullet in [
+        "\u{2022} ",
+        "\u{25aa} ",
+        "\u{25cf} ",
+        "\u{2013} ",
+        "- ",
+        "* ",
+        "\u{2022}",
+    ] {
+        if let Some(rest) = trimmed.strip_prefix(bullet) {
+            return Some(format!("- {}", rest.trim_start()));
+        }
+    }
+    let digits: String = trimmed.chars().take_while(char::is_ascii_digit).collect();
+    if !digits.is_empty() && digits.len() <= 3 {
+        let rest = &trimmed[digits.len()..];
+        if let Some(rest) = rest.strip_prefix(". ").or_else(|| rest.strip_prefix(") ")) {
+            return Some(format!("{digits}. {}", rest.trim_start()));
+        }
+    }
+    None
+}
+
+fn join_wrapped(paragraph: &[String]) -> String {
+    let mut out = String::new();
+    for line in paragraph {
+        if out.is_empty() {
+            out.push_str(line);
+        } else if out.ends_with('-')
+            && !out.ends_with(" -")
+            && line.chars().next().is_some_and(char::is_lowercase)
+        {
+            out.pop();
+            out.push_str(line);
+        } else {
+            out.push(' ');
+            out.push_str(line);
+        }
+    }
+    out
+}
+
+pub fn pages_to_markdown(pages: &[(u32, Vec<Line>)]) -> (String, usize) {
+    let mut sizes: Vec<f64> = pages
+        .iter()
+        .flat_map(|(_, lines)| lines.iter().map(|line| line.size))
+        .collect();
+    sizes.sort_by(f64::total_cmp);
+    let body = sizes.get(sizes.len() / 2).copied().unwrap_or(12.0).max(1.0);
+    let mut blocks: Vec<String> = Vec::new();
+    let mut headings = 0;
+    for (_, lines) in pages {
+        let mut paragraph: Vec<String> = Vec::new();
+        let mut previous: Option<&Line> = None;
+        let flush = |paragraph: &mut Vec<String>, blocks: &mut Vec<String>| {
+            if !paragraph.is_empty() {
+                blocks.push(join_wrapped(paragraph));
+                paragraph.clear();
+            }
+        };
+        for line in lines {
+            let ratio = line.size / body;
+            let short = line.text.chars().count() < 120;
+            let gap =
+                previous.is_some_and(|prev| line.y - prev.y > 1.75 * prev.size.max(line.size));
+            if ratio >= 1.12 && short {
+                flush(&mut paragraph, &mut blocks);
+                let level = if ratio >= 1.8 {
+                    1
+                } else if ratio >= 1.35 {
+                    2
+                } else {
+                    3
+                };
+                blocks.push(format!("{} {}", "#".repeat(level), line.text));
+                headings += 1;
+            } else if let Some(item) = markdown_item(&line.text) {
+                flush(&mut paragraph, &mut blocks);
+                blocks.push(item);
+            } else {
+                let continues_item = !gap
+                    && paragraph.is_empty()
+                    && previous.is_some_and(|prev| markdown_item(&prev.text).is_some());
+                if continues_item {
+                    if let Some(last) = blocks.last_mut() {
+                        last.push(' ');
+                        last.push_str(&line.text);
+                        previous = Some(line);
+                        continue;
+                    }
+                }
+                if gap {
+                    flush(&mut paragraph, &mut blocks);
+                }
+                paragraph.push(line.text.clone());
+            }
+            previous = Some(line);
+        }
+        flush(&mut paragraph, &mut blocks);
+    }
+    let mut markdown = String::new();
+    let mut previous_item = false;
+    for block in &blocks {
+        let item = markdown_item(block).is_some() && !block.starts_with('#');
+        if !markdown.is_empty() {
+            markdown.push_str(if item && previous_item { "\n" } else { "\n\n" });
+        }
+        markdown.push_str(block);
+        previous_item = item;
+    }
+    if !markdown.is_empty() {
+        markdown.push('\n');
+    }
+    (markdown, headings)
+}
+
+pub fn to_markdown(args: &Args) -> Result<Output> {
+    let input = args.path("input")?;
+    let pages = document_lines(&input, args.opt_str("password"), args.str("pages")?)?;
+    let (markdown, headings) = pages_to_markdown(&pages);
+    let empty = markdown.trim().is_empty();
+    if let Some(path) = args.opt_path("output") {
+        let path = if path.is_dir() {
+            output::target(args, Some(&input), "output", "", "md")
+        } else {
+            path
+        };
+        output::write(&path, markdown.as_bytes())?;
+        return Ok(Output::written(
+            &[path],
+            json!({ "pages": pages.len(), "headings": headings, "no_text_layer": empty }),
+        ));
+    }
+    let mut data = json!({ "markdown": markdown, "pages": pages.len(), "headings": headings });
+    if empty {
+        data["note"] =
+            json!("no extractable text found; the PDF may be scanned images without OCR");
+    }
+    Ok(Output::with(markdown, data))
+}
+
 pub fn compare(args: &Args) -> Result<Output> {
     let first = args.path("input")?;
     let second = args.path("second")?;

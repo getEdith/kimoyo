@@ -180,7 +180,7 @@ pub(crate) fn fixture(dir: &Path) -> PathBuf {
         duration: None,
     };
     mp4::write(
-        Path::new("unused"),
+        &[Path::new("unused")],
         &path,
         &layout,
         &tracks,
@@ -324,4 +324,236 @@ fn changes_speed_and_extracts_audio() {
         "extract-audio",
         json!({ "input": input, "format": "m4a" })
     ));
+}
+
+#[test]
+fn concatenates_movies_losslessly() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = fixture(dir.path());
+    let source = decode(&input);
+    let joined = ok(
+        "video-concat",
+        json!({ "inputs": [input, input], "output": dir.path().join("twice.mov").to_string_lossy() }),
+    );
+    assert_eq!(joined.data["duration"], json!(6.0));
+    assert_eq!(joined.data["input_durations"], json!([3.0, 3.0]));
+    let data = inspect(&joined.files[0]);
+    assert_eq!(data["duration"], json!(6.0));
+    assert_eq!(data["tracks"][0]["frames"], json!(180));
+    assert_eq!(data["tracks"][0]["keyframes"], json!(6));
+    assert_eq!(data["frame_rate"], json!(30.0));
+    let movie = mp4::read(&joined.files[0]).unwrap();
+    let video = movie.tracks.iter().find(|track| track.is_video()).unwrap();
+    let original = mp4::read(&input).unwrap();
+    let first = original
+        .tracks
+        .iter()
+        .find(|track| track.is_video())
+        .unwrap();
+    let bytes = std::fs::read(&joined.files[0]).unwrap();
+    let source_bytes = std::fs::read(&input).unwrap();
+    for (index, sample) in video.samples.iter().enumerate() {
+        let from = &first.samples[index % 90];
+        assert_eq!(
+            &bytes[sample.offset as usize..sample.offset as usize + sample.size as usize],
+            &source_bytes[from.offset as usize..from.offset as usize + from.size as usize]
+        );
+    }
+    let audio = decode(&joined.files[0]);
+    assert_eq!(audio.len(), 48_000);
+    assert_eq!(audio[..24_000], source[..]);
+    assert_eq!(audio[24_000..], source[..]);
+    let cut = ok(
+        "video-trim",
+        json!({ "input": input, "start": 1.5, "end": 2.5, "output": dir.path().join("cut.mov").to_string_lossy() }),
+    )
+    .files[0]
+        .clone();
+    let mixed = ok(
+        "video-concat",
+        json!({ "inputs": [cut, input], "output": dir.path().join("mixed.mov").to_string_lossy() }),
+    );
+    assert_eq!(mixed.data["duration"], json!(4.0));
+    let movie = mp4::read(&mixed.files[0]).unwrap();
+    let video = movie.tracks.iter().find(|track| track.is_video()).unwrap();
+    assert_eq!(video.samples.len(), 135);
+    assert_eq!(video.edit.media_time, 300);
+    assert_eq!(video.edit.duration, Some(2_400));
+    let audio = decode(&mixed.files[0]);
+    assert_eq!(audio.len(), 32_000);
+    assert_eq!(audio[..8_000], source[12_000..20_000]);
+    assert_eq!(audio[8_000..], source[..]);
+    let muted = ok("mute-video", json!({ "input": input })).files[0].clone();
+    assert!(is_invalid(
+        "video-concat",
+        json!({ "inputs": [input, muted] })
+    ));
+    assert!(is_invalid(
+        "video-concat",
+        json!({ "inputs": [input, input], "output": input })
+    ));
+}
+
+#[test]
+fn videos_without_audio_are_handled() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = fixture(dir.path());
+    let muted = ok("mute-video", json!({ "input": input })).files[0].clone();
+    assert!(is_invalid("extract-audio", json!({ "input": muted })));
+    assert!(is_invalid(
+        "extract-audio",
+        json!({ "input": muted, "format": "m4a" })
+    ));
+    assert!(is_invalid("mute-video", json!({ "input": muted })));
+    let fast = ok("video-speed", json!({ "input": muted, "speed": 2.0 }));
+    assert_eq!(fast.data["audio"], json!("none"));
+    let data = inspect(&fast.files[0]);
+    assert_eq!(data["duration"], json!(1.5));
+    assert_eq!(data["tracks"].as_array().unwrap().len(), 1);
+    let cut = ok(
+        "video-trim",
+        json!({ "input": muted, "start": 0.0, "end": 1.0 }),
+    );
+    assert_eq!(cut.data["tracks"], json!(1));
+    assert_eq!(inspect(&cut.files[0])["tracks"][0]["frames"], json!(30));
+    let joined = ok("video-concat", json!({ "inputs": [muted, muted] }));
+    assert_eq!(inspect(&joined.files[0])["tracks"][0]["frames"], json!(180));
+}
+
+#[test]
+fn damaged_movies_give_clean_errors() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = fixture(dir.path());
+    let bytes = std::fs::read(&input).unwrap();
+    let truncated = dir.path().join("truncated.mov");
+    std::fs::write(&truncated, &bytes[..bytes.len() / 2]).unwrap();
+    let info = run("video-inspector", json!({ "input": truncated }));
+    assert!(info.is_ok() || info.is_err_and(|error| error.downcast_ref::<Invalid>().is_some()));
+    for (name, args) in [
+        ("mute-video", json!({ "input": truncated })),
+        ("video-trim", json!({ "input": truncated, "start": 0.5 })),
+        (
+            "video-speed",
+            json!({ "input": truncated, "speed": 2.0, "audio": "drop" }),
+        ),
+        ("video-concat", json!({ "inputs": [input, truncated] })),
+    ] {
+        assert!(is_invalid(name, args.clone()), "{name} {args}");
+    }
+    let result = run("extract-audio", json!({ "input": truncated }));
+    if let Err(error) = result {
+        assert!(error.downcast_ref::<Invalid>().is_some(), "{error:#}");
+    }
+    let header_only = dir.path().join("header.mov");
+    std::fs::write(&header_only, &bytes[..24]).unwrap();
+    assert!(is_invalid(
+        "video-inspector",
+        json!({ "input": header_only })
+    ));
+    let mut broken = bytes.clone();
+    let moov = broken
+        .windows(4)
+        .position(|window| window == b"moov")
+        .unwrap();
+    for byte in &mut broken[moov + 4..moov + 200] {
+        *byte = 0xff;
+    }
+    let damaged = dir.path().join("damaged.mov");
+    std::fs::write(&damaged, &broken).unwrap();
+    assert!(is_invalid("video-inspector", json!({ "input": damaged })));
+    assert!(is_invalid("extract-audio", json!({ "input": damaged })));
+}
+
+#[test]
+fn unicode_movie_paths_work() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("Vïdéo 動画");
+    std::fs::create_dir_all(&folder).unwrap();
+    let input = folder.join("клип 🎬.mov");
+    std::fs::rename(fixture(dir.path()), &input).unwrap();
+    let trimmed = ok("video-trim", json!({ "input": input, "start": 1.0 }));
+    assert_eq!(trimmed.files[0], folder.join("клип 🎬-trimmed.mov"));
+    let joined = ok(
+        "video-concat",
+        json!({ "inputs": [input, trimmed.files[0]] }),
+    );
+    assert_eq!(joined.files[0], folder.join("клип 🎬-joined.mov"));
+    assert_eq!(joined.data["duration"], json!(5.0));
+    let audio = ok("extract-audio", json!({ "input": input, "format": "aiff" }));
+    assert_eq!(audio.data["frames"], json!(24_000));
+    assert_eq!(audio.data["format"], json!("AIFF 16-bit"));
+}
+
+fn with_language(mut trak: Node, version: u8, code: [u8; 3]) -> Node {
+    let packed = code
+        .iter()
+        .fold(0u16, |acc, &letter| (acc << 5) | u16::from(letter - 0x60));
+    let mdhd = trak.find_mut(&[b"mdia", b"mdhd"]).unwrap();
+    let mut payload = vec![version, 0, 0, 0];
+    if version == 1 {
+        payload.extend_from_slice(&[0; 16]);
+        payload.extend_from_slice(&600u32.to_be_bytes());
+        payload.extend_from_slice(&0x0102_0304_0506_0708u64.to_be_bytes());
+    } else {
+        payload.extend_from_slice(&[0; 8]);
+        payload.extend_from_slice(&600u32.to_be_bytes());
+        payload.extend_from_slice(&0x0102_0304u32.to_be_bytes());
+    }
+    payload.extend_from_slice(&packed.to_be_bytes());
+    payload.extend_from_slice(&[0, 0]);
+    mdhd.payload = payload;
+    trak
+}
+
+#[test]
+fn reads_track_languages_for_both_mdhd_versions() {
+    let dir = tempfile::tempdir().unwrap();
+    for (version, code) in [(0u8, b"fra"), (1u8, b"jpn")] {
+        let path = dir.path().join(format!("lang-v{version}.mp4"));
+        let samples: Vec<Sample> = (0..30)
+            .map(|_| Sample {
+                offset: GENERATED,
+                size: 100,
+                duration: 20,
+                cts: 0,
+                sync: true,
+            })
+            .collect();
+        let track = OutTrack {
+            node: with_language(video_trak(1, 600, 64, 48), version, *code),
+            samples,
+            timescale: 600,
+            pcm_frame: None,
+            edits: Vec::new(),
+            ctts_signed: false,
+        };
+        let layout = Layout {
+            ftyp: mp4::ftyp_box(*b"isom", &[b"isom"]),
+            moov: Node::parent(*b"moov", vec![mvhd(600)]),
+            timescale: 600,
+            duration: None,
+        };
+        mp4::write(
+            &[Path::new("unused")],
+            &path,
+            &layout,
+            &[track],
+            &[&vec![7u8; 3_000]],
+        )
+        .unwrap();
+        let movie = mp4::read(&path).unwrap();
+        assert_eq!(
+            movie.tracks[0].language,
+            String::from_utf8(code.to_vec()).unwrap()
+        );
+        assert_eq!(movie.tracks[0].timescale, 600);
+        let data = inspect(&path);
+        assert_eq!(
+            data["tracks"][0]["language"],
+            json!(std::str::from_utf8(code).unwrap())
+        );
+        assert_eq!(data["duration"], json!(1.0));
+    }
+    let input = fixture(dir.path());
+    assert_eq!(inspect(&input)["tracks"][0].get("language"), None);
 }

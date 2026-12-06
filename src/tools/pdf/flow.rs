@@ -93,6 +93,7 @@ pub struct Flow {
     setup: Setup,
     y: f64,
     fresh: bool,
+    headings: Vec<(u8, String, usize, f64)>,
 }
 
 impl Flow {
@@ -105,6 +106,7 @@ impl Flow {
             pages: Vec::new(),
             y: 0.0,
             fresh: true,
+            headings: Vec::new(),
             setup,
         };
         flow.new_page();
@@ -403,6 +405,12 @@ impl Flow {
                     Self::line_height(size) * lines.len() as f64 + Self::line_height(base) * 2.5;
                 self.space(f64::from(size) * 0.8);
                 self.ensure(need);
+                let title: String = spans.iter().map(|s| s.text.as_str()).collect();
+                let title = title.split_whitespace().collect::<Vec<_>>().join(" ");
+                if !title.is_empty() {
+                    let page = self.pages.len().saturating_sub(1);
+                    self.headings.push((*level, title, page, self.y));
+                }
                 self.draw_lines(&lines, left, width, Align::Left, None);
                 if *level <= 2 {
                     let y = self.y + f64::from(size) * 0.1;
@@ -738,15 +746,22 @@ impl Flow {
             pages_id,
             Object::Dictionary(dictionary! {
                 "Type" => "Pages",
-                "Kids" => kids,
+                "Kids" => kids.clone(),
                 "Count" => count,
                 "Resources" => resources,
             }),
         );
         self.fonts.embed(&mut self.doc)?;
-        let catalog = self
-            .doc
-            .add_object(dictionary! { "Type" => "Catalog", "Pages" => pages_id });
+        let mut catalog = dictionary! { "Type" => "Catalog", "Pages" => pages_id };
+        let page_ids: Vec<lopdf::ObjectId> = kids
+            .iter()
+            .filter_map(|kid| kid.as_reference().ok())
+            .collect();
+        if let Some(outlines) = self.outline(&page_ids) {
+            catalog.set("Outlines", outlines);
+            catalog.set("PageMode", "UseOutlines");
+        }
+        let catalog = self.doc.add_object(catalog);
         self.doc.trailer.set("Root", catalog);
         let mut info = dictionary! {
             "Producer" => Object::string_literal("Kimoyo"),
@@ -758,6 +773,75 @@ impl Flow {
         let info = self.doc.add_object(info);
         self.doc.trailer.set("Info", info);
         Ok((self.doc, total))
+    }
+}
+
+impl Flow {
+    fn outline(&mut self, pages: &[lopdf::ObjectId]) -> Option<lopdf::ObjectId> {
+        let headings = std::mem::take(&mut self.headings);
+        if headings.is_empty() {
+            return None;
+        }
+        let root = self.doc.new_object_id();
+        let ids: Vec<lopdf::ObjectId> = headings.iter().map(|_| self.doc.new_object_id()).collect();
+        let mut parents: Vec<Option<usize>> = Vec::with_capacity(headings.len());
+        let mut stack: Vec<(u8, usize)> = Vec::new();
+        for (index, (level, ..)) in headings.iter().enumerate() {
+            while stack.last().is_some_and(|(open, _)| open >= level) {
+                stack.pop();
+            }
+            parents.push(stack.last().map(|(_, parent)| *parent));
+            stack.push((*level, index));
+        }
+        let mut tree: std::collections::HashMap<Option<usize>, Vec<usize>> =
+            std::collections::HashMap::new();
+        for (index, parent) in parents.iter().enumerate() {
+            tree.entry(*parent).or_default().push(index);
+        }
+        let children = |parent: Option<usize>| tree.get(&parent).cloned().unwrap_or_default();
+        for (index, (_, title, page, y)) in headings.iter().enumerate() {
+            let siblings = children(parents[index]);
+            let position = siblings.iter().position(|i| *i == index).unwrap_or(0);
+            let mut dict = dictionary! {
+                "Title" => lopdf::text_string(title),
+                "Parent" => parents[index].map_or(root, |p| ids[p]),
+            };
+            if let Some(page) = pages.get(*page) {
+                dict.set(
+                    "Dest",
+                    vec![
+                        Object::Reference(*page),
+                        "XYZ".into(),
+                        0.into(),
+                        real(*y),
+                        Object::Null,
+                    ],
+                );
+            }
+            if position > 0 {
+                dict.set("Prev", ids[siblings[position - 1]]);
+            }
+            if let Some(next) = siblings.get(position + 1) {
+                dict.set("Next", ids[*next]);
+            }
+            let kids = children(Some(index));
+            if let (Some(first), Some(last)) = (kids.first(), kids.last()) {
+                dict.set("First", ids[*first]);
+                dict.set("Last", ids[*last]);
+                dict.set("Count", kids.len() as i64);
+            }
+            self.doc
+                .objects
+                .insert(ids[index], Object::Dictionary(dict));
+        }
+        let top = children(None);
+        let mut outlines = dictionary! { "Type" => "Outlines", "Count" => top.len() as i64 };
+        if let (Some(first), Some(last)) = (top.first(), top.last()) {
+            outlines.set("First", ids[*first]);
+            outlines.set("Last", ids[*last]);
+        }
+        self.doc.objects.insert(root, Object::Dictionary(outlines));
+        Some(root)
     }
 }
 

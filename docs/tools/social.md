@@ -104,8 +104,29 @@ Aliases: `caption-formatter`.
 
 Crop a photo into a circle, rounded or square profile picture with optional ring and background
 
+Round 512 pixel avatar:
+
 ```bash
-kimoyo profile-picture-maker <file>
+kimoyo profile-picture-maker photo.jpg --size 512 -o out/avatar.png
+```
+
+Rounded square with a ring, zoomed:
+
+```bash
+kimoyo profile-picture-maker photo.png --size 256 --shape rounded --zoom 1.5 --focus-x 0.4 --ring '#6366f1' -o out/profile.webp
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "profile-picture-maker",
+  "arguments": {
+    "input": "photo.jpg",
+    "size": 512,
+    "output": "out/avatar.png"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -157,8 +178,37 @@ Aliases: `social-character-counter`.
 
 Make Open Graph, Instagram, X, LinkedIn, YouTube and other social images from a title, subtitle, logo and background
 
+Open Graph card:
+
 ```bash
-kimoyo social-image-maker "..."
+kimoyo social-image-maker 'Ship faster with Kimoyo' --subtitle '383 local tools in one binary' --label Release --footer kimoyo.pulkit.page -o out/og.png
+```
+
+Instagram post with a photo and logo:
+
+```bash
+kimoyo social-image-maker 'Big news' --platform instagram-post --image photo.jpg --logo icon.svg --align center -o out/post.jpg
+```
+
+YouTube thumbnail with a custom gradient:
+
+```bash
+kimoyo social-image-maker 'I tried 383 tools' --platform youtube-thumbnail --background '#7c3aed' --background2 '#db2777' --color '#ffffff' --format svg -o out/thumb.svg
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "social-image-maker",
+  "arguments": {
+    "title": "Ship faster with Kimoyo",
+    "subtitle": "383 local tools in one binary",
+    "label": "Release",
+    "footer": "kimoyo.pulkit.page",
+    "output": "out/og.png"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -187,8 +237,29 @@ Aliases: `og-image-maker`, `instagram-post-image`, `instagram-story-image`, `x-p
 
 Fit a photo to a social platform size with a blurred or solid background, or crop it, with optional safe-area guides
 
+Instagram story with a blurred fill:
+
 ```bash
-kimoyo social-image-resizer <file>
+kimoyo social-image-resizer photo.jpg --platform instagram-story -o out/story.jpg
+```
+
+YouTube thumbnail by cropping, with guides:
+
+```bash
+kimoyo social-image-resizer photo.png --platform youtube-thumbnail --mode crop --guides -o out/thumb.png
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "social-image-resizer",
+  "arguments": {
+    "input": "photo.jpg",
+    "platform": "instagram-story",
+    "output": "out/story.jpg"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |

@@ -7,9 +7,9 @@ use serde_json::{Map, Value, json};
 
 use super::{char_offset, invalid};
 use crate::output::Output;
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, Param, choice, flag, int, short, text};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 const TEXT_IN: Param = text("text", "Text to search").pos();
 const PATTERN: Param = short(
@@ -47,6 +47,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             regex_test,
         )
+        .examples(examples![
+            example("Named groups and a replacement", r##"{"text":"née 2024-05-01 and 1999-12-31","pattern":"(?<year>\\d{4})-(\\d{2})-(\\d{2})","replace":"$year"}"##).expect("Match 1 at 4..14 (line 1, column 5): \"2024-05-01\""),
+            example("JavaScript literal with flags", r##"{"text":"Foo foo FOO","pattern":"/foo/gi"}"##).expect("3 matches"),
+            example("Emails in a file", r##"{"text_file":"{txt}","pattern":"[\\w.+-]+@[\\w-]+\\.\\w+"}"##).expect("\"a@b.co\""),
+        ])
         .aliases(aliases![
             alias("regex-tester", "Test a regular expression and inspect its matches"),
             alias("regex-match", "Find every match of a regular expression"),
@@ -61,6 +66,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             regex_library,
         )
+        .examples(examples![
+            example("Test candidates", r##"{"name":"email","text":"a@b.co\nnope"}"##).expect("1 of 2 lines are valid email"),
+            example("Show a pattern", r##"{"name":"uuid"}"##).expect("Anchored:"),
+            example("List every pattern", r##"{}"##).expect("hex-color"),
+        ])
         .aliases(aliases![
             alias("common-regex", "Common regular expressions for everyday validation"),
             alias("regex-cheatsheet", "Browse a library of named regular expressions"),
@@ -75,6 +85,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             regex_escape,
         )
+        .examples(examples![
+            example("Escape for Rust", r##"{"text":"price: $5.00 (approx.)"}"##).expect("price: \\$5\\.00 \\(approx\\.\\)"),
+            example("Escape for JavaScript", r##"{"text":"1/2 [a]","flavor":"js"}"##).expect("1\\/2 \\[a\\]"),
+        ])
         .aliases(aliases![alias("escape-regex", "Escape special regex characters")]),
         Tool::new(
             "regex-split",
@@ -93,6 +107,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             regex_split,
         )
+        .examples(examples![
+            example("Split on commas", r##"{"text":"a, b,,c","pattern":",\\s*","remove_empty":true}"##).expect("a\nb\nc"),
+            example("At most two pieces", r##"{"text":"key=value=more","pattern":"=","limit":2}"##).expect("key\nvalue=more"),
+        ])
         .aliases(aliases![alias("regex-splitter", "Split text on a regular expression")]),
         Tool::new(
             "regex-extract",
@@ -113,6 +131,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             regex_extract,
         )
+        .examples(examples![
+            example("Unique named group", r##"{"text":"a=1, b=2, a=1","pattern":"(?<key>\\w)=(\\d)","group":"key","unique":true}"##).expect("a\nb"),
+            example("Sorted numbers", r##"{"text":"v10 v2 v33","pattern":"v(\\d+)","group":"1","sort":true}"##).expect("10\n2\n33"),
+        ])
         .aliases(aliases![
             alias("regex-match-extractor", "Extract regex matches or groups from text"),
             alias("regex-extractor", "Extract every regex match from text"),
@@ -980,5 +1002,148 @@ mod tests {
         .unwrap();
         assert_eq!(out.data["validCount"], 1);
         assert_eq!(out.data["matches"], json!(["a@b.co"]));
+    }
+
+    #[test]
+    fn positions_count_characters_not_bytes() {
+        let out = run(
+            "regex-test",
+            json!({ "text": "line1\nzoë 42\nend", "pattern": r"^\w+ (\d+)$", "multiline": true }),
+        )
+        .unwrap();
+        let first = &out.data["matches"][0];
+        assert_eq!(first["line"], 2);
+        assert_eq!(first["column"], 1);
+        assert_eq!(first["start"], 6);
+        assert_eq!(first["end"], 12);
+        assert_eq!(first["byteEnd"], 13);
+        assert_eq!(first["groups"][0]["value"], "42");
+        let out = run("regex-test", json!({ "text": "😀a😀a", "pattern": "a" })).unwrap();
+        assert_eq!(out.data["matches"][1]["start"], 3);
+        assert_eq!(out.data["matches"][1]["byteStart"], 9);
+    }
+
+    #[test]
+    fn flags_limits_and_replacements() {
+        let out = run(
+            "regex-test",
+            json!({ "text": "aaaa", "pattern": "a", "max_matches": 2 }),
+        )
+        .unwrap();
+        assert_eq!(out.data["matchCount"], 2);
+        assert_eq!(out.data["truncated"], true);
+        assert!(out.text.starts_with("2 matches (stopped at 2)"));
+        let out = run("regex-test", json!({ "text": "abc", "pattern": "x" })).unwrap();
+        assert_eq!(out.text, "No matches");
+        let out = run(
+            "regex-test",
+            json!({ "text": "a.b", "pattern": "/a . b/x" }),
+        )
+        .unwrap();
+        assert_eq!(out.data["matchCount"], 1);
+        let out = run(
+            "regex-test",
+            json!({ "text": "AB", "pattern": "/a(b)/i", "replace": "[$1]" }),
+        )
+        .unwrap();
+        assert_eq!(out.data["replaced"], "[B]");
+        let out = run(
+            "regex-test",
+            json!({ "text": "a\nb", "pattern": "a.b", "dot_all": true }),
+        )
+        .unwrap();
+        assert_eq!(out.data["matchCount"], 1);
+        let out = run(
+            "regex-test",
+            json!({ "text": "<a><b>", "pattern": "/<.+>/U" }),
+        )
+        .unwrap();
+        assert_eq!(out.data["matches"][0]["match"], "<a>");
+        let out = run(
+            "regex-test",
+            json!({ "text": "x", "pattern": "/(?<n>x)|(y)/" }),
+        )
+        .unwrap();
+        assert_eq!(out.data["matches"][0]["groups"][1]["value"], Value::Null);
+        assert!(out.text.contains("group 2: (no match)"));
+        assert_eq!(
+            run("regex-test", json!({ "text": "a/b", "pattern": "/" }))
+                .unwrap()
+                .data["matchCount"],
+            1
+        );
+    }
+
+    #[test]
+    fn split_extract_escape_edges() {
+        let out = run(
+            "regex-split",
+            json!({ "text": "a1b22c", "pattern": r"\d+", "limit": 2 }),
+        )
+        .unwrap();
+        assert_eq!(out.data["parts"], json!(["a", "b22c"]));
+        let out = run(
+            "regex-split",
+            json!({ "text": " a , b ", "pattern": ",", "trim": true }),
+        )
+        .unwrap();
+        assert_eq!(out.text, "a\nb");
+        let out = run(
+            "regex-split",
+            json!({ "text": ",,", "pattern": ",", "remove_empty": true }),
+        )
+        .unwrap();
+        assert_eq!(out.data["count"], 0);
+        let out = run(
+            "regex-extract",
+            json!({ "text": "b2 a1 b2", "pattern": r"[a-z]\d", "unique": true, "sort": true }),
+        )
+        .unwrap();
+        assert_eq!(out.text, "a1\nb2");
+        for bad in [
+            json!({ "text": "x", "pattern": "(?<n>x)", "group": "nope" }),
+            json!({ "text": "x", "pattern": "x", "group": "1" }),
+            json!({ "text": "x", "pattern": "[" }),
+        ] {
+            let error = run("regex-extract", bad.clone()).unwrap_err();
+            assert!(
+                error.downcast_ref::<crate::spec::Invalid>().is_some(),
+                "{bad}"
+            );
+        }
+        assert_eq!(
+            run("regex-escape", json!({ "text": "a-b#c", "flavor": "pcre" }))
+                .unwrap()
+                .text,
+            r"a\-b\#c"
+        );
+        assert_eq!(
+            run("regex-escape", json!({ "text": "Zoë 😀 [x]" }))
+                .unwrap()
+                .text,
+            r"Zoë 😀 \[x\]"
+        );
+        let escaped = run("regex-escape", json!({ "text": r"^$.*+?()[]{}|\/" }))
+            .unwrap()
+            .text;
+        let re = Regex::new(&format!("^{escaped}$")).unwrap();
+        assert!(re.is_match(r"^$.*+?()[]{}|\/"));
+    }
+
+    #[test]
+    fn library_lists_shows_and_rejects() {
+        let out = run("regex-library", json!({})).unwrap();
+        assert_eq!(out.data["count"], LIBRARY.len());
+        let out = run("regex-library", json!({ "name": "hex-color" })).unwrap();
+        assert!(out.data["anchored"].as_str().unwrap().starts_with("^(?:"));
+        let out = run(
+            "regex-library",
+            json!({ "name": "ipv4", "text": "1.2.3.4\n256.1.1.1\n\n  10.0.0.1  " }),
+        )
+        .unwrap();
+        assert_eq!(out.data["validCount"], 2);
+        assert_eq!(out.data["lines"].as_array().unwrap().len(), 3);
+        assert_eq!(out.data["lines"][2]["value"], "10.0.0.1");
+        assert!(run("regex-library", json!({ "text": "x" })).is_err());
     }
 }

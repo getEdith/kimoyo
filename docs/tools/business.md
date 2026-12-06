@@ -24,8 +24,35 @@
 
 Make Code 128, EAN-13, UPC-A, EAN-8 or Code 39 barcodes with check digits, as PNG, SVG, JPG or WebP
 
+EAN-13 with its check digit:
+
 ```bash
-kimoyo barcode-generator "..."
+kimoyo barcode-generator 590123412345 --symbology ean13 -o out/ean.png
+```
+
+Code 128 as SVG:
+
+```bash
+kimoyo barcode-generator KIMOYO-2026 -o out/code128.svg
+```
+
+UPC-A without text:
+
+```bash
+kimoyo barcode-generator 03600029145 --symbology upca --module 2 --height 80 --no-text -o out/upc.png
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "barcode-generator",
+  "arguments": {
+    "data": "590123412345",
+    "symbology": "ean13",
+    "output": "out/ean.png"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -50,8 +77,29 @@ Aliases: `ean-barcode`, `upc-barcode`, `code128-barcode`.
 
 Units and revenue needed to break even, contribution margin, and units for a target profit
 
+Units to break even:
+
 ```bash
-kimoyo break-even-calculator --fixed-costs 1 --price 1 --variable-cost 1
+kimoyo break-even-calculator --fixed-costs 10000 --price 50 --variable-cost 30
+```
+
+Units for a profit target:
+
+```bash
+kimoyo break-even-calculator --fixed-costs 10000 --price 50 --variable-cost 30 --target-profit 5000
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "break-even-calculator",
+  "arguments": {
+    "fixed_costs": 10000,
+    "price": 50,
+    "variable_cost": 30
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -67,8 +115,57 @@ Aliases: `break-even-point`.
 
 Create a professional invoice, receipt, quote, bill, expense report, packing slip, purchase order, proforma or credit note as PDF
 
+Invoice with tax and due date:
+
 ```bash
-kimoyo business-document --seller '{...}' --items '{...}'
+kimoyo business-document --seller '{"name":"Acme Studio","address":"1 Main St\nSpringfield","email":"billing@acme.test"}' --client '{"name":"Globex Corp"}' --items '[{"description":"Design work","quantity":10,"unit_price":120},{"description":"Hosting","quantity":1,"unit_price":30}]' --number INV-1001 --date 2026-12-01 --due-days 30 --tax-rate 10 -o out/invoice.pdf
+```
+
+Paid receipt in euros:
+
+```bash
+kimoyo business-document --kind receipt --seller '{"name":"Corner Cafe"}' --client '{"name":"Walk-in customer"}' --items '[{"description":"Coffee","quantity":2,"unit_price":3.5}]' --number R-42 --date 2026-12-06 --currency EUR --paid 7 -o out/receipt.pdf
+```
+
+Hourly invoice from a timesheet:
+
+```bash
+kimoyo business-document --kind timesheet --seller '{"name":"Jo Freelancer"}' --client '{"name":"Initech"}' --items '[{"description":"Backend work","hours":12.5,"rate":95,"date":"2026-11-03"}]' --number TS-7 --date 2026-12-01 -o out/hours.pdf
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "business-document",
+  "arguments": {
+    "seller": {
+      "name": "Acme Studio",
+      "address": "1 Main St\nSpringfield",
+      "email": "billing@acme.test"
+    },
+    "client": {
+      "name": "Globex Corp"
+    },
+    "items": [
+      {
+        "description": "Design work",
+        "quantity": 10,
+        "unit_price": 120
+      },
+      {
+        "description": "Hosting",
+        "quantity": 1,
+        "unit_price": 30
+      }
+    ],
+    "number": "INV-1001",
+    "date": "2026-12-01",
+    "due_days": 30,
+    "tax_rate": 10,
+    "output": "out/invoice.pdf"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -108,8 +205,29 @@ Aliases: `invoice-generator`, `receipt-generator`, `quote-generator`, `bill-gene
 
 Sales commission at a flat rate or in tiers, plus base pay
 
+Tiered commission with base pay:
+
 ```bash
-kimoyo commission-calculator --sales 1
+kimoyo commission-calculator --sales 80000 --tiers '10000:5, 50000:7, 10' --base 2000
+```
+
+Flat 4% commission:
+
+```bash
+kimoyo commission-calculator --sales 50000 --rate 4 --base 3000
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "commission-calculator",
+  "arguments": {
+    "sales": 80000,
+    "tiers": "10000:5, 50000:7, 10",
+    "base": 2000
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -125,8 +243,23 @@ Aliases: `sales-commission-calculator`.
 
 Conversion rate from conversions and visitors, with cost per conversion
 
+Landing page conversions:
+
 ```bash
-kimoyo conversion-rate --conversions 1 --visitors 1
+kimoyo conversion-rate --conversions 45 --visitors 1500 --cost 900
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "conversion-rate",
+  "arguments": {
+    "conversions": 45,
+    "visitors": 1500,
+    "cost": 900
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -141,8 +274,28 @@ Aliases: `conversion-rate-calculator`.
 
 Cost per click: give any two of cost, clicks and CPC to get the third
 
+CPC from cost and clicks:
+
 ```bash
-kimoyo cpc-calculator
+kimoyo cpc-calculator --cost 300 --clicks 600
+```
+
+Clicks a budget buys:
+
+```bash
+kimoyo cpc-calculator --cost 1500 --cpc 0.75
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "cpc-calculator",
+  "arguments": {
+    "cost": 300,
+    "clicks": 600
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -157,8 +310,28 @@ Aliases: `cost-per-click`.
 
 Cost per thousand impressions: give any two of cost, impressions and CPM to get the third
 
+CPM from cost and impressions:
+
 ```bash
-kimoyo cpm-calculator
+kimoyo cpm-calculator --cost 500 --impressions 200000
+```
+
+Impressions a budget buys:
+
+```bash
+kimoyo cpm-calculator --cost 1000 --cpm 5
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "cpm-calculator",
+  "arguments": {
+    "cost": 500,
+    "impressions": 200000
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -173,8 +346,22 @@ Aliases: `cost-per-mille`.
 
 Click-through rate from clicks and impressions
 
+CTR of an ad:
+
 ```bash
-kimoyo ctr-calculator --clicks 1 --impressions 1
+kimoyo ctr-calculator --clicks 250 --impressions 10000
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "ctr-calculator",
+  "arguments": {
+    "clicks": 250,
+    "impressions": 10000
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -188,8 +375,28 @@ Aliases: `click-through-rate`.
 
 Hourly and day rate needed to reach a take-home income after expenses, taxes, time off and non-billable hours
 
+Rate for an 80k take-home:
+
 ```bash
-kimoyo freelance-rate-calculator --income 1
+kimoyo freelance-rate-calculator --income 80000 --expenses 10000
+```
+
+Part-time with a buffer:
+
+```bash
+kimoyo freelance-rate-calculator --income 60000 --tax 30 --hours-per-week 25 --weeks-off 8 --profit 10
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "freelance-rate-calculator",
+  "arguments": {
+    "income": 80000,
+    "expenses": 10000
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -207,8 +414,28 @@ Aliases: `hourly-rate-calculator`.
 
 Selling price from cost and a markup percent, or from a target margin
 
+Price from a 50% markup:
+
 ```bash
-kimoyo markup-calculator --cost 1
+kimoyo markup-calculator --cost 40 --markup 50
+```
+
+Price for a 60% margin:
+
+```bash
+kimoyo markup-calculator --cost 40 --margin 60
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "markup-calculator",
+  "arguments": {
+    "cost": 40,
+    "markup": 50
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -223,8 +450,28 @@ Aliases: `price-from-margin`.
 
 Profit, gross margin and markup from cost and selling price
 
+Margin on a sale:
+
 ```bash
-kimoyo profit-margin --cost 1 --price 1
+kimoyo profit-margin --cost 60 --price 100
+```
+
+Markup when cost is 25:
+
+```bash
+kimoyo profit-margin --cost 25 --price 40
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "profit-margin",
+  "arguments": {
+    "cost": 60,
+    "price": 100
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -238,8 +485,30 @@ Aliases: `profit-margin-calculator`, `margin-calculator`.
 
 Revenue from price and units sold, with optional cost per unit for gross profit
 
+Revenue and gross profit:
+
 ```bash
-kimoyo revenue-calculator --price 1 --units 1
+kimoyo revenue-calculator --price 25 --units 1200 --cost-per-unit 10 --discount 5
+```
+
+Revenue only:
+
+```bash
+kimoyo revenue-calculator --price 19.99 --units 350
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "revenue-calculator",
+  "arguments": {
+    "price": 25,
+    "units": 1200,
+    "cost_per_unit": 10,
+    "discount": 5
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -255,8 +524,23 @@ Aliases: `sales-revenue-calculator`.
 
 Return on ad spend, with break-even ROAS from your profit margin
 
+ROAS with break-even:
+
 ```bash
-kimoyo roas-calculator --revenue 1 --spend 1
+kimoyo roas-calculator --revenue 5000 --spend 1000 --margin 40
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "roas-calculator",
+  "arguments": {
+    "revenue": 5000,
+    "spend": 1000,
+    "margin": 40
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -271,8 +555,29 @@ Aliases: `return-on-ad-spend`.
 
 Return on investment, net gain and annualized ROI
 
+ROI over three years:
+
 ```bash
-kimoyo roi-calculator --invested 1 --returned 1
+kimoyo roi-calculator --invested 10000 --returned 15000 --years 3
+```
+
+ROI of a loss:
+
+```bash
+kimoyo roi-calculator --invested 2000 --returned 1500
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "roi-calculator",
+  "arguments": {
+    "invested": 10000,
+    "returned": 15000,
+    "years": 3
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -287,8 +592,28 @@ Aliases: `return-on-investment`.
 
 Convert pay between hourly, daily, weekly, biweekly, semimonthly, monthly and annual
 
+Hourly to annual:
+
 ```bash
-kimoyo salary-calculator --amount 1
+kimoyo salary-calculator --amount 30 --period hourly
+```
+
+Annual to hourly:
+
+```bash
+kimoyo salary-calculator --amount 85000
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "salary-calculator",
+  "arguments": {
+    "amount": 30,
+    "period": "hourly"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -305,8 +630,30 @@ Aliases: `hourly-to-salary`, `salary-to-hourly`, `wage-calculator`.
 
 Lift a handwritten signature off a photo or scan onto a transparent background, cropped tight
 
+Lift a signature off paper:
+
 ```bash
-kimoyo signature-extractor <file>
+kimoyo signature-extractor signature.png -o out/signature.png
+```
+
+Recolor the ink blue:
+
+```bash
+kimoyo signature-extractor signature.png --color '#1a3a8f' --padding 4 -o out/blue.png
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "signature-extractor",
+  "arguments": {
+    "input": [
+      "signature.png"
+    ],
+    "output": "out/signature.png"
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |
@@ -324,8 +671,28 @@ Writes files.
 
 Add VAT, GST or sales tax to a net price, or remove it from a gross price
 
+Add 20% VAT:
+
 ```bash
-kimoyo vat-calculator --amount 1 --rate 1
+kimoyo vat-calculator --amount 100 --rate 20
+```
+
+Remove 18% GST from a gross price:
+
+```bash
+kimoyo vat-calculator --amount 118 --rate 18 --mode remove
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "vat-calculator",
+  "arguments": {
+    "amount": 100,
+    "rate": 20
+  }
+}
 ```
 
 | Argument | Type | Required | Default | Description |

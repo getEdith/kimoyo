@@ -7,10 +7,10 @@ use serde_json::json;
 
 use super::invalid;
 use crate::output::{self, Output};
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, file, out};
 use crate::tools::security::vault::{self, DECRYPT_PASSWORD, ENCRYPT_PASSWORD, SCHEME};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 pub fn tools() -> Vec<Tool> {
     vec![
@@ -26,6 +26,10 @@ pub fn tools() -> Vec<Tool> {
             encrypt_file,
         )
         .writes()
+        .examples(examples![
+            example("Encrypt a file", r##"{"input":"{txt}","password":"correct-horse","output":"{out}/notes.txt.enc"}"##)
+                .expect("scheme: AES-256-GCM"),
+        ])
         .aliases(aliases![
             alias("file-encryption", "Password-protect a file"),
             alias("aes-file-encrypt", "Encrypt a file with AES-256"),
@@ -42,6 +46,10 @@ pub fn tools() -> Vec<Tool> {
             decrypt_file,
         )
         .writes()
+        .examples(examples![
+            example("Decrypt a file", r##"{"input":"{enc}","password":"correct-horse","output":"{out}/notes.txt"}"##)
+                .expect("plaintext_bytes: 137"),
+        ])
         .aliases(aliases![
             alias("file-decryption", "Open a password-protected file"),
             alias("aes-file-decrypt", "Decrypt an AES-256 encrypted file"),
@@ -56,15 +64,21 @@ fn same_file(a: &Path, b: &Path) -> bool {
     }
 }
 
+static STAGED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 fn staging(target: &Path) -> PathBuf {
     let name = target
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_default();
-    target.with_file_name(format!(".{name}.kimoyo-{}.part", std::process::id()))
+    let serial = STAGED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    target.with_file_name(format!(
+        ".{name}.kimoyo-{}-{serial}.part",
+        std::process::id()
+    ))
 }
 
-fn transform(
+pub fn transform(
     input: &Path,
     target: &Path,
     run: impl FnOnce(BufReader<File>, &mut BufWriter<File>) -> Result<u64>,

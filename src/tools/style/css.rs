@@ -9,9 +9,9 @@ use serde_json::{Value, json};
 use super::color::ratio;
 use super::{check_selector, hex, invalid, num, parse_color, rgba};
 use crate::output::Output;
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, flag, float, int, list, short};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 const POSITIONS: &[&str] = &[
     "center",
@@ -65,6 +65,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             css_gradient,
         )
+        .examples(examples![
+            example("Two-color linear", r##"{"colors":["#ff0000","#0000ff"]}"##).expect("linear-gradient(90deg, #ff0000 0%, #0000ff 100%)"),
+            example("Radial with stops in oklch", r##"{"colors":["#ffffff 10%","rgb(0 0 0) 50% 70%"],"kind":"radial","position":"top-left","interpolation":"oklch"}"##).expect("radial-gradient(circle at top left in oklch, #ffffff 10%, #000000 50% 70%)"),
+            example("Repeating conic", r##"{"colors":["red","lime","blue"],"kind":"conic","angle":45,"repeating":true}"##).expect("repeating-conic-gradient(from 45deg at center, #ff0000 0%, #00ff00 50%, #0000ff 100%)"),
+        ])
         .aliases(aliases![
             alias("css-gradient-generator", "CSS gradient generator"),
             alias("linear-gradient", "CSS linear gradient").preset(&[("kind", "linear")]),
@@ -87,6 +92,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             css_shadow,
         )
+        .examples(examples![
+            example("Soft card shadow", r##"{"y":10,"blur":25}"##).expect("box-shadow: 0px 10px 25px -5px rgba(0, 0, 0, 0.25);"),
+            example("Three smooth layers", r##"{"x":0,"y":8,"blur":16,"spread":0,"layers":3}"##).expect("0px 2px 4px 0px rgba(0, 0, 0, 0.125)"),
+            example("Colored inset", r##"{"color":"#3b82f6","opacity":0.5,"inset":true,"y":4,"blur":12,"spread":0}"##).expect("inset 0px 4px 12px 0px rgba(59, 130, 246, 0.5)"),
+        ])
         .aliases(aliases![
             alias("box-shadow-generator", "CSS box-shadow generator"),
             alias("css-box-shadow", "CSS box-shadow generator"),
@@ -107,6 +117,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             border_radius,
         )
+        .examples(examples![
+            example("Same radius everywhere", r##"{"radius":12}"##).expect("border-radius: 12px;"),
+            example("Opposite corners only", r##"{"radius":8,"top_right":0,"bottom_left":0}"##).expect("border-radius: 8px 0;"),
+            example("Pill in percent", r##"{"radius":50,"unit":"%"}"##).expect("border-radius: 50%;"),
+        ])
         .aliases(aliases![
             alias("border-radius-generator", "CSS border-radius generator"),
             alias("css-border-radius", "CSS border-radius generator"),
@@ -131,6 +146,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             text_shadow,
         )
+        .examples(examples![
+            example("Simple drop shadow", r##"{"x":2,"y":2,"blur":4,"color":"#000000","opacity":0.5}"##).expect("text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.5);"),
+            example("Magenta neon", r##"{"effect":"neon","color":"#ff00ff","blur":5,"opacity":1}"##).expect("0 0 2px #ffffff, 0 0 5px rgb(255, 0, 255)"),
+            example("One-pixel outline", r##"{"effect":"outline","x":1,"y":1,"color":"#000000","opacity":1}"##).expect("-1px -1px 0 rgb(0, 0, 0)"),
+        ])
         .aliases(aliases![
             alias("css-text-shadow", "CSS text-shadow generator"),
             alias("neon-text-generator", "Neon glow text-shadow").preset(&[("effect", "neon")]),
@@ -150,6 +170,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             glassmorphism,
         )
+        .examples(examples![
+            example("Light frosted glass", r##"{"color":"#ffffff","opacity":0.2,"blur":12}"##).expect("backdrop-filter: blur(12px) saturate(180%);"),
+            example("Dark glass panel", r##"{"color":"#0f172a","opacity":0.4,"blur":20,"selector":".panel"}"##).expect("background: rgba(15, 23, 42, 0.4);"),
+        ])
         .aliases(aliases![alias("glassmorphism", "Frosted-glass CSS")]),
         Tool::new(
             "neumorphism-generator",
@@ -178,6 +202,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             neumorphism,
         )
+        .examples(examples![
+            example("Flat soft surface", r##"{"color":"#e0e0e0"}"##).expect("20px 20px 40px #bebebe"),
+            example("Pressed button", r##"{"color":"#e0e0e0","shape":"pressed","distance":10}"##).expect("inset 10px 10px 20px #bebebe"),
+            example("Concave lit from the top right", r##"{"color":"#e0e0e0","shape":"concave","light":"top-right"}"##).expect("linear-gradient(225deg"),
+        ])
         .aliases(aliases![alias("neumorphism", "Soft-UI CSS")]),
         Tool::new(
             "neo-brutalism-generator",
@@ -194,6 +223,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             neo_brutalism,
         )
+        .examples(examples![
+            example("Yellow card", r##"{"background":"#ffde59"}"##).expect("box-shadow: 6px 6px 0 0 #000000;"),
+            example("Rounded lime card", r##"{"background":"#a3e635","offset":8,"radius":12,"selector":".card"}"##).expect("transform: translate(4px, 4px);"),
+        ])
         .aliases(aliases![alias("neubrutalism-generator", "Neo-brutalist CSS")]),
         Tool::new(
             "css-button-generator",
@@ -222,6 +255,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             css_button,
         )
+        .examples(examples![
+            example("Solid blue button", r##"{"label":"Buy now","background":"#1d4ed8"}"##).expect("color: #ffffff;"),
+            example("Outline variant", r##"{"label":"Cancel","background":"#1d4ed8","variant":"outline"}"##).expect("border: 2px solid #1d4ed8;"),
+            example("Gradient with shadow", r##"{"label":"Start","background":"#7c3aed","variant":"gradient","shadow":true}"##).expect("linear-gradient(135deg, #7c3aed"),
+        ])
         .aliases(aliases![alias("button-generator", "CSS button generator")]),
         Tool::new(
             "css-blob-generator",
@@ -237,6 +275,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             css_blob,
         )
+        .examples(examples![
+            example("Repeatable blob", r##"{"seed":7}"##).expect("border-radius: "),
+            example("Spiky pink blob", r##"{"points":8,"randomness":60,"size":300,"seed":42,"color":"#f472b6"}"##).expect(r##"fill="#f472b6""##),
+        ])
         .aliases(aliases![
             alias("blob-generator", "Organic SVG and CSS blob shapes"),
             alias("svg-blob-generator", "Organic SVG blob shapes"),
@@ -257,6 +299,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             css_noise,
         )
+        .examples(examples![
+            example("Grain with four octaves", r##"{"octaves":4}"##).expect("numOctaves='4'"),
+            example("Colored turbulence on slate", r##"{"kind":"turbulence","colored":true,"background":"#1e293b","opacity":0.2}"##).expect("background-color: #1e293b;"),
+        ])
         .aliases(aliases![
             alias("grain-generator", "Film grain texture as CSS"),
         ]),
@@ -273,6 +319,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             css_pattern,
         )
+        .examples(examples![
+            example("Polka dots", r##"{"pattern":"dots"}"##).expect("radial-gradient(circle, #3b82f6 2px, transparent 2.5px)"),
+            example("Checkerboard", r##"{"pattern":"checkerboard","size":20,"foreground":"#111827","background":"#f9fafb"}"##).expect("background-size: 20px 20px;"),
+            example("Diagonal stripes", r##"{"pattern":"diagonal-stripes","size":16,"thickness":4}"##).expect("repeating-linear-gradient(45deg, #3b82f6 0 4px, transparent 4px 16px)"),
+        ])
         .aliases(aliases![
             alias("background-pattern-generator", "Pure CSS background patterns"),
             alias("css-background-pattern", "Pure CSS background patterns"),
@@ -1036,6 +1087,268 @@ mod tests {
                 json!({ "size": 10, "thickness": 10 })
             )
             .contains("thickness")
+        );
+    }
+
+    #[test]
+    fn gradient_stops_and_fallback() {
+        let output = run(
+            "css-gradient",
+            json!({ "colors": ["#000", "#fff", "red", "blue"], "angle": 180 }),
+        );
+        assert_eq!(
+            output.text,
+            "background: #000000;\nbackground: linear-gradient(180deg, #000000 0%, #ffffff 33.33%, #ff0000 66.67%, #0000ff 100%);"
+        );
+        let output = run(
+            "css-gradient",
+            json!({ "colors": ["rgb(255 0 0) 25%", "hsl(240 100% 50%)"], "interpolation": "hsl" }),
+        );
+        assert_eq!(
+            output.data["background"],
+            "linear-gradient(90deg in hsl, #ff0000 25%, #0000ff)"
+        );
+        let output = run(
+            "css-gradient",
+            json!({ "colors": ["red", "blue"], "kind": "radial", "shape": "ellipse", "position": "bottom-right", "repeating": true }),
+        );
+        assert_eq!(
+            output.data["background"],
+            "repeating-radial-gradient(ellipse at bottom right, #ff0000 0%, #0000ff 100%)"
+        );
+        let output = run(
+            "css-gradient",
+            json!({ "colors": ["red 0deg 90deg", "blue 90deg"], "kind": "conic", "angle": 0 }),
+        );
+        assert_eq!(
+            output.data["background"],
+            "conic-gradient(from 0deg at center, #ff0000 0deg 90deg, #0000ff 90deg)"
+        );
+        let output = run(
+            "css-gradient",
+            json!({ "colors": ["rgba(0, 0, 0, 0.5)", "transparent"] }),
+        );
+        assert_eq!(
+            output.data["stops"],
+            json!(["#00000080 0%", "#00000000 100%"])
+        );
+    }
+
+    #[test]
+    fn shadow_layers_and_alpha() {
+        let output = run("css-shadow", json!({ "layers": 2, "y": 10, "blur": 20 }));
+        assert_eq!(
+            output.data["boxShadow"],
+            "0px 5px 10px -5px rgba(0, 0, 0, 0.167), 0px 10px 20px -5px rgba(0, 0, 0, 0.167)"
+        );
+        let output = run(
+            "css-shadow",
+            json!({ "color": "rgba(0, 0, 0, 0.5)", "opacity": 0.5, "spread": 0 }),
+        );
+        assert_eq!(
+            output.text,
+            "box-shadow: 0px 10px 25px 0px rgba(0, 0, 0, 0.25);"
+        );
+        let output = run(
+            "css-shadow",
+            json!({ "opacity": 1, "x": -4, "y": -4, "blur": 0, "spread": 0, "inset": true }),
+        );
+        assert_eq!(
+            output.text,
+            "box-shadow: inset -4px -4px 0px 0px rgb(0, 0, 0);"
+        );
+        let output = run("css-shadow", json!({ "opacity": 0 }));
+        assert!(output.text.ends_with("rgba(0, 0, 0, 0);"));
+    }
+
+    #[test]
+    fn text_shadow_effects() {
+        let output = run(
+            "text-shadow-generator",
+            json!({ "effect": "3d", "x": 2, "y": -2 }),
+        );
+        assert_eq!(
+            output.data["textShadow"],
+            "1px -1px 0 rgba(0, 0, 0, 0.5), 2px -2px 0 rgba(0, 0, 0, 0.5), 3px -3px 4px rgba(0, 0, 0, 0.3)"
+        );
+        let output = run(
+            "text-shadow-generator",
+            json!({ "effect": "glow", "blur": 0, "color": "#22d3ee", "opacity": 1 }),
+        );
+        assert_eq!(
+            output.text,
+            "text-shadow: 0 0 1px rgb(34, 211, 238), 0 0 2px rgb(34, 211, 238);"
+        );
+        let output = run(
+            "text-shadow-generator",
+            json!({ "effect": "outline", "x": 0, "y": 0, "opacity": 1 }),
+        );
+        assert_eq!(output.data["layers"][0], "-1px -1px 0 rgb(0, 0, 0)");
+        let output = run("text-shadow-generator", json!({ "effect": "neon" }));
+        assert_eq!(output.data["layers"].as_array().unwrap().len(), 5);
+    }
+
+    #[test]
+    fn radius_forms() {
+        assert_eq!(
+            run(
+                "border-radius",
+                json!({ "top_left": 1, "top_right": 2, "bottom_right": 3, "bottom_left": 4 })
+            )
+            .text,
+            "border-radius: 1px 2px 3px 4px;"
+        );
+        assert_eq!(
+            run("border-radius", json!({ "radius": 0 })).text,
+            "border-radius: 0;"
+        );
+        assert_eq!(
+            run("border-radius", json!({ "radius": 1.23456, "unit": "em" })).text,
+            "border-radius: 1.235em;"
+        );
+        let output = run("border-radius", json!({ "radius": 100, "unit": "%" }));
+        assert_eq!(output.data["topLeft"], "100%");
+        assert!(
+            run_err(
+                "border-radius",
+                json!({ "radius": 10, "top_left": 101, "unit": "%" })
+            )
+            .contains("top_left")
+        );
+    }
+
+    #[test]
+    fn surface_variants() {
+        let output = run(
+            "neumorphism-generator",
+            json!({ "light": "bottom-right", "blur": 0 }),
+        );
+        assert_eq!(
+            output.data["boxShadow"],
+            "-20px -20px 0px #bebebe, 20px 20px 0px #ffffff"
+        );
+        let output = run("neumorphism-generator", json!({ "shape": "convex" }));
+        assert_eq!(
+            output.data["background"],
+            "linear-gradient(145deg, #f0f0f0, #cacaca)"
+        );
+        let output = run(
+            "neo-brutalism-generator",
+            json!({ "offset": 7, "border_width": 2, "border_color": "navy" }),
+        );
+        assert!(output.text.contains("transform: translate(3px, 3px);"));
+        assert!(output.text.contains("box-shadow: 4px 4px 0 0 #000000;"));
+        assert_eq!(output.data["border"], "2px solid #000080");
+        let output = run("neo-brutalism-generator", json!({ "offset": 0 }));
+        assert_eq!(output.data["boxShadow"], "0px 0px 0 0 #000000");
+        let output = run(
+            "glassmorphism-generator",
+            json!({ "opacity": 1, "border_opacity": 0, "blur": 0, "radius": 0 }),
+        );
+        assert_eq!(output.data["background"], "rgb(255, 255, 255)");
+        assert_eq!(output.data["border"], "1px solid rgba(255, 255, 255, 0)");
+        assert_eq!(output.data["backdropFilter"], "blur(0px) saturate(180%)");
+    }
+
+    #[test]
+    fn button_variants() {
+        let output = run(
+            "css-button-generator",
+            json!({ "variant": "soft", "background": "#3b82f6", "selector": ".my-btn" }),
+        );
+        assert!(
+            output
+                .text
+                .contains("background: rgba(59, 130, 246, 0.15);")
+        );
+        assert_eq!(
+            output.data["html"],
+            "<button class=\"my-btn\" type=\"button\">Click me</button>"
+        );
+        let output = run(
+            "css-button-generator",
+            json!({ "selector": "#cta", "text_color": "#ff0", "label": "Tom & \"Jerry\"" }),
+        );
+        assert_eq!(
+            output.data["html"],
+            "<button class=\"btn\" type=\"button\">Tom &amp; &quot;Jerry&quot;</button>"
+        );
+        assert_eq!(output.data["textColor"], "#ffff00");
+        assert!(output.text.contains("#cta:focus-visible {"));
+        assert!(
+            run_err("css-button-generator", json!({ "selector": ".a;b" })).contains("selector")
+        );
+        assert!(
+            run_err("css-button-generator", json!({ "text_color": "bogus" }))
+                .contains("text_color")
+        );
+    }
+
+    #[test]
+    fn blob_shapes() {
+        let flat = run(
+            "css-blob-generator",
+            json!({ "randomness": 0, "seed": 1, "points": 3, "size": 100 }),
+        );
+        assert_eq!(
+            flat.data["borderRadius"],
+            "50% 50% 50% 50% / 50% 50% 50% 50%"
+        );
+        let path = flat.data["path"].as_str().unwrap();
+        assert_eq!(path.matches('C').count(), 3);
+        assert!(path.starts_with("M50,5C"));
+        let a = run("css-blob-generator", json!({ "seed": 1 }));
+        let b = run("css-blob-generator", json!({ "seed": 2 }));
+        assert_ne!(a.data["path"], b.data["path"]);
+        assert_eq!(a.data["seed"], 1);
+        let random = run("css-blob-generator", json!({}));
+        assert!(random.data["seed"].as_u64().is_some());
+    }
+
+    #[test]
+    fn noise_and_patterns() {
+        let output = run(
+            "css-noise-generator",
+            json!({ "frequency": 0.0125, "size": 64, "seed": 9 }),
+        );
+        let uri = output.data["dataUri"].as_str().unwrap();
+        assert!(uri.contains("baseFrequency='0.0125'"));
+        assert!(uri.contains("seed='9'"));
+        assert!(uri.contains("url(%23n)"));
+        assert!(output.text.ends_with("background-size: 64px 64px;"));
+        assert!(output.data["backgroundColor"].is_null());
+        let colored = run("css-noise-generator", json!({ "colored": true }));
+        assert!(
+            !colored.data["svg"]
+                .as_str()
+                .unwrap()
+                .contains("feColorMatrix")
+        );
+        let output = run(
+            "css-pattern-generator",
+            json!({ "pattern": "zigzag", "size": 24 }),
+        );
+        assert!(
+            output
+                .text
+                .contains("background-position: -12px 0, -12px 0, 0 0, 0 0;")
+        );
+        let output = run(
+            "css-pattern-generator",
+            json!({ "pattern": "horizontal-lines", "size": 10, "thickness": 1 }),
+        );
+        assert_eq!(
+            output.text,
+            "background-color: #ffffff;\nbackground-image: repeating-linear-gradient(0deg, #3b82f6 0 1px, transparent 1px 10px);"
+        );
+        assert!(output.data["backgroundSize"].is_null());
+        let output = run(
+            "css-pattern-generator",
+            json!({ "pattern": "grid", "size": 8, "thickness": 1, "foreground": "black" }),
+        );
+        assert_eq!(
+            output.data["backgroundImage"],
+            "linear-gradient(#000000 1px, transparent 1px), linear-gradient(90deg, #000000 1px, transparent 1px)"
         );
     }
 }

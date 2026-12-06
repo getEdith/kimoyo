@@ -168,3 +168,114 @@ fn rejects_bad_arguments_with_exit_code_two() {
     ]);
     assert_eq!(code, 2, "{err}");
 }
+
+#[test]
+fn new_audio_tools_work_through_unicode_paths() {
+    let dir = tempfile::tempdir().unwrap();
+    let folder = dir.path().join("Sön 音声");
+    std::fs::create_dir_all(&folder).unwrap();
+    let song = folder.join("ünïcödé.wav");
+    wav(&song, 22_050, 2.0, 330.0);
+    let aiff = folder.join("копия.aiff");
+    let converted = json(&["audio-converter", text(&song), "-o", text(&aiff)]);
+    assert_eq!(converted["format"], "AIFF 16-bit");
+    assert_eq!(converted["frames"], 44_100);
+    let info = json(&["audio-inspector", text(&aiff)]);
+    assert_eq!(info["sample_rate"], 22_050);
+    assert_eq!(info["channels"], 2);
+    assert_eq!(info["frames"], 44_100);
+    let parts = json(&[
+        "audio-split",
+        text(&aiff),
+        "--segment",
+        "0.5",
+        "--format",
+        "flac",
+        "-o",
+        text(&folder.join("parts")),
+    ]);
+    assert_eq!(parts["parts"], 4);
+    assert_eq!(parts["files"].as_array().unwrap().len(), 4);
+    assert!(folder.join("parts").join("копия-004.flac").exists());
+    let looped = folder.join("loop.wav");
+    json(&[
+        "audio-loop",
+        text(&song),
+        "--times",
+        "3",
+        "-o",
+        text(&looped),
+    ]);
+    assert_eq!(frames(&looped), (22_050, 2, 132_300));
+    let mixed = folder.join("mix.wav");
+    let mix = json(&[
+        "audio-mix",
+        text(&song),
+        text(&looped),
+        "--gains=-6,-6",
+        "--length",
+        "shortest",
+        "-o",
+        text(&mixed),
+    ]);
+    assert_eq!(mix["frames"], 44_100);
+    let filtered = folder.join("filtered.wav");
+    json(&[
+        "audio-filter",
+        text(&song),
+        "--mode",
+        "highpass",
+        "--frequency",
+        "120",
+        "-o",
+        text(&filtered),
+    ]);
+    assert_eq!(frames(&filtered), (22_050, 2, 44_100));
+    let report = json(&["audio-silence-detect", text(&looped)]);
+    assert_eq!(report["silent_ranges"], 0);
+    assert_eq!(report["duration"], 6.0);
+}
+
+#[test]
+fn new_audio_tools_reject_bad_input_with_exit_code_two() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("a.wav");
+    wav(&input, 8_000, 1.0, 300.0);
+    let (code, _, err) = run(&[
+        "audio-mix",
+        text(&input),
+        text(&input),
+        "--gains",
+        "0",
+        "loud",
+    ]);
+    assert_eq!(code, 2, "{err}");
+    let (code, _, err) = run(&[
+        "audio-filter",
+        text(&input),
+        "--mode",
+        "lowpass",
+        "--frequency",
+        "6000",
+    ]);
+    assert_eq!(code, 2, "{err}");
+    let (code, _, err) = run(&["audio-bpm", text(&input)]);
+    assert_eq!(code, 2, "{err}");
+    let broken = dir.path().join("broken.wav");
+    std::fs::write(&broken, b"RIFF\x10\x00\x00\x00WAVEjunk").unwrap();
+    for tool in [
+        "audio-split",
+        "audio-loop",
+        "audio-silence-detect",
+        "audio-filter",
+    ] {
+        let mut args = vec![tool, text(&broken)];
+        if tool == "audio-filter" {
+            args.extend(["--mode", "lowpass"]);
+        }
+        let (code, _, err) = run(&args);
+        assert_eq!(code, 2, "{tool}: {err}");
+    }
+    let (code, _, err) = run(&["video-concat", text(&input), text(&input)]);
+    assert_eq!(code, 2, "{err}");
+}

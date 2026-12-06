@@ -113,6 +113,27 @@ fn flate(dict: Dictionary, data: Vec<u8>) -> Stream {
     stream
 }
 
+pub fn decode_any(bytes: &[u8], label: &str) -> Result<DynamicImage> {
+    let guessed = image::load_from_memory(bytes);
+    let error = match guessed {
+        Ok(image) => return Ok(image),
+        Err(error) => error,
+    };
+    let by_extension = ImageFormat::from_path(label)
+        .ok()
+        .filter(ImageFormat::reading_enabled)
+        .map(|format| image::load_from_memory_with_format(bytes, format));
+    match by_extension {
+        Some(Ok(image)) => Ok(image),
+        Some(Err(inner)) => Err(invalid(format!(
+            "{label} is not a supported image: {inner}"
+        ))),
+        None => Err(invalid(format!(
+            "{label} is not a supported image ({error}); use JPG, PNG, WebP, GIF, BMP, TIFF, TGA, PNM, HDR, DDS, ICO, QOI or farbfeld"
+        ))),
+    }
+}
+
 pub fn embed_image(doc: &mut Document, bytes: &[u8], label: &str) -> Result<Embedded> {
     if let Some(info) = jpeg_info(bytes).filter(|info| matches!(info.components, 1 | 3)) {
         let space = if info.components == 1 {
@@ -141,8 +162,7 @@ pub fn embed_image(doc: &mut Document, bytes: &[u8], label: &str) -> Result<Embe
             orientation: orientation_matrix(exif_orientation(bytes)),
         });
     }
-    let image = image::load_from_memory(bytes)
-        .map_err(|error| invalid(format!("{label} is not a supported image: {error}")))?;
+    let image = decode_any(bytes, label)?;
     let orientation = if jpeg_info(bytes).is_some() {
         orientation_matrix(exif_orientation(bytes))
     } else {
@@ -159,7 +179,17 @@ pub fn embed_image(doc: &mut Document, bytes: &[u8], label: &str) -> Result<Embe
 
 pub fn embed_pixels(doc: &mut Document, image: &DynamicImage) -> ObjectId {
     let (width, height) = image.dimensions();
-    let has_alpha = image.color().has_alpha() && image.to_rgba8().pixels().any(|p| p.0[3] < 255);
+    let alpha: Option<Vec<u8>> = image
+        .color()
+        .has_alpha()
+        .then(|| {
+            image
+                .to_rgba8()
+                .pixels()
+                .map(|p| p.0[3])
+                .collect::<Vec<u8>>()
+        })
+        .filter(|alpha| alpha.iter().any(|a| *a < 255));
     let gray = !image.color().has_color();
     let mut dict = dictionary! {
         "Type" => "XObject",
@@ -168,8 +198,7 @@ pub fn embed_pixels(doc: &mut Document, image: &DynamicImage) -> ObjectId {
         "Height" => i64::from(height),
         "BitsPerComponent" => 8,
     };
-    if has_alpha {
-        let alpha: Vec<u8> = image.to_rgba8().pixels().map(|p| p.0[3]).collect();
+    if let Some(alpha) = alpha {
         let mask = flate(
             dictionary! {
                 "Type" => "XObject",
@@ -392,44 +421,56 @@ pub fn decode_image(doc: &Document, stream: &Stream) -> Option<DynamicImage> {
         .and_then(|d| d.first())
         .and_then(|first| number(doc, first))
         .is_some_and(|first| first > 0.5);
+    if bpc == 8 && indexed.is_none() && !inverted && space != Space::Cmyk {
+        let used = width * comps;
+        let mut raw = Vec::with_capacity(used * height);
+        for row in data.chunks(row_bytes).take(height) {
+            raw.extend_from_slice(row.get(..used)?);
+        }
+        return if space == Space::Gray {
+            image::GrayImage::from_raw(width as u32, height as u32, raw)
+                .map(DynamicImage::ImageLuma8)
+        } else {
+            image::RgbImage::from_raw(width as u32, height as u32, raw).map(DynamicImage::ImageRgb8)
+        };
+    }
     let mut rgb = Vec::with_capacity(width * height * 3);
     let max = ((1u32 << bpc.min(8)) - 1) as f64;
+    let mut samples: Vec<u8> = Vec::with_capacity(width * comps);
+    let lookup_width = match indexed.as_ref().map(|(base, ..)| *base) {
+        Some(Space::Gray) => 1,
+        Some(Space::Cmyk) => 4,
+        _ => 3,
+    };
     for row in data.chunks(row_bytes).take(height) {
-        let samples: Vec<u8> = match bpc {
-            8 => row.iter().take(width * comps).copied().collect(),
-            16 => row
-                .chunks(2)
-                .take(width * comps)
-                .map(|pair| pair.first().copied().unwrap_or(0))
-                .collect(),
-            _ => unpack(row, bpc, width * comps),
-        };
+        samples.clear();
+        match bpc {
+            8 => samples.extend(row.iter().take(width * comps)),
+            16 => samples.extend(
+                row.chunks(2)
+                    .take(width * comps)
+                    .map(|pair| pair.first().copied().unwrap_or(0)),
+            ),
+            _ => samples.extend(unpack(row, bpc, width * comps)),
+        }
         for pixel in samples.chunks(comps).take(width) {
             if let Some((base, hival, lookup)) = &indexed {
                 let index = usize::from(pixel.first().copied().unwrap_or(0)).min(*hival);
-                let n = match base {
-                    Space::Gray => 1,
-                    Space::Rgb => 3,
-                    Space::Cmyk => 4,
-                };
                 let entry = lookup
-                    .get(index * n..index * n + n)
+                    .get(index * lookup_width..index * lookup_width + lookup_width)
                     .unwrap_or(&[0, 0, 0, 0]);
                 rgb.extend_from_slice(&to_rgb(*base, entry));
             } else {
-                let scaled: Vec<u8> = pixel
-                    .iter()
-                    .map(|v| {
-                        let value = if bpc == 8 || bpc == 16 {
-                            f64::from(*v)
-                        } else {
-                            f64::from(*v) * 255.0 / max
-                        };
-                        let value = value.round() as u8;
-                        if inverted { 255 - value } else { value }
-                    })
-                    .collect();
-                rgb.extend_from_slice(&to_rgb(space, &scaled));
+                let mut scaled = [0u8; 4];
+                for (slot, v) in scaled.iter_mut().zip(pixel) {
+                    let value = if bpc == 8 || bpc == 16 {
+                        *v
+                    } else {
+                        (f64::from(*v) * 255.0 / max).round() as u8
+                    };
+                    *slot = if inverted { 255 - value } else { value };
+                }
+                rgb.extend_from_slice(&to_rgb(space, &scaled[..comps]));
             }
         }
     }
@@ -653,103 +694,381 @@ fn is_photo(image: &DynamicImage) -> bool {
     false
 }
 
-fn recompress_images(doc: &mut Document, max_side: u32, quality: u8, all: bool) -> usize {
-    let candidates: Vec<ObjectId> = doc
-        .objects
-        .iter()
-        .filter_map(|(id, object)| object.as_stream().ok().map(|s| (*id, s)))
-        .filter(|(_, s)| s.dict.get(b"Subtype").ok().and_then(name_of).as_deref() == Some("Image"))
-        .filter(|(_, s)| {
-            !s.dict.has(b"Mask") && !s.dict.has(b"Decode") && !s.dict.has(b"ImageMask")
-        })
-        .map(|(id, _)| id)
-        .collect();
-    let mut changed = 0;
-    for id in candidates {
-        let Some(Object::Stream(stream)) = doc.objects.get(&id) else {
-            continue;
-        };
-        let filters = stream.filters().unwrap_or_default();
-        let jpeg = filters.len() == 1 && (filters[0] == b"DCTDecode" || filters[0] == b"DCT");
-        let flate = filters.is_empty() || (filters.len() == 1 && filters[0] == b"FlateDecode");
-        if !jpeg && !flate {
-            continue;
+type Matrix = [f64; 6];
+
+type Resize = ((u32, u32), (u32, u32));
+
+const IDENTITY: Matrix = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
+
+struct UsageScan<'a> {
+    doc: &'a Document,
+    sizes: HashMap<ObjectId, (f64, f64)>,
+    budget: usize,
+}
+
+fn matrix_of(doc: &Document, object: Option<&Object>) -> Matrix {
+    let Some(Object::Array(items)) = object.map(|o| resolve(doc, o)) else {
+        return IDENTITY;
+    };
+    let values: Vec<f64> = items.iter().filter_map(|v| number(doc, v)).collect();
+    match values.as_slice() {
+        [a, b, c, d, e, f] => [*a, *b, *c, *d, *e, *f],
+        _ => IDENTITY,
+    }
+}
+
+impl UsageScan<'_> {
+    fn content(&mut self, bytes: &[u8], resources: &Dictionary, start: Matrix, depth: usize) {
+        if depth > 8 || self.budget == 0 {
+            return;
         }
-        let Some((space, None)) = stream
-            .dict
-            .get(b"ColorSpace")
+        let Ok(content) = lopdf::content::Content::decode(bytes) else {
+            return;
+        };
+        let xobjects = resources
+            .get(b"XObject")
             .ok()
-            .and_then(|c| space_of(doc, c))
-        else {
-            continue;
-        };
-        if space == Space::Cmyk {
-            continue;
-        }
-        let Some(image) = decode_image(doc, stream) else {
-            continue;
-        };
-        let (w, h) = image.dimensions();
-        let too_big = w.max(h) > max_side;
-        if !(jpeg || all || too_big || is_photo(&image)) {
-            continue;
-        }
-        let resized = if too_big {
-            image.resize(max_side, max_side, image::imageops::FilterType::Triangle)
-        } else {
-            image
-        };
-        let photo = jpeg || all || is_photo(&resized);
-        let (nw, nh) = resized.dimensions();
-        let gray = space == Space::Gray;
-        let (data, filter) = if photo {
-            let mut bytes = Vec::new();
-            let encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, quality);
-            let ok = if gray {
-                resized.to_luma8().write_with_encoder(encoder).is_ok()
-            } else {
-                resized.to_rgb8().write_with_encoder(encoder).is_ok()
-            };
-            if !ok {
-                continue;
+            .and_then(|x| get_dict(self.doc, x))
+            .cloned()
+            .unwrap_or_default();
+        let mut ctm = start;
+        let mut stack: Vec<Matrix> = Vec::new();
+        for operation in &content.operations {
+            if self.budget == 0 {
+                return;
             }
-            (bytes, "DCTDecode")
-        } else {
-            let raw = if gray {
-                resized.to_luma8().into_raw()
-            } else {
-                resized.to_rgb8().into_raw()
-            };
-            let mut stream = Stream::new(Dictionary::new(), raw);
-            if stream.compress().is_err() {
-                continue;
+            self.budget -= 1;
+            match operation.operator.as_str() {
+                "q" => stack.push(ctm),
+                "Q" => ctm = stack.pop().unwrap_or(start),
+                "cm" => {
+                    let values: Vec<f64> = operation
+                        .operands
+                        .iter()
+                        .filter_map(|v| number(self.doc, v))
+                        .collect();
+                    if let [a, b, c, d, e, f] = values.as_slice() {
+                        ctm = multiply([*a, *b, *c, *d, *e, *f], ctm);
+                    }
+                }
+                "Do" => {
+                    let Some(name) = operation.operands.first().and_then(|n| n.as_name().ok())
+                    else {
+                        continue;
+                    };
+                    let Ok(Object::Reference(id)) = xobjects.get(name) else {
+                        continue;
+                    };
+                    self.draw(*id, ctm, &resources.clone(), depth);
+                }
+                _ => {}
             }
-            (stream.content, "FlateDecode")
+        }
+    }
+
+    fn draw(&mut self, id: ObjectId, ctm: Matrix, outer: &Dictionary, depth: usize) {
+        let Ok(Object::Stream(stream)) = self.doc.get_object(id) else {
+            return;
         };
-        if data.len() >= stream.content.len() * 9 / 10 {
+        match stream
+            .dict
+            .get(b"Subtype")
+            .ok()
+            .and_then(name_of)
+            .as_deref()
+        {
+            Some("Image") => {
+                let width = ctm[0].hypot(ctm[1]);
+                let height = ctm[2].hypot(ctm[3]);
+                let slot = self.sizes.entry(id).or_insert((0.0, 0.0));
+                slot.0 = slot.0.max(width);
+                slot.1 = slot.1.max(height);
+            }
+            Some("Form") => {
+                let matrix = matrix_of(self.doc, stream.dict.get(b"Matrix").ok());
+                let resources = stream
+                    .dict
+                    .get(b"Resources")
+                    .ok()
+                    .and_then(|r| get_dict(self.doc, r))
+                    .cloned()
+                    .unwrap_or_else(|| outer.clone());
+                let Ok(bytes) = stream.decompressed_content() else {
+                    return;
+                };
+                self.content(&bytes, &resources, multiply(matrix, ctm), depth + 1);
+            }
+            _ => {}
+        }
+    }
+}
+
+fn image_usage(doc: &Document) -> HashMap<ObjectId, (f64, f64)> {
+    let mut scan = UsageScan {
+        doc,
+        sizes: HashMap::new(),
+        budget: 5_000_000,
+    };
+    for (_, page) in doc.get_pages() {
+        let bytes = super::draw::page_content(doc, page);
+        let resources = super::draw::page_resources(doc, page);
+        scan.content(&bytes, &resources, IDENTITY, 0);
+    }
+    scan.sizes
+}
+
+#[derive(Clone, Copy)]
+struct Plan {
+    dpi: f64,
+    max_side: u32,
+    quality: u8,
+    all: bool,
+}
+
+fn target_size(width: u32, height: u32, drawn: Option<(f64, f64)>, plan: Plan) -> (u32, u32) {
+    let mut scale: f64 = 1.0;
+    if let Some((w_pt, h_pt)) = drawn.filter(|(w, h)| *w > 0.01 && *h > 0.01) {
+        let wanted = (w_pt / 72.0 * plan.dpi / f64::from(width))
+            .max(h_pt / 72.0 * plan.dpi / f64::from(height));
+        if wanted < 0.8 {
+            scale = wanted;
+        }
+    }
+    let side = f64::from(width.max(height)) * scale;
+    if side > f64::from(plan.max_side) {
+        scale *= f64::from(plan.max_side) / side;
+    }
+    if scale >= 1.0 {
+        return (width, height);
+    }
+    (
+        ((f64::from(width) * scale).round() as u32).max(1),
+        ((f64::from(height) * scale).round() as u32).max(1),
+    )
+}
+
+struct Recoded {
+    id: ObjectId,
+    stream: Stream,
+    size: (u32, u32),
+}
+
+fn recode(
+    doc: &Document,
+    id: ObjectId,
+    drawn: Option<(f64, f64)>,
+    plan: Plan,
+    mask_size: Option<(u32, u32)>,
+) -> Option<Recoded> {
+    let Ok(Object::Stream(stream)) = doc.get_object(id) else {
+        return None;
+    };
+    let filters = stream.filters().unwrap_or_default();
+    let jpeg = filters.len() == 1 && (filters[0] == b"DCTDecode" || filters[0] == b"DCT");
+    let flate = filters.is_empty() || (filters.len() == 1 && filters[0] == b"FlateDecode");
+    if !jpeg && !flate {
+        return None;
+    }
+    let (space, indexed) = stream
+        .dict
+        .get(b"ColorSpace")
+        .ok()
+        .and_then(|c| space_of(doc, c))?;
+    if indexed.is_some() || space == Space::Cmyk {
+        return None;
+    }
+    let image = decode_image(doc, stream)?;
+    let (w, h) = image.dimensions();
+    let (nw, nh) = match mask_size {
+        Some(size) => size,
+        None => target_size(w, h, drawn, plan),
+    };
+    let resized = (nw, nh) != (w, h);
+    let is_mask = mask_size.is_some();
+    if !(jpeg || resized || (!is_mask && (plan.all || is_photo(&image)))) {
+        return None;
+    }
+    let image = if resized {
+        image.resize_exact(nw, nh, image::imageops::FilterType::Triangle)
+    } else {
+        image
+    };
+    let gray = space == Space::Gray;
+    let photo = !is_mask && (jpeg || plan.all || is_photo(&image));
+    let (data, filter) = if photo {
+        let mut bytes = Vec::new();
+        let encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, plan.quality);
+        let encoded = if gray {
+            image.to_luma8().write_with_encoder(encoder)
+        } else {
+            image.to_rgb8().write_with_encoder(encoder)
+        };
+        encoded.ok()?;
+        (bytes, "DCTDecode")
+    } else {
+        let raw = if gray {
+            image.to_luma8().into_raw()
+        } else {
+            image.to_rgb8().into_raw()
+        };
+        let mut stream = Stream::new(Dictionary::new(), raw);
+        stream.compress().ok()?;
+        (stream.content, "FlateDecode")
+    };
+    if !resized && data.len() >= stream.content.len() * 9 / 10 {
+        return None;
+    }
+    let mut dict = stream.dict.clone();
+    for key in [&b"Filter"[..], b"DecodeParms", b"Length", b"DL"] {
+        drop(dict.remove(key));
+    }
+    dict.set("Width", i64::from(nw));
+    dict.set("Height", i64::from(nh));
+    dict.set("BitsPerComponent", 8);
+    dict.set("Filter", filter);
+    if !matches!(
+        dict.get(b"ColorSpace"),
+        Ok(Object::Array(_) | Object::Reference(_))
+    ) {
+        dict.set("ColorSpace", if gray { "DeviceGray" } else { "DeviceRGB" });
+    }
+    Some(Recoded {
+        id,
+        stream: Stream::new(dict, data).with_compression(false),
+        size: (nw, nh),
+    })
+}
+
+fn in_parallel<T: Sync, R: Send>(items: &[T], work: &(dyn Fn(&T) -> Option<R> + Sync)) -> Vec<R> {
+    let workers = std::thread::available_parallelism()
+        .map_or(1, std::num::NonZero::get)
+        .clamp(1, 4)
+        .min(items.len().max(1));
+    if workers <= 1 {
+        return items.iter().filter_map(work).collect();
+    }
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                scope.spawn(|| {
+                    let mut done = Vec::new();
+                    loop {
+                        let index = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        let Some(item) = items.get(index) else {
+                            break;
+                        };
+                        if let Some(result) = work(item) {
+                            done.push(result);
+                        }
+                    }
+                    done
+                })
+            })
+            .collect();
+        handles
+            .into_iter()
+            .flat_map(|handle| handle.join().unwrap_or_default())
+            .collect()
+    })
+}
+
+fn recompress_images(doc: &mut Document, plan: Plan) -> usize {
+    let usage = image_usage(doc);
+    let mut parents: HashMap<ObjectId, ObjectId> = HashMap::new();
+    let mut candidates = Vec::new();
+    for (id, object) in &doc.objects {
+        let Object::Stream(stream) = object else {
+            continue;
+        };
+        if stream
+            .dict
+            .get(b"Subtype")
+            .ok()
+            .and_then(name_of)
+            .as_deref()
+            != Some("Image")
+        {
             continue;
         }
-        let mut dict = stream.dict.clone();
-        for key in [&b"Filter"[..], b"DecodeParms", b"Length", b"DL"] {
-            drop(dict.remove(key));
+        if let Ok(mask) = stream.dict.get(b"SMask").and_then(Object::as_reference) {
+            parents.insert(mask, *id);
         }
-        dict.set("Width", i64::from(nw));
-        dict.set("Height", i64::from(nh));
-        dict.set("BitsPerComponent", 8);
-        dict.set("Filter", filter);
-        if !matches!(
-            dict.get(b"ColorSpace"),
-            Ok(Object::Array(_) | Object::Reference(_))
-        ) {
-            dict.set("ColorSpace", if gray { "DeviceGray" } else { "DeviceRGB" });
+        if stream.dict.has(b"Mask") || stream.dict.has(b"Decode") || stream.dict.has(b"ImageMask") {
+            continue;
         }
-        doc.objects.insert(
-            id,
-            Object::Stream(Stream::new(dict, data).with_compression(false)),
-        );
+        candidates.push(*id);
+    }
+    let (masks, images): (Vec<ObjectId>, Vec<ObjectId>) = candidates
+        .into_iter()
+        .partition(|id| parents.contains_key(id));
+    let shared: &Document = doc;
+    let recoded = in_parallel(&images, &|id| {
+        recode(shared, *id, usage.get(id).copied(), plan, None)
+    });
+    let original_size = |id: &ObjectId| -> Option<(u32, u32)> {
+        let Ok(Object::Stream(stream)) = shared.get_object(*id) else {
+            return None;
+        };
+        let w = stream
+            .dict
+            .get(b"Width")
+            .ok()
+            .and_then(|w| number(shared, w))?;
+        let h = stream
+            .dict
+            .get(b"Height")
+            .ok()
+            .and_then(|h| number(shared, h))?;
+        Some((w as u32, h as u32))
+    };
+    let new_sizes: HashMap<ObjectId, Resize> = recoded
+        .iter()
+        .filter_map(|r| Some((r.id, (original_size(&r.id)?, r.size))))
+        .collect();
+    let mask_jobs: Vec<(ObjectId, (u32, u32))> = masks
+        .iter()
+        .filter_map(|mask| {
+            let parent = parents.get(mask)?;
+            let (before, after) = new_sizes.get(parent)?;
+            (before != after && original_size(mask) == Some(*before)).then_some((*mask, *after))
+        })
+        .collect();
+    let recoded_masks = in_parallel(&mask_jobs, &|(id, size)| {
+        recode(shared, *id, None, plan, Some(*size))
+    });
+    let mut changed = 0;
+    for item in recoded.into_iter().chain(recoded_masks) {
+        doc.objects.insert(item.id, Object::Stream(item.stream));
         changed += 1;
     }
     changed
+}
+
+fn recompress_flate(doc: &mut Document) -> usize {
+    let mut improved = 0;
+    for object in doc.objects.values_mut() {
+        let Object::Stream(stream) = object else {
+            continue;
+        };
+        let only_flate =
+            matches!(stream.filters().as_deref(), Ok([filter]) if *filter == b"FlateDecode");
+        if !only_flate || stream.dict.has(b"DecodeParms") || stream.content.len() < 256 {
+            continue;
+        }
+        let Ok(raw) = stream.decompressed_content() else {
+            continue;
+        };
+        let mut fresh = Stream::new(Dictionary::new(), raw);
+        if fresh.compress().is_err() || !fresh.dict.has(b"Filter") {
+            continue;
+        }
+        if fresh.content.len() + 16 < stream.content.len() {
+            stream.set_content(fresh.content);
+            improved += 1;
+        }
+    }
+    improved
 }
 
 pub fn compress(args: &Args) -> Result<Output> {
@@ -757,12 +1076,32 @@ pub fn compress(args: &Args) -> Result<Output> {
     let mut doc = load(&input)?;
     let before = file_size(&input);
     let level = args.str("level")?;
+    let mut duplicates = dedupe(&mut doc);
     let images = match level {
         "lossless" => 0,
-        "strong" => recompress_images(&mut doc, 1200, 55, true),
-        _ => recompress_images(&mut doc, 2000, 75, false),
+        "strong" => recompress_images(
+            &mut doc,
+            Plan {
+                dpi: 110.0,
+                max_side: 1600,
+                quality: 55,
+                all: true,
+            },
+        ),
+        _ => recompress_images(
+            &mut doc,
+            Plan {
+                dpi: 150.0,
+                max_side: 2400,
+                quality: 75,
+                all: false,
+            },
+        ),
     };
-    let duplicates = dedupe(&mut doc);
+    if images > 0 {
+        duplicates += dedupe(&mut doc);
+    }
+    let restreamed = recompress_flate(&mut doc);
     if args.bool("strip_metadata") {
         drop(doc.trailer.remove(b"Info"));
         if let Ok(catalog) = doc.catalog_mut() {
@@ -800,6 +1139,7 @@ pub fn compress(args: &Args) -> Result<Output> {
             "saved_percent": round2(saved as f64 * 100.0 / before.max(1) as f64),
             "images_recompressed": images,
             "duplicate_streams_merged": duplicates,
+            "streams_recompressed": restreamed,
             "level": level,
         }),
     );

@@ -7,9 +7,9 @@ use serde_json::{Map, Value, json};
 
 use super::invalid;
 use crate::output::Output;
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, flag, list, short};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 const RELEASES: &[&str] = &[
     "major",
@@ -30,6 +30,10 @@ pub fn tools() -> Vec<Tool> {
             params![short("version", "Version such as 1.4.2-beta.3+sha.5 (a leading v is allowed)").len(1, 256).pos()],
             semver_parse,
         )
+        .examples(examples![
+            example("Prerelease with build metadata", r##"{"version":"v1.4.2-beta.3+sha.5"}"##).expect("Prerelease: beta.3"),
+            example("Next versions of a release", r##"{"version":"2.0.0"}"##).expect("premajor    3.0.0-0"),
+        ])
         .aliases(aliases![
             alias("semver-parser", "Parse semantic versions"),
             alias("semver-validate", "Check a semantic version"),
@@ -44,6 +48,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             semver_compare,
         )
+        .examples(examples![
+            example("Compare two versions", r##"{"versions":["1.2.3","2.0.0"]}"##).expect("1.2.3 < 2.0.0 (major difference)"),
+            example("Sort prereleases", r##"{"versions":["1.0.0","1.0.0-rc.1","1.0.0-beta.11","1.0.0-beta.2","1.0.0-alpha"]}"##).expect("1.0.0-alpha\n1.0.0-beta.2\n1.0.0-beta.11\n1.0.0-rc.1\n1.0.0"),
+            example("Newest first", r##"{"versions":["1.10.0","1.2.0","0.9.9"],"descending":true}"##).expect("1.10.0\n1.2.0\n0.9.9"),
+        ])
         .aliases(aliases![alias("semver-sort", "Sort versions by semver precedence")]),
         Tool::new(
             "semver-bump",
@@ -56,6 +65,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             semver_bump,
         )
+        .examples(examples![
+            example("Minor release", r##"{"version":"1.2.3","release":"minor"}"##).expect("1.3.0"),
+            example("First release candidate", r##"{"version":"1.2.3","release":"premajor","preid":"rc"}"##).expect("2.0.0-rc.0"),
+            example("Next prerelease", r##"{"version":"1.2.3-rc.0","release":"prerelease"}"##).expect("1.2.3-rc.1"),
+        ])
         .aliases(aliases![alias("version-bump", "Bump a semantic version")]),
         Tool::new(
             "semver-range",
@@ -68,6 +82,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             semver_range,
         )
+        .examples(examples![
+            example("Caret range", r##"{"range":"^1.2.0","versions":["1.1.9","1.2.0","1.9.3","2.0.0"]}"##).expect("Best match:  1.9.3"),
+            example("Union of ranges", r##"{"range":"~0.3.1 || >=2 <2.1","versions":["0.3.9","0.4.0","2.0.5"]}"##).expect("Best match:  2.0.5"),
+            example("Explain a range", r##"{"range":"1.x"}"##).expect("Means:       >=1.0.0 <2.0.0-0"),
+        ])
         .aliases(aliases![
             alias("semver-calculator", "Which versions an npm range allows"),
             alias("semver-checker", "Does a version satisfy a range"),
@@ -77,8 +96,19 @@ pub fn tools() -> Vec<Tool> {
 }
 
 fn parse(raw: &str) -> Result<Version> {
-    Version::parse(raw.trim())
-        .map_err(|_| invalid(format!("`{}` is not a valid semantic version", raw.trim())))
+    let text = raw.trim();
+    let body = text.strip_prefix(['v', 'V']).unwrap_or(text);
+    let without_build = body.split('+').next().unwrap_or_default();
+    let (core, prerelease) = without_build.split_once('-').unwrap_or((without_build, ""));
+    let leading_zero = |part: &str| {
+        part.len() > 1 && part.starts_with('0') && part.chars().all(|c| c.is_ascii_digit())
+    };
+    if core.split('.').any(leading_zero) || prerelease.split('.').any(leading_zero) {
+        return Err(invalid(format!(
+            "`{text}` is not a valid semantic version: numbers must not have leading zeros"
+        )));
+    }
+    Version::parse(text).map_err(|_| invalid(format!("`{text}` is not a valid semantic version")))
 }
 
 fn without_build(version: &Version) -> String {
@@ -316,5 +346,136 @@ mod tests {
         assert_eq!(out.data["maxSatisfying"], "2.0.5");
         assert_eq!(out.data["results"][1]["satisfies"], false);
         assert!(run("semver-range", json!({ "range": ">>1" })).is_err());
+    }
+
+    #[test]
+    fn precedence_follows_the_spec() {
+        let out = run(
+            "semver-compare",
+            json!({ "versions": ["1.0.0", "1.0.0-rc.1", "1.0.0-beta.11", "1.0.0-beta.2", "1.0.0-beta", "1.0.0-alpha.beta", "1.0.0-alpha.1", "1.0.0-alpha"] }),
+        )
+        .unwrap();
+        assert_eq!(
+            out.text,
+            "1.0.0-alpha\n1.0.0-alpha.1\n1.0.0-alpha.beta\n1.0.0-beta\n1.0.0-beta.2\n1.0.0-beta.11\n1.0.0-rc.1\n1.0.0"
+        );
+        let compare = |a: &str, b: &str| {
+            run("semver-compare", json!({ "versions": [a, b] }))
+                .unwrap()
+                .text
+        };
+        assert_eq!(
+            compare("1.0.0+build.1", "1.0.0+build.2"),
+            "1.0.0+build.1 = 1.0.0+build.2"
+        );
+        assert_eq!(
+            compare("1.0.0-2", "1.0.0-10"),
+            "1.0.0-2 < 1.0.0-10 (prerelease difference)"
+        );
+        assert_eq!(
+            compare("1.0.0", "1.0.1-rc.1"),
+            "1.0.0 < 1.0.1-rc.1 (prepatch difference)"
+        );
+        assert_eq!(
+            compare("2.0.0", "1.9.9"),
+            "2.0.0 > 1.9.9 (major difference)"
+        );
+        let out = run(
+            "semver-compare",
+            json!({ "versions": ["1.0.0", "1.0.0", "0.1.0"], "descending": true }),
+        )
+        .unwrap();
+        assert_eq!(out.text, "1.0.0\n1.0.0\n0.1.0");
+    }
+
+    #[test]
+    fn rejects_leading_zeros_and_junk() {
+        for bad in [
+            "01.2.3", "1.02.3", "1.2.03", "1.2.3-01", "1.2", "1.2.3.4", "=v1.2.3", "v", "1.2.3-",
+        ] {
+            let error = run("semver-parse", json!({ "version": bad })).unwrap_err();
+            assert!(
+                error.downcast_ref::<crate::spec::Invalid>().is_some(),
+                "{bad}"
+            );
+        }
+        let out = run(
+            "semver-parse",
+            json!({ "version": " V1.0.0-0.3.7+exp.sha.5114f85 " }),
+        )
+        .unwrap();
+        assert_eq!(out.data["prerelease"], json!(["0", "3", "7"]));
+        assert_eq!(out.data["build"], json!(["exp", "sha", "5114f85"]));
+        let out = run("semver-parse", json!({ "version": "1.2.3-0a.01b" })).unwrap();
+        assert_eq!(out.data["prerelease"], json!(["0a", "01b"]));
+        let out = run("semver-parse", json!({ "version": "9007199254740991.0.0" })).unwrap();
+        assert_eq!(out.data["major"], 9_007_199_254_740_991_u64);
+        assert!(
+            run(
+                "semver-parse",
+                json!({ "version": "99999999999999999999.0.0" })
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn bumps_and_ranges_with_prereleases() {
+        let bump = |version: &str, release: &str, preid: Option<&str>| {
+            let mut args = json!({ "version": version, "release": release });
+            if let Some(preid) = preid {
+                args["preid"] = json!(preid);
+            }
+            run("semver-bump", args).unwrap().text
+        };
+        assert_eq!(bump("1.2.3", "prerelease", None), "1.2.4-0");
+        assert_eq!(
+            bump("1.2.3-alpha.9", "prerelease", Some("beta")),
+            "1.2.3-beta.0"
+        );
+        assert_eq!(bump("1.2.3-alpha.9", "prerelease", None), "1.2.3-alpha.10");
+        assert_eq!(bump("1.2.3+build.7", "patch", None), "1.2.4");
+        assert_eq!(bump("1.2.3", "preminor", Some("rc")), "1.3.0-rc.0");
+        assert_eq!(bump("1.2.3", "prepatch", None), "1.2.4-0");
+        let range = |range: &str, versions: &[&str], include: bool| {
+            run(
+                "semver-range",
+                json!({ "range": range, "versions": versions, "include_prerelease": include }),
+            )
+            .unwrap()
+            .data
+        };
+        let data = range(
+            ">=1.0.0-beta <1.0.0",
+            &["1.0.0-beta.2", "1.0.0-rc.1", "0.9.0"],
+            false,
+        );
+        assert_eq!(data["maxSatisfying"], "1.0.0-rc.1");
+        assert_eq!(data["minSatisfying"], "1.0.0-beta.2");
+        assert_eq!(
+            range("^1.0.0", &["1.1.0-beta.1"], false)["maxSatisfying"],
+            Value::Null
+        );
+        assert_eq!(
+            range("^1.0.0", &["1.1.0-beta.1"], true)["maxSatisfying"],
+            "1.1.0-beta.1"
+        );
+        let data = range("^0.0.3", &["0.0.3", "0.0.4"], false);
+        assert_eq!(data["normalized"], ">=0.0.3 <0.0.4-0");
+        assert_eq!(data["maxSatisfying"], "0.0.3");
+        assert_eq!(
+            range("1.2.3 - 2.3", &[], false)["normalized"],
+            ">=1.2.3 <2.4.0-0"
+        );
+        assert_eq!(
+            range("*", &["0.0.0", "99.0.0"], false)["maxSatisfying"],
+            "99.0.0"
+        );
+        let out = run(
+            "semver-range",
+            json!({ "range": "^2", "versions": ["1.0.0"] }),
+        )
+        .unwrap();
+        assert!(out.text.ends_with("No version satisfies the range\n"));
     }
 }

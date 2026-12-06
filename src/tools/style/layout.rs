@@ -6,9 +6,9 @@ use serde_json::{Value, json};
 
 use super::{check_ident, invalid, num, round};
 use crate::output::Output;
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, flag, float, int, short};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 const ROOT: crate::spec::Param =
     float("root", "Root font size in px that 1rem equals", 1.0, 100.0).default("16");
@@ -71,6 +71,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             clamp_generator,
         )
+        .examples(examples![
+            example("Fluid heading from 16px to 24px", r##"{"min_size":16,"max_size":24}"##).expect("clamp(1rem, 0.8239rem + 0.7512vw, 1.5rem)"),
+            example("Sizes in rem", r##"{"min_size":1,"max_size":3,"unit":"rem","min_viewport":320,"max_viewport":1280}"##).expect("clamp(1rem, 0.3333rem + 3.3333vw, 3rem)"),
+            example("Fluid padding", r##"{"min_size":16,"max_size":48,"property":"padding-block"}"##).expect("padding-block: clamp("),
+        ])
         .aliases(aliases![
             alias("responsive-font-calculator", "Fluid font size between two screen widths"),
             alias("css-clamp-generator", "CSS clamp() generator"),
@@ -91,6 +96,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             type_scale,
         )
+        .examples(examples![
+            example("Major third from 16px", r##"{"base":16,"ratio":"major-third"}"##).expect("--step-0: 1rem;"),
+            example("Golden ratio from 18px", r##"{"base":18,"ratio":"golden","steps_up":3,"steps_down":1,"prefix":"text"}"##).expect("--text-0: 1.125rem;"),
+            example("Custom ratio", r##"{"base":16,"custom_ratio":1.4}"##).expect("--step-1: 1.4rem;"),
+        ])
         .aliases(aliases![
             alias("type-scale-generator", "Modular typography scale"),
             alias("modular-scale", "Modular typography scale"),
@@ -111,6 +121,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             spacing_calculator,
         )
+        .examples(examples![
+            example("Tailwind spacing", r##"{"method":"tailwind"}"##).expect("--space-0-5: 0.125rem;"),
+            example("8px linear grid", r##"{"base":8,"steps":6}"##).expect("--space-6: 3rem;"),
+            example("Doubling scale", r##"{"method":"geometric","base":4,"ratio":2,"steps":5,"prefix":"gap"}"##).expect("--gap-5: 4rem;"),
+        ])
         .aliases(aliases![
             alias("spacing-scale-generator", "Spacing scale as CSS variables"),
             alias("spacing-system", "Spacing scale as CSS variables"),
@@ -129,6 +144,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             px_to_rem,
         )
+        .examples(examples![
+            example("Mixed values", r##"{"values":"24px, 1.5rem 12"}"##).expect("24px = 1.5rem"),
+            example("rem to px with a 10px root", r##"{"values":"2","to":"px","root":10}"##).expect("2rem = 20px"),
+            example("px to em", r##"{"values":"18px","to":"em","root":12}"##).expect("18px = 1.5em"),
+        ])
         .aliases(aliases![
             alias("rem-to-px", "Convert rem to px").preset(&[("to", "px")]),
             alias("px-to-em", "Convert px to em").preset(&[("to", "em")]),
@@ -149,6 +169,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             viewport_calculator,
         )
+        .examples(examples![
+            example("px on a desktop viewport", r##"{"value":"72px"}"##).expect("5vw"),
+            example("vw to px", r##"{"value":"10vw"}"##).expect("144px"),
+            example("Half the height of a phone", r##"{"value":"50vh","viewport_width":390,"viewport_height":844}"##).expect("422px"),
+        ])
         .aliases(aliases![
             alias("px-to-vw", "Convert px to vw"),
             alias("vw-to-px", "Convert vw to px"),
@@ -166,6 +191,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             grid_calculator,
         )
+        .examples(examples![
+            example("12-column 1200px grid", r##"{"container":1200,"columns":12,"gutter":24}"##).expect("column 78px"),
+            example("Four columns with margins", r##"{"container":1440,"columns":4,"gutter":16,"margin":20}"##).expect("column 338px"),
+        ])
         .aliases(aliases![
             alias("css-grid-calculator", "Layout grid column widths"),
             alias("column-width-calculator", "Layout grid column widths"),
@@ -177,6 +206,10 @@ pub fn tools() -> Vec<Tool> {
             params![float("value", "Any positive size, e.g. a width or font size", 0.0001, 1e12).pos()],
             golden_ratio,
         )
+        .examples(examples![
+            example("Companions of 100", r##"{"value":100}"##).expect("100 x 1.618 = 161.8034"),
+            example("Heading for 16px body text", r##"{"value":16}"##).expect("16 x 1.618 = 25.8885"),
+        ])
         .aliases(aliases![alias("golden-ratio-calculator", "Golden ratio sizes")]),
         Tool::new(
             "font-pairing",
@@ -190,6 +223,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             font_pairing,
         )
+        .examples(examples![
+            example("Technical pairs", r##"{"mood":"technical","count":3}"##).expect("Space Grotesk + IBM Plex Sans"),
+            example("Pairs with Playfair", r##"{"font":"Playfair"}"##).expect("family=Playfair+Display:wght@700"),
+            example("Two random playful pairs", r##"{"mood":"playful","shuffle":true,"count":2}"##).expect("@import url("),
+        ])
         .aliases(aliases![
             alias("font-pairing-generator", "Heading and body font pairs"),
             alias("google-font-pairs", "Heading and body Google Font pairs"),
@@ -417,6 +455,11 @@ fn px_to_rem(args: &Args) -> Result<Output> {
             other => other,
         };
         let result = if target == "px" { px } else { px / root };
+        if !result.is_finite() || result.abs() > 1e12 {
+            return Err(invalid(format!(
+                "`values`: \"{token}\" is too large to convert"
+            )));
+        }
         let line = format!("{}{unit} = {}{target}", num(value, 4), num(result, 4));
         lines.push(line);
         items.push(json!({
@@ -457,6 +500,11 @@ fn viewport_calculator(args: &Args) -> Result<Output> {
             )));
         }
     };
+    if !px.is_finite() || px.abs() > 1e12 {
+        return Err(invalid(format!(
+            "`value`: \"{raw}\" is too large to convert"
+        )));
+    }
     let conversions = [
         ("px", px),
         ("rem", px / root),
@@ -920,6 +968,229 @@ mod tests {
         );
         assert!(
             run_err("font-pairing", json!({ "font": "Comic Sans" })).contains("fonts available")
+        );
+    }
+
+    #[test]
+    fn clamp_with_custom_root_and_errors() {
+        let output = run(
+            "clamp-generator",
+            json!({ "min_size": 1, "max_size": 2, "unit": "rem", "root": 10 }),
+        );
+        assert_eq!(
+            output.data["clamp"],
+            "clamp(1rem, 0.6479rem + 0.939vw, 2rem)"
+        );
+        assert_eq!(
+            output.data["clampPx"],
+            "clamp(10px, 6.4789px + 0.939vw, 20px)"
+        );
+        assert_eq!(output.data["sizes"][0]["px"], 10.0);
+        assert_eq!(output.data["sizes"][3]["px"], 13.69);
+        assert_eq!(output.data["min"], json!({ "px": 10.0, "rem": 1.0 }));
+        assert!(
+            run_err("clamp-generator", json!({ "min_size": 16, "max_size": 16 })).contains("equal")
+        );
+        assert!(
+            run_err(
+                "clamp-generator",
+                json!({ "min_size": 16, "max_size": 20, "property": "color: red" })
+            )
+            .contains("property")
+        );
+        assert!(
+            run_err(
+                "clamp-generator",
+                json!({ "min_size": 16, "max_size": 20, "min_viewport": 800, "max_viewport": 800 })
+            )
+            .contains("smaller")
+        );
+    }
+
+    #[test]
+    fn type_scale_edges() {
+        let output = run(
+            "type-scale",
+            json!({ "base": 16, "steps_up": 1, "steps_down": 0, "custom_ratio": 2 }),
+        );
+        assert_eq!(output.data["ratioName"], "custom");
+        assert_eq!(
+            output.data["css"],
+            ":root {\n  --step-1: 2rem;\n  --step-0: 1rem;\n}"
+        );
+        let output = run(
+            "type-scale",
+            json!({ "base": 10, "ratio": "octave", "steps_up": 2, "steps_down": 1, "root": 10 }),
+        );
+        assert!(output.text.contains("--step-2: 4rem;"));
+        assert!(output.text.contains("--step--1: 0.5rem;"));
+        assert!(run_err("type-scale", json!({ "prefix": "has space" })).contains("prefix"));
+    }
+
+    #[test]
+    fn spacing_methods() {
+        let output = run(
+            "spacing-calculator",
+            json!({ "method": "tailwind", "base": 4 }),
+        );
+        assert_eq!(output.data["steps"].as_array().unwrap().len(), 33);
+        let output = run(
+            "spacing-calculator",
+            json!({ "base": 6, "steps": 2, "root": 12 }),
+        );
+        assert_eq!(
+            output.data["css"],
+            ":root {\n  --space-1: 0.5rem;\n  --space-2: 1rem;\n}"
+        );
+        let output = run(
+            "spacing-calculator",
+            json!({ "method": "geometric", "base": 4, "steps": 3, "ratio": 1.5 }),
+        );
+        let px: Vec<f64> = output.data["steps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|step| step["px"].as_f64().unwrap())
+            .collect();
+        assert_eq!(px, vec![4.0, 6.0, 9.0]);
+    }
+
+    #[test]
+    fn px_rem_rounding_and_units() {
+        assert_eq!(
+            run("px-to-rem", json!({ "values": "1px" })).text,
+            "1px = 0.0625rem"
+        );
+        assert_eq!(
+            run("px-to-rem", json!({ "values": "1px", "root": 3 })).text,
+            "1px = 0.3333rem"
+        );
+        assert_eq!(
+            run("px-to-rem", json!({ "values": "13px" })).text,
+            "13px = 0.8125rem"
+        );
+        assert_eq!(
+            run("px-to-rem", json!({ "values": "0.5em" })).text,
+            "0.5em = 8px"
+        );
+        assert_eq!(
+            run("px-to-rem", json!({ "values": "10px", "to": "px" })).text,
+            "10px = 10px"
+        );
+        assert_eq!(
+            run("px-to-rem", json!({ "values": "-8px" })).text,
+            "-8px = -0.5rem"
+        );
+        assert_eq!(
+            run("px-to-rem", json!({ "values": "24PX" })).text,
+            "24px = 1.5rem"
+        );
+        assert_eq!(
+            run(
+                "px-to-rem",
+                json!({ "values": "1rem;2rem", "to": "em", "root": 20 })
+            )
+            .text,
+            "1rem = 1em\n2rem = 2em"
+        );
+        assert!(run_err("px-to-rem", json!({ "values": "1e309px" })).contains("1e309px"));
+        assert!(
+            run_err("px-to-rem", json!({ "values": "99999999999999999px" })).contains("too large")
+        );
+        assert!(run_err("px-to-rem", json!({ "values": ", ;" })).contains("1 to 200"));
+        let many = vec!["1"; 201].join(" ");
+        assert!(run_err("px-to-rem", json!({ "values": many })).contains("got 201"));
+    }
+
+    #[test]
+    fn viewport_units() {
+        let phone = json!({ "viewport_width": 390, "viewport_height": 844 });
+        let with = |value: &str| {
+            let mut args = phone.clone();
+            args["value"] = json!(value);
+            run("viewport-calculator", args)
+        };
+        assert_eq!(with("10vmin").data["px"], 39.0);
+        assert_eq!(with("10vmax").data["px"], 84.4);
+        assert_eq!(with("2rem").data["px"], 32.0);
+        assert_eq!(with("39").data["vmin"], 10.0);
+        assert!(with("390px").text.contains("vw    100vw"));
+        assert!(run_err("viewport-calculator", json!({ "value": "5pt" })).contains("pt"));
+        assert!(run_err("viewport-calculator", json!({ "value": "px" })).contains("CSS unit"));
+        assert!(
+            run_err(
+                "viewport-calculator",
+                json!({ "value": "99999999999999vw" })
+            )
+            .contains("too large")
+        );
+    }
+
+    #[test]
+    fn grid_edges() {
+        let output = run(
+            "grid-calculator",
+            json!({ "container": 960, "columns": 1, "gutter": 30, "margin": 30 }),
+        );
+        assert_eq!(output.data["column"], 900.0);
+        assert_eq!(output.data["spans"][0]["percent"], 100.0);
+        let output = run(
+            "grid-calculator",
+            json!({ "container": 1000, "columns": 3, "gutter": 0 }),
+        );
+        assert_eq!(output.data["column"], 333.3333);
+        assert_eq!(output.data["spans"][2]["px"], 1000.0);
+        assert!(
+            output
+                .text
+                .contains("grid-template-columns: repeat(3, minmax(0, 1fr));")
+        );
+        assert!(
+            run_err("grid-calculator", json!({ "container": 100, "margin": 50 }))
+                .contains("do not fit")
+        );
+    }
+
+    #[test]
+    fn golden_sequence() {
+        let output = run("golden-ratio", json!({ "value": 1 }));
+        assert_eq!(output.data["larger"], 1.618034);
+        assert_eq!(
+            output.data["sequence"],
+            json!([0.2361, 0.382, 0.618, 1.0, 1.618, 2.618, 4.2361])
+        );
+        assert!(
+            output
+                .text
+                .starts_with("1 x 1.618 = 1.618\n1 / 1.618 = 0.618")
+        );
+        let output = run("golden-ratio", json!({ "value": 1e12 }));
+        assert_eq!(output.data["larger"], 1_618_033_988_749.895);
+    }
+
+    #[test]
+    fn font_pair_filters() {
+        let output = run("font-pairing", json!({ "font": "inter", "count": 30 }));
+        let pairs = output.data["pairs"].as_array().unwrap();
+        assert_eq!(pairs.len(), 3);
+        assert!(pairs.iter().all(|pair| pair["body"] == "Inter"));
+        let output = run("font-pairing", json!({ "mood": "playful", "count": 1 }));
+        assert_eq!(output.data["count"], 1);
+        assert_eq!(output.data["pairs"][0]["heading"], "Poppins");
+        assert!(
+            output.data["pairs"][0]["link"]
+                .as_str()
+                .unwrap()
+                .contains("&amp;family=Lora")
+        );
+        let shuffled = run("font-pairing", json!({ "shuffle": true, "count": 30 }));
+        assert_eq!(shuffled.data["count"], 24);
+        assert!(
+            run_err(
+                "font-pairing",
+                json!({ "mood": "technical", "font": "Pacifico" })
+            )
+            .contains("no curated pair")
         );
     }
 }

@@ -13,9 +13,9 @@ use super::common::{INPUT, check_output_ext, invalid, same_file, seconds};
 use super::decode::Source;
 use super::encode::{db, round};
 use crate::output::{self, Output};
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, float, int, out, short};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 pub fn tools() -> Vec<Tool> {
     vec![
@@ -26,6 +26,10 @@ pub fn tools() -> Vec<Tool> {
             params![INPUT],
             audio_inspector,
         )
+        .examples(examples![
+            example("Inspect a WAV file", r##"{"input":"{wav}"}"##).expect("sample_rate: 44100"),
+            example("Inspect a mono recording", r##"{"input":"{wav2}"}"##).expect("channels: 1"),
+        ])
         .aliases(aliases![
             alias("audio-info", "Technical details of an audio file"),
             alias("audio-metadata", "Read the tags and format of an audio file"),
@@ -48,6 +52,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             audio_waveform,
         )
+        .examples(examples![
+            example("Waveform PNG", r##"{"input":"{wav}","output":"{out}/waveform.png"}"##).expect("format: png"),
+            example("One lane per channel as SVG", r##"{"input":"{wav}","channels":"separate","output":"{out}/waveform.svg"}"##).expect("format: svg"),
+            example("Small transparent thumbnail", r##"{"input":"{wav2}","width":600,"height":120,"color":"#e11d48","background":"transparent","output":"{out}/thumb.png"}"##).expect("width: 600"),
+        ])
         .writes()
         .aliases(aliases![
             alias("waveform-generator", "Make a waveform image from audio"),
@@ -72,6 +81,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             audio_spectrogram,
         )
+        .examples(examples![
+            example("Spectrogram and dominant note", r##"{"input":"{wav2}","output":"{out}/spectrogram.png"}"##).expect("note: E5"),
+            example("Linear axis with the viridis palette", r##"{"input":"{wav}","scale":"linear","palette":"viridis","fft_size":"2048","output":"{out}/linear.png"}"##).expect("note: A4"),
+        ])
         .writes()
         .aliases(aliases![
             alias("spectrogram", "See the frequencies of audio over time"),

@@ -294,6 +294,81 @@ impl Fixtures {
                     json!({ "input": text_of(&source), "password": "correct-horse", "output": text_of(&path) }),
                 );
             }
+            "scan" => {
+                let image = image::RgbImage::from_fn(400, 160, |x, y| {
+                    let curve = 80.0 + 34.0 * (x as f32 / 23.0).sin() * (x as f32 / 180.0).cos();
+                    let near = (y as f32 - curve).abs() < 2.5 && (40..360).contains(&x);
+                    if near {
+                        image::Rgb([24, 34, 96])
+                    } else {
+                        image::Rgb([246, 244, 238])
+                    }
+                });
+                image.save(&path).unwrap();
+            }
+            "greenscreen" => {
+                let image = image::RgbImage::from_fn(320, 240, |x, y| {
+                    let head = (x as i32 - 160).pow(2) + (y as i32 - 80).pow(2) < 40 * 40;
+                    let body = (100..220).contains(&x) && y >= 125;
+                    if head || body {
+                        image::Rgb([196, 148, 120])
+                    } else {
+                        image::Rgb([0, 177, 64])
+                    }
+                });
+                image.save(&path).unwrap();
+            }
+            "qr" => {
+                run_named(
+                    "qr-generator",
+                    json!({ "text": "https://kimoyo.pulkit.page", "size": 256, "output": text_of(&path) }),
+                );
+            }
+            "scan_pdf" => {
+                let images = [text_of(&self.path("photo")), text_of(&self.path("image"))];
+                run_named(
+                    "images-to-pdf",
+                    json!({ "inputs": images, "page_size": "a4", "margin": 36, "output": text_of(&path) }),
+                );
+            }
+            "guide_pdf" => {
+                run_named(
+                    "markdown-to-pdf",
+                    json!({
+                        "text": "# Release notes\n\nRead the [changelog](https://example.com/changes) or visit https://kimoyo.pulkit.page for docs.\n\n## Added\n\n- Faster sync\n- Offline mode\n\n### Details\n\nSync now resumes after a dropped connection.\n\n## Fixed\n\nA crash when opening empty files.\n",
+                        "output": text_of(&path),
+                    }),
+                );
+            }
+            "form_pdf" => crate::tools::pdf::tests::form_fixture(&path),
+            "beat" => {
+                run_named("metronome", json!({ "bpm": 120, "bars": 4, "output": text_of(&path) }));
+            }
+            "gz" => {
+                let source = self.path("txt");
+                run_named(
+                    "compress-file",
+                    json!({ "input": [text_of(&source)], "output": text_of(&path) }),
+                );
+            }
+            "cert" => fs::write(&path, crate::tools::security::certs::tests::SERVER_PEM).unwrap(),
+            "msgpack" => {
+                run_named(
+                    "json-to-msgpack",
+                    json!({ "text": "{\"compact\":true,\"schema\":0}", "output": text_of(&path) }),
+                );
+            }
+            "cbor" => {
+                run_named(
+                    "json-to-cbor",
+                    json!({ "text": "{\"a\":[1,2,3]}", "output": text_of(&path) }),
+                );
+            }
+            "har" => fs::write(
+                &path,
+                r#"{"log":{"version":"1.2","creator":{"name":"WebInspector","version":"537.36"},"pages":[{"id":"page_1","title":"https://example.com/","pageTimings":{"onLoad":910.2}}],"entries":[{"startedDateTime":"2026-12-06T10:00:00.000Z","time":180.5,"request":{"method":"GET","url":"https://example.com/"},"response":{"status":200,"content":{"size":15360,"mimeType":"text/html; charset=utf-8"},"bodySize":5400},"timings":{"wait":100}},{"startedDateTime":"2026-12-06T10:00:00.200Z","time":240,"request":{"method":"GET","url":"https://cdn.example.com/app.js"},"response":{"status":200,"content":{"size":120000,"mimeType":"application/javascript"},"bodySize":40000},"timings":{"wait":150}},{"startedDateTime":"2026-12-06T10:00:00.210Z","time":95.25,"request":{"method":"GET","url":"https://cdn.example.com/logo.png"},"response":{"status":200,"content":{"size":8000,"mimeType":"image/png"},"bodySize":8200},"timings":{"wait":60}},{"startedDateTime":"2026-12-06T10:00:00.220Z","time":45,"request":{"method":"GET","url":"https://example.com/missing.css"},"response":{"status":404,"content":{"size":512,"mimeType":"text/html"},"bodySize":700},"timings":{"wait":40}},{"startedDateTime":"2026-12-06T10:00:00.450Z","time":310,"request":{"method":"POST","url":"https://api.example.com/v1/login"},"response":{"status":401,"content":{"size":60,"mimeType":"application/json"},"bodySize":400},"timings":{"wait":160}},{"startedDateTime":"2026-12-06T10:00:00.500Z","time":0,"request":{"method":"GET","url":"https://tracker.example.net/pixel"},"response":{"status":0,"content":{"size":0,"mimeType":""},"bodySize":-1},"timings":{"wait":-1}}]}}"#,
+            )
+            .unwrap(),
             other => panic!("no fixture for {{{other}}}"),
         }
         path
@@ -386,6 +461,20 @@ fn placeholders_all_build() {
         let path = fixtures().path(name);
         assert!(path.exists(), "fixture {name} was not created");
     }
+}
+
+#[test]
+fn every_tool_has_an_example() {
+    let missing: Vec<&str> = registry::tools()
+        .iter()
+        .filter(|tool| tool.examples.is_empty())
+        .map(|tool| tool.name)
+        .collect();
+    assert!(
+        missing.is_empty(),
+        "tools without examples: {}",
+        missing.join(", ")
+    );
 }
 
 #[test]

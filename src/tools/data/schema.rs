@@ -8,9 +8,9 @@ use serde_json::{Map, Value, json};
 use super::json::parse_samples;
 use super::{DATA_MAX, OUT, emit};
 use crate::output::Output;
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, Param, choice, flag, short, text};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 const SAMPLES_IN: Param = text(
     "text",
@@ -34,6 +34,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             json_schema,
         )
+        .examples(examples![
+            example("Schema with formats and a title", r##"{"text":"{\"id\":1,\"email\":\"a@b.co\",\"tags\":[\"x\"]}","title":"User"}"##).expect("\"format\": \"email\""),
+            example("Each array item is a sample", r##"{"text":"[{\"id\":1,\"name\":\"a\"},{\"id\":2}]","each":true}"##).expect("\"required\": [\n    \"id\"\n  ]"),
+            example("Schema of a file into a file", r##"{"text_file":"{json}","output":"{out}/schema.json"}"##).expect("Wrote "),
+        ])
         .writes()
         .aliases(aliases![alias("json-schema-generator", "Infer a JSON Schema from sample data")]),
         Tool::new(
@@ -50,6 +55,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             json_to_typescript,
         )
+        .examples(examples![
+            example("Interfaces for a file", r##"{"text_file":"{json}"}"##).expect("manager?: Manager;"),
+            example("Optional fields as a type alias", r##"{"text":"[{\"id\":1,\"name\":\"a\"},{\"id\":2}]","each":true,"root":"User","style":"type"}"##).expect("export type User = {\n  id: number;\n  name?: string;\n};"),
+        ])
         .writes()
         .aliases(aliases![
             alias("json-to-ts", "TypeScript types from JSON"),

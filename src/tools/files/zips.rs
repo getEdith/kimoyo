@@ -1,6 +1,6 @@
 use std::fs::{self, File};
-use std::io::{self, BufReader, BufWriter};
-use std::path::PathBuf;
+use std::io::{self, BufReader, BufWriter, Write as _};
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, anyhow};
 use serde_json::{Value, json};
@@ -9,12 +9,12 @@ use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 use super::{
     apply_mode, collect_sources, create_new, from_local, inside, invalid, local_parts, mode_of,
-    output_folder, safe_relative,
+    output_folder, read_head, safe_relative,
 };
 use crate::output::{self, Output, human_bytes};
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, PATH_MAX, file, flag, int, list, out};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 pub fn tools() -> Vec<Tool> {
     vec![
@@ -30,6 +30,13 @@ pub fn tools() -> Vec<Tool> {
             zip_create,
         )
         .writes()
+        .examples(examples![
+            example("Zip a folder", r##"{"input":["{dir}"],"output":"{out}/project.zip"}"##).expect("entries: 8"),
+            example("Smallest archive of two files", r##"{"input":["{txt}","{csv}"],"level":9,"output":"{out}/docs.zip"}"##)
+                .expect("entries: 2"),
+            example("Store without compression", r##"{"input":["{image}"],"level":0,"output":"{out}/photo.zip"}"##)
+                .expect("stored_entries: 1"),
+        ])
         .aliases(aliases![
             alias("zip-files", "Compress files into a ZIP"),
             alias("zip-folder", "Compress a folder into a ZIP"),
@@ -44,6 +51,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             zip_list,
         )
+        .examples(examples![
+            example("List a ZIP", r##"{"input":"{zip}"}"##).expect("project/src/main.rs"),
+            example("Test every entry's CRC", r##"{"input":"{zip}","test":true}"##)
+                .expect("integrity: all entries OK"),
+        ])
         .aliases(aliases![
             alias("zip-tool", "Inspect and test ZIP archives"),
             alias("zip-browser", "Browse the contents of a ZIP archive"),
@@ -61,6 +73,10 @@ pub fn tools() -> Vec<Tool> {
             zip_extract,
         )
         .writes()
+        .examples(examples![
+            example("Extract into a folder", r##"{"input":"{zip}","output":"{out}/unpacked"}"##)
+                .expect("Extracted 5 files and 3 folders"),
+        ])
         .aliases(aliases![
             alias("unzip", "Extract a ZIP archive"),
             alias("zip-extractor", "Extract files from a ZIP"),
@@ -79,6 +95,28 @@ fn zip_time(meta: &fs::Metadata) -> Option<zip::DateTime> {
         second as u8,
     )
     .ok()
+}
+
+const SAMPLE: usize = 64 * 1024;
+const SAMPLE_FROM: u64 = 16 * 1024;
+
+pub fn incompressible(path: &Path, len: u64) -> bool {
+    if len < SAMPLE_FROM {
+        return false;
+    }
+    let Ok(sample) = read_head(path, SAMPLE) else {
+        return false;
+    };
+    let mut encoder = flate2::write::DeflateEncoder::new(
+        Vec::with_capacity(sample.len() + 1024),
+        flate2::Compression::fast(),
+    );
+    if encoder.write_all(&sample).is_err() {
+        return false;
+    }
+    encoder
+        .finish()
+        .is_ok_and(|packed| packed.len() * 100 >= sample.len() * 97)
 }
 
 fn bad_zip(error: zip::result::ZipError) -> anyhow::Error {
@@ -109,12 +147,15 @@ fn zip_create(args: &Args) -> Result<Output> {
             .compression_method(CompressionMethod::Deflated)
             .compression_level(Some(level))
     };
+    let stored = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
     let mut entries = 0usize;
+    let mut stored_entries = 0usize;
     let mut original = 0u64;
     for source in &sources {
         let meta = fs::metadata(&source.path)
             .with_context(|| format!("failed to read {}", source.path.display()))?;
-        let mut options = base.unix_permissions(mode_of(&meta));
+        let store = level == 0 || (!source.is_dir && incompressible(&source.path, meta.len()));
+        let mut options = if store { stored } else { base }.unix_permissions(mode_of(&meta));
         if let Some(time) = zip_time(&meta) {
             options = options.last_modified_time(time);
         }
@@ -133,6 +174,9 @@ fn zip_create(args: &Args) -> Result<Output> {
             );
             original += io::copy(&mut reader, &mut writer)
                 .with_context(|| format!("failed to compress {}", source.path.display()))?;
+            if store {
+                stored_entries += 1;
+            }
         }
         entries += 1;
     }
@@ -144,6 +188,7 @@ fn zip_create(args: &Args) -> Result<Output> {
         &[target],
         json!({
             "entries": entries,
+            "stored_entries": stored_entries,
             "original_bytes": original,
             "ratio": ratio(size, original),
             "skipped_links": skipped,
@@ -412,7 +457,6 @@ fn zip_extract(args: &Args) -> Result<Output> {
 
 #[cfg(test)]
 pub mod tests {
-    use std::io::Write as _;
     use std::path::Path;
 
     use super::*;
@@ -497,6 +541,30 @@ pub mod tests {
             default.data["folder"],
             dir.path().join("out").display().to_string()
         );
+    }
+
+    #[test]
+    fn samples_decide_what_to_store() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut state = 0x9e37_79b9_7f4a_7c15u64;
+        let noise: Vec<u8> = (0..200_000)
+            .map(|_| {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                (state >> 32) as u8
+            })
+            .collect();
+        let small = dir.path().join("small.bin");
+        fs::write(&small, &noise[..SAMPLE_FROM as usize - 1]).unwrap();
+        assert!(!incompressible(&small, SAMPLE_FROM - 1));
+        let big = dir.path().join("big.bin");
+        fs::write(&big, &noise).unwrap();
+        assert!(incompressible(&big, noise.len() as u64));
+        let text = dir.path().join("text.txt");
+        fs::write(&text, "compressible words ".repeat(20_000)).unwrap();
+        assert!(!incompressible(&text, 380_000));
+        assert!(!incompressible(&dir.path().join("missing"), 1 << 20));
     }
 
     #[test]

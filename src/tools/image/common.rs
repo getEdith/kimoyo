@@ -1,17 +1,20 @@
+use std::borrow::Cow;
 use std::fs;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use anyhow::{Context, Result};
 use image::codecs::gif::GifEncoder;
 use image::codecs::ico::{IcoEncoder, IcoFrame};
 use image::codecs::jpeg::JpegEncoder;
 use image::codecs::png::{CompressionType, FilterType, PngEncoder};
+use image::codecs::pnm::{PnmEncoder, PnmSubtype, SampleEncoding};
 use image::codecs::webp::WebPEncoder;
 use image::metadata::Orientation;
 use image::{
-    DynamicImage, ExtendedColorType, Frame, ImageDecoder, ImageEncoder, ImageFormat, ImageReader,
-    Rgba, RgbaImage,
+    ColorType, DynamicImage, ExtendedColorType, Frame, ImageDecoder, ImageEncoder, ImageFormat,
+    ImageReader, RgbImage, Rgba, RgbaImage,
 };
 use serde_json::{Map, Value, json};
 
@@ -35,7 +38,16 @@ pub enum Format {
     Tiff,
     Ico,
     Qoi,
+    Tga,
+    Pnm,
+    Hdr,
+    Farbfeld,
+    Dds,
 }
+
+pub const READABLE: &str =
+    "PNG, JPEG, WebP, GIF, BMP, TIFF, ICO, QOI, TGA, PNM, HDR, farbfeld or DDS";
+pub const WRITABLE: &str = "png, jpg, webp, gif, bmp, tiff, ico, qoi, tga, ppm, hdr or ff";
 
 impl Format {
     pub fn from_image(format: ImageFormat) -> Option<Self> {
@@ -48,13 +60,18 @@ impl Format {
             ImageFormat::Tiff => Self::Tiff,
             ImageFormat::Ico => Self::Ico,
             ImageFormat::Qoi => Self::Qoi,
+            ImageFormat::Tga => Self::Tga,
+            ImageFormat::Pnm => Self::Pnm,
+            ImageFormat::Hdr => Self::Hdr,
+            ImageFormat::Farbfeld => Self::Farbfeld,
+            ImageFormat::Dds => Self::Dds,
             _ => return None,
         })
     }
 
     pub fn from_name(name: &str) -> Option<Self> {
         Some(match name.to_ascii_lowercase().as_str() {
-            "png" => Self::Png,
+            "png" | "apng" => Self::Png,
             "jpg" | "jpeg" | "jpe" | "jfif" => Self::Jpeg,
             "webp" => Self::Webp,
             "gif" => Self::Gif,
@@ -62,6 +79,11 @@ impl Format {
             "tif" | "tiff" => Self::Tiff,
             "ico" => Self::Ico,
             "qoi" => Self::Qoi,
+            "tga" | "icb" | "vda" | "vst" => Self::Tga,
+            "pnm" | "ppm" | "pgm" | "pbm" | "pam" => Self::Pnm,
+            "hdr" | "rgbe" => Self::Hdr,
+            "ff" | "farbfeld" => Self::Farbfeld,
+            "dds" => Self::Dds,
             _ => return None,
         })
     }
@@ -76,18 +98,55 @@ impl Format {
             Self::Tiff => "tiff",
             Self::Ico => "ico",
             Self::Qoi => "qoi",
+            Self::Tga => "tga",
+            Self::Pnm => "ppm",
+            Self::Hdr => "hdr",
+            Self::Farbfeld => "ff",
+            Self::Dds => "dds",
         }
     }
 
     pub const fn name(self) -> &'static str {
         match self {
             Self::Jpeg => "jpeg",
+            Self::Pnm => "pnm",
+            Self::Farbfeld => "farbfeld",
             other => other.ext(),
         }
     }
 
     pub const fn alpha(self) -> bool {
-        !matches!(self, Self::Jpeg)
+        !matches!(self, Self::Jpeg | Self::Pnm | Self::Hdr)
+    }
+
+    pub const fn image_format(self) -> ImageFormat {
+        match self {
+            Self::Png => ImageFormat::Png,
+            Self::Jpeg => ImageFormat::Jpeg,
+            Self::Webp => ImageFormat::WebP,
+            Self::Gif => ImageFormat::Gif,
+            Self::Bmp => ImageFormat::Bmp,
+            Self::Tiff => ImageFormat::Tiff,
+            Self::Ico => ImageFormat::Ico,
+            Self::Qoi => ImageFormat::Qoi,
+            Self::Tga => ImageFormat::Tga,
+            Self::Pnm => ImageFormat::Pnm,
+            Self::Hdr => ImageFormat::Hdr,
+            Self::Farbfeld => ImageFormat::Farbfeld,
+            Self::Dds => ImageFormat::Dds,
+        }
+    }
+
+    pub const fn writable(self) -> bool {
+        !matches!(self, Self::Dds)
+    }
+
+    pub const fn output_for(self, needs_alpha: bool) -> Self {
+        if (needs_alpha && !self.alpha()) || matches!(self, Self::Ico | Self::Dds) {
+            Self::Png
+        } else {
+            self
+        }
     }
 }
 
@@ -96,15 +155,21 @@ pub fn detect(path: &Path) -> Result<Format> {
         .with_context(|| format!("failed to open {}", path.display()))?
         .with_guessed_format()
         .with_context(|| format!("failed to read {}", path.display()))?;
-    reader
+    let format = reader
         .format()
         .and_then(Format::from_image)
-        .ok_or_else(|| unsupported(path))
+        .ok_or_else(|| unsupported(path))?;
+    drop(
+        reader
+            .into_decoder()
+            .map_err(|error| invalid(format!("cannot decode {}: {error}", path.display())))?,
+    );
+    Ok(format)
 }
 
 fn unsupported(path: &Path) -> anyhow::Error {
     invalid(format!(
-        "{} is not a supported image (PNG, JPEG, WebP, GIF, BMP, TIFF, ICO or QOI)",
+        "{} is not a supported image ({READABLE})",
         path.display()
     ))
 }
@@ -120,6 +185,7 @@ pub fn load(path: &Path) -> Result<DynamicImage> {
     let mut decoder = reader
         .into_decoder()
         .map_err(|error| invalid(format!("cannot decode {}: {error}", path.display())))?;
+    crate::tools::guard_decoder(&mut decoder, &path.display().to_string())?;
     let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
     let mut image = DynamicImage::from_decoder(decoder)
         .map_err(|error| invalid(format!("cannot decode {}: {error}", path.display())))?;
@@ -192,10 +258,35 @@ pub fn hex(color: Rgba<u8>) -> String {
 pub fn flatten(image: &RgbaImage, background: Rgba<u8>) -> RgbaImage {
     let mut out = image.clone();
     for pixel in out.pixels_mut() {
-        *pixel = over(background, *pixel);
-        pixel.0[3] = 255;
+        if pixel.0[3] != 255 {
+            *pixel = over(background, *pixel);
+            pixel.0[3] = 255;
+        }
     }
     out
+}
+
+pub fn flatten_rgb(image: &DynamicImage, background: Rgba<u8>) -> Result<RgbImage> {
+    if !image.color().has_alpha() {
+        return Ok(image.to_rgb8());
+    }
+    let converted;
+    let rgba = if let DynamicImage::ImageRgba8(rgba) = image {
+        rgba
+    } else {
+        converted = image.to_rgba8();
+        &converted
+    };
+    let mut data = Vec::with_capacity(rgba.as_raw().len() / 4 * 3);
+    for pixel in rgba.pixels() {
+        let solid = if pixel.0[3] == 255 {
+            *pixel
+        } else {
+            over(background, *pixel)
+        };
+        data.extend_from_slice(&solid.0[..3]);
+    }
+    RgbImage::from_raw(rgba.width(), rgba.height(), data).context("failed to flatten the image")
 }
 
 pub fn over(dst: Rgba<u8>, src: Rgba<u8>) -> Rgba<u8> {
@@ -237,19 +328,71 @@ pub fn overlay(canvas: &mut RgbaImage, top: &RgbaImage, x: i64, y: i64, opacity:
     }
 }
 
-fn compact(image: &DynamicImage, allow_gray: bool) -> DynamicImage {
-    let rgba = image.to_rgba8();
-    let opaque = rgba.pixels().all(|pixel| pixel.0[3] == 255);
-    let gray = allow_gray
-        && rgba
-            .pixels()
-            .all(|pixel| pixel.0[0] == pixel.0[1] && pixel.0[1] == pixel.0[2]);
-    match (gray, opaque) {
-        (true, true) => DynamicImage::ImageLuma8(DynamicImage::ImageRgba8(rgba).to_luma8()),
-        (true, false) => DynamicImage::ImageLumaA8(DynamicImage::ImageRgba8(rgba).to_luma_alpha8()),
-        (false, true) => DynamicImage::ImageRgb8(DynamicImage::ImageRgba8(rgba).to_rgb8()),
-        (false, false) => DynamicImage::ImageRgba8(rgba),
+fn opaque(image: &DynamicImage) -> bool {
+    match image {
+        DynamicImage::ImageRgba8(rgba) => {
+            rgba.as_raw().as_chunks::<4>().0.iter().all(|p| p[3] == 255)
+        }
+        DynamicImage::ImageLumaA8(gray) => {
+            gray.as_raw().as_chunks::<2>().0.iter().all(|p| p[1] == 255)
+        }
+        other if !other.color().has_alpha() => true,
+        other => other
+            .to_rgba8()
+            .as_raw()
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .all(|p| p[3] == 255),
     }
+}
+
+fn grayish(image: &DynamicImage) -> bool {
+    let rgb = |p: &[u8; 3]| p[0] == p[1] && p[1] == p[2];
+    let rgba = |p: &[u8; 4]| p[0] == p[1] && p[1] == p[2];
+    match image {
+        DynamicImage::ImageLuma8(_)
+        | DynamicImage::ImageLumaA8(_)
+        | DynamicImage::ImageLuma16(_)
+        | DynamicImage::ImageLumaA16(_) => true,
+        DynamicImage::ImageRgb8(pixels) => pixels.as_raw().as_chunks::<3>().0.iter().all(rgb),
+        DynamicImage::ImageRgba8(pixels) => pixels.as_raw().as_chunks::<4>().0.iter().all(rgba),
+        other => other.to_rgb8().as_raw().as_chunks::<3>().0.iter().all(rgb),
+    }
+}
+
+fn compact(image: &DynamicImage, allow_gray: bool, deep: bool) -> Cow<'_, DynamicImage> {
+    let color = image.color();
+    let wide = matches!(
+        color,
+        ColorType::L16 | ColorType::La16 | ColorType::Rgb16 | ColorType::Rgba16
+    );
+    let gray_source = matches!(color, ColorType::L16 | ColorType::La16);
+    if deep && wide && (allow_gray || !gray_source) {
+        return Cow::Borrowed(image);
+    }
+    let gray = allow_gray && grayish(image);
+    let wanted = match (gray, opaque(image)) {
+        (true, true) => ColorType::L8,
+        (true, false) => ColorType::La8,
+        (false, true) => ColorType::Rgb8,
+        (false, false) => ColorType::Rgba8,
+    };
+    if color == wanted {
+        return Cow::Borrowed(image);
+    }
+    Cow::Owned(match wanted {
+        ColorType::L8 => DynamicImage::ImageLuma8(image.to_luma8()),
+        ColorType::La8 => DynamicImage::ImageLumaA8(image.to_luma_alpha8()),
+        ColorType::Rgb8 => DynamicImage::ImageRgb8(image.to_rgb8()),
+        _ => DynamicImage::ImageRgba8(image.to_rgba8()),
+    })
+}
+
+fn write_with(image: &DynamicImage, format: ImageFormat) -> image::ImageResult<Vec<u8>> {
+    let mut cursor = Cursor::new(Vec::new());
+    image.write_to(&mut cursor, format)?;
+    Ok(cursor.into_inner())
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -275,14 +418,17 @@ pub fn encode(image: &DynamicImage, format: Format, options: Encoding) -> Result
     let failed = || format!("failed to encode {} image", format.name());
     match format {
         Format::Jpeg => {
-            let rgb =
-                DynamicImage::ImageRgba8(flatten(&image.to_rgba8(), options.background)).to_rgb8();
-            JpegEncoder::new_with_quality(&mut bytes, options.quality.clamp(1, 100))
-                .encode_image(&rgb)
-                .with_context(failed)?;
+            let mut encoder =
+                JpegEncoder::new_with_quality(&mut bytes, options.quality.clamp(1, 100));
+            match image {
+                DynamicImage::ImageRgb8(rgb) => encoder.encode_image(rgb),
+                DynamicImage::ImageLuma8(gray) => encoder.encode_image(gray),
+                other => encoder.encode_image(&flatten_rgb(other, options.background)?),
+            }
+            .with_context(failed)?;
         }
         Format::Png => {
-            let image = compact(image, true);
+            let image = compact(image, true, true);
             let compression = if options.best {
                 CompressionType::Best
             } else {
@@ -293,7 +439,7 @@ pub fn encode(image: &DynamicImage, format: Format, options: Encoding) -> Result
                 .with_context(failed)?;
         }
         Format::Webp => {
-            let image = compact(image, false);
+            let image = compact(image, false, false);
             WebPEncoder::new_lossless(&mut bytes)
                 .encode(image.as_bytes(), width, height, image.color().into())
                 .with_context(failed)?;
@@ -317,16 +463,46 @@ pub fn encode(image: &DynamicImage, format: Format, options: Encoding) -> Result
                 .encode_images(&[frame])
                 .with_context(failed)?;
         }
-        Format::Bmp | Format::Tiff | Format::Qoi => {
-            let image = compact(image, false);
-            let mut cursor = Cursor::new(Vec::new());
-            let target = match format {
-                Format::Bmp => ImageFormat::Bmp,
-                Format::Tiff => ImageFormat::Tiff,
-                _ => ImageFormat::Qoi,
+        Format::Bmp => {
+            bytes =
+                write_with(&compact(image, false, false), ImageFormat::Bmp).with_context(failed)?;
+        }
+        Format::Tiff => {
+            bytes =
+                write_with(&compact(image, false, true), ImageFormat::Tiff).with_context(failed)?;
+        }
+        Format::Qoi => {
+            bytes =
+                write_with(&compact(image, false, false), ImageFormat::Qoi).with_context(failed)?;
+        }
+        Format::Tga => {
+            bytes =
+                write_with(&compact(image, true, false), ImageFormat::Tga).with_context(failed)?;
+        }
+        Format::Farbfeld => {
+            let deep = DynamicImage::ImageRgba16(image.to_rgba16());
+            bytes = write_with(&deep, ImageFormat::Farbfeld).with_context(failed)?;
+        }
+        Format::Pnm => {
+            let rgb = flatten_rgb(image, options.background)?;
+            PnmEncoder::new(&mut bytes)
+                .with_subtype(PnmSubtype::Pixmap(SampleEncoding::Binary))
+                .write_image(rgb.as_raw(), width, height, ExtendedColorType::Rgb8)
+                .with_context(failed)?;
+        }
+        Format::Hdr => {
+            let linear = if opaque(image) {
+                image.to_rgb32f()
+            } else {
+                DynamicImage::ImageRgb8(flatten_rgb(image, options.background)?).to_rgb32f()
             };
-            image.write_to(&mut cursor, target).with_context(failed)?;
-            bytes = cursor.into_inner();
+            bytes = write_with(&DynamicImage::ImageRgb32F(linear), ImageFormat::Hdr)
+                .with_context(failed)?;
+        }
+        Format::Dds => {
+            return Err(invalid(format!(
+                "DDS can be read but not written; use one of {WRITABLE}"
+            )));
         }
     }
     Ok(bytes)
@@ -345,28 +521,20 @@ pub fn requested_format(args: &Args) -> Result<Option<Format>> {
     if raw.ends_with('/') || path.is_dir() {
         return Ok(None);
     }
-    match path.extension() {
-        None => Ok(None),
-        Some(ext) => Format::from_name(&ext.to_string_lossy())
-            .map(Some)
-            .ok_or_else(|| {
-                invalid(format!(
-                    "cannot write `.{}` files; use png, jpg, webp, gif, bmp, tiff, ico or qoi",
-                    ext.to_string_lossy()
-                ))
-            }),
+    let Some(ext) = path.extension() else {
+        return Ok(None);
+    };
+    match Format::from_name(&ext.to_string_lossy()) {
+        Some(format) if format.writable() => Ok(Some(format)),
+        _ => Err(invalid(format!(
+            "cannot write `.{}` files; use {WRITABLE}",
+            ext.to_string_lossy()
+        ))),
     }
 }
 
 pub fn pick_format(args: &Args, input: Format, needs_alpha: bool) -> Result<Format> {
-    if let Some(format) = requested_format(args)? {
-        return Ok(format);
-    }
-    Ok(if needs_alpha && !input.alpha() || input == Format::Ico {
-        Format::Png
-    } else {
-        input
-    })
+    Ok(requested_format(args)?.unwrap_or_else(|| input.output_for(needs_alpha)))
 }
 
 pub fn folder_target(folder: &Path, stem: &str, suffix: &str, ext: &str) -> PathBuf {
@@ -418,25 +586,86 @@ pub fn single_target(args: &Args, input: &Path, suffix: &str, format: Format) ->
     output::target(args, Some(input), "image", suffix, format.ext())
 }
 
+pub fn workers(jobs: usize) -> usize {
+    std::thread::available_parallelism()
+        .map_or(1, std::num::NonZeroUsize::get)
+        .min(8)
+        .min(jobs)
+        .max(1)
+}
+
+pub fn parallel<T, R>(items: &[T], work: impl Fn(&T) -> Result<R> + Sync) -> Result<Vec<R>>
+where
+    T: Sync,
+    R: Send,
+{
+    let threads = workers(items.len());
+    if threads == 1 {
+        return items.iter().map(work).collect();
+    }
+    let next = AtomicUsize::new(0);
+    let failed = AtomicBool::new(false);
+    let mut done: Vec<(usize, Result<R>)> = Vec::with_capacity(items.len());
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..threads)
+            .map(|_| {
+                scope.spawn(|| {
+                    let mut finished = Vec::new();
+                    while !failed.load(Ordering::Relaxed) {
+                        let index = next.fetch_add(1, Ordering::Relaxed);
+                        let Some(item) = items.get(index) else {
+                            break;
+                        };
+                        let result = work(item);
+                        if result.is_err() {
+                            failed.store(true, Ordering::Relaxed);
+                        }
+                        finished.push((index, result));
+                    }
+                    finished
+                })
+            })
+            .collect();
+        for handle in handles {
+            match handle.join() {
+                Ok(finished) => done.extend(finished),
+                Err(payload) => std::panic::resume_unwind(payload),
+            }
+        }
+    });
+    done.sort_by_key(|(index, _)| *index);
+    let mut results = Vec::with_capacity(done.len());
+    for (_, result) in done {
+        results.push(result?);
+    }
+    if results.len() == items.len() {
+        Ok(results)
+    } else {
+        Err(anyhow::anyhow!("a batch worker stopped early"))
+    }
+}
+
+pub fn inputs_of(args: &Args) -> Vec<PathBuf> {
+    match args.value("input") {
+        Some(Value::String(single)) => vec![PathBuf::from(single)],
+        _ => args.paths("input"),
+    }
+}
+
 pub fn map_each(
     args: &Args,
     suffix: &str,
     needs_alpha: bool,
-    mut process: impl FnMut(DynamicImage, &Path) -> Result<DynamicImage>,
+    process: impl Fn(DynamicImage, &Path) -> Result<DynamicImage> + Sync,
 ) -> Result<Output> {
-    let inputs = match args.value("input") {
-        Some(Value::String(single)) => vec![PathBuf::from(single)],
-        _ => args.paths("input"),
-    };
+    let inputs = inputs_of(args);
     let mut formats = Vec::with_capacity(inputs.len());
     for input in &inputs {
         let detected = detect(input)?;
         let format = if inputs.len() == 1 {
             pick_format(args, detected, needs_alpha)?
-        } else if needs_alpha && !detected.alpha() || detected == Format::Ico {
-            Format::Png
         } else {
-            detected
+            detected.output_for(needs_alpha)
         };
         formats.push(format);
     }
@@ -449,13 +678,17 @@ pub fn map_each(
             .to_owned()
     };
     let targets = output::targets(args, &inputs, suffix, &ext_of);
-    let mut results = Vec::new();
-    for ((input, target), format) in inputs.iter().zip(&targets).zip(&formats) {
-        let image = load(input)?;
-        let processed = process(image, input)?;
+    let jobs: Vec<(&PathBuf, &PathBuf, Format)> = inputs
+        .iter()
+        .zip(&targets)
+        .zip(formats.iter().copied())
+        .map(|((input, target), format)| (input, target, format))
+        .collect();
+    let results = parallel(&jobs, |(input, target, format)| {
+        let processed = process(load(input)?, input)?;
         save(&processed, target, *format, Encoding::default())?;
-        results.push((processed.width(), processed.height(), *format));
-    }
+        Ok((processed.width(), processed.height(), *format))
+    })?;
     Ok(Output::written(&targets, summary(&results)))
 }
 

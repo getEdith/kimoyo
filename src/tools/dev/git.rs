@@ -7,9 +7,9 @@ use serde_json::{Value, json};
 
 use super::invalid;
 use crate::output::Output;
-use crate::registry::{Category, Tool, alias};
+use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, flag, int, list, short, text};
-use crate::{aliases, params};
+use crate::{aliases, examples, params};
 
 const COMMIT_TYPES: &[&str] = &[
     "feat", "fix", "docs", "style", "refactor", "perf", "test", "build", "ci", "chore", "revert",
@@ -32,6 +32,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             git_commands,
         )
+        .examples(examples![
+            example("Search by task", r##"{"query":"rename branch"}"##).expect("git branch -m <new-name>"),
+            example("One category", r##"{"category":"tags"}"##).expect("git tag -a v1.2.0"),
+        ])
         .aliases(aliases![
             alias("git-cheatsheet", "Everyday git commands"),
             alias("git-undo", "How to undo common git actions").preset(&[("category", "undo")]),
@@ -46,6 +50,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             gitignore,
         )
+        .examples(examples![
+            example("Rust on macOS", r##"{"templates":["rust","macos"]}"##).expect("# Rust\ntarget/"),
+            example("Node with extra patterns", r##"{"templates":["node","vscode"],"extra":["*.local.db"]}"##).expect("# Project\n*.local.db"),
+            example("List templates", r##"{}"##).expect("Templates:"),
+        ])
         .aliases(aliases![alias("gitignore-generator", "Generate a .gitignore file")]),
         Tool::new(
             "conventional-commit",
@@ -63,6 +72,11 @@ pub fn tools() -> Vec<Tool> {
             ],
             conventional_commit,
         )
+        .examples(examples![
+            example("Build a message", r##"{"type":"fix","scope":"parser","description":"handle empty input"}"##).expect("fix(parser): handle empty input"),
+            example("Breaking change with footers", r##"{"type":"feat","scope":"api","description":"add paging","breaking_note":"page param removed","footers":["Refs: #12"]}"##).expect("feat(api)!: add paging\n\nBREAKING CHANGE: page param removed\nRefs: #12"),
+            example("Validate a message", r##"{"message":"Added stuff"}"##).expect("Not a valid Conventional Commit"),
+        ])
         .aliases(aliases![
             alias("commit-message", "Write a conventional commit message"),
             alias("commitlint", "Check a commit message against Conventional Commits"),
@@ -85,6 +99,10 @@ pub fn tools() -> Vec<Tool> {
             ],
             git_branch_name,
         )
+        .examples(examples![
+            example("Feature branch with ticket", r##"{"title":"Add OAuth login (Google & GitHub)!","ticket":"abc-12"}"##).expect("feature/ABC-12-add-oauth-login-google-github"),
+            example("Short fix branch", r##"{"title":"Fix crash when the user uploads a very large file","type":"fix","max_length":30}"##).expect("fix/fix-crash-when-the-user"),
+        ])
         .aliases(aliases![alias("branch-name-generator", "Branch names from issue titles")]),
     ]
 }
@@ -1265,5 +1283,109 @@ mod tests {
         let out = run("git-branch-name", json!({ "title": "Fix crash when the user uploads a very large file over a slow network", "type": "fix", "max_length": 30 })).unwrap();
         assert_eq!(out.text, "fix/fix-crash-when-the-user");
         assert!(out.text.len() <= 30);
+    }
+
+    #[test]
+    fn branch_names_handle_unicode_and_limits() {
+        let out = run(
+            "git-branch-name",
+            json!({ "title": "Ünïcödé ñame façade", "type": "none" }),
+        )
+        .unwrap();
+        assert_eq!(out.text, "unicode-name-facade");
+        assert_eq!(out.data["command"], "git switch -c unicode-name-facade");
+        let out = run(
+            "git-branch-name",
+            json!({ "title": "!!!", "ticket": "abc-1" }),
+        )
+        .unwrap();
+        assert_eq!(out.text, "feature/ABC-1");
+        let out = run(
+            "git-branch-name",
+            json!({ "title": "Add dark mode", "separator": "_", "type": "chore" }),
+        )
+        .unwrap();
+        assert_eq!(out.text, "chore/add_dark_mode");
+        let out = run(
+            "git-branch-name",
+            json!({ "title": "Supercalifragilisticexpialidocious", "type": "none", "max_length": 10 }),
+        )
+        .unwrap();
+        assert_eq!(out.text, "supercalif");
+        let error = run("git-branch-name", json!({ "title": "🚀🚀" })).unwrap_err();
+        assert!(error.downcast_ref::<crate::spec::Invalid>().is_some());
+    }
+
+    #[test]
+    fn commit_validation_edges() {
+        let out = run("conventional-commit", json!({ "message": "feat()!: x" })).unwrap();
+        assert_eq!(out.data["valid"], false);
+        assert_eq!(out.data["breaking"], true);
+        let out = run(
+            "conventional-commit",
+            json!({ "message": format!("fix: {}", "a".repeat(120)) }),
+        )
+        .unwrap();
+        assert_eq!(out.data["valid"], false);
+        let out = run(
+            "conventional-commit",
+            json!({ "message": format!("fix: {}", "a".repeat(70)) }),
+        )
+        .unwrap();
+        assert_eq!(out.data["valid"], true);
+        assert_eq!(
+            out.data["warnings"],
+            json!(["the header is 75 characters; 72 or fewer is ideal"])
+        );
+        let out = run(
+            "conventional-commit",
+            json!({ "message": "Feat(ui): add ünïcode\r\n\r\nBody line\r\n\r\nRefs: #9" }),
+        )
+        .unwrap();
+        assert_eq!(out.data["valid"], true);
+        assert_eq!(out.data["type"], "Feat");
+        assert_eq!(out.data["footers"], json!(["Refs: #9"]));
+        assert_eq!(out.data["warnings"][0], "type `Feat` should be lowercase");
+        let out = run(
+            "conventional-commit",
+            json!({ "message": "chore: bump\nno blank line" }),
+        )
+        .unwrap();
+        assert_eq!(
+            out.data["errors"],
+            json!(["leave a blank line between the header and the body"])
+        );
+        assert!(run("conventional-commit", json!({ "type": "feat" })).is_err());
+        assert!(run("conventional-commit", json!({})).is_err());
+        let out = run(
+            "conventional-commit",
+            json!({ "type": "docs", "description": "fix typo", "breaking": true }),
+        )
+        .unwrap();
+        assert_eq!(out.text, "docs!: fix typo");
+    }
+
+    #[test]
+    fn gitignore_aliases_and_dedup() {
+        let out = run(
+            "gitignore",
+            json!({ "templates": ["typescript", "node", "osx", "IntelliJ"] }),
+        )
+        .unwrap();
+        assert_eq!(out.data["templates"], json!(["node", "macos", "jetbrains"]));
+        assert_eq!(out.text.matches("# Node").count(), 1);
+        let out = run(
+            "gitignore",
+            json!({ "templates": ["rust"], "extra": ["  ", "target/", "*.log"] }),
+        )
+        .unwrap();
+        assert!(out.text.ends_with("# Project\n*.log\n"));
+        assert_eq!(out.text.matches("target/").count(), 1);
+        let out = run(
+            "git-commands",
+            json!({ "query": "UNDO", "category": "undo" }),
+        )
+        .unwrap();
+        assert!(out.data["count"].as_u64().unwrap() >= 1);
     }
 }
