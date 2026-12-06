@@ -1,0 +1,124 @@
+name: Published
+
+on:
+  schedule:
+    - cron: '0 6 * * *'
+  workflow_run:
+    workflows: [Release, Packages, PyPI]
+    types: [completed]
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/published.yml'
+      - 'scripts/test-repos.sh'
+      - 'scripts/container-check.sh'
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: Linux
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: apt, dnf, zypper and apk from kimoyo.pulkit.page
+        run: scripts/test-repos.sh https://kimoyo.pulkit.page
+      - name: Docker Hub and GHCR
+        run: |
+          for image in pulkitxm/kimoyo ghcr.io/pulkitxm/kimoyo; do
+            docker run --rm "$image" --version
+            test "$(echo Hello World | docker run --rm -i "$image" kebab-case)" = hello-world
+          done
+      - name: Shell installer
+        run: |
+          curl -fsSL https://kimoyo.pulkit.page/install.sh | KIMOYO_INSTALL_DIR="$RUNNER_TEMP/bin" sh
+          "$RUNNER_TEMP/bin/kimoyo" --version
+      - name: npm
+        run: |
+          npm i -g kimoyo
+          kimoyo --version
+      - name: Snap
+        run: |
+          sudo snap install kimoyo
+          /snap/bin/kimoyo --version
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+      - name: PyPI
+        run: |
+          uvx kimoyo --version
+          pipx install kimoyo
+          kimoyo --version
+
+  macos:
+    name: macOS
+    runs-on: macos-latest
+    steps:
+      - name: Homebrew
+        run: |
+          brew install pulkitxm/tap/kimoyo
+          kimoyo --version
+          brew test pulkitxm/tap/kimoyo
+
+  windows:
+    name: Windows
+    runs-on: windows-latest
+    steps:
+      - name: PowerShell installer
+        shell: powershell
+        run: |
+          $env:KIMOYO_INSTALL_DIR = "$env:RUNNER_TEMP\\kimoyo-ps"
+          irm https://kimoyo.pulkit.page/install.ps1 | iex
+          & "$env:KIMOYO_INSTALL_DIR\\kimoyo.exe" --version
+      - name: Scoop
+        shell: pwsh
+        run: |
+          Invoke-RestMethod -Uri https://get.scoop.sh -OutFile install-scoop.ps1
+          ./install-scoop.ps1 -RunAsAdmin
+          $env:Path = "$HOME\\scoop\\shims;$env:Path"
+          scoop bucket add pulkitxm https://github.com/pulkitxm/scoop-bucket
+          scoop install kimoyo
+          kimoyo --version
+
+  chocolatey:
+    name: Chocolatey
+    runs-on: windows-latest
+    steps:
+      - name: choco install
+        shell: pwsh
+        run: |
+          choco install kimoyo --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          & "$env:ChocolateyInstall\\bin\\kimoyo.exe" --version
+
+  winget:
+    name: WinGet
+    runs-on: windows-latest
+    steps:
+      - name: winget install
+        shell: pwsh
+        run: |
+          winget install --id Pulkitxm.Kimoyo --exact --accept-source-agreements --accept-package-agreements --disable-interactivity
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          & "$env:LOCALAPPDATA\\Microsoft\\WinGet\\Links\\kimoyo.exe" --version
+
+  binstall:
+    name: cargo-binstall
+    runs-on: ubuntu-latest
+    steps:
+      - name: cargo binstall
+        run: |
+          curl -L --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/cargo-bins/cargo-binstall/main/install-from-binstall-release.sh | bash
+          cargo binstall --no-confirm --disable-strategies compile kimoyo
+          kimoyo --version
+
+  nix:
+    name: Nix
+    runs-on: ubuntu-latest
+    steps:
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877
+      - name: nix profile install
+        run: |
+          nix profile install github:pulkitxm/kimoyo
+          kimoyo --version
