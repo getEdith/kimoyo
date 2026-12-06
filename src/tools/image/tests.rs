@@ -168,6 +168,28 @@ fn converts_between_formats() {
 }
 
 #[test]
+fn compress_names_files_kept_unchanged() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tiny.jpg");
+    let mut bytes = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, 5)
+        .encode_image(&DynamicImage::ImageRgba8(gradient(120, 80)).to_rgb8())
+        .unwrap();
+    fs::write(&path, &bytes).unwrap();
+    let output = ok(
+        "image-compress",
+        json!({ "input": [path_str(&path)], "quality": 100 }),
+    );
+    assert_eq!(output.data["kept_original"], json!([path_str(&path)]));
+    assert!(
+        output.data["kept_original_note"]
+            .as_str()
+            .unwrap()
+            .starts_with(&path_str(&path))
+    );
+}
+
+#[test]
 fn compresses_jpeg_and_png() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("big.jpg");

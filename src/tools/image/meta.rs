@@ -641,7 +641,7 @@ fn remove_metadata(args: &Args) -> Result<Output> {
         if orientation_kept {
             drop(object.insert(
                 "kept".to_owned(),
-                json!("EXIF orientation tag only, so photos stay upright (use --strip-orientation to drop it)"),
+                json!("EXIF orientation tag only, so photos stay upright (use `strip_orientation` to drop it)"),
             ));
         }
     }

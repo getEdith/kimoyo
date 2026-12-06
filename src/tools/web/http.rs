@@ -43,7 +43,7 @@ pub fn tool() -> Tool {
             short("user", "Basic auth credentials as user:password").len(1, 1_000).optional(),
             short("bearer", "Bearer token for the Authorization header").len(1, 8_000).optional(),
             int("max_redirects", "Redirects to follow; 0 returns the redirect response itself. Defaults to 10, or to 0 for a curl command without -L", 0, 50).optional(),
-            float("timeout", "Give up after this many seconds for the whole request. Defaults to 30, or to curl's --max-time", 0.1, 3_600.0).optional(),
+            float("timeout", "Give up after this many seconds for the whole request. Defaults to 30, or to the timeout set in the `curl` command", 0.1, 3_600.0).optional(),
             int("max_mb", "Largest response body to read, in megabytes", 1, 2_048).default("100"),
             flag("insecure", "Skip TLS certificate verification, like curl -k; only for local test servers"),
             flag("raw", "Print the body exactly as received instead of pretty-printing JSON"),

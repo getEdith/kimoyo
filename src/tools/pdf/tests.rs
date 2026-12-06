@@ -851,9 +851,16 @@ fn signs_and_flattens() {
         "Rect" => vec![100.into(), 100.into(), 200.into(), 120.into()],
         "AP" => dictionary! { "N" => ap },
     });
-    doc.get_dictionary_mut(page)
-        .unwrap()
-        .set("Annots", vec![Object::Reference(annot)]);
+    let bare = doc.add_object(dictionary! {
+        "Type" => "Annot",
+        "Subtype" => "Widget",
+        "T" => Object::string_literal("email"),
+        "Rect" => vec![100.into(), 200.into(), 200.into(), 220.into()],
+    });
+    doc.get_dictionary_mut(page).unwrap().set(
+        "Annots",
+        vec![Object::Reference(annot), Object::Reference(bare)],
+    );
     let form = dir.path().join("form.pdf");
     doc.save(&form).unwrap();
     let flat = dir.path().join("flat.pdf");
@@ -862,6 +869,10 @@ fn signs_and_flattens() {
         json!({ "input": s(&form), "output": s(&flat) }),
     );
     assert_eq!(result.data["annotations_flattened"], 1);
+    assert_eq!(
+        result.data["dropped_without_appearance"],
+        json!([{ "page": 1, "subtype": "Widget", "field": "email" }])
+    );
     let doc = Document::load(&flat).unwrap();
     let page = doc.get_pages().into_values().next().unwrap();
     assert!(!doc.get_dictionary(page).unwrap().has(b"Annots"));

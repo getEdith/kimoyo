@@ -124,7 +124,7 @@ pub fn protect(args: &Args) -> Result<Output> {
     let restricted = permissions != Permissions::all();
     if user.is_none() && owner.is_none() && !restricted {
         return Err(invalid(
-            "pass `user_password` (needed to open the file), restrictions like --no-copy, or both",
+            "pass `user_password` (needed to open the file), restrictions like `no_copy`, or both",
         ));
     }
     let bytes = read(args)?;

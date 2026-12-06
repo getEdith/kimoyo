@@ -303,7 +303,12 @@ fn image_compress(args: &Args) -> Result<Output> {
     })?;
     let before_total: u64 = results.iter().map(|result| result.0).sum();
     let after_total: u64 = results.iter().map(|result| result.1).sum();
-    let kept = results.iter().filter(|result| result.2).count();
+    let kept: Vec<String> = inputs
+        .iter()
+        .zip(&results)
+        .filter(|(_, result)| result.2)
+        .map(|(input, _)| input.display().to_string())
+        .collect();
     let sizes: Vec<Value> = results
         .iter()
         .map(|result| Value::String(result.3.clone()))
@@ -321,11 +326,18 @@ fn image_compress(args: &Args) -> Result<Output> {
         "percent_saved": percent,
     });
     if let Some(object) = extra.as_object_mut() {
-        if kept > 0 {
-            drop(object.insert(
-                "kept_original".to_owned(),
-                json!(format!("{kept} file(s) were already smaller than any re-encode and were copied unchanged")),
-            ));
+        if !kept.is_empty() {
+            let message = match kept.as_slice() {
+                [single] => format!(
+                    "{single} was already smaller than any re-encode and was copied unchanged"
+                ),
+                many => format!(
+                    "{} were already smaller than any re-encode and were copied unchanged",
+                    many.join(", ")
+                ),
+            };
+            drop(object.insert("kept_original".to_owned(), json!(kept)));
+            drop(object.insert("kept_original_note".to_owned(), json!(message)));
         }
         if formats.contains(&Format::Webp) {
             drop(object.insert(

@@ -353,7 +353,7 @@ fn image_compare(args: &Args) -> Result<Output> {
     if first.dimensions() != second.dimensions() {
         if !args.bool("resize") {
             return Err(invalid(format!(
-                "the images have different sizes ({}x{} and {}x{}); pass --resize to scale the second one",
+                "the images have different sizes ({}x{} and {}x{}); pass `resize` to scale the second one",
                 first.width(),
                 first.height(),
                 second.width(),

@@ -5,7 +5,7 @@ use serde_json::json;
 use super::assemble::{Pick, assemble};
 use super::common::{
     get_dict, invalid, load, name_of, number, page_ids, paper_size, pdf_target, resolve, round2,
-    save, selected,
+    save, selected, text_of,
 };
 use super::draw::{
     Canvas, Geometry, add_resource, fmt, multiply, overlay, page_content, page_resources,
@@ -260,7 +260,7 @@ pub fn crop(args: &Args) -> Result<Output> {
     let auto = args.bool("auto");
     if !auto && top + right + bottom + left <= 0.0 {
         return Err(invalid(
-            "pass margins to cut (top, right, bottom, left) or --auto to trim white space",
+            "pass margins to cut (top, right, bottom, left) or `auto` to trim white space",
         ));
     }
     let padding = args.f64("padding")? * unit_factor(args.str("unit")?);
@@ -443,8 +443,8 @@ pub fn flatten(args: &Args) -> Result<Output> {
     let input = args.path("input")?;
     let mut doc = load(&input)?;
     let mut flattened = 0;
-    let mut dropped = 0;
-    for id in page_ids(&doc) {
+    let mut dropped = Vec::new();
+    for (page_index, id) in page_ids(&doc).into_iter().enumerate() {
         let annots: Vec<Object> = doc
             .get_dictionary(id)
             .ok()
@@ -469,6 +469,7 @@ pub fn flatten(args: &Args) -> Result<Output> {
                 .ok()
                 .and_then(name_of)
                 .unwrap_or_default();
+            let describe = || dropped_annotation(&doc, &annot, page_index + 1, &subtype);
             if subtype == "Link" {
                 keep.push(annot_ref);
                 continue;
@@ -483,12 +484,12 @@ pub fn flatten(args: &Args) -> Result<Output> {
                 .unwrap_or(0.0) as i64;
             let hidden = flags & 2 != 0 || flags & 32 != 0;
             let Some(stream_id) = appearance(&doc, &annot).filter(|_| !hidden) else {
-                dropped += 1;
+                dropped.push(describe());
                 continue;
             };
             let rect = numbers(&doc, annot.get(b"Rect").ok(), &[]);
             let Ok(Object::Stream(form)) = doc.get_object(stream_id) else {
-                dropped += 1;
+                dropped.push(describe());
                 continue;
             };
             let bbox = numbers(&doc, form.dict.get(b"BBox").ok(), &[0.0, 0.0, 1.0, 1.0]);
@@ -498,7 +499,7 @@ pub fn flatten(args: &Args) -> Result<Output> {
                 &[1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
             );
             if rect.len() != 4 || bbox.len() != 4 || matrix.len() != 6 {
-                dropped += 1;
+                dropped.push(describe());
                 continue;
             }
             let m = [
@@ -523,7 +524,7 @@ pub fn flatten(args: &Args) -> Result<Output> {
             let (rx0, ry0) = (rect[0].min(rect[2]), rect[1].min(rect[3]));
             let (rx1, ry1) = (rect[0].max(rect[2]), rect[1].max(rect[3]));
             if bx1 - bx0 <= 0.0 || by1 - by0 <= 0.0 {
-                dropped += 1;
+                dropped.push(describe());
                 continue;
             }
             let sx = (rx1 - rx0) / (bx1 - bx0);
@@ -577,6 +578,37 @@ pub fn flatten(args: &Args) -> Result<Output> {
         &[path],
         json!({ "annotations_flattened": flattened, "dropped_without_appearance": dropped, "form_removed": had_form }),
     ))
+}
+
+fn dropped_annotation(
+    doc: &Document,
+    annot: &Dictionary,
+    page: usize,
+    subtype: &str,
+) -> serde_json::Value {
+    let mut names = Vec::new();
+    let mut current = Some(annot);
+    let mut depth = 0;
+    while let Some(dict) = current {
+        if let Some(name) = dict.get(b"T").ok().and_then(|t| text_of(doc, t)) {
+            names.push(name);
+        }
+        depth += 1;
+        current = dict
+            .get(b"Parent")
+            .ok()
+            .and_then(|parent| get_dict(doc, parent))
+            .filter(|_| depth < 32);
+    }
+    names.reverse();
+    let mut item = json!({ "page": page, "subtype": subtype });
+    if !names.is_empty() {
+        item["field"] = json!(names.join("."));
+    }
+    if let Some(contents) = annot.get(b"Contents").ok().and_then(|c| text_of(doc, c)) {
+        item["contents"] = json!(contents);
+    }
+    item
 }
 
 pub fn delete_blank(args: &Args) -> Result<Output> {

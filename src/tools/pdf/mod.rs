@@ -651,7 +651,7 @@ pub fn tools() -> Vec<Tool> {
                 float("left", "Left margin", 0.0, 5000.0).default("0"),
                 UNIT,
                 flag("auto", "Detect the content and trim the white space around it"),
-                float("padding", "Space to keep around the content with --auto", 0.0, 500.0).default("0"),
+                float("padding", "Space to keep around the content with `auto`", 0.0, 500.0).default("0"),
                 PAGES_ALL,
                 OUT_PDF,
             ],
@@ -798,7 +798,7 @@ pub fn tools() -> Vec<Tool> {
                 file("second", "The PDF to compare against"),
                 flag("visual", "Also render both and measure changed pixels per page"),
                 int("dpi", "Resolution for the visual comparison", 36, 300).default("72"),
-                out("Folder for highlighted diff images (with --visual)"),
+                out("Folder for highlighted diff images (with `visual`)"),
             ],
             extract::compare,
         )
