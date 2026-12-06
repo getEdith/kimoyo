@@ -452,3 +452,53 @@ fn csv_inputs_with_bom_crlf_and_ragged_rows() {
     let table = ok(&["csv-to-markdown", "--text-file", &text(&path)]);
     assert!(table.contains("| Zoë  | multi\\nline | "), "{table}");
 }
+
+#[test]
+fn jq_queries_and_yaml_keeps_string_types() {
+    let rows = r#"[{"name":"Ada","joined":"2024-01-03","admin":"yes"},{"name":"Alan","joined":"2023-05-09","admin":"no"}]"#;
+    let names = ok(&[
+        "jq",
+        rows,
+        "--query",
+        "sort_by(.joined) | .[].name",
+        "--raw",
+    ]);
+    assert_eq!(names, "Alan\nAda\n");
+    let data = json(&[
+        "jq",
+        rows,
+        "--query",
+        "map(select(.admin == \"yes\") | {name})",
+    ]);
+    assert_eq!(data["results"], json!([[{ "name": "Ada" }]]));
+    assert_eq!(kimoyo(&["jq", rows, "--query", ".[] |"]).code, 2);
+    let yaml = ok(&["json-to-yaml", rows]);
+    assert!(yaml.contains("joined: '2024-01-03'"), "{yaml}");
+    assert!(yaml.contains("admin: 'yes'"), "{yaml}");
+    let back = json(&["yaml-to-json", yaml.trim_end()]);
+    assert_eq!(
+        back["result"]
+            .as_str()
+            .map(|text| serde_json::from_str::<Value>(text).unwrap()),
+        Some(serde_json::from_str::<Value>(rows).unwrap())
+    );
+}
+
+#[test]
+fn secret_scanner_reports_har_findings_without_revealing_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let har = dir.path().join("session.har");
+    fs::write(
+        &har,
+        r#"{"log":{"entries":[{"request":{"url":"https://x.dev/api","headers":[{"name":"Authorization","value":"Bearer abc.def.ghi-123456"}],"cookies":[{"name":"sessionid","value":"q1w2e3r4t5"}]}}]}}"#,
+    )
+    .unwrap();
+    let report = json(&["secret-scanner", &har.display().to_string()]);
+    assert_eq!(report["count"], 2);
+    assert_eq!(
+        report["findings"][0]["path"],
+        "log.entries[0].request.headers[0].value"
+    );
+    assert_eq!(report["findings"][0]["kind"], "authorization_header");
+    assert!(!report.to_string().contains("q1w2e3r4t5"));
+}

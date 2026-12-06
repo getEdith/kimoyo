@@ -15,6 +15,7 @@ mod json;
 mod markup;
 mod mock;
 mod patch;
+mod query;
 mod schema;
 mod sheet;
 mod sink;
@@ -22,6 +23,7 @@ mod sql;
 mod stats;
 mod table;
 mod tables;
+mod yaml_out;
 
 pub const DATA_MAX: usize = 1 << 30;
 
@@ -37,6 +39,7 @@ pub const DELIMITER: Param = choice(
 pub fn tools() -> Vec<Tool> {
     let mut tools = Vec::new();
     tools.extend(json::tools());
+    tools.extend(query::tools());
     tools.extend(schema::tools());
     tools.extend(convert::tools());
     tools.extend(markup::tools());
