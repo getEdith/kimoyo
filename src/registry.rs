@@ -135,6 +135,8 @@ pub struct Tool {
     pub params: &'static [Param],
     pub run: Runner,
     pub writes: bool,
+    pub terminal: bool,
+    pub device: bool,
     pub aliases: &'static [Alias],
     pub examples: &'static [Example],
 }
@@ -154,9 +156,33 @@ impl Tool {
             params,
             run,
             writes: false,
+            terminal: false,
+            device: false,
             aliases: &[],
             examples: &[],
         }
+    }
+
+    pub const fn terminal(self) -> Self {
+        Self {
+            terminal: true,
+            ..self
+        }
+    }
+
+    #[expect(
+        dead_code,
+        reason = "the screen, camera and microphone tools arrive in a follow-up change"
+    )]
+    pub const fn device(self) -> Self {
+        Self {
+            device: true,
+            ..self
+        }
+    }
+
+    pub const fn for_agents(&self) -> bool {
+        !self.terminal
     }
 
     pub const fn writes(self) -> Self {
