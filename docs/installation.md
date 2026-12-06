@@ -305,11 +305,11 @@ Tools that install binaries straight from GitHub releases work with Kimoyo witho
 
 ```bash
 mise use -g github:pulkitxm/kimoyo
-eget pulkitxm/kimoyo --to ~/.local/bin
+eget pulkitxm/kimoyo --asset ^.xz --asset ^.zip --to ~/.local/bin
 ubi --project pulkitxm/kimoyo --in ~/.local/bin
 ```
 
-Each one picks the asset for your OS and CPU from the latest release. `mise` waits a day before it offers a new release by default; name a version, such as `github:pulkitxm/kimoyo@0.2.0`, to take it sooner.
+Each one picks the asset for your OS and CPU from the latest release. The `--asset` filters tell eget to take the plain binary rather than ask which of it and its compressed copy you want. `mise` waits a day before it offers a new release by default; name a version, such as `github:pulkitxm/kimoyo@0.2.0`, to take it sooner.
 
 ## Prebuilt binaries
 
