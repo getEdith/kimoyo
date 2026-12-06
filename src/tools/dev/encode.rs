@@ -301,7 +301,7 @@ fn data_uri(args: &Args) -> Result<Output> {
     };
     Ok(Output::with(
         result.clone(),
-        json!({ "result": result, "mime": mime, "bytes": bytes.len(), "dataUriLength": uri.len() }),
+        json!({ "result": result, "mime": mime, "bytes": bytes.len(), "data_uri_length": uri.len() }),
     ))
 }
 

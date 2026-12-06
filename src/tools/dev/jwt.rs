@@ -271,7 +271,7 @@ fn jwt_decode(args: &Args) -> Result<Output> {
             "payload": payload,
             "algorithm": alg,
             "status": status,
-            "expiresInSeconds": expires_in,
+            "expires_in_seconds": expires_in,
             "times": times,
             "signature": signature,
             "verified": verification,

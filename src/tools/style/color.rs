@@ -391,7 +391,7 @@ fn color_tools(args: &Args) -> Result<Output> {
     }
     if let Some(object) = data.as_object_mut() {
         drop(object.insert("input".to_owned(), Value::String(raw.trim().to_owned())));
-        drop(object.insert("inGamut".to_owned(), Value::Bool(gamut)));
+        drop(object.insert("in_gamut".to_owned(), Value::Bool(gamut)));
     }
     Ok(Output::with(text.trim_end().to_owned(), data))
 }
@@ -478,11 +478,11 @@ fn contrast_checker(args: &Args) -> Result<Output> {
     let target = args.str("target")?;
     let goal = target_ratio(target);
     let checks = [
-        ("aaNormal", "AA normal text", 4.5),
-        ("aaLarge", "AA large text", 3.0),
-        ("aaaNormal", "AAA normal text", 7.0),
-        ("aaaLarge", "AAA large text", 4.5),
-        ("uiComponents", "UI components and graphics", 3.0),
+        ("aa_normal", "AA normal text", 4.5),
+        ("aa_large", "AA large text", 3.0),
+        ("aaa_normal", "AAA normal text", 7.0),
+        ("aaa_large", "AAA large text", 4.5),
+        ("ui_components", "UI components and graphics", 3.0),
     ];
     let mut text = format!(
         "Contrast ratio {}:1 ({} on {})\n",
@@ -553,12 +553,12 @@ fn contrast_checker(args: &Args) -> Result<Output> {
         "foreground": hex(&foreground),
         "background": hex(&background),
         "ratio": round(value, 2),
-        "ratioExact": round(value, 4),
-        "foregroundLuminance": round(luminance(&foreground), 4),
-        "backgroundLuminance": round(luminance(&background), 4),
+        "ratio_exact": round(value, 4),
+        "foreground_luminance": round(luminance(&foreground), 4),
+        "background_luminance": round(luminance(&background), 4),
         "results": results,
         "target": target,
-        "targetRatio": goal,
+        "target_ratio": goal,
         "suggestion": suggestion,
     });
     Ok(Output::with(text.trim_end().to_owned(), data))
@@ -706,7 +706,7 @@ fn palette_generator(args: &Args) -> Result<Output> {
     });
     if scheme == "scale" {
         if let Some(object) = data.as_object_mut() {
-            drop(object.insert("baseStep".to_owned(), Value::from(scale(&base).1)));
+            drop(object.insert("base_step".to_owned(), Value::from(scale(&base).1)));
         }
     }
     let text = format!("{}\n\n{css}", swatches.join(" "));
@@ -832,11 +832,11 @@ mod tests {
             json!({ "foreground": "#777", "background": "#fff" }),
         );
         assert_eq!(output.data["ratio"], 4.48);
-        assert_eq!(output.data["results"]["aaNormal"], false);
-        assert_eq!(output.data["results"]["aaLarge"], true);
+        assert_eq!(output.data["results"]["aa_normal"], false);
+        assert_eq!(output.data["results"]["aa_large"], true);
         let suggestion = output.data["suggestion"]["hex"].as_str().unwrap();
         let check = run("contrast-checker", json!({ "foreground": suggestion }));
-        assert!(check.data["ratioExact"].as_f64().unwrap() >= 4.5);
+        assert!(check.data["ratio_exact"].as_f64().unwrap() >= 4.5);
         assert_eq!(output.data["suggestion"]["direction"], "darker");
         let output = run(
             "contrast-checker",
@@ -869,7 +869,7 @@ mod tests {
         assert_eq!(colors.len(), 11);
         assert!(output.text.contains("--brand-50: "));
         assert!(output.text.contains("--brand-950: "));
-        let step = output.data["baseStep"].as_u64().unwrap();
+        let step = output.data["base_step"].as_u64().unwrap();
         assert!(output.text.contains(&format!("--brand-{step}: #3b82f6;")));
         let lightness: Vec<f64> = colors
             .iter()
@@ -964,10 +964,10 @@ mod tests {
         assert_eq!(output.data["css"]["cmyk"], "cmyk(0%, 0%, 0%, 100%)");
         assert_eq!(output.data["oklch"]["h"], 0.0);
         let output = run("color-tools", json!({ "color": "oklch(70% 0.4 150)" }));
-        assert_eq!(output.data["inGamut"], false);
+        assert_eq!(output.data["in_gamut"], false);
         assert!(output.text.contains("outside sRGB"));
         let output = run("color-tools", json!({ "color": "#808080" }));
-        assert_eq!(output.data["inGamut"], true);
+        assert_eq!(output.data["in_gamut"], true);
         assert_eq!(output.data["css"]["hsl"], "hsl(0 0% 50.2%)");
     }
 
@@ -978,7 +978,7 @@ mod tests {
             json!({ "foreground": "#ffffff", "background": "#ffffff" }),
         );
         assert_eq!(same.data["ratio"], 1.0);
-        assert_eq!(same.data["results"]["uiComponents"], false);
+        assert_eq!(same.data["results"]["ui_components"], false);
         assert_eq!(same.data["suggestion"]["direction"], "darker");
         let flipped = run(
             "contrast-checker",
@@ -996,8 +996,8 @@ mod tests {
         );
         assert_eq!(blended.data["foreground"], "#808080");
         assert_eq!(blended.data["ratio"], 3.95);
-        assert_eq!(blended.data["results"]["aaLarge"], true);
-        assert_eq!(blended.data["results"]["aaNormal"], false);
+        assert_eq!(blended.data["results"]["aa_large"], true);
+        assert_eq!(blended.data["results"]["aa_normal"], false);
         let unreachable = run(
             "contrast-checker",
             json!({ "foreground": "#777777", "background": "#777777", "target": "aaa" }),
@@ -1013,7 +1013,7 @@ mod tests {
             "contrast-checker",
             json!({ "foreground": "#949494", "background": "#ffffff", "target": "aa-large" }),
         );
-        assert!(large.data["ratioExact"].as_f64().unwrap() >= 3.0);
+        assert!(large.data["ratio_exact"].as_f64().unwrap() >= 3.0);
         assert!(large.data["suggestion"].is_null());
         assert!(
             run_err(

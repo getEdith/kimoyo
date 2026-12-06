@@ -87,7 +87,7 @@ fn computes_money() {
         "--rate",
         "6.5",
     ]);
-    close(&data["principalAndInterest"], 1264.14, 0.005);
+    close(&data["principal_and_interest"], 1264.14, 0.005);
     assert_eq!(data["schedule"].as_array().unwrap().len(), 30);
     let text = ok(&[
         "emi-calculator",
@@ -177,7 +177,7 @@ fn evaluates_math() {
 #[test]
 fn handles_dates_and_times() {
     let data = json(&["week-number", "2027-01-01", "--timezone", "UTC"]);
-    assert_eq!(data["weekDate"], "2026-W53-5");
+    assert_eq!(data["week_date"], "2026-W53-5");
     let text = ok(&[
         "time-zone-converter",
         "2026-07-01 09:00",
@@ -202,7 +202,7 @@ fn handles_dates_and_times() {
         "--timezone",
         "UTC",
     ]);
-    assert_eq!(data["totalDays"], 1012);
+    assert_eq!(data["total_days"], 1012);
     let data = json(&[
         "working-days",
         "--start",
@@ -212,7 +212,7 @@ fn handles_dates_and_times() {
         "--holidays",
         "2026-12-25",
     ]);
-    assert_eq!(data["workingDays"], 22);
+    assert_eq!(data["working_days"], 22);
     let world = json(&["world-clock", "--at", "2026-12-06T12:00:00Z"]);
     assert!(world["clocks"].as_array().unwrap().len() > 10);
     assert!(invalid(&["time-zone-converter", "--to", "Mars/Base"]).contains("unknown time zone"));
@@ -278,7 +278,7 @@ fn styles_colors_and_css() {
     assert!(text.contains("4.48:1"), "{text}");
     let data = json(&["contrast-checker", "#777", "--background", "#fff"]);
     assert_eq!(data["ratio"], 4.48);
-    assert_eq!(data["results"]["aaNormal"], false);
+    assert_eq!(data["results"]["aa_normal"], false);
     assert!(
         ok(&["palette-generator", "#ff0000", "--scheme", "triadic"])
             .starts_with("#ff0000 #00ff00 #0000ff")
@@ -306,11 +306,11 @@ fn calendar_edge_cases() {
         "--timezone",
         "UTC",
     ]);
-    assert_eq!(data["resultDate"], "2025-02-28");
+    assert_eq!(data["result_date"], "2025-02-28");
     let data = json(&["add-days", "1900-02-28", "--days", "1", "--timezone", "UTC"]);
-    assert_eq!(data["resultDate"], "1900-03-01");
+    assert_eq!(data["result_date"], "1900-03-01");
     let data = json(&["add-days", "2000-02-28", "--days", "1", "--timezone", "UTC"]);
-    assert_eq!(data["resultDate"], "2000-02-29");
+    assert_eq!(data["result_date"], "2000-02-29");
     let data = json(&[
         "add-days",
         "2026-03-08 01:30",
@@ -332,7 +332,7 @@ fn calendar_edge_cases() {
         "--timezone",
         "America/New_York",
     ]);
-    assert_eq!(data["totalHours"], 23.0);
+    assert_eq!(data["total_hours"], 23.0);
     let data = json(&[
         "age-calculator",
         "2000-02-29",
@@ -342,7 +342,7 @@ fn calendar_edge_cases() {
         "UTC",
     ]);
     assert_eq!(data["years"], 27);
-    assert_eq!(data["birthdayToday"], true);
+    assert_eq!(data["birthday_today"], true);
     assert!(
         invalid(&["add-days", "9999-12-30", "--days", "5", "--timezone", "UTC"])
             .contains("out of range")

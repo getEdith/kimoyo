@@ -303,23 +303,23 @@ fn timestamp(args: &Args) -> Result<Output> {
     let data = json!({
         "input": args.str("value")?,
         "detected": detected,
-        "unixSeconds": ts.as_second(),
-        "unixMilliseconds": ts.as_millisecond(),
-        "unixMicroseconds": ts.as_microsecond(),
-        "unixNanoseconds": ts.as_nanosecond().to_string(),
+        "unix_seconds": ts.as_second(),
+        "unix_milliseconds": ts.as_millisecond(),
+        "unix_microseconds": ts.as_microsecond(),
+        "unix_nanoseconds": ts.as_nanosecond().to_string(),
         "utc": ts.to_string(),
         "zone": zone_name,
         "local": rfc3339(&local),
-        "localZoned": local.to_string(),
+        "local_zoned": local.to_string(),
         "offset": local.offset().to_string(),
         "rfc2822": rfc2822,
-        "httpDate": http,
+        "http_date": http,
         "relative": relative(diff),
         "weekday": format!("{:?}", local.weekday()),
-        "dayOfYear": local.day_of_year(),
-        "isoWeek": format!("{}-W{:02}", week.year(), week.week()),
-        "leapYear": local.in_leap_year(),
-        "utcDate": utc.date().to_string(),
+        "day_of_year": local.day_of_year(),
+        "iso_week": format!("{}-W{:02}", week.year(), week.week()),
+        "leap_year": local.in_leap_year(),
+        "utc_date": utc.date().to_string(),
         "formatted": custom,
     });
     let mut text = String::new();
@@ -336,7 +336,7 @@ fn timestamp(args: &Args) -> Result<Output> {
         ),
         (
             "HTTP date",
-            data["httpDate"].as_str().unwrap_or_default().to_owned(),
+            data["http_date"].as_str().unwrap_or_default().to_owned(),
         ),
         ("Relative", relative(diff)),
         ("Weekday", format!("{:?}", local.weekday())),
@@ -400,20 +400,20 @@ fn cron(args: &Args) -> Result<Output> {
             "second",
             "minute",
             "hour",
-            "dayOfMonth",
+            "day_of_month",
             "month",
-            "dayOfWeek",
+            "day_of_week",
         ],
         7 => &[
             "second",
             "minute",
             "hour",
-            "dayOfMonth",
+            "day_of_month",
             "month",
-            "dayOfWeek",
+            "day_of_week",
             "year",
         ],
-        _ => &["minute", "hour", "dayOfMonth", "month", "dayOfWeek"],
+        _ => &["minute", "hour", "day_of_month", "month", "day_of_week"],
     };
     let field_map: serde_json::Map<String, Value> = names
         .iter()
@@ -466,15 +466,15 @@ mod tests {
         assert_eq!(out.data["utc"], "2023-11-14T22:13:20Z");
         assert_eq!(out.data["local"], "2023-11-14T17:13:20-05:00");
         assert_eq!(out.data["rfc2822"], "Tue, 14 Nov 2023 17:13:20 -0500");
-        assert_eq!(out.data["httpDate"], "Tue, 14 Nov 2023 22:13:20 GMT");
-        assert_eq!(out.data["isoWeek"], "2023-W46");
+        assert_eq!(out.data["http_date"], "Tue, 14 Nov 2023 22:13:20 GMT");
+        assert_eq!(out.data["iso_week"], "2023-W46");
         let out = run(
             "timestamp",
             json!({ "value": "1700000000123", "zone": "UTC" }),
         )
         .unwrap();
         assert_eq!(out.data["detected"], "ms");
-        assert_eq!(out.data["unixMilliseconds"], 1_700_000_000_123_i64);
+        assert_eq!(out.data["unix_milliseconds"], 1_700_000_000_123_i64);
         let out = run(
             "timestamp",
             json!({ "value": "2024-05-01 12:00", "zone": "Asia/Kolkata" }),
@@ -486,7 +486,7 @@ mod tests {
             json!({ "value": "Wed, 01 May 2024 12:00:00 GMT", "zone": "+05:30" }),
         )
         .unwrap();
-        assert_eq!(out.data["unixSeconds"], 1_714_564_800);
+        assert_eq!(out.data["unix_seconds"], 1_714_564_800);
         assert_eq!(out.data["local"], "2024-05-01T17:30:00+05:30");
         let out = run(
             "timestamp",
@@ -519,7 +519,7 @@ mod tests {
                 "2024-04-03T09:30:00+02:00"
             ]
         );
-        assert_eq!(out.data["fields"]["dayOfWeek"], "1-5");
+        assert_eq!(out.data["fields"]["day_of_week"], "1-5");
         let out = run(
             "cron",
             json!({ "expression": "@monthly", "from": "2024-01-15T00:00:00Z", "count": 2 }),
@@ -560,7 +560,7 @@ mod tests {
     fn numeric_precisions_and_signs() {
         let data = instant("1700000000.5", "UTC");
         assert_eq!(data["utc"], "2023-11-14T22:13:20.5Z");
-        assert_eq!(data["unixNanoseconds"], "1700000000500000000");
+        assert_eq!(data["unix_nanoseconds"], "1700000000500000000");
         assert_eq!(instant("1700000000123456", "UTC")["detected"], "us");
         let data = instant("1700000000123456789", "UTC");
         assert_eq!(data["detected"], "ns");
@@ -598,8 +598,8 @@ mod tests {
         assert_eq!(data["utc"], "2024-03-10T07:30:00Z");
         let data = instant("2024-02-29", "Asia/Kolkata");
         assert_eq!(data["utc"], "2024-02-28T18:30:00Z");
-        assert_eq!(data["leapYear"], true);
-        assert_eq!(data["dayOfYear"], 60);
+        assert_eq!(data["leap_year"], true);
+        assert_eq!(data["day_of_year"], 60);
         assert_eq!(
             instant("1700000000", "UTC+0530")["local"],
             "2023-11-15T03:43:20+05:30"
@@ -614,7 +614,7 @@ mod tests {
             "2024-05-01T06:30:00Z"
         );
         assert_eq!(
-            instant("2021-01-03T12:00:00Z", "UTC")["isoWeek"],
+            instant("2021-01-03T12:00:00Z", "UTC")["iso_week"],
             "2020-W53"
         );
         for zone in ["+26:00", "+05:60", "Mars/Base"] {

@@ -1106,7 +1106,7 @@ fn mime_lookup(args: &Args) -> Result<Output> {
         };
         return Ok(Output::with(
             text,
-            json!({ "mime": query, "preferredExtension": preferred, "extensions": extensions }),
+            json!({ "mime": query, "preferred_extension": preferred, "extensions": extensions }),
         ));
     }
     let name = query.trim_start_matches('.');
@@ -1359,13 +1359,13 @@ fn user_agent(args: &Args) -> Result<Output> {
         notes.push("Windows 10 and 11 send the same NT 10.0 token".to_owned());
     }
     let data = json!({
-        "userAgent": ua,
+        "user_agent": ua,
         "browser": { "name": browser, "version": browser_version, "major": browser_version.as_deref().and_then(|v| v.split('.').next()) },
         "engine": { "name": engine_name, "version": engine_version },
         "os": { "name": os, "version": os_version },
         "device": { "type": device_type, "vendor": device_vendor, "model": model },
-        "isBot": device_type == "bot",
-        "isMobile": matches!(device_type, "mobile" | "tablet"),
+        "is_bot": device_type == "bot",
+        "is_mobile": matches!(device_type, "mobile" | "tablet"),
         "vendor": unknown(vendor),
         "notes": notes,
     });
@@ -1438,7 +1438,7 @@ mod tests {
         let out = run("mime-lookup", json!({ "query": "photo.JPG" })).unwrap();
         assert_eq!(out.data["mime"], "image/jpeg");
         let out = run("mime-lookup", json!({ "query": "image/jpeg" })).unwrap();
-        assert_eq!(out.data["preferredExtension"], "jpg");
+        assert_eq!(out.data["preferred_extension"], "jpg");
         let out = run("mime-lookup", json!({ "query": ".webp" })).unwrap();
         assert_eq!(out.data["mime"], "image/webp");
         let out = run("mime-lookup", json!({ "query": "archive.tar.gz" })).unwrap();
@@ -1480,7 +1480,7 @@ mod tests {
         assert_eq!(out.data["os"]["version"], "14");
         let bot = "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)";
         let out = run("user-agent", json!({ "user_agent": bot })).unwrap();
-        assert_eq!(out.data["isBot"], true);
+        assert_eq!(out.data["is_bot"], true);
         let out = run("user-agent", json!({ "user_agent": "curl/8.7.1" })).unwrap();
         assert_eq!(out.data["browser"]["name"], "curl");
     }
@@ -1516,7 +1516,7 @@ mod tests {
     #[test]
     fn mime_wildcards_and_case() {
         let out = run("mime-lookup", json!({ "query": "image/*" })).unwrap();
-        assert!(out.data["preferredExtension"].is_null());
+        assert!(out.data["preferred_extension"].is_null());
         assert!(
             out.data["extensions"]
                 .as_array()
@@ -1546,7 +1546,7 @@ mod tests {
         )
         .unwrap();
         assert!(out.text.starts_with("Browser: Googlebot 2.1\n"));
-        assert_eq!(out.data["isBot"], true);
+        assert_eq!(out.data["is_bot"], true);
         let out = run(
             "user-agent",
             json!({ "user_agent": "Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)" }),
@@ -1564,7 +1564,7 @@ mod tests {
         let out = run("user-agent", json!({ "user_agent": samsung })).unwrap();
         assert_eq!(out.data["browser"]["name"], "Samsung Internet");
         assert_eq!(out.data["device"]["vendor"], "Samsung");
-        assert_eq!(out.data["isMobile"], true);
+        assert_eq!(out.data["is_mobile"], true);
         let out = run(
             "user-agent",
             json!({ "user_agent": "python-requests/2.31.0" }),

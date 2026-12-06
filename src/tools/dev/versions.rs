@@ -135,8 +135,8 @@ fn semver_parse(args: &Args) -> Result<Output> {
         "patch": version.patch(),
         "prerelease": ids(version.pre_release()),
         "build": ids(version.build()),
-        "isPrerelease": version.is_prerelease(),
-        "isStable": version.major() > 0 && !version.is_prerelease(),
+        "is_prerelease": version.is_prerelease(),
+        "is_stable": version.major() > 0 && !version.is_prerelease(),
         "next": next,
     });
     let mut text = format!(
@@ -255,10 +255,10 @@ fn semver_range(args: &Args) -> Result<Output> {
         json!({
             "range": raw,
             "normalized": range.to_string(),
-            "minVersion": floor,
+            "min_version": floor,
             "results": results,
-            "maxSatisfying": max,
-            "minSatisfying": min,
+            "max_satisfying": max,
+            "min_satisfying": min,
         }),
     ))
 }
@@ -336,14 +336,14 @@ mod tests {
             .map(|r| r["satisfies"].as_bool().unwrap())
             .collect();
         assert_eq!(satisfied, [false, true, true, false, false]);
-        assert_eq!(out.data["maxSatisfying"], "1.9.3");
-        assert_eq!(out.data["minVersion"], "1.2.0");
+        assert_eq!(out.data["max_satisfying"], "1.9.3");
+        assert_eq!(out.data["min_version"], "1.2.0");
         let out = run(
             "semver-range",
             json!({ "range": "~0.3.1 || >=2 <2.1", "versions": ["0.3.9", "0.4.0", "2.0.5"] }),
         )
         .unwrap();
-        assert_eq!(out.data["maxSatisfying"], "2.0.5");
+        assert_eq!(out.data["max_satisfying"], "2.0.5");
         assert_eq!(out.data["results"][1]["satisfies"], false);
         assert!(run("semver-range", json!({ "range": ">>1" })).is_err());
     }
@@ -450,25 +450,25 @@ mod tests {
             &["1.0.0-beta.2", "1.0.0-rc.1", "0.9.0"],
             false,
         );
-        assert_eq!(data["maxSatisfying"], "1.0.0-rc.1");
-        assert_eq!(data["minSatisfying"], "1.0.0-beta.2");
+        assert_eq!(data["max_satisfying"], "1.0.0-rc.1");
+        assert_eq!(data["min_satisfying"], "1.0.0-beta.2");
         assert_eq!(
-            range("^1.0.0", &["1.1.0-beta.1"], false)["maxSatisfying"],
+            range("^1.0.0", &["1.1.0-beta.1"], false)["max_satisfying"],
             Value::Null
         );
         assert_eq!(
-            range("^1.0.0", &["1.1.0-beta.1"], true)["maxSatisfying"],
+            range("^1.0.0", &["1.1.0-beta.1"], true)["max_satisfying"],
             "1.1.0-beta.1"
         );
         let data = range("^0.0.3", &["0.0.3", "0.0.4"], false);
         assert_eq!(data["normalized"], ">=0.0.3 <0.0.4-0");
-        assert_eq!(data["maxSatisfying"], "0.0.3");
+        assert_eq!(data["max_satisfying"], "0.0.3");
         assert_eq!(
             range("1.2.3 - 2.3", &[], false)["normalized"],
             ">=1.2.3 <2.4.0-0"
         );
         assert_eq!(
-            range("*", &["0.0.0", "99.0.0"], false)["maxSatisfying"],
+            range("*", &["0.0.0", "99.0.0"], false)["max_satisfying"],
             "99.0.0"
         );
         let out = run(

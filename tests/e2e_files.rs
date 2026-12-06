@@ -148,6 +148,11 @@ fn zip_round_trip_and_listing() {
         .unwrap();
     assert_eq!(html["size"], 6000);
     assert!(html["ratio"].as_f64().unwrap() > 90.0);
+    let modified = html["modified"].as_str().unwrap();
+    assert!(
+        modified.parse::<jiff::Timestamp>().is_ok(),
+        "{modified} is not ISO 8601 with an offset"
+    );
     let dest = dir.path().join("unzipped");
     let data = json(&["zip-extract", &text(&archive), "-o", &text(&dest)]);
     assert_eq!(data["file_count"], 2);

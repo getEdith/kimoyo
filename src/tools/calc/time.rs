@@ -649,12 +649,12 @@ fn date_difference(args: &Args) -> Result<Output> {
             "reversed": reversed,
             "span": span_json(&span),
             "iso": span.to_string(),
-            "totalDays": calendar_days,
-            "totalWeeks": clean(calendar_days as f64 / 7.0),
-            "totalMonths": total_months,
-            "totalHours": clean(seconds / 3600.0),
-            "totalMinutes": clean(seconds / 60.0),
-            "totalSeconds": clean(seconds),
+            "total_days": calendar_days,
+            "total_weeks": clean(calendar_days as f64 / 7.0),
+            "total_months": total_months,
+            "total_hours": clean(seconds / 3600.0),
+            "total_minutes": clean(seconds / 60.0),
+            "total_seconds": clean(seconds),
             "weekdays": weekdays,
         }),
     ))
@@ -717,7 +717,7 @@ fn working_days(args: &Args) -> Result<Output> {
         ]);
         return Ok(Output::with(
             text,
-            json!({ "start": start.to_string(), "add": add, "result": date.to_string(), "weekday": weekday_name(date.weekday()), "calendarDays": calendar, "holidaysSkipped": skipped_holidays }),
+            json!({ "start": start.to_string(), "add": add, "result": date.to_string(), "weekday": weekday_name(date.weekday()), "calendar_days": calendar, "holidays_skipped": skipped_holidays }),
         ));
     }
     let end = parse_when(args.str("end")?, &tz, &now)?.0.date();
@@ -758,7 +758,7 @@ fn working_days(args: &Args) -> Result<Output> {
     ]);
     Ok(Output::with(
         text,
-        json!({ "start": first.to_string(), "end": last.to_string(), "workingDays": working, "weekendDays": weekend_count, "holidays": holiday_count, "calendarDays": total }),
+        json!({ "start": first.to_string(), "end": last.to_string(), "working_days": working, "weekend_days": weekend_count, "holidays": holiday_count, "calendar_days": total }),
     ))
 }
 
@@ -815,10 +815,10 @@ fn add_days(args: &Args) -> Result<Output> {
             "start": if with_time { start.to_string() } else { start.date().to_string() },
             "span": span.to_string(),
             "result": if with_time { result.to_string() } else { result.date().to_string() },
-            "resultDate": result.date().to_string(),
+            "result_date": result.date().to_string(),
             "weekday": weekday_name(result.weekday()),
-            "dayOfYear": result.day_of_year(),
-            "daysBetween": days_between,
+            "day_of_year": result.day_of_year(),
+            "days_between": days_between,
         }),
     ))
 }
@@ -866,15 +866,15 @@ fn week_number(args: &Args) -> Result<Output> {
         text,
         json!({
             "date": date.to_string(),
-            "isoYear": iso.year(),
-            "isoWeek": iso.week(),
-            "isoWeekday": iso.weekday().to_monday_one_offset(),
-            "weekDate": week_date,
-            "weeksInYear": iso.weeks_in_year(),
-            "weekStart": first.to_string(),
-            "weekEnd": last.to_string(),
-            "dayOfYear": date.day_of_year(),
-            "usWeek": us_week,
+            "iso_year": iso.year(),
+            "iso_week": iso.week(),
+            "iso_weekday": iso.weekday().to_monday_one_offset(),
+            "week_date": week_date,
+            "weeks_in_year": iso.weeks_in_year(),
+            "week_start": first.to_string(),
+            "week_end": last.to_string(),
+            "day_of_year": date.day_of_year(),
+            "us_week": us_week,
         }),
     ))
 }
@@ -938,14 +938,14 @@ fn iso_formatter(args: &Args) -> Result<Output> {
         "date",
         "time",
         "basic",
-        "weekDate",
-        "ordinalDate",
+        "week_date",
+        "ordinal_date",
         "rfc2822",
-        "httpDate",
+        "http_date",
         "human",
-        "unixSeconds",
-        "unixMilliseconds",
-        "timeZone",
+        "unix_seconds",
+        "unix_milliseconds",
+        "time_zone",
     ];
     let mut data = serde_json::Map::new();
     for (key, (_, value)) in keys.iter().zip(&rows) {
@@ -1062,8 +1062,8 @@ fn countdown(args: &Args) -> Result<Output> {
             "hours": hours,
             "minutes": minutes,
             "seconds": seconds,
-            "totalSeconds": abs,
-            "totalDays": clean(abs as f64 / 86_400.0),
+            "total_seconds": abs,
+            "total_days": clean(abs as f64 / 86_400.0),
             "calendar": span_json(&span),
         }),
     ))
@@ -1110,8 +1110,8 @@ fn clock_table(source: &ZonedDateTime, zones: &[TimeZone]) -> (String, Vec<Value
             "local": local.strftime("%Y-%m-%dT%H:%M:%S").to_string(),
             "weekday": weekday_name(local.weekday()),
             "offset": local.strftime("%:z").to_string(),
-            "dayShift": day_shift,
-            "businessHours": business,
+            "day_shift": day_shift,
+            "business_hours": business,
         }));
     }
     (
@@ -1129,7 +1129,7 @@ fn timezone_converter(args: &Args) -> Result<Output> {
     let text = format!("{}\n\n{rendered}", stamp(&source));
     Ok(Output::with(
         text,
-        json!({ "source": source.to_string(), "sourceZone": zone_label(&source), "utc": source.timestamp().to_string(), "conversions": items }),
+        json!({ "source": source.to_string(), "source_zone": zone_label(&source), "utc": source.timestamp().to_string(), "conversions": items }),
     ))
 }
 
@@ -1452,13 +1452,13 @@ fn age(args: &Args) -> Result<Output> {
             "years": years,
             "months": months,
             "days": days,
-            "bornWeekday": weekday_name(birth.weekday()),
-            "totalMonths": total_months,
-            "totalWeeks": total_days / 7,
-            "totalDays": total_days,
-            "nextBirthday": next.to_string(),
-            "daysToNextBirthday": days_to_next,
-            "birthdayToday": birthday_today,
+            "born_weekday": weekday_name(birth.weekday()),
+            "total_months": total_months,
+            "total_weeks": total_days / 7,
+            "total_days": total_days,
+            "next_birthday": next.to_string(),
+            "days_to_next_birthday": days_to_next,
+            "birthday_today": birthday_today,
         }),
     ))
 }
@@ -1487,16 +1487,16 @@ mod tests {
         ];
         for (date, year, week) in cases {
             let out = run("week-number", json!({ "date": date, "timezone": "UTC" })).unwrap();
-            assert_eq!(out.data["isoYear"], year, "{date}");
-            assert_eq!(out.data["isoWeek"], week, "{date}");
+            assert_eq!(out.data["iso_year"], year, "{date}");
+            assert_eq!(out.data["iso_week"], week, "{date}");
         }
         let out = run(
             "week-number",
             json!({ "date": "2026-12-06", "timezone": "UTC" }),
         )
         .unwrap();
-        assert_eq!(out.data["weekDate"], "2026-W49-7");
-        assert_eq!(out.data["weekStart"], "2026-11-30");
+        assert_eq!(out.data["week_date"], "2026-W49-7");
+        assert_eq!(out.data["week_start"], "2026-11-30");
     }
 
     #[test]
@@ -1509,7 +1509,7 @@ mod tests {
         assert_eq!(out.data["span"]["years"], 2);
         assert_eq!(out.data["span"]["months"], 9);
         assert_eq!(out.data["span"]["days"], 8);
-        assert_eq!(out.data["totalDays"], 1012);
+        assert_eq!(out.data["total_days"], 1012);
         let out = run(
             "add-days",
             json!({ "date": "2026-01-31", "months": 1, "timezone": "UTC" }),
@@ -1527,7 +1527,7 @@ mod tests {
             json!({ "start": "2026-12-01", "end": "2026-12-31", "holidays": "2026-12-25" }),
         )
         .unwrap();
-        assert_eq!(out.data["workingDays"], 22);
+        assert_eq!(out.data["working_days"], 22);
         let out = run(
             "working-days",
             json!({ "start": "2026-12-24", "add": 2, "holidays": "2026-12-25" }),
@@ -1540,8 +1540,8 @@ mod tests {
         )
         .unwrap();
         assert_eq!(out.data["years"], 26);
-        assert_eq!(out.data["nextBirthday"], "2027-02-28");
-        assert_eq!(out.data["totalMonths"], 321);
+        assert_eq!(out.data["next_birthday"], "2027-02-28");
+        assert_eq!(out.data["total_months"], 321);
         assert!(
             run(
                 "age-calculator",
@@ -1619,7 +1619,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(out.data["utc"], "2026-12-06T09:00:00Z");
-        assert_eq!(out.data["unixSeconds"], "1796547600");
+        assert_eq!(out.data["unix_seconds"], "1796547600");
     }
 
     #[test]
@@ -1627,7 +1627,7 @@ mod tests {
         let add = |date: &str, field: &str, amount: i64| {
             let mut args = json!({ "date": date, "timezone": "UTC" });
             args[field] = json!(amount);
-            run("add-days", args).unwrap().data["resultDate"].clone()
+            run("add-days", args).unwrap().data["result_date"].clone()
         };
         assert_eq!(add("2024-02-29", "years", 1), "2025-02-28");
         assert_eq!(add("2024-02-29", "years", 4), "2028-02-29");
@@ -1642,7 +1642,7 @@ mod tests {
                 json!({ "from": from, "to": to, "timezone": "UTC" }),
             )
             .unwrap()
-            .data["totalDays"]
+            .data["total_days"]
                 .clone()
         };
         assert_eq!(days("2024-01-01", "2025-01-01"), 366);
@@ -1654,14 +1654,14 @@ mod tests {
             json!({ "date": "2024-12-31", "timezone": "UTC" }),
         )
         .unwrap();
-        assert_eq!(out.data["dayOfYear"], 366);
-        assert_eq!(out.data["weekDate"], "2025-W01-2");
+        assert_eq!(out.data["day_of_year"], 366);
+        assert_eq!(out.data["week_date"], "2025-W01-2");
         let out = run(
             "week-number",
             json!({ "date": "2020-12-31", "timezone": "UTC" }),
         )
         .unwrap();
-        assert_eq!(out.data["weekDate"], "2020-W53-4");
+        assert_eq!(out.data["week_date"], "2020-W53-4");
     }
 
     #[test]
@@ -1675,15 +1675,15 @@ mod tests {
         };
         let out = age("2027-02-28");
         assert_eq!(out.data["years"], 27);
-        assert_eq!(out.data["birthdayToday"], true);
-        assert_eq!(out.data["nextBirthday"], "2028-02-29");
+        assert_eq!(out.data["birthday_today"], true);
+        assert_eq!(out.data["next_birthday"], "2028-02-29");
         assert!(
             out.text.contains("27 years, 0 months, 0 days"),
             "{}",
             out.text
         );
         let out = age("2027-03-01");
-        assert_eq!(out.data["birthdayToday"], false);
+        assert_eq!(out.data["birthday_today"], false);
         assert!(
             out.text.contains("27 years, 0 months, 1 day\n"),
             "{}",
@@ -1692,7 +1692,7 @@ mod tests {
         assert!(out.text.contains("in 365 days"), "{}", out.text);
         let out = age("2028-02-29");
         assert_eq!(out.data["years"], 28);
-        assert_eq!(out.data["birthdayToday"], true);
+        assert_eq!(out.data["birthday_today"], true);
         assert!(out.text.contains("happy birthday"), "{}", out.text);
         let out = run(
             "age-calculator",
@@ -1741,14 +1741,14 @@ mod tests {
             json!({ "from": "2026-03-08 00:00", "to": "2026-03-09 00:00", "timezone": "America/New_York" }),
         )
         .unwrap();
-        assert_eq!(out.data["totalDays"], 1);
-        assert_eq!(out.data["totalHours"], json!(23.0));
+        assert_eq!(out.data["total_days"], 1);
+        assert_eq!(out.data["total_hours"], json!(23.0));
         let out = run(
             "date-difference",
             json!({ "from": "2026-10-25 00:00", "to": "2026-10-26 00:00", "timezone": "Europe/London" }),
         )
         .unwrap();
-        assert_eq!(out.data["totalHours"], json!(25.0));
+        assert_eq!(out.data["total_hours"], json!(25.0));
         let convert = |time: &str| {
             run(
                 "timezone-converter",
@@ -1799,19 +1799,19 @@ mod tests {
             json!({ "start": "2026-01-01", "end": "2026-12-31" }),
         )
         .unwrap();
-        assert_eq!(out.data["workingDays"], 261);
+        assert_eq!(out.data["working_days"], 261);
         let out = run(
             "working-days",
             json!({ "start": "2024-01-01", "end": "2024-12-31", "weekend": "none" }),
         )
         .unwrap();
-        assert_eq!(out.data["workingDays"], 366);
+        assert_eq!(out.data["working_days"], 366);
         let out = run(
             "working-days",
             json!({ "start": "2026-12-04", "end": "2026-12-06", "weekend": "fri-sat" }),
         )
         .unwrap();
-        assert_eq!(out.data["workingDays"], 1);
+        assert_eq!(out.data["working_days"], 1);
     }
 
     #[test]
@@ -1838,7 +1838,7 @@ mod tests {
             json!({ "date": "2026-01-01", "years": 1000, "months": 12000, "timezone": "UTC" }),
         )
         .unwrap();
-        assert_eq!(out.data["resultDate"], "4026-01-01");
+        assert_eq!(out.data["result_date"], "4026-01-01");
         let out = run(
             "relative-time",
             json!({ "date": "2026-12-06", "now": "2026-12-06", "timezone": "UTC" }),

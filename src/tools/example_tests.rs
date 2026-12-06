@@ -654,6 +654,18 @@ fn every_example_runs() {
                 } else {
                     problems.push(format!("{label}: structured output is not a JSON object"));
                 }
+                if let Some(object) = output.data.as_object() {
+                    for key in object.keys() {
+                        if key.chars().any(|c| c.is_ascii_uppercase()) {
+                            problems.push(format!("{label}: result key `{key}` is not snake_case"));
+                        }
+                    }
+                    if object.get("files").is_some_and(|files| !files.is_array()) {
+                        problems.push(format!(
+                            "{label}: `files` is not the array of written files"
+                        ));
+                    }
+                }
                 problems
             }
         }

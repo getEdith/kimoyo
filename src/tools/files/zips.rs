@@ -97,6 +97,31 @@ fn zip_time(meta: &fs::Metadata) -> Option<zip::DateTime> {
     .ok()
 }
 
+fn entry_time<R: std::io::Read>(entry: &zip::read::ZipFile<'_, R>) -> Option<String> {
+    let utc = entry.extra_data_fields().find_map(|field| match field {
+        zip::ExtraField::ExtendedTimestamp(stamp) => stamp.mod_time(),
+        _ => None,
+    });
+    if let Some(seconds) = utc {
+        return jiff::Timestamp::from_second(i64::from(seconds))
+            .ok()
+            .map(|stamp| stamp.strftime("%Y-%m-%dT%H:%M:%SZ").to_string());
+    }
+    let time = entry.last_modified()?;
+    let civil = jiff::civil::DateTime::new(
+        time.year() as i16,
+        time.month() as i8,
+        time.day() as i8,
+        time.hour() as i8,
+        time.minute() as i8,
+        time.second() as i8,
+        0,
+    )
+    .ok()?;
+    let zoned = civil.to_zoned_datetime(jiff::tz::TimeZone::system()).ok()?;
+    Some(zoned.strftime("%Y-%m-%dT%H:%M:%S%:z").to_string())
+}
+
 const SAMPLE: usize = 64 * 1024;
 const SAMPLE_FROM: u64 = 16 * 1024;
 
@@ -220,23 +245,13 @@ fn zip_list(args: &Args) -> Result<Output> {
             let name = entry.name().map_err(bad_zip)?.into_owned();
             total += entry.size();
             packed += entry.compressed_size();
-            let modified = entry.last_modified().map(|time| {
-                format!(
-                    "{:04}-{:02}-{:02} {:02}:{:02}:{:02}",
-                    time.year(),
-                    time.month(),
-                    time.day(),
-                    time.hour(),
-                    time.minute(),
-                    time.second()
-                )
-            });
+            let modified = entry_time(&entry);
             lines.push(format!(
-                "{:>12}  {:>12}  {:>5.1}%  {}  {}",
+                "{:>12}  {:>12}  {:>5.1}%  {:<25}  {}",
                 entry.size(),
                 entry.compressed_size(),
                 ratio(entry.compressed_size(), entry.size()),
-                modified.as_deref().unwrap_or("                   "),
+                modified.as_deref().unwrap_or_default(),
                 name
             ));
             let item = json!({
@@ -280,7 +295,7 @@ fn zip_list(args: &Args) -> Result<Output> {
         items.push(item);
     }
     let mut text = format!(
-        "{:>12}  {:>12}  {:>6}  {:<19}  name\n{}\n{} entries, {} unpacked, {} packed ({:.1}% saved)",
+        "{:>12}  {:>12}  {:>6}  {:<25}  name\n{}\n{} entries, {} unpacked, {} packed ({:.1}% saved)",
         "size",
         "packed",
         "saved",

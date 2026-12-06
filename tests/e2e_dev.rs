@@ -202,7 +202,7 @@ fn network_and_numbers() {
     let data = json(&["subnet-calculator", "10.1.2.3/23"]);
     assert_eq!(data["network"], "10.1.2.0");
     assert_eq!(data["broadcast"], "10.1.3.255");
-    assert_eq!(data["usableHosts"], 510);
+    assert_eq!(data["usable_hosts"], 510);
     assert_eq!(
         ok(&["ip-range-to-cidr", "10.0.0.0", "--end", "10.0.1.255"]),
         "10.0.0.0/23"
@@ -372,11 +372,11 @@ fn every_curl_target_from_one_command() {
     let command = "curl -sSL -X PUT 'https://api.example.com/v1/items/42?draft=true' -H 'Content-Type: application/json' -H 'X-Trace: Zoë' -u ann:pw --max-time 7 -k --compressed --data-raw '{\"name\":\"Zoë\",\"tags\":[\"a\",\"b\"],\"ok\":true}'";
     let data = json(&["curl-convert", command, "--target", "all"]);
     assert_eq!(data["method"], "PUT");
-    assert_eq!(data["timeoutSeconds"], 7);
+    assert_eq!(data["timeout_seconds"], 7);
     assert_eq!(data["insecure"], true);
-    assert_eq!(data["followRedirects"], true);
+    assert_eq!(data["follow_redirects"], true);
     assert_eq!(data["compressed"], true);
-    assert_eq!(data["basicAuth"], "ann");
+    assert_eq!(data["basic_auth"], "ann");
     let code = data["code"].as_object().unwrap();
     for target in [
         "curl", "fetch", "axios", "python", "go", "php", "httpie", "rust",
@@ -408,22 +408,22 @@ fn every_curl_target_from_one_command() {
 #[test]
 fn network_edge_prefixes() {
     let data = json(&["subnet", "0.0.0.0/0"]);
-    assert_eq!(data["totalAddresses"], 4_294_967_296_u64);
-    assert_eq!(data["usableHosts"], 4_294_967_294_u64);
+    assert_eq!(data["total_addresses"], 4_294_967_296_u64);
+    assert_eq!(data["usable_hosts"], 4_294_967_294_u64);
     let data = json(&["subnet", "203.0.113.9/32"]);
-    assert_eq!(data["firstHost"], "203.0.113.9");
-    assert_eq!(data["usableHosts"], 1);
+    assert_eq!(data["first_host"], "203.0.113.9");
+    assert_eq!(data["usable_hosts"], 1);
     let data = json(&["subnet", "203.0.113.9/31"]);
     assert_eq!(data["network"], "203.0.113.8");
-    assert_eq!(data["usableHosts"], 2);
+    assert_eq!(data["usable_hosts"], 2);
     let data = json(&["subnet", "::/0"]);
     assert_eq!(
-        data["totalAddresses"],
+        data["total_addresses"],
         "340282366920938463463374607431768211456"
     );
     let data = json(&["ipv6-calculator", "2001:db8::42/128"]);
-    assert_eq!(data["totalAddresses"], "1");
-    assert_eq!(data["lastAddress"], "2001:db8::42");
+    assert_eq!(data["total_addresses"], "1");
+    assert_eq!(data["last_address"], "2001:db8::42");
     assert_eq!(
         ok(&["ip-range-to-cidr", "0.0.0.0 - 255.255.255.255"]),
         "0.0.0.0/0"
@@ -497,7 +497,7 @@ fn cron_dst_end_to_end() {
 fn urls_and_queries() {
     let data = json(&["url-parse", "mailto:a@b.co"]);
     assert_eq!(data["scheme"], "mailto");
-    assert_eq!(data["schemeAssumed"], false);
+    assert_eq!(data["scheme_assumed"], false);
     let data = json(&["url-parse", "localhost:8080/health"]);
     assert_eq!(data["port"], 8080);
     let (_, _, code) = kimoyo(&["url-parse", "http://exa mple.com"]);

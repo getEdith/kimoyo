@@ -285,17 +285,17 @@ fn v4_report(ip: Ipv4Addr, prefix: u8) -> Result<Value> {
         "broadcast": net.broadcast().to_string(),
         "netmask": net.netmask().to_string(),
         "wildcard": net.hostmask().to_string(),
-        "firstHost": first.to_string(),
-        "lastHost": last.to_string(),
-        "totalAddresses": total,
-        "usableHosts": usable,
+        "first_host": first.to_string(),
+        "last_host": last.to_string(),
+        "total_addresses": total,
+        "usable_hosts": usable,
         "class": ipv4_class(ip),
         "type": ipv4_kind(ip),
-        "binaryAddress": dotted_binary(ip),
-        "binaryNetmask": dotted_binary(net.netmask()),
-        "hexAddress": format!("0x{:08X}", u32::from(ip)),
-        "integerRange": [u32::from(net.network()), u32::from(net.broadcast())],
-        "reverseZone": ptr_v4(net.network(), usize::from(prefix / 8)),
+        "binary_address": dotted_binary(ip),
+        "binary_netmask": dotted_binary(net.netmask()),
+        "hex_address": format!("0x{:08X}", u32::from(ip)),
+        "integer_range": [u32::from(net.network()), u32::from(net.broadcast())],
+        "reverse_zone": ptr_v4(net.network(), usize::from(prefix / 8)),
         "ptr": ptr_v4(ip, 4),
     }))
 }
@@ -315,15 +315,15 @@ fn v6_report(ip: Ipv6Addr, prefix: u8) -> Result<Value> {
         "cidr": format!("{}/{prefix}", net.network()),
         "prefix": prefix,
         "network": net.network().to_string(),
-        "networkExpanded": expanded(net.network()),
-        "firstAddress": net.network().to_string(),
-        "lastAddress": net.broadcast().to_string(),
+        "network_expanded": expanded(net.network()),
+        "first_address": net.network().to_string(),
+        "last_address": net.broadcast().to_string(),
         "netmask": net.netmask().to_string(),
-        "totalAddresses": total.to_string(),
-        "totalAddressesPower": format!("2^{}", 128 - u32::from(prefix)),
+        "total_addresses": total.to_string(),
+        "total_addresses_power": format!("2^{}", 128 - u32::from(prefix)),
         "subnets64": subnets64,
         "type": ipv6_kind(ip),
-        "reverseZone": ptr_v6(net.network(), usize::from(prefix / 4)),
+        "reverse_zone": ptr_v6(net.network(), usize::from(prefix / 4)),
         "ptr": ptr_v6(ip, 32),
     }))
 }
@@ -386,7 +386,7 @@ fn cidr_split(args: &Args) -> Result<Output> {
                 IpNet::V4(v4) => {
                     let size = 1u64 << (32 - u32::from(v4.prefix_len()));
                     let usable = if v4.prefix_len() >= 31 { size } else { size - 2 };
-                    json!({ "cidr": v4.to_string(), "first": v4.network().to_string(), "last": v4.broadcast().to_string(), "addresses": size, "usableHosts": usable })
+                    json!({ "cidr": v4.to_string(), "first": v4.network().to_string(), "last": v4.broadcast().to_string(), "addresses": size, "usable_hosts": usable })
                 }
                 IpNet::V6(v6) => json!({
                     "cidr": v6.to_string(),
@@ -407,7 +407,7 @@ fn cidr_split(args: &Args) -> Result<Output> {
         .collect();
     Ok(Output::with(
         text,
-        json!({ "network": net.to_string(), "newPrefix": new_prefix, "count": items.len(), "subnets": items }),
+        json!({ "network": net.to_string(), "new_prefix": new_prefix, "count": items.len(), "subnets": items }),
     ))
 }
 
@@ -495,12 +495,12 @@ fn ip_convert(args: &Args) -> Result<Output> {
                 "dotted": v4.to_string(),
                 "integer": number,
                 "hex": format!("0x{number:08X}"),
-                "dottedHex": octets.iter().map(|o| format!("{o:02X}")).collect::<Vec<_>>().join("."),
+                "dotted_hex": octets.iter().map(|o| format!("{o:02X}")).collect::<Vec<_>>().join("."),
                 "binary": dotted_binary(v4),
                 "octal": octets.iter().map(|o| format!("0{o:o}")).collect::<Vec<_>>().join("."),
-                "ipv4Mapped": format!("::ffff:{v4}"),
-                "ipv4MappedHex": format!("::ffff:{:x}:{:x}", number >> 16, number & 0xFFFF),
-                "sixToFour": format!("2002:{:02x}{:02x}:{:02x}{:02x}::/48", octets[0], octets[1], octets[2], octets[3]),
+                "ipv4_mapped": format!("::ffff:{v4}"),
+                "ipv4_mapped_hex": format!("::ffff:{:x}:{:x}", number >> 16, number & 0xFFFF),
+                "six_to_four": format!("2002:{:02x}{:02x}:{:02x}{:02x}::/48", octets[0], octets[1], octets[2], octets[3]),
                 "ptr": ptr_v4(v4, 4),
                 "type": ipv4_kind(v4),
                 "class": ipv4_class(v4),
@@ -515,7 +515,7 @@ fn ip_convert(args: &Args) -> Result<Output> {
                 "integer": number.to_string(),
                 "hex": format!("0x{number:032X}"),
                 "binary": v6.segments().iter().map(|s| format!("{s:016b}")).collect::<Vec<_>>().join(":"),
-                "embeddedIpv4": v6.to_ipv4_mapped().map(|v4| v4.to_string()),
+                "embedded_ipv4": v6.to_ipv4_mapped().map(|v4| v4.to_string()),
                 "ptr": ptr_v6(v6, 32),
                 "type": ipv6_kind(v6),
             })
@@ -544,21 +544,21 @@ mod tests {
         assert_eq!(out.data["broadcast"], "192.168.1.191");
         assert_eq!(out.data["netmask"], "255.255.255.192");
         assert_eq!(out.data["wildcard"], "0.0.0.63");
-        assert_eq!(out.data["firstHost"], "192.168.1.129");
-        assert_eq!(out.data["lastHost"], "192.168.1.190");
-        assert_eq!(out.data["usableHosts"], 62);
+        assert_eq!(out.data["first_host"], "192.168.1.129");
+        assert_eq!(out.data["last_host"], "192.168.1.190");
+        assert_eq!(out.data["usable_hosts"], 62);
         assert_eq!(out.data["type"], "private (RFC 1918)");
         let out = run("subnet", json!({ "address": "10.20.30.40 255.255.240.0" })).unwrap();
         assert_eq!(out.data["cidr"], "10.20.16.0/20");
-        assert_eq!(out.data["totalAddresses"], 4096);
+        assert_eq!(out.data["total_addresses"], 4096);
         let out = run("subnet", json!({ "address": "8.8.8.8", "prefix": 31 })).unwrap();
-        assert_eq!(out.data["usableHosts"], 2);
+        assert_eq!(out.data["usable_hosts"], 2);
         assert_eq!(out.data["type"], "public");
         let out = run("subnet", json!({ "address": "100.64.0.1/10" })).unwrap();
         assert_eq!(out.data["broadcast"], "100.127.255.255");
         assert!(out.data["type"].as_str().unwrap().contains("CGNAT"));
         let out = run("subnet", json!({ "address": "172.16.5.4/0" })).unwrap();
-        assert_eq!(out.data["totalAddresses"], 4_294_967_296_u64);
+        assert_eq!(out.data["total_addresses"], 4_294_967_296_u64);
         assert!(run("subnet", json!({ "address": "10.0.0.1/33" })).is_err());
         assert!(run("subnet", json!({ "address": "10.0.0.1 255.0.255.0" })).is_err());
     }
@@ -568,15 +568,15 @@ mod tests {
         let out = run("subnet", json!({ "address": "2001:db8:abcd:12::1/48" })).unwrap();
         assert_eq!(out.data["network"], "2001:db8:abcd::");
         assert_eq!(
-            out.data["lastAddress"],
+            out.data["last_address"],
             "2001:db8:abcd:ffff:ffff:ffff:ffff:ffff"
         );
         assert_eq!(out.data["subnets64"], "65536");
         assert_eq!(out.data["type"], "documentation");
-        assert_eq!(out.data["reverseZone"], "d.c.b.a.8.b.d.0.1.0.0.2.ip6.arpa");
+        assert_eq!(out.data["reverse_zone"], "d.c.b.a.8.b.d.0.1.0.0.2.ip6.arpa");
         let out = run("subnet", json!({ "address": "fe80::1/0" })).unwrap();
         assert_eq!(
-            out.data["totalAddresses"],
+            out.data["total_addresses"],
             "340282366920938463463374607431768211456"
         );
     }
@@ -586,7 +586,7 @@ mod tests {
         let out = run("cidr-split", json!({ "cidr": "10.0.0.0/24", "count": 3 })).unwrap();
         assert_eq!(out.data["count"], 4);
         assert_eq!(out.data["subnets"][3]["cidr"], "10.0.0.192/26");
-        assert_eq!(out.data["subnets"][0]["usableHosts"], 62);
+        assert_eq!(out.data["subnets"][0]["usable_hosts"], 62);
         let out = run(
             "cidr-split",
             json!({ "cidr": "2001:db8::/32", "new_prefix": 34 }),
@@ -635,7 +635,7 @@ mod tests {
         assert_eq!(out.data["integer"], 3_232_235_521_u64);
         assert_eq!(out.data["hex"], "0xC0A80001");
         assert_eq!(out.data["binary"], "11000000.10101000.00000000.00000001");
-        assert_eq!(out.data["ipv4Mapped"], "::ffff:192.168.0.1");
+        assert_eq!(out.data["ipv4_mapped"], "::ffff:192.168.0.1");
         assert_eq!(out.data["ptr"], "1.0.168.192.in-addr.arpa");
         assert_eq!(
             run("ip-convert", json!({ "ip": "3232235521" }))
@@ -675,19 +675,19 @@ mod tests {
         let out = run("subnet", json!({ "address": "0.0.0.0/0" })).unwrap();
         assert_eq!(out.data["netmask"], "0.0.0.0");
         assert_eq!(out.data["wildcard"], "255.255.255.255");
-        assert_eq!(out.data["usableHosts"], 4_294_967_294_u64);
-        assert_eq!(out.data["reverseZone"], "in-addr.arpa");
-        assert_eq!(out.data["integerRange"], json!([0, 4_294_967_295_u64]));
+        assert_eq!(out.data["usable_hosts"], 4_294_967_294_u64);
+        assert_eq!(out.data["reverse_zone"], "in-addr.arpa");
+        assert_eq!(out.data["integer_range"], json!([0, 4_294_967_295_u64]));
         let out = run("subnet", json!({ "address": "10.0.0.7/31" })).unwrap();
         assert_eq!(out.data["network"], "10.0.0.6");
-        assert_eq!(out.data["firstHost"], "10.0.0.6");
-        assert_eq!(out.data["lastHost"], "10.0.0.7");
-        assert_eq!(out.data["usableHosts"], 2);
+        assert_eq!(out.data["first_host"], "10.0.0.6");
+        assert_eq!(out.data["last_host"], "10.0.0.7");
+        assert_eq!(out.data["usable_hosts"], 2);
         let out = run("subnet", json!({ "address": "192.168.1.1" })).unwrap();
         assert_eq!(out.data["cidr"], "192.168.1.1/32");
-        assert_eq!(out.data["firstHost"], "192.168.1.1");
-        assert_eq!(out.data["usableHosts"], 1);
-        assert_eq!(out.data["reverseZone"], "1.1.168.192.in-addr.arpa");
+        assert_eq!(out.data["first_host"], "192.168.1.1");
+        assert_eq!(out.data["usable_hosts"], 1);
+        assert_eq!(out.data["reverse_zone"], "1.1.168.192.in-addr.arpa");
         let out = run("subnet", json!({ "address": "10.1.2.3 0.0.0.0" })).unwrap();
         assert_eq!(out.data["prefix"], 0);
         for bad in [
@@ -709,24 +709,24 @@ mod tests {
     fn ipv6_edge_prefixes() {
         let out = run("subnet", json!({ "address": "::/0" })).unwrap();
         assert_eq!(
-            out.data["lastAddress"],
+            out.data["last_address"],
             "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"
         );
         assert_eq!(out.data["netmask"], "::");
         assert_eq!(out.data["subnets64"], "18446744073709551616");
-        assert_eq!(out.data["totalAddressesPower"], "2^128");
-        assert_eq!(out.data["reverseZone"], "ip6.arpa");
+        assert_eq!(out.data["total_addresses_power"], "2^128");
+        assert_eq!(out.data["reverse_zone"], "ip6.arpa");
         let out = run("subnet", json!({ "address": "2001:db8::1/128" })).unwrap();
-        assert_eq!(out.data["totalAddresses"], "1");
+        assert_eq!(out.data["total_addresses"], "1");
         assert!(out.data["subnets64"].is_null());
         assert_eq!(
             out.data["netmask"],
             "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"
         );
-        assert_eq!(out.data["firstAddress"], "2001:db8::1");
-        assert_eq!(out.data["lastAddress"], "2001:db8::1");
+        assert_eq!(out.data["first_address"], "2001:db8::1");
+        assert_eq!(out.data["last_address"], "2001:db8::1");
         assert_eq!(
-            out.data["reverseZone"],
+            out.data["reverse_zone"],
             "1.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.8.b.d.0.1.0.0.2.ip6.arpa"
         );
         let out = run("subnet", json!({ "address": "::1" })).unwrap();
@@ -737,7 +737,7 @@ mod tests {
         let out = run("subnet", json!({ "address": "2001:db8::/64" })).unwrap();
         assert_eq!(out.data["subnets64"], "1");
         assert_eq!(
-            out.data["reverseZone"],
+            out.data["reverse_zone"],
             "0.0.0.0.0.0.0.0.8.b.d.0.1.0.0.2.ip6.arpa"
         );
         assert!(run("subnet", json!({ "address": "::1/129" })).is_err());
@@ -758,10 +758,10 @@ mod tests {
             json!({ "cidr": "10.0.0.0/31", "new_prefix": 32 }),
         )
         .unwrap();
-        assert_eq!(out.data["subnets"][1]["usableHosts"], 1);
+        assert_eq!(out.data["subnets"][1]["usable_hosts"], 1);
         let out = run("cidr-split", json!({ "cidr": "10.9.9.9/30", "count": 2 })).unwrap();
         assert_eq!(out.data["network"], "10.9.9.8/30");
-        assert_eq!(out.data["subnets"][1]["usableHosts"], 2);
+        assert_eq!(out.data["subnets"][1]["usable_hosts"], 2);
         let out = run("cidr-split", json!({ "cidr": "::/0", "count": 4096 })).unwrap();
         assert_eq!(out.data["count"], 4096);
         assert_eq!(out.data["subnets"][4095]["cidr"], "fff0::/12");
@@ -810,7 +810,7 @@ mod tests {
         assert_eq!(out.data["type"], "unspecified");
         let out = run("ip-convert", json!({ "ip": "4294967295" })).unwrap();
         assert_eq!(out.data["dotted"], "255.255.255.255");
-        assert_eq!(out.data["ipv4MappedHex"], "::ffff:ffff:ffff");
+        assert_eq!(out.data["ipv4_mapped_hex"], "::ffff:ffff:ffff");
         let out = run("ip-convert", json!({ "ip": "4294967296" })).unwrap();
         assert_eq!(out.data["compressed"], "::1:0:0");
         let out = run(
@@ -827,10 +827,10 @@ mod tests {
             "340282366920938463463374607431768211455"
         );
         let out = run("ip-convert", json!({ "ip": "::ffff:1.2.3.4" })).unwrap();
-        assert_eq!(out.data["embeddedIpv4"], "1.2.3.4");
+        assert_eq!(out.data["embedded_ipv4"], "1.2.3.4");
         let out = run("ip-convert", json!({ "ip": "10.1.2.3" })).unwrap();
-        assert_eq!(out.data["ipv4MappedHex"], "::ffff:a01:203");
-        assert_eq!(out.data["sixToFour"], "2002:0a01:0203::/48");
+        assert_eq!(out.data["ipv4_mapped_hex"], "::ffff:a01:203");
+        assert_eq!(out.data["six_to_four"], "2002:0a01:0203::/48");
         for bad in [
             "340282366920938463463374607431768211456",
             "1.2.3",

@@ -348,8 +348,8 @@ fn percentage_change(args: &Args) -> Result<Output> {
             "from": clean(from),
             "to": clean(to),
             "change": clean(change),
-            "percentChange": clean(percent),
-            "percentDifference": clean(difference),
+            "percent_change": clean(percent),
+            "percent_difference": clean(difference),
             "multiplier": clean(to / from),
             "direction": direction,
         }),
@@ -422,11 +422,11 @@ fn ratio(args: &Args) -> Result<Output> {
             "a": clean(a),
             "b": clean(b),
             "simplified": format!("{sa}:{sb}"),
-            "simplifiedA": sa,
-            "simplifiedB": sb,
+            "simplified_a": sa,
+            "simplified_b": sb,
             "quotient": clean(a / b),
-            "shareA": clean(a / (a + b) * 100.0),
-            "shareB": clean(b / (a + b) * 100.0),
+            "share_a": clean(a / (a + b) * 100.0),
+            "share_b": clean(b / (a + b) * 100.0),
             "scaled": scaled,
         }),
     ))
@@ -568,12 +568,12 @@ fn average(args: &Args) -> Result<Output> {
             "range": clean(max - min),
             "q1": optional(q1),
             "q3": optional(q3),
-            "populationStdDev": clean(population_variance.sqrt()),
-            "sampleStdDev": optional(sample_variance.map(f64::sqrt)),
-            "populationVariance": clean(population_variance),
-            "sampleVariance": optional(sample_variance),
-            "geometricMean": optional(geometric),
-            "harmonicMean": optional(harmonic),
+            "population_std_dev": clean(population_variance.sqrt()),
+            "sample_std_dev": optional(sample_variance.map(f64::sqrt)),
+            "population_variance": clean(population_variance),
+            "sample_variance": optional(sample_variance),
+            "geometric_mean": optional(geometric),
+            "harmonic_mean": optional(harmonic),
         }),
     ))
 }
@@ -611,10 +611,10 @@ fn weighted_average(args: &Args) -> Result<Output> {
     Ok(Output::with(
         text,
         json!({
-            "weightedAverage": clean(result),
-            "weightedSum": clean(weighted_sum),
-            "totalWeight": clean(total_weight),
-            "unweightedMean": clean(plain),
+            "weighted_average": clean(result),
+            "weighted_sum": clean(weighted_sum),
+            "total_weight": clean(total_weight),
+            "unweighted_mean": clean(plain),
             "items": values.iter().zip(&weights).map(|(value, weight)| json!({ "value": clean(*value), "weight": clean(*weight), "share": clean(weight / total_weight * 100.0) })).collect::<Vec<_>>(),
         }),
     ))
@@ -703,14 +703,14 @@ fn prime_checker(args: &Args) -> Result<Output> {
         text,
         json!({
             "number": n,
-            "isPrime": prime,
+            "is_prime": prime,
             "verdict": verdict,
             "factors": factors.iter().map(|(prime, power)| json!({ "prime": prime, "power": power })).collect::<Vec<_>>(),
             "factorization": factorization,
-            "divisorCount": if n == 0 { Value::Null } else { Value::from(divisors as u64) },
-            "divisorSum": divisor_sum.map_or(Value::Null, |sum| Value::String(sum.to_string())),
-            "nextPrime": next,
-            "previousPrime": previous,
+            "divisor_count": if n == 0 { Value::Null } else { Value::from(divisors as u64) },
+            "divisor_sum": divisor_sum.map_or(Value::Null, |sum| Value::String(sum.to_string())),
+            "next_prime": next,
+            "previous_prime": previous,
         }),
     ))
 }
@@ -795,7 +795,7 @@ fn factorial_calculator(args: &Args) -> Result<Output> {
     );
     Ok(Output::with(
         text,
-        json!({ "n": n, "value": digits, "digits": digits.len(), "trailingZeros": trailing, "scientific": scientific }),
+        json!({ "n": n, "value": digits, "digits": digits.len(), "trailing_zeros": trailing, "scientific": scientific }),
     ))
 }
 
@@ -903,7 +903,7 @@ fn modulo(args: &Args) -> Result<Output> {
     ]);
     Ok(Output::with(
         text,
-        json!({ "a": a, "b": b, "remainder": truncated, "floored": floored, "euclidean": euclid, "quotient": quotient, "truncatedQuotient": a / b }),
+        json!({ "a": a, "b": b, "remainder": truncated, "floored": floored, "euclidean": euclid, "quotient": quotient, "truncated_quotient": a / b }),
     ))
 }
 
@@ -1013,11 +1013,11 @@ fn quadratic(args: &Args) -> Result<Output> {
             "nature": kind,
             "roots": roots,
             "vertex": { "x": clean(h), "y": clean(k) },
-            "axisOfSymmetry": clean(h),
-            "opensUpward": a > 0.0,
-            "yIntercept": clean(c),
-            "sumOfRoots": clean(-b / a),
-            "productOfRoots": clean(c / a),
+            "axis_of_symmetry": clean(h),
+            "opens_upward": a > 0.0,
+            "y_intercept": clean(c),
+            "sum_of_roots": clean(-b / a),
+            "product_of_roots": clean(c / a),
         }),
     ))
 }
@@ -1296,8 +1296,8 @@ mod tests {
         let out = run("what-percent", json!({ "x": 30, "y": 200 })).unwrap();
         close(&out.data["result"], 15.0, 1e-12);
         let out = run("percentage-change", json!({ "from": 80, "to": 100 })).unwrap();
-        close(&out.data["percentChange"], 25.0, 1e-12);
-        close(&out.data["percentDifference"], 22.2222222222, 1e-8);
+        close(&out.data["percent_change"], 25.0, 1e-12);
+        close(&out.data["percent_difference"], 22.2222222222, 1e-8);
         assert!(run("percentage-change", json!({ "from": 0, "to": 1 })).is_err());
     }
 
@@ -1320,7 +1320,7 @@ mod tests {
         )
         .unwrap();
         close(&out.data["mean"], 5.0, 1e-12);
-        close(&out.data["populationStdDev"], 2.0, 1e-12);
+        close(&out.data["population_std_dev"], 2.0, 1e-12);
         close(&out.data["median"], 4.5, 1e-12);
         assert_eq!(out.data["modes"], json!([4.0]));
         let out = run(
@@ -1328,26 +1328,26 @@ mod tests {
             json!({ "values": "90 80", "weights": "3 1" }),
         )
         .unwrap();
-        close(&out.data["weightedAverage"], 87.5, 1e-12);
+        close(&out.data["weighted_average"], 87.5, 1e-12);
     }
 
     #[test]
     fn number_theory() {
         let out = run("prime-checker", json!({ "number": 97 })).unwrap();
-        assert_eq!(out.data["isPrime"], true);
-        assert_eq!(out.data["nextPrime"], 101);
-        assert_eq!(out.data["previousPrime"], 89);
+        assert_eq!(out.data["is_prime"], true);
+        assert_eq!(out.data["next_prime"], 101);
+        assert_eq!(out.data["previous_prime"], 89);
         let out = run("prime-checker", json!({ "number": 360 })).unwrap();
         assert_eq!(out.data["factorization"], "2^3 x 3^2 x 5");
-        assert_eq!(out.data["divisorCount"], 24);
+        assert_eq!(out.data["divisor_count"], 24);
         let out = run("prime-checker", json!({ "number": 1 })).unwrap();
-        assert_eq!(out.data["isPrime"], false);
+        assert_eq!(out.data["is_prime"], false);
         let out = run("gcd-lcm", json!({ "numbers": "12, 18, 24" })).unwrap();
         assert_eq!(out.data["gcd"], "6");
         assert_eq!(out.data["lcm"], "72");
         let out = run("factorial-calculator", json!({ "n": 30 })).unwrap();
         assert_eq!(out.data["value"], "265252859812191058636308480000000");
-        assert_eq!(out.data["trailingZeros"], 7);
+        assert_eq!(out.data["trailing_zeros"], 7);
         let out = run("factorial-calculator", json!({ "n": 0 })).unwrap();
         assert_eq!(out.data["value"], "1");
         let out = run("exponent-calculator", json!({ "base": 2, "exponent": 100 })).unwrap();
@@ -1453,7 +1453,7 @@ mod tests {
     #[test]
     fn number_theory_extremes() {
         let out = run("prime-checker", json!({ "number": i64::MAX })).unwrap();
-        assert_eq!(out.data["isPrime"], false);
+        assert_eq!(out.data["is_prime"], false);
         assert_eq!(
             out.data["factorization"],
             "7^2 x 73 x 127 x 337 x 92737 x 649657"
@@ -1463,24 +1463,24 @@ mod tests {
             json!({ "number": 9_223_372_036_854_775_783_i64 }),
         )
         .unwrap();
-        assert_eq!(out.data["isPrime"], true);
-        assert_eq!(out.data["nextPrime"], 9_223_372_036_854_775_837_u64);
+        assert_eq!(out.data["is_prime"], true);
+        assert_eq!(out.data["next_prime"], 9_223_372_036_854_775_837_u64);
         let out = run("prime-checker", json!({ "number": 1_000_000_007 })).unwrap();
-        assert_eq!(out.data["previousPrime"], 999_999_937);
+        assert_eq!(out.data["previous_prime"], 999_999_937);
         let out = run("prime-checker", json!({ "number": 1 })).unwrap();
         assert_eq!(out.data["verdict"], "1 is neither prime nor composite");
-        assert_eq!(out.data["previousPrime"], Value::Null);
+        assert_eq!(out.data["previous_prime"], Value::Null);
         let out = run("prime-checker", json!({ "number": 2 })).unwrap();
-        assert_eq!(out.data["nextPrime"], 3);
+        assert_eq!(out.data["next_prime"], 3);
         let out = run("factorial-calculator", json!({ "n": 0 })).unwrap();
         assert_eq!(out.data["value"], "1");
         let out = run("factorial-calculator", json!({ "n": 100 })).unwrap();
         assert_eq!(out.data["digits"], 158);
-        assert_eq!(out.data["trailingZeros"], 24);
+        assert_eq!(out.data["trailing_zeros"], 24);
         assert_eq!(out.data["scientific"], "9.332621544e157");
         let out = run("factorial-calculator", json!({ "n": 20000 })).unwrap();
         assert_eq!(out.data["digits"], 77338);
-        assert_eq!(out.data["trailingZeros"], 4999);
+        assert_eq!(out.data["trailing_zeros"], 4999);
         let out = run(
             "gcd-lcm",
             json!({ "numbers": "123456789012345678901234567890 987654321098765432109876543210" }),
@@ -1624,7 +1624,7 @@ mod tests {
         let out = run("average-calculator", json!({ "values": "5 5 3 1" })).unwrap();
         close(&out.data["median"], 4.0, 1e-12);
         assert_eq!(out.data["modes"], json!([5.0]));
-        close(&out.data["sampleVariance"], 11.0 / 3.0, 1e-9);
+        close(&out.data["sample_variance"], 11.0 / 3.0, 1e-9);
         let out = run("average-calculator", json!({ "values": "-1e15 1e15" })).unwrap();
         close(&out.data["mean"], 0.0, 1e-9);
     }
