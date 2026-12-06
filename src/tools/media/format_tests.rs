@@ -209,3 +209,22 @@ fn undecodable_and_truncated_videos_fail_as_unsupported() {
     fs::write(&short, &mkv[..200]).unwrap();
     unsupported("video-inspector", json!({ "input": text(&short) }));
 }
+
+#[test]
+fn exact_trims_report_the_hidden_frames_they_store() {
+    let dir = tempfile::tempdir().unwrap();
+    let exact = ok(
+        "video-trim",
+        json!({ "input": text(&fixture("tiny-h264.mp4")), "start": 1.3, "end": 1.8, "output": text(&dir.path().join("exact.mp4")) }),
+    );
+    assert_eq!(exact.data["keyframe"], 0.8);
+    assert_eq!(exact.data["hidden_frames"], 5);
+    let warning = exact.data["warnings"][0].as_str().unwrap();
+    assert!(warning.contains("5 hidden frames"), "{warning}");
+    let keyframe = ok(
+        "video-trim",
+        json!({ "input": text(&fixture("tiny-h264.mp4")), "start": 1.3, "end": 1.8, "start_mode": "keyframe", "output": text(&dir.path().join("keyframe.mp4")) }),
+    );
+    assert_eq!(keyframe.data["hidden_frames"], 0);
+    assert!(keyframe.data.get("warnings").is_none());
+}

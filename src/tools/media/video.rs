@@ -127,7 +127,7 @@ pub fn tools() -> Vec<Tool> {
                 float("start", "Start time in seconds", 0.0, SECONDS_MAX).default("0"),
                 float("end", "End time in seconds; defaults to the end", 0.001, SECONDS_MAX).optional(),
                 float("duration", "Length to keep in seconds, instead of `end`", 0.001, SECONDS_MAX).optional(),
-                choice("start_mode", "exact starts at `start` using an edit list (frames back to the previous keyframe are stored but hidden); keyframe moves the start back to that keyframe", &["exact", "keyframe"]).default("exact"),
+                choice("start_mode", "exact starts at `start` using an edit list (frames back to the previous keyframe are stored but hidden, and the result reports them); keyframe moves the start back to that keyframe", &["exact", "keyframe"]).default("exact"),
                 VIDEO_OUT,
             ],
             video_trim,
@@ -953,17 +953,42 @@ fn video_trim(args: &Args) -> Result<Output> {
         &cut.tracks,
         &[],
     )?;
-    Ok(Output::written(
-        &[path],
-        json!({
-            "start": seconds(cut.start),
-            "end": seconds(cut.end),
-            "duration": seconds(cut.end - cut.start),
-            "keyframe": seconds(cut.keyframe),
-            "tracks": cut.tracks.len(),
-            "re_encoded": false,
-        }),
-    ))
+    let hidden = movie
+        .tracks
+        .iter()
+        .find(|track| track.is_video() && !track.samples.is_empty())
+        .map_or(0, |track| {
+            presentation_times(track, &timing(track, movie.timescale))
+                .iter()
+                .filter(|time| **time >= cut.keyframe - 1e-6 && **time < cut.start - 1e-6)
+                .count()
+        });
+    let mut extra = json!({
+        "start": seconds(cut.start),
+        "end": seconds(cut.end),
+        "duration": seconds(cut.end - cut.start),
+        "keyframe": seconds(cut.keyframe),
+        "stored_from": seconds(cut.keyframe.min(cut.start)),
+        "hidden_frames": hidden,
+        "tracks": cut.tracks.len(),
+        "re_encoded": false,
+    });
+    if hidden > 0 {
+        if let Some(object) = extra.as_object_mut() {
+            drop(object.insert(
+                "warnings".to_owned(),
+                json!([format!(
+                    "the file also stores {hidden} hidden frame{} from the keyframe at {:.3} s up to {:.3} s, because a lossless cut must start decoding at a keyframe; players start at {:.3} s, so the file is larger than the visible {:.3} s needs. Use start_mode keyframe to start the clip at that keyframe instead",
+                    if hidden == 1 { "" } else { "s" },
+                    cut.keyframe,
+                    cut.start,
+                    cut.start,
+                    cut.end - cut.start
+                )]),
+            ));
+        }
+    }
+    Ok(Output::written(&[path], extra))
 }
 
 fn extract_audio(args: &Args) -> Result<Output> {
