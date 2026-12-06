@@ -1,0 +1,103 @@
+---
+import type { GetStaticPaths } from "astro";
+import Docs from "../../../../layouts/Docs.astro";
+import { categoryLabel } from "../../../../data/categories";
+import { mcpCall, parameters, toolDocs, toolHref, toolsIn } from "../../../../lib/tools";
+
+export const getStaticPaths = (() =>
+  toolDocs.map((tool) => ({ params: { category: tool.category, tool: tool.name }, props: { tool } }))) satisfies GetStaticPaths;
+
+const { tool } = Astro.props;
+const label = categoryLabel(tool.category);
+const examples = tool.examples ?? [];
+const rows = parameters(tool);
+const siblings = toolsIn(tool.category);
+const index = siblings.findIndex((item) => item.name === tool.name);
+const previous = index > 0 ? siblings[index - 1] : null;
+const next = index >= 0 && index < siblings.length - 1 ? siblings[index + 1] : null;
+const headings = [
+  { depth: 2, slug: "usage", text: "Usage" },
+  { depth: 2, slug: "parameters", text: "Parameters" },
+  { depth: 2, slug: "agents", text: "From an AI agent" },
+  ...(tool.aliases.length > 0 ? [{ depth: 2, slug: "aliases", text: "Aliases" }] : []),
+];
+const description = `${tool.summary}. Run it locally with kimoyo ${tool.name}, or from Claude Code, Codex and Cursor over MCP. Free, offline, no upload.`;
+---
+<Docs title={`${tool.name}: ${tool.summary} | Kimoyo`} description={description} headings={headings} source={`docs/tools/${tool.category}.md`}>
+  <p class="crumbs"><a href="/docs/tools/">Tool reference</a> / <a href={`/docs/tools/${tool.category}/`}>{label}</a></p>
+  <h1>{tool.name}</h1>
+  <p class="summary">{tool.summary}.</p>
+  <p class="meta">
+    <span>{tool.writesFiles ? "Writes files" : "Read only"}</span>
+    <span>Runs offline</span>
+    {tool.aliases.length > 0 && <span>{tool.aliases.length} {tool.aliases.length === 1 ? "alias" : "aliases"}</span>}
+  </p>
+
+  <h2 id="usage">Usage</h2>
+  {examples.length === 0 && <pre><code>{`kimoyo ${tool.name} --help`}</code></pre>}
+  {examples.map((example) => (
+    <section class="example">
+      <h3>{example.title}</h3>
+      <pre><code>{example.cli}</code></pre>
+      {example.outputIncludes && (
+        <p class="expect">Output includes <code>{example.outputIncludes}</code></p>
+      )}
+    </section>
+  ))}
+  <p>Add <code>--json</code> to any command for structured output. Every result ends with how long it took.</p>
+
+  <h2 id="parameters">Parameters</h2>
+  {rows.length === 0 ? (
+    <p>This tool takes no arguments.</p>
+  ) : (
+    <table>
+      <thead><tr><th>Flag</th><th>Type</th><th>Required</th><th>Default</th><th>Description</th></tr></thead>
+      <tbody>
+        {rows.map((row) => (
+          <tr>
+            <td><code>{row.flag}</code>{row.fileAlternative && <> or <code>{row.fileAlternative}</code></>}</td>
+            <td>{row.type}</td>
+            <td>{row.required ? "yes" : "no"}</td>
+            <td>{row.defaultValue && <code>{row.defaultValue}</code>}</td>
+            <td>{row.description}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )}
+
+  <h2 id="agents">From an AI agent</h2>
+  <p>With <a href="/docs/mcp/">the MCP server</a> connected, an agent finds this tool with <code>search_tools</code>, reads its schema with <code>describe_tool</code>, and runs it with <code>run_tool</code>:</p>
+  <pre><code>{mcpCall(tool)}</code></pre>
+  <p>Arguments are validated against the schema before the tool runs. Unknown keys, wrong types and out-of-range values come back as a clear error instead of a crash.</p>
+
+  {tool.aliases.length > 0 && (
+    <>
+      <h2 id="aliases">Aliases</h2>
+      <p>These names run the same tool, some with options preset:</p>
+      <p class="aliases">{tool.aliases.map((name) => <code>{name}</code>)}</p>
+    </>
+  )}
+
+  <nav class="tool-pager" aria-label={`More ${label.toLowerCase()} tools`}>
+    {previous ? <a href={toolHref(previous)}><span>Previous</span><b>{previous.name}</b></a> : <span></span>}
+    {next ? <a href={toolHref(next)} class="next"><span>Next</span><b>{next.name}</b></a> : <span></span>}
+  </nav>
+</Docs>
+
+<style>
+  .crumbs { font-size: 13px; margin: 0 0 12px; }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .summary { font-size: 18px; color: var(--muted); margin: 0 0 12px; }
+  .meta { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; }
+  .meta span { border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; font-size: 12.5px; color: var(--muted); }
+  .example h3 { font-size: 15px; margin: 20px 0 8px; }
+  .expect { font-size: 13.5px; color: var(--muted); margin: -6px 0 16px; }
+  .aliases { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tool-pager { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 48px; }
+  .tool-pager a { display: flex; flex-direction: column; gap: 2px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; text-decoration: none; min-width: 0; }
+  .tool-pager a:hover { border-color: var(--text); text-decoration: none; }
+  .tool-pager span { font-size: 12px; color: var(--faint); }
+  .tool-pager b { font-weight: 500; font-size: 14px; color: var(--text); overflow-wrap: anywhere; }
+  .tool-pager .next { text-align: right; grid-column: 2; }
+</style>
