@@ -526,10 +526,7 @@ fn invalid_values(param: &Param) -> Vec<(String, Value)> {
 
 #[test]
 fn invalid_arguments_are_rejected() {
-    let tools: Vec<&'static Tool> = registry::tools()
-        .iter()
-        .filter(|tool| !tool.examples.is_empty())
-        .collect();
+    let tools: Vec<&'static Tool> = chosen().filter(|tool| !tool.examples.is_empty()).collect();
     let failures = parallel(&tools, &|tool| {
         let base = resolve_example(tool, 0);
         let mut problems = Vec::new();
@@ -577,10 +574,7 @@ fn boundary_values(param: &Param) -> Vec<Value> {
 
 #[test]
 fn boundary_values_never_panic() {
-    let tools: Vec<&'static Tool> = registry::tools()
-        .iter()
-        .filter(|tool| !tool.examples.is_empty())
-        .collect();
+    let tools: Vec<&'static Tool> = chosen().filter(|tool| !tool.examples.is_empty()).collect();
     let failures = parallel(&tools, &|tool| {
         let mut problems = Vec::new();
         for param in tool.params {
