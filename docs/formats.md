@@ -107,28 +107,37 @@ Decoding covers these codecs and containers. Every audio tool reads them, and ea
 
 | Codec | Containers and extensions | Read |
 | --- | --- | --- |
-| PCM (16-bit, 24-bit, 32-bit float) | `.wav`, `.aiff`, `.aif`, `.caf` | yes |
-| ADPCM | `.wav` | yes |
-| MP3 (and MP2) | `.mp3`, `.mp2` | yes |
-| AAC | `.m4a`, `.aac`, the audio track of `.mp4` and `.mov` | yes |
+| PCM (16-bit, 24-bit, 32-bit float) | `.wav`, `.aiff`, `.aif`, `.caf`, the audio track of `.avi` | yes |
+| ADPCM | `.wav`, `.avi` | yes |
+| MP3 (and MP1, MP2) | `.mp3`, `.mp2`, the audio track of `.mkv`, `.mp4` and `.avi` | yes |
+| AAC | `.m4a`, `.aac`, the audio track of `.mp4`, `.mov`, `.3gp` and `.mkv` | yes |
 | ALAC (Apple Lossless) | `.m4a` | yes |
-| FLAC | `.flac`, `.mka` | yes |
-| Vorbis | `.ogg` | yes |
-| Opus | `.opus`, `.webm` | no |
-| WMA, AC-3 | `.wma`, `.ac3` | no |
+| FLAC | `.flac`, `.mka`, `.mkv` | yes |
+| Vorbis | `.ogg`, `.webm`, `.mkv` | yes |
+| Opus | `.opus`, `.ogg`, `.webm`, `.mkv`, `.mp4` | yes |
+| WavPack (lossless, mono or stereo) | `.wv` | yes |
+| Hybrid (lossy) or multichannel WavPack, WMA, AC-3, DTS, Monkey's Audio, TTA, Musepack | `.wv`, `.wma`, `.ac3`, `.ape` and others | no, refused with an error that names the format |
 
 Encoding:
 
-| Format | Sample formats | Tools |
-| --- | --- | --- |
-| WAV | 16-bit, 24-bit, 32-bit float | Every tool that writes audio |
-| FLAC | 16-bit, 24-bit | Every tool that writes audio |
-| AIFF | 16-bit, 24-bit | Every tool that writes audio |
-| M4A (copy) | the source codec, unchanged | [`extract-audio --format m4a`](tools/media.md#extract-audio), from an MP4 or MOV |
+| Format | Codec | Quality setting | Tools |
+| --- | --- | --- | --- |
+| WAV | PCM 16-bit, 24-bit, 32-bit float | `--bits` | Every tool that writes audio |
+| FLAC | FLAC 16-bit, 24-bit | `--bits` | Every tool that writes audio |
+| AIFF | PCM 16-bit, 24-bit | `--bits` | Every tool that writes audio |
+| MP3 | MPEG-1/2 Layer III, CBR, with a LAME gapless tag | `--bitrate`, default 192 kbps stereo, 96 mono | Every tool that writes audio |
+| M4A | AAC-LC in MP4, with an edit list for exact length | `--bitrate`, default 160 kbps stereo, 80 mono | Every tool that writes audio |
+| AAC | AAC-LC in raw ADTS (`.aac`) | `--bitrate`, as M4A | Every tool that writes audio |
+| Opus | Opus in Ogg (`.opus`, or `.ogg` with `--format opus`), exact length | `--bitrate`, default 128 kbps stereo, 64 mono | Every tool that writes audio |
+| Ogg Vorbis | Vorbis in Ogg (`.ogg`) | `--bitrate` (nominal), default 160 kbps stereo, 80 mono | Every tool that writes audio |
 
-The output format comes from `--format` or the `-o` extension (`.wav`, `.flac`, `.aiff`, `.aif`); without either it is WAV. `--bits auto` keeps the source depth where it can and uses 16-bit for lossy sources, and `--rate` on [`audio-converter`](tools/media.md#audio-converter) resamples.
+The output format comes from `--format` (`wav`, `flac`, `aiff`, `mp3`, `aac`, `m4a`, `opus`, `ogg`) or the `-o` extension (`.wav`, `.flac`, `.aiff`, `.aif`, `.mp3`, `.m4a`, `.aac`, `.opus`, `.ogg`); without either it is WAV. `--format aac` writes M4A unless the output ends in `.aac`. `--bits auto` keeps the source depth where it can and uses 16-bit for lossy sources; `--bits` only applies to WAV, FLAC and AIFF and `--bitrate` only to the lossy formats. `--rate` on [`audio-converter`](tools/media.md#audio-converter) resamples, and a rate a codec cannot store (for example 96 kHz to MP3, or 44.1 kHz to Opus) is resampled to the nearest one it can (48 kHz for both).
 
-Not supported: encoding MP3, AAC, Ogg Vorbis or Opus (`-o ep.mp3` is refused with "`output` must end in .wav or .flac or .aiff or .aif"), decoding Opus, WMA and AC-3. FLAC and AIFF cannot hold 32-bit float samples.
+[`extract-audio`](tools/media.md#extract-audio) copies the original stream without re-encoding when the requested format matches it: `m4a`/`aac` for AAC (and ALAC, AC-3 or Opus inside MP4), `mp3` for MP3 and `opus` for Opus, from MP4, MOV, MKV, WebM or AVI. Fades or a `--bitrate` force re-encoding.
+
+[`audio-tags`](tools/media.md#audio-tags) reads and writes title, artist, album, album artist, genre, comment, year, track and cover art as ID3v2 (MP3, WAV, AIFF), MP4 ilst (M4A), Vorbis comments (FLAC, Ogg, Opus) and APE (WavPack).
+
+Not supported: decoding WMA, AC-3, DTS, hybrid WavPack and the other formats in the last row of the decoding table. MP3 holds at most 2 channels, AAC at most 6 and Opus at most 8. FLAC and AIFF cannot hold 32-bit float samples.
 
 ## Video containers
 
@@ -140,9 +149,9 @@ Video tools work on the container and never decode a frame. They read and write 
 | [`video-trim`](tools/media.md#video-trim), [`video-rotate`](tools/media.md#video-rotate), [`mute-video`](tools/media.md#mute-video) | MP4, MOV, M4V, 3GP | Same container, no re-encoding |
 | [`video-concat`](tools/media.md#video-concat) | MP4, MOV with identical codec settings | Same container, no re-encoding |
 | [`video-speed`](tools/media.md#video-speed) | MP4, MOV | Video untouched; the kept soundtrack is time-stretched to 16-bit PCM in a `.mov` |
-| [`extract-audio`](tools/media.md#extract-audio) | MP4, MOV, M4V, 3GP | WAV, FLAC or AIFF (decoded), or M4A (copied) |
+| [`extract-audio`](tools/media.md#extract-audio) | MP4, MOV, M4V, 3GP, MKV, WebM, AVI | Any audio format above; AAC, MP3 and Opus are copied without re-encoding when the format matches |
 
-Not supported: re-encoding, compressing, scaling or cropping video, changing the frame rate, extracting frames or thumbnails, and video to GIF, because Kimoyo includes no H.264 or HEVC decoder. MKV, WebM, AVI and other containers are refused with "is not an MP4, MOV, M4V or 3GP file"; the audio tools can still read the audio of an MKV or WebM when its codec is in the audio table.
+Not supported: re-encoding, compressing, scaling or cropping video, changing the frame rate, extracting frames or thumbnails, and video to GIF, because Kimoyo includes no H.264 or HEVC decoder. MKV, WebM, AVI and other containers are refused by the video tools with "is not an MP4, MOV, M4V or 3GP file"; `extract-audio` and the audio tools still read the audio of an MKV, WebM or AVI when its codec is in the audio table.
 
 ## Data
 

@@ -13,24 +13,28 @@ What works, without re-encoding the video stream:
 - `mute-video`: drop the audio track.
 - `video-rotate`: rotate or mirror by setting the display matrix. Players that ignore the matrix show the original orientation.
 - `video-speed`: rescale timestamps. The video stream is untouched, but with the default `--audio keep` the soundtrack is decoded, time-stretched and written as 16-bit PCM in a `.mov` file, so the audio is re-encoded and the file grows. `--audio drop` removes the soundtrack instead.
-- `extract-audio`: decode the soundtrack to WAV, FLAC or AIFF, or copy it unchanged to M4A.
+- `extract-audio`: save the soundtrack of an MP4, MOV, MKV, WebM or AVI in any audio format, copying AAC, MP3 or Opus unchanged when the requested format matches.
 
 What does not work:
 
 - Re-encoding, transcoding or compressing video, changing resolution or frame rate, cropping, scaling, burning in subtitles, extracting frames or making thumbnails, and converting to GIF. All of these need a video decoder, and no pure-Rust H.264 or HEVC decoder is mature enough yet.
-- Other containers: WebM, MKV, AVI, FLV, MPEG-TS and the rest are rejected with `is not an MP4, MOV, M4V or 3GP file`. (The audio tools can still decode the audio inside MKV and WebM when it is a supported codec.)
+- Other containers: WebM, MKV, AVI, FLV, MPEG-TS and the rest are rejected by the video tools with `is not an MP4, MOV, M4V or 3GP file`. (`extract-audio` and the audio tools can still decode the audio inside MKV, WebM and AVI when it is a supported codec.)
 - Fragmented MP4 (fMP4, DASH, CMAF), as produced by some streaming tools and screen recorders.
 - MP4 files that store sample sizes in compact `stz2` tables.
 - Files with no `moov` index, such as a recording that was cut off before it finished.
 
 ## Audio
 
-Decoding uses Symphonia and covers WAV, MP3 (and MP1/MP2), AAC and M4A, ALAC, FLAC, Ogg Vorbis, AIFF, CAF and ADPCM, in WAV, AIFF, CAF, Ogg, MP4 and MKV/WebM containers.
+Decoding uses Symphonia with a pure-Rust Opus decoder, wavicle for WavPack and a small AVI reader, and covers WAV, MP3 (and MP1/MP2), AAC and M4A, ALAC, FLAC, Ogg Vorbis, Opus, lossless WavPack, AIFF, CAF and ADPCM, in WAV, AIFF, CAF, Ogg, MP4, MKV/WebM and AVI containers.
 
-- Opus is not decoded, so most `.opus` files and the audio of most WebM videos cannot be read. WMA, AC-3 and other codecs outside that list are not supported either.
-- Audio is written only as uncompressed WAV or AIFF or as lossless FLAC, at 16-bit, 24-bit or 32-bit float. There is no MP3, AAC, Ogg or Opus encoder, so a conversion from MP3 produces a much larger file. The one exception is `extract-audio --format m4a`, which copies a video's existing audio track byte for byte.
-- Lossy sources are decoded to 16-bit by default (`--bits auto`). Converting them to FLAC or WAV preserves the decoded sound but cannot restore what the lossy codec removed.
-- `audio-converter` and the editing tools read the audio track of MP4 and MOV videos, but write audio files, never video.
+- WMA, AC-3, DTS, Monkey's Audio, TTA, Musepack, hybrid (lossy) WavPack and WavPack with more than two channels are not decoded. The error names the format, for example "MKV with AC-3 audio is not supported".
+- WavPack files are decoded in memory, up to 1 GB.
+- Opus inside MKV or WebM can end with up to 20 ms of encoder padding, because the end trim is stored in a block element the demuxer does not read.
+- Lossy encoders are pure Rust ports or reimplementations: MP3 is constant bitrate only, AAC is AAC-LC only (no HE-AAC), and Vorbis uses a nominal bitrate rather than a quality level. Lossy output is re-encoded from the decoded audio, so converting between lossy formats adds a second generation of loss; use `extract-audio` to copy a matching stream instead.
+- AAC copied from MKV, WebM or AVI into M4A keeps the encoder priming (about 23 ms of silence at the start) when the source does not state it, and raw ADTS `.aac` output has no length information, so players may show a slightly longer duration.
+- Lossy sources are decoded to 16-bit by default (`--bits auto`) when written as WAV, FLAC or AIFF. Converting them to a lossless format preserves the decoded sound but cannot restore what the lossy codec removed.
+- `audio-tags` writes the common fields (title, artist, album, album artist, genre, comment, year, track, track total, cover art). Other frames already in the file are kept but cannot be edited, and WavPack (APE) tags take no cover art.
+- `audio-converter` and the editing tools read the audio track of MP4, MOV, MKV, WebM and AVI videos, but write audio files, never video.
 
 ## Images
 
