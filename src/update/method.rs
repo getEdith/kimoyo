@@ -379,13 +379,15 @@ pub fn detect(executable: &Path, host: &Host) -> Method {
     {
         return Method::Chocolatey;
     }
-    if follows("venvs", "kimoyo") && has("pipx") {
+    if (follows("venvs", "kimoyo") && has("pipx"))
+        || environment_has(executable, "pipx_metadata.json")
+    {
         return Method::Pipx;
     }
-    if follows("tools", "kimoyo") && has("uv") {
+    if (follows("tools", "kimoyo") && has("uv")) || environment_has(executable, "uv-receipt.toml") {
         return Method::UvTool;
     }
-    if has("uv") && parts.iter().any(|part| part.starts_with("archive-v")) {
+    if parts.iter().any(|part| part.starts_with("archive-v")) {
         return Method::Runner(Runner::Uvx);
     }
     if pip_installed(executable) {
@@ -441,6 +443,13 @@ fn ledger_lists(executable: &Path, ledger: &[&str], needle: &str) -> bool {
         .iter()
         .fold(root.to_path_buf(), |path, part| path.join(part));
     fs::read_to_string(file).is_ok_and(|text| text.contains(needle))
+}
+
+fn environment_has(executable: &Path, marker: &str) -> bool {
+    executable
+        .parent()
+        .and_then(Path::parent)
+        .is_some_and(|root| root.join(marker).is_file())
 }
 
 fn pip_installed(executable: &Path) -> bool {
@@ -909,6 +918,11 @@ mod tests {
         assert_eq!(detect(&executable, &Host::default()), Method::Standalone);
         fs::create_dir_all(site.join("kimoyo-0.2.0.dist-info")).unwrap();
         assert_eq!(detect(&executable, &Host::default()), Method::Pip);
+        fs::write(venv.path().join("uv-receipt.toml"), b"[tool]\n").unwrap();
+        assert_eq!(detect(&executable, &Host::default()), Method::UvTool);
+        fs::remove_file(venv.path().join("uv-receipt.toml")).unwrap();
+        fs::write(venv.path().join("pipx_metadata.json"), b"{}").unwrap();
+        assert_eq!(detect(&executable, &Host::default()), Method::Pipx);
     }
 
     #[test]

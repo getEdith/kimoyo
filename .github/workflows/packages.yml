@@ -13,6 +13,8 @@ on:
         required: true
       WINGET_TOKEN:
         required: false
+      DOCKERHUB_TOKEN:
+        required: false
   workflow_dispatch:
     inputs:
       tag:
@@ -147,14 +149,26 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ github.token }}
+      - name: Log in to Docker Hub
+        id: hub
+        env:
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+          VERSION: ${{ steps.stage.outputs.version }}
+        run: |
+          tags="ghcr.io/pulkitxm/kimoyo:$VERSION,ghcr.io/pulkitxm/kimoyo:latest"
+          if [ -n "$DOCKERHUB_TOKEN" ]; then
+            printf '%s' "$DOCKERHUB_TOKEN" | docker login docker.io --username pulkitxm --password-stdin
+            tags="$tags,docker.io/pulkitxm/kimoyo:$VERSION,docker.io/pulkitxm/kimoyo:latest"
+          else
+            echo "::notice::DOCKERHUB_TOKEN is not set, so the image goes to GHCR only"
+          fi
+          echo "tags=$tags" >> "$GITHUB_OUTPUT"
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
         with:
           context: context
           platforms: linux/amd64,linux/arm64
           push: true
-          tags: |
-            ghcr.io/pulkitxm/kimoyo:${{ steps.stage.outputs.version }}
-            ghcr.io/pulkitxm/kimoyo:latest
+          tags: ${{ steps.hub.outputs.tags }}
           labels: |
             org.opencontainers.image.source=https://github.com/pulkitxm/kimoyo
             org.opencontainers.image.description=Hundreds of file, image, PDF, audio, data and developer tools with a built-in MCP server
@@ -164,5 +178,7 @@ jobs:
         env:
           VERSION: ${{ steps.stage.outputs.version }}
         run: |
-          docker run --rm "ghcr.io/pulkitxm/kimoyo:$VERSION" --version
-          test "$(echo Hello World | docker run --rm -i "ghcr.io/pulkitxm/kimoyo:$VERSION" kebab-case)" = hello-world
+          for image in $(echo "${{ steps.hub.outputs.tags }}" | tr ',' ' '); do
+            docker run --rm "$image" --version
+            test "$(echo Hello World | docker run --rm -i "$image" kebab-case)" = hello-world
+          done

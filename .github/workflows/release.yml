@@ -144,3 +144,4 @@ jobs:
       PACKAGES_GPG_KEY: ${{ secrets.PACKAGES_GPG_KEY }}
       APK_RSA_KEY: ${{ secrets.APK_RSA_KEY }}
       WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
