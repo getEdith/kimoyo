@@ -9355,6 +9355,9 @@
     "files": [
       "array"
     ],
+    "hidden_frames": [
+      "number"
+    ],
     "keyframe": [
       "number"
     ],
@@ -9364,8 +9367,14 @@
     "start": [
       "number"
     ],
+    "stored_from": [
+      "number"
+    ],
     "tracks": [
       "number"
+    ],
+    "warnings": [
+      "array"
     ]
   },
   "viewport-calculator": {
