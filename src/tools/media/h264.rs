@@ -545,7 +545,9 @@ fn open_h264(path: &Path, video: &Track) -> Result<Opened> {
         .and_then(|children| child_box(children, *b"avcC"))
         .map(<[u8]>::to_vec)
         .ok_or_else(|| {
-            unsupported("the H.264 track has no decoder configuration (avcC); the file is damaged")
+            unsupported(
+                "the H.264 track has no decoder configuration (avcC); the file is damaged, or it stores H.264 as a raw byte stream (as AVI files do), which Kimoyo cannot decode",
+            )
         })?;
     let config = parse_avcc_config(&avcc)
         .map_err(|error| unsupported(format!("the H.264 configuration is damaged: {error}")))?;

@@ -43,7 +43,7 @@ Metadata:
 
 Tools that re-encode pixels (resize, compress, convert, filters) do not carry EXIF over to the output.
 
-Not supported: AVIF, HEIC, JPEG 2000, PSD, OpenEXR and ICNS output, JPEG XL, and camera RAW (CR2, NEF, ARW, DNG). [`remove-metadata`](tools/image.md#remove-metadata) refuses AVIF, HEIC, PSD, JPEG 2000, OpenEXR and ICNS; convert them first. Lossy WebP output does not exist. Image tools such as `image-resize` do not read SVG; render it with [`svg-to-png`](tools/design.md#svg-to-png) first.
+Not supported: AVIF, HEIC, JPEG 2000, PSD, OpenEXR and ICNS output, JPEG XL, and camera RAW (CR2, NEF, ARW, DNG). [`remove-metadata`](tools/image.md#remove-metadata) refuses HEIC, PSD, JPEG 2000, OpenEXR and ICNS; convert them first. Lossy WebP output does not exist. Image tools such as `image-resize` do not read SVG; render it with [`svg-to-png`](tools/design.md#svg-to-png) first.
 
 ## SVG
 

@@ -15,6 +15,7 @@ Kimoyo reads MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM and AVI, and decodes 
 - The lossless tools (`video-trim`, `mute-video`, `video-rotate`, `video-speed`, `video-concat`) always write MP4 or MOV. MKV and WebM tracks that MP4 cannot hold (VP9, VP8, Vorbis, AC-3) and every AVI track are refused; re-encode with `video-converter` when the video codec is decodable.
 - MKV tracks that use header compression or encryption (`ContentEncodings`) cannot be copied.
 - In AVI files, `extract-audio` reads MP3, PCM, ADPCM and ADTS AAC soundtracks only.
+- H.264 inside AVI is stored as a raw byte stream without an `avcC` configuration and is not decoded; `video-inspector` still reads it.
 - MP4 files that store sample sizes in compact `stz2` tables, and files with no `moov` index, such as a recording that was cut off, are refused.
 - There are no subtitle tools, and frame rate changes or burned-in text need re-encoding through tools that do not exist yet.
 
