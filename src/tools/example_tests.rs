@@ -457,6 +457,38 @@ fn fixtures_build_once_under_contention() {
 }
 
 #[test]
+#[ignore = "exports fixtures for scripts/bench-tools.py; run with KIMOYO_FIXTURES set"]
+fn export_fixtures() {
+    let target = PathBuf::from(std::env::var("KIMOYO_FIXTURES").unwrap());
+    fs::create_dir_all(&target).unwrap();
+    for (name, file) in PLACEHOLDERS {
+        if *name == "out" {
+            continue;
+        }
+        let source = fixtures().path(name);
+        let destination = target.join(file);
+        if source.is_dir() {
+            copy_tree(&source, &destination);
+        } else {
+            fs::copy(&source, &destination).unwrap();
+        }
+    }
+}
+
+fn copy_tree(source: &Path, destination: &Path) {
+    fs::create_dir_all(destination).unwrap();
+    for entry in fs::read_dir(source).unwrap() {
+        let entry = entry.unwrap();
+        let path = entry.path();
+        if path.is_dir() {
+            copy_tree(&path, &destination.join(entry.file_name()));
+        } else {
+            fs::copy(&path, destination.join(entry.file_name())).unwrap();
+        }
+    }
+}
+
+#[test]
 fn placeholders_all_build() {
     for (name, _) in PLACEHOLDERS {
         if *name == "out" {
