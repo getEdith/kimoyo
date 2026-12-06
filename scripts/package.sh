@@ -62,13 +62,13 @@ for pair in x86_64:amd64 aarch64:arm64; do
   for format in deb:.deb rpm:.rpm apk:.apk archlinux:.pkg.tar.zst; do
     (cd "$stage" && KIMOYO_ARCH="${pair#*:}" KIMOYO_VERSION="$version" \
       nfpm package --config "$root/packaging/nfpm.yaml" --packager "${format%%:*}" \
-      --target "$out/kimoyo-linux-$arch${format#*:}")
+      --target "$out/kimoyo-$arch${format#*:}")
   done
 done
 
 cd "$out"
 {
   grep -E ' \*?kimoyo-(macos|linux)-(aarch64|x86_64)$| \*?kimoyo-windows-x86_64\.exe$' "$assets/SHA256SUMS"
-  digest kimoyo-linux-*.* kimoyo.rb kimoyo.json
+  digest kimoyo-x86_64.* kimoyo-aarch64.* kimoyo.rb kimoyo.json
 } | sort -k2 >SHA256SUMS
 ls -l "$out"
