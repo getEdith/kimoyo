@@ -15,5 +15,6 @@ trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/snap" "$work/binary"
 sed "s/@VERSION@/$version/g" "$root/packaging/snap/snapcraft.yaml" >"$work/snap/snapcraft.yaml"
 install -m 755 "$binary" "$work/binary/kimoyo"
-(cd "$work" && snapcraft pack --destructive-mode --platform "$platform" --output "$out/kimoyo_${version}_${platform}.snap")
+(cd "$work" && snapcraft pack --destructive-mode --platform "$platform" --output "kimoyo_${version}_${platform}.snap")
+mv "$work/kimoyo_${version}_${platform}.snap" "$out/"
 ls -l "$out"

@@ -1,6 +1,7 @@
 name: kimoyo
 base: core24
 version: '@VERSION@'
+title: Kimoyo
 summary: Hundreds of file, image, PDF, audio and data tools in one binary
 description: |
   Kimoyo resizes and converts images, merges and encrypts PDFs, trims audio
@@ -11,6 +12,7 @@ license: MIT
 website: https://kimoyo.pulkit.page
 source-code: https://github.com/pulkitxm/kimoyo
 issues: https://github.com/pulkitxm/kimoyo/issues
+contact: https://github.com/pulkitxm/kimoyo/issues
 grade: stable
 confinement: strict
 
