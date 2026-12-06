@@ -258,30 +258,19 @@ impl AacSink {
             return Ok(());
         }
         let config = rusty_aac::audio_specific_config_bytes(self.rate, self.channels);
-        let entry = mp4a_entry(self.rate, self.channels, self.kbps, &config);
         let priming = i64::from(self.encoder.priming_samples());
-        let track = OutTrack {
-            node: sound_trak(1, self.rate, entry),
-            samples: std::mem::take(&mut self.samples),
-            timescale: self.rate,
-            pcm_frame: None,
-            edits: vec![(self.frames, priming)],
-            ctts_signed: false,
-        };
-        let layout = Layout {
-            ftyp: mp4::ftyp_box(*b"M4A ", &[b"M4A ", b"mp42", b"isom"]),
-            moov: Node::parent(*b"moov", vec![mvhd(self.rate, 2)]),
-            timescale: self.rate,
-            duration: None,
-        };
-        mp4::write(
-            &[self.data_path.as_path()],
+        mux_m4a(
+            &self.data_path,
             &self.path,
-            &layout,
-            &[track],
-            &[],
-        )?;
-        Ok(())
+            M4aTrack {
+                samples: std::mem::take(&mut self.samples),
+                rate: self.rate,
+                channels: self.channels,
+                kbps: self.kbps,
+                config: &config,
+                edit: Some((self.frames, priming)),
+            },
+        )
     }
 }
 
@@ -291,6 +280,35 @@ impl Drop for AacSink {
             drop(fs::remove_file(&self.data_path));
         }
     }
+}
+
+pub struct M4aTrack<'a> {
+    pub samples: Vec<Sample>,
+    pub rate: u32,
+    pub channels: u16,
+    pub kbps: u32,
+    pub config: &'a [u8],
+    pub edit: Option<(u64, i64)>,
+}
+
+pub fn mux_m4a(data: &Path, target: &Path, track: M4aTrack<'_>) -> Result<()> {
+    let entry = mp4a_entry(track.rate, track.channels, track.kbps, track.config);
+    let out = OutTrack {
+        node: sound_trak(1, track.rate, entry),
+        samples: track.samples,
+        timescale: track.rate,
+        pcm_frame: None,
+        edits: track.edit.into_iter().collect(),
+        ctts_signed: false,
+    };
+    let layout = Layout {
+        ftyp: mp4::ftyp_box(*b"M4A ", &[b"M4A ", b"mp42", b"isom"]),
+        moov: Node::parent(*b"moov", vec![mvhd(track.rate, 2)]),
+        timescale: track.rate,
+        duration: None,
+    };
+    mp4::write(&[data], target, &layout, &[out], &[])?;
+    Ok(())
 }
 
 fn adts_header(rate: u32, channels: u16, length: usize) -> Result<[u8; 7]> {

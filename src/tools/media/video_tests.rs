@@ -320,10 +320,9 @@ fn changes_speed_and_extracts_audio() {
         json!({ "input": input, "start": 1.0, "end": 2.0 }),
     );
     assert_eq!(wav.data["frames"], json!(8_000));
-    assert!(is_invalid(
-        "extract-audio",
-        json!({ "input": input, "format": "m4a" })
-    ));
+    let m4a = ok("extract-audio", json!({ "input": input, "format": "m4a" }));
+    assert_eq!(m4a.data["re_encoded"], json!(true));
+    assert!(m4a.files[0].to_string_lossy().ends_with(".m4a"));
 }
 
 #[test]

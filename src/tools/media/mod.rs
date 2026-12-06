@@ -1,8 +1,10 @@
 mod analyze;
 mod arrange;
+mod avi;
 #[cfg(test)]
 mod codec_tests;
 mod common;
+mod copy;
 mod decode;
 mod detect;
 mod dsp;

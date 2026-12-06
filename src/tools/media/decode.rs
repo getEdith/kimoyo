@@ -23,12 +23,12 @@ use symphonia::core::codecs::registry::CodecRegistry;
 use symphonia::core::errors::Error as DecodeError;
 use symphonia::core::formats::probe::Hint;
 use symphonia::core::formats::{FormatOptions, FormatReader, TrackType};
-use symphonia::core::io::{MediaSourceStream, MediaSourceStreamOptions};
+use symphonia::core::io::{MediaSource, MediaSourceStream, MediaSourceStreamOptions};
 use symphonia::core::meta::{MetadataOptions, MetadataRevision, RawValue};
 use symphonia::core::packet::Packet;
 use symphonia::core::units::{Duration, Timestamp};
 
-use super::mp4;
+use super::{avi, mp4};
 use crate::progress::Tracker;
 use crate::spec::unsupported;
 
@@ -183,7 +183,7 @@ fn sniff(path: &Path) -> Option<&'static str> {
     let mut file = File::open(path).ok()?;
     let read = file.read(&mut head).ok()?;
     let head = &head[..read];
-    let signatures: [(&[u8], usize, &str); 12] = [
+    let signatures: [(&[u8], usize, &str); 11] = [
         (b"wvpk", 0, "WavPack"),
         (b"MAC ", 0, "Monkey's Audio (APE)"),
         (b"TTA1", 0, "TTA"),
@@ -194,7 +194,6 @@ fn sniff(path: &Path) -> Option<&'static str> {
             0,
             "WMA (ASF)",
         ),
-        (b"AVI ", 8, "AVI"),
         (b"DSD ", 0, "DSF (DSD)"),
         (b"DSD ", 12, "DSDIFF (DSD)"),
         (b"MThd", 0, "MIDI"),
@@ -253,10 +252,19 @@ struct Opened {
 
 fn open_symphonia(path: &Path) -> Result<Opened> {
     let file = File::open(path).with_context(|| format!("failed to open {}", path.display()))?;
-    let stream = MediaSourceStream::new(Box::new(file), MediaSourceStreamOptions::default());
+    probe(path, Box::new(file), &extension(path), None)
+}
+
+fn probe(
+    path: &Path,
+    source: Box<dyn MediaSource>,
+    ext: &str,
+    container: Option<&str>,
+) -> Result<Opened> {
+    let stream = MediaSourceStream::new(source, MediaSourceStreamOptions::default());
     let mut hint = Hint::new();
-    if let Some(ext) = path.extension().and_then(|ext| ext.to_str()) {
-        hint.with_extension(&ext.to_ascii_lowercase());
+    if !ext.is_empty() {
+        hint.with_extension(ext);
     }
     let format = symphonia::default::get_probe()
         .probe(
@@ -277,7 +285,10 @@ fn open_symphonia(path: &Path) -> Result<Opened> {
         .clone();
     let track_id = track.id;
     let frames_hint = track.num_frames;
-    let container = container_label(format.format_info().short_name, path).to_owned();
+    let container = container.map_or_else(
+        || container_label(format.format_info().short_name, path).to_owned(),
+        str::to_owned,
+    );
     Ok(Opened {
         format: Demuxer::Symphonia(format),
         params,
@@ -285,6 +296,36 @@ fn open_symphonia(path: &Path) -> Result<Opened> {
         frames_hint,
         container,
     })
+}
+
+fn open_avi(path: &Path) -> Result<Opened> {
+    let audio = avi::read(path)?;
+    let named = |codec: &str| invalid(path, format!("AVI with {codec} audio is not supported"));
+    let first = audio.parts.first().copied().unwrap_or_default();
+    let (header, ext) = match audio.format_tag {
+        0x0050 | 0x0055 => (Vec::new(), "mp3"),
+        0x00FF | 0x1600 | 0x1601 | 0x1602 | 0x1610 | 0x706D | 0xA106 => {
+            let mut sync = [0u8; 2];
+            let mut file =
+                File::open(path).with_context(|| format!("failed to open {}", path.display()))?;
+            file.seek(SeekFrom::Start(first.0))?;
+            if file.read_exact(&mut sync).is_err() || sync[0] != 0xFF || sync[1] & 0xF0 != 0xF0 {
+                return Err(named("raw AAC"));
+            }
+            (Vec::new(), "aac")
+        }
+        0x2000 => return Err(named("AC-3")),
+        0x2001 => return Err(named("DTS")),
+        0x0160..=0x0163 => return Err(named("WMA")),
+        0x674F..=0x6771 => return Err(named("Vorbis")),
+        _ => (
+            avi::wav_header(&audio.format, avi::Segments::data_len(&audio.parts)),
+            "wav",
+        ),
+    };
+    let file = File::open(path).with_context(|| format!("failed to open {}", path.display()))?;
+    let source = avi::Segments::new(file, header, &audio.parts);
+    probe(path, Box::new(source), ext, Some("AVI"))
 }
 
 fn open_mp4(path: &Path) -> Result<Opened> {
@@ -425,12 +466,93 @@ fn open_wavpack(path: &Path) -> Result<Source> {
     })
 }
 
+pub struct Packets {
+    format: Box<dyn FormatReader>,
+    track_id: u32,
+    time_base: Option<(u32, u32)>,
+    pub delay: Option<u32>,
+    pub padding: Option<u32>,
+    pub params: AudioCodecParameters,
+    pub container: String,
+}
+
+impl Packets {
+    pub fn open(path: &Path) -> Result<Self> {
+        if sniff(path) == Some("WavPack") {
+            return Err(invalid(path, "WavPack audio cannot be copied"));
+        }
+        let opened = if avi::is_avi(path) {
+            open_avi(path)?
+        } else {
+            open_symphonia(path)?
+        };
+        let Demuxer::Symphonia(format) = opened.format else {
+            return Err(invalid(path, "the audio cannot be copied"));
+        };
+        let track = format
+            .tracks()
+            .iter()
+            .find(|track| track.id == opened.track_id);
+        let time_base = track
+            .and_then(|track| track.time_base)
+            .map(|base| (base.numer.get(), base.denom.get()));
+        let delay = track.and_then(|track| track.delay);
+        let padding = track.and_then(|track| track.padding);
+        Ok(Self {
+            format,
+            time_base,
+            delay,
+            padding,
+            track_id: opened.track_id,
+            params: opened.params,
+            container: opened.container,
+        })
+    }
+
+    pub fn codec(&self) -> Option<&'static str> {
+        codec_label(self.params.codec)
+    }
+
+    pub fn seconds(&self, ticks: u64) -> f64 {
+        match self.time_base {
+            Some((numer, denom)) => ticks as f64 * f64::from(numer) / f64::from(denom),
+            None => ticks as f64 / f64::from(self.params.sample_rate.unwrap_or(48_000).max(1)),
+        }
+    }
+
+    pub fn next(&mut self) -> Result<Option<Packet>> {
+        loop {
+            match self.format.next_packet() {
+                Ok(Some(packet)) if packet.track_id == self.track_id => return Ok(Some(packet)),
+                Ok(Some(_)) => {}
+                Ok(None) | Err(DecodeError::ResetRequired) => return Ok(None),
+                Err(DecodeError::IoError(error))
+                    if error.kind() == std::io::ErrorKind::UnexpectedEof =>
+                {
+                    return Ok(None);
+                }
+                Err(DecodeError::DecodeError(_) | DecodeError::LimitError(_)) => {
+                    return Err(unsupported(format!(
+                        "the audio in this {} file is damaged",
+                        self.container
+                    )));
+                }
+                Err(error) => return Err(anyhow!("failed to read audio: {error}")),
+            }
+        }
+    }
+}
+
 impl Source {
     pub fn open(path: &Path) -> Result<Self> {
         if sniff(path) == Some("WavPack") {
             return open_wavpack(path);
         }
-        let opened = match open_symphonia(path) {
+        let opened = match if avi::is_avi(path) {
+            open_avi(path)
+        } else {
+            open_symphonia(path)
+        } {
             Ok(opened) => opened,
             Err(error) if mp4::is_mp4(path) => open_mp4(path).map_err(|_| error)?,
             Err(error) => return Err(error),

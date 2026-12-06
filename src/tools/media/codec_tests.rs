@@ -447,3 +447,219 @@ fn writes_reads_and_clears_tags_in_every_format() {
     assert_eq!(kind, ErrorKind::Unsupported, "{message}");
     assert!(!dir.path().join("notes-tagged.txt").exists());
 }
+
+fn riff_chunk(id: [u8; 4], payload: &[u8]) -> Vec<u8> {
+    let mut out = id.to_vec();
+    out.extend_from_slice(&(payload.len() as u32).to_le_bytes());
+    out.extend_from_slice(payload);
+    if payload.len() % 2 == 1 {
+        out.push(0);
+    }
+    out
+}
+
+fn riff_list(kind: [u8; 4], children: &[Vec<u8>]) -> Vec<u8> {
+    let mut payload = kind.to_vec();
+    for child in children {
+        payload.extend_from_slice(child);
+    }
+    riff_chunk(*b"LIST", &payload)
+}
+
+fn avi(format: &[u8], chunks: &[&[u8]]) -> Vec<u8> {
+    let mut vids = b"vids".to_vec();
+    vids.resize(56, 0);
+    let mut auds = b"auds".to_vec();
+    auds.resize(56, 0);
+    let hdrl = riff_list(
+        *b"hdrl",
+        &[
+            riff_chunk(*b"avih", &[0; 56]),
+            riff_list(
+                *b"strl",
+                &[riff_chunk(*b"strh", &vids), riff_chunk(*b"strf", &[0; 40])],
+            ),
+            riff_list(
+                *b"strl",
+                &[riff_chunk(*b"strh", &auds), riff_chunk(*b"strf", format)],
+            ),
+        ],
+    );
+    let mut movi = vec![riff_chunk(*b"00dc", &[0; 10])];
+    for chunk in chunks {
+        movi.push(riff_list(*b"rec ", &[riff_chunk(*b"01wb", chunk)]));
+        movi.push(riff_chunk(*b"00dc", &[0; 7]));
+    }
+    let mut body = b"AVI ".to_vec();
+    body.extend_from_slice(&hdrl);
+    body.extend_from_slice(&riff_list(*b"movi", &movi));
+    body.extend_from_slice(&riff_chunk(*b"idx1", &[0; 16]));
+    riff_chunk(*b"RIFF", &body)
+}
+
+fn wave_format(tag: u16, channels: u16, rate: u32, bits: u16) -> Vec<u8> {
+    let align = channels * bits.max(8) / 8;
+    let mut format = tag.to_le_bytes().to_vec();
+    format.extend_from_slice(&channels.to_le_bytes());
+    format.extend_from_slice(&rate.to_le_bytes());
+    format.extend_from_slice(&(rate * u32::from(align)).to_le_bytes());
+    format.extend_from_slice(&align.to_le_bytes());
+    format.extend_from_slice(&bits.to_le_bytes());
+    format.extend_from_slice(&0u16.to_le_bytes());
+    format
+}
+
+fn ebml(id: &[u8], payload: &[u8]) -> Vec<u8> {
+    let mut out = id.to_vec();
+    out.push(0x01);
+    out.extend_from_slice(&(payload.len() as u64).to_be_bytes()[1..]);
+    out.extend_from_slice(payload);
+    out
+}
+
+fn webm_opus(rate: u32, seconds: f64) -> (Vec<u8>, usize) {
+    let samples = sine(rate, 440.0, seconds, 0.5);
+    let mut encoder =
+        opus_pure::OpusEncoder::new(48_000, 1, opus_pure::Application::Audio).unwrap();
+    encoder.bitrate_bps = 64_000;
+    let pre_skip = opus_pure::OpusHead::for_encoder(&encoder, rate).pre_skip;
+    let mut head = b"OpusHead".to_vec();
+    head.extend_from_slice(&[1, 1]);
+    head.extend_from_slice(&pre_skip.to_le_bytes());
+    head.extend_from_slice(&rate.to_le_bytes());
+    head.extend_from_slice(&[0, 0, 0]);
+    let audio = [ebml(&[0x9F], &[1]), ebml(&[0xB5], &48_000f64.to_be_bytes())].concat();
+    let entry = [
+        ebml(&[0xD7], &[1]),
+        ebml(&[0x73, 0xC5], &[1]),
+        ebml(&[0x83], &[2]),
+        ebml(&[0x86], b"A_OPUS"),
+        ebml(&[0x63, 0xA2], &head),
+        ebml(&[0xE1], &audio),
+    ]
+    .concat();
+    let tracks = ebml(&[0x16, 0x54, 0xAE, 0x6B], &ebml(&[0xAE], &entry));
+    let info = ebml(
+        &[0x15, 0x49, 0xA9, 0x66],
+        &[
+            ebml(&[0x2A, 0xD7, 0xB1], &1_000_000u32.to_be_bytes()),
+            ebml(&[0x4D, 0x80], b"test"),
+            ebml(&[0x57, 0x41], b"test"),
+        ]
+        .concat(),
+    );
+    let mut cluster = ebml(&[0xE7], &[0]);
+    let mut padded = samples.clone();
+    let total = samples.len() + usize::from(pre_skip);
+    padded.resize(total.div_ceil(960) * 960, 0.0);
+    let mut packet = vec![0u8; 4_000];
+    for (index, frame) in padded.as_chunks::<960>().0.iter().enumerate() {
+        let length = encoder.encode(frame, 960, &mut packet).unwrap();
+        let mut block = vec![0x81];
+        block.extend_from_slice(&((index * 20) as i16).to_be_bytes());
+        block.push(0x80);
+        block.extend_from_slice(&packet[..length]);
+        cluster.extend_from_slice(&ebml(&[0xA3], &block));
+    }
+    let cluster = ebml(&[0x1F, 0x43, 0xB6, 0x75], &cluster);
+    let header = ebml(
+        &[0x1A, 0x45, 0xDF, 0xA3],
+        &[
+            ebml(&[0x42, 0x82], b"webm"),
+            ebml(&[0x42, 0x87], &[4]),
+            ebml(&[0x42, 0x85], &[2]),
+        ]
+        .concat(),
+    );
+    let segment = ebml(&[0x18, 0x53, 0x80, 0x67], &[info, tracks, cluster].concat());
+    ([header, segment].concat(), padded.len())
+}
+
+#[test]
+fn extracts_audio_from_avi_and_webm() {
+    let dir = tempfile::tempdir().unwrap();
+    let wav = dir.path().join("tone.wav");
+    let tone = sine(44_100, 440.0, 1.0, 0.5);
+    write_wav(&wav, 44_100, 1, &tone);
+    let mp3 = path_of(&ok(
+        "audio-converter",
+        json!({ "input": wav, "output": dir.path().join("tone.mp3") }),
+    ));
+    let mp3_bytes = std::fs::read(&mp3).unwrap();
+    let pieces: Vec<&[u8]> = mp3_bytes.chunks(1_000).collect();
+    let mp3_avi = dir.path().join("mp3.avi");
+    std::fs::write(&mp3_avi, avi(&wave_format(0x55, 1, 44_100, 0), &pieces)).unwrap();
+    let info = ok("audio-inspector", json!({ "input": mp3_avi }));
+    assert_eq!(info.data["container"], json!("AVI"));
+    assert_eq!(info.data["codec"], json!("MP3"));
+    assert_eq!(info.data["frames"], json!(44_100));
+    let copied = ok(
+        "extract-audio",
+        json!({ "input": mp3_avi, "format": "mp3", "output": dir.path().join("copy.mp3") }),
+    );
+    assert_eq!(copied.data["re_encoded"], json!(false));
+    assert_eq!(std::fs::read(path_of(&copied)).unwrap(), mp3_bytes);
+    let decoded = ok("extract-audio", json!({ "input": mp3_avi }));
+    assert_eq!(decoded.data["frames"], json!(44_100));
+    let pcm: Vec<u8> = tone
+        .iter()
+        .flat_map(|sample| ((sample * 32_767.0).round() as i16).to_le_bytes())
+        .collect();
+    let pcm_pieces: Vec<&[u8]> = pcm.chunks(4_410).collect();
+    let pcm_avi = dir.path().join("pcm.avi");
+    std::fs::write(&pcm_avi, avi(&wave_format(1, 1, 44_100, 16), &pcm_pieces)).unwrap();
+    let (_, _, samples) = decode_all(&pcm_avi);
+    let expected: Vec<i32> = tone
+        .iter()
+        .map(|sample| (sample * 32_767.0).round() as i32)
+        .collect();
+    let got: Vec<i32> = samples
+        .iter()
+        .map(|sample| (sample * 32_768.0).round() as i32)
+        .collect();
+    assert_eq!(got, expected);
+    let ac3_avi = dir.path().join("ac3.avi");
+    std::fs::write(
+        &ac3_avi,
+        avi(&wave_format(0x2000, 2, 48_000, 0), &[&[0; 64]]),
+    )
+    .unwrap();
+    let (kind, message) = failure("extract-audio", json!({ "input": ac3_avi }));
+    assert_eq!(kind, ErrorKind::Unsupported);
+    assert!(
+        message.contains("AVI with AC-3 audio is not supported"),
+        "{message}"
+    );
+
+    let (webm_bytes, coded) = webm_opus(48_000, 1.0);
+    let webm = dir.path().join("clip.webm");
+    std::fs::write(&webm, webm_bytes).unwrap();
+    let info = ok("audio-inspector", json!({ "input": webm }));
+    assert_eq!(info.data["container"], json!("WebM"));
+    assert_eq!(info.data["codec"], json!("Opus"));
+    assert_eq!(info.data["sample_rate"], json!(48_000));
+    let frames = info.data["frames"].as_u64().unwrap() as usize;
+    assert!(frames >= 48_000 && frames <= coded, "{frames}");
+    let (_, _, samples) = decode_all(&webm);
+    let tone = level(&samples[4_800..43_200], 1, 48_000, 440.0);
+    assert!((tone - 0.5).abs() < 0.05, "{tone}");
+    let copied = ok(
+        "extract-audio",
+        json!({ "input": webm, "output": dir.path().join("clip.opus") }),
+    );
+    assert_eq!(copied.data["re_encoded"], json!(false));
+    let (rate, channels, copy) = decode_all(&path_of(&copied));
+    assert_eq!((rate, channels), (48_000, 1));
+    assert_eq!(copy.len(), frames);
+    let mp3 = ok(
+        "extract-audio",
+        json!({ "input": webm, "format": "mp3", "fade_in": 0.1 }),
+    );
+    assert_eq!(mp3.data["re_encoded"], json!(true));
+    assert_eq!(mp3.data["format"], json!("MP3 96 kbps"));
+    let converted = ok(
+        "audio-converter",
+        json!({ "input": webm, "format": "flac" }),
+    );
+    assert_eq!(converted.data["frames"], json!(frames));
+}

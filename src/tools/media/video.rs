@@ -6,9 +6,11 @@ use anyhow::{Context, Result};
 use serde_json::{Map, Value, json};
 
 use super::common::{
-    BITS, SECONDS_MAX, check_output_ext, frames_at, invalid, same_file, seconds, transform, written,
+    AUDIO_EXTS, BITRATE, BITS, SECONDS_MAX, check_output_ext, frames_at, invalid, same_file,
+    seconds, transform, written,
 };
-use super::decode::Source;
+use super::copy::{self as stream_copy, CopyAs};
+use super::decode::{Packets, Source};
 use super::dsp::{Chain, Curve, Fade, Resample, Stage, Stretch, Trim};
 use super::encode::round;
 use super::mp4::{self, GENERATED, Layout, Movie, Node, OutTrack, Sample, Track};
@@ -41,16 +43,17 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "extract-audio",
             Category::Media,
-            "Save the soundtrack of an MP4 or MOV video as WAV, FLAC or AIFF (decoded, with optional trim and fades) or copy it losslessly to M4A; for MKV videos, or to resample or change channels, use audio-converter",
+            "Save the soundtrack of an MP4, MOV, MKV, WebM or AVI video as WAV, FLAC, AIFF, MP3, AAC (M4A), Opus or Ogg Vorbis, copying the original stream when it already has that codec",
             params![
-                VIDEO,
-                choice("format", "wav, flac or aiff decode the audio; m4a copies the original audio track without re-encoding", &["wav", "flac", "aiff", "m4a"]).optional(),
+                file("input", "Video file: MP4, MOV, M4V, 3GP, MKV, WebM or AVI").pos(),
+                choice("format", "Output format; m4a/aac, mp3 and opus copy the original audio without re-encoding when the video already holds AAC, MP3 or Opus and no fades or bitrate are asked for, everything else is decoded and encoded; defaults to the output extension, otherwise WAV", &["wav", "flac", "aiff", "mp3", "aac", "m4a", "opus", "ogg"]).optional(),
                 BITS,
+                BITRATE,
                 float("start", "Start time in seconds", 0.0, SECONDS_MAX).default("0"),
                 float("end", "End time in seconds; defaults to the end", 0.001, SECONDS_MAX).optional(),
-                float("fade_in", "Fade-in length in seconds (not with m4a)", 0.0, 60.0).default("0"),
-                float("fade_out", "Fade-out length in seconds (not with m4a)", 0.0, 60.0).default("0"),
-                out("Output audio file (.wav, .flac, .aiff or .m4a), or a folder"),
+                float("fade_in", "Fade-in length in seconds (forces re-encoding)", 0.0, 60.0).default("0"),
+                float("fade_out", "Fade-out length in seconds (forces re-encoding)", 0.0, 60.0).default("0"),
+                out("Output audio file (.wav, .flac, .aiff, .mp3, .m4a, .aac, .opus or .ogg), or a folder"),
             ],
             extract_audio,
         )
@@ -65,6 +68,13 @@ pub fn tools() -> Vec<Tool> {
             alias("mp4-to-wav", "Save the audio of an MP4 as WAV").preset(&[("format", "wav")]),
             alias("mp4-to-m4a", "Copy the audio of an MP4 to M4A without re-encoding").preset(&[("format", "m4a")]),
             alias("video-to-wav", "Save the audio of a video as WAV").preset(&[("format", "wav")]),
+            alias("video-to-mp3", "Save the audio of a video as MP3").preset(&[("format", "mp3")]),
+            alias("mp4-to-mp3", "Save the audio of an MP4 as MP3").preset(&[("format", "mp3")]),
+            alias("mkv-to-mp3", "Save the audio of an MKV as MP3").preset(&[("format", "mp3")]),
+            alias("webm-to-mp3", "Save the audio of a WebM video as MP3").preset(&[("format", "mp3")]),
+            alias("webm-to-opus", "Copy the Opus audio of a WebM video without re-encoding").preset(&[("format", "opus")]),
+            alias("mkv-to-wav", "Save the audio of an MKV or WebM video as WAV").preset(&[("format", "wav")]),
+            alias("avi-to-wav", "Save the audio of an AVI video as WAV").preset(&[("format", "wav")]),
         ]),
         Tool::new(
             "mute-video",
@@ -919,70 +929,40 @@ fn extract_audio(args: &Args) -> Result<Output> {
     let format = args
         .opt_str("format")
         .map(str::to_owned)
-        .or(from_ext.filter(|ext| ["wav", "flac", "aiff", "aif", "m4a"].contains(&ext.as_str())))
+        .or(from_ext
+            .clone()
+            .filter(|ext| AUDIO_EXTS.contains(&ext.as_str())))
         .unwrap_or_else(|| "wav".to_owned());
-    if format == "m4a" {
-        if args.f64("fade_in")? > 0.0 || args.f64("fade_out")? > 0.0 {
-            return Err(invalid("fades need decoding; use `format` wav or flac"));
+    let reencode = args.f64("fade_in")? > 0.0
+        || args.f64("fade_out")? > 0.0
+        || args.opt_int("bitrate").is_some()
+        || from_ext.as_deref() == Some("aac");
+    let copy_as = CopyAs::for_format(&format).filter(|_| !reencode);
+    if copy_as == Some(CopyAs::M4a) && mp4::is_mp4(&input) {
+        if let Some(output) = copy_mp4_audio(args, &input, start, end)? {
+            return Ok(output);
         }
-        let movie = open_movie(&input)?;
-        let track = movie
-            .tracks
-            .iter()
-            .find(|track| track.is_audio())
-            .ok_or_else(|| super::common::unsupported("the video has no audio track"))?;
-        if !matches!(
-            &track.codec,
-            b"mp4a" | b"alac" | b"ac-3" | b"ec-3" | b"Opus" | b"fLaC"
-        ) {
-            return Err(super::common::unsupported(format!(
-                "the audio is {}, which M4A cannot hold; use `format` wav or flac",
-                mp4::codec_name(track.codec)
-            )));
-        }
-        let id = track.id;
-        let entry = mp4::sound_entry(track).ok_or_else(|| {
-            super::common::unsupported("the audio track has an unreadable sample description")
-        })?;
-        let mut cut = cut(
-            &movie,
-            &|candidate: &Track| candidate.id == id,
-            start,
-            end,
-            true,
-        )?;
-        if entry.version != 0 {
-            if &track.codec != b"mp4a" || entry.decoder_config().is_none() {
-                return Err(super::common::unsupported(
-                    "this QuickTime audio track cannot be copied to M4A; use `format` wav or flac",
-                ));
+    } else if let Some(kind) = copy_as.filter(|_| start == 0.0 && end.is_none()) {
+        let packets = Packets::open(&input)?;
+        if stream_copy::copyable(&packets, kind) {
+            check_output_ext(
+                args,
+                &[
+                    kind.ext(),
+                    if kind == CopyAs::Opus {
+                        "ogg"
+                    } else {
+                        kind.ext()
+                    },
+                ],
+            )?;
+            let path = output::target(args, Some(&input), "audio", "audio", kind.ext());
+            if same_file(&input, &path) || path == input {
+                return Err(invalid("`output` must not be the input file"));
             }
-            let stsd = entry.iso_stsd(track.codec);
-            if let Some(node) = cut
-                .tracks
-                .first_mut()
-                .and_then(|out| out.node.find_mut(&[b"mdia", b"minf", b"stbl", b"stsd"]))
-            {
-                node.payload = stsd;
-            }
+            let facts = stream_copy::copy(packets, kind, &input, &path)?;
+            return Ok(Output::written(&[path], facts));
         }
-        let path = video_target(args, &input, "audio", "m4a", &["m4a"])?;
-        remux(
-            &[&input],
-            &path,
-            &movie,
-            mp4::ftyp_box(*b"M4A ", &[b"M4A ", b"mp42", b"isom"]),
-            &cut.tracks,
-            &[],
-        )?;
-        return Ok(Output::written(
-            &[path],
-            json!({
-                "codec": mp4::codec_name(track.codec),
-                "duration": seconds(cut.end - cut.start),
-                "re_encoded": false,
-            }),
-        ));
     }
     let result = transform(args, "audio", |source| {
         let rate = source.rate;
@@ -1010,7 +990,71 @@ fn extract_audio(args: &Args) -> Result<Output> {
         drop(fs::remove_file(&result.summary.path));
         return Err(invalid("the selected range holds no audio"));
     }
-    Ok(written(&result.summary, json!({ "start": seconds(start) })))
+    Ok(written(
+        &result.summary,
+        json!({ "start": seconds(start), "re_encoded": true }),
+    ))
+}
+
+fn copy_mp4_audio(
+    args: &Args,
+    input: &Path,
+    start: f64,
+    end: Option<f64>,
+) -> Result<Option<Output>> {
+    let input = input.to_path_buf();
+    let movie = open_movie(&input)?;
+    let track = movie
+        .tracks
+        .iter()
+        .find(|track| track.is_audio())
+        .ok_or_else(|| invalid("the video has no audio track"))?;
+    if !matches!(
+        &track.codec,
+        b"mp4a" | b"alac" | b"ac-3" | b"ec-3" | b"Opus" | b"fLaC"
+    ) {
+        return Ok(None);
+    }
+    let id = track.id;
+    let entry = mp4::sound_entry(track)
+        .ok_or_else(|| invalid("the audio track has an unreadable sample description"))?;
+    if entry.version != 0 && (&track.codec != b"mp4a" || entry.decoder_config().is_none()) {
+        return Ok(None);
+    }
+    let mut cut = cut(
+        &movie,
+        &|candidate: &Track| candidate.id == id,
+        start,
+        end,
+        true,
+    )?;
+    if entry.version != 0 {
+        let stsd = entry.iso_stsd(track.codec);
+        if let Some(node) = cut
+            .tracks
+            .first_mut()
+            .and_then(|out| out.node.find_mut(&[b"mdia", b"minf", b"stbl", b"stsd"]))
+        {
+            node.payload = stsd;
+        }
+    }
+    let path = video_target(args, &input, "audio", "m4a", &["m4a"])?;
+    remux(
+        &[&input],
+        &path,
+        &movie,
+        mp4::ftyp_box(*b"M4A ", &[b"M4A ", b"mp42", b"isom"]),
+        &cut.tracks,
+        &[],
+    )?;
+    Ok(Some(Output::written(
+        &[path],
+        json!({
+            "codec": mp4::codec_name(track.codec),
+            "duration": seconds(cut.end - cut.start),
+            "re_encoded": false,
+        }),
+    )))
 }
 
 pub(super) fn pcm_trak(
