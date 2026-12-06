@@ -158,7 +158,7 @@ jobs:
           Invoke-RestMethod -Uri https://get.scoop.sh -OutFile install-scoop.ps1
           ./install-scoop.ps1 -RunAsAdmin
           $env:Path = "$HOME\scoop\shims;$env:Path"
-          scoop install manifests/kimoyo.json
+          scoop install (Resolve-Path manifests/kimoyo.json).Path
           kimoyo --version
           if ((echo 'Hello World' | kimoyo kebab-case) -ne 'hello-world') { exit 1 }
 
