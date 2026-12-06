@@ -1,0 +1,32 @@
+{
+  "version": "@VERSION@",
+  "description": "Hundreds of file, image, PDF, audio, data and developer tools in one small binary, with a built-in MCP server for AI agents",
+  "homepage": "https://kimoyo.pulkit.page",
+  "license": "MIT",
+  "architecture": {
+    "64bit": {
+      "url": "https://github.com/pulkitxm/kimoyo/releases/download/v@VERSION@/kimoyo-windows-x86_64.exe#/kimoyo.exe",
+      "hash": "@SHA256_WINDOWS_X86_64@"
+    },
+    "arm64": {
+      "url": "https://github.com/pulkitxm/kimoyo/releases/download/v@VERSION@/kimoyo-windows-x86_64.exe#/kimoyo.exe",
+      "hash": "@SHA256_WINDOWS_X86_64@"
+    }
+  },
+  "bin": "kimoyo.exe",
+  "checkver": "github",
+  "autoupdate": {
+    "architecture": {
+      "64bit": {
+        "url": "https://github.com/pulkitxm/kimoyo/releases/download/v$version/kimoyo-windows-x86_64.exe#/kimoyo.exe"
+      },
+      "arm64": {
+        "url": "https://github.com/pulkitxm/kimoyo/releases/download/v$version/kimoyo-windows-x86_64.exe#/kimoyo.exe"
+      }
+    },
+    "hash": {
+      "url": "https://github.com/pulkitxm/kimoyo/releases/download/v$version/SHA256SUMS",
+      "regex": "$sha256\\s+kimoyo-windows-x86_64\\.exe"
+    }
+  }
+}
