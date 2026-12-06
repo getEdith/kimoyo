@@ -308,11 +308,11 @@ fn clamp_generator(args: &Args) -> Result<Output> {
     let data = json!({
         "css": css,
         "clamp": value,
-        "clampPx": value_px,
+        "clamp_px": value_px,
         "slope": round(slope, 6),
-        "slopeVw": round(vw, 4),
-        "interceptPx": round(intercept, 4),
-        "interceptRem": round(intercept / root, 4),
+        "slope_vw": round(vw, 4),
+        "intercept_px": round(intercept, 4),
+        "intercept_rem": round(intercept / root, 4),
         "min": px_rem(lower, root),
         "max": px_rem(upper, root),
         "sizes": table,
@@ -354,7 +354,7 @@ fn type_scale(args: &Args) -> Result<Output> {
     let data = json!({
         "base": base,
         "ratio": ratio,
-        "ratioName": if args.has("custom_ratio") { "custom" } else { name },
+        "ratio_name": if args.has("custom_ratio") { "custom" } else { name },
         "steps": steps,
         "css": css,
     });
@@ -467,7 +467,7 @@ fn px_to_rem(args: &Args) -> Result<Output> {
             "value": value,
             "unit": unit,
             "result": round(result, 4),
-            "resultUnit": target,
+            "result_unit": target,
             "css": format!("{}{target}", num(result, 4)),
         }));
     }
@@ -572,8 +572,8 @@ fn grid_calculator(args: &Args) -> Result<Output> {
         "gutter": gutter,
         "margin": margin,
         "column": round(column, 4),
-        "columnPercent": round(column / content * 100.0, 4),
-        "gutterPercent": round(gutter / content * 100.0, 4),
+        "column_percent": round(column / content * 100.0, 4),
+        "gutter_percent": round(gutter / content * 100.0, 4),
         "spans": spans,
         "css": css,
     });
@@ -982,7 +982,7 @@ mod tests {
             "clamp(1rem, 0.6479rem + 0.939vw, 2rem)"
         );
         assert_eq!(
-            output.data["clampPx"],
+            output.data["clamp_px"],
             "clamp(10px, 6.4789px + 0.939vw, 20px)"
         );
         assert_eq!(output.data["sizes"][0]["px"], 10.0);
@@ -1013,7 +1013,7 @@ mod tests {
             "type-scale",
             json!({ "base": 16, "steps_up": 1, "steps_down": 0, "custom_ratio": 2 }),
         );
-        assert_eq!(output.data["ratioName"], "custom");
+        assert_eq!(output.data["ratio_name"], "custom");
         assert_eq!(
             output.data["css"],
             ":root {\n  --step-1: 2rem;\n  --step-0: 1rem;\n}"

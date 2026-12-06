@@ -325,7 +325,7 @@ pub fn tools() -> Vec<Tool> {
             word_frequency,
         )
         .examples(examples![
-            example("Top words", r##"{"text_file":"{txt}","top":5}"##).expect("totalWords"),
+            example("Top words", r##"{"text_file":"{txt}","top":5}"##).expect("total_words"),
         ]),
         Tool::new(
             "duplicate-words",
@@ -642,21 +642,21 @@ fn text_stats(args: &Args) -> Result<Output> {
     let unique: HashSet<String> = words.iter().map(|word| word.to_lowercase()).collect();
     let data = json!({
         "words": words.len(),
-        "uniqueWords": unique.len(),
+        "unique_words": unique.len(),
         "characters": characters,
-        "charactersNoSpaces": no_spaces,
+        "characters_no_spaces": no_spaces,
         "bytes": text.len(),
         "lines": all_lines.len(),
-        "blankLines": blank,
-        "longestLine": longest,
+        "blank_lines": blank,
+        "longest_line": longest,
         "sentences": sentences,
         "paragraphs": paragraphs,
-        "averageWordsPerSentence": if sentences == 0 { 0.0 } else { ((words.len() as f64 / sentences as f64) * 10.0).round() / 10.0 },
-        "readingTime": duration(reading),
-        "readingSeconds": (reading * 60.0).round(),
-        "speakingTime": duration(speaking),
-        "speakingSeconds": (speaking * 60.0).round(),
-        "fleschReadingEase": flesch,
+        "average_words_per_sentence": if sentences == 0 { 0.0 } else { ((words.len() as f64 / sentences as f64) * 10.0).round() / 10.0 },
+        "reading_time": duration(reading),
+        "reading_seconds": (reading * 60.0).round(),
+        "speaking_time": duration(speaking),
+        "speaking_seconds": (speaking * 60.0).round(),
+        "flesch_reading_ease": flesch,
     });
     let mut out = String::new();
     for (key, value) in data.as_object().into_iter().flatten() {
@@ -1229,7 +1229,7 @@ fn text_clean(args: &Args) -> Result<Output> {
         .saturating_sub(result.chars().count());
     Ok(Output::with(
         result.clone(),
-        json!({ "result": result, "charactersRemoved": removed, "paragraphs": paragraphs.len() }),
+        json!({ "result": result, "characters_removed": removed, "paragraphs": paragraphs.len() }),
     ))
 }
 
@@ -1302,7 +1302,7 @@ fn word_frequency(args: &Args) -> Result<Output> {
         .collect();
     Ok(Output::with(
         out,
-        json!({ "totalWords": total, "words": items }),
+        json!({ "total_words": total, "words": items }),
     ))
 }
 

@@ -7,17 +7,24 @@ use super::decode::Source;
 use super::dsp::{Chain, Stage};
 use super::encode::{Spec, Summary, Writer, extend, round};
 use crate::output::{self, Output};
-use crate::spec::{Args, Invalid, Param, choice, file, out};
+use crate::spec::{Args, Invalid, Param, choice, file, int, out};
 
 pub const INPUT: Param = file(
     "input",
-    "Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, AIFF, CAF, MKV/WebM audio, or the audio track of an MP4/MOV video",
+    "Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, AIFF, CAF, MKV/WebM audio, or the audio track of an MP4/MOV video",
 )
 .pos();
 pub const FORMAT: Param = choice(
     "format",
-    "Output format; defaults to the output file's extension, otherwise WAV",
-    &["wav", "flac", "aiff"],
+    "Output format: wav, flac or aiff (lossless), mp3, aac/m4a (AAC in M4A), opus or ogg (Vorbis); defaults to the output file's extension, otherwise WAV",
+    &["wav", "flac", "aiff", "mp3", "aac", "m4a", "opus", "ogg"],
+)
+.optional();
+pub const BITRATE: Param = int(
+    "bitrate",
+    "Bitrate in kbps for mp3, aac/m4a, opus and ogg output; defaults to 192 for MP3, 160 for AAC and Vorbis, 128 for Opus (stereo; half for mono)",
+    8,
+    512,
 )
 .optional();
 pub const BITS: Param = choice(
@@ -26,12 +33,19 @@ pub const BITS: Param = choice(
     &["auto", "16", "24", "32f"],
 )
 .default("auto");
-pub const OUTPUT: Param = out("Output audio file (.wav, .flac or .aiff), or a folder");
-pub const AUDIO_EXTS: [&str; 4] = ["wav", "flac", "aiff", "aif"];
+pub const OUTPUT: Param =
+    out("Output audio file (.wav, .flac, .aiff, .mp3, .m4a, .aac, .opus or .ogg), or a folder");
+pub const AUDIO_EXTS: [&str; 10] = [
+    "wav", "flac", "aiff", "aif", "mp3", "m4a", "aac", "opus", "ogg", "oga",
+];
 pub const SECONDS_MAX: f64 = 86_400.0;
 
 pub fn invalid(message: impl Into<String>) -> anyhow::Error {
     anyhow::Error::new(Invalid(message.into()))
+}
+
+pub fn unsupported(message: impl Into<String>) -> anyhow::Error {
+    crate::spec::unsupported(message)
 }
 
 pub fn check_output_ext(args: &Args, allowed: &[&str]) -> Result<()> {

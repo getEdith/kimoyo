@@ -1,6 +1,6 @@
 # Calculators and converters
 
-55 tools.
+58 tools.
 
 - [`add-days`](#add-days): Add or subtract years, months, weeks, days, hours and minutes to a date
 - [`age-calculator`](#age-calculator): Exact age in years, months and days, totals in months, weeks and days, and the next birthday
@@ -33,6 +33,7 @@
 - [`pace-calculator`](#pace-calculator): Running pace, finish time or distance from the other two, with speed and race time predictions
 - [`percentage-calculator`](#percentage-calculator): Work out X% of Y, X as a percent of Y, Y increased or decreased by X%, or the whole when X is P% of it
 - [`percentage-change`](#percentage-change): Percent change and percent difference between an old and a new value
+- [`pomodoro-timer`](#pomodoro-timer): Run focus and break rounds (25/5 with a long break by default) in the terminal
 - [`prime-checker`](#prime-checker): Check whether a number is prime, factorize it, count divisors and find the next and previous primes
 - [`proportion-calculator`](#proportion-calculator): Solve A/B = C/X for X (the rule of three)
 - [`qr-generator`](#qr-generator): Make a QR code for text, a URL, Wi-Fi, a vCard contact, email, SMS or a phone number, as PNG, SVG, JPG or WebP
@@ -49,6 +50,8 @@
 - [`scientific-calculator`](#scientific-calculator): Evaluate math safely: + - \* / % ^ !, parentheses, sin cos tan and inverses, logs, roots, nCr, constants pi e tau phi, degrees or radians, and variables across lines
 - [`simple-interest`](#simple-interest): Simple interest I = P x r x t and the final amount
 - [`sip-calculator`](#sip-calculator): Future value of a monthly SIP (systematic investment plan) with optional yearly step-up
+- [`stopwatch`](#stopwatch): A terminal stopwatch: press Enter for a lap, type q and Enter to stop
+- [`timer`](#timer): Count down a duration in the terminal and ring the bell when it ends
 - [`timezone-converter`](#timezone-converter): Convert a date-time from one time zone to others (IANA zones, city names or offsets)
 - [`tip-calculator`](#tip-calculator): Tip, total and each person's share of a bill
 - [`unit-converter`](#unit-converter): Convert length, weight, temperature, speed, area, volume, data size (SI and IEC), time, pressure, energy, power, data rate, fuel economy, angle, frequency, force and torque
@@ -97,6 +100,8 @@ Over MCP (`run_tool`):
 | `hours` | integer, -8760000 to 8760000 | no | `0` | Hours to add |
 | `minutes` | integer, -525600000 to 525600000 | no | `0` | Minutes to add |
 | `timezone` | text, 1 to 64 characters | no |  | IANA time zone such as Europe/London, a city like Tokyo, or an offset like +05:30; defaults to this computer's zone |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `date-calculator`, `add-subtract-days`, `date-add`.
 
@@ -134,6 +139,8 @@ Over MCP (`run_tool`):
 | `birth` | text, 1 to 100 characters | yes |  | Date of birth, e.g. 1990-05-17 |
 | `at` | text, 1 to 100 characters | no | `today` | Date to measure the age at |
 | `timezone` | text, 1 to 64 characters | no |  | IANA time zone such as Europe/London, a city like Tokyo, or an offset like +05:30; defaults to this computer's zone |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `birthday-calculator`.
 
@@ -177,6 +184,8 @@ Over MCP (`run_tool`):
 | `style` | one of: words, cheque | no | `words` | words: ... Dollars and Fifty Cents; cheque: ... and 50/100 dollars |
 | `system` | one of: auto, international, indian | no | `auto` | Grouping; auto uses lakh and crore for INR and PKR |
 | `only` | boolean | no | `false` | End with "Only", as cheques often do |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `check-writer`, `cheque-amount-in-words`, `currency-to-words`.
 
@@ -215,6 +224,8 @@ Over MCP (`run_tool`):
 | `height` | integer, 1 to 1000000 | yes |  | Height |
 | `new_width` | number, 0.001 to 10000000 | no |  | Resize to this width and solve the height |
 | `new_height` | number, 0.001 to 10000000 | no |  | Resize to this height and solve the width |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `aspect-ratio-calculator`, `image-aspect-ratio`.
 
@@ -242,6 +253,8 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `values` or `values_file` | text, 1 to 1000000 characters | yes |  | Numbers separated by commas, spaces or new lines |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `mean-median-mode`.
 
@@ -278,6 +291,8 @@ Over MCP (`run_tool`):
 | `weight` | number, 1 to 1500 | yes |  | Body weight in kg (metric) or lb (imperial) |
 | `height` | number, 10 to 300 | yes |  | Height in cm (metric) or inches (imperial) |
 | `units` | one of: metric, imperial | no | `metric` | Unit system |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `body-mass-index`.
 
@@ -309,6 +324,8 @@ Over MCP (`run_tool`):
 | `start` | number, 0 to 1000000000000 | yes |  | Starting value (greater than zero) |
 | `end` | number, 0 to 1000000000000 | yes |  | Ending value |
 | `years` | number, 0.01 to 1000 | yes |  | Number of years |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `cagr`.
 
@@ -345,6 +362,8 @@ Over MCP (`run_tool`):
 | `height` | number, 30 to 280 | yes |  | Height in cm (metric) or inches (imperial) |
 | `units` | one of: metric, imperial | no | `metric` | Unit system |
 | `activity` | one of: sedentary, light, moderate, active, very-active | no | `sedentary` | Activity level |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `tdee-calculator`, `bmr-calculator`.
 
@@ -385,6 +404,8 @@ Over MCP (`run_tool`):
 | `years` | number, 0.08 to 100 | yes |  | Time in years |
 | `compounding` | one of: annually, semiannually, quarterly, monthly, weekly, daily, continuously | no | `monthly` | How often interest is added |
 | `contribution` | number, 0 to 10000000000 | no | `0` | Amount added at the end of every month |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `compound-interest-calculator`, `investment-calculator`.
 
@@ -416,6 +437,8 @@ Over MCP (`run_tool`):
 | `target` | text, 1 to 100 characters | yes |  | Date or date-time: 2026-12-06, 2026-12-06 14:30, an RFC 3339 or RFC 9557 timestamp, Dec 6 2026, a Unix timestamp, now, today, tomorrow or yesterday |
 | `from` | text, 1 to 100 characters | no | `now` | Moment to count from |
 | `timezone` | text, 1 to 64 characters | no |  | IANA time zone such as Europe/London, a city like Tokyo, or an offset like +05:30; defaults to this computer's zone |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `days-until`, `days-since`, `countdown`.
 
@@ -453,6 +476,8 @@ Over MCP (`run_tool`):
 | `from` | text, 1 to 100 characters | yes |  | Date or date-time: 2026-12-06, 2026-12-06 14:30, an RFC 3339 or RFC 9557 timestamp, Dec 6 2026, a Unix timestamp, now, today, tomorrow or yesterday |
 | `to` | text, 1 to 100 characters | no | `now` | Date or date-time: 2026-12-06, 2026-12-06 14:30, an RFC 3339 or RFC 9557 timestamp, Dec 6 2026, a Unix timestamp, now, today, tomorrow or yesterday |
 | `timezone` | text, 1 to 64 characters | no |  | IANA time zone such as Europe/London, a city like Tokyo, or an offset like +05:30; defaults to this computer's zone |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `days-between-dates`, `date-duration`, `time-between-dates`.
 
@@ -488,6 +513,8 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `notation` | text, 1 to 200 characters | no | `1d6` | Dice like 3d6+2, 1d20+1d4-1, 4d6kh3 (keep highest), 2d20kl1 (keep lowest), d% or coin |
 | `times` | integer, 1 to 1000 | no | `1` | How many times to roll the whole notation (or coins to flip) |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `roll-dice`, `coin-flip`, `coin-flipper`.
 
@@ -525,6 +552,8 @@ Over MCP (`run_tool`):
 | `price` | number, 0 to 1000000000000 | yes |  | Original price |
 | `discounts` | text, 1 to 200 characters | yes |  | Percent discounts applied one after another, e.g. "20, 10" |
 | `tax` | number, 0 to 100 | no | `0` | Sales tax percent added after discounts |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `sale-price-calculator`, `percent-off-calculator`.
 
@@ -563,6 +592,8 @@ Over MCP (`run_tool`):
 | `height` | integer, 1 to 1000000 | yes |  | Height in pixels |
 | `diagonal` | number, 0.1 to 1000 | no |  | Screen diagonal in inches (or give dpi) |
 | `dpi` | number, 1 to 10000 | no |  | Print resolution in dots per inch (or give diagonal) |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `ppi-calculator`, `print-size-calculator`.
 
@@ -596,6 +627,8 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `expression` | text, 1 to 2000 characters | yes |  | Durations joined by + or -: 1h 30m, 2:20:00 (h:mm:ss), 1:30 (h:mm), PT1H30M, 2 days; a term may end in \* n or / n |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `time-calculator`, `hours-calculator`, `iso-8601-duration`.
 
@@ -628,6 +661,8 @@ Over MCP (`run_tool`):
 | `hours` | number, 0 to 24 | no | `24` | Hours used per day |
 | `rate` | number, 0 to 100 | yes |  | Electricity price per kWh |
 | `quantity` | integer, 1 to 100000 | no | `1` | Number of identical devices |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `power-cost-calculator`, `energy-cost-calculator`.
 
@@ -663,6 +698,8 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `base` | number, -1000000000000000 to 1000000000000000 | yes |  | Base |
 | `exponent` | number, -1000000 to 1000000 | yes |  | Exponent |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `power-calculator`, `exponents`.
 
@@ -696,6 +733,8 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `n` | integer, 0 to 20000 | yes |  | Whole number |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `factorial`.
 
@@ -729,6 +768,8 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `expression` | text, 1 to 2000 characters | yes |  | Expression such as 1/2 + 3/4 \* (2/3)^2; decimals like 0.25 are exact |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `fraction-simplifier`, `decimal-to-fraction`.
 
@@ -772,6 +813,8 @@ Over MCP (`run_tool`):
 | `price_unit` | one of: liter, gallon, imp-gallon | no | `liter` | Volume the price is quoted per |
 | `round_trip` | boolean | no | `false` | Double the distance for a return trip |
 | `passengers` | integer, 1 to 100 | no | `1` | People sharing the cost |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `trip-cost-calculator`, `gas-cost-calculator`.
 
@@ -799,6 +842,8 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `numbers` | text, 1 to 5000 characters | yes |  | Two or more whole numbers separated by commas or spaces |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `gcd-calculator`, `lcm-calculator`, `hcf-calculator`.
 
@@ -830,6 +875,8 @@ Over MCP (`run_tool`):
 | `amount` | number, 0 to 1000000000000 | yes |  | Amount of money today |
 | `rate` | number, -50 to 100 | yes |  | Annual inflation rate in percent (negative for deflation) |
 | `years` | number, 0 to 200 | yes |  | Number of years |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `purchasing-power-calculator`.
 
@@ -859,6 +906,8 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `date` | text, 1 to 100 characters | no | `now` | Date or date-time: 2026-12-06, 2026-12-06 14:30, an RFC 3339 or RFC 9557 timestamp, Dec 6 2026, a Unix timestamp, now, today, tomorrow or yesterday |
 | `timezone` | text, 1 to 64 characters | no |  | IANA time zone such as Europe/London, a city like Tokyo, or an offset like +05:30; defaults to this computer's zone |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `iso-date-formatter`, `date-format-converter`.
 
@@ -899,6 +948,8 @@ Over MCP (`run_tool`):
 | `months` | integer, 1 to 1200 | no |  | Term in months (or give years) |
 | `extra_payment` | number, 0 to 1000000000000 | no | `0` | Extra amount paid toward principal every month |
 | `schedule` | one of: none, yearly, monthly | no | `none` | Amortization schedule to include |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `emi-calculator`, `car-loan-calculator`, `personal-loan-calculator`, `amortization-calculator`.
 
@@ -934,6 +985,8 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `value` | number, 0 to 1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 | yes |  | Positive number to take the logarithm of |
 | `base` | number, 0 to 1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 | no | `10` | Logarithm base (positive, not 1) |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `log-calculator`.
 
@@ -963,6 +1016,8 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `a` | integer, -1000000000000000000 to 1000000000000000000 | yes |  | Dividend |
 | `b` | integer, -1000000000000000000 to 1000000000000000000 | yes |  | Divisor (not zero) |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `mod-calculator`.
 
@@ -1011,6 +1066,8 @@ Over MCP (`run_tool`):
 | `pmi` | number, 0 to 10 | no | `0` | PMI per year, percent of the loan, charged until the balance is 80% of the price |
 | `extra_payment` | number, 0 to 1000000000000 | no | `0` | Extra principal paid every month |
 | `schedule` | one of: none, yearly, monthly | no | `yearly` | Amortization schedule to include |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `home-loan-calculator`, `mortgage-payment-calculator`.
 
@@ -1054,6 +1111,8 @@ Over MCP (`run_tool`):
 | `case` | one of: lower, title, upper, sentence | no | `lower` | Letter case |
 | `ordinal` | boolean | no | `false` | Write an ordinal (twenty-first) instead of a cardinal number |
 | `and` | boolean | no | `false` | British style: one hundred and twenty-three |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `number-speller`.
 
@@ -1097,6 +1156,8 @@ Over MCP (`run_tool`):
 | `unit` | one of: km, mi | no | `km` | Distance unit for distance and pace |
 | `time` | text, 1 to 30 characters | no |  | Finish time like 1:45:00, 25:30 or 1h 5m (or leave out to solve it) |
 | `pace` | text, 1 to 30 characters | no |  | Pace per unit like 5:30 (or leave out to solve it) |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `running-pace-calculator`, `race-time-predictor`.
 
@@ -1139,6 +1200,8 @@ Over MCP (`run_tool`):
 | `mode` | one of: of, what-percent, increase, decrease, whole | no | `of` | of: X% of Y; what-percent: X is what % of Y; increase/decrease: Y changed by X%; whole: X is Y% of what |
 | `x` | number, -1000000000000000 to 1000000000000000 | yes |  | First number (the percent for of/increase/decrease, the part for what-percent/whole) |
 | `y` | number, -1000000000000000 to 1000000000000000 | yes |  | Second number (the base, or the percent for whole) |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `percent-calculator`, `percent-of`, `what-percent`, `percentage-increase`, `percentage-decrease`.
 
@@ -1168,8 +1231,49 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `from` | number, -1000000000000000 to 1000000000000000 | yes |  | Old value |
 | `to` | number, -1000000000000000 to 1000000000000000 | yes |  | New value |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `percent-change`, `percentage-difference`.
+
+## pomodoro-timer
+
+Run focus and break rounds (25/5 with a long break by default) in the terminal
+
+Classic four rounds:
+
+```bash
+kimoyo pomodoro-timer
+```
+
+Two 50 minute rounds:
+
+```bash
+kimoyo pomodoro-timer --focus 50 --short-break 10 --rounds 2
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "pomodoro-timer",
+  "arguments": {}
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `focus` | integer, 1 to 180 | no | `25` | Focus minutes per round |
+| `short_break` | integer, 1 to 60 | no | `5` | Short break minutes |
+| `long_break` | integer, 1 to 120 | no | `15` | Long break minutes, after every fourth round |
+| `rounds` | integer, 1 to 16 | no | `4` | Focus rounds to run |
+| `quiet` | boolean | no | `false` | Do not ring the terminal bell between phases |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
+
+Interactive: runs in a terminal and is not offered over MCP.
+
+Aliases: `pomodoro`.
 
 ## prime-checker
 
@@ -1201,6 +1305,8 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `number` | integer, 0 to 9223372036854775807 | yes |  | Whole number to check |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `prime-factorization`, `next-prime`.
 
@@ -1232,6 +1338,8 @@ Over MCP (`run_tool`):
 | `a` | number, -1000000000000000 to 1000000000000000 | yes |  | A in A/B = C/X |
 | `b` | number, -1000000000000000 to 1000000000000000 | yes |  | B in A/B = C/X |
 | `c` | number, -1000000000000000 to 1000000000000000 | yes |  | C in A/B = C/X |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `rule-of-three`.
 
@@ -1294,6 +1402,7 @@ Over MCP (`run_tool`):
 | `fg` | text, 1 to 40 characters | no | `#000000` | Module color |
 | `bg` | text, 1 to 40 characters | no | `#ffffff` | Background color (transparent allowed) |
 | `output` | output path | no |  | Output image file |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -1325,6 +1434,8 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `input` | 1 to 100 paths to existing files | yes |  | Images that contain QR codes |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `qr-reader`, `qr-decoder`.
 
@@ -1362,6 +1473,8 @@ Over MCP (`run_tool`):
 | `a` | number, -1000000000000 to 1000000000000 | yes |  | Coefficient of x^2 (not zero) |
 | `b` | number, -1000000000000 to 1000000000000 | yes |  | Coefficient of x |
 | `c` | number, -1000000000000 to 1000000000000 | yes |  | Constant term |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `quadratic-equation-solver`.
 
@@ -1404,6 +1517,8 @@ Over MCP (`run_tool`):
 | `decimals` | integer, 0 to 10 | no | `0` | Decimal places; 0 gives whole numbers |
 | `unique` | boolean | no | `false` | No repeated numbers |
 | `sort` | boolean | no | `false` | Sort the results in ascending order |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `random-number-generator`, `lottery-numbers`.
 
@@ -1441,6 +1556,8 @@ Over MCP (`run_tool`):
 | `mode` | one of: pick, shuffle, teams | no | `pick` | pick: choose winners without repeats; shuffle: reorder the whole list; teams: split into groups |
 | `count` | integer, 1 to 10000 | no | `1` | Winners to pick, or number of teams |
 | `keep_duplicates` | boolean | no | `false` | Treat repeated entries as separate tickets |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `random-name-picker`, `raffle-picker`, `list-randomizer`, `team-generator`.
 
@@ -1473,6 +1590,8 @@ Over MCP (`run_tool`):
 | `b` | number, 0 to 1000000000000000 | yes |  | Second term |
 | `scale_a` | number, 0 to 1000000000000000 | no |  | Scale so the first term becomes this, and solve the second |
 | `scale_b` | number, 0 to 1000000000000000 | no |  | Scale so the second term becomes this, and solve the first |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `ratio-simplifier`.
 
@@ -1510,6 +1629,8 @@ Over MCP (`run_tool`):
 | `date` | text, 1 to 100 characters | yes |  | Date or date-time: 2026-12-06, 2026-12-06 14:30, an RFC 3339 or RFC 9557 timestamp, Dec 6 2026, a Unix timestamp, now, today, tomorrow or yesterday |
 | `now` | text, 1 to 100 characters | no | `now` | Reference moment |
 | `timezone` | text, 1 to 64 characters | no |  | IANA time zone such as Europe/London, a city like Tokyo, or an offset like +05:30; defaults to this computer's zone |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `time-ago`.
 
@@ -1547,6 +1668,8 @@ Over MCP (`run_tool`):
 | `height` | integer, 1 to 1000000 | yes |  | Height in pixels |
 | `scale` | number, 1 to 10000 | no |  | Scale both sides by this percent |
 | `dpi` | integer, 1 to 10000 | no | `300` | Print resolution for the print size |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `megapixel-calculator`, `screen-resolution-calculator`.
 
@@ -1580,6 +1703,8 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `input` | text, 1 to 20 characters | yes |  | A number like 2026 or a numeral like MMXXVI |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `roman-numeral-converter`, `roman-to-number`, `number-to-roman`.
 
@@ -1614,6 +1739,8 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `rate` | number, 0.01 to 1000 | no |  | Annual return in percent (or give years) |
 | `years` | number, 0.01 to 1000 | no |  | Years to double (or give rate) |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `doubling-time`.
 
@@ -1653,6 +1780,8 @@ Over MCP (`run_tool`):
 | `rate` | number, 0 to 100 | no | `0` | Annual interest rate in percent, compounded monthly |
 | `years` | number, 0.08 to 100 | no |  | Deadline in years (or give monthly) |
 | `monthly` | number, 0.01 to 10000000000 | no |  | Amount saved every month (or give years) |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `savings-goal-calculator`.
 
@@ -1693,6 +1822,8 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `expression` or `expression_file` | text, 1 to 10000 characters | yes |  | Expression such as 2^10 + sqrt(16) \* sin(30); separate several with ; or new lines and assign with x = ... |
 | `angle` | one of: deg, rad, grad | no | `deg` | Angle unit for trigonometry |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `scientific-calculator-pro`, `calculator`, `math-evaluator`.
 
@@ -1724,6 +1855,8 @@ Over MCP (`run_tool`):
 | `principal` | number, 0 to 1000000000000 | yes |  | Principal amount |
 | `rate` | number, 0 to 100 | yes |  | Annual interest rate in percent |
 | `years` | number, 0 to 100 | yes |  | Time in years (use decimals for months, e.g. 0.5) |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `simple-interest-calculator`.
 
@@ -1762,8 +1895,79 @@ Over MCP (`run_tool`):
 | `rate` | number, 0 to 100 | yes |  | Expected annual return in percent |
 | `years` | integer, 1 to 60 | yes |  | Investment period in years |
 | `step_up` | number, 0 to 100 | no | `0` | Increase the monthly amount by this percent every year |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `mutual-fund-calculator`.
+
+## stopwatch
+
+A terminal stopwatch: press Enter for a lap, type q and Enter to stop
+
+Start a stopwatch:
+
+```bash
+kimoyo stopwatch
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "stopwatch",
+  "arguments": {}
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `max_minutes` | integer, 1 to 1440 | no | `1440` | Stop on its own after this many minutes |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
+
+Interactive: runs in a terminal and is not offered over MCP.
+
+Aliases: `lap-timer`.
+
+## timer
+
+Count down a duration in the terminal and ring the bell when it ends
+
+Five minute timer:
+
+```bash
+kimoyo timer 5m --label Tea
+```
+
+Ninety seconds without the bell:
+
+```bash
+kimoyo timer 90s --quiet
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "timer",
+  "arguments": {
+    "duration": "5m",
+    "label": "Tea"
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `duration` | text, 1 to 32 characters | yes |  | How long, such as 90, 90s, 25m, 1h30m or 01:30:00 |
+| `label` | text, 1 to 80 characters | no |  | What the timer is for, shown while it runs |
+| `quiet` | boolean | no | `false` | Do not ring the terminal bell at the end |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
+
+Interactive: runs in a terminal and is not offered over MCP.
+
+Aliases: `countdown-clock`.
 
 ## timezone-converter
 
@@ -1793,6 +1997,8 @@ Over MCP (`run_tool`):
 | `time` | text, 1 to 100 characters | no | `now` | Date or date-time: 2026-12-06, 2026-12-06 14:30, an RFC 3339 or RFC 9557 timestamp, Dec 6 2026, a Unix timestamp, now, today, tomorrow or yesterday |
 | `from` | text, 1 to 64 characters | no |  | Zone the time is in; defaults to this computer's zone |
 | `to` | text, 1 to 2000 characters | yes |  | Target zones separated by commas, e.g. Asia/Tokyo, Europe/Berlin, UTC |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `tz-converter`, `time-zone-converter`, `meeting-time-converter`.
 
@@ -1832,6 +2038,8 @@ Over MCP (`run_tool`):
 | `tip` | number, 0 to 100 | no | `15` | Tip percent |
 | `people` | integer, 1 to 1000 | no | `1` | Number of people splitting |
 | `round_up` | boolean | no | `false` | Round each person's share up to a whole amount |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `split-bill`, `bill-splitter`.
 
@@ -1876,6 +2084,8 @@ Over MCP (`run_tool`):
 | `from` | text, 1 to 40 characters | yes |  | Unit to convert from, e.g. km, lb, F, GiB, mph, L/100km |
 | `to` | text, 1 to 40 characters | no |  | Unit to convert to; leave out to see the value in every unit of that quantity |
 | `quantity` | one of: auto, length, mass, temperature, speed, area, volume, data, time, pressure, energy, power, data-rate, fuel-economy, angle, frequency, force, torque | no | `auto` | Kind of quantity; auto detects it from the units |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `unit-convert`, `length-converter`, `distance-converter`, `weight-converter`, `mass-converter`, `temperature-converter`, `speed-converter`, `area-converter`, `volume-converter`, `bytes-converter`, `data-storage-converter`, `time-converter`, `pressure-converter`, `energy-converter`, `power-converter`, `data-rate-converter`, `bandwidth-converter`, `fuel-economy-converter`, `angle-converter`, `frequency-converter`, `force-converter`, `torque-converter`.
 
@@ -1905,6 +2115,8 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `items` or `items_file` | text, 1 to 100000 characters | yes |  | Lines like `Small: 2.49 / 500` or `4.99/1200` |
 | `per` | number, 0.0001 to 1000000000 | no | `1` | Show the price per this many units, e.g. 100 for per 100 g |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `unit-price-calculator`, `price-per-unit`.
 
@@ -1934,6 +2146,8 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `date` | text, 1 to 100 characters | no | `today` | Date or date-time: 2026-12-06, 2026-12-06 14:30, an RFC 3339 or RFC 9557 timestamp, Dec 6 2026, a Unix timestamp, now, today, tomorrow or yesterday |
 | `timezone` | text, 1 to 64 characters | no |  | IANA time zone such as Europe/London, a city like Tokyo, or an offset like +05:30; defaults to this computer's zone |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `iso-week-number`, `what-week-is-it`.
 
@@ -1963,6 +2177,8 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `values` | text, 1 to 20000 characters | yes |  | Values separated by commas or spaces |
 | `weights` | text, 1 to 20000 characters | yes |  | Weights in the same order, as many as values |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `weighted-average-calculator`.
 
@@ -2002,6 +2218,8 @@ Over MCP (`run_tool`):
 | `add` | integer, -100000 to 100000 | no |  | Working days to add to start; negative goes back (or give end) |
 | `holidays` | text, 1 to 20000 characters | no |  | Holiday dates to skip, separated by commas or spaces, e.g. 2026-12-25, 2027-01-01 |
 | `weekend` | one of: sat-sun, fri-sat, sun, sat, none | no | `sat-sun` | Which days are the weekend |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `business-days-calculator`, `workday-calculator`.
 
@@ -2031,5 +2249,7 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `zones` | text, 1 to 2000 characters | no |  | Zones separated by commas; defaults to major cities |
 | `at` | text, 1 to 100 characters | no | `now` | Moment to show |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `world-time`.

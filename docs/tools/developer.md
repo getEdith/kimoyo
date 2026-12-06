@@ -1,6 +1,6 @@
 # Developer
 
-67 tools.
+71 tools.
 
 - [`ascii-table`](#ascii-table): ASCII table with decimal, hex, octal, binary, character and control-code names
 - [`base32`](#base32): Encode or decode base32 (RFC 4648 standard or extended hex, or Crockford)
@@ -23,10 +23,12 @@
 - [`gitignore`](#gitignore): Build a .gitignore from built-in templates (Node, Python, Go, Rust, Java, Next.js, Vite, macOS, Windows, JetBrains, VS Code...), merged without duplicates
 - [`hex-decode`](#hex-decode): Decode hexadecimal bytes (any spacing, 0x or \x prefixes) back to text or a file
 - [`hex-encode`](#hex-encode): Encode text or a file as hexadecimal bytes
+- [`html-bundle`](#html-bundle): Combine HTML, CSS and JavaScript (inline text or files) into one self-contained HTML file that opens in any browser: linked stylesheets, scripts, images, fonts and CSS url() assets are inlined as data URIs, with optional minifying
 - [`html-decode`](#html-decode): Decode HTML entities (named, decimal and hex) back to plain characters
 - [`html-encode`](#html-encode): Escape text as HTML entities: just the special characters, or every non-ASCII character too
 - [`html-format`](#html-format): Pretty-print HTML with consistent indentation, keeping pre, textarea, script and style content intact
 - [`html-minify`](#html-minify): Minify HTML: drop comments and collapse whitespace, keeping pre and textarea exact and minifying inline CSS
+- [`http-client`](#http-client): Send a real HTTP or HTTPS request over the network (GET, POST, PUT, PATCH, DELETE, HEAD) with headers, query, JSON, form, raw, file or multipart bodies, basic or bearer auth, redirects and a timeout, then show the status, headers, timing and body. Also runs a pasted curl command. This is the only Kimoyo tool that reaches the network
 - [`http-headers`](#http-headers): Reference for common HTTP request, response and security headers with examples
 - [`http-snippet`](#http-snippet): Generate an HTTP request as curl, fetch, axios, Python, Go, PHP, HTTPie or Rust code from method, URL, headers and body
 - [`http-status`](#http-status): Look up HTTP status codes by number, class (4xx) or keyword, or list them all
@@ -37,6 +39,7 @@
 - [`jwk-inspect`](#jwk-inspect): Inspect a JWK or JWKS: key type, size, curve, use, algorithm, private parts, RFC 7638 thumbprints and problems
 - [`jwt-decode`](#jwt-decode): Decode a JSON Web Token: header, claims, issued/expiry times and status, with optional signature verification
 - [`jwt-sign`](#jwt-sign): Create a signed JSON Web Token with HS256/384/512, RS256/384/512, PS256/384/512, ES256/384 or EdDSA
+- [`keyboard-test`](#keyboard-test): Show every key press with its name, modifiers and the raw bytes the terminal sends, until Esc or Ctrl+C
 - [`mime-lookup`](#mime-lookup): Find the MIME type for a file extension or name, or the extensions for a MIME type
 - [`nanoid`](#nanoid): Generate compact, URL-safe Nano IDs with a custom size or alphabet
 - [`number-base`](#number-base): Convert whole numbers of any size between bases 2 to 36 (binary, octal, decimal, hex, base36...)
@@ -57,6 +60,7 @@
 - [`sql-in-clause`](#sql-in-clause): Turn a list of values into a SQL IN (...) clause with correct quoting
 - [`sql-minify`](#sql-minify): Minify SQL: strip comments and collapse whitespace, keeping strings and quoted names intact
 - [`subnet`](#subnet): IPv4 and IPv6 subnet calculator: network, broadcast, masks, host range, address count and type
+- [`system-info`](#system-info): Describe this machine and terminal: OS, version, architecture, CPU, memory, terminal size and colors, locale, time zone and Kimoyo version
 - [`text-codes`](#text-codes): Convert text to binary, octal, decimal (ASCII) or hex codes and back
 - [`timestamp`](#timestamp): Convert between Unix time (s, ms, us, ns), ISO 8601, RFC 2822 and HTTP dates in any IANA time zone, with relative time
 - [`unicode-escape`](#unicode-escape): Escape text as \u sequences (JS, ES6, Python, Rust, CSS, HTML) or decode any of those escapes
@@ -107,6 +111,8 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `range` | one of: all, printable, control, extended | no | `all` | Which characters |
 | `query` | text, 1 to 50 characters | no |  | Only rows whose character, code or name contains this |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `ascii-chart`.
 
@@ -150,6 +156,8 @@ Over MCP (`run_tool`):
 | `direction` | one of: encode, decode | no | `encode` | Encode or decode |
 | `variant` | one of: standard, hex, crockford | no | `standard` | Alphabet |
 | `no_padding` | boolean | no | `false` | Leave out trailing = padding when encoding |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `base32-encoder`, `base32-decoder`.
 
@@ -194,6 +202,8 @@ Over MCP (`run_tool`):
 | `alphabet` | one of: bitcoin, ripple, flickr | no | `bitcoin` | Base58 alphabet |
 | `check` | boolean | no | `false` | Base58Check: append or verify a 4-byte double SHA-256 checksum |
 | `from_hex` | boolean | no | `false` | When encoding, read the text as hex bytes |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `base58-encode`, `base58-decode`, `base58check`.
 
@@ -236,6 +246,7 @@ Over MCP (`run_tool`):
 | `text` or `text_file` | text, 1 to 16777216 characters | yes |  | Base64 (standard or URL-safe, padding optional) or a data: URL |
 | `to_file` | boolean | no | `false` | Always save the decoded bytes to a file, even when they are text |
 | `output` | output path | no |  | File to write binary output to |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -282,6 +293,8 @@ Over MCP (`run_tool`):
 | `no_padding` | boolean | no | `false` | Leave out trailing = padding |
 | `data_url` | boolean | no | `false` | Produce a data: URL with the detected MIME type |
 | `wrap` | integer, 0 to 1000 | no | `0` | Break lines after this many characters (76 for MIME, 0 for none) |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `base64`, `base64-encoder`, `base64-url-encode`.
 
@@ -326,6 +339,8 @@ Over MCP (`run_tool`):
 | `direction` | one of: encode, decode | no | `encode` | Encode or decode |
 | `variant` | one of: ascii85, z85, rfc1924 | no | `ascii85` | Alphabet and framing |
 | `delimiters` | boolean | no | `false` | Wrap Ascii85 output in \<~ ~> |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `ascii85`, `z85`, `base85-decode`.
 
@@ -367,6 +382,8 @@ Over MCP (`run_tool`):
 | `mode` | text, 1 to 64 characters | yes |  | 755, 0644, 4755, rwxr-xr-x, -rw-r--r--, u=rwx,g=rx,o=, a+x or go-w |
 | `base` | text, 1 to 4 characters | no | `000` | Starting permissions for relative changes like a+x (octal) |
 | `umask` | boolean | no | `false` | Treat `mode` as a umask and show the resulting file and folder permissions |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `chmod-calculator`, `umask-calculator`.
 
@@ -403,6 +420,8 @@ Over MCP (`run_tool`):
 | `cidr` | text, 2 to 100 characters | yes |  | Network to split, such as 10.0.0.0/16 or 2001:db8::/48 |
 | `new_prefix` | integer, 0 to 128 | no |  | Prefix length of each piece |
 | `count` | integer, 2 to 4096 | no |  | Number of pieces wanted (rounded up to a power of two) |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `cidr-splitter`, `subnet-divider`.
 
@@ -444,6 +463,8 @@ Over MCP (`run_tool`):
 | `text` or `text_file` | text, 1 to 1000000 characters | yes |  | Text, or code points separated by spaces or commas |
 | `direction` | one of: auto, encode, decode | no | `auto` | encode text, decode code points, or auto-detect |
 | `format` | one of: unicode, hex, decimal | no | `unicode` | Notation for code points |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `code-point-converter`.
 
@@ -492,6 +513,8 @@ Over MCP (`run_tool`):
 | `breaking` | boolean | no | `false` | Mark as a breaking change with ! |
 | `breaking_note` | text, 1 to 1000 characters | no |  | Text for the BREAKING CHANGE footer |
 | `footers` | list of 0 to 20 strings | no | `[]` | Footers such as `Refs: #123` or `Reviewed-by: Ann` |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `commit-message`, `commitlint`.
 
@@ -537,6 +560,8 @@ Over MCP (`run_tool`):
 | `count` | integer, 1 to 100 | no | `5` | How many upcoming runs to list |
 | `zone` | text, 1 to 64 characters | no | `UTC` | Time zone the schedule runs in: an IANA name, UTC, an offset, or local |
 | `from` | text, 1 to 100 characters | no |  | Start listing after this time instead of now (any format `timestamp` accepts) |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `cron-helper`, `cron-explainer`, `crontab-guru`.
 
@@ -572,6 +597,8 @@ Over MCP (`run_tool`):
 | `css` or `css_file` | text, 1 to 16777216 characters | yes |  | CSS stylesheet |
 | `indent` | integer, 1 to 8 | no | `2` | Spaces per indentation level |
 | `tabs` | boolean | no | `false` | Indent with tabs |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `css-formatter`, `css-beautifier`.
 
@@ -606,6 +633,8 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `css` or `css_file` | text, 1 to 16777216 characters | yes |  | CSS stylesheet |
 | `keep_license` | boolean | no | `false` | Keep /\*! license \*/ comments |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `css-minifier`.
 
@@ -646,6 +675,8 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `command` or `command_file` | text, 5 to 1000000 characters | yes |  | The curl command, as copied from a browser or docs (bash, zsh or cmd quoting) |
 | `target` | one of: curl, fetch, axios, python, go, php, httpie, rust, all | no | `fetch` | Language to generate, or all |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `curl-converter`, `curl-to-fetch`, `curl-to-python`, `curl-to-go`, `curl-to-axios`, `curl-to-php`, `curl-to-rust`, `curl-to-httpie`.
 
@@ -687,6 +718,8 @@ Over MCP (`run_tool`):
 | `input` | path to an existing file | yes |  | File to embed |
 | `mime` | text, 3 to 255 characters | no |  | MIME type to use instead of the detected one |
 | `format` | one of: data-uri, css, html, markdown, base64 | no | `data-uri` | Output form |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `image-to-base64`, `file-to-base64`, `data-uri-generator`.
 
@@ -725,6 +758,8 @@ Over MCP (`run_tool`):
 | `ticket` | text, 1 to 40 characters | no |  | Ticket ID such as ABC-123 |
 | `max_length` | integer, 10 to 200 | no | `60` | Maximum branch name length |
 | `separator` | one of: -, \_ | no | `-` | Word separator |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `branch-name-generator`.
 
@@ -759,6 +794,8 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `query` | text, 1 to 100 characters | no |  | Keyword such as undo commit, rename branch, stash or tag |
 | `category` | one of: setup, basics, branches, remote, history, undo, stash, tags, rebase, inspect | no |  | Only this group |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `git-cheatsheet`, `git-undo`.
 
@@ -798,6 +835,8 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `url` | text, 1 to 2000 characters | yes |  | GitHub URL: repo, tree, blob, raw, commit, pull, issue, release, SSH clone or owner/repo |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `github-url-parser`, `github-raw-url`.
 
@@ -841,6 +880,8 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `templates` | list of 0 to 30 strings | no | `[]` | Templates to combine; leave empty to list them |
 | `extra` | list of 0 to 200 strings | no | `[]` | Extra patterns to append |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `gitignore-generator`.
 
@@ -883,6 +924,7 @@ Over MCP (`run_tool`):
 | `text` or `text_file` | text, 1 to 16777216 characters | yes |  | Hex digits; spaces, colons, commas, 0x and \x are ignored |
 | `to_file` | boolean | no | `false` | Always save the bytes to a file |
 | `output` | output path | no |  | File to write binary output to |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -930,8 +972,65 @@ Over MCP (`run_tool`):
 | `separator` | one of: none, space, colon, comma | no | `none` | Between bytes |
 | `uppercase` | boolean | no | `false` | Use A-F instead of a-f |
 | `prefix` | boolean | no | `false` | Prefix every byte with 0x |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `hex-encoder`, `text-to-hex`.
+
+## html-bundle
+
+Combine HTML, CSS and JavaScript (inline text or files) into one self-contained HTML file that opens in any browser: linked stylesheets, scripts, images, fonts and CSS url() assets are inlined as data URIs, with optional minifying
+
+HTML, CSS and JS into one page:
+
+```bash
+kimoyo html-bundle --html '<h1>Hello</h1><button id="go">Go</button>' --css 'h1 { color: teal; }' --js 'document.getElementById('\''go'\'').onclick = () => alert('\''hi'\'');' --title Playground -o out/playground.html
+```
+
+Inline local images:
+
+```bash
+kimoyo html-bundle --html '<img src="photo.png" alt="Photo">' --base-dir project -o out/photo.html
+```
+
+Minify a page:
+
+```bash
+kimoyo html-bundle --html-file page.html --minify -o out/page.min.html
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "html-bundle",
+  "arguments": {
+    "html": "<h1>Hello</h1><button id=\"go\">Go</button>",
+    "css": "h1 { color: teal; }",
+    "js": "document.getElementById('go').onclick = () => alert('hi');",
+    "title": "Playground",
+    "output": "out/playground.html"
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `html` | text, 1 to 16777216 characters | no |  | HTML page or body fragment; a fragment is wrapped in a full page |
+| `html_file` | path to an existing file | no |  | HTML file to bundle; relative asset paths resolve from its folder |
+| `css` | text, 1 to 16777216 characters | no |  | CSS to add in a \<style> tag |
+| `css_files` | 1 to 100 paths to existing files | no |  | CSS files to add, in order; their url() assets resolve from each file's folder |
+| `js` | text, 1 to 16777216 characters | no |  | JavaScript to add in a \<script> tag at the end of the body |
+| `js_files` | 1 to 100 paths to existing files | no |  | JavaScript files to add, in order |
+| `base_dir` | path to an existing folder | no |  | Folder that relative asset paths resolve from; defaults to the HTML file's folder, or the current folder |
+| `title` | text, 1 to 300 characters | no |  | Page title, used when wrapping a fragment or replacing the page's title |
+| `minify` | boolean | no | `false` | Minify the HTML, CSS and JavaScript |
+| `output` | output path | no |  | Output HTML file |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
+
+Writes files.
+
+Aliases: `html-playground`, `css-playground`, `html-inliner`, `single-file-html`.
 
 ## html-decode
 
@@ -963,6 +1062,8 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `text` or `text_file` | text, 1 to 16777216 characters | yes |  | Text with entities like &amp;, &eacute;, &#233; or &#xE9; |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `html-entity-decoder`, `html-unescape`.
 
@@ -1004,6 +1105,8 @@ Over MCP (`run_tool`):
 | `text` or `text_file` | text, 1 to 16777216 characters | yes |  | Text to escape |
 | `scope` | one of: minimal, non-ascii | no | `minimal` | minimal = & \< > " ', non-ascii = also every non-ASCII character |
 | `style` | one of: named, hex, decimal | no | `named` | Entity style for non-ASCII characters |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `html-entities`, `html-encoder`, `html-escape`.
 
@@ -1039,6 +1142,8 @@ Over MCP (`run_tool`):
 | `html` or `html_file` | text, 1 to 16777216 characters | yes |  | HTML markup |
 | `indent` | integer, 1 to 8 | no | `2` | Spaces per indentation level |
 | `tabs` | boolean | no | `false` | Indent with tabs |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `html-formatter`, `html-beautifier`.
 
@@ -1073,8 +1178,77 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `html` or `html_file` | text, 1 to 16777216 characters | yes |  | HTML markup |
 | `keep_comments` | boolean | no | `false` | Keep HTML comments |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `html-minifier`.
+
+## http-client
+
+Send a real HTTP or HTTPS request over the network (GET, POST, PUT, PATCH, DELETE, HEAD) with headers, query, JSON, form, raw, file or multipart bodies, basic or bearer auth, redirects and a timeout, then show the status, headers, timing and body. Also runs a pasted curl command. This is the only Kimoyo tool that reaches the network
+
+GET with a query:
+
+```bash
+kimoyo http-client http://127.0.0.1:8080/get --query 'q=kimoyo tools' page=2
+```
+
+POST JSON with a bearer token:
+
+```bash
+kimoyo http-client http://127.0.0.1:8080/items --method POST --json-body '{"name":"Zoë","admin":true}' --bearer secret-token
+```
+
+Run a curl command:
+
+```bash
+kimoyo http-client --curl 'curl -X PUT http://127.0.0.1:8080/items/7 -H '\''Content-Type: application/json'\'' -d '\''{"done":true}'\'''
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "http-client",
+  "arguments": {
+    "url": "http://127.0.0.1:8080/get",
+    "query": [
+      "q=kimoyo tools",
+      "page=2"
+    ]
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `url` | text, 1 to 8192 characters | no |  | URL to request; https:// is assumed when no scheme is given |
+| `curl` or `curl_file` | text, 5 to 1000000 characters | no |  | A curl command to run instead of `url`, as copied from a browser or docs; the other arguments override its parts |
+| `method` | one of: GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS | no |  | HTTP method; defaults to GET, or POST when a body is given |
+| `headers` | list of 1 to 200 strings | no |  | Request headers as "Name: value" |
+| `query` | list of 1 to 500 strings | no |  | Query parameters to append as key=value; they are URL-encoded |
+| `json_body` or `json_body_file` | text, 1 to 16777216 characters | no |  | JSON body; sets Content-Type: application/json |
+| `form` | list of 1 to 500 strings | no |  | URL-encoded form fields as key=value; sets Content-Type: application/x-www-form-urlencoded |
+| `data` or `data_file` | text, 1 to 16777216 characters | no |  | Raw text body, sent as given |
+| `body_file` | path to an existing file | no |  | Send this file's bytes as the body |
+| `multipart` | list of 1 to 200 strings | no |  | multipart/form-data fields as name=value, or name=@path to upload a file |
+| `content_type` | text, 1 to 200 characters | no |  | Content-Type for the body, overriding the default |
+| `user` | text, 1 to 1000 characters | no |  | Basic auth credentials as user:password |
+| `bearer` | text, 1 to 8000 characters | no |  | Bearer token for the Authorization header |
+| `max_redirects` | integer, 0 to 50 | no |  | Redirects to follow; 0 returns the redirect response itself. Defaults to 10, or to 0 for a curl command without -L |
+| `timeout` | number, 0.1 to 3600 | no |  | Give up after this many seconds for the whole request. Defaults to 30, or to the timeout set in the `curl` command |
+| `max_mb` | integer, 1 to 2048 | no | `100` | Largest response body to read, in megabytes |
+| `insecure` | boolean | no | `false` | Skip TLS certificate verification, like curl -k; only for local test servers |
+| `raw` | boolean | no | `false` | Print the body exactly as received instead of pretty-printing JSON |
+| `allow_error_status` | boolean | no | `false` | Return 4xx and 5xx responses as results instead of failing |
+| `output` | output path | no |  | Save the response body to this file; nothing is written without it, so pass it for binary or very large bodies |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
+
+Reaches the network: it sends requests to the URLs you give it.
+
+Writes files.
+
+Aliases: `api-tester`, `rest-client`, `http-request`, `curl-runner`, `postman-alternative`.
 
 ## http-headers
 
@@ -1106,6 +1280,8 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `query` | text, 1 to 100 characters | no |  | Header name or keyword (cache, cors, security); leave out to list all |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `http-headers-reference`, `http-header-lookup`.
 
@@ -1160,6 +1336,8 @@ Over MCP (`run_tool`):
 | `insecure` | boolean | no | `false` | Skip TLS certificate checks |
 | `follow` | boolean | no | `false` | Follow redirects |
 | `target` | one of: curl, fetch, axios, python, go, php, httpie, rust, all | no | `curl` | Language to generate, or all |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `curl-generator`, `fetch-generator`, `axios-generator`, `httpie-generator`, `python-requests-generator`.
 
@@ -1199,6 +1377,8 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `query` | text, 1 to 100 characters | no |  | Code (404), class (5xx) or keyword (redirect, rate limit); leave out to list all |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `http-status-codes`, `status-code-lookup`.
 
@@ -1238,6 +1418,8 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `ip` | text, 1 to 200 characters | yes |  | IPv4 or IPv6 address, an integer, 0x hex, or dotted binary |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `ip-converter`, `ip-to-decimal`, `ip-to-binary`.
 
@@ -1272,6 +1454,8 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `start` | text, 2 to 200 characters | yes |  | First address, or a whole range like 10.0.0.0 - 10.0.3.255 |
 | `end` | text, 2 to 100 characters | no |  | Last address |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `range-to-cidr`.
 
@@ -1313,6 +1497,8 @@ Over MCP (`run_tool`):
 | `text` or `text_file` | text, 1 to 1073741824 characters | yes |  | The text to escape, or the JSON string to unescape |
 | `mode` | one of: escape, unescape | no | `escape` | Escape or unescape |
 | `wrap` | boolean | no | `false` | Wrap escaped output in double quotes |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `json-unescape`, `json-stringify`.
 
@@ -1351,6 +1537,7 @@ Over MCP (`run_tool`):
 | `each` | boolean | no | `false` | Treat the items of a top-level array as separate samples |
 | `no_export` | boolean | no | `false` | Do not add the export keyword |
 | `output` | output path | no |  | Write the result to this file instead of printing it |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -1386,6 +1573,8 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `text` or `text_file` | text, 2 to 4194304 characters | yes |  | A JWK object or a JWKS {"keys": \[...\]} document |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `jwks-inspect`, `jwk-thumbprint`.
 
@@ -1429,6 +1618,8 @@ Over MCP (`run_tool`):
 | `secret_base64` | boolean | no | `false` | The secret is base64 encoded |
 | `key` | path to an existing file | no |  | Public key to verify RS/PS/ES/EdDSA signatures: PEM, JWK or JWKS (matched by kid) |
 | `leeway` | integer, 0 to 86400 | no | `0` | Clock skew allowed when checking exp and nbf, in seconds |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `jwt-decoder`, `jwt-inspect`, `jwt-verify`.
 
@@ -1486,8 +1677,45 @@ Over MCP (`run_tool`):
 | `key_id` | text, 1 to 256 characters | no |  | kid header |
 | `jti` | boolean | no | `false` | Add a random UUID as the jti claim |
 | `no_iat` | boolean | no | `false` | Do not add the iat claim |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `jwt-generator`, `jwt-encode`.
+
+## keyboard-test
+
+Show every key press with its name, modifiers and the raw bytes the terminal sends, until Esc or Ctrl+C
+
+Test keys until Esc:
+
+```bash
+kimoyo keyboard-test
+```
+
+Stop after ten keys:
+
+```bash
+kimoyo keyboard-test --max-keys 10
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "keyboard-test",
+  "arguments": {}
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `max_keys` | integer, 1 to 10000 | no | `10000` | Stop on its own after this many key presses |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
+
+Interactive: runs in a terminal and is not offered over MCP.
+
+Aliases: `keyboard-tester`, `key-codes`.
 
 ## mime-lookup
 
@@ -1525,6 +1753,8 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `query` | text, 1 to 255 characters | yes |  | Extension (png, .tar.gz), file name (photo.JPG) or MIME type (image/webp, image/\*) |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `mime-type-lookup`, `mime-types`.
 
@@ -1558,6 +1788,8 @@ Over MCP (`run_tool`):
 | `size` | integer, 2 to 256 | no | `21` | Characters per ID |
 | `count` | integer, 1 to 10000 | no | `1` | How many to generate |
 | `alphabet` | text, 2 to 256 characters | no | `_-0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ` | Characters to draw from |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `nanoid-generator`.
 
@@ -1600,6 +1832,8 @@ Over MCP (`run_tool`):
 | `from` | integer, 2 to 36 | no |  | Base of the input (2 to 36); detected from the prefix, else 10 |
 | `to` | integer, 2 to 36 | no |  | Target base (2 to 36); leave out to see the common bases |
 | `uppercase` | boolean | no | `false` | Use uppercase letters for digits above 9 |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `number-base-converter`, `base-converter`, `hex-to-decimal`, `decimal-to-hex`, `decimal-to-binary`, `binary-to-decimal`.
 
@@ -1642,6 +1876,8 @@ Over MCP (`run_tool`):
 | `direction` | one of: auto, encode, decode | no | `auto` | auto encodes Unicode and decodes xn-- names |
 | `raw` | boolean | no | `false` | Convert a bare Punycode string with no IDNA rules and no xn-- prefix |
 | `strict` | boolean | no | `false` | Apply STD3 hostname rules and DNS length limits when encoding |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `idn`, `idn-to-ascii`, `punycode-decode`.
 
@@ -1695,6 +1931,8 @@ Over MCP (`run_tool`):
 | `arrays` | one of: repeat, brackets, index, comma | no | `repeat` | How to write arrays |
 | `plus_spaces` | boolean | no | `false` | Encode spaces as + instead of %20 |
 | `sort` | boolean | no | `false` | Sort keys alphabetically |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `query-string-builder`.
 
@@ -1729,6 +1967,8 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `text` or `text_file` | text, 1 to 1000000 characters | yes |  | Query string, with or without ?, or a full URL |
 | `flat` | boolean | no | `false` | Do not interpret key\[\] and a\[b\] brackets |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `query-string-parser`, `query-params`.
 
@@ -1767,6 +2007,8 @@ Over MCP (`run_tool`):
 | `charset` | one of: alphanumeric, letters, lowercase, uppercase, digits, hex, base64url, symbols | no | `alphanumeric` | Characters to use |
 | `alphabet` | text, 2 to 1024 characters | no |  | Custom characters to use instead of `charset` |
 | `exclude_similar` | boolean | no | `false` | Leave out look-alike characters such as 0 O o 1 l I |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `random-string-generator`, `random-token`.
 
@@ -1801,6 +2043,8 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `text` or `text_file` | text, 1 to 1000000 characters | yes |  | Text to escape |
 | `flavor` | one of: rust, js, pcre | no | `rust` | Regex dialect to escape for |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `escape-regex`.
 
@@ -1845,6 +2089,8 @@ Over MCP (`run_tool`):
 | `group` | text, 1 to 64 characters | no | `0` | Capture group to output: a number or a group name (0 is the whole match) |
 | `unique` | boolean | no | `false` | Drop repeated values |
 | `sort` | boolean | no | `false` | Sort the values |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `regex-match-extractor`, `regex-extractor`.
 
@@ -1886,6 +2132,8 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `name` | one of: email, url, domain, ipv4, ipv4-cidr, ipv6, mac-address, port, uuid, hex-color, rgb-color, date-iso, date-us, date-eu, time-24h, time-12h, datetime-iso, phone-e164, phone-us, postal-us, postal-uk, postal-ca, postal-in, postal-de, postal-jp, semver, slug, username, credit-card, ssn-us, iban, hashtag, mention, jwt, base64, md5, sha1, sha256, git-sha, html-tag, html-comment, markdown-link, integer, number, currency-usd, latitude, longitude, unix-path, windows-path, emoji | no |  | Pattern to show or test; leave out to list all |
 | `text` or `text_file` | text, 1 to 16777216 characters | no |  | Text to test, one candidate per line, and to search for matches |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `common-regex`, `regex-cheatsheet`.
 
@@ -1929,6 +2177,8 @@ Over MCP (`run_tool`):
 | `limit` | integer, 0 to 1000000 | no | `0` | Maximum number of pieces (0 for no limit) |
 | `trim` | boolean | no | `false` | Trim spaces around every piece |
 | `remove_empty` | boolean | no | `false` | Drop empty pieces |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `regex-splitter`.
 
@@ -1977,6 +2227,8 @@ Over MCP (`run_tool`):
 | `extended` | boolean | no | `false` | Ignore whitespace and # comments in the pattern (flag x) |
 | `replace` | text, 0 to 2000 characters | no |  | Also show the text with every match replaced; $1 or ${name} refer to groups |
 | `max_matches` | integer, 1 to 100000 | no | `1000` | Stop after this many matches |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `regex-tester`, `regex-match`.
 
@@ -2019,6 +2271,8 @@ Over MCP (`run_tool`):
 | `version` | text, 1 to 256 characters | yes |  | Current version |
 | `release` | one of: major, minor, patch, premajor, preminor, prepatch, prerelease | no | `patch` | Which part to bump |
 | `preid` | text, 1 to 50 characters | no |  | Prerelease identifier such as alpha, beta or rc |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `version-bump`.
 
@@ -2062,6 +2316,8 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `versions` | list of 2 to 1000 strings | yes |  | Two versions to compare, or more to sort |
 | `descending` | boolean | no | `false` | Sort newest first |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `semver-sort`.
 
@@ -2095,6 +2351,8 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `version` | text, 1 to 256 characters | yes |  | Version such as 1.4.2-beta.3+sha.5 (a leading v is allowed) |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `semver-parser`, `semver-validate`.
 
@@ -2142,6 +2400,8 @@ Over MCP (`run_tool`):
 | `range` | text, 1 to 1000 characters | yes |  | npm-style range |
 | `versions` | list of 0 to 10000 strings | no | `[]` | Versions to test |
 | `include_prerelease` | boolean | no | `false` | Let prereleases satisfy ranges without a prerelease tag |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `semver-calculator`, `semver-checker`, `npm-range`.
 
@@ -2181,6 +2441,7 @@ Over MCP (`run_tool`):
 | `lines_between` | integer, 0 to 5 | no | `1` | Blank lines between statements |
 | `dialect` | one of: generic, postgres, sqlserver | no | `generic` | Syntax to recognize |
 | `output` | output path | no |  | Write the result to this file instead of printing it |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -2230,6 +2491,8 @@ Over MCP (`run_tool`):
 | `keep_duplicates` | boolean | no | `false` | Keep repeated values |
 | `not` | boolean | no | `false` | Generate NOT IN |
 | `chunk` | integer, 0 to 100000 | no | `0` | Split into several IN lists of at most this many values (0 for one list) |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 ## sql-minify
 
@@ -2263,6 +2526,7 @@ Over MCP (`run_tool`):
 | `text` or `text_file` | text, 1 to 1073741824 characters | yes |  | SQL to minify |
 | `keep_comments` | boolean | no | `false` | Keep /\* \*/ and -- comments |
 | `output` | output path | no |  | Write the result to this file instead of printing it |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -2305,8 +2569,36 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `address` | text, 2 to 100 characters | yes |  | CIDR (192.168.1.10/24, 2001:db8::/48), IP plus netmask (10.0.0.5 255.255.255.0), or a bare IP |
 | `prefix` | integer, 0 to 128 | no |  | Prefix length when `address` has none (0 to 32 for IPv4, 0 to 128 for IPv6) |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `subnet-calculator`, `ip-subnet-calculator`, `cidr-calculator`, `ipv6-calculator`.
+
+## system-info
+
+Describe this machine and terminal: OS, version, architecture, CPU, memory, terminal size and colors, locale, time zone and Kimoyo version
+
+Describe this machine:
+
+```bash
+kimoyo system-info
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "system-info",
+  "arguments": {}
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
+
+Aliases: `browser-info`, `device-info`.
 
 ## text-codes
 
@@ -2348,6 +2640,8 @@ Over MCP (`run_tool`):
 | `direction` | one of: auto, encode, decode | no | `auto` | encode text, decode codes, or auto-detect |
 | `unit` | one of: bytes, codepoints | no | `bytes` | Encode UTF-8 bytes or Unicode code points |
 | `separator` | text, 0 to 10 characters | no | ` ` | Between codes when encoding |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `binary-converter`, `text-to-binary`, `binary-to-text`, `ascii-converter`, `text-to-ascii`, `octal-converter`.
 
@@ -2391,6 +2685,8 @@ Over MCP (`run_tool`):
 | `unit` | one of: auto, s, ms, us, ns | no | `auto` | Unit of a numeric value; auto picks by size |
 | `zone` | text, 1 to 64 characters | no | `local` | Time zone: an IANA name like Europe/Berlin, UTC, an offset like +05:30, or local |
 | `format` | text, 1 to 200 characters | no |  | Extra strftime output, such as %A %d %B %Y %H:%M |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `timestamp-converter`, `unix-timestamp`, `epoch-converter`.
 
@@ -2433,6 +2729,8 @@ Over MCP (`run_tool`):
 | `direction` | one of: auto, escape, unescape | no | `auto` | escape, unescape, or auto-detect |
 | `style` | one of: js, es6, python, rust, css, html-hex, html-dec | no | `js` | Escape syntax |
 | `scope` | one of: non-ascii, all | no | `non-ascii` | Which characters to escape |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `unicode-converter`, `unicode-unescape`.
 
@@ -2466,6 +2764,8 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `text` or `text_file` | text, 1 to 10000 characters | yes |  | Text to inspect |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `unicode-inspector`, `character-info`.
 
@@ -2509,6 +2809,8 @@ Over MCP (`run_tool`):
 | `keep` | list of 0 to 200 strings | no | `[]` | Parameter names to keep even if they look like tracking |
 | `utm_only` | boolean | no | `false` | Only strip utm\_\* parameters |
 | `all_params` | boolean | no | `false` | Strip the whole query string |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `url-cleaner`, `utm-cleaner`, `tracking-param-remover`.
 
@@ -2543,6 +2845,8 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `text` or `text_file` | text, 1 to 16777216 characters | yes |  | Percent-encoded text |
 | `plus_as_space` | boolean | no | `false` | Treat + as a space, as in form data and query strings |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `url-decoder`, `percent-decode`.
 
@@ -2583,6 +2887,8 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `text` or `text_file` | text, 1 to 16777216 characters | yes |  | Text to encode |
 | `mode` | one of: component, uri, form, strict | no | `component` | component = encodeURIComponent, uri = encodeURI, form = x-www-form-urlencoded (space as +), strict = only A-Z a-z 0-9 - . \_ ~ kept |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `url-encoder`, `percent-encode`.
 
@@ -2622,6 +2928,8 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `url` | text, 1 to 100000 characters | yes |  | URL to parse; https:// is assumed when no scheme is given |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `url-parser`.
 
@@ -2661,6 +2969,8 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `user_agent` | text, 1 to 4096 characters | yes |  | The User-Agent header value |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `user-agent-parser`, `ua-parser`.
 
@@ -2703,6 +3013,8 @@ Over MCP (`run_tool`):
 | `term` | text, 1 to 500 characters | no |  | utm\_term, the paid keyword |
 | `content` | text, 1 to 500 characters | no |  | utm\_content, to tell links apart |
 | `id` | text, 1 to 500 characters | no |  | utm\_id, the campaign ID |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `utm-builder`, `campaign-url-builder`.
 
@@ -2748,6 +3060,8 @@ Over MCP (`run_tool`):
 | `namespace` | text, 1 to 64 characters | no | `dns` | v5 namespace: dns, url, oid, x500 or any UUID |
 | `name` | text, 1 to 2000 characters | no |  | v5 name to hash, such as example.com |
 | `format` | one of: standard, uppercase, braces, urn, compact | no | `standard` | Output format |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `uuid-generator`, `guid-generator`, `uuid-v4`, `uuid-v7`, `uuid-v5`.
 
@@ -2781,5 +3095,7 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `uuid` | text, 32 to 64 characters | yes |  | UUID in any common form (hyphens, braces, urn:uuid:, no hyphens) |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `uuid-validator`, `uuid-parser`.

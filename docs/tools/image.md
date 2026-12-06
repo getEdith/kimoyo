@@ -1,11 +1,11 @@
 # Images
 
-31 tools.
+32 tools.
 
 - [`add-caption`](#add-caption): Add a caption bar with text above or below images
 - [`add-text`](#add-text): Draw text anywhere on images, with size, color, opacity, outline and wrapping
 - [`circle-crop`](#circle-crop): Cut a centered circle out of images, for avatars and profile pictures
-- [`gif-frames`](#gif-frames): Extract every frame of an animated GIF, WebP or PNG as separate PNG images
+- [`gif-frames`](#gif-frames): Extract every frame of an animated GIF, WebP or PNG as separate PNG images, with the delay of each frame in `delays_ms` (pass it to gif-maker `delays` to rebuild the animation with the same timing)
 - [`gif-maker`](#gif-maker): Make an animated GIF from a sequence of images
 - [`green-screen-remover`](#green-screen-remover): Remove a green or blue screen (chroma key) with soft edges and color spill suppression
 - [`halftone`](#halftone): Recreate images as a halftone dot pattern, in black and white or color
@@ -14,7 +14,7 @@
 - [`image-combine`](#image-combine): Join images side by side, stacked vertically or in a grid, with optional gaps
 - [`image-compare`](#image-compare): Compare two images pixel by pixel: count differences, compute PSNR and write a highlighted difference image
 - [`image-compress`](#image-compress): Shrink image files: re-encode JPEG at a chosen quality, recompress PNG losslessly or reduce it to a palette, optionally downscale
-- [`image-convert`](#image-convert): Convert images between PNG, JPEG, WebP (lossless), GIF, BMP, TIFF, ICO, QOI, TGA, PNM, HDR and farbfeld (DDS is read too), optionally shrinking them
+- [`image-convert`](#image-convert): Convert images between PNG, JPEG, WebP (lossless), GIF, BMP, TIFF, ICO, QOI, TGA, PNM, HDR and farbfeld (AVIF and DDS are read too), optionally shrinking them; animated GIF, WebP and PNG stay animated when written as GIF or PNG
 - [`image-crop`](#image-crop): Crop images to a rectangle or to an aspect ratio such as 16:9 or 1:1
 - [`image-filter`](#image-filter): Apply a photo filter or effect: grayscale, sepia, invert, posterize, threshold, emboss, edges, sketch, solarize, blur, sharpen, gamma, hue shift, vignette, film grain, colorize or duotone
 - [`image-metadata`](#image-metadata): Show an image's format, dimensions, color type, file size, EXIF fields and other embedded metadata
@@ -26,11 +26,12 @@
 - [`image-to-ascii`](#image-to-ascii): Turn an image into ASCII art as plain text, Unicode shade blocks or colored HTML
 - [`image-to-ico`](#image-to-ico): Make a multi-size Windows .ico icon from an image
 - [`image-to-svg`](#image-to-svg): Trace a bitmap into a scalable SVG: color layers for logos, icons and illustrations, or black and white for scans and line art
+- [`image-view`](#image-view): Show an image in the terminal using kitty, iTerm2 or sixel graphics, or colored half blocks anywhere else
 - [`image-watermark`](#image-watermark): Watermark images with text or a logo, in a corner or tiled across the whole image
 - [`meme-generator`](#meme-generator): Make a classic meme: bold white text with a black outline at the top and bottom of an image
 - [`pixel-art`](#pixel-art): Turn images into pixel art with chunky pixels and a limited color palette
 - [`remove-background`](#remove-background): Make a flat background transparent: picks the color from the image edges (or uses yours) and keys it out with soft, feathered edges
-- [`remove-metadata`](#remove-metadata): Remove EXIF, XMP, IPTC, comments and text chunks from images without re-encoding JPEG, PNG, WebP or GIF pixels
+- [`remove-metadata`](#remove-metadata): Remove EXIF (GPS location, camera serials, dates), XMP, IPTC, comments and text chunks from images before sharing them, without re-encoding JPEG, PNG, WebP, GIF or AVIF pixels; the orientation tag and color profile are kept unless you ask
 - [`rounded-corners`](#rounded-corners): Round the corners of images with smooth, anti-aliased transparent corners
 - [`screenshot-studio`](#screenshot-studio): Beautify screenshots: add padding, a solid or gradient background, rounded corners, a drop shadow and an optional window frame
 
@@ -76,6 +77,7 @@ Over MCP (`run_tool`):
 | `align` | one of: center, left, right | no | `center` | Text alignment |
 | `bold` | boolean | no | `false` | Use the bold font |
 | `output` | output path | no |  | Output file, or a folder when several inputs are given |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -129,6 +131,7 @@ Over MCP (`run_tool`):
 | `margin` | integer, 0 to 5000 | no |  | Distance from the edges in pixels (default: 4% of the shorter side) |
 | `max_width` | integer, 10 to 20000 | no |  | Wrap lines longer than this many pixels (default: the image width minus margins) |
 | `output` | output path | no |  | Output file, or a folder when several inputs are given |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -172,12 +175,13 @@ Over MCP (`run_tool`):
 | `border` | integer, 0 to 500 | no | `0` | Ring thickness in pixels |
 | `border_color` | text, 1 to 32 characters | no | `white` | Ring color |
 | `output` | output path | no |  | Output file, or a folder when several inputs are given |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
 ## gif-frames
 
-Extract every frame of an animated GIF, WebP or PNG as separate PNG images
+Extract every frame of an animated GIF, WebP or PNG as separate PNG images, with the delay of each frame in `delays_ms` (pass it to gif-maker `delays` to rebuild the animation with the same timing)
 
 Every frame:
 
@@ -209,6 +213,7 @@ Over MCP (`run_tool`):
 | `every` | integer, 1 to 1000 | no | `1` | Keep only every Nth frame |
 | `max_frames` | integer, 1 to 10000 | no | `1000` | Stop after this many frames |
 | `output` | output path | no |  | Output folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -220,6 +225,12 @@ Slideshow GIF:
 
 ```bash
 kimoyo gif-maker photo.png photo.jpg logo.png --delay 400 --width 320 -o out/slides.gif
+```
+
+Rebuild with per-frame timing:
+
+```bash
+kimoyo gif-maker photo.png photo.jpg logo.png --delays '[100,250,400]' --width 200 -o out/timed.gif
 ```
 
 Boomerang that plays twice:
@@ -250,12 +261,14 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `input` | 1 to 500 paths to existing files | yes |  | Frames in order |
 | `delay` | integer, 10 to 60000 | no | `500` | Time each frame is shown, in milliseconds |
+| `delays` | JSON value | no |  | Time each frame is shown, in milliseconds, one number per input frame in order (for example the `delays_ms` that gif-frames reports); overrides `delay` |
 | `loops` | integer, 0 to 65535 | no | `0` | How many times to play; 0 loops forever |
 | `width` | integer, 16 to 4000 | no |  | Frame width in pixels (default: the first frame's width, at most 800) |
 | `quality` | integer, 1 to 30 | no | `10` | Color quantization effort, 1 (best, slowest) to 30 (fastest) |
 | `background` | text, 1 to 32 characters | no | `white` | Fill color around frames with a different aspect ratio |
 | `boomerang` | boolean | no | `false` | Play forward then backward |
 | `output` | output path | no |  | Output GIF (default: beside the first frame) |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -300,6 +313,7 @@ Over MCP (`run_tool`):
 | `softness` | number, 0 to 50 | no | `25` | Width of the semi-transparent edge band, in percent |
 | `spill` | number, 0 to 100 | no | `60` | How strongly to remove the screen's color cast from the subject, in percent |
 | `output` | output path | no |  | Output file, or a folder when several inputs are given |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -342,6 +356,7 @@ Over MCP (`run_tool`):
 | `mode` | one of: mono, color | no | `mono` | Black dots on white, or dots in each area's color |
 | `background` | text, 1 to 32 characters | no | `white` | Paper color |
 | `output` | output path | no |  | Output file, or a folder when several inputs are given |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -393,6 +408,7 @@ Over MCP (`run_tool`):
 | `highlights` | number, -100 to 100 | no | `0` | Recover (negative) or boost (positive) highlights |
 | `shadows` | number, -100 to 100 | no | `0` | Lift (positive) or deepen (negative) shadows |
 | `output` | output path | no |  | Output file, or a folder when several inputs are given |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -437,6 +453,7 @@ Over MCP (`run_tool`):
 | `color` | text, 1 to 32 characters | no | `white` | Border color |
 | `radius` | integer, 0 to 5000 | no | `0` | Round the outer corners by this many pixels |
 | `output` | output path | no |  | Output file, or a folder when several inputs are given |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -487,6 +504,7 @@ Over MCP (`run_tool`):
 | `align` | one of: center, start, end | no | `center` | Alignment of images smaller than their row or column |
 | `match_size` | boolean | no | `false` | Scale images to the same height (horizontal) or width (vertical, grid) first |
 | `output` | output path | no |  | Output image (default: PNG beside the first input) |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -530,6 +548,7 @@ Over MCP (`run_tool`):
 | `highlight` | text, 1 to 32 characters | no | `#ff0055` | Color used to mark changed pixels |
 | `resize` | boolean | no | `false` | Scale the second image to the first one's size when they differ |
 | `output` | output path | no |  | Output difference image |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -580,6 +599,7 @@ Over MCP (`run_tool`):
 | `max_height` | integer, 1 to 20000 | no |  | Shrink taller images to this height |
 | `allow_larger` | boolean | no | `false` | Write the re-encoded file even when it is larger than the original |
 | `output` | output path | no |  | Output file, or a folder when several inputs are given |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -587,7 +607,7 @@ Aliases: `image-optimizer`, `batch-compress`.
 
 ## image-convert
 
-Convert images between PNG, JPEG, WebP (lossless), GIF, BMP, TIFF, ICO, QOI, TGA, PNM, HDR and farbfeld (DDS is read too), optionally shrinking them
+Convert images between PNG, JPEG, WebP (lossless), GIF, BMP, TIFF, ICO, QOI, TGA, PNM, HDR and farbfeld (AVIF and DDS are read too), optionally shrinking them; animated GIF, WebP and PNG stay animated when written as GIF or PNG
 
 PNG to lossless WebP:
 
@@ -605,6 +625,12 @@ JPEG to Targa:
 
 ```bash
 kimoyo image-convert photo.jpg --format tga -o out/photo.tga
+```
+
+AVIF to JPEG:
+
+```bash
+kimoyo image-convert photo.avif --format jpeg -o out/avif.jpg
 ```
 
 Over MCP (`run_tool`):
@@ -631,10 +657,11 @@ Over MCP (`run_tool`):
 | `max_width` | integer, 1 to 20000 | no |  | Shrink wider images to this width, keeping the aspect ratio |
 | `max_height` | integer, 1 to 20000 | no |  | Shrink taller images to this height, keeping the aspect ratio |
 | `output` | output path | no |  | Output file, or a folder when several inputs are given |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
-Aliases: `batch-convert`, `batch-images`, `jpg-to-png`, `png-to-jpg`, `jpg-to-webp`, `png-to-webp`, `webp-to-jpg`, `webp-to-png`, `bmp-to-png`, `gif-to-png`, `tiff-to-png`, `tga-to-png`, `png-to-tga`, `ppm-to-png`, `dds-to-png`, `hdr-to-png`, `qoi-to-png`, `png-to-qoi`.
+Aliases: `batch-convert`, `batch-images`, `jpg-to-png`, `png-to-jpg`, `jpg-to-webp`, `png-to-webp`, `webp-to-jpg`, `webp-to-png`, `bmp-to-png`, `gif-to-png`, `tiff-to-png`, `tga-to-png`, `png-to-tga`, `ppm-to-png`, `dds-to-png`, `hdr-to-png`, `qoi-to-png`, `avif-to-jpg`, `avif-to-png`, `png-to-qoi`, `heic-to-jpg`, `heic-to-png`, `psd-to-png`, `jp2-to-png`, `exr-to-png`, `icns-to-png`.
 
 ## image-crop
 
@@ -683,6 +710,7 @@ Over MCP (`run_tool`):
 | `aspect` | text, 3 to 11 characters | no |  | Crop to the largest area with this aspect ratio, for example 16:9 |
 | `anchor` | one of: center, top, bottom, left, right, top-left, top-right, bottom-left, bottom-right | no | `center` | Which part to keep for an aspect crop, or where x/y are measured from when they are omitted |
 | `output` | output path | no |  | Output file, or a folder when several inputs are given |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -740,6 +768,7 @@ Over MCP (`run_tool`):
 | `light` | text, 1 to 32 characters | no |  | Highlight color for duotone (default #fbbf24) |
 | `seed` | integer, 0 to 4294967295 | no |  | Random seed for reproducible film grain |
 | `output` | output path | no |  | Output file, or a folder when several inputs are given |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -781,6 +810,8 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `input` | path to an existing file | yes |  | Image file |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `image-dimensions`.
 
@@ -814,6 +845,7 @@ Over MCP (`run_tool`):
 | `input` | 1 to 1000 paths to existing files | yes |  | One or more image files |
 | `block` | integer, 2 to 1000 | no | `16` | Block size in pixels |
 | `output` | output path | no |  | Output file, or a folder when several inputs are given |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -864,6 +896,7 @@ Over MCP (`run_tool`):
 | `color` | text, 1 to 32 characters | no | `black` | Box color |
 | `strength` | integer, 2 to 200 | no | `16` | Pixel block size or blur radius |
 | `output` | output path | no |  | Output file, or a folder when several inputs are given |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -915,6 +948,7 @@ Over MCP (`run_tool`):
 | `background` | text, 1 to 32 characters | no | `transparent` | Padding color for fit=pad |
 | `no_enlarge` | boolean | no | `false` | Never make an image bigger than it already is |
 | `output` | output path | no |  | Output file, or a folder when several inputs are given |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -964,6 +998,7 @@ Over MCP (`run_tool`):
 | `flip` | one of: none, horizontal, vertical, both | no | `none` | Mirror the image after rotating |
 | `background` | text, 1 to 32 characters | no | `transparent` | Fill color for the corners exposed by non-right-angle rotations |
 | `output` | output path | no |  | Output file, or a folder when several inputs are given |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -1005,6 +1040,7 @@ Over MCP (`run_tool`):
 | `rows` | integer, 1 to 50 | no | `1` | Number of rows |
 | `columns` | integer, 1 to 50 | no | `3` | Number of columns |
 | `output` | output path | no |  | Output folder for the tiles |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -1048,6 +1084,8 @@ Over MCP (`run_tool`):
 | `columns` | integer, 10 to 400 | no | `100` | Characters per line |
 | `style` | one of: plain, blocks, html | no | `plain` | Output style |
 | `invert` | boolean | no | `false` | Use dense characters for light areas, for light text on dark backgrounds |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 ## image-to-ico
 
@@ -1082,6 +1120,7 @@ Over MCP (`run_tool`):
 | `input` | path to an existing file | yes |  | Image file |
 | `sizes` | list of 1 to 7 strings | no | `` | Icon sizes in pixels, from 16, 24, 32, 48, 64, 128, 256 (default 16, 32, 48, 64, 128, 256) |
 | `output` | output path | no |  | Output .ico file |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -1131,10 +1170,50 @@ Over MCP (`run_tool`):
 | `threshold` | integer, 1 to 254 | no | `128` | Brightness below which a pixel counts as ink (binary mode) |
 | `max_size` | integer, 16 to 8000 | no | `2000` | Downscale larger images to this many pixels on the longest side first |
 | `output` | output path | no |  | Output SVG file |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
 Aliases: `vectorize-image`, `png-to-svg`, `jpg-to-svg`, `image-tracer`.
+
+## image-view
+
+Show an image in the terminal using kitty, iTerm2 or sixel graphics, or colored half blocks anywhere else
+
+Show a photo:
+
+```bash
+kimoyo image-view photo.jpg
+```
+
+Half blocks, 60 columns wide:
+
+```bash
+kimoyo image-view logo.png --width 60 --protocol blocks
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "image-view",
+  "arguments": {
+    "input": "photo.jpg"
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `input` | path to an existing file | yes |  | Image to show: PNG, JPEG, WebP, AVIF, GIF, BMP, TIFF, SVG and more |
+| `width` | integer, 4 to 1000 | no |  | Columns to fill; defaults to fitting the whole image in the window |
+| `protocol` | one of: auto, kitty, iterm, sixel, blocks | no | `auto` | How to draw; auto picks the best one the terminal supports |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
+
+Interactive: runs in a terminal and is not offered over MCP.
+
+Aliases: `image-viewer`.
 
 ## image-watermark
 
@@ -1185,6 +1264,7 @@ Over MCP (`run_tool`):
 | `angle` | number, -90 to 90 | no |  | Rotation in degrees (counter-clockwise); tiled text defaults to 30 |
 | `margin` | integer, 0 to 5000 | no |  | Distance from the edges in pixels (default: 3% of the shorter side) |
 | `output` | output path | no |  | Output file, or a folder when several inputs are given |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -1228,6 +1308,7 @@ Over MCP (`run_tool`):
 | `outline` | text, 1 to 32 characters | no | `black` | Outline color |
 | `keep_case` | boolean | no | `false` | Keep the text's case instead of using capitals |
 | `output` | output path | no |  | Output image |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -1270,6 +1351,7 @@ Over MCP (`run_tool`):
 | `colors` | integer, 2 to 256 | no | `16` | Number of palette colors |
 | `small` | boolean | no | `false` | Output one pixel per block instead of the scaled-up image |
 | `output` | output path | no |  | Output file, or a folder when several inputs are given |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -1314,6 +1396,7 @@ Over MCP (`run_tool`):
 | `mode` | one of: connected, global | no | `connected` | connected removes only background touching the edges; global removes the color everywhere |
 | `trim` | boolean | no | `false` | Crop away the transparent margin afterwards |
 | `output` | output path | no |  | Output file, or a folder when several inputs are given |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -1321,7 +1404,7 @@ Aliases: `remove-white-background`.
 
 ## remove-metadata
 
-Remove EXIF, XMP, IPTC, comments and text chunks from images without re-encoding JPEG, PNG, WebP or GIF pixels
+Remove EXIF (GPS location, camera serials, dates), XMP, IPTC, comments and text chunks from images before sharing them, without re-encoding JPEG, PNG, WebP, GIF or AVIF pixels; the orientation tag and color profile are kept unless you ask
 
 Strip a JPEG without re-encoding:
 
@@ -1333,6 +1416,12 @@ Clean a batch, color profiles too:
 
 ```bash
 kimoyo remove-metadata photo.jpg photo.png --strip-icc -o out
+```
+
+Make a photo safe to share:
+
+```bash
+kimoyo remove-metadata photo.jpg -o out/shareable.jpg
 ```
 
 Over MCP (`run_tool`):
@@ -1355,8 +1444,11 @@ Over MCP (`run_tool`):
 | `strip_icc` | boolean | no | `false` | Also remove the embedded color profile (colors may shift slightly) |
 | `strip_orientation` | boolean | no | `false` | Also drop the orientation tag, which is otherwise kept so photos stay upright |
 | `output` | output path | no |  | Output file, or a folder when several inputs are given |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
+
+Aliases: `exif-remover`.
 
 ## rounded-corners
 
@@ -1396,6 +1488,7 @@ Over MCP (`run_tool`):
 | `percent` | number, 0.1 to 50 | no | `8` | Corner radius as a percentage of the shorter side (used when radius is not given) |
 | `background` | text, 1 to 32 characters | no |  | Fill the corners with this color instead of transparency |
 | `output` | output path | no |  | Output file, or a folder when several inputs are given |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -1440,5 +1533,6 @@ Over MCP (`run_tool`):
 | `shadow_opacity` | integer, 0 to 100 | no | `40` | Shadow opacity in percent |
 | `window` | boolean | no | `false` | Draw a macOS-style title bar with traffic-light buttons above the screenshot |
 | `output` | output path | no |  | Output file, or a folder when several inputs are given |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.

@@ -3,7 +3,9 @@ use std::f64::consts::TAU;
 use anyhow::Result;
 use serde_json::json;
 
-use super::common::{BITS, FORMAT, INPUT, OUTPUT, Plan, empty_check, invalid, transform, written};
+use super::common::{
+    BITRATE, BITS, FORMAT, INPUT, OUTPUT, Plan, empty_check, invalid, transform, written,
+};
 use super::dsp::Stage;
 use crate::output::Output;
 use crate::registry::{Category, Tool, alias, example};
@@ -35,6 +37,7 @@ pub fn tools() -> Vec<Tool> {
                 int("stages", "Run the filter this many times for a steeper slope (12 dB per octave each)", 1, 8).default("1"),
                 FORMAT,
                 BITS,
+                BITRATE,
                 OUTPUT,
             ],
             audio_filter,

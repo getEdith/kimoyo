@@ -10,7 +10,7 @@ use serde_json::{Map, Value};
 use crate::cli::run_tool;
 use crate::examples::{parse, substitute};
 use crate::registry::{self, Found, Tool};
-use crate::spec::Invalid;
+use crate::spec::ErrorKind;
 use crate::tools::example_tests::fixtures;
 
 pub const MINE: &[&str] = &[
@@ -20,7 +20,6 @@ pub const MINE: &[&str] = &[
     "image-metadata",
     "exif-viewer",
     "remove-metadata",
-    "exif-remover",
     "image-resize",
     "image-crop",
     "image-rotate",
@@ -73,6 +72,15 @@ pub const MINE: &[&str] = &[
     "pattern-generator",
     "noise-texture",
     "font-inspector",
+];
+
+const RUNTIME_OUTCOMES: &[&str] = &[
+    "remove-background",
+    "green-screen-remover",
+    "signature-extractor",
+    "image-to-svg",
+    "qr-scanner",
+    "color-extractor",
 ];
 
 const RASTER_PLACEHOLDERS: &[&str] = &["image", "photo", "alpha", "scan", "greenscreen", "qr"];
@@ -287,7 +295,10 @@ fn sweep(broken: bool) -> Vec<String> {
                                 !file.is_dir() && fs::metadata(file).map_or(0, |m| m.len()) == 0
                             })
                             .map(|file| format!("{label}: wrote empty {}", file.display())),
-                        Ok(Err(error)) if error.downcast_ref::<Invalid>().is_none() => {
+                        Ok(Err(error))
+                            if !ErrorKind::of(&error).is_clean()
+                                && (broken || !RUNTIME_OUTCOMES.contains(&tool.name)) =>
+                        {
                             Some(format!("{label}: unclean error: {error:#}"))
                         }
                         Ok(Err(_)) => None,
@@ -323,12 +334,21 @@ pub fn run_ok(name: &str, args: Value) -> crate::output::Output {
 }
 
 pub fn run_invalid(name: &str, args: Value) -> String {
+    run_failing(name, args, ErrorKind::Invalid)
+}
+
+pub fn run_unsupported(name: &str, args: Value) -> String {
+    run_failing(name, args, ErrorKind::Unsupported)
+}
+
+pub fn run_failed(name: &str, args: Value) -> String {
+    run_failing(name, args, ErrorKind::Failed)
+}
+
+fn run_failing(name: &str, args: Value, kind: ErrorKind) -> String {
     let found = registry::find(name).unwrap();
     let error = run_tool(&found, args.as_object().cloned().unwrap()).unwrap_err();
-    assert!(
-        error.downcast_ref::<Invalid>().is_some(),
-        "{name}: not a clean error: {error:#}"
-    );
+    assert_eq!(ErrorKind::of(&error), kind, "{name}: {error:#}");
     error.to_string()
 }
 

@@ -9,7 +9,7 @@ use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 use super::{
     apply_mode, collect_sources, create_new, from_local, inside, invalid, local_parts, mode_of,
-    output_folder, read_head, safe_relative,
+    output_folder, read_head, safe_relative, unsupported,
 };
 use crate::output::{self, Output, human_bytes};
 use crate::registry::{Category, Tool, alias, example};
@@ -97,6 +97,31 @@ fn zip_time(meta: &fs::Metadata) -> Option<zip::DateTime> {
     .ok()
 }
 
+fn entry_time<R: std::io::Read>(entry: &zip::read::ZipFile<'_, R>) -> Option<String> {
+    let utc = entry.extra_data_fields().find_map(|field| match field {
+        zip::ExtraField::ExtendedTimestamp(stamp) => stamp.mod_time(),
+        _ => None,
+    });
+    if let Some(seconds) = utc {
+        return jiff::Timestamp::from_second(i64::from(seconds))
+            .ok()
+            .map(|stamp| stamp.strftime("%Y-%m-%dT%H:%M:%SZ").to_string());
+    }
+    let time = entry.last_modified()?;
+    let civil = jiff::civil::DateTime::new(
+        time.year() as i16,
+        time.month() as i8,
+        time.day() as i8,
+        time.hour() as i8,
+        time.minute() as i8,
+        time.second() as i8,
+        0,
+    )
+    .ok()?;
+    let zoned = civil.to_zoned_datetime(jiff::tz::TimeZone::system()).ok()?;
+    Some(zoned.strftime("%Y-%m-%dT%H:%M:%S%:z").to_string())
+}
+
 const SAMPLE: usize = 64 * 1024;
 const SAMPLE_FROM: u64 = 16 * 1024;
 
@@ -122,7 +147,7 @@ pub fn incompressible(path: &Path, len: u64) -> bool {
 fn bad_zip(error: zip::result::ZipError) -> anyhow::Error {
     match error {
         zip::result::ZipError::Io(error) => anyhow!(error),
-        other => invalid(format!("not a readable ZIP archive: {other}")),
+        other => unsupported(format!("not a readable ZIP archive: {other}")),
     }
 }
 
@@ -220,23 +245,13 @@ fn zip_list(args: &Args) -> Result<Output> {
             let name = entry.name().map_err(bad_zip)?.into_owned();
             total += entry.size();
             packed += entry.compressed_size();
-            let modified = entry.last_modified().map(|time| {
-                format!(
-                    "{:04}-{:02}-{:02} {:02}:{:02}:{:02}",
-                    time.year(),
-                    time.month(),
-                    time.day(),
-                    time.hour(),
-                    time.minute(),
-                    time.second()
-                )
-            });
+            let modified = entry_time(&entry);
             lines.push(format!(
-                "{:>12}  {:>12}  {:>5.1}%  {}  {}",
+                "{:>12}  {:>12}  {:>5.1}%  {:<25}  {}",
                 entry.size(),
                 entry.compressed_size(),
                 ratio(entry.compressed_size(), entry.size()),
-                modified.as_deref().unwrap_or("                   "),
+                modified.as_deref().unwrap_or_default(),
                 name
             ));
             let item = json!({
@@ -280,7 +295,7 @@ fn zip_list(args: &Args) -> Result<Output> {
         items.push(item);
     }
     let mut text = format!(
-        "{:>12}  {:>12}  {:>6}  {:<19}  name\n{}\n{} entries, {} unpacked, {} packed ({:.1}% saved)",
+        "{:>12}  {:>12}  {:>6}  {:<25}  name\n{}\n{} entries, {} unpacked, {} packed ({:.1}% saved)",
         "size",
         "packed",
         "saved",
@@ -340,12 +355,12 @@ fn zip_extract(args: &Args) -> Result<Output> {
         let relative = safe_relative(&name)
             .filter(|_| entry.enclosed_name().is_some())
             .ok_or_else(|| {
-                invalid(format!(
+                unsupported(format!(
                     "refusing to extract: entry `{name}` points outside the destination folder"
                 ))
             })?;
         if entry.encrypted() {
-            return Err(invalid(format!(
+            return Err(unsupported(format!(
                 "entry `{name}` is password-protected; encrypted ZIP entries are not supported"
             )));
         }
@@ -406,7 +421,7 @@ fn zip_extract(args: &Args) -> Result<Output> {
         }
         let mut out = create_new(&target, overwrite)?;
         bytes += io::copy(&mut entry, &mut out).map_err(|error| {
-            invalid(format!(
+            unsupported(format!(
                 "entry `{}` is corrupt: {error}",
                 plan.relative.display()
             ))
@@ -445,7 +460,7 @@ fn zip_extract(args: &Args) -> Result<Output> {
         text,
         data: json!({
             "folder": dest.display().to_string(),
-            "files": files,
+            "file_count": files,
             "folders": folders,
             "bytes": bytes,
             "skipped_links": skipped,
@@ -514,7 +529,7 @@ pub mod tests {
             json!({ "input": archive.display().to_string(), "output": dest.display().to_string() }),
         )
         .unwrap();
-        assert_eq!(extracted.data["files"], 4);
+        assert_eq!(extracted.data["file_count"], 4);
         for name in ["readme.md", "src/main.rs", "src/data.bin"] {
             assert_eq!(
                 fs::read(dest.join("project").join(name)).unwrap(),
@@ -625,6 +640,6 @@ pub mod tests {
             json!({ "input": not_zip.display().to_string() }),
         )
         .unwrap_err();
-        assert!(error.downcast_ref::<crate::spec::Invalid>().is_some());
+        assert!(error.downcast_ref::<crate::spec::Unsupported>().is_some());
     }
 }

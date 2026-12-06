@@ -211,7 +211,7 @@ fn color_extractor(args: &Args) -> Result<Output> {
     let image = render::load_rgba(&input)?;
     let clusters = kmeans(&image, args.usize("count")?);
     if clusters.is_empty() {
-        return Err(invalid("the image has no opaque pixels to sample"));
+        return Err(anyhow::anyhow!("the image has no opaque pixels to sample"));
     }
     let colors: Vec<Value> = clusters
         .iter()
@@ -413,6 +413,30 @@ mod tests {
         let tool = tools().into_iter().find(|tool| tool.name == name).unwrap();
         let map: Map<String, Value> = args.as_object().cloned().unwrap();
         (tool.run)(&validate(tool.params, map)?)
+    }
+
+    #[test]
+    fn transparent_images_fail_and_garbage_is_unsupported() {
+        let dir = tempfile::tempdir().unwrap();
+        let clear = dir.path().join("clear.png");
+        RgbaImage::new(8, 8).save(&clear).unwrap();
+        let error = run(
+            "color-extractor",
+            json!({ "input": clear.to_string_lossy() }),
+        )
+        .unwrap_err();
+        assert_eq!(
+            crate::spec::ErrorKind::of(&error),
+            crate::spec::ErrorKind::Failed
+        );
+        let junk = dir.path().join("junk.png");
+        std::fs::write(&junk, b"not an image").unwrap();
+        let error = run(
+            "color-extractor",
+            json!({ "input": junk.to_string_lossy() }),
+        )
+        .unwrap_err();
+        assert!(error.downcast_ref::<crate::spec::Unsupported>().is_some());
     }
 
     #[test]

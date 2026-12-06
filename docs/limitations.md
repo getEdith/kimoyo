@@ -4,40 +4,42 @@ Kimoyo handles every format with Rust code compiled into one binary, and it neve
 
 ## Video
 
-Video is handled at the container level only. Kimoyo parses and rewrites MP4, MOV, M4V and 3GP files without decoding a single frame.
+Kimoyo reads MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM and AVI, and decodes H.264, HEVC, AV1, VP9 and Apple ProRes with pure-Rust decoders. It writes H.264 only.
 
-What works, without re-encoding the video stream:
-
-- `video-inspector`: duration, tracks, codecs, resolution, frame rate, bitrate, rotation and creation time.
-- `video-trim`: cut a clip. The default `--start-mode exact` uses an edit list, so frames back to the previous keyframe are stored in the file but hidden. Players that ignore edit lists show those frames; `--start-mode keyframe` moves the start back to the keyframe instead.
-- `mute-video`: drop the audio track.
-- `video-rotate`: rotate or mirror by setting the display matrix. Players that ignore the matrix show the original orientation.
-- `video-speed`: rescale timestamps. The video stream is untouched, but with the default `--audio keep` the soundtrack is decoded, time-stretched and written as 16-bit PCM in a `.mov` file, so the audio is re-encoded and the file grows. `--audio drop` removes the soundtrack instead.
-- `extract-audio`: decode the soundtrack to WAV, FLAC or AIFF, or copy it unchanged to M4A.
-
-What does not work:
-
-- Re-encoding, transcoding or compressing video, changing resolution or frame rate, cropping, scaling, burning in subtitles, extracting frames or making thumbnails, and converting to GIF. All of these need a video decoder, and no pure-Rust H.264 or HEVC decoder is mature enough yet.
-- Other containers: WebM, MKV, AVI, FLV, MPEG-TS and the rest are rejected with `is not an MP4, MOV, M4V or 3GP file`. (The audio tools can still decode the audio inside MKV and WebM when it is a supported codec.)
-- Fragmented MP4 (fMP4, DASH, CMAF), as produced by some streaming tools and screen recorders.
-- MP4 files that store sample sizes in compact `stz2` tables.
-- Files with no `moov` index, such as a recording that was cut off before it finished.
+- MPEG-4 Part 2 (Xvid, DivX), VP8 and Motion JPEG are not decoded: the only pure-Rust MPEG-4 Part 2 decoder is a large framework crate, and VP8 is rare in current files. `video-inspector` still reports these tracks.
+- H.264 High 4:4:4 Predictive (profile 244) is not decoded: no pure-Rust H.264 decoder implements 4:4:4. HEVC 4:2:2 and monochrome HEVC are not decoded either.
+- Decoding is software only and runs slower than ffmpeg, especially for HEVC and AV1. A 6-second 720p clip re-encodes in tens of seconds on a busy laptop.
+- `video-trim` with the default `--start-mode exact` uses an edit list, so frames back to the previous keyframe are stored in the file but hidden. The result reports them as `hidden_frames` with a warning; `--start-mode keyframe` moves the start back to the keyframe instead.
+- `video-rotate` sets the display matrix. Players that ignore the matrix show the original orientation.
+- `video-speed` with the default `--audio keep` decodes, time-stretches and writes the soundtrack as 16-bit PCM in a `.mov` file, so the file grows. `--audio drop` removes the soundtrack instead.
+- The lossless tools (`video-trim`, `mute-video`, `video-rotate`, `video-speed`, `video-concat`) always write MP4 or MOV. MKV and WebM tracks that MP4 cannot hold (VP9, VP8, Vorbis, AC-3) and every AVI track are refused; re-encode with `video-converter` when the video codec is decodable.
+- MKV tracks that use header compression or encryption (`ContentEncodings`) cannot be copied.
+- In AVI files, `extract-audio` reads MP3, PCM, ADPCM and ADTS AAC soundtracks only.
+- H.264 inside AVI is stored as a raw byte stream without an `avcC` configuration and is not decoded; `video-inspector` still reads it.
+- MP4 files that store sample sizes in compact `stz2` tables, and files with no `moov` index, such as a recording that was cut off, are refused.
+- There are no subtitle tools, and frame rate changes or burned-in text need re-encoding through tools that do not exist yet.
 
 ## Audio
 
-Decoding uses Symphonia and covers WAV, MP3 (and MP1/MP2), AAC and M4A, ALAC, FLAC, Ogg Vorbis, AIFF, CAF and ADPCM, in WAV, AIFF, CAF, Ogg, MP4 and MKV/WebM containers.
+Decoding uses Symphonia with a pure-Rust Opus decoder, wavicle for WavPack and a small AVI reader, and covers WAV, MP3 (and MP1/MP2), AAC and M4A, ALAC, FLAC, Ogg Vorbis, Opus, lossless WavPack, AIFF, CAF and ADPCM, in WAV, AIFF, CAF, Ogg, MP4, MKV/WebM and AVI containers.
 
-- Opus is not decoded, so most `.opus` files and the audio of most WebM videos cannot be read. WMA, AC-3 and other codecs outside that list are not supported either.
-- Audio is written only as uncompressed WAV or AIFF or as lossless FLAC, at 16-bit, 24-bit or 32-bit float. There is no MP3, AAC, Ogg or Opus encoder, so a conversion from MP3 produces a much larger file. The one exception is `extract-audio --format m4a`, which copies a video's existing audio track byte for byte.
-- Lossy sources are decoded to 16-bit by default (`--bits auto`). Converting them to FLAC or WAV preserves the decoded sound but cannot restore what the lossy codec removed.
-- `audio-converter` and the editing tools read the audio track of MP4 and MOV videos, but write audio files, never video.
+- WMA, AC-3, DTS, Monkey's Audio, TTA, Musepack, hybrid (lossy) WavPack and WavPack with more than two channels are not decoded. The error names the format, for example "MKV with AC-3 audio is not supported".
+- WavPack files are decoded in memory, up to 1 GB.
+- Opus inside MKV or WebM can end with up to 20 ms of encoder padding, because the end trim is stored in a block element the demuxer does not read.
+- Lossy encoders are pure Rust ports or reimplementations: MP3 is constant bitrate only, AAC is AAC-LC only (no HE-AAC), and Vorbis uses a nominal bitrate rather than a quality level. Lossy output is re-encoded from the decoded audio, so converting between lossy formats adds a second generation of loss; use `extract-audio` to copy a matching stream instead.
+- AAC copied from MKV, WebM or AVI into M4A keeps the encoder priming (about 23 ms of silence at the start) when the source does not state it, and raw ADTS `.aac` output has no length information, so players may show a slightly longer duration.
+- Lossy sources are decoded to 16-bit by default (`--bits auto`) when written as WAV, FLAC or AIFF. Converting them to a lossless format preserves the decoded sound but cannot restore what the lossy codec removed.
+- `audio-tags` writes the common fields (title, artist, album, album artist, genre, comment, year, track, track total, cover art). Other frames already in the file are kept but cannot be edited, and WavPack (APE) tags take no cover art.
+- `audio-converter` and the editing tools read the audio track of MP4, MOV, MKV, WebM and AVI videos, but write audio files, never video.
 
 ## Images
 
-- AVIF input is not supported. HEIC/HEIF (the iPhone default), JPEG XL, camera RAW formats (CR2, NEF, ARW, DNG) and PSD are not read either. Export to JPEG or PNG first.
+- AVIF, HEIC/HEIF, PSD, JPEG 2000, OpenEXR and ICNS are read but not written. JPEG XL and camera RAW formats (CR2, NEF, ARW, DNG) are not read. Export to JPEG or PNG first.
+- HEIC decoding handles iPhone photos (grids, 10-bit, rotation, Display P3) but not 4:4:4 HEIC. Alpha in HEIC is kept only when it is coded as 4:2:0.
+- PSD files are read through their flattened composite image. Layers, adjustment layers and smart objects are not rendered, so a file saved without "Maximize compatibility" reads as blank. ZIP-compressed composites and Lab colour are not supported.
 - WebP output is always lossless. That suits graphics and screenshots, but a photo converted to WebP is usually larger than the JPEG it came from. Use JPEG output (with `--quality`) when size matters.
 - DDS files can be read but not written.
-- Output formats are PNG, JPEG, WebP (lossless), GIF, BMP, TIFF, ICO, QOI, TGA, PPM, HDR and farbfeld. There is no AVIF, HEIC or JPEG XL output.
+- Output formats are PNG, JPEG, WebP (lossless), GIF, BMP, TIFF, ICO, QOI, TGA, PPM, HDR and farbfeld. There is no AVIF, HEIC or JPEG XL output. The pure-Rust AVIF encoder (rav1e through ravif) was measured at about 40 seconds for a 24-megapixel photo and several megabytes of binary size, so it is not included.
 - `remove-background` and `green-screen-remover` key out a flat or chroma color. They are not AI subject segmentation, so a busy background stays.
 - Text drawn into images, SVG renders and generated graphics uses the bundled Geist fonts. SVG text that asks for other fonts falls back to them.
 

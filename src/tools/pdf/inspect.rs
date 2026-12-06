@@ -144,7 +144,7 @@ pub fn info(args: &Args) -> Result<Output> {
         ),
         format!("PDF version: {version}"),
         if locked {
-            "Pages: unknown until opened with --password".to_owned()
+            "Pages: unknown until opened with `password`".to_owned()
         } else {
             format!("Pages: {}", ids.len())
         },
@@ -405,7 +405,7 @@ pub fn structure(args: &Args) -> Result<Output> {
 }
 
 pub fn page_count(args: &Args) -> Result<Output> {
-    let inputs = args.paths("inputs");
+    let inputs = args.paths("input");
     let mut files = Vec::new();
     let mut total = 0;
     let mut lines = Vec::new();
@@ -869,7 +869,7 @@ pub fn attachments(args: &Args) -> Result<Output> {
         ));
     }
     if !items.is_empty() {
-        lines.push("Pass --extract to save them.".to_owned());
+        lines.push("Pass `extract` to save them.".to_owned());
     }
     Ok(Output::with(
         lines.join("\n"),

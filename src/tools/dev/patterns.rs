@@ -232,8 +232,8 @@ fn regex_test(args: &Args) -> Result<Output> {
             "match": whole.as_str(),
             "start": char_offset(text, whole.start()),
             "end": char_offset(text, whole.end()),
-            "byteStart": whole.start(),
-            "byteEnd": whole.end(),
+            "byte_start": whole.start(),
+            "byte_end": whole.end(),
             "line": line,
             "column": column,
             "groups": groups,
@@ -251,9 +251,9 @@ fn regex_test(args: &Args) -> Result<Output> {
     }
     let mut data = json!({
         "pattern": re.as_str(),
-        "matchCount": count,
+        "match_count": count,
         "truncated": truncated,
-        "groupCount": names.len().saturating_sub(1),
+        "group_count": names.len().saturating_sub(1),
         "matches": matches,
     });
     let mut text_out = format!("{header}\n{out}");
@@ -888,7 +888,7 @@ fn regex_library(args: &Args) -> Result<Output> {
         json!({
             "name": found.name,
             "pattern": found.pattern,
-            "validCount": valid_count,
+            "valid_count": valid_count,
             "lines": lines,
             "matches": found_items,
         }),
@@ -934,9 +934,9 @@ mod tests {
             json!({ "text": "née 2024-05-01 and 1999-12-31", "pattern": r"(?<year>\d{4})-(\d{2})-(\d{2})", "replace": "$year" }),
         )
         .unwrap();
-        assert_eq!(out.data["matchCount"], 2);
+        assert_eq!(out.data["match_count"], 2);
         assert_eq!(out.data["matches"][0]["start"], 4);
-        assert_eq!(out.data["matches"][0]["byteStart"], 5);
+        assert_eq!(out.data["matches"][0]["byte_start"], 5);
         assert_eq!(out.data["matches"][1]["named"]["year"], "1999");
         assert_eq!(out.data["matches"][0]["groups"][1]["value"], "05");
         assert_eq!(out.data["replaced"], "née 2024 and 1999");
@@ -949,7 +949,7 @@ mod tests {
             json!({ "text": "Foo foo", "pattern": "/foo/gi" }),
         )
         .unwrap();
-        assert_eq!(out.data["matchCount"], 2);
+        assert_eq!(out.data["match_count"], 2);
         let error = run("regex-test", json!({ "text": "x", "pattern": "(" })).unwrap_err();
         assert!(error.downcast_ref::<crate::spec::Invalid>().is_some());
     }
@@ -1000,7 +1000,7 @@ mod tests {
             json!({ "name": "email", "text": "a@b.co\nnope" }),
         )
         .unwrap();
-        assert_eq!(out.data["validCount"], 1);
+        assert_eq!(out.data["valid_count"], 1);
         assert_eq!(out.data["matches"], json!(["a@b.co"]));
     }
 
@@ -1016,11 +1016,11 @@ mod tests {
         assert_eq!(first["column"], 1);
         assert_eq!(first["start"], 6);
         assert_eq!(first["end"], 12);
-        assert_eq!(first["byteEnd"], 13);
+        assert_eq!(first["byte_end"], 13);
         assert_eq!(first["groups"][0]["value"], "42");
         let out = run("regex-test", json!({ "text": "😀a😀a", "pattern": "a" })).unwrap();
         assert_eq!(out.data["matches"][1]["start"], 3);
-        assert_eq!(out.data["matches"][1]["byteStart"], 9);
+        assert_eq!(out.data["matches"][1]["byte_start"], 9);
     }
 
     #[test]
@@ -1030,7 +1030,7 @@ mod tests {
             json!({ "text": "aaaa", "pattern": "a", "max_matches": 2 }),
         )
         .unwrap();
-        assert_eq!(out.data["matchCount"], 2);
+        assert_eq!(out.data["match_count"], 2);
         assert_eq!(out.data["truncated"], true);
         assert!(out.text.starts_with("2 matches (stopped at 2)"));
         let out = run("regex-test", json!({ "text": "abc", "pattern": "x" })).unwrap();
@@ -1040,7 +1040,7 @@ mod tests {
             json!({ "text": "a.b", "pattern": "/a . b/x" }),
         )
         .unwrap();
-        assert_eq!(out.data["matchCount"], 1);
+        assert_eq!(out.data["match_count"], 1);
         let out = run(
             "regex-test",
             json!({ "text": "AB", "pattern": "/a(b)/i", "replace": "[$1]" }),
@@ -1052,7 +1052,7 @@ mod tests {
             json!({ "text": "a\nb", "pattern": "a.b", "dot_all": true }),
         )
         .unwrap();
-        assert_eq!(out.data["matchCount"], 1);
+        assert_eq!(out.data["match_count"], 1);
         let out = run(
             "regex-test",
             json!({ "text": "<a><b>", "pattern": "/<.+>/U" }),
@@ -1069,7 +1069,7 @@ mod tests {
         assert_eq!(
             run("regex-test", json!({ "text": "a/b", "pattern": "/" }))
                 .unwrap()
-                .data["matchCount"],
+                .data["match_count"],
             1
         );
     }
@@ -1141,7 +1141,7 @@ mod tests {
             json!({ "name": "ipv4", "text": "1.2.3.4\n256.1.1.1\n\n  10.0.0.1  " }),
         )
         .unwrap();
-        assert_eq!(out.data["validCount"], 2);
+        assert_eq!(out.data["valid_count"], 2);
         assert_eq!(out.data["lines"].as_array().unwrap().len(), 3);
         assert_eq!(out.data["lines"][2]["value"], "10.0.0.1");
         assert!(run("regex-library", json!({ "text": "x" })).is_err());

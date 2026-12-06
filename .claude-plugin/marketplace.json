@@ -1,0 +1,17 @@
+{
+  "name": "kimoyo",
+  "description": "Kimoyo, a local toolbox of file, image, PDF, audio, video and data tools for Claude Code",
+  "owner": {
+    "name": "Pulkit"
+  },
+  "plugins": [
+    {
+      "name": "kimoyo",
+      "source": "./packaging/claude-plugin",
+      "description": "Hundreds of local file, image, PDF, audio, video, data and developer tools through the Kimoyo MCP server, plus a skill on when to use them",
+      "author": {
+        "name": "Pulkit"
+      }
+    }
+  ]
+}

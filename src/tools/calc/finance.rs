@@ -428,17 +428,17 @@ fn loan_calculator(args: &Args) -> Result<Output> {
         text,
         json!({
             "principal": clean(principal),
-            "annualRate": clean(rate),
-            "monthlyRate": clean(monthly_rate),
+            "annual_rate": clean(rate),
+            "monthly_rate": clean(monthly_rate),
             "months": months,
-            "monthlyPayment": clean(base),
-            "totalPaid": clean(plain_total),
-            "totalInterest": clean(plain_interest),
-            "extraPayment": clean(extra),
-            "payoffMonths": rows.len(),
-            "totalPaidWithExtra": clean(total_paid),
-            "totalInterestWithExtra": clean(total_interest),
-            "interestSaved": clean(plain_interest - total_interest),
+            "monthly_payment": clean(base),
+            "total_paid": clean(plain_total),
+            "total_interest": clean(plain_interest),
+            "extra_payment": clean(extra),
+            "payoff_months": rows.len(),
+            "total_paid_with_extra": clean(total_paid),
+            "total_interest_with_extra": clean(total_interest),
+            "interest_saved": clean(plain_interest - total_interest),
             "schedule": schedule,
         }),
     ))
@@ -537,23 +537,23 @@ fn mortgage_calculator(args: &Args) -> Result<Output> {
         text,
         json!({
             "price": clean(price),
-            "downPayment": clean(down),
-            "downPercent": clean(down / price * 100.0),
-            "loanAmount": clean(loan),
-            "annualRate": clean(rate),
+            "down_payment": clean(down),
+            "down_percent": clean(down / price * 100.0),
+            "loan_amount": clean(loan),
+            "annual_rate": clean(rate),
             "months": months,
-            "principalAndInterest": clean(base),
-            "extraPayment": clean(extra),
-            "monthlyPropertyTax": clean(tax),
-            "monthlyInsurance": clean(insurance),
-            "monthlyHoa": clean(hoa),
-            "monthlyPmi": clean(pmi_now),
-            "pmiMonths": pmi_months,
-            "totalMonthlyPayment": clean(total_monthly),
-            "totalInterest": clean(total_interest),
-            "interestSaved": clean(plain_interest - total_interest),
-            "payoffMonths": rows.len(),
-            "totalCost": clean(total_cost),
+            "principal_and_interest": clean(base),
+            "extra_payment": clean(extra),
+            "monthly_property_tax": clean(tax),
+            "monthly_insurance": clean(insurance),
+            "monthly_hoa": clean(hoa),
+            "monthly_pmi": clean(pmi_now),
+            "pmi_months": pmi_months,
+            "total_monthly_payment": clean(total_monthly),
+            "total_interest": clean(total_interest),
+            "interest_saved": clean(plain_interest - total_interest),
+            "payoff_months": rows.len(),
+            "total_cost": clean(total_cost),
             "schedule": schedule,
         }),
     ))
@@ -572,7 +572,7 @@ fn simple_interest(args: &Args) -> Result<Output> {
     ]);
     Ok(Output::with(
         text,
-        json!({ "principal": clean(principal), "rate": clean(rate), "years": clean(years), "interest": clean(interest), "total": clean(total), "interestPerYear": clean(principal * rate / 100.0) }),
+        json!({ "principal": clean(principal), "rate": clean(rate), "years": clean(years), "interest": clean(interest), "total": clean(total), "interest_per_year": clean(principal * rate / 100.0) }),
     ))
 }
 
@@ -637,7 +637,7 @@ fn compound_interest(args: &Args) -> Result<Output> {
             money(value - paid),
             money(value),
         ]);
-        yearly.push(json!({ "year": year, "contributed": clean(paid), "interestThisYear": clean(earned), "totalInterest": clean(value - paid), "balance": clean(value) }));
+        yearly.push(json!({ "year": year, "contributed": clean(paid), "interest_this_year": clean(earned), "total_interest": clean(value - paid), "balance": clean(value) }));
     }
     let mut text = report(&[
         ("Final balance", money(balance)),
@@ -667,11 +667,11 @@ fn compound_interest(args: &Args) -> Result<Output> {
             "rate": clean(rate_percent),
             "years": clean(years),
             "compounding": compounding,
-            "monthlyContribution": clean(contribution),
-            "finalBalance": clean(balance),
-            "totalContributed": clean(contributed),
-            "interestEarned": clean(interest),
-            "effectiveAnnualRate": clean(effective),
+            "monthly_contribution": clean(contribution),
+            "final_balance": clean(balance),
+            "total_contributed": clean(contributed),
+            "interest_earned": clean(interest),
+            "effective_annual_rate": clean(effective),
             "yearly": yearly,
         }),
     ))
@@ -693,7 +693,7 @@ fn cagr(args: &Args) -> Result<Output> {
     ]);
     Ok(Output::with(
         text,
-        json!({ "start": clean(start), "end": clean(end), "years": clean(years), "cagr": clean(rate), "totalGrowth": clean((multiple - 1.0) * 100.0), "multiple": clean(multiple) }),
+        json!({ "start": clean(start), "end": clean(end), "years": clean(years), "cagr": clean(rate), "total_growth": clean((multiple - 1.0) * 100.0), "multiple": clean(multiple) }),
     ))
 }
 
@@ -741,9 +741,9 @@ fn sip_calculator(args: &Args) -> Result<Output> {
             "monthly": clean(monthly),
             "rate": clean(rate),
             "years": years,
-            "stepUp": clean(step_up),
-            "monthlyRate": clean(i),
-            "maturityValue": clean(balance),
+            "step_up": clean(step_up),
+            "monthly_rate": clean(i),
+            "maturity_value": clean(balance),
             "invested": clean(invested),
             "gains": clean(gains),
             "yearly": yearly,
@@ -776,10 +776,10 @@ fn inflation(args: &Args) -> Result<Output> {
             "rate": clean(rate),
             "years": clean(years),
             "factor": clean(factor),
-            "futureCost": clean(future_cost),
-            "purchasingPower": clean(purchasing_power),
-            "cumulativeInflation": clean(cumulative),
-            "purchasingPowerLost": clean((1.0 - 1.0 / factor) * 100.0),
+            "future_cost": clean(future_cost),
+            "purchasing_power": clean(purchasing_power),
+            "cumulative_inflation": clean(cumulative),
+            "purchasing_power_lost": clean((1.0 - 1.0 / factor) * 100.0),
         }),
     ))
 }
@@ -797,7 +797,7 @@ fn savings_goal(args: &Args) -> Result<Output> {
                 money(current),
                 money(goal)
             ),
-            json!({ "goal": clean(goal), "current": clean(current), "reached": true, "monthlyNeeded": 0.0, "months": 0 }),
+            json!({ "goal": clean(goal), "current": clean(current), "reached": true, "monthly_needed": 0.0, "months": 0 }),
         ));
     }
     if let Some(years) = args.opt_f64("years") {
@@ -822,7 +822,7 @@ fn savings_goal(args: &Args) -> Result<Output> {
         ]);
         return Ok(Output::with(
             text,
-            json!({ "goal": clean(goal), "current": clean(current), "rate": clean(rate), "months": months as u32, "monthlyNeeded": clean(needed), "totalDeposits": clean(deposits), "interest": clean(interest.max(0.0)), "reached": false }),
+            json!({ "goal": clean(goal), "current": clean(current), "rate": clean(rate), "months": months as u32, "monthly_needed": clean(needed), "total_deposits": clean(deposits), "interest": clean(interest.max(0.0)), "reached": false }),
         ));
     }
     let monthly = args.f64("monthly")?;
@@ -848,7 +848,7 @@ fn savings_goal(args: &Args) -> Result<Output> {
     ]);
     Ok(Output::with(
         text,
-        json!({ "goal": clean(goal), "current": clean(current), "rate": clean(rate), "monthly": clean(monthly), "months": months, "finalBalance": clean(balance), "totalDeposits": clean(deposits), "interest": clean(interest), "reached": false }),
+        json!({ "goal": clean(goal), "current": clean(current), "rate": clean(rate), "monthly": clean(monthly), "months": months, "final_balance": clean(balance), "total_deposits": clean(deposits), "interest": clean(interest), "reached": false }),
     ))
 }
 
@@ -867,7 +867,7 @@ fn rule_of_72(args: &Args) -> Result<Output> {
         ]);
         return Ok(Output::with(
             text,
-            json!({ "rate": clean(rate), "rule72": clean(72.0 / rate), "rule70": clean(70.0 / rate), "rule693": clean(69.3 / rate), "exactYears": clean(exact) }),
+            json!({ "rate": clean(rate), "rule72": clean(72.0 / rate), "rule70": clean(70.0 / rate), "rule693": clean(69.3 / rate), "exact_years": clean(exact) }),
         ));
     }
     let years = args.f64("years")?;
@@ -878,7 +878,7 @@ fn rule_of_72(args: &Args) -> Result<Output> {
     ]);
     Ok(Output::with(
         text,
-        json!({ "years": clean(years), "rule72Rate": clean(72.0 / years), "exactRate": clean(exact) }),
+        json!({ "years": clean(years), "rule72_rate": clean(72.0 / years), "exact_rate": clean(exact) }),
     ))
 }
 
@@ -970,7 +970,7 @@ fn unit_price(args: &Args) -> Result<Output> {
         json!({
             "per": clean(per),
             "best": items.first().map(|item| item.0.clone()),
-            "items": items.iter().map(|(label, price, quantity, unit, value)| json!({ "label": label, "price": clean(*price), "quantity": clean(*quantity), "unit": unit, "unitPrice": clean(*value), "percentAboveBest": clean(if best == 0.0 { 0.0 } else { (value / best - 1.0) * 100.0 }) })).collect::<Vec<_>>(),
+            "items": items.iter().map(|(label, price, quantity, unit, value)| json!({ "label": label, "price": clean(*price), "quantity": clean(*quantity), "unit": unit, "unit_price": clean(*value), "percent_above_best": clean(if best == 0.0 { 0.0 } else { (value / best - 1.0) * 100.0 }) })).collect::<Vec<_>>(),
         }),
     ))
 }
@@ -1001,7 +1001,7 @@ fn discount(args: &Args) -> Result<Output> {
         let off = current * percent / 100.0;
         current -= off;
         rows.push(vec![pct(*percent), money(off), money(current)]);
-        steps.push(json!({ "percent": clean(*percent), "amountOff": clean(off), "priceAfter": clean(current) }));
+        steps.push(json!({ "percent": clean(*percent), "amount_off": clean(off), "price_after": clean(current) }));
     }
     let saved = price - current;
     let effective = if price == 0.0 {
@@ -1031,10 +1031,10 @@ fn discount(args: &Args) -> Result<Output> {
         text,
         json!({
             "price": clean(price),
-            "salePrice": clean(current),
+            "sale_price": clean(current),
             "saved": clean(saved),
-            "effectiveDiscount": clean(effective),
-            "taxRate": clean(tax),
+            "effective_discount": clean(effective),
+            "tax_rate": clean(tax),
             "tax": clean(tax_amount),
             "total": clean(current + tax_amount),
             "steps": steps,
@@ -1073,13 +1073,13 @@ fn tip(args: &Args) -> Result<Output> {
         report(&lines),
         json!({
             "bill": clean(bill),
-            "tipPercent": clean(tip_percent),
+            "tip_percent": clean(tip_percent),
             "tip": clean(tip_amount),
             "total": clean(total),
             "people": people as u32,
-            "perPerson": clean(share),
-            "perPersonExact": clean(exact_share),
-            "tipPerPerson": clean(tip_amount / people),
+            "per_person": clean(share),
+            "per_person_exact": clean(exact_share),
+            "tip_per_person": clean(tip_amount / people),
         }),
     ))
 }
@@ -1102,8 +1102,8 @@ mod tests {
             json!({ "price": 250000, "down_payment": 50000, "rate": 6.5, "years": 30 }),
         )
         .unwrap();
-        close(&out.data["principalAndInterest"], 1264.14, 0.005);
-        close(&out.data["totalInterest"], 255088.98, 1.0);
+        close(&out.data["principal_and_interest"], 1264.14, 0.005);
+        close(&out.data["total_interest"], 255088.98, 1.0);
         assert_eq!(out.data["schedule"].as_array().unwrap().len(), 30);
         close(&out.data["schedule"][29]["balance"], 0.0, 1e-9);
         let out = run(
@@ -1111,8 +1111,8 @@ mod tests {
             json!({ "price": 250000, "down_payment": 50000, "rate": 6.5, "extra_payment": 200 }),
         )
         .unwrap();
-        assert!(out.data["payoffMonths"].as_u64().unwrap() < 360);
-        assert!(out.data["interestSaved"].as_f64().unwrap() > 50000.0);
+        assert!(out.data["payoff_months"].as_u64().unwrap() < 360);
+        assert!(out.data["interest_saved"].as_f64().unwrap() > 50000.0);
     }
 
     #[test]
@@ -1122,20 +1122,20 @@ mod tests {
             json!({ "principal": 100000, "rate": 6, "years": 30 }),
         )
         .unwrap();
-        close(&out.data["monthlyPayment"], 599.55, 0.005);
+        close(&out.data["monthly_payment"], 599.55, 0.005);
         let out = run(
             "emi-calculator",
             json!({ "principal": 1000000, "rate": 10.5, "months": 240, "schedule": "monthly" }),
         )
         .unwrap();
-        close(&out.data["monthlyPayment"], 9983.80, 0.01);
+        close(&out.data["monthly_payment"], 9983.80, 0.01);
         assert_eq!(out.data["schedule"].as_array().unwrap().len(), 240);
         let out = run(
             "loan-calculator",
             json!({ "principal": 1200, "rate": 0, "months": 12 }),
         )
         .unwrap();
-        close(&out.data["monthlyPayment"], 100.0, 1e-9);
+        close(&out.data["monthly_payment"], 100.0, 1e-9);
         assert!(run("loan-calculator", json!({ "principal": 1000, "rate": 5 })).is_err());
         assert!(
             run(
@@ -1160,15 +1160,15 @@ mod tests {
             json!({ "principal": 1000, "rate": 5, "years": 10, "compounding": "annually" }),
         )
         .unwrap();
-        close(&out.data["finalBalance"], 1628.894627, 1e-5);
+        close(&out.data["final_balance"], 1628.894627, 1e-5);
         let out = run(
             "compound-interest",
             json!({ "principal": 1000, "rate": 5, "years": 10, "compounding": "continuously" }),
         )
         .unwrap();
-        close(&out.data["finalBalance"], 1648.721271, 1e-5);
+        close(&out.data["final_balance"], 1648.721271, 1e-5);
         let out = run("compound-interest", json!({ "principal": 0, "rate": 12, "years": 1, "compounding": "monthly", "contribution": 100 })).unwrap();
-        close(&out.data["finalBalance"], 1268.250301, 1e-5);
+        close(&out.data["final_balance"], 1268.250301, 1e-5);
         let out = run(
             "cagr-calculator",
             json!({ "start": 10000, "end": 19500, "years": 3 }),
@@ -1180,7 +1180,7 @@ mod tests {
             json!({ "monthly": 10000, "rate": 12, "years": 10 }),
         )
         .unwrap();
-        close(&out.data["maturityValue"], 2323390.76, 0.5);
+        close(&out.data["maturity_value"], 2323390.76, 0.5);
         close(&out.data["invested"], 1200000.0, 1e-6);
         let out = run(
             "simple-interest",
@@ -1193,12 +1193,12 @@ mod tests {
             json!({ "amount": 100, "rate": 3, "years": 10 }),
         )
         .unwrap();
-        close(&out.data["futureCost"], 134.391638, 1e-5);
+        close(&out.data["future_cost"], 134.391638, 1e-5);
         let out = run("rule-of-72", json!({ "rate": 8 })).unwrap();
         close(&out.data["rule72"], 9.0, 1e-12);
-        close(&out.data["exactYears"], 9.00646, 1e-5);
+        close(&out.data["exact_years"], 9.00646, 1e-5);
         let out = run("savings-goal", json!({ "goal": 12000, "years": 1 })).unwrap();
-        close(&out.data["monthlyNeeded"], 1000.0, 1e-9);
+        close(&out.data["monthly_needed"], 1000.0, 1e-9);
         let out = run("savings-goal", json!({ "goal": 1000, "monthly": 300 })).unwrap();
         assert_eq!(out.data["months"], 4);
     }
@@ -1210,28 +1210,28 @@ mod tests {
             json!({ "price": 100, "discounts": "20, 10" }),
         )
         .unwrap();
-        close(&out.data["salePrice"], 72.0, 1e-9);
-        close(&out.data["effectiveDiscount"], 28.0, 1e-9);
+        close(&out.data["sale_price"], 72.0, 1e-9);
+        close(&out.data["effective_discount"], 28.0, 1e-9);
         let out = run(
             "tip-calculator",
             json!({ "bill": 80, "tip": 20, "people": 3 }),
         )
         .unwrap();
         close(&out.data["total"], 96.0, 1e-9);
-        close(&out.data["perPerson"], 32.0, 1e-9);
+        close(&out.data["per_person"], 32.0, 1e-9);
         let out = run(
             "split-bill",
             json!({ "bill": 100, "people": 3, "round_up": true }),
         )
         .unwrap();
-        close(&out.data["perPerson"], 34.0, 1e-9);
+        close(&out.data["per_person"], 34.0, 1e-9);
         let out = run(
             "unit-price",
             json!({ "items": "Small: 2.49 / 500 g\nLarge: 4.29/1000 g", "per": 100 }),
         )
         .unwrap();
         assert_eq!(out.data["best"], "Large");
-        close(&out.data["items"][0]["unitPrice"], 0.429, 1e-9);
+        close(&out.data["items"][0]["unit_price"], 0.429, 1e-9);
         assert!(run("unit-price", json!({ "items": "2.49" })).is_err());
     }
 
@@ -1242,8 +1242,8 @@ mod tests {
             json!({ "principal": 200000, "rate": 6.5, "years": 15 }),
         )
         .unwrap();
-        close(&out.data["monthlyPayment"], 1742.21473059, 1e-6);
-        close(&out.data["totalInterest"], 113598.651507, 1e-4);
+        close(&out.data["monthly_payment"], 1742.21473059, 1e-6);
+        close(&out.data["total_interest"], 113598.651507, 1e-4);
         assert!(
             out.text.contains("Payments:         180 (15 years)"),
             "{}",
@@ -1260,13 +1260,13 @@ mod tests {
             json!({ "principal": 10000, "rate": 5, "years": 10, "compounding": "annually" }),
         )
         .unwrap();
-        close(&out.data["finalBalance"], 16288.946267774, 1e-6);
+        close(&out.data["final_balance"], 16288.946267774, 1e-6);
         let out = run(
             "compound-interest",
             json!({ "principal": 1000, "rate": 5, "years": 1, "compounding": "continuously" }),
         )
         .unwrap();
-        close(&out.data["finalBalance"], 1000.0 * 0.05f64.exp(), 1e-6);
+        close(&out.data["final_balance"], 1000.0 * 0.05f64.exp(), 1e-6);
         let out = run("rule-of-72", json!({ "rate": 8 })).unwrap();
         assert!(out.text.contains("9.006468342 years"), "{}", out.text);
         let out = run(
@@ -1305,25 +1305,25 @@ mod tests {
             json!({ "principal": 1e12, "rate": 100, "months": 1200 }),
         )
         .unwrap();
-        close(&out.data["monthlyPayment"], 1e12 / 12.0, 1.0);
+        close(&out.data["monthly_payment"], 1e12 / 12.0, 1.0);
         let out = run(
             "compound-interest",
             json!({ "principal": 1e12, "rate": 100, "years": 100, "compounding": "daily" }),
         )
         .unwrap();
-        assert!(out.data["finalBalance"].as_f64().unwrap().is_finite());
+        assert!(out.data["final_balance"].as_f64().unwrap().is_finite());
         let out = run(
             "sip-calculator",
             json!({ "monthly": 1e10, "rate": 100, "years": 60, "step_up": 100 }),
         )
         .unwrap();
-        assert!(out.data["maturityValue"].as_f64().unwrap().is_finite());
+        assert!(out.data["maturity_value"].as_f64().unwrap().is_finite());
         let out = run(
             "inflation-calculator",
             json!({ "amount": 1000, "rate": -50, "years": 10 }),
         )
         .unwrap();
-        close(&out.data["futureCost"], 0.9765625, 1e-12);
+        close(&out.data["future_cost"], 0.9765625, 1e-12);
         assert!(
             out.text
                 .contains("Purchasing power gained:        102,300%"),
@@ -1335,13 +1335,13 @@ mod tests {
             json!({ "amount": 1000, "rate": 3, "years": 0 }),
         )
         .unwrap();
-        close(&out.data["futureCost"], 1000.0, 1e-9);
+        close(&out.data["future_cost"], 1000.0, 1e-9);
         let out = run(
             "discount-calculator",
             json!({ "price": 100, "discounts": "100, 50" }),
         )
         .unwrap();
-        close(&out.data["salePrice"], 0.0, 1e-12);
+        close(&out.data["sale_price"], 0.0, 1e-12);
         assert!(
             run(
                 "discount-calculator",

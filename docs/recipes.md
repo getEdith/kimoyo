@@ -611,7 +611,7 @@ With no logo at all, [`text-favicon`](tools/design.md#text-favicon) builds the s
 
 ## Let an AI agent do it over MCP
 
-The CSV recipe above, done by an agent. With `kimoyo mcp` registered in the agent (see [MCP server](mcp.md)), the server offers three tools by default, `search_tools`, `describe_tool` and `run_tool`, so the agent's context does not fill up with hundreds of schemas.
+The CSV recipe above, done by an agent. With `kimoyo mcp` registered in the agent (see [MCP server](mcp.md)), the server offers four tools by default, `search_tools`, `describe_tool`, `run_tool` and `run_pipeline`, so the agent's context does not fill up with hundreds of schemas.
 
 The agent finds a tool by keywords:
 
@@ -626,10 +626,11 @@ The agent finds a tool by keywords:
       "name": "csv-chart",
       "category": "data",
       "summary": "Draw a bar, line or pie chart from CSV columns as an SVG image",
-      "writesFiles": true
+      "writes_files": true
     }
   ],
-  "total": 1
+  "total": 1,
+  "nearest": false
 }
 ```
 
@@ -644,11 +645,11 @@ It reads the exact arguments. The schema is the same one `kimoyo describe csv-ch
   "name": "csv-chart",
   "category": "data",
   "summary": "Draw a bar, line or pie chart from CSV columns as an SVG image",
-  "writesFiles": true,
-  "inputSchema": {
+  "writes_files": true,
+  "input_schema": {
     "type": "object",
     "properties": {
-      "text": {"type": "string", "description": "CSV data Required unless `text_file` is given."},
+      "text": {"type": "string", "description": "CSV data. Required unless `text_file` is given."},
       "text_file": {"type": "string", "description": "Read `text` from this file instead of passing it inline."},
       "chart": {"type": "string", "enum": ["bar", "line", "pie"], "default": "bar"},
       "x": {"type": "string", "description": "Label column (name or #1, #2...); defaults to the first column"},
@@ -681,7 +682,7 @@ Each result carries the same text the CLI prints, a `resource_link` to every wri
 }
 ```
 
-Calls run concurrently, so an agent must wait for a file to be written before passing it to the next tool. Relative paths resolve against the folder the agent started the server in. Mistakes come back as a tool result with `isError: true` and a message that says how to fix them, for example after passing a CLI-style name:
+Calls run concurrently, so an agent must wait for a file to be written before passing it to the next tool, or use `run_pipeline`, which runs steps in order and passes each step's files on as `"$previous"`. The PNG also comes back as an image preview, so the agent can check the chart. Relative paths resolve against the client's project root, or the folder the agent started the server in. Mistakes come back as a tool result with `isError: true` and a message that says how to fix them, for example after passing a CLI-style name:
 
 ```json
 {"name": "run_tool", "arguments": {"name": "csv-chart", "arguments": {"text_file": "sales-clean.csv", "x_column": "region"}}}

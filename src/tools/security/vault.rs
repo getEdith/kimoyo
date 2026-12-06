@@ -7,7 +7,7 @@ use argon2::{Algorithm, Argon2, Params, Version};
 use data_encoding::{BASE64, BASE64_NOPAD, BASE64URL, BASE64URL_NOPAD};
 use serde_json::json;
 
-use super::{invalid, random_bytes};
+use super::{invalid, random_bytes, unsupported};
 use crate::output::Output;
 use crate::registry::{Category, Tool, example};
 use crate::spec::{Args, Param, text};
@@ -81,13 +81,13 @@ impl Header {
 
     fn parse(bytes: [u8; HEADER_LEN]) -> Result<Self> {
         if !bytes.starts_with(MAGIC) {
-            return Err(invalid(
+            return Err(unsupported(
                 "this is not data encrypted by Kimoyo (the header is missing)",
             ));
         }
         let version = bytes.get(6).copied().unwrap_or_default();
         if version != VERSION {
-            return Err(invalid(format!(
+            return Err(unsupported(format!(
                 "unsupported encryption format version {version}; this build reads version {VERSION}"
             )));
         }
@@ -104,7 +104,9 @@ impl Header {
             || !(1..=16).contains(&p_cost)
             || !(1024..=16 * 1024 * 1024).contains(&chunk)
         {
-            return Err(invalid("the encryption header has out-of-range parameters"));
+            return Err(unsupported(
+                "the encryption header has out-of-range parameters",
+            ));
         }
         Ok(Self {
             bytes,
@@ -254,7 +256,7 @@ pub fn encrypt(mut reader: impl Read, mut writer: impl Write, password: &[u8]) -
             .and_then(|count| base.checked_add(count))
             .is_none()
         {
-            return Err(invalid("the input is too large to encrypt"));
+            return Err(unsupported("the input is too large to encrypt"));
         }
         let tags = run_batch(&mut buffer, stride, &slots, &|index, piece, slot| {
             let nonce = header.nonce(base.wrapping_add(index as u32), slot.last);
@@ -283,7 +285,7 @@ pub fn encrypt(mut reader: impl Read, mut writer: impl Write, password: &[u8]) -
         counter = u32::try_from(slots.len())
             .ok()
             .and_then(|count| counter.checked_add(count))
-            .ok_or_else(|| invalid("the input is too large to encrypt"))?;
+            .ok_or_else(|| unsupported("the input is too large to encrypt"))?;
     }
     writer
         .flush()
@@ -296,9 +298,9 @@ pub fn decrypt(mut reader: impl Read, mut writer: impl Write, password: &[u8]) -
     let read = read_full(&mut reader, &mut head).context("failed to read the input")?;
     if read < HEADER_LEN {
         if head.starts_with(MAGIC) || read < MAGIC.len() && MAGIC.starts_with(&head[..read]) {
-            return Err(invalid("the encrypted data is truncated"));
+            return Err(unsupported("the encrypted data is truncated"));
         }
-        return Err(invalid(
+        return Err(unsupported(
             "this is not data encrypted by Kimoyo (the header is missing)",
         ));
     }
@@ -313,7 +315,7 @@ pub fn decrypt(mut reader: impl Read, mut writer: impl Write, password: &[u8]) -
         for piece in buffer.chunks_mut(stride) {
             let read = read_full(&mut reader, piece).context("failed to read the input")?;
             if read < TAG_LEN {
-                return Err(invalid("the encrypted data is truncated"));
+                return Err(unsupported("the encrypted data is truncated"));
             }
             let last = read < stride;
             slots.push(Slot {
@@ -330,7 +332,7 @@ pub fn decrypt(mut reader: impl Read, mut writer: impl Write, password: &[u8]) -
             .and_then(|count| base.checked_add(count))
             .is_none()
         {
-            return Err(invalid("the encrypted data is corrupted"));
+            return Err(unsupported("the encrypted data is corrupted"));
         }
         let opened = run_batch(&mut buffer, stride, &slots, &|index, piece, slot| {
             let nonce = header.nonce(base.wrapping_add(index as u32), slot.last);
@@ -346,11 +348,13 @@ pub fn decrypt(mut reader: impl Read, mut writer: impl Write, password: &[u8]) -
             return Err(anyhow!("decryption failed"));
         }
         if let Some(bad) = opened.iter().position(|ok| !ok) {
-            return Err(invalid(if counter == 0 && bad == 0 {
-                "wrong password, or the encrypted data was modified"
+            return Err(if counter == 0 && bad == 0 {
+                invalid(
+                    "wrong password: it does not open this data (or the encrypted data was modified)",
+                )
             } else {
-                "the encrypted data is corrupted or truncated"
-            }));
+                unsupported("the encrypted data is corrupted or truncated")
+            });
         }
         let finished = slots.last().is_none_or(|slot| slot.last);
         for (piece, slot) in buffer.chunks(stride).zip(&slots) {
@@ -365,7 +369,7 @@ pub fn decrypt(mut reader: impl Read, mut writer: impl Write, password: &[u8]) -
         counter = u32::try_from(slots.len())
             .ok()
             .and_then(|count| counter.checked_add(count))
-            .ok_or_else(|| invalid("the encrypted data is corrupted"))?;
+            .ok_or_else(|| unsupported("the encrypted data is corrupted"))?;
     }
     writer
         .flush()
@@ -511,7 +515,7 @@ mod tests {
         assert!(decrypt(swapped.as_slice(), io::sink(), b"batch pass").is_err());
         let cut = &sealed[..HEADER_LEN + whole + BATCH * TAG_LEN];
         let error = decrypt(cut, io::sink(), b"batch pass").unwrap_err();
-        assert!(error.downcast_ref::<crate::spec::Invalid>().is_some());
+        assert!(error.downcast_ref::<crate::spec::Unsupported>().is_some());
     }
 
     #[test]
@@ -545,10 +549,12 @@ mod tests {
         flipped[index] ^= 1;
         let error = decrypt(flipped.as_slice(), io::sink(), b"right password").unwrap_err();
         assert!(error.to_string().contains("corrupted"));
+        assert!(error.downcast_ref::<crate::spec::Unsupported>().is_some());
         let mut header = sealed.clone();
         header[8] ^= 1;
         assert!(decrypt(header.as_slice(), io::sink(), b"right password").is_err());
-        assert!(decrypt(&b"hello world"[..], io::sink(), b"x").is_err());
+        let foreign = decrypt(&b"hello world"[..], io::sink(), b"x").unwrap_err();
+        assert!(foreign.downcast_ref::<crate::spec::Unsupported>().is_some());
     }
 
     #[test]

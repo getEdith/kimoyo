@@ -12,7 +12,7 @@ use img_parts::{ImageEXIF, ImageICC};
 use serde_json::{Map, Value, json};
 
 use super::common::{
-    Format, OUT_HELP, decode_bytes, decoder_for, detect, encode, invalid, parallel,
+    Format, OUT_HELP, decode_bytes, decoder_for, detect, encode, parallel, unsupported_input,
 };
 use crate::output::{self, Output};
 use crate::registry::{Category, Tool, example};
@@ -85,26 +85,20 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "remove-metadata",
             Category::Image,
-            "Remove EXIF, XMP, IPTC, comments and text chunks from images without re-encoding JPEG, PNG, WebP or GIF pixels",
+            "Remove EXIF (GPS location, camera serials, dates), XMP, IPTC, comments and text chunks from images before sharing them, without re-encoding JPEG, PNG, WebP, GIF or AVIF pixels; the orientation tag and color profile are kept unless you ask",
             strip_params,
             remove_metadata,
         )
         .examples(examples![
             example("Strip a JPEG without re-encoding", r##"{"input":["{photo}"],"output":"{out}/clean.jpg"}"##).expect("lossless: true"),
             example("Clean a batch, color profiles too", r##"{"input":["{photo}","{image}"],"strip_icc":true,"output":"{out}"}"##).expect("Wrote 2 files"),
-        ])
-        .writes(),
-        Tool::new(
-            "exif-remover",
-            Category::Security,
-            "Strip GPS location, camera serials and all other EXIF/XMP metadata from photos losslessly before sharing them",
-            strip_params,
-            remove_metadata,
-        )
-        .examples(examples![
             example("Make a photo safe to share", r##"{"input":["{photo}"],"output":"{out}/shareable.jpg"}"##).expect("removed: [\"EXIF\"]"),
         ])
-        .writes(),
+        .writes()
+        .aliases(crate::aliases![crate::registry::alias(
+            "exif-remover",
+            "Strip GPS location, camera serials and all other EXIF/XMP metadata from photos losslessly before sharing them"
+        )]),
     ]
 }
 
@@ -245,8 +239,13 @@ pub fn blocks(bytes: &[u8], format: Format) -> Vec<&'static str> {
             }
         }
         Format::Tiff => add("EXIF"),
+        Format::Heic => {
+            if read_exif(bytes).is_some() {
+                add("EXIF");
+            }
+        }
         Format::Avif => {
-            if let Ok(mut decoder) = decoder_for(Cursor::new(bytes), image::ImageFormat::Avif) {
+            if let Ok(mut decoder) = decoder_for(Cursor::new(bytes), Format::Avif) {
                 if decoder.exif_metadata().ok().flatten().is_some() {
                     add("EXIF");
                 }
@@ -289,11 +288,11 @@ fn frame_count(bytes: &[u8]) -> Result<usize> {
     options.set_color_output(gif::ColorOutput::Indexed);
     let mut decoder = options
         .read_info(Cursor::new(bytes))
-        .map_err(|error| invalid(format!("cannot read GIF: {error}")))?;
+        .map_err(|error| unsupported_input(format!("cannot read GIF: {error}")))?;
     let mut count = 0;
     while decoder
         .read_next_frame()
-        .map_err(|error| invalid(format!("cannot read GIF: {error}")))?
+        .map_err(|error| unsupported_input(format!("cannot read GIF: {error}")))?
         .is_some()
     {
         count += 1;
@@ -305,13 +304,14 @@ fn image_metadata(args: &Args) -> Result<Output> {
     let path = args.path("input")?;
     let format = detect(&path)?;
     let bytes = fs::read(&path).with_context(|| format!("failed to read {}", path.display()))?;
-    let decoder = decoder_for(Cursor::new(&bytes), format.image_format())
-        .map_err(|error| invalid(format!("cannot decode {}: {error}", path.display())))?;
+    let decoder = decoder_for(Cursor::new(&bytes), format).map_err(|error| {
+        crate::spec::unsupported(format!("cannot decode {}: {error}", path.display()))
+    })?;
     let (stored_width, stored_height) = decoder.dimensions();
     let color = decoder.color_type();
     let exif = read_exif(&bytes);
     let orientation = exif.as_ref().and_then(orientation_of).unwrap_or(1);
-    let (width, height) = if orientation >= 5 {
+    let (width, height) = if orientation >= 5 && format != Format::Heic {
         (stored_height, stored_width)
     } else {
         (stored_width, stored_height)
@@ -449,7 +449,7 @@ fn kept_orientation(bytes: &[u8], keep: bool) -> Option<u16> {
 
 fn strip_jpeg(bytes: &[u8], keep_icc: bool, orientation: Option<u16>) -> Result<Vec<u8>> {
     let mut jpeg = Jpeg::from_bytes(bytes.to_vec().into())
-        .map_err(|error| invalid(format!("cannot parse JPEG: {error}")))?;
+        .map_err(|error| unsupported_input(format!("cannot parse JPEG: {error}")))?;
     jpeg.segments_mut().retain(|segment| {
         let contents = segment.contents();
         match segment.marker() {
@@ -468,7 +468,7 @@ fn strip_jpeg(bytes: &[u8], keep_icc: bool, orientation: Option<u16>) -> Result<
 
 fn strip_png(bytes: &[u8], keep_icc: bool, orientation: Option<u16>) -> Result<Vec<u8>> {
     let mut png = Png::from_bytes(bytes.to_vec().into())
-        .map_err(|error| invalid(format!("cannot parse PNG: {error}")))?;
+        .map_err(|error| unsupported_input(format!("cannot parse PNG: {error}")))?;
     png.chunks_mut().retain(|chunk| {
         let kind = chunk.kind();
         !(PNG_TEXT.contains(&kind) || &kind == b"eXIf" || (&kind == b"iCCP" && !keep_icc))
@@ -481,7 +481,7 @@ fn strip_png(bytes: &[u8], keep_icc: bool, orientation: Option<u16>) -> Result<V
 
 fn strip_webp(bytes: &[u8], keep_icc: bool, orientation: Option<u16>) -> Result<Vec<u8>> {
     let mut webp = WebP::from_bytes(bytes.to_vec().into())
-        .map_err(|error| invalid(format!("cannot parse WebP: {error}")))?;
+        .map_err(|error| unsupported_input(format!("cannot parse WebP: {error}")))?;
     webp.remove_chunks_by_id(CHUNK_XMP);
     if !keep_icc {
         webp.set_icc_profile(None);
@@ -498,7 +498,7 @@ pub fn strip_gif(bytes: &[u8]) -> Result<Vec<u8>> {
     options.set_color_output(gif::ColorOutput::Indexed);
     let mut decoder = options
         .read_info(Cursor::new(bytes))
-        .map_err(|error| invalid(format!("cannot read GIF: {error}")))?;
+        .map_err(|error| unsupported_input(format!("cannot read GIF: {error}")))?;
     let palette = decoder
         .global_palette()
         .map(<[u8]>::to_vec)
@@ -515,7 +515,7 @@ pub fn strip_gif(bytes: &[u8]) -> Result<Vec<u8>> {
         }
         while let Some(frame) = decoder
             .read_next_frame()
-            .map_err(|error| invalid(format!("cannot read GIF frame: {error}")))?
+            .map_err(|error| unsupported_input(format!("cannot read GIF frame: {error}")))?
         {
             encoder
                 .write_frame(frame)
@@ -545,14 +545,16 @@ pub fn strip(
         | Format::Hdr
         | Format::Farbfeld
         | Format::Dds => (bytes.to_vec(), true),
-        Format::Avif => {
-            return Err(invalid(
-                "metadata cannot be removed from AVIF files in place; convert them with avif-to-png or avif-to-jpg first",
-            ));
+        Format::Avif => (super::avif_meta::strip(bytes, keep_icc)?, true),
+        Format::Heic | Format::Psd | Format::Jpeg2000 | Format::Exr | Format::Icns => {
+            return Err(crate::spec::unsupported(format!(
+                "metadata cannot be removed from {} files in place; convert them with image-convert to PNG or JPEG first",
+                format.name().to_ascii_uppercase()
+            )));
         }
         Format::Tiff => {
             let image = image::load_from_memory_with_format(bytes, image::ImageFormat::Tiff)
-                .map_err(|error| invalid(format!("cannot decode TIFF: {error}")))?;
+                .map_err(|error| unsupported_input(format!("cannot decode TIFF: {error}")))?;
             (
                 encode(&image, Format::Tiff, super::common::Encoding::default())?,
                 false,
@@ -584,7 +586,7 @@ fn remove_metadata(args: &Args) -> Result<Output> {
             .map_or("png", |format| format.ext())
             .to_owned()
     };
-    let targets = output::targets(args, &inputs, "clean", &ext_of);
+    let targets = output::targets(args, &inputs, "clean", &ext_of)?;
     let keep_icc = !args.bool("strip_icc");
     let keep_orientation = !args.bool("strip_orientation");
     let jobs: Vec<(&PathBuf, &PathBuf, Format)> = inputs
@@ -641,7 +643,7 @@ fn remove_metadata(args: &Args) -> Result<Output> {
         if orientation_kept {
             drop(object.insert(
                 "kept".to_owned(),
-                json!("EXIF orientation tag only, so photos stay upright (use --strip-orientation to drop it)"),
+                json!("EXIF orientation tag only, so photos stay upright (use `strip_orientation` to drop it)"),
             ));
         }
     }
@@ -649,7 +651,7 @@ fn remove_metadata(args: &Args) -> Result<Output> {
 }
 
 fn load_check(bytes: &[u8], format: Format, input: &Path) -> Result<DynamicImage> {
-    decode_bytes(bytes, format.image_format()).map_err(|error| {
+    decode_bytes(bytes, format).map_err(|error| {
         anyhow::anyhow!(
             "cleaning {} produced an unreadable image: {error}",
             input.display()

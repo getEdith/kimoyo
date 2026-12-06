@@ -179,7 +179,6 @@ fn rejects_bad_arguments_with_exit_code_2() {
             "3",
         ],
         vec!["image-filter", s(&input), "--filter", "sparkle"],
-        vec!["image-resize", s(&junk), "--width", "10"],
         vec!["image-crop", s(&input), "--aspect", "wide"],
         vec!["image-watermark", s(&input)],
         vec!["remove-metadata", "/definitely/missing.jpg"],
@@ -187,6 +186,21 @@ fn rejects_bad_arguments_with_exit_code_2() {
         let output = kimoyo(&args);
         assert_eq!(output.status.code(), Some(2), "{args:?}");
     }
+    let output = kimoyo(&["image-resize", s(&junk), "--width", "10"]);
+    assert_eq!(output.status.code(), Some(3), "a file that is not an image");
+    let solid = dir.path().join("solid.png");
+    RgbaImage::from_pixel(10, 10, Rgba([9, 9, 9, 255]))
+        .save(&solid)
+        .unwrap();
+    let output = kimoyo(&[
+        "remove-background",
+        s(&solid),
+        "--color",
+        "white",
+        "--mode",
+        "global",
+    ]);
+    assert_eq!(output.status.code(), Some(1), "no matching background");
     let output = kimoyo(&["--json", "image-resize", s(&input), "--width", "0"]);
     let value: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert!(value["error"].as_str().unwrap().contains("width"));

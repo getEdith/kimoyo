@@ -472,9 +472,9 @@ fn markup(
                 }
             }
             if groups.is_empty() {
-                return Err(invalid(format!(
-                    "{label}: \"{text}\" was not found on the searched pages"
-                )));
+                return Err(anyhow::anyhow!(
+                    "{label}: \"{text}\" was not found on the searched pages; nothing was written"
+                ));
             }
         }
         (None, Some(rects)) => {
@@ -1261,7 +1261,6 @@ mod tests {
         let bad = [
             json!([{ "type": "blink", "page": 1 }]),
             json!([{ "type": "highlight", "text": "fox", "extra": 1 }]),
-            json!([{ "type": "highlight", "text": "missing words here" }]),
             json!([{ "type": "highlight", "page": 1 }]),
             json!([{ "type": "highlight", "page": 1, "rects": [[1, 2, 3]] }]),
             json!([{ "type": "note", "page": 9, "x": 1, "y": 1, "text": "x" }]),
@@ -1282,6 +1281,17 @@ mod tests {
                 "{annotations}: {error:#}"
             );
         }
+        let missing = run(
+            "pdf-annotate",
+            json!({ "input": input, "annotations": [{ "type": "highlight", "text": "missing words here" }] }),
+        )
+        .unwrap_err();
+        assert_eq!(
+            crate::spec::ErrorKind::of(&missing),
+            crate::spec::ErrorKind::Failed,
+            "{missing:#}"
+        );
+        assert!(missing.to_string().contains("was not found"), "{missing:#}");
         let error = run(
             "pdf-annotate",
             json!({ "input": input, "action": "list", "author": "x" }),

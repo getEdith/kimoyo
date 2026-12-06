@@ -90,8 +90,8 @@ pub fn tools() -> Vec<Tool> {
             random_string,
         )
         .examples(examples![
-            example("128-bit hex token", r##"{"length":32,"charset":"hex"}"##).expect("\"entropyBits\":128.0"),
-            example("Readable codes", r##"{"length":10,"count":3,"charset":"uppercase","exclude_similar":true}"##).expect("\"alphabetSize\":24"),
+            example("128-bit hex token", r##"{"length":32,"charset":"hex"}"##).expect("\"entropy_bits\":128.0"),
+            example("Readable codes", r##"{"length":10,"count":3,"charset":"uppercase","exclude_similar":true}"##).expect("\"alphabet_size\":24"),
         ])
         .aliases(aliases![
             alias("random-string-generator", "Random strings of any length"),
@@ -158,7 +158,7 @@ fn uuid_inspect(args: &Args) -> Result<Output> {
         let millis = seconds as i64 * 1000 + i64::from(nanos / 1_000_000);
         let iso = jiff::Timestamp::from_millisecond(millis)
             .map_or_else(|_| String::new(), |t| t.to_string());
-        json!({ "unixMilliseconds": millis, "utc": iso })
+        json!({ "unix_milliseconds": millis, "utc": iso })
     });
     let kind = match version {
         0 if id.is_nil() => "nil",
@@ -258,7 +258,7 @@ fn random_string(args: &Args) -> Result<Output> {
     let entropy = (length as f64 * (alphabet.len() as f64).log2() * 10.0).round() / 10.0;
     Ok(Output::with(
         strings.join("\n"),
-        json!({ "count": strings.len(), "strings": strings, "entropyBits": entropy, "alphabetSize": alphabet.len() }),
+        json!({ "count": strings.len(), "strings": strings, "entropy_bits": entropy, "alphabet_size": alphabet.len() }),
     ))
 }
 
@@ -304,7 +304,7 @@ mod tests {
         .unwrap();
         assert_eq!(out.data["version"], 7);
         assert_eq!(
-            out.data["timestamp"]["unixMilliseconds"],
+            out.data["timestamp"]["unix_milliseconds"],
             1_645_557_742_000_i64
         );
         assert!(
@@ -334,7 +334,7 @@ mod tests {
                 .lines()
                 .all(|s| s.len() == 40 && s.chars().all(|c| c.is_ascii_hexdigit()))
         );
-        assert_eq!(out.data["entropyBits"], 160.0);
+        assert_eq!(out.data["entropy_bits"], 160.0);
         let out = run(
             "random-string",
             json!({ "length": 200, "exclude_similar": true }),
@@ -432,8 +432,8 @@ mod tests {
         .unwrap();
         assert_eq!(out.text.chars().count(), 12);
         assert!(out.text.chars().all(|c| "αβγ😀".contains(c)));
-        assert_eq!(out.data["alphabetSize"], 4);
-        assert_eq!(out.data["entropyBits"], 24.0);
+        assert_eq!(out.data["alphabet_size"], 4);
+        assert_eq!(out.data["entropy_bits"], 24.0);
         let error = run("nanoid", json!({ "alphabet": "aaaa" })).unwrap_err();
         assert!(error.downcast_ref::<crate::spec::Invalid>().is_some());
         let error = run(
@@ -448,6 +448,6 @@ mod tests {
         )
         .unwrap();
         assert!(out.text.chars().all(|c| ('!'..='~').contains(&c)));
-        assert_eq!(out.data["alphabetSize"], 94);
+        assert_eq!(out.data["alphabet_size"], 94);
     }
 }

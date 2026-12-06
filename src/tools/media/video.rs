@@ -6,9 +6,11 @@ use anyhow::{Context, Result};
 use serde_json::{Map, Value, json};
 
 use super::common::{
-    BITS, SECONDS_MAX, check_output_ext, frames_at, invalid, same_file, seconds, transform, written,
+    AUDIO_EXTS, BITRATE, BITS, SECONDS_MAX, check_output_ext, frames_at, invalid, same_file,
+    seconds, transform, written,
 };
-use super::decode::Source;
+use super::copy::{self as stream_copy, CopyAs};
+use super::decode::{Packets, Source};
 use super::dsp::{Chain, Curve, Fade, Resample, Stage, Stretch, Trim};
 use super::encode::round;
 use super::mp4::{self, GENERATED, Layout, Movie, Node, OutTrack, Sample, Track};
@@ -17,7 +19,11 @@ use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, Param, choice, file, files, flag, float, out};
 use crate::{aliases, examples, params};
 
-const VIDEO: Param = file("input", "Video file: MP4, MOV, M4V or 3GP").pos();
+const VIDEO: Param = file(
+    "input",
+    "Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM or AVI",
+)
+.pos();
 const VIDEO_OUT: Param = out("Output video file, or a folder");
 const VIDEO_EXTS: [&str; 4] = ["mp4", "mov", "m4v", "3gp"];
 
@@ -26,7 +32,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "video-inspector",
             Category::Media,
-            "Show an MP4/MOV video's duration, tracks, codecs, resolution, frame rate, bitrate, rotation and creation time",
+            "Show a video's (MP4, MOV, MKV, WebM, AVI) duration, tracks, codecs, resolution, frame rate, bitrate, rotation and creation time",
             params![VIDEO],
             video_inspector,
         )
@@ -41,16 +47,17 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "extract-audio",
             Category::Media,
-            "Save a video's soundtrack as WAV or FLAC (decoded, with optional trim and fades) or copy it losslessly to M4A",
+            "Extract the audio from an MP4, MOV, MKV, WebM or AVI video as WAV, FLAC, AIFF, MP3, AAC (M4A), Opus or Ogg Vorbis, copying the original stream when it already has that codec",
             params![
-                VIDEO,
-                choice("format", "wav, flac or aiff decode the audio; m4a copies the original audio track without re-encoding", &["wav", "flac", "aiff", "m4a"]).optional(),
+                file("input", "Video file: MP4, MOV, M4V, 3GP, MKV, WebM or AVI").pos(),
+                choice("format", "Output format; m4a/aac, mp3 and opus copy the original audio without re-encoding when the video already holds AAC, MP3 or Opus and no fades or bitrate are asked for, everything else is decoded and encoded; defaults to the output extension, otherwise WAV", &["wav", "flac", "aiff", "mp3", "aac", "m4a", "opus", "ogg"]).optional(),
                 BITS,
+                BITRATE,
                 float("start", "Start time in seconds", 0.0, SECONDS_MAX).default("0"),
                 float("end", "End time in seconds; defaults to the end", 0.001, SECONDS_MAX).optional(),
-                float("fade_in", "Fade-in length in seconds (not with m4a)", 0.0, 60.0).default("0"),
-                float("fade_out", "Fade-out length in seconds (not with m4a)", 0.0, 60.0).default("0"),
-                out("Output audio file (.wav, .flac, .aiff or .m4a), or a folder"),
+                float("fade_in", "Fade-in length in seconds (forces re-encoding)", 0.0, 60.0).default("0"),
+                float("fade_out", "Fade-out length in seconds (forces re-encoding)", 0.0, 60.0).default("0"),
+                out("Output audio file (.wav, .flac, .aiff, .mp3, .m4a, .aac, .opus or .ogg), or a folder"),
             ],
             extract_audio,
         )
@@ -65,11 +72,18 @@ pub fn tools() -> Vec<Tool> {
             alias("mp4-to-wav", "Save the audio of an MP4 as WAV").preset(&[("format", "wav")]),
             alias("mp4-to-m4a", "Copy the audio of an MP4 to M4A without re-encoding").preset(&[("format", "m4a")]),
             alias("video-to-wav", "Save the audio of a video as WAV").preset(&[("format", "wav")]),
+            alias("video-to-mp3", "Save the audio of a video as MP3").preset(&[("format", "mp3")]),
+            alias("mp4-to-mp3", "Save the audio of an MP4 as MP3").preset(&[("format", "mp3")]),
+            alias("mkv-to-mp3", "Save the audio of an MKV as MP3").preset(&[("format", "mp3")]),
+            alias("webm-to-mp3", "Save the audio of a WebM video as MP3").preset(&[("format", "mp3")]),
+            alias("webm-to-opus", "Copy the Opus audio of a WebM video without re-encoding").preset(&[("format", "opus")]),
+            alias("mkv-to-wav", "Save the audio of an MKV or WebM video as WAV").preset(&[("format", "wav")]),
+            alias("avi-to-wav", "Save the audio of an AVI video as WAV").preset(&[("format", "wav")]),
         ]),
         Tool::new(
             "mute-video",
             Category::Media,
-            "Remove the audio from an MP4/MOV video losslessly, without re-encoding",
+            "Remove the audio from a video (MP4, MOV, MKV, WebM, AVI) losslessly into MP4 or MOV, without re-encoding",
             params![VIDEO, VIDEO_OUT],
             mute_video,
         )
@@ -84,7 +98,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "video-rotate",
             Category::Media,
-            "Rotate or mirror an MP4/MOV video losslessly by setting its display matrix",
+            "Rotate or mirror a video losslessly by setting its display matrix (MP4 or MOV output)",
             params![
                 VIDEO,
                 choice("rotate", "Clockwise rotation in degrees", &["0", "90", "180", "270"]).default("90"),
@@ -107,13 +121,13 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "video-trim",
             Category::Media,
-            "Cut a clip out of an MP4/MOV video losslessly, without re-encoding",
+            "Cut a clip out of a video (MP4, MOV, MKV, WebM, AVI) losslessly into MP4 or MOV, without re-encoding",
             params![
                 VIDEO,
                 float("start", "Start time in seconds", 0.0, SECONDS_MAX).default("0"),
                 float("end", "End time in seconds; defaults to the end", 0.001, SECONDS_MAX).optional(),
                 float("duration", "Length to keep in seconds, instead of `end`", 0.001, SECONDS_MAX).optional(),
-                choice("start_mode", "exact starts at `start` using an edit list (frames back to the previous keyframe are stored but hidden); keyframe moves the start back to that keyframe", &["exact", "keyframe"]).default("exact"),
+                choice("start_mode", "exact starts at `start` using an edit list (frames back to the previous keyframe are stored but hidden, and the result reports them); keyframe moves the start back to that keyframe", &["exact", "keyframe"]).default("exact"),
                 VIDEO_OUT,
             ],
             video_trim,
@@ -131,7 +145,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "video-speed",
             Category::Media,
-            "Speed up or slow down an MP4/MOV video by rescaling its timestamps; the audio is time-stretched with its pitch kept",
+            "Speed up or slow down a video by rescaling its timestamps (MP4 or MOV output); the audio is time-stretched with its pitch kept",
             params![
                 VIDEO,
                 float("speed", "Speed factor; 2 is twice as fast", 0.25, 4.0),
@@ -153,15 +167,15 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "video-concat",
             Category::Media,
-            "Join MP4/MOV videos end to end losslessly; every file must share the same codecs and encoding settings",
+            "Join videos end to end losslessly into MP4 or MOV; every file must share the same codecs and encoding settings",
             params![
-                files("inputs", "Videos to join, in order").len(2, 100).pos(),
+                files("input", "Videos to join, in order").len(2, 100).pos(),
                 VIDEO_OUT,
             ],
             video_concat,
         )
         .examples(examples![
-            example("Join two clips", r##"{"inputs":["{video}","{video}"],"output":"{out}/joined.mov"}"##).expect("duration: 6.0"),
+            example("Join two clips", r##"{"input":["{video}","{video}"],"output":"{out}/joined.mov"}"##).expect("duration: 6.0"),
         ])
         .writes()
         .aliases(aliases![
@@ -173,13 +187,42 @@ pub fn tools() -> Vec<Tool> {
 }
 
 fn open_movie(path: &Path) -> Result<Movie> {
-    if !mp4::is_mp4(path) {
-        return Err(invalid(format!(
-            "{} is not an MP4, MOV, M4V or 3GP file; other video formats need a decoder, which Kimoyo does not include",
-            path.display()
-        )));
+    super::demux::open(path)
+}
+
+fn check_copyable(movie: &Movie, tracks: &[OutTrack]) -> Result<()> {
+    let stsd = |node: &Node| {
+        node.find(&[b"mdia", b"minf", b"stbl", b"stsd"])
+            .map(|stsd| stsd.payload.clone())
+    };
+    for out in tracks {
+        let Some(wanted) = stsd(&out.node) else {
+            continue;
+        };
+        if let Some(track) = movie
+            .tracks
+            .iter()
+            .find(|track| !track.copyable && stsd(&track.node).as_ref() == Some(&wanted))
+        {
+            let codec = track
+                .source_codec
+                .clone()
+                .unwrap_or_else(|| mp4::codec_name(track.codec).to_owned());
+            let hint = if track.is_video() && super::h264::decodable(track.codec) {
+                "re-encode it with video-converter instead"
+            } else if track.is_video() {
+                "Kimoyo cannot decode this codec, so it cannot re-encode it either"
+            } else {
+                "remove it with mute-video, or re-encode the video with video-converter and `audio` drop"
+            };
+            return Err(crate::spec::unsupported(format!(
+                "the {} track ({codec}) in this {} file cannot be copied into an MP4 or MOV file without re-encoding; {hint}",
+                track_kind(track),
+                container_name(movie)
+            )));
+        }
     }
-    mp4::read(path)
+    Ok(())
 }
 
 fn input_ext(path: &Path) -> String {
@@ -205,6 +248,18 @@ fn video_target(
 }
 
 fn container_name(movie: &Movie) -> String {
+    if let Some(name) = movie.container {
+        return name.to_owned();
+    }
+    let name = container_brand(movie);
+    if movie.fragmented {
+        format!("{name}, fragmented")
+    } else {
+        name
+    }
+}
+
+fn container_brand(movie: &Movie) -> String {
     match movie.brand.as_str() {
         "qt" => "QuickTime (MOV)".to_owned(),
         "M4A" | "M4B" => format!("MPEG-4 audio ({})", movie.brand),
@@ -287,7 +342,15 @@ fn video_inspector(args: &Args) -> Result<Output> {
         let mut add = |key: &str, value: Value| drop(entry.insert(key.to_owned(), value));
         add("id", json!(track.id));
         add("type", json!(track_kind(track)));
-        add("codec", json!(mp4::kind_text(track.codec)));
+        add(
+            "codec",
+            json!(
+                track
+                    .source_codec
+                    .clone()
+                    .unwrap_or_else(|| mp4::kind_text(track.codec))
+            ),
+        );
         add("codec_name", json!(mp4::codec_name(track.codec)));
         add("duration", seconds(track_seconds));
         add(
@@ -435,12 +498,13 @@ fn remux(
                 let name = input
                     .get(index)
                     .map_or_else(String::new, |path| path.display().to_string());
-                return Err(invalid(format!(
+                return Err(super::common::unsupported(format!(
                     "{name} is truncated: its media data runs past the end of the file"
                 )));
             }
         }
     }
+    check_copyable(movie, tracks)?;
     let mut moov = movie.moov.clone();
     let next_id = tracks
         .iter()
@@ -479,7 +543,7 @@ fn mute_video(args: &Args) -> Result<Output> {
     let input = args.path("input")?;
     let movie = open_movie(&input)?;
     if !movie.tracks.iter().any(Track::is_audio) {
-        return Err(invalid("the video has no audio track"));
+        return Err(super::common::unsupported("the video has no audio track"));
     }
     let kept: Vec<OutTrack> = movie
         .tracks
@@ -488,7 +552,7 @@ fn mute_video(args: &Args) -> Result<Output> {
         .map(OutTrack::from_track)
         .collect();
     if kept.is_empty() {
-        return Err(invalid(
+        return Err(super::common::unsupported(
             "the file has only audio, so muting would leave nothing",
         ));
     }
@@ -545,7 +609,7 @@ fn video_rotate(args: &Args) -> Result<Output> {
         .filter(|track| track.is_video())
         .collect();
     if videos.is_empty() {
-        return Err(invalid("the file has no video track"));
+        return Err(super::common::unsupported("the file has no video track"));
     }
     let degrees: i64 = args.str("rotate")?.parse().context("bad rotation")?;
     let flip = args.str("flip")?;
@@ -606,7 +670,7 @@ fn video_rotate(args: &Args) -> Result<Output> {
         let tkhd = track
             .node
             .child(*b"tkhd")
-            .ok_or_else(|| invalid("damaged video track"))?;
+            .ok_or_else(|| super::common::unsupported("damaged video track"))?;
         let offset = movie.moov_start + tkhd.start as u64 + mp4::matrix_offset(tkhd) as u64;
         patches.push((offset, mp4::matrix_bytes(&matrix)));
         let mut probe = (*track).clone();
@@ -654,7 +718,7 @@ fn timing(track: &Track, movie_timescale: u32) -> Timing {
     } else {
         0
     };
-    let end = empty + track.presented_seconds(movie_timescale);
+    let end = track.presented_end(movie_timescale);
     Timing {
         empty,
         media_time,
@@ -697,7 +761,7 @@ fn cut(
         .filter(|track| keep(track) && !track.samples.is_empty())
         .collect();
     if chosen.is_empty() {
-        return Err(invalid("there is no track to cut"));
+        return Err(super::common::unsupported("there is no track to cut"));
     }
     let movie_end = chosen
         .iter()
@@ -867,7 +931,7 @@ fn video_trim(args: &Args) -> Result<Output> {
     }
     let movie = open_movie(&input)?;
     if !movie.tracks.iter().any(Track::is_video) {
-        return Err(invalid(
+        return Err(super::common::unsupported(
             "the file has no video track; use audio-trimmer for audio",
         ));
     }
@@ -889,17 +953,42 @@ fn video_trim(args: &Args) -> Result<Output> {
         &cut.tracks,
         &[],
     )?;
-    Ok(Output::written(
-        &[path],
-        json!({
-            "start": seconds(cut.start),
-            "end": seconds(cut.end),
-            "duration": seconds(cut.end - cut.start),
-            "keyframe": seconds(cut.keyframe),
-            "tracks": cut.tracks.len(),
-            "re_encoded": false,
-        }),
-    ))
+    let hidden = movie
+        .tracks
+        .iter()
+        .find(|track| track.is_video() && !track.samples.is_empty())
+        .map_or(0, |track| {
+            presentation_times(track, &timing(track, movie.timescale))
+                .iter()
+                .filter(|time| **time >= cut.keyframe - 1e-6 && **time < cut.start - 1e-6)
+                .count()
+        });
+    let mut extra = json!({
+        "start": seconds(cut.start),
+        "end": seconds(cut.end),
+        "duration": seconds(cut.end - cut.start),
+        "keyframe": seconds(cut.keyframe),
+        "stored_from": seconds(cut.keyframe.min(cut.start)),
+        "hidden_frames": hidden,
+        "tracks": cut.tracks.len(),
+        "re_encoded": false,
+    });
+    if hidden > 0 {
+        if let Some(object) = extra.as_object_mut() {
+            drop(object.insert(
+                "warnings".to_owned(),
+                json!([format!(
+                    "the file also stores {hidden} hidden frame{} from the keyframe at {:.3} s up to {:.3} s, because a lossless cut must start decoding at a keyframe; players start at {:.3} s, so the file is larger than the visible {:.3} s needs. Use start_mode keyframe to start the clip at that keyframe instead",
+                    if hidden == 1 { "" } else { "s" },
+                    cut.keyframe,
+                    cut.start,
+                    cut.start,
+                    cut.end - cut.start
+                )]),
+            ));
+        }
+    }
+    Ok(Output::written(&[path], extra))
 }
 
 fn extract_audio(args: &Args) -> Result<Output> {
@@ -919,69 +1008,40 @@ fn extract_audio(args: &Args) -> Result<Output> {
     let format = args
         .opt_str("format")
         .map(str::to_owned)
-        .or(from_ext.filter(|ext| ["wav", "flac", "aiff", "aif", "m4a"].contains(&ext.as_str())))
+        .or(from_ext
+            .clone()
+            .filter(|ext| AUDIO_EXTS.contains(&ext.as_str())))
         .unwrap_or_else(|| "wav".to_owned());
-    if format == "m4a" {
-        if args.f64("fade_in")? > 0.0 || args.f64("fade_out")? > 0.0 {
-            return Err(invalid("fades need decoding; use `format` wav or flac"));
+    let reencode = args.f64("fade_in")? > 0.0
+        || args.f64("fade_out")? > 0.0
+        || args.opt_int("bitrate").is_some()
+        || from_ext.as_deref() == Some("aac");
+    let copy_as = CopyAs::for_format(&format).filter(|_| !reencode);
+    if copy_as == Some(CopyAs::M4a) && mp4::is_mp4(&input) {
+        if let Some(output) = copy_mp4_audio(args, &input, start, end)? {
+            return Ok(output);
         }
-        let movie = open_movie(&input)?;
-        let track = movie
-            .tracks
-            .iter()
-            .find(|track| track.is_audio())
-            .ok_or_else(|| invalid("the video has no audio track"))?;
-        if !matches!(
-            &track.codec,
-            b"mp4a" | b"alac" | b"ac-3" | b"ec-3" | b"Opus" | b"fLaC"
-        ) {
-            return Err(invalid(format!(
-                "the audio is {}, which M4A cannot hold; use `format` wav or flac",
-                mp4::codec_name(track.codec)
-            )));
-        }
-        let id = track.id;
-        let entry = mp4::sound_entry(track)
-            .ok_or_else(|| invalid("the audio track has an unreadable sample description"))?;
-        let mut cut = cut(
-            &movie,
-            &|candidate: &Track| candidate.id == id,
-            start,
-            end,
-            true,
-        )?;
-        if entry.version != 0 {
-            if &track.codec != b"mp4a" || entry.decoder_config().is_none() {
-                return Err(invalid(
-                    "this QuickTime audio track cannot be copied to M4A; use `format` wav or flac",
-                ));
+    } else if let Some(kind) = copy_as.filter(|_| start == 0.0 && end.is_none()) {
+        let packets = Packets::open(&input)?;
+        if stream_copy::copyable(&packets, kind) {
+            check_output_ext(
+                args,
+                &[
+                    kind.ext(),
+                    if kind == CopyAs::Opus {
+                        "ogg"
+                    } else {
+                        kind.ext()
+                    },
+                ],
+            )?;
+            let path = output::target(args, Some(&input), "audio", "audio", kind.ext());
+            if same_file(&input, &path) || path == input {
+                return Err(invalid("`output` must not be the input file"));
             }
-            let stsd = entry.iso_stsd(track.codec);
-            if let Some(node) = cut
-                .tracks
-                .first_mut()
-                .and_then(|out| out.node.find_mut(&[b"mdia", b"minf", b"stbl", b"stsd"]))
-            {
-                node.payload = stsd;
-            }
+            let facts = stream_copy::copy(packets, kind, &input, &path)?;
+            return Ok(Output::written(&[path], facts));
         }
-        let path = video_target(args, &input, "audio", "m4a", &["m4a"])?;
-        remux(
-            &[&input],
-            &path,
-            &movie,
-            mp4::ftyp_box(*b"M4A ", &[b"M4A ", b"mp42", b"isom"]),
-            &cut.tracks,
-            &[],
-        )?;
-        return Ok(Output::written(
-            &[path],
-            json!({
-                "codec": mp4::codec_name(track.codec),
-                "duration": seconds(cut.end - cut.start),
-                "re_encoded": false,
-            }),
-        ));
     }
     let result = transform(args, "audio", |source| {
         let rate = source.rate;
@@ -1009,7 +1069,71 @@ fn extract_audio(args: &Args) -> Result<Output> {
         drop(fs::remove_file(&result.summary.path));
         return Err(invalid("the selected range holds no audio"));
     }
-    Ok(written(&result.summary, json!({ "start": seconds(start) })))
+    Ok(written(
+        &result.summary,
+        json!({ "start": seconds(start), "re_encoded": true }),
+    ))
+}
+
+fn copy_mp4_audio(
+    args: &Args,
+    input: &Path,
+    start: f64,
+    end: Option<f64>,
+) -> Result<Option<Output>> {
+    let input = input.to_path_buf();
+    let movie = open_movie(&input)?;
+    let track = movie
+        .tracks
+        .iter()
+        .find(|track| track.is_audio())
+        .ok_or_else(|| invalid("the video has no audio track"))?;
+    if !matches!(
+        &track.codec,
+        b"mp4a" | b"alac" | b"ac-3" | b"ec-3" | b"Opus" | b"fLaC"
+    ) {
+        return Ok(None);
+    }
+    let id = track.id;
+    let entry = mp4::sound_entry(track)
+        .ok_or_else(|| invalid("the audio track has an unreadable sample description"))?;
+    if entry.version != 0 && (&track.codec != b"mp4a" || entry.decoder_config().is_none()) {
+        return Ok(None);
+    }
+    let mut cut = cut(
+        &movie,
+        &|candidate: &Track| candidate.id == id,
+        start,
+        end,
+        true,
+    )?;
+    if entry.version != 0 {
+        let stsd = entry.iso_stsd(track.codec);
+        if let Some(node) = cut
+            .tracks
+            .first_mut()
+            .and_then(|out| out.node.find_mut(&[b"mdia", b"minf", b"stbl", b"stsd"]))
+        {
+            node.payload = stsd;
+        }
+    }
+    let path = video_target(args, &input, "audio", "m4a", &["m4a"])?;
+    remux(
+        &[&input],
+        &path,
+        &movie,
+        mp4::ftyp_box(*b"M4A ", &[b"M4A ", b"mp42", b"isom"]),
+        &cut.tracks,
+        &[],
+    )?;
+    Ok(Some(Output::written(
+        &[path],
+        json!({
+            "codec": mp4::codec_name(track.codec),
+            "duration": seconds(cut.end - cut.start),
+            "re_encoded": false,
+        }),
+    )))
 }
 
 pub(super) fn pcm_trak(
@@ -1110,7 +1234,14 @@ pub(super) fn pcm_trak(
 fn stretched_audio(input: &Path, tempo: f64) -> Result<Option<(u32, u16, Vec<u8>)>> {
     let mut source = match Source::open(input) {
         Ok(source) => source,
-        Err(error) if error.downcast_ref::<crate::spec::Invalid>().is_some() => return Ok(None),
+        Err(error)
+            if matches!(
+                crate::spec::ErrorKind::of(&error),
+                crate::spec::ErrorKind::Invalid | crate::spec::ErrorKind::Unsupported
+            ) =>
+        {
+            return Ok(None);
+        }
         Err(error) => return Err(error),
     };
     let channels = source.channels.min(2);
@@ -1138,7 +1269,7 @@ fn stretched_audio(input: &Path, tempo: f64) -> Result<Option<(u32, u16, Vec<u8>
     let mut bytes = Vec::new();
     let push = |samples: &[f32], bytes: &mut Vec<u8>| -> Result<()> {
         if bytes.len() > (1 << 30) {
-            return Err(invalid(
+            return Err(super::common::unsupported(
                 "the soundtrack is too long to time-stretch in memory; use `audio` drop",
             ));
         }
@@ -1170,7 +1301,7 @@ fn video_speed(args: &Args) -> Result<Output> {
         .filter(|track| track.is_video())
         .collect();
     if videos.is_empty() {
-        return Err(invalid(
+        return Err(super::common::unsupported(
             "the file has no video track; use audio-speed or audio-tempo for audio",
         ));
     }
@@ -1311,7 +1442,7 @@ fn push_edit(
 }
 
 fn video_concat(args: &Args) -> Result<Output> {
-    let inputs = args.paths("inputs");
+    let inputs = args.paths("input");
     let first_input = inputs
         .first()
         .ok_or_else(|| invalid("give at least two videos"))?;
@@ -1322,7 +1453,7 @@ fn video_concat(args: &Args) -> Result<Output> {
     let base = &movies[0];
     let reference = concat_tracks(base);
     if reference.is_empty() {
-        return Err(invalid(format!(
+        return Err(super::common::unsupported(format!(
             "{} has no video or audio track",
             first_input.display()
         )));
@@ -1330,7 +1461,7 @@ fn video_concat(args: &Args) -> Result<Output> {
     for (input, movie) in inputs.iter().zip(&movies).skip(1) {
         let tracks = concat_tracks(movie);
         if tracks.len() != reference.len() {
-            return Err(invalid(format!(
+            return Err(super::common::unsupported(format!(
                 "{} has {} video and audio tracks but {} has {}; every file needs the same tracks",
                 input.display(),
                 tracks.len(),
@@ -1345,7 +1476,7 @@ fn video_concat(args: &Args) -> Result<Output> {
                 && track.pcm_frame == wanted.pcm_frame
                 && stsd_of(track) == stsd_of(wanted);
             if !same {
-                return Err(invalid(format!(
+                return Err(super::common::unsupported(format!(
                     "track {} of {} ({} {}) is encoded differently from {} ({} {}); joining without re-encoding needs identical codec settings",
                     index + 1,
                     input.display(),
@@ -1448,7 +1579,7 @@ fn video_concat(args: &Args) -> Result<Output> {
     Ok(Output::written(
         &[path],
         json!({
-            "inputs": inputs.len(),
+            "input_count": inputs.len(),
             "duration": seconds(total as f64 / f64::from(out_scale)),
             "input_durations": Value::Array(durations),
             "tracks": outs.len(),

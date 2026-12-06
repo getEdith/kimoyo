@@ -1,11 +1,12 @@
 # PDF
 
-54 tools.
+59 tools.
 
 - [`docx-to-pdf`](#docx-to-pdf): Convert a Word .docx to PDF, keeping headings, paragraphs, lists, tables, bold and italic
 - [`html-to-pdf`](#html-to-pdf): Typeset an HTML page as a PDF: headings, paragraphs, lists, tables, code and links (no CSS or scripts)
 - [`images-to-pdf`](#images-to-pdf): Combine images into a PDF, one per page; JPEGs are embedded without re-encoding
 - [`markdown-to-pdf`](#markdown-to-pdf): Typeset Markdown as a PDF: headings, lists, tables, code, quotes and links
+- [`pdf-annotate`](#pdf-annotate): Add real, editable PDF annotations (highlight, underline, strikeout, squiggly, sticky notes, text boxes, ink, rectangles, ellipses), or list and remove them
 - [`pdf-attachments`](#pdf-attachments): List files embedded in a PDF and optionally save them
 - [`pdf-bates`](#pdf-bates): Add Bates numbers (prefix, zero-padded counter, suffix) to pages
 - [`pdf-booklet`](#pdf-booklet): Impose pages for saddle-stitch booklet printing (two pages per side, in fold order)
@@ -18,6 +19,7 @@
 - [`pdf-delete-blank`](#pdf-delete-blank): Find and remove blank pages
 - [`pdf-delete-pages`](#pdf-delete-pages): Remove the chosen pages
 - [`pdf-duplicate`](#pdf-duplicate): Repeat pages a number of times
+- [`pdf-edit`](#pdf-edit): Edit PDF pages from a JSON list of operations: place text, images and shapes, white out areas, and rotate, delete or insert pages
 - [`pdf-extract`](#pdf-extract): Keep only the chosen pages, in the order given
 - [`pdf-flatten`](#pdf-flatten): Burn form fields and annotations into the page content so they can no longer be edited
 - [`pdf-fonts`](#pdf-fonts): List the fonts in a PDF with type, embedding, subsetting, encoding and pages
@@ -35,7 +37,9 @@
 - [`pdf-page-count`](#pdf-page-count): Count the pages of one or many PDFs
 - [`pdf-page-dimensions`](#pdf-page-dimensions): List every page's size and orientation and match standard paper sizes
 - [`pdf-page-numbers`](#pdf-page-numbers): Number pages, with formats like {page} or Page {page} of {total}
+- [`pdf-present`](#pdf-present): Present a PDF full screen in the terminal: arrows, space and page keys move, a number then Enter jumps, q quits
 - [`pdf-protect`](#pdf-protect): Encrypt a PDF with AES-256: a password to open it and/or restrictions on printing, copying and editing
+- [`pdf-redact`](#pdf-redact): Truly redact a PDF: find words, patterns or areas, burn black boxes into a raster of each affected page so nothing underneath survives, and strip metadata, attachments and matching form fields
 - [`pdf-remove-metadata`](#pdf-remove-metadata): Strip the document information dictionary and every XMP metadata stream
 - [`pdf-reorder`](#pdf-reorder): Put every page in a new order; each page must appear exactly once
 - [`pdf-resize`](#pdf-resize): Change the paper size (A3, A4, A5, Letter, Legal, Tabloid), scaling content to fit
@@ -52,6 +56,7 @@
 - [`pdf-to-markdown`](#pdf-to-markdown): Convert a PDF's text to Markdown, turning large lines into headings and bullets into lists
 - [`pdf-to-text`](#pdf-to-text): Extract the text of a PDF, page by page
 - [`pdf-unlock`](#pdf-unlock): Remove the password and restrictions from a PDF you can open
+- [`pdf-view`](#pdf-view): Show PDF pages in the terminal at the full window width
 - [`pdf-watermark`](#pdf-watermark): Stamp a text or image watermark on pages, centered, tiled, top or bottom
 - [`pdf-word-count`](#pdf-word-count): Count words and characters in a PDF, per page and in total
 - [`pptx-to-pdf`](#pptx-to-pdf): Convert a PowerPoint .pptx to PDF, one page per slide with its text and tables
@@ -94,6 +99,7 @@ Over MCP (`run_tool`):
 | `font_size` | integer, 6 to 36 | no | `11` | Body font size in points |
 | `page_numbers` | boolean | no | `false` | Print page numbers in the footer |
 | `output` | output path | no |  | Output PDF file |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -137,6 +143,7 @@ Over MCP (`run_tool`):
 | `page_numbers` | boolean | no | `false` | Print page numbers in the footer |
 | `title` | text, 1 to 300 characters | no |  | Document title stored in the PDF |
 | `output` | output path | no |  | Output PDF file |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -164,7 +171,7 @@ Over MCP (`run_tool`):
 {
   "name": "images-to-pdf",
   "arguments": {
-    "inputs": [
+    "input": [
       "photo.png",
       "photo.jpg"
     ],
@@ -175,12 +182,13 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `inputs` | 1 to 1000 paths to existing files | yes |  | Images (JPG, PNG, WebP, GIF, BMP, TIFF, TGA, PNM, HDR, DDS, ICO, QOI, farbfeld) |
+| `input` | 1 to 1000 paths to existing files | yes |  | Images (JPG, PNG, WebP, GIF, BMP, TIFF, TGA, PNM, HDR, DDS, ICO, QOI, farbfeld) |
 | `page_size` | one of: fit, a3, a4, a5, letter, legal, tabloid | no | `fit` | Page size; fit makes each page the size of its image |
 | `orientation` | one of: auto, portrait, landscape | no | `auto` | Orientation for paper sizes; auto follows each image |
 | `margin` | number, 0 to 144 | no | `0` | Margin in points |
 | `dpi` | integer, 36 to 600 | no | `96` | Resolution used to size `fit` pages |
 | `output` | output path | no |  | Output PDF file |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -224,10 +232,79 @@ Over MCP (`run_tool`):
 | `page_numbers` | boolean | no | `false` | Print page numbers in the footer |
 | `title` | text, 1 to 300 characters | no |  | Document title stored in the PDF |
 | `output` | output path | no |  | Output PDF file |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
 Aliases: `md-to-pdf`.
+
+## pdf-annotate
+
+Add real, editable PDF annotations (highlight, underline, strikeout, squiggly, sticky notes, text boxes, ink, rectangles, ellipses), or list and remove them
+
+Highlight a phrase and add a sticky note:
+
+```bash
+kimoyo pdf-annotate report.pdf --annotations '[{"type":"highlight","text":"lazy dog","page":1,"first_only":true,"comment":"Check this"},{"type":"note","page":1,"x":520,"y":40,"text":"Reviewed","icon":"comment"}]' --author Ada -o out/annotated.pdf
+```
+
+Box, circle, ink and a text box:
+
+```bash
+kimoyo pdf-annotate appendix.pdf --annotations '[{"type":"rectangle","page":1,"x":60,"y":80,"width":200,"height":40,"color":"#d00000"},{"type":"ellipse","page":1,"x":300,"y":80,"width":120,"height":50,"fill":"#ffe066","opacity":0.6},{"type":"ink","page":1,"paths":[[[80,300],[140,330],[200,300]]],"width":3},{"type":"freetext","page":1,"x":72,"y":400,"text":"Approved for release","font_size":14,"border":"#333333","background":"#fffbe6"},{"type":"strikeout","page":1,"rects":[[72,200,180,12]]}]' -o out/marked.pdf
+```
+
+List the annotations in a PDF:
+
+```bash
+kimoyo pdf-annotate form.pdf --action list
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "pdf-annotate",
+  "arguments": {
+    "input": "report.pdf",
+    "author": "Ada",
+    "annotations": [
+      {
+        "type": "highlight",
+        "text": "lazy dog",
+        "page": 1,
+        "first_only": true,
+        "comment": "Check this"
+      },
+      {
+        "type": "note",
+        "page": 1,
+        "x": 520,
+        "y": 40,
+        "text": "Reviewed",
+        "icon": "comment"
+      }
+    ],
+    "output": "out/annotated.pdf"
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `input` | path to an existing file | yes |  | PDF file |
+| `action` | one of: add, list, remove | no | `add` | add annotations, list them, or remove them |
+| `annotations` | JSON value | no |  | For add: JSON array of objects with `type` (highlight, underline, strikeout, squiggly, note, freetext, ink, rectangle, ellipse) and `page`. Markup types take `text` to search for (with regex, match\_case, whole\_word, first\_only) or `rects` of \[x, y, width, height\]; note takes x, y, text, icon, open; freetext takes x, y, text, width, height, font\_size, color, background, border, border\_width, align; ink takes `paths` of \[x, y\] point lists and width; rectangle and ellipse take x, y, width, height, fill, border\_width. All take color (hex) and opacity; markup, ink and shapes take a `comment`. Coordinates are points from the top-left corner of the page as displayed |
+| `author` | text, 1 to 200 characters | no |  | Author name stored on added annotations |
+| `pages` | text, 1 to 2000 characters | no |  | For list or remove: pages to look at, like 1-3,5 or odd |
+| `kinds` | list of 1 to 20 strings | no |  | For list or remove: annotation types to match, like highlight, note, ink, link (remove skips links unless named) |
+| `index` | integer, 1 to 100000 | no |  | For remove: the annotation number on the single page named by `pages`, as shown by list |
+| `output` | output path | no |  | Output PDF file, or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
+
+Writes files.
+
+Aliases: `annotate-pdf`, `pdf-annotator`, `pdf-highlight`, `pdf-markup`, `pdf-comment`, `pdf-annotations`, `pdf-remove-annotations`.
 
 ## pdf-attachments
 
@@ -261,6 +338,7 @@ Over MCP (`run_tool`):
 | `input` | path to an existing file | yes |  | PDF file |
 | `extract` | boolean | no | `false` | Save the attachments to a folder |
 | `output` | output path | no |  | Folder for extracted attachments (default: beside the input) |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -308,6 +386,7 @@ Over MCP (`run_tool`):
 | `color` | text, 3 to 7 characters | no | `#000000` | Text color as hex, like #333333 |
 | `pages` | text, 1 to 2000 characters | no | `all` | Pages, like 1-3,5,8- or odd, even, last; ranges may run backwards (5-1) |
 | `output` | output path | no |  | Output PDF file, or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -346,6 +425,7 @@ Over MCP (`run_tool`):
 | `input` | path to an existing file | yes |  | PDF file |
 | `paper` | one of: auto, a3, a4, a5, letter, legal, tabloid | no | `auto` | Sheet size; auto keeps the source page size |
 | `output` | output path | no |  | Output PDF file, or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -381,6 +461,8 @@ Over MCP (`run_tool`):
 | `input` | path to an existing file | yes |  | PDF file |
 | `max_level` | integer, 1 to 64 | no | `64` | Deepest level to list |
 | `password` | text, 1 to 128 characters | no |  | Password, if the PDF is protected |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `pdf-outline`, `pdf-toc`.
 
@@ -415,6 +497,7 @@ Over MCP (`run_tool`):
 | `new_password` | text, 1 to 128 characters | yes |  | New password to open the PDF |
 | `new_owner_password` | text, 1 to 128 characters | no |  | New owner password |
 | `output` | output path | no |  | Output PDF file, or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -448,6 +531,8 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `input` | path to an existing file | yes |  | PDF file |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `pdf-color-check`.
 
@@ -491,7 +576,8 @@ Over MCP (`run_tool`):
 | `second` | path to an existing file | yes |  | The PDF to compare against |
 | `visual` | boolean | no | `false` | Also render both and measure changed pixels per page |
 | `dpi` | integer, 36 to 300 | no | `72` | Resolution for the visual comparison |
-| `output` | output path | no |  | Folder for highlighted diff images (with --visual) |
+| `output` | output path | no |  | Folder for highlighted diff images (with `visual`) |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -537,6 +623,7 @@ Over MCP (`run_tool`):
 | `level` | one of: lossless, balanced, strong | no | `balanced` | `lossless` keeps images untouched; `balanced` and `strong` downsample and recompress photos |
 | `strip_metadata` | boolean | no | `false` | Also remove document metadata |
 | `output` | output path | no |  | Output PDF file, or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -583,9 +670,10 @@ Over MCP (`run_tool`):
 | `left` | number, 0 to 5000 | no | `0` | Left margin |
 | `unit` | one of: mm, cm, in, pt | no | `mm` | Unit for the margins |
 | `auto` | boolean | no | `false` | Detect the content and trim the white space around it |
-| `padding` | number, 0 to 500 | no | `0` | Space to keep around the content with --auto |
+| `padding` | number, 0 to 500 | no | `0` | Space to keep around the content with `auto` |
 | `pages` | text, 1 to 2000 characters | no | `all` | Pages, like 1-3,5,8- or odd, even, last; ranges may run backwards (5-1) |
 | `output` | output path | no |  | Output PDF file, or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -624,6 +712,7 @@ Over MCP (`run_tool`):
 | `input` | path to an existing file | yes |  | PDF file |
 | `threshold` | number, 0 to 5 | no | `0.1` | Largest share of inked pixels, in percent, that still counts as blank |
 | `output` | output path | no |  | Output PDF file, or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -663,6 +752,7 @@ Over MCP (`run_tool`):
 | `input` | path to an existing file | yes |  | PDF file |
 | `pages` | text, 1 to 2000 characters | yes |  | Pages, like 1-3,5,8- or odd, even, last; ranges may run backwards (5-1) |
 | `output` | output path | no |  | Output PDF file, or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -704,10 +794,78 @@ Over MCP (`run_tool`):
 | `copies` | integer, 2 to 100 | no | `2` | How many times each page appears |
 | `order` | one of: grouped, collated | no | `grouped` | `grouped` gives 1,1,2,2; `collated` gives 1,2,1,2 |
 | `output` | output path | no |  | Output PDF file, or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
 Aliases: `pdf-duplicate-pages`.
+
+## pdf-edit
+
+Edit PDF pages from a JSON list of operations: place text, images and shapes, white out areas, and rotate, delete or insert pages
+
+Stamp text and a logo on the first page:
+
+```bash
+kimoyo pdf-edit report.pdf --operations '[{"op":"whiteout","page":1,"x":40,"y":40,"width":300,"height":40},{"op":"text","page":1,"x":48,"y":48,"text":"APPROVED","font":"bold","font_size":24,"color":"#0a7d32"},{"op":"image","page":1,"path":"logo.png","x":480,"y":40,"width":64}]' -o out/edited.pdf
+```
+
+Rotated note, shapes and page changes:
+
+```bash
+kimoyo pdf-edit report.pdf --operations '[{"op":"text","page":"all","x":300,"y":420,"text":"DRAFT","font_size":60,"align":"center","rotate":30,"opacity":0.25,"color":"#888888"},{"op":"rect","page":2,"x":60,"y":100,"width":200,"height":80,"stroke":"#d00000","stroke_width":2},{"op":"line","page":2,"x1":60,"y1":200,"x2":400,"y2":200,"width":1.5},{"op":"rotate","page":3,"angle":90},{"op":"blank","after":4},{"op":"delete","page":1}]' -o out/reworked.pdf
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "pdf-edit",
+  "arguments": {
+    "input": "report.pdf",
+    "operations": [
+      {
+        "op": "whiteout",
+        "page": 1,
+        "x": 40,
+        "y": 40,
+        "width": 300,
+        "height": 40
+      },
+      {
+        "op": "text",
+        "page": 1,
+        "x": 48,
+        "y": 48,
+        "text": "APPROVED",
+        "font": "bold",
+        "font_size": 24,
+        "color": "#0a7d32"
+      },
+      {
+        "op": "image",
+        "page": 1,
+        "path": "logo.png",
+        "x": 480,
+        "y": 40,
+        "width": 64
+      }
+    ],
+    "output": "out/edited.pdf"
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `input` | path to an existing file | yes |  | PDF file |
+| `operations` | JSON value | yes |  | JSON array of operations applied in order, each with an `op`: text (page, x, y, text, font\_size, font regular\|bold\|mono, color, align, rotate, opacity, line\_height, width), image (page, path, x, y, width, height, opacity, rotate), rect and ellipse (page, x, y, width, height, fill, stroke, stroke\_width, opacity), whiteout (page, x, y, width, height, color), line (page, x1, y1, x2, y2, color, width, opacity), rotate (page, angle), delete (page), blank (after, size, landscape, count). `page` is a number or a list like 1-3 or all; coordinates are points from the top-left corner of the page as displayed |
+| `output` | output path | no |  | Output PDF file, or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
+
+Writes files.
+
+Aliases: `pdf-editor`, `pdf-studio`, `edit-pdf`, `pdf-add-text`, `pdf-add-image`, `pdf-whiteout`.
 
 ## pdf-extract
 
@@ -749,6 +907,7 @@ Over MCP (`run_tool`):
 | `input` | path to an existing file | yes |  | PDF file |
 | `pages` | text, 1 to 2000 characters | yes |  | Pages, like 1-3,5,8- or odd, even, last; ranges may run backwards (5-1) |
 | `output` | output path | no |  | Output PDF file, or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -780,6 +939,7 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `input` | path to an existing file | yes |  | PDF file |
 | `output` | output path | no |  | Output PDF file, or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -809,6 +969,8 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `input` | path to an existing file | yes |  | PDF file |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `pdf-font-list`.
 
@@ -842,9 +1004,10 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `input` | path to an existing file | yes |  | PDF file |
-| `values` | JSON value | no |  | Values to fill, like {"name": "Ada", "agree": true}; omit to list the fields |
+| `values` | JSON value | no |  | Values to fill, like {"name": "Ada", "agree": true}; omit to list the fields. Checkboxes take true or false, or any string, where off, false, no and an empty string uncheck and anything else checks; radio buttons take one of their listed states |
 | `password` | text, 1 to 128 characters | no |  | Password, if the PDF is protected |
 | `output` | output path | no |  | Output PDF file, or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -893,6 +1056,7 @@ Over MCP (`run_tool`):
 | `date` | text, 1 to 60 characters | no |  | Text for {date} (default: today as YYYY-MM-DD) |
 | `pages` | text, 1 to 2000 characters | no | `all` | Pages, like 1-3,5,8- or odd, even, last; ranges may run backwards (5-1) |
 | `output` | output path | no |  | Output PDF file, or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -932,6 +1096,7 @@ Over MCP (`run_tool`):
 | `format` | one of: original, png | no | `original` | `original` keeps JPEG and JPEG 2000 data as is; `png` converts everything |
 | `min_size` | integer, 1 to 10000 | no | `1` | Skip images narrower or shorter than this many pixels |
 | `output` | output path | no |  | Folder for the images (default: beside the input) |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -968,6 +1133,8 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `input` | path to an existing file | yes |  | PDF file |
 | `password` | text, 1 to 128 characters | no |  | Password, if the PDF is protected |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `pdf-inspector`, `pdf-version`, `pdf-properties`.
 
@@ -1006,6 +1173,7 @@ Over MCP (`run_tool`):
 | `second` | path to an existing file | yes |  | PDF whose pages go in between |
 | `reverse_second` | boolean | no | `false` | Take the second PDF back to front (for duplex scans) |
 | `output` | output path | no |  | Output PDF file, or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -1043,6 +1211,8 @@ Over MCP (`run_tool`):
 | `input` | path to an existing file | yes |  | PDF file |
 | `text_urls` | boolean | no | `false` | Also find web addresses written in the text without a link |
 | `password` | text, 1 to 128 characters | no |  | Password, if the PDF is protected |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `pdf-extract-links`, `pdf-urls`.
 
@@ -1087,6 +1257,7 @@ Over MCP (`run_tool`):
 | `mode` | one of: expand, shrink | no | `expand` | `expand` grows the page; `shrink` keeps the size and scales content down |
 | `pages` | text, 1 to 2000 characters | no | `all` | Pages, like 1-3,5,8- or odd, even, last; ranges may run backwards (5-1) |
 | `output` | output path | no |  | Output PDF file, or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -1114,7 +1285,7 @@ Over MCP (`run_tool`):
 {
   "name": "pdf-merge",
   "arguments": {
-    "inputs": [
+    "input": [
       "report.pdf",
       "appendix.pdf"
     ],
@@ -1125,8 +1296,9 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `inputs` | 2 to 500 paths to existing files | yes |  | PDF files to merge, in order |
+| `input` | 2 to 500 paths to existing files | yes |  | PDF files to merge, in order |
 | `output` | output path | no |  | Output PDF file |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -1172,6 +1344,7 @@ Over MCP (`run_tool`):
 | `creator` | text, 0 to 1000 characters | no |  | Application that created the original |
 | `producer` | text, 0 to 1000 characters | no |  | Application that produced the PDF |
 | `output` | output path | no |  | Output PDF file, or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -1214,6 +1387,7 @@ Over MCP (`run_tool`):
 | `gap` | number, 0 to 72 | no | `8` | Space between pages in points |
 | `border` | boolean | no | `false` | Draw a thin frame around each page |
 | `output` | output path | no |  | Output PDF file, or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -1253,6 +1427,7 @@ Over MCP (`run_tool`):
 | `input` | path to an existing file | yes |  | PDF file |
 | `layout` | text, 1 to 20000 characters | yes |  | Pages in the new order; add r90, r180 or r270 to rotate, like 1,3r90,5-7,1 |
 | `output` | output path | no |  | Output PDF file, or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -1274,7 +1449,7 @@ Over MCP (`run_tool`):
 {
   "name": "pdf-page-count",
   "arguments": {
-    "inputs": [
+    "input": [
       "report.pdf",
       "appendix.pdf"
     ]
@@ -1284,7 +1459,9 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `inputs` | 1 to 1000 paths to existing files | yes |  | PDF files |
+| `input` | 1 to 1000 paths to existing files | yes |  | PDF files |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `pdf-page-counter`.
 
@@ -1319,6 +1496,8 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `input` | path to an existing file | yes |  | PDF file |
 | `unit` | one of: pt, mm, cm, in, px | no | `pt` | Unit for the sizes |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `pdf-page-size`.
 
@@ -1367,10 +1546,51 @@ Over MCP (`run_tool`):
 | `color` | text, 3 to 7 characters | no | `#333333` | Text color as hex, like #333333 |
 | `pages` | text, 1 to 2000 characters | no | `all` | Pages, like 1-3,5,8- or odd, even, last; ranges may run backwards (5-1) |
 | `output` | output path | no |  | Output PDF file, or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
 Aliases: `add-page-numbers`.
+
+## pdf-present
+
+Present a PDF full screen in the terminal: arrows, space and page keys move, a number then Enter jumps, q quits
+
+Present from the first page:
+
+```bash
+kimoyo pdf-present report.pdf
+```
+
+Start on page 2:
+
+```bash
+kimoyo pdf-present report.pdf --start 2
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "pdf-present",
+  "arguments": {
+    "input": "report.pdf"
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `input` | path to an existing file | yes |  | PDF file |
+| `start` | integer, 1 to 1000000 | no | `1` | Page to begin on |
+| `password` | text, 1 to 128 characters | no |  | Password, if the PDF is protected |
+| `protocol` | one of: auto, kitty, iterm, sixel, blocks | no | `auto` | How to draw; auto picks the best one the terminal supports |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
+
+Interactive: runs in a terminal and is not offered over MCP.
+
+Aliases: `pdf-presentation`, `pdf-slideshow`.
 
 ## pdf-protect
 
@@ -1412,10 +1632,69 @@ Over MCP (`run_tool`):
 | `no_annotate` | boolean | no | `false` | Disallow comments and form filling |
 | `password` | text, 1 to 128 characters | no |  | Password, if the PDF is protected |
 | `output` | output path | no |  | Output PDF file, or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
 Aliases: `pdf-password`, `pdf-encrypt`, `pdf-restrict`.
+
+## pdf-redact
+
+Truly redact a PDF: find words, patterns or areas, burn black boxes into a raster of each affected page so nothing underneath survives, and strip metadata, attachments and matching form fields
+
+Redact a phrase everywhere:
+
+```bash
+kimoyo pdf-redact appendix.pdf --terms 'lazy dog' -o out/redacted.pdf
+```
+
+Redact links and black out a box:
+
+```bash
+kimoyo pdf-redact guide.pdf --patterns urls emails --areas '[{"page":1,"x":40,"y":40,"width":200,"height":30}]' --dpi 150 -o out/clean.pdf
+```
+
+Preview matches without writing:
+
+```bash
+kimoyo pdf-redact report.pdf --terms 'fox jumps' --pages 1 --dry-run
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "pdf-redact",
+  "arguments": {
+    "input": "appendix.pdf",
+    "terms": [
+      "lazy dog"
+    ],
+    "output": "out/redacted.pdf"
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `input` | path to an existing file | yes |  | PDF file |
+| `terms` | list of 1 to 1000 strings | no |  | Words or phrases to redact |
+| `patterns` | list of 1 to 6 strings | no |  | Built-in patterns to redact: emails, phones, cards, ssn, ips, urls |
+| `areas` | JSON value | no |  | JSON array of rectangles to black out: {page, x, y, width, height} in points from the top-left corner; page may be a list like 1-3 or all |
+| `regex` | boolean | no | `false` | Treat each term as a regular expression |
+| `case_sensitive` | boolean | no | `false` | Match terms with exact case |
+| `whole_word` | boolean | no | `false` | Match terms only as whole words |
+| `pages` | text, 1 to 2000 characters | no | `all` | Pages, like 1-3,5,8- or odd, even, last; ranges may run backwards (5-1) |
+| `dpi` | integer, 72 to 600 | no | `200` | Resolution for the rasterized redacted pages |
+| `color` | text, 3 to 7 characters | no | `#000000` | Box color as hex, like #000000 |
+| `padding` | number, 0 to 20 | no | `1` | Extra margin around each match in points |
+| `dry_run` | boolean | no | `false` | Only report what would be redacted; write nothing |
+| `output` | output path | no |  | Output PDF file, or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
+
+Writes files.
+
+Aliases: `redact-pdf`, `pdf-redaction`, `pdf-redactor`.
 
 ## pdf-remove-metadata
 
@@ -1443,6 +1722,7 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `input` | path to an existing file | yes |  | PDF file |
 | `output` | output path | no |  | Output PDF file, or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -1482,6 +1762,7 @@ Over MCP (`run_tool`):
 | `input` | path to an existing file | yes |  | PDF file |
 | `order` | text, 1 to 20000 characters | yes |  | The new order, like 3,1,2 or 10-1 |
 | `output` | output path | no |  | Output PDF file, or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -1522,6 +1803,7 @@ Over MCP (`run_tool`):
 | `margin` | number, 0 to 144 | no | `0` | White margin around the content in points |
 | `pages` | text, 1 to 2000 characters | no | `all` | Pages, like 1-3,5,8- or odd, even, last; ranges may run backwards (5-1) |
 | `output` | output path | no |  | Output PDF file, or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -1553,6 +1835,7 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `input` | path to an existing file | yes |  | PDF file |
 | `output` | output path | no |  | Output PDF file, or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -1596,6 +1879,7 @@ Over MCP (`run_tool`):
 | `angle` | one of: 90, 180, 270, -90 | no | `90` | Clockwise rotation in degrees |
 | `pages` | text, 1 to 2000 characters | no | `all` | Pages, like 1-3,5,8- or odd, even, last; ranges may run backwards (5-1) |
 | `output` | output path | no |  | Output PDF file, or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -1645,6 +1929,7 @@ Over MCP (`run_tool`):
 | `quality` | integer, 1 to 100 | no | `90` | JPG quality |
 | `password` | text, 1 to 128 characters | no |  | Password, if the PDF is protected |
 | `output` | output path | no |  | Output image |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -1692,6 +1977,8 @@ Over MCP (`run_tool`):
 | `limit` | integer, 1 to 100000 | no | `1000` | Stop after this many matches |
 | `pages` | text, 1 to 2000 characters | no | `all` | Pages, like 1-3,5,8- or odd, even, last; ranges may run backwards (5-1) |
 | `password` | text, 1 to 128 characters | no |  | Password, if the PDF is protected |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `pdf-find`, `search-pdf`.
 
@@ -1743,6 +2030,7 @@ Over MCP (`run_tool`):
 | `date_text` | text, 1 to 60 characters | no |  | Date to print (default: today) |
 | `line` | boolean | no | `false` | Draw a signature line |
 | `output` | output path | no |  | Output PDF file, or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -1778,6 +2066,8 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `input` | path to an existing file | yes |  | PDF file |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 ## pdf-split
 
@@ -1821,6 +2111,7 @@ Over MCP (`run_tool`):
 | `ranges` | text, 1 to 2000 characters | no |  | Comma-separated ranges, one file each, like 1-3,4-6,7- |
 | `size` | integer, 1 to 10000 | no | `2` | Pages per file when mode is `every` |
 | `output` | output path | no |  | Folder for the parts (default: beside the input) |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -1857,6 +2148,8 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `input` | path to an existing file | yes |  | PDF file |
 | `password` | text, 1 to 128 characters | no |  | Password, if the PDF is protected |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 ## pdf-to-html
 
@@ -1892,6 +2185,7 @@ Over MCP (`run_tool`):
 | `pages` | text, 1 to 2000 characters | no | `all` | Pages, like 1-3,5,8- or odd, even, last; ranges may run backwards (5-1) |
 | `password` | text, 1 to 128 characters | no |  | Password, if the PDF is protected |
 | `output` | output path | no |  | Output HTML file |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -1939,6 +2233,7 @@ Over MCP (`run_tool`):
 | `quality` | integer, 1 to 100 | no | `90` | JPG quality |
 | `password` | text, 1 to 128 characters | no |  | Password, if the PDF is protected |
 | `output` | output path | no |  | Output image (one page) or folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -1977,6 +2272,7 @@ Over MCP (`run_tool`):
 | `pages` | text, 1 to 2000 characters | no | `all` | Pages, like 1-3,5,8- or odd, even, last; ranges may run backwards (5-1) |
 | `password` | text, 1 to 128 characters | no |  | Password, if the PDF is protected |
 | `output` | output path | no |  | Write the Markdown to this .md file instead of printing it |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -2023,6 +2319,7 @@ Over MCP (`run_tool`):
 | `password` | text, 1 to 128 characters | no |  | Password, if the PDF is protected |
 | `page_markers` | boolean | no | `false` | Label each page with a --- Page N --- line |
 | `output` | output path | no |  | Write the text to this .txt file instead of printing it |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -2056,10 +2353,52 @@ Over MCP (`run_tool`):
 | `input` | path to an existing file | yes |  | PDF file |
 | `password` | text, 1 to 128 characters | yes |  | The PDF's password |
 | `output` | output path | no |  | Output PDF file, or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
 Aliases: `pdf-remove-password`, `pdf-decrypt`.
+
+## pdf-view
+
+Show PDF pages in the terminal at the full window width
+
+First page:
+
+```bash
+kimoyo pdf-view report.pdf
+```
+
+Pages 1 to 3 as half blocks:
+
+```bash
+kimoyo pdf-view report.pdf --pages 1-3 --protocol blocks
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "pdf-view",
+  "arguments": {
+    "input": "report.pdf"
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `input` | path to an existing file | yes |  | PDF file |
+| `pages` | text, 1 to 2000 characters | no | `1` | Pages, like 1-3,5,8- or odd, even, last; ranges may run backwards (5-1) |
+| `password` | text, 1 to 128 characters | no |  | Password, if the PDF is protected |
+| `width` | integer, 4 to 1000 | no |  | Columns to fill; defaults to the window width |
+| `protocol` | one of: auto, kitty, iterm, sixel, blocks | no | `auto` | How to draw; auto picks the best one the terminal supports |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
+
+Interactive: runs in a terminal and is not offered over MCP.
+
+Aliases: `pdf-viewer`.
 
 ## pdf-watermark
 
@@ -2110,6 +2449,7 @@ Over MCP (`run_tool`):
 | `behind` | boolean | no | `false` | Put the watermark under the page content |
 | `pages` | text, 1 to 2000 characters | no | `all` | Pages, like 1-3,5,8- or odd, even, last; ranges may run backwards (5-1) |
 | `output` | output path | no |  | Output PDF file, or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -2147,6 +2487,8 @@ Over MCP (`run_tool`):
 | `input` | path to an existing file | yes |  | PDF file |
 | `pages` | text, 1 to 2000 characters | no | `all` | Pages, like 1-3,5,8- or odd, even, last; ranges may run backwards (5-1) |
 | `password` | text, 1 to 128 characters | no |  | Password, if the PDF is protected |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `pdf-word-counter`.
 
@@ -2183,6 +2525,7 @@ Over MCP (`run_tool`):
 | `input` | path to an existing file | yes |  | PowerPoint .pptx file |
 | `font_size` | integer, 8 to 48 | no | `18` | Body font size in points |
 | `output` | output path | no |  | Output PDF file |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -2227,6 +2570,7 @@ Over MCP (`run_tool`):
 | `page_numbers` | boolean | no | `false` | Print page numbers in the footer |
 | `title` | text, 1 to 300 characters | no |  | Document title stored in the PDF |
 | `output` | output path | no |  | Output PDF file |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 

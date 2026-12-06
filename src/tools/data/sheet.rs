@@ -6,8 +6,8 @@ use calamine::{Data, Reader, open_workbook_auto};
 use serde_json::{Value, json};
 
 use super::convert::typed_cell;
-use super::invalid;
 use super::table::{self, format_number};
+use super::{invalid, unsupported};
 use crate::output::{self, Output};
 use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, file, flag, out, short};
@@ -160,14 +160,14 @@ fn render(rows: &[Vec<String>], to: &str) -> Result<String> {
 fn xlsx_to_csv(args: &Args) -> Result<Output> {
     let input = args.path("input")?;
     let mut workbook = open_workbook_auto(&input).map_err(|error| {
-        invalid(format!(
+        unsupported(format!(
             "{} could not be read as a spreadsheet: {error}",
             input.display()
         ))
     })?;
     let names = workbook.sheet_names();
     if names.is_empty() {
-        return Err(invalid(format!("{} has no sheets", input.display())));
+        return Err(unsupported(format!("{} has no sheets", input.display())));
     }
     let selected: Vec<String> = match args.opt_str("sheet") {
         Some(wanted) => {
@@ -200,7 +200,7 @@ fn xlsx_to_csv(args: &Args) -> Result<Output> {
     for name in &selected {
         let range = workbook
             .worksheet_range(name)
-            .map_err(|error| invalid(format!("sheet `{name}` could not be read: {error}")))?;
+            .map_err(|error| unsupported(format!("sheet `{name}` could not be read: {error}")))?;
         sheets.push((name.clone(), rows_of(&range)));
     }
     if args.bool("list_sheets") {
@@ -391,7 +391,7 @@ mod tests {
         assert!(
             run(json!({ "input": not_sheet.to_string_lossy() }))
                 .unwrap_err()
-                .downcast_ref::<crate::spec::Invalid>()
+                .downcast_ref::<crate::spec::Unsupported>()
                 .is_some()
         );
     }

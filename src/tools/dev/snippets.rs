@@ -179,12 +179,12 @@ impl Request {
             "headers": headers,
             "body": self.body,
             "multipart": parts,
-            "basicAuth": self.user.as_ref().map(|(user, _)| user),
+            "basic_auth": self.user.as_ref().map(|(user, _)| user),
             "insecure": self.insecure,
-            "followRedirects": self.follow,
+            "follow_redirects": self.follow,
             "compressed": self.compressed,
-            "timeoutSeconds": self.timeout,
-            "ignoredOptions": self.ignored,
+            "timeout_seconds": self.timeout,
+            "ignored_options": self.ignored,
             "notes": self.notes,
         })
     }
@@ -1726,16 +1726,16 @@ mod tests {
         let data =
             summary("curl.exe x.dev/path -m 2.5 --connect-timeout 3 -x proxy:8080 --retry 3");
         assert_eq!(data["url"], "http://x.dev/path");
-        assert_eq!(data["timeoutSeconds"], 3);
+        assert_eq!(data["timeout_seconds"], 3);
         assert_eq!(
-            data["ignoredOptions"],
+            data["ignored_options"],
             json!(["--connect-timeout 3", "-x proxy:8080", "--retry 3"])
         );
         let data = summary("curl -sSfL --compressed -H $'X-Tab: a\\tb' https://x.dev");
-        assert_eq!(data["followRedirects"], true);
+        assert_eq!(data["follow_redirects"], true);
         assert_eq!(data["compressed"], true);
         assert_eq!(data["headers"]["X-Tab"], "a\tb");
-        assert_eq!(data["ignoredOptions"], json!([]));
+        assert_eq!(data["ignored_options"], json!([]));
         let data = summary("curl https://x.dev -d 'a=1' -G --data-urlencode 'q=héllo wörld'");
         assert_eq!(data["method"], "GET");
         assert_eq!(data["url"], "https://x.dev?a=1&q=h%C3%A9llo%20w%C3%B6rld");
@@ -1761,10 +1761,10 @@ mod tests {
         let data = summary("curl -kLv --user=ann https://x.dev --request=DELETE");
         assert_eq!(data["method"], "DELETE");
         assert_eq!(data["insecure"], true);
-        assert_eq!(data["basicAuth"], "ann");
+        assert_eq!(data["basic_auth"], "ann");
         let data = summary("curl -u ann:pa:ss -H 'X-A: 1' -H 'X-A: 2' https://x.dev extra");
-        assert_eq!(data["ignoredOptions"], json!(["extra"]));
-        assert_eq!(data["basicAuth"], "ann");
+        assert_eq!(data["ignored_options"], json!(["extra"]));
+        assert_eq!(data["basic_auth"], "ann");
         let request = parse_curl("curl -u ann:pa:ss https://x.dev").unwrap();
         assert_eq!(request.user, Some(("ann".to_owned(), "pa:ss".to_owned())));
         let data = summary("curl \"https://x.dev/?q=\\$HOME\" -H \"X-Q: \\\"quoted\\\"\"");

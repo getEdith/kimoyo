@@ -26,6 +26,10 @@ pub fn invalid(message: impl Into<String>) -> anyhow::Error {
     anyhow::Error::new(Invalid(message.into()))
 }
 
+pub fn unsupported(message: impl Into<String>) -> anyhow::Error {
+    crate::spec::unsupported(message)
+}
+
 pub fn require_terminal(name: &str, interactive: bool) -> Result<()> {
     let output = io::stdout().is_terminal();
     let input = !interactive || io::stdin().is_terminal();

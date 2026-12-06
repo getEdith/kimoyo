@@ -7,7 +7,7 @@ use anyhow::{Context, Result, anyhow};
 use serde_json::json;
 
 use super::crypt::transform;
-use super::{display_name, invalid, read_head};
+use super::{display_name, invalid, read_head, unsupported};
 use crate::output::{self, Output};
 use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, files, int, out};
@@ -327,7 +327,7 @@ fn compress_stream(
 }
 
 fn corrupt(format: Format, error: &dyn std::fmt::Display) -> anyhow::Error {
-    invalid(format!(
+    unsupported(format!(
         "the {} stream is corrupt or truncated: {error}",
         format.name()
     ))
@@ -361,7 +361,7 @@ fn compress_file(args: &Args) -> Result<Output> {
             || format.extension().to_owned(),
             |ext| format!("{}.{}", ext.to_string_lossy(), format.extension()),
         )
-    });
+    })?;
     let mut original = 0u64;
     let mut packed = 0u64;
     for (input, target) in inputs.iter().zip(&targets) {
@@ -454,7 +454,7 @@ fn decompress_file(args: &Args) -> Result<Output> {
     for input in &inputs {
         let head = read_head(input, 8)?;
         formats.push(Format::sniff(&head).ok_or_else(|| {
-            invalid(format!(
+            unsupported(format!(
                 "{} is not a gzip, xz, bzip2 or zstd file",
                 input.display()
             ))
@@ -656,7 +656,7 @@ mod tests {
             json!({ "input": [plain.display().to_string()] }),
         )
         .unwrap_err();
-        assert!(error.downcast_ref::<crate::spec::Invalid>().is_some());
+        assert!(error.downcast_ref::<crate::spec::Unsupported>().is_some());
         assert!(
             error
                 .to_string()
@@ -681,7 +681,7 @@ mod tests {
             )
             .unwrap_err();
             assert!(
-                error.downcast_ref::<crate::spec::Invalid>().is_some(),
+                error.downcast_ref::<crate::spec::Unsupported>().is_some(),
                 "{format}: {error:#}"
             );
             assert!(!target.exists(), "{format} left a partial file");

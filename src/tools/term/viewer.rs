@@ -10,7 +10,7 @@ use image::imageops::FilterType;
 use serde_json::json;
 
 use super::graphics::{self, PROTOCOLS, Placement, Protocol, Screen};
-use super::{RawMode, invalid, require_terminal};
+use super::{RawMode, invalid, require_terminal, unsupported};
 use crate::output::Output;
 use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, file, int, short};
@@ -309,7 +309,7 @@ fn pdf_present(args: &Args) -> Result<Output> {
     let pages = pdf.pages();
     let total = pages.len();
     if total == 0 {
-        return Err(invalid(format!("{} has no pages", path.display())));
+        return Err(unsupported(format!("{} has no pages", path.display())));
     }
     let start = args.uint("start")? as usize;
     if start > total {

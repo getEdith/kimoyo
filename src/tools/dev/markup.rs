@@ -762,7 +762,7 @@ fn html_minify(args: &Args) -> Result<Output> {
     let saved = source.len().saturating_sub(out.len());
     Ok(Output::with(
         out.clone(),
-        json!({ "result": out, "originalBytes": source.len(), "minifiedBytes": out.len(), "savedBytes": saved }),
+        json!({ "result": out, "original_bytes": source.len(), "minified_bytes": out.len(), "saved_bytes": saved }),
     ))
 }
 
@@ -1017,9 +1017,9 @@ fn css_minify(args: &Args) -> Result<Output> {
         result.clone(),
         json!({
             "result": result,
-            "originalBytes": source.len(),
-            "minifiedBytes": result.len(),
-            "savedBytes": source.len().saturating_sub(result.len()),
+            "original_bytes": source.len(),
+            "minified_bytes": result.len(),
+            "saved_bytes": source.len().saturating_sub(result.len()),
         }),
     ))
 }

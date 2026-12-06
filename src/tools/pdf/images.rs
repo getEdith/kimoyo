@@ -9,8 +9,8 @@ use lopdf::{Dictionary, Document, Object, ObjectId, Stream, dictionary};
 use serde_json::json;
 
 use super::common::{
-    file_size, folder_target, get_dict, invalid, load, name_of, number, paper_size, pdf_target,
-    resolve, round2, unique,
+    file_size, folder_target, get_dict, load, name_of, number, paper_size, pdf_target, resolve,
+    round2, unique, unsupported,
 };
 use super::draw::{Canvas, multiply};
 use crate::output::{self, Output, human_bytes};
@@ -114,24 +114,19 @@ fn flate(dict: Dictionary, data: Vec<u8>) -> Stream {
 }
 
 pub fn decode_any(bytes: &[u8], label: &str) -> Result<DynamicImage> {
-    let guessed = image::load_from_memory(bytes);
-    let error = match guessed {
-        Ok(image) => return Ok(image),
-        Err(error) => error,
+    let format = crate::tools::image::sniff(bytes).or_else(|| {
+        std::path::Path::new(label)
+            .extension()
+            .and_then(|ext| crate::tools::image::Format::from_name(&ext.to_string_lossy()))
+    });
+    let Some(format) = format else {
+        return Err(unsupported(format!(
+            "{label} is not a supported image; use {}",
+            crate::tools::image::READABLE
+        )));
     };
-    let by_extension = ImageFormat::from_path(label)
-        .ok()
-        .filter(ImageFormat::reading_enabled)
-        .map(|format| image::load_from_memory_with_format(bytes, format));
-    match by_extension {
-        Some(Ok(image)) => Ok(image),
-        Some(Err(inner)) => Err(invalid(format!(
-            "{label} is not a supported image: {inner}"
-        ))),
-        None => Err(invalid(format!(
-            "{label} is not a supported image ({error}); use JPG, PNG, WebP, GIF, BMP, TIFF, TGA, PNM, HDR, DDS, ICO, QOI or farbfeld"
-        ))),
-    }
+    crate::tools::image::decode_bytes(bytes, format)
+        .map_err(|error| unsupported(format!("{label} is not a supported image: {error}")))
 }
 
 pub fn embed_image(doc: &mut Document, bytes: &[u8], label: &str) -> Result<Embedded> {
@@ -223,7 +218,7 @@ pub fn embed_pixels(doc: &mut Document, image: &DynamicImage) -> ObjectId {
 }
 
 pub fn images_to_pdf(args: &Args) -> Result<Output> {
-    let inputs = args.paths("inputs");
+    let inputs = args.paths("input");
     let paper = args.str("page_size")?;
     let margin = args.f64("margin")?;
     let dpi = args.int("dpi")? as f64;

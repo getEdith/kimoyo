@@ -174,7 +174,7 @@ Other `Invalid arguments:` messages (wrong type, out of range, missing required 
    The `command` is `kimoyo` when the running binary is the one on your `PATH`, and an absolute path otherwise. If that absolute path no longer exists (you moved, reinstalled or deleted the binary), run `kimoyo mcp install` again.
 4. Check that the client can start the server. Many GUI apps do not inherit your shell's `PATH`, so a bare `kimoyo` command may not be found. Put the absolute path from `which kimoyo` in `command`, or use `npx` with `"args": ["-y", "kimoyo", "mcp"]`.
 5. If `kimoyo mcp install` reports `failed` with "is not plain JSON", the config file has comments or trailing commas. Add the entry by hand from `--print`.
-6. With `--tools`, only the selected tools are exposed. Without it, the agent sees three tools, `search_tools`, `describe_tool` and `run_tool`, not hundreds. That is intended; see [MCP server](mcp.md#compact-mode-the-default).
+6. With `--tools`, only the selected tools are exposed. Without it, the agent sees four tools, `search_tools`, `describe_tool`, `run_tool` and `run_pipeline`, not hundreds. That is intended; see [MCP server](mcp.md#compact-mode-the-default).
 
 If the tools appear but files are "not found", remember that relative paths resolve against the folder the agent started the server in, which is usually the project the agent was opened in. Pass absolute paths when in doubt.
 

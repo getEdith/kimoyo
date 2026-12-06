@@ -15,6 +15,7 @@ mod json;
 mod markup;
 mod mock;
 mod patch;
+mod query;
 mod schema;
 mod sheet;
 mod sink;
@@ -22,6 +23,7 @@ mod sql;
 mod stats;
 mod table;
 mod tables;
+mod yaml_out;
 
 pub const DATA_MAX: usize = 1 << 30;
 
@@ -37,6 +39,7 @@ pub const DELIMITER: Param = choice(
 pub fn tools() -> Vec<Tool> {
     let mut tools = Vec::new();
     tools.extend(json::tools());
+    tools.extend(query::tools());
     tools.extend(schema::tools());
     tools.extend(convert::tools());
     tools.extend(markup::tools());
@@ -58,6 +61,10 @@ pub fn invalid(message: impl Into<String>) -> anyhow::Error {
     anyhow::Error::new(Invalid(message.into()))
 }
 
+pub fn unsupported(message: impl Into<String>) -> anyhow::Error {
+    crate::spec::unsupported(message)
+}
+
 pub fn emit(args: &Args, text: String, base: &str, ext: &str, facts: Value) -> Result<Output> {
     if args.has("output") {
         let path = output::target(args, None, base, "", ext);
@@ -66,6 +73,10 @@ pub fn emit(args: &Args, text: String, base: &str, ext: &str, facts: Value) -> R
             body.push('\n');
         }
         output::write(&path, body.as_bytes())?;
+        let mut facts = facts;
+        if let Some(map) = facts.as_object_mut() {
+            drop(map.remove("bytes"));
+        }
         return Ok(Output::written(&[path], facts));
     }
     let mut data = match facts {

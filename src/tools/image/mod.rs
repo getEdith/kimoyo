@@ -2,26 +2,32 @@ use crate::registry::Tool;
 use crate::spec::{Param, file, files};
 
 mod animate;
+mod animation;
+mod avif_meta;
 mod captions;
 mod common;
 mod compose;
 mod convert;
 mod filters;
+mod formats;
 mod geometry;
 mod keying;
 mod meta;
 mod pixel;
+mod psd;
 mod text_draw;
 mod vector;
 
 #[cfg(test)]
 pub mod edge_tests;
 #[cfg(test)]
+mod format_tests;
+#[cfg(test)]
 mod property_tests;
 #[cfg(test)]
 mod tests;
 
-pub use common::{decoder_for, parallel, sniff};
+pub use common::{Format, READABLE, decode_bytes, decoder_for, load, parallel, sniff};
 
 pub const INPUT: Param = file("input", "Image file").pos();
 pub const INPUTS: Param = files("input", "One or more image files").pos();

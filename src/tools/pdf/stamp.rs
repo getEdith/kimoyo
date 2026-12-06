@@ -1,4 +1,4 @@
-use anyhow::Result;
+use anyhow::{Context, Result};
 use lopdf::{Document, Object};
 use serde_json::json;
 
@@ -114,7 +114,7 @@ pub fn watermark(args: &Args) -> Result<Output> {
     let image = match &image_path {
         Some(path) => {
             let bytes = std::fs::read(path)
-                .map_err(|error| invalid(format!("cannot read {}: {error}", path.display())))?;
+                .with_context(|| format!("failed to read {}", path.display()))?;
             let embedded = embed_image(&mut doc, &bytes, &path.display().to_string())?;
             resources.push(("XObject", "KmIm", Object::Reference(embedded.id)));
             Some(embedded)
@@ -351,7 +351,7 @@ pub fn sign(args: &Args) -> Result<Output> {
     let image = match &image_path {
         Some(path) => {
             let bytes = std::fs::read(path)
-                .map_err(|error| invalid(format!("cannot read {}: {error}", path.display())))?;
+                .with_context(|| format!("failed to read {}", path.display()))?;
             let embedded = embed_image(&mut doc, &bytes, &path.display().to_string())?;
             resources.push(("XObject", "KmSig", Object::Reference(embedded.id)));
             Some(embedded)

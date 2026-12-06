@@ -1,6 +1,6 @@
 # Text
 
-31 tools.
+33 tools.
 
 - [`case`](#case): Convert text between camelCase, snake\_case, kebab-case, Title Case and other cases
 - [`dedupe-lines`](#dedupe-lines): Remove repeated lines, keeping the first of each
@@ -8,12 +8,14 @@
 - [`extract`](#extract): Pull URLs, emails, numbers, phone numbers, hashtags, mentions or IP addresses out of text
 - [`find-replace`](#find-replace): Find and replace text with plain or regular-expression search
 - [`html-to-markdown`](#html-to-markdown): Convert HTML to clean Markdown
+- [`latex-math`](#latex-math): Render LaTeX math (inline or display: fractions, roots, matrices, Greek, operators, aligned and cases environments) to SVG, PNG or PDF. It typesets math formulas only, not full LaTeX documents
 - [`line-numbers`](#line-numbers): Add or remove line numbers
 - [`lorem-ipsum`](#lorem-ipsum): Generate placeholder words, sentences or paragraphs
 - [`markdown-format`](#markdown-format): Reformat Markdown consistently: headings, lists, emphasis, code fences and tables
 - [`markdown-links`](#markdown-links): List every link and image in a Markdown document
 - [`markdown-to-html`](#markdown-to-html): Convert Markdown (with tables, task lists and footnotes) to HTML
 - [`markdown-toc`](#markdown-toc): Generate a linked table of contents from Markdown headings
+- [`markdown-view`](#markdown-view): Render Markdown for the terminal: styled headings, lists, quotes, tables, links and highlighted code blocks
 - [`morse-code`](#morse-code): Convert text to Morse code or Morse code back to text
 - [`plain-text`](#plain-text): Turn Unicode-styled text (bold, italic, circled, small caps...) back into normal letters
 - [`quotes`](#quotes): Turn curly quotes and apostrophes into straight ones, or the reverse
@@ -66,6 +68,8 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `text` or `text_file` | text, 1 to 16777216 characters | yes |  | The input text |
 | `to` | one of: camel, pascal, snake, kebab, constant, dot, path, train, lower, upper, title, sentence, alternating, inverse | yes |  | Target case |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `case-converter`, `camel-case`, `pascal-case`, `snake-case`, `kebab-case`, `constant-case`, `dot-case`, `path-case`, `lowercase`, `uppercase`, `title-case`, `sentence-case`.
 
@@ -96,6 +100,8 @@ Over MCP (`run_tool`):
 | `text` or `text_file` | text, 1 to 16777216 characters | yes |  | The input text |
 | `ignore_case` | boolean | no | `false` | Treat lines that differ only in case as duplicates |
 | `trim` | boolean | no | `false` | Ignore leading and trailing spaces when comparing |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `remove-duplicate-lines`.
 
@@ -123,6 +129,8 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `text` or `text_file` | text, 1 to 16777216 characters | yes |  | The input text |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `duplicate-word-finder`.
 
@@ -159,6 +167,8 @@ Over MCP (`run_tool`):
 | `text` or `text_file` | text, 1 to 16777216 characters | yes |  | The input text |
 | `kind` | one of: urls, emails, numbers, phones, hashtags, mentions, ips | yes |  | What to extract |
 | `unique` | boolean | no | `false` | Drop repeated matches |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `extract-urls`, `extract-emails`, `extract-numbers`, `extract-phone-numbers`, `extract-hashtags`, `extract-mentions`.
 
@@ -199,6 +209,8 @@ Over MCP (`run_tool`):
 | `regex` | boolean | no | `false` | Treat `find` as a regular expression |
 | `ignore_case` | boolean | no | `false` | Match regardless of case |
 | `whole_word` | boolean | no | `false` | Only match whole words |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 ## html-to-markdown
 
@@ -224,6 +236,59 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `text` or `text_file` | text, 1 to 16777216 characters | yes |  | The input text |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
+
+## latex-math
+
+Render LaTeX math (inline or display: fractions, roots, matrices, Greek, operators, aligned and cases environments) to SVG, PNG or PDF. It typesets math formulas only, not full LaTeX documents
+
+Quadratic formula as SVG:
+
+```bash
+kimoyo latex-math 'x = \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}' -o out/quadratic.svg
+```
+
+Matrix as a white PNG:
+
+```bash
+kimoyo latex-math 'A = \begin{pmatrix} \alpha & \beta \\ \gamma & \delta \end{pmatrix}' --format png --background white -o out/matrix.png
+```
+
+Aligned equations as PDF:
+
+```bash
+kimoyo latex-math '\begin{aligned} \sum_{k=1}^{n} k &= \frac{n(n+1)}{2} \\ \int_0^\infty e^{-x^2}\,dx &= \frac{\sqrt{\pi}}{2} \end{aligned}' --format pdf -o out/sums.pdf
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "latex-math",
+  "arguments": {
+    "latex": "x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}",
+    "output": "out/quadratic.svg"
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `latex` or `latex_file` | text, 1 to 100000 characters | yes |  | LaTeX math, optionally wrapped in $...$, $$...$$, \(...\) or \\[...\\] |
+| `format` | one of: svg, png, pdf | no | `svg` | Output format |
+| `mode` | one of: auto, display, inline | no | `auto` | Display style (big operators, stacked limits) or inline text style; auto picks display unless the math is wrapped in $...$ or \(...\) |
+| `size` | integer, 4 to 400 | no | `24` | Font size in points |
+| `dpi` | integer, 36 to 1200 | no | `300` | Pixels per inch for PNG output |
+| `color` | text, 1 to 64 characters | no | `black` | Ink color, such as black, #1e3a8a or rgb(0,0,0) |
+| `background` | text, 1 to 64 characters | no |  | Background color; transparent when omitted |
+| `padding` | number, 0 to 500 | no | `4` | Space around the formula, in points |
+| `output` | output path | no |  | Output file; the extension follows `format` |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
+
+Writes files.
+
+Aliases: `latex-editor`, `latex-to-svg`, `latex-to-png`, `latex-to-pdf`, `equation-editor`, `math-to-image`.
 
 ## line-numbers
 
@@ -258,6 +323,8 @@ Over MCP (`run_tool`):
 | `mode` | one of: add, remove | no | `add` | Add or remove numbers |
 | `start` | integer, 0 to 1000000000 | no | `1` | First line number |
 | `separator` | text, 0 to 20 characters | no | `. ` | Text between the number and the line |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 ## lorem-ipsum
 
@@ -288,6 +355,8 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `unit` | one of: words, sentences, paragraphs | no | `paragraphs` | What to count |
 | `count` | integer, 1 to 1000 | no | `3` | How many |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 ## markdown-format
 
@@ -313,6 +382,8 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `text` or `text_file` | text, 1 to 16777216 characters | yes |  | The input text |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `markdown-formatter`.
 
@@ -340,6 +411,8 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `text` or `text_file` | text, 1 to 16777216 characters | yes |  | The input text |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `markdown-link-extractor`.
 
@@ -374,6 +447,8 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `text` or `text_file` | text, 1 to 16777216 characters | yes |  | The input text |
 | `document` | boolean | no | `false` | Wrap the result in a complete HTML page |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `markdown-preview`.
 
@@ -403,6 +478,45 @@ Over MCP (`run_tool`):
 | `text` or `text_file` | text, 1 to 16777216 characters | yes |  | The input text |
 | `min_level` | integer, 1 to 6 | no | `1` | Smallest heading level to include |
 | `max_level` | integer, 1 to 6 | no | `3` | Largest heading level to include |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
+
+## markdown-view
+
+Render Markdown for the terminal: styled headings, lists, quotes, tables, links and highlighted code blocks
+
+Render a file:
+
+```bash
+kimoyo markdown-view --text-file notes.md
+```
+
+Plain text at 60 columns:
+
+```bash
+kimoyo markdown-view $'# Plan\n\n- **Ship** it\n- [x] Test\n\n| Step | Owner |\n| --- | :-: |\n| Build | Ada |' --width 60 --color never
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "markdown-view",
+  "arguments": {
+    "text_file": "notes.md"
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `text` or `text_file` | text, 1 to 16777216 characters | yes |  | Markdown to show |
+| `width` | integer, 20 to 400 | no |  | Wrap at this many columns; defaults to the terminal width, at most 100 |
+| `color` | one of: auto, always, never | no | `auto` | Colors and styles: auto uses them only when printing to a terminal |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
+
+Aliases: `markdown-editor`, `markdown-viewer`.
 
 ## morse-code
 
@@ -435,6 +549,8 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `text` or `text_file` | text, 1 to 100000 characters | yes |  | The input text |
 | `direction` | one of: auto, encode, decode | no | `auto` | Which way to convert |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 ## plain-text
 
@@ -460,6 +576,8 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `text` or `text_file` | text, 1 to 16777216 characters | yes |  | The input text |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `fancy-to-plain-text`.
 
@@ -494,6 +612,8 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `text` or `text_file` | text, 1 to 16777216 characters | yes |  | The input text |
 | `to` | one of: straight, curly | no | `straight` | Quote style to produce |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `smart-quotes`.
 
@@ -521,6 +641,8 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `text` or `text_file` | text, 1 to 16777216 characters | yes |  | The input text |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 ## remove-extra-spaces
 
@@ -546,6 +668,8 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `text` or `text_file` | text, 1 to 16777216 characters | yes |  | The input text |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 ## repeated-phrases
 
@@ -574,6 +698,8 @@ Over MCP (`run_tool`):
 | `text` or `text_file` | text, 1 to 16777216 characters | yes |  | The input text |
 | `min_words` | integer, 2 to 10 | no | `3` | Shortest phrase length in words |
 | `max_words` | integer, 2 to 12 | no | `6` | Longest phrase length in words |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `repeated-phrase-finder`.
 
@@ -601,6 +727,8 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `text` or `text_file` | text, 1 to 16777216 characters | yes |  | The input text |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 ## reverse-text
 
@@ -633,6 +761,8 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `text` or `text_file` | text, 1 to 16777216 characters | yes |  | The input text |
 | `by` | one of: characters, words | no | `characters` | What to reverse |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 ## rot13
 
@@ -665,6 +795,8 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `text` or `text_file` | text, 1 to 16777216 characters | yes |  | The input text |
 | `shift` | integer, 1 to 25 | no | `13` | How many letters to rotate by |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `caesar-cipher`.
 
@@ -692,6 +824,8 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `text` or `text_file` | text, 1 to 16777216 characters | yes |  | The input text |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 ## slug
 
@@ -725,6 +859,8 @@ Over MCP (`run_tool`):
 | `text` or `text_file` | text, 1 to 10000 characters | yes |  | The input text |
 | `separator` | text, 1 to 3 characters | no | `-` | Word separator |
 | `max_length` | integer, 0 to 2000 | no | `0` | Cut the slug at this many characters (0 for no limit) |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `slug-generator`.
 
@@ -762,6 +898,8 @@ Over MCP (`run_tool`):
 | `reverse` | boolean | no | `false` | Sort in descending order |
 | `ignore_case` | boolean | no | `false` | Ignore case when sorting |
 | `unique` | boolean | no | `false` | Drop duplicate lines after sorting |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 ## strip-html
 
@@ -787,6 +925,8 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `text` or `text_file` | text, 1 to 16777216 characters | yes |  | The input text |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `strip-html-tags`.
 
@@ -818,6 +958,8 @@ Over MCP (`run_tool`):
 | `remove_blank_lines` | boolean | no | `false` | Remove blank lines entirely instead of keeping one between paragraphs |
 | `join_lines` | boolean | no | `false` | Join hard-wrapped lines inside each paragraph |
 | `straight_quotes` | boolean | no | `false` | Turn curly quotes and apostrophes into straight ones |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `text-cleaner`.
 
@@ -855,6 +997,8 @@ Over MCP (`run_tool`):
 | `after` or `after_file` | text, 1 to 16777216 characters | yes |  | The changed text |
 | `by` | one of: lines, words, chars | no | `lines` | Granularity |
 | `context` | integer, 0 to 1000 | no | `3` | Unchanged lines to show around each change |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `diff-checker`, `markdown-diff`.
 
@@ -889,6 +1033,8 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `text` or `text_file` | text, 1 to 16777216 characters | yes |  | The input text |
 | `wpm` | integer, 50 to 1000 | no | `238` | Reading speed in words per minute |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `word-counter`, `character-counter`, `reading-time`, `sentence-counter`, `paragraph-counter`, `line-counter`, `text-analyzer`.
 
@@ -917,6 +1063,8 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `text` or `text_file` | text, 1 to 16777216 characters | yes |  | The input text |
 | `side` | one of: both, start, end | no | `both` | Which side to trim |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 ## whitespace-visualizer
 
@@ -942,6 +1090,8 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `text` or `text_file` | text, 1 to 16777216 characters | yes |  | The input text |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 ## word-frequency
 
@@ -970,3 +1120,5 @@ Over MCP (`run_tool`):
 | `text` or `text_file` | text, 1 to 16777216 characters | yes |  | The input text |
 | `top` | integer, 1 to 10000 | no | `25` | How many words to list |
 | `include_stop_words` | boolean | no | `false` | Count words like "the" and "and" too |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |

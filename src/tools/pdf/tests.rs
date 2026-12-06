@@ -207,7 +207,7 @@ fn merges_in_order() {
     let out = dir.path().join("m.pdf");
     let result = run(
         "pdf-merge",
-        json!({ "inputs": [s(&a), s(&b)], "output": s(&out) }),
+        json!({ "input": [s(&a), s(&b)], "output": s(&out) }),
     );
     assert_eq!(result.data["pages"], 5);
     assert_eq!(
@@ -657,7 +657,7 @@ fn converts_markdown_and_docx() {
         assert!(text.contains(needle), "missing {needle} in {text}");
     }
     let error = try_run("docx-to-pdf", json!({ "input": s(&out) })).unwrap_err();
-    assert!(error.downcast_ref::<crate::spec::Invalid>().is_some());
+    assert!(error.downcast_ref::<crate::spec::Unsupported>().is_some());
 }
 
 #[test]
@@ -748,7 +748,7 @@ fn handles_images() {
     let out = dir.path().join("i.pdf");
     let result = run(
         "images-to-pdf",
-        json!({ "inputs": [s(&png), s(&jpg)], "page_size": "a4", "margin": 36, "output": s(&out) }),
+        json!({ "input": [s(&png), s(&jpg)], "page_size": "a4", "margin": 36, "output": s(&out) }),
     );
     assert_eq!(result.data["pages"], 2);
     let mb = media_box(&out, 1);
@@ -851,9 +851,16 @@ fn signs_and_flattens() {
         "Rect" => vec![100.into(), 100.into(), 200.into(), 120.into()],
         "AP" => dictionary! { "N" => ap },
     });
-    doc.get_dictionary_mut(page)
-        .unwrap()
-        .set("Annots", vec![Object::Reference(annot)]);
+    let bare = doc.add_object(dictionary! {
+        "Type" => "Annot",
+        "Subtype" => "Widget",
+        "T" => Object::string_literal("email"),
+        "Rect" => vec![100.into(), 200.into(), 200.into(), 220.into()],
+    });
+    doc.get_dictionary_mut(page).unwrap().set(
+        "Annots",
+        vec![Object::Reference(annot), Object::Reference(bare)],
+    );
     let form = dir.path().join("form.pdf");
     doc.save(&form).unwrap();
     let flat = dir.path().join("flat.pdf");
@@ -862,6 +869,10 @@ fn signs_and_flattens() {
         json!({ "input": s(&form), "output": s(&flat) }),
     );
     assert_eq!(result.data["annotations_flattened"], 1);
+    assert_eq!(
+        result.data["dropped_without_appearance"],
+        json!([{ "page": 1, "subtype": "Widget", "field": "email" }])
+    );
     let doc = Document::load(&flat).unwrap();
     let page = doc.get_pages().into_values().next().unwrap();
     assert!(!doc.get_dictionary(page).unwrap().has(b"Annots"));
@@ -936,6 +947,15 @@ fn invalid_message(result: anyhow::Result<Output>) -> String {
     assert!(
         error.downcast_ref::<crate::spec::Invalid>().is_some(),
         "not a user error: {error:#}"
+    );
+    format!("{error:#}")
+}
+
+fn unsupported_message(result: anyhow::Result<Output>) -> String {
+    let error = result.expect_err("expected an error");
+    assert!(
+        error.downcast_ref::<crate::spec::Unsupported>().is_some(),
+        "not an unsupported input: {error:#}"
     );
     format!("{error:#}")
 }
@@ -1079,19 +1099,19 @@ fn encrypted_inputs_need_the_right_password() {
     );
     let message = invalid_message(try_run(
         "pdf-merge",
-        json!({ "inputs": [s(&locked), s(&plain)], "output": s(&dir.path().join("m.pdf")) }),
+        json!({ "input": [s(&locked), s(&plain)], "output": s(&dir.path().join("m.pdf")) }),
     ));
     assert!(message.contains("password"), "{message}");
     let message = invalid_message(try_run(
         "pdf-to-text",
         json!({ "input": s(&locked), "password": "wrong" }),
     ));
-    assert!(message.contains("password"), "{message}");
+    assert!(message.contains("password is wrong"), "{message}");
     let message = invalid_message(try_run(
         "pdf-unlock",
         json!({ "input": s(&locked), "password": "wrong", "output": s(&dir.path().join("u.pdf")) }),
     ));
-    assert!(message.contains("password"), "{message}");
+    assert!(message.contains("password is wrong"), "{message}");
     let text = run(
         "pdf-to-text",
         json!({ "input": s(&locked), "password": "s3cret" }),
@@ -1156,14 +1176,14 @@ fn corrupt_and_truncated_files_fail_cleanly() {
             let result = std::panic::catch_unwind(|| try_run(tool, Value::Object(args)));
             let result = result.unwrap_or_else(|_| panic!("{tool} panicked on {}", bad.display()));
             if bad != &truncated {
-                let message = invalid_message(result);
+                let message = unsupported_message(result);
                 assert!(!message.is_empty(), "{tool}");
             }
         }
     }
-    let message = invalid_message(try_run(
+    let message = unsupported_message(try_run(
         "pdf-merge",
-        json!({ "inputs": [s(&good), s(&text)], "output": s(&out) }),
+        json!({ "input": [s(&good), s(&text)], "output": s(&out) }),
     ));
     assert!(message.contains("not a PDF"), "{message}");
 }
@@ -1190,7 +1210,7 @@ fn unicode_paths_work() {
     let merged = folder.join("合并 ✓.pdf");
     run(
         "pdf-merge",
-        json!({ "inputs": [s(&result.files[2]), s(&input)], "output": s(&merged) }),
+        json!({ "input": [s(&result.files[2]), s(&input)], "output": s(&merged) }),
     );
     assert_eq!(
         page_texts(&merged),
@@ -1447,10 +1467,11 @@ fn forms_list_fill_and_flatten() {
         run("pdf-forms", json!({ "input": s(&plain) })).text,
         "No form fields"
     );
-    invalid_message(try_run(
+    let message = unsupported_message(try_run(
         "pdf-forms",
         json!({ "input": s(&plain), "values": { "a": "b" }, "output": s(&dir.path().join("p.pdf")) }),
     ));
+    assert!(message.contains("no form fields"), "{message}");
 }
 
 #[test]
@@ -1659,7 +1680,7 @@ fn images_to_pdf_reads_formats_without_magic_bytes() {
     let out = dir.path().join("all.pdf");
     let result = run(
         "images-to-pdf",
-        json!({ "inputs": inputs, "output": s(&out) }),
+        json!({ "input": inputs, "output": s(&out) }),
     );
     assert_eq!(result.data["pages"], 6);
     let doc = Document::load(&out).unwrap();
@@ -1671,9 +1692,9 @@ fn images_to_pdf_reads_formats_without_magic_bytes() {
     );
     let renamed = dir.path().join("p.dds");
     std::fs::write(&renamed, b"not an image at all").unwrap();
-    let message = invalid_message(try_run(
+    let message = unsupported_message(try_run(
         "images-to-pdf",
-        json!({ "inputs": [s(&renamed)], "output": s(&out) }),
+        json!({ "input": [s(&renamed)], "output": s(&out) }),
     ));
     assert!(message.contains("not a supported image"), "{message}");
 }

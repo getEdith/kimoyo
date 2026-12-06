@@ -1,0 +1,250 @@
+use std::io::{BufRead, Cursor, Seek};
+
+use image::codecs::ico::IcoDecoder;
+use image::error::{
+    DecodingError, ImageFormatHint, LimitError, LimitErrorKind, ParameterError, ParameterErrorKind,
+};
+use image::{
+    ColorType, DynamicImage, ImageBuffer, ImageDecoder, ImageError, ImageFormat, ImageReader,
+    ImageResult, Rgb, Rgba,
+};
+
+use crate::tools::MAX_DECODE_BYTES;
+
+const PNG_MAGIC: &[u8] = b"\x89PNG\r\n\x1a\n";
+const JP2_MAGIC: &[u8] = b"\x00\x00\x00\x0cjP  ";
+const J2C_MAGIC: &[u8] = b"\xff\x4f\xff\x51";
+
+pub struct Decoded {
+    image: DynamicImage,
+}
+
+impl Decoded {
+    fn boxed<'a>(image: DynamicImage) -> Box<dyn ImageDecoder + 'a> {
+        Box::new(Self { image })
+    }
+}
+
+impl ImageDecoder for Decoded {
+    fn dimensions(&self) -> (u32, u32) {
+        (self.image.width(), self.image.height())
+    }
+
+    fn color_type(&self) -> ColorType {
+        self.image.color()
+    }
+
+    fn read_image(self, buf: &mut [u8]) -> ImageResult<()> {
+        let bytes = self.image.as_bytes();
+        if buf.len() != bytes.len() {
+            return Err(ImageError::Parameter(ParameterError::from_kind(
+                ParameterErrorKind::DimensionMismatch,
+            )));
+        }
+        buf.copy_from_slice(bytes);
+        Ok(())
+    }
+
+    fn read_image_boxed(self: Box<Self>, buf: &mut [u8]) -> ImageResult<()> {
+        (*self).read_image(buf)
+    }
+}
+
+fn failed(format: &str, error: impl std::fmt::Display) -> ImageError {
+    ImageError::Decoding(DecodingError::new(
+        ImageFormatHint::Name(format.to_owned()),
+        error.to_string(),
+    ))
+}
+
+fn check_size(width: u64, height: u64, bytes_per_pixel: u64) -> ImageResult<()> {
+    if width.saturating_mul(height).saturating_mul(bytes_per_pixel) > MAX_DECODE_BYTES {
+        return Err(ImageError::Limits(LimitError::from_kind(
+            LimitErrorKind::InsufficientMemory,
+        )));
+    }
+    Ok(())
+}
+
+fn read_all<R: BufRead + Seek>(mut reader: R) -> ImageResult<Vec<u8>> {
+    let mut bytes = Vec::new();
+    reader.read_to_end(&mut bytes)?;
+    Ok(bytes)
+}
+
+fn buffer<P: image::Pixel>(
+    format: &str,
+    width: u32,
+    height: u32,
+    data: Vec<P::Subpixel>,
+) -> ImageResult<ImageBuffer<P, Vec<P::Subpixel>>> {
+    ImageBuffer::from_raw(width, height, data)
+        .ok_or_else(|| failed(format, "the decoded pixels do not match the image size"))
+}
+
+pub fn heic<'a, R: BufRead + Seek>(reader: R) -> ImageResult<Box<dyn ImageDecoder + 'a>> {
+    let bytes = read_all(reader)?;
+    let info = heif_oxide::read_metadata(&bytes).map_err(|error| failed("HEIC", error))?;
+    check_size(u64::from(info.width), u64::from(info.height), 8)?;
+    let decoded = heif_oxide::decode_bytes(&bytes).map_err(|error| failed("HEIC", error))?;
+    let (width, height) = (decoded.width, decoded.height);
+    let image = match decoded.pixels {
+        heif_oxide::Pixels::Rgb8(data) => {
+            DynamicImage::ImageRgb8(buffer::<Rgb<u8>>("HEIC", width, height, data)?)
+        }
+        heif_oxide::Pixels::Rgba8(data) => {
+            DynamicImage::ImageRgba8(buffer::<Rgba<u8>>("HEIC", width, height, data)?)
+        }
+        heif_oxide::Pixels::Rgb16(data) => {
+            DynamicImage::ImageRgb16(buffer::<Rgb<u16>>("HEIC", width, height, data)?)
+        }
+        heif_oxide::Pixels::Rgba16(data) => {
+            DynamicImage::ImageRgba16(buffer::<Rgba<u16>>("HEIC", width, height, data)?)
+        }
+    };
+    Ok(Decoded::boxed(image))
+}
+
+pub fn psd<'a, R: BufRead + Seek>(reader: R) -> ImageResult<Box<dyn ImageDecoder + 'a>> {
+    let bytes = read_all(reader)?;
+    let header = super::psd::header(&bytes).map_err(|error| failed("PSD", error))?;
+    check_size(
+        header.width as u64,
+        header.height as u64,
+        16 + header.channels as u64 * 4,
+    )?;
+    let image = super::psd::decode(&bytes).map_err(|error| failed("PSD", error))?;
+    Ok(Decoded::boxed(image))
+}
+
+fn encoded<'a>(data: &[u8], label: &str) -> ImageResult<Option<Box<dyn ImageDecoder + 'a>>> {
+    let image = if data.starts_with(PNG_MAGIC) {
+        let decoder =
+            ImageReader::with_format(Cursor::new(data), ImageFormat::Png).into_decoder()?;
+        check_size(
+            u64::from(decoder.dimensions().0),
+            u64::from(decoder.dimensions().1),
+            8,
+        )?;
+        DynamicImage::from_decoder(decoder)?
+    } else if data.starts_with(JP2_MAGIC) || data.starts_with(J2C_MAGIC) {
+        let decoder = hayro_jpeg2000::integration::Jp2Decoder::new(Cursor::new(data))
+            .map_err(|error| failed(label, error))?;
+        check_size(
+            u64::from(decoder.dimensions().0),
+            u64::from(decoder.dimensions().1),
+            4,
+        )?;
+        DynamicImage::from_decoder(decoder)?
+    } else {
+        return Ok(None);
+    };
+    Ok(Some(Decoded::boxed(image)))
+}
+
+pub fn jpeg2000<'a, R: BufRead + Seek>(reader: R) -> ImageResult<Box<dyn ImageDecoder + 'a>> {
+    let decoder = hayro_jpeg2000::integration::Jp2Decoder::new(reader)?;
+    Ok(Box::new(decoder))
+}
+
+pub fn ico<'a, R: BufRead + Seek + 'a>(reader: R) -> ImageResult<Box<dyn ImageDecoder + 'a>> {
+    let bytes = read_all(reader)?;
+    let count = bytes
+        .get(4..6)
+        .map_or(0, |raw| usize::from(u16::from_le_bytes([raw[0], raw[1]])));
+    let best = (0..count)
+        .filter_map(|index| {
+            let entry = bytes.get(6 + index * 16..22 + index * 16)?;
+            let side = |value: u8| if value == 0 { 256 } else { u32::from(value) };
+            let size = side(entry[0]) * side(entry[1]);
+            let depth = u16::from_le_bytes([entry[6], entry[7]]);
+            let length = u32::from_le_bytes([entry[8], entry[9], entry[10], entry[11]]) as usize;
+            let offset = u32::from_le_bytes([entry[12], entry[13], entry[14], entry[15]]) as usize;
+            Some(((size, depth), offset, length))
+        })
+        .max_by_key(|(rank, _, _)| *rank);
+    if let Some((_, offset, length)) = best {
+        if let Some(data) = bytes.get(offset..offset.saturating_add(length)) {
+            if data.starts_with(PNG_MAGIC) {
+                if let Some(decoder) = encoded(data, "ICO")? {
+                    return Ok(decoder);
+                }
+            }
+        }
+    }
+    Ok(Box::new(IcoDecoder::new(Cursor::new(bytes))?))
+}
+
+pub fn icns<'a, R: BufRead + Seek>(reader: R) -> ImageResult<Box<dyn ImageDecoder + 'a>> {
+    let family = icns::IconFamily::read(reader).map_err(|error| failed("ICNS", error))?;
+    let mut types: Vec<icns::IconType> = family
+        .available_icons()
+        .into_iter()
+        .filter(|kind| !kind.is_mask())
+        .collect();
+    types.sort_by_key(|kind| std::cmp::Reverse((kind.pixel_width(), kind.pixel_density())));
+    let mut last = None;
+    for kind in types {
+        let ostype = kind.ostype();
+        if let Some(element) = family
+            .elements
+            .iter()
+            .find(|element| element.ostype == ostype)
+        {
+            if let Some(decoder) = encoded(&element.data, "ICNS")? {
+                return Ok(decoder);
+            }
+        }
+        match family.get_icon_with_type(kind) {
+            Ok(icon) => {
+                let (width, height) = (icon.width(), icon.height());
+                let rgba = icon
+                    .convert_to(icns::PixelFormat::RGBA)
+                    .into_data()
+                    .into_vec();
+                return Ok(Decoded::boxed(DynamicImage::ImageRgba8(
+                    buffer::<Rgba<u8>>("ICNS", width, height, rgba)?,
+                )));
+            }
+            Err(error) => last = Some(error),
+        }
+    }
+    Err(failed(
+        "ICNS",
+        last.map_or_else(
+            || "the file holds no icon images".to_owned(),
+            |error| error.to_string(),
+        ),
+    ))
+}
+
+fn srgb(linear: f32) -> f32 {
+    let value = linear.clamp(0.0, 1.0);
+    if value <= 0.003_130_8 {
+        value * 12.92
+    } else {
+        1.055 * value.powf(1.0 / 2.4) - 0.055
+    }
+}
+
+pub fn exr<'a, R: BufRead + Seek>(reader: R) -> ImageResult<Box<dyn ImageDecoder + 'a>> {
+    let decoder = ImageReader::with_format(reader, ImageFormat::OpenExr).into_decoder()?;
+    let (width, height) = decoder.dimensions();
+    check_size(u64::from(width), u64::from(height), 16)?;
+    let linear = DynamicImage::from_decoder(decoder)?;
+    let alpha = linear.color().has_alpha();
+    let mut rgba = linear.into_rgba32f();
+    for pixel in rgba.pixels_mut() {
+        for value in pixel.0.iter_mut().take(3) {
+            *value = srgb(*value);
+        }
+        pixel.0[3] = pixel.0[3].clamp(0.0, 1.0);
+    }
+    let deep = DynamicImage::ImageRgba32F(rgba);
+    let image = if alpha {
+        DynamicImage::ImageRgba16(deep.to_rgba16())
+    } else {
+        DynamicImage::ImageRgb16(deep.to_rgb16())
+    };
+    Ok(Decoded::boxed(image))
+}

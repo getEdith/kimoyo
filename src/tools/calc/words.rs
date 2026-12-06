@@ -500,8 +500,8 @@ fn number_to_words(args: &Args) -> Result<Output> {
         json!({
             "input": raw,
             "words": words,
-            "integerPart": parsed.int,
-            "fractionalPart": parsed.frac,
+            "integer_part": parsed.int,
+            "fractional_part": parsed.frac,
             "negative": parsed.negative,
         }),
     ))

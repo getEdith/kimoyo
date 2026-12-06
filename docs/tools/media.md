@@ -1,10 +1,10 @@
 # Audio and video
 
-34 tools.
+42 tools.
 
 - [`audio-bpm`](#audio-bpm): Estimate the tempo of music in beats per minute
 - [`audio-channels`](#audio-channels): Mix to mono, duplicate to stereo, swap left and right, or extract one channel
-- [`audio-converter`](#audio-converter): Convert MP3, M4A, Ogg, FLAC, AIFF or a video's audio to WAV (16/24/32-bit float) or FLAC, optionally resampled
+- [`audio-converter`](#audio-converter): Convert audio or a video's soundtrack between WAV, FLAC, AIFF, MP3, AAC (M4A), Opus and Ogg Vorbis, with a bitrate for lossy output, optionally resampled or remixed to mono or stereo; to trim, fade or copy a video's soundtrack without re-encoding, use extract-audio
 - [`audio-fade`](#audio-fade): Add a fade-in and/or fade-out to an audio file
 - [`audio-filter`](#audio-filter): Filter or equalize audio: low-pass, high-pass, band-pass, notch, peaking and shelving EQ
 - [`audio-inspector`](#audio-inspector): Show an audio file's format, codec, duration, sample rate, channels, bit depth, bitrate, peak, RMS, loudness and tags
@@ -16,26 +16,34 @@
 - [`audio-spectrogram`](#audio-spectrogram): Render a spectrogram PNG and find the dominant frequency and its musical note
 - [`audio-speed`](#audio-speed): Speed up or slow down audio like a tape: pitch follows the speed
 - [`audio-split`](#audio-split): Split audio into parts of a fixed length, or at every pause
+- [`audio-tags`](#audio-tags): Read, write or clear the tags of MP3 (ID3v2), M4A/AAC (iTunes), FLAC, Ogg Vorbis, Opus, WAV, AIFF and WavPack files: title, artist, album, year, track, genre, comment and cover art
 - [`audio-tempo`](#audio-tempo): Change the tempo of audio while keeping its pitch (WSOLA time-stretch)
 - [`audio-trimmer`](#audio-trimmer): Cut a section out of an audio file by start and end time, with optional fades
 - [`audio-volume`](#audio-volume): Make audio louder or quieter by a gain in dB, with optional fades
 - [`audio-waveform`](#audio-waveform): Render a waveform image (PNG or SVG) of an audio file
 - [`binaural-beats`](#binaural-beats): Generate stereo binaural beats: slightly different tones in each ear
 - [`dtmf-generator`](#dtmf-generator): Generate telephone keypad (DTMF) tones for a number; a comma is a half-second pause
-- [`extract-audio`](#extract-audio): Save a video's soundtrack as WAV or FLAC (decoded, with optional trim and fades) or copy it losslessly to M4A
+- [`extract-audio`](#extract-audio): Extract the audio from an MP4, MOV, MKV, WebM or AVI video as WAV, FLAC, AIFF, MP3, AAC (M4A), Opus or Ogg Vorbis, copying the original stream when it already has that codec
 - [`frequency-sweep`](#frequency-sweep): Generate a sine sweep gliding between two frequencies, to test speakers and hearing
 - [`metronome`](#metronome): Generate an accurate metronome click track with accented downbeats, 30 to 260 BPM
-- [`mute-video`](#mute-video): Remove the audio from an MP4/MOV video losslessly, without re-encoding
+- [`mute-video`](#mute-video): Remove the audio from a video (MP4, MOV, MKV, WebM, AVI) losslessly into MP4 or MOV, without re-encoding
 - [`noise-generator`](#noise-generator): Generate white, pink or brown noise for focus, sleep or acoustic testing
 - [`normalize-audio`](#normalize-audio): Set the level so the loudest peak or the integrated loudness (LUFS) hits a target
 - [`remove-silence`](#remove-silence): Cut long pauses and silent starts and ends out of audio
 - [`reverse-audio`](#reverse-audio): Reverse audio so it plays backwards
 - [`tone-generator`](#tone-generator): Generate a sine, square, sawtooth or triangle tone at any frequency
-- [`video-concat`](#video-concat): Join MP4/MOV videos end to end losslessly; every file must share the same codecs and encoding settings
-- [`video-inspector`](#video-inspector): Show an MP4/MOV video's duration, tracks, codecs, resolution, frame rate, bitrate, rotation and creation time
-- [`video-rotate`](#video-rotate): Rotate or mirror an MP4/MOV video losslessly by setting its display matrix
-- [`video-speed`](#video-speed): Speed up or slow down an MP4/MOV video by rescaling its timestamps; the audio is time-stretched with its pitch kept
-- [`video-trim`](#video-trim): Cut a clip out of an MP4/MOV video losslessly, without re-encoding
+- [`video-compress`](#video-compress): Shrink a video (H.264, HEVC, AV1, VP9 or ProRes) by re-encoding it at a lower quality or bitrate, optionally at a smaller size
+- [`video-concat`](#video-concat): Join videos end to end losslessly into MP4 or MOV; every file must share the same codecs and encoding settings
+- [`video-converter`](#video-converter): Convert a video (H.264, HEVC, AV1, VP9 or ProRes in MP4, MOV, MKV, WebM or AVI) to H.264 MP4 or MOV (copying the audio losslessly), or to an animated GIF or WebP
+- [`video-crop`](#video-crop): Crop a video (H.264, HEVC, AV1, VP9 or ProRes) to a rectangle or an aspect ratio (1:1, 9:16, 4:5, 16:9) and re-encode it as H.264 MP4
+- [`video-frames`](#video-frames): Save frames of a video (H.264, HEVC, AV1, VP9 or ProRes) as PNG, JPEG or WebP images: every N seconds, at given times, or every Nth frame
+- [`video-inspector`](#video-inspector): Show a video's (MP4, MOV, MKV, WebM, AVI) duration, tracks, codecs, resolution, frame rate, bitrate, rotation and creation time
+- [`video-resize`](#video-resize): Scale a video (H.264, HEVC, AV1, VP9 or ProRes) to a new width, height or percentage and re-encode it as H.264 MP4
+- [`video-rotate`](#video-rotate): Rotate or mirror a video losslessly by setting its display matrix (MP4 or MOV output)
+- [`video-speed`](#video-speed): Speed up or slow down a video by rescaling its timestamps (MP4 or MOV output); the audio is time-stretched with its pitch kept
+- [`video-thumbnails`](#video-thumbnails): Make a contact sheet: a grid of evenly spaced frames from a video (H.264, HEVC, AV1, VP9 or ProRes), with their times
+- [`video-to-gif`](#video-to-gif): Turn a clip of a video (H.264, HEVC, AV1, VP9 or ProRes) into an animated GIF with an optimized palette, dithering and frame differencing
+- [`video-trim`](#video-trim): Cut a clip out of a video (MP4, MOV, MKV, WebM, AVI) losslessly into MP4 or MOV, without re-encoding
 
 ## audio-bpm
 
@@ -66,9 +74,11 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, AIFF, CAF, MKV/WebM audio, or the audio track of an MP4/MOV video |
+| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, AIFF, CAF, MKV/WebM audio, or the audio track of an MP4/MOV video |
 | `min_bpm` | number, 30 to 300 | no | `70` | Slowest tempo to consider |
 | `max_bpm` | number, 30 to 300 | no | `180` | Fastest tempo to consider |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `bpm-detector`, `tempo-detector`.
 
@@ -109,11 +119,13 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, AIFF, CAF, MKV/WebM audio, or the audio track of an MP4/MOV video |
+| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, AIFF, CAF, MKV/WebM audio, or the audio track of an MP4/MOV video |
 | `mode` | one of: mono, left, right, stereo, swap | yes |  | mono mixes all channels, left/right keep one channel as mono, stereo makes dual-mono stereo, swap exchanges left and right |
-| `format` | one of: wav, flac, aiff | no |  | Output format; defaults to the output file's extension, otherwise WAV |
+| `format` | one of: wav, flac, aiff, mp3, aac, m4a, opus, ogg | no |  | Output format: wav, flac or aiff (lossless), mp3, aac/m4a (AAC in M4A), opus or ogg (Vorbis); defaults to the output file's extension, otherwise WAV |
 | `bits` | one of: auto, 16, 24, 32f | no | `auto` | Sample format; auto keeps the source depth where it can (16-bit for lossy sources) |
-| `output` | output path | no |  | Output audio file (.wav, .flac or .aiff), or a folder |
+| `bitrate` | integer, 8 to 512 | no |  | Bitrate in kbps for mp3, aac/m4a, opus and ogg output; defaults to 192 for MP3, 160 for AAC and Vorbis, 128 for Opus (stereo; half for mono) |
+| `output` | output path | no |  | Output audio file (.wav, .flac, .aiff, .mp3, .m4a, .aac, .opus or .ogg), or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -121,7 +133,7 @@ Aliases: `stereo-to-mono`, `mono-to-stereo`, `swap-channels`, `extract-left-chan
 
 ## audio-converter
 
-Convert MP3, M4A, Ogg, FLAC, AIFF or a video's audio to WAV (16/24/32-bit float) or FLAC, optionally resampled
+Convert audio or a video's soundtrack between WAV, FLAC, AIFF, MP3, AAC (M4A), Opus and Ogg Vorbis, with a bitrate for lossy output, optionally resampled or remixed to mono or stereo; to trim, fade or copy a video's soundtrack without re-encoding, use extract-audio
 
 WAV to FLAC:
 
@@ -141,6 +153,24 @@ kimoyo audio-converter voice.wav --rate 22050 --channels mono -o out/small.wav
 kimoyo audio-converter intro.wav --format aiff --bits 24 -o out/intro.aiff
 ```
 
+Convert to MP3 at 128 kbps:
+
+```bash
+kimoyo audio-converter voice.wav --bitrate 128 -o out/voice.mp3
+```
+
+Convert to AAC in M4A:
+
+```bash
+kimoyo audio-converter voice.wav --format aac -o out/voice.m4a
+```
+
+Convert to Opus:
+
+```bash
+kimoyo audio-converter voice.wav -o out/voice.opus
+```
+
 Over MCP (`run_tool`):
 
 ```json
@@ -155,16 +185,18 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, AIFF, CAF, MKV/WebM audio, or the audio track of an MP4/MOV video |
-| `format` | one of: wav, flac, aiff | no |  | Output format; defaults to the output file's extension, otherwise WAV |
+| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, AIFF, CAF, MKV/WebM audio, or the audio track of an MP4/MOV video |
+| `format` | one of: wav, flac, aiff, mp3, aac, m4a, opus, ogg | no |  | Output format: wav, flac or aiff (lossless), mp3, aac/m4a (AAC in M4A), opus or ogg (Vorbis); defaults to the output file's extension, otherwise WAV |
 | `bits` | one of: auto, 16, 24, 32f | no | `auto` | Sample format; auto keeps the source depth where it can (16-bit for lossy sources) |
+| `bitrate` | integer, 8 to 512 | no |  | Bitrate in kbps for mp3, aac/m4a, opus and ogg output; defaults to 192 for MP3, 160 for AAC and Vorbis, 128 for Opus (stereo; half for mono) |
 | `rate` | integer, 8000 to 192000 | no |  | Output sample rate in Hz; defaults to the source rate |
 | `channels` | one of: keep, mono, stereo | no | `keep` | Channel layout of the output |
-| `output` | output path | no |  | Output audio file (.wav, .flac or .aiff), or a folder |
+| `output` | output path | no |  | Output audio file (.wav, .flac, .aiff, .mp3, .m4a, .aac, .opus or .ogg), or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
-Aliases: `audio-to-wav`, `mp3-to-wav`, `m4a-to-wav`, `ogg-to-wav`, `flac-to-wav`, `aiff-to-wav`, `wav-to-flac`, `audio-to-flac`, `audio-resampler`.
+Aliases: `audio-to-wav`, `mp3-to-wav`, `m4a-to-wav`, `ogg-to-wav`, `flac-to-wav`, `aiff-to-wav`, `wav-to-flac`, `audio-to-flac`, `opus-to-wav`, `convert-to-mp3`, `audio-to-mp3`, `wav-to-mp3`, `flac-to-mp3`, `m4a-to-mp3`, `ogg-to-mp3`, `audio-to-aac`, `audio-to-m4a`, `wav-to-m4a`, `mp3-to-m4a`, `audio-to-opus`, `wav-to-opus`, `audio-to-ogg`, `wav-to-ogg`, `compress-audio`, `audio-resampler`.
 
 ## audio-fade
 
@@ -198,13 +230,15 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, AIFF, CAF, MKV/WebM audio, or the audio track of an MP4/MOV video |
+| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, AIFF, CAF, MKV/WebM audio, or the audio track of an MP4/MOV video |
 | `fade_in` | number, 0 to 60 | no | `0` | Fade-in length in seconds |
 | `fade_out` | number, 0 to 60 | no | `0` | Fade-out length in seconds |
 | `curve` | one of: linear, equal-power, exponential, logarithmic | no | `linear` | Fade shape |
-| `format` | one of: wav, flac, aiff | no |  | Output format; defaults to the output file's extension, otherwise WAV |
+| `format` | one of: wav, flac, aiff, mp3, aac, m4a, opus, ogg | no |  | Output format: wav, flac or aiff (lossless), mp3, aac/m4a (AAC in M4A), opus or ogg (Vorbis); defaults to the output file's extension, otherwise WAV |
 | `bits` | one of: auto, 16, 24, 32f | no | `auto` | Sample format; auto keeps the source depth where it can (16-bit for lossy sources) |
-| `output` | output path | no |  | Output audio file (.wav, .flac or .aiff), or a folder |
+| `bitrate` | integer, 8 to 512 | no |  | Bitrate in kbps for mp3, aac/m4a, opus and ogg output; defaults to 192 for MP3, 160 for AAC and Vorbis, 128 for Opus (stereo; half for mono) |
+| `output` | output path | no |  | Output audio file (.wav, .flac, .aiff, .mp3, .m4a, .aac, .opus or .ogg), or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -249,15 +283,17 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, AIFF, CAF, MKV/WebM audio, or the audio track of an MP4/MOV video |
+| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, AIFF, CAF, MKV/WebM audio, or the audio track of an MP4/MOV video |
 | `mode` | one of: lowpass, highpass, bandpass, notch, peak, lowshelf, highshelf | yes |  | Filter type; peak and the shelves boost or cut by `gain_db` |
 | `frequency` | number, 10 to 96000 | no | `1000` | Cutoff or center frequency in Hz; below half the sample rate |
 | `q` | number, 0.1 to 20 | no | `0.707` | Resonance (Q); 0.707 is flat, higher is narrower |
 | `gain_db` | number, -30 to 30 | no | `0` | Boost (positive) or cut (negative) in dB for peak and shelf modes |
 | `stages` | integer, 1 to 8 | no | `1` | Run the filter this many times for a steeper slope (12 dB per octave each) |
-| `format` | one of: wav, flac, aiff | no |  | Output format; defaults to the output file's extension, otherwise WAV |
+| `format` | one of: wav, flac, aiff, mp3, aac, m4a, opus, ogg | no |  | Output format: wav, flac or aiff (lossless), mp3, aac/m4a (AAC in M4A), opus or ogg (Vorbis); defaults to the output file's extension, otherwise WAV |
 | `bits` | one of: auto, 16, 24, 32f | no | `auto` | Sample format; auto keeps the source depth where it can (16-bit for lossy sources) |
-| `output` | output path | no |  | Output audio file (.wav, .flac or .aiff), or a folder |
+| `bitrate` | integer, 8 to 512 | no |  | Bitrate in kbps for mp3, aac/m4a, opus and ogg output; defaults to 192 for MP3, 160 for AAC and Vorbis, 128 for Opus (stereo; half for mono) |
+| `output` | output path | no |  | Output audio file (.wav, .flac, .aiff, .mp3, .m4a, .aac, .opus or .ogg), or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -292,7 +328,9 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, AIFF, CAF, MKV/WebM audio, or the audio track of an MP4/MOV video |
+| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, AIFF, CAF, MKV/WebM audio, or the audio track of an MP4/MOV video |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `audio-info`, `audio-metadata`, `audio-analyzer`, `loudness-meter`.
 
@@ -318,7 +356,7 @@ Over MCP (`run_tool`):
 {
   "name": "audio-joiner",
   "arguments": {
-    "inputs": [
+    "input": [
       "voice.wav",
       "intro.wav"
     ],
@@ -330,14 +368,16 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `inputs` | 2 to 100 paths to existing files | yes |  | Audio files to join, in order |
+| `input` | 2 to 100 paths to existing files | yes |  | Audio files to join, in order |
 | `gap` | number, 0 to 60 | no | `0` | Silence between files in seconds |
 | `crossfade` | number, 0 to 30 | no | `0` | Overlap between files in seconds, with an equal-power crossfade |
 | `rate` | integer, 8000 to 192000 | no |  | Output sample rate in Hz; defaults to the highest input rate |
 | `channels` | one of: keep, mono, stereo | no | `keep` | Channel layout of the output; keep uses the most channels of any input |
-| `format` | one of: wav, flac, aiff | no |  | Output format; defaults to the output file's extension, otherwise WAV |
+| `format` | one of: wav, flac, aiff, mp3, aac, m4a, opus, ogg | no |  | Output format: wav, flac or aiff (lossless), mp3, aac/m4a (AAC in M4A), opus or ogg (Vorbis); defaults to the output file's extension, otherwise WAV |
 | `bits` | one of: auto, 16, 24, 32f | no | `auto` | Sample format; auto keeps the source depth where it can (16-bit for lossy sources) |
-| `output` | output path | no |  | Output audio file (.wav, .flac or .aiff), or a folder |
+| `bitrate` | integer, 8 to 512 | no |  | Bitrate in kbps for mp3, aac/m4a, opus and ogg output; defaults to 192 for MP3, 160 for AAC and Vorbis, 128 for Opus (stereo; half for mono) |
+| `output` | output path | no |  | Output audio file (.wav, .flac, .aiff, .mp3, .m4a, .aac, .opus or .ogg), or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -374,13 +414,15 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, AIFF, CAF, MKV/WebM audio, or the audio track of an MP4/MOV video |
+| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, AIFF, CAF, MKV/WebM audio, or the audio track of an MP4/MOV video |
 | `times` | integer, 2 to 1000 | no |  | How many times to play it in total |
 | `duration` | number, 0.01 to 86400 | no |  | Fill this many seconds instead, cutting the last repeat |
 | `gap` | number, 0 to 60 | no | `0` | Silence between repeats in seconds |
-| `format` | one of: wav, flac, aiff | no |  | Output format; defaults to the output file's extension, otherwise WAV |
+| `format` | one of: wav, flac, aiff, mp3, aac, m4a, opus, ogg | no |  | Output format: wav, flac or aiff (lossless), mp3, aac/m4a (AAC in M4A), opus or ogg (Vorbis); defaults to the output file's extension, otherwise WAV |
 | `bits` | one of: auto, 16, 24, 32f | no | `auto` | Sample format; auto keeps the source depth where it can (16-bit for lossy sources) |
-| `output` | output path | no |  | Output audio file (.wav, .flac or .aiff), or a folder |
+| `bitrate` | integer, 8 to 512 | no |  | Bitrate in kbps for mp3, aac/m4a, opus and ogg output; defaults to 192 for MP3, 160 for AAC and Vorbis, 128 for Opus (stereo; half for mono) |
+| `output` | output path | no |  | Output audio file (.wav, .flac, .aiff, .mp3, .m4a, .aac, .opus or .ogg), or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -414,7 +456,7 @@ Over MCP (`run_tool`):
 {
   "name": "audio-mix",
   "arguments": {
-    "inputs": [
+    "input": [
       "voice.wav",
       "intro.wav"
     ],
@@ -429,15 +471,17 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `inputs` | 2 to 16 paths to existing files | yes |  | Audio files to mix |
+| `input` | 2 to 16 paths to existing files | yes |  | Audio files to mix |
 | `gains` | list of 1 to 16 strings | no |  | Gain in dB for each input, in order, like 0,-12 |
 | `offsets` | list of 1 to 16 strings | no |  | Start time in seconds for each input, in order, like 0,2.5 |
 | `length` | one of: longest, shortest, first | no | `longest` | End with the longest input, the shortest, or the first |
 | `rate` | integer, 8000 to 192000 | no |  | Output sample rate in Hz; defaults to the highest input rate |
 | `channels` | one of: keep, mono, stereo | no | `keep` | Channel layout of the output; keep uses the most channels of any input |
-| `format` | one of: wav, flac, aiff | no |  | Output format; defaults to the output file's extension, otherwise WAV |
+| `format` | one of: wav, flac, aiff, mp3, aac, m4a, opus, ogg | no |  | Output format: wav, flac or aiff (lossless), mp3, aac/m4a (AAC in M4A), opus or ogg (Vorbis); defaults to the output file's extension, otherwise WAV |
 | `bits` | one of: auto, 16, 24, 32f | no | `auto` | Sample format; auto keeps the source depth where it can (16-bit for lossy sources) |
-| `output` | output path | no |  | Output audio file (.wav, .flac or .aiff), or a folder |
+| `bitrate` | integer, 8 to 512 | no |  | Bitrate in kbps for mp3, aac/m4a, opus and ogg output; defaults to 192 for MP3, 160 for AAC and Vorbis, 128 for Opus (stereo; half for mono) |
+| `output` | output path | no |  | Output audio file (.wav, .flac, .aiff, .mp3, .m4a, .aac, .opus or .ogg), or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -474,11 +518,13 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, AIFF, CAF, MKV/WebM audio, or the audio track of an MP4/MOV video |
+| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, AIFF, CAF, MKV/WebM audio, or the audio track of an MP4/MOV video |
 | `semitones` | number, -24 to 24 | yes |  | Pitch shift in semitones; 12 is one octave up |
-| `format` | one of: wav, flac, aiff | no |  | Output format; defaults to the output file's extension, otherwise WAV |
+| `format` | one of: wav, flac, aiff, mp3, aac, m4a, opus, ogg | no |  | Output format: wav, flac or aiff (lossless), mp3, aac/m4a (AAC in M4A), opus or ogg (Vorbis); defaults to the output file's extension, otherwise WAV |
 | `bits` | one of: auto, 16, 24, 32f | no | `auto` | Sample format; auto keeps the source depth where it can (16-bit for lossy sources) |
-| `output` | output path | no |  | Output audio file (.wav, .flac or .aiff), or a folder |
+| `bitrate` | integer, 8 to 512 | no |  | Bitrate in kbps for mp3, aac/m4a, opus and ogg output; defaults to 192 for MP3, 160 for AAC and Vorbis, 128 for Opus (stereo; half for mono) |
+| `output` | output path | no |  | Output audio file (.wav, .flac, .aiff, .mp3, .m4a, .aac, .opus or .ogg), or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -513,9 +559,11 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, AIFF, CAF, MKV/WebM audio, or the audio track of an MP4/MOV video |
+| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, AIFF, CAF, MKV/WebM audio, or the audio track of an MP4/MOV video |
 | `threshold_db` | number, -90 to -10 | no | `-45` | Level below which audio counts as silence, in dBFS |
 | `min_silence` | number, 0.05 to 60 | no | `0.5` | Shortest pause that counts, in seconds |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `silence-detector`, `detect-silence`.
 
@@ -549,7 +597,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, AIFF, CAF, MKV/WebM audio, or the audio track of an MP4/MOV video |
+| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, AIFF, CAF, MKV/WebM audio, or the audio track of an MP4/MOV video |
 | `width` | integer, 100 to 8000 | no | `1200` | Image width in pixels |
 | `height` | integer, 64 to 4000 | no | `512` | Image height in pixels |
 | `fft_size` | one of: 512, 1024, 2048, 4096, 8192 | no | `4096` | FFT window size in samples; larger sizes resolve frequencies more finely |
@@ -559,6 +607,7 @@ Over MCP (`run_tool`):
 | `range_db` | number, 30 to 150 | no | `90` | Dynamic range shown, in dB below the loudest point |
 | `palette` | one of: magma, viridis, gray | no | `magma` | Color palette |
 | `output` | output path | no |  | Output PNG file, or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -595,11 +644,13 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, AIFF, CAF, MKV/WebM audio, or the audio track of an MP4/MOV video |
+| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, AIFF, CAF, MKV/WebM audio, or the audio track of an MP4/MOV video |
 | `speed` | number, 0.25 to 4 | yes |  | Speed factor; 2 is twice as fast and an octave higher |
-| `format` | one of: wav, flac, aiff | no |  | Output format; defaults to the output file's extension, otherwise WAV |
+| `format` | one of: wav, flac, aiff, mp3, aac, m4a, opus, ogg | no |  | Output format: wav, flac or aiff (lossless), mp3, aac/m4a (AAC in M4A), opus or ogg (Vorbis); defaults to the output file's extension, otherwise WAV |
 | `bits` | one of: auto, 16, 24, 32f | no | `auto` | Sample format; auto keeps the source depth where it can (16-bit for lossy sources) |
-| `output` | output path | no |  | Output audio file (.wav, .flac or .aiff), or a folder |
+| `bitrate` | integer, 8 to 512 | no |  | Bitrate in kbps for mp3, aac/m4a, opus and ogg output; defaults to 192 for MP3, 160 for AAC and Vorbis, 128 for Opus (stereo; half for mono) |
+| `output` | output path | no |  | Output audio file (.wav, .flac, .aiff, .mp3, .m4a, .aac, .opus or .ogg), or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -642,18 +693,76 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, AIFF, CAF, MKV/WebM audio, or the audio track of an MP4/MOV video |
+| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, AIFF, CAF, MKV/WebM audio, or the audio track of an MP4/MOV video |
 | `mode` | one of: time, silence | no | `time` | time cuts every `segment` seconds; silence cuts at each pause and drops it |
 | `segment` | number, 0.1 to 86400 | no | `60` | Length of each part in seconds (time mode) |
 | `threshold_db` | number, -90 to -10 | no | `-45` | Level below which audio counts as silence, in dBFS |
 | `min_silence` | number, 0.05 to 60 | no | `0.5` | Shortest pause that counts, in seconds |
-| `format` | one of: wav, flac, aiff | no |  | Output format; defaults to the output file's extension, otherwise WAV |
+| `format` | one of: wav, flac, aiff, mp3, aac, m4a, opus, ogg | no |  | Output format: wav, flac or aiff (lossless), mp3, aac/m4a (AAC in M4A), opus or ogg (Vorbis); defaults to the output file's extension, otherwise WAV |
 | `bits` | one of: auto, 16, 24, 32f | no | `auto` | Sample format; auto keeps the source depth where it can (16-bit for lossy sources) |
+| `bitrate` | integer, 8 to 512 | no |  | Bitrate in kbps for mp3, aac/m4a, opus and ogg output; defaults to 192 for MP3, 160 for AAC and Vorbis, 128 for Opus (stereo; half for mono) |
 | `output` | output path | no |  | Folder for the parts (default: a new folder beside the input) |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
 Aliases: `audio-splitter`, `split-audio-by-silence`.
+
+## audio-tags
+
+Read, write or clear the tags of MP3 (ID3v2), M4A/AAC (iTunes), FLAC, Ogg Vorbis, Opus, WAV, AIFF and WavPack files: title, artist, album, year, track, genre, comment and cover art
+
+Read the tags:
+
+```bash
+kimoyo audio-tags voice.wav
+```
+
+Set title, artist and year:
+
+```bash
+kimoyo audio-tags voice.wav --title Morning --artist Kimoyo --year 2024 -o out/tagged.wav
+```
+
+Strip every tag:
+
+```bash
+kimoyo audio-tags voice.wav --clear -o out/clean.wav
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "audio-tags",
+  "arguments": {
+    "input": "voice.wav"
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `input` | path to an existing file | yes |  | Audio file: MP3, M4A/AAC, FLAC, Ogg Vorbis, Opus, WAV, AIFF, WavPack or APE |
+| `title` | text, 0 to 1000 characters | no |  | Title; an empty string removes it |
+| `artist` | text, 0 to 1000 characters | no |  | Artist; an empty string removes it |
+| `album` | text, 0 to 1000 characters | no |  | Album; an empty string removes it |
+| `album_artist` | text, 0 to 1000 characters | no |  | Album artist; an empty string removes it |
+| `genre` | text, 0 to 200 characters | no |  | Genre; an empty string removes it |
+| `comment` | text, 0 to 4000 characters | no |  | Comment; an empty string removes it |
+| `year` | integer, 0 to 9999 | no |  | Release year; 0 removes it |
+| `track` | integer, 0 to 9999 | no |  | Track number; 0 removes it |
+| `track_total` | integer, 0 to 9999 | no |  | Number of tracks on the release; 0 removes it |
+| `cover` | path to an existing file | no |  | JPEG, PNG, GIF or BMP image to embed as the front cover, replacing the current one |
+| `remove_cover` | boolean | no | `false` | Remove every embedded picture |
+| `clear` | boolean | no | `false` | Remove every existing tag and picture before writing the given fields |
+| `in_place` | boolean | no | `false` | Change the input file itself instead of writing a tagged copy |
+| `output` | output path | no |  | Output audio file, or a folder; defaults to a copy named after the input with -tagged |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
+
+Writes files.
+
+Aliases: `id3-editor`, `mp3-tag-editor`, `music-tagger`, `audio-metadata-editor`, `id3-tags`, `add-album-art`, `clear-audio-tags`.
 
 ## audio-tempo
 
@@ -686,11 +795,13 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, AIFF, CAF, MKV/WebM audio, or the audio track of an MP4/MOV video |
+| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, AIFF, CAF, MKV/WebM audio, or the audio track of an MP4/MOV video |
 | `tempo` | number, 0.25 to 4 | yes |  | Tempo factor; 1.5 is 50% faster, 0.75 is 25% slower |
-| `format` | one of: wav, flac, aiff | no |  | Output format; defaults to the output file's extension, otherwise WAV |
+| `format` | one of: wav, flac, aiff, mp3, aac, m4a, opus, ogg | no |  | Output format: wav, flac or aiff (lossless), mp3, aac/m4a (AAC in M4A), opus or ogg (Vorbis); defaults to the output file's extension, otherwise WAV |
 | `bits` | one of: auto, 16, 24, 32f | no | `auto` | Sample format; auto keeps the source depth where it can (16-bit for lossy sources) |
-| `output` | output path | no |  | Output audio file (.wav, .flac or .aiff), or a folder |
+| `bitrate` | integer, 8 to 512 | no |  | Bitrate in kbps for mp3, aac/m4a, opus and ogg output; defaults to 192 for MP3, 160 for AAC and Vorbis, 128 for Opus (stereo; half for mono) |
+| `output` | output path | no |  | Output audio file (.wav, .flac, .aiff, .mp3, .m4a, .aac, .opus or .ogg), or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -728,16 +839,18 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, AIFF, CAF, MKV/WebM audio, or the audio track of an MP4/MOV video |
+| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, AIFF, CAF, MKV/WebM audio, or the audio track of an MP4/MOV video |
 | `start` | number, 0 to 86400 | no | `0` | Start time in seconds |
 | `end` | number, 0.001 to 86400 | no |  | End time in seconds; defaults to the end of the file |
 | `duration` | number, 0.001 to 86400 | no |  | Length to keep in seconds, instead of `end` |
 | `fade_in` | number, 0 to 60 | no | `0` | Fade-in length in seconds |
 | `fade_out` | number, 0 to 60 | no | `0` | Fade-out length in seconds |
 | `curve` | one of: linear, equal-power, exponential, logarithmic | no | `linear` | Fade shape |
-| `format` | one of: wav, flac, aiff | no |  | Output format; defaults to the output file's extension, otherwise WAV |
+| `format` | one of: wav, flac, aiff, mp3, aac, m4a, opus, ogg | no |  | Output format: wav, flac or aiff (lossless), mp3, aac/m4a (AAC in M4A), opus or ogg (Vorbis); defaults to the output file's extension, otherwise WAV |
 | `bits` | one of: auto, 16, 24, 32f | no | `auto` | Sample format; auto keeps the source depth where it can (16-bit for lossy sources) |
-| `output` | output path | no |  | Output audio file (.wav, .flac or .aiff), or a folder |
+| `bitrate` | integer, 8 to 512 | no |  | Bitrate in kbps for mp3, aac/m4a, opus and ogg output; defaults to 192 for MP3, 160 for AAC and Vorbis, 128 for Opus (stereo; half for mono) |
+| `output` | output path | no |  | Output audio file (.wav, .flac, .aiff, .mp3, .m4a, .aac, .opus or .ogg), or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -774,14 +887,16 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, AIFF, CAF, MKV/WebM audio, or the audio track of an MP4/MOV video |
+| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, AIFF, CAF, MKV/WebM audio, or the audio track of an MP4/MOV video |
 | `gain_db` | number, -60 to 40 | yes |  | Gain in decibels; negative values make it quieter |
 | `fade_in` | number, 0 to 60 | no | `0` | Fade-in length in seconds |
 | `fade_out` | number, 0 to 60 | no | `0` | Fade-out length in seconds |
 | `curve` | one of: linear, equal-power, exponential, logarithmic | no | `linear` | Fade shape |
-| `format` | one of: wav, flac, aiff | no |  | Output format; defaults to the output file's extension, otherwise WAV |
+| `format` | one of: wav, flac, aiff, mp3, aac, m4a, opus, ogg | no |  | Output format: wav, flac or aiff (lossless), mp3, aac/m4a (AAC in M4A), opus or ogg (Vorbis); defaults to the output file's extension, otherwise WAV |
 | `bits` | one of: auto, 16, 24, 32f | no | `auto` | Sample format; auto keeps the source depth where it can (16-bit for lossy sources) |
-| `output` | output path | no |  | Output audio file (.wav, .flac or .aiff), or a folder |
+| `bitrate` | integer, 8 to 512 | no |  | Bitrate in kbps for mp3, aac/m4a, opus and ogg output; defaults to 192 for MP3, 160 for AAC and Vorbis, 128 for Opus (stereo; half for mono) |
+| `output` | output path | no |  | Output audio file (.wav, .flac, .aiff, .mp3, .m4a, .aac, .opus or .ogg), or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -823,7 +938,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, AIFF, CAF, MKV/WebM audio, or the audio track of an MP4/MOV video |
+| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, AIFF, CAF, MKV/WebM audio, or the audio track of an MP4/MOV video |
 | `format` | one of: png, svg | no |  | Image format; defaults to the output file's extension, otherwise PNG |
 | `width` | integer, 100 to 10000 | no | `1800` | Image width in pixels |
 | `height` | integer, 40 to 4000 | no | `280` | Image height in pixels |
@@ -831,6 +946,7 @@ Over MCP (`run_tool`):
 | `background` | text, 3 to 40 characters | no | `#ffffff` | Background color, any CSS color or `transparent` |
 | `channels` | one of: mixed, separate | no | `mixed` | Draw one mixed waveform or one lane per channel |
 | `output` | output path | no |  | Output image file (.png or .svg), or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -869,9 +985,11 @@ Over MCP (`run_tool`):
 | `volume_db` | number, -60 to 0 | no | `-6` | Peak level in dBFS |
 | `fade` | number, 0 to 60 | no | `2` | Fade-in and fade-out length in seconds |
 | `rate` | integer, 8000 to 192000 | no | `44100` | Sample rate in Hz |
-| `format` | one of: wav, flac, aiff | no |  | Output format; defaults to the output file's extension, otherwise WAV |
+| `format` | one of: wav, flac, aiff, mp3, aac, m4a, opus, ogg | no |  | Output format: wav, flac or aiff (lossless), mp3, aac/m4a (AAC in M4A), opus or ogg (Vorbis); defaults to the output file's extension, otherwise WAV |
 | `bits` | one of: auto, 16, 24, 32f | no | `auto` | Sample format; auto keeps the source depth where it can (16-bit for lossy sources) |
-| `output` | output path | no |  | Output audio file (.wav, .flac or .aiff), or a folder |
+| `bitrate` | integer, 8 to 512 | no |  | Bitrate in kbps for mp3, aac/m4a, opus and ogg output; defaults to 192 for MP3, 160 for AAC and Vorbis, 128 for Opus (stereo; half for mono) |
+| `output` | output path | no |  | Output audio file (.wav, .flac, .aiff, .mp3, .m4a, .aac, .opus or .ogg), or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -910,9 +1028,11 @@ Over MCP (`run_tool`):
 | `gap` | number, 0.02 to 2 | no | `0.1` | Silence between tones in seconds |
 | `volume_db` | number, -60 to 0 | no | `-6` | Peak level in dBFS |
 | `rate` | integer, 8000 to 192000 | no | `44100` | Sample rate in Hz |
-| `format` | one of: wav, flac, aiff | no |  | Output format; defaults to the output file's extension, otherwise WAV |
+| `format` | one of: wav, flac, aiff, mp3, aac, m4a, opus, ogg | no |  | Output format: wav, flac or aiff (lossless), mp3, aac/m4a (AAC in M4A), opus or ogg (Vorbis); defaults to the output file's extension, otherwise WAV |
 | `bits` | one of: auto, 16, 24, 32f | no | `auto` | Sample format; auto keeps the source depth where it can (16-bit for lossy sources) |
-| `output` | output path | no |  | Output audio file (.wav, .flac or .aiff), or a folder |
+| `bitrate` | integer, 8 to 512 | no |  | Bitrate in kbps for mp3, aac/m4a, opus and ogg output; defaults to 192 for MP3, 160 for AAC and Vorbis, 128 for Opus (stereo; half for mono) |
+| `output` | output path | no |  | Output audio file (.wav, .flac, .aiff, .mp3, .m4a, .aac, .opus or .ogg), or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -920,7 +1040,7 @@ Aliases: `dtmf-tones`.
 
 ## extract-audio
 
-Save a video's soundtrack as WAV or FLAC (decoded, with optional trim and fades) or copy it losslessly to M4A
+Extract the audio from an MP4, MOV, MKV, WebM or AVI video as WAV, FLAC, AIFF, MP3, AAC (M4A), Opus or Ogg Vorbis, copying the original stream when it already has that codec
 
 Soundtrack to WAV:
 
@@ -954,18 +1074,20 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V or 3GP |
-| `format` | one of: wav, flac, aiff, m4a | no |  | wav, flac or aiff decode the audio; m4a copies the original audio track without re-encoding |
+| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, MKV, WebM or AVI |
+| `format` | one of: wav, flac, aiff, mp3, aac, m4a, opus, ogg | no |  | Output format; m4a/aac, mp3 and opus copy the original audio without re-encoding when the video already holds AAC, MP3 or Opus and no fades or bitrate are asked for, everything else is decoded and encoded; defaults to the output extension, otherwise WAV |
 | `bits` | one of: auto, 16, 24, 32f | no | `auto` | Sample format; auto keeps the source depth where it can (16-bit for lossy sources) |
+| `bitrate` | integer, 8 to 512 | no |  | Bitrate in kbps for mp3, aac/m4a, opus and ogg output; defaults to 192 for MP3, 160 for AAC and Vorbis, 128 for Opus (stereo; half for mono) |
 | `start` | number, 0 to 86400 | no | `0` | Start time in seconds |
 | `end` | number, 0.001 to 86400 | no |  | End time in seconds; defaults to the end |
-| `fade_in` | number, 0 to 60 | no | `0` | Fade-in length in seconds (not with m4a) |
-| `fade_out` | number, 0 to 60 | no | `0` | Fade-out length in seconds (not with m4a) |
-| `output` | output path | no |  | Output audio file (.wav, .flac, .aiff or .m4a), or a folder |
+| `fade_in` | number, 0 to 60 | no | `0` | Fade-in length in seconds (forces re-encoding) |
+| `fade_out` | number, 0 to 60 | no | `0` | Fade-out length in seconds (forces re-encoding) |
+| `output` | output path | no |  | Output audio file (.wav, .flac, .aiff, .mp3, .m4a, .aac, .opus or .ogg), or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
-Aliases: `video-to-audio`, `mp4-to-wav`, `mp4-to-m4a`, `video-to-wav`.
+Aliases: `video-to-audio`, `mp4-to-wav`, `mp4-to-m4a`, `video-to-wav`, `video-to-mp3`, `mp4-to-mp3`, `mkv-to-mp3`, `webm-to-mp3`, `webm-to-opus`, `mkv-to-wav`, `avi-to-wav`.
 
 ## frequency-sweep
 
@@ -1006,9 +1128,11 @@ Over MCP (`run_tool`):
 | `volume_db` | number, -60 to 0 | no | `-6` | Peak level in dBFS |
 | `fade` | number, 0 to 10 | no | `0.01` | Fade-in and fade-out length in seconds |
 | `rate` | integer, 8000 to 192000 | no | `44100` | Sample rate in Hz |
-| `format` | one of: wav, flac, aiff | no |  | Output format; defaults to the output file's extension, otherwise WAV |
+| `format` | one of: wav, flac, aiff, mp3, aac, m4a, opus, ogg | no |  | Output format: wav, flac or aiff (lossless), mp3, aac/m4a (AAC in M4A), opus or ogg (Vorbis); defaults to the output file's extension, otherwise WAV |
 | `bits` | one of: auto, 16, 24, 32f | no | `auto` | Sample format; auto keeps the source depth where it can (16-bit for lossy sources) |
-| `output` | output path | no |  | Output audio file (.wav, .flac or .aiff), or a folder |
+| `bitrate` | integer, 8 to 512 | no |  | Bitrate in kbps for mp3, aac/m4a, opus and ogg output; defaults to 192 for MP3, 160 for AAC and Vorbis, 128 for Opus (stereo; half for mono) |
+| `output` | output path | no |  | Output audio file (.wav, .flac, .aiff, .mp3, .m4a, .aac, .opus or .ogg), or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -1052,9 +1176,11 @@ Over MCP (`run_tool`):
 | `no_accent` | boolean | no | `false` | Make every click the same |
 | `volume_db` | number, -60 to 0 | no | `-6` | Peak level in dBFS |
 | `rate` | integer, 8000 to 192000 | no | `44100` | Sample rate in Hz |
-| `format` | one of: wav, flac, aiff | no |  | Output format; defaults to the output file's extension, otherwise WAV |
+| `format` | one of: wav, flac, aiff, mp3, aac, m4a, opus, ogg | no |  | Output format: wav, flac or aiff (lossless), mp3, aac/m4a (AAC in M4A), opus or ogg (Vorbis); defaults to the output file's extension, otherwise WAV |
 | `bits` | one of: auto, 16, 24, 32f | no | `auto` | Sample format; auto keeps the source depth where it can (16-bit for lossy sources) |
-| `output` | output path | no |  | Output audio file (.wav, .flac or .aiff), or a folder |
+| `bitrate` | integer, 8 to 512 | no |  | Bitrate in kbps for mp3, aac/m4a, opus and ogg output; defaults to 192 for MP3, 160 for AAC and Vorbis, 128 for Opus (stereo; half for mono) |
+| `output` | output path | no |  | Output audio file (.wav, .flac, .aiff, .mp3, .m4a, .aac, .opus or .ogg), or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -1062,7 +1188,7 @@ Aliases: `click-track`, `online-metronome`.
 
 ## mute-video
 
-Remove the audio from an MP4/MOV video losslessly, without re-encoding
+Remove the audio from a video (MP4, MOV, MKV, WebM, AVI) losslessly into MP4 or MOV, without re-encoding
 
 Remove the soundtrack:
 
@@ -1084,8 +1210,9 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V or 3GP |
+| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM or AVI |
 | `output` | output path | no |  | Output video file, or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -1129,9 +1256,11 @@ Over MCP (`run_tool`):
 | `channels` | one of: mono, stereo | no | `stereo` | Mono, or independent noise in each stereo channel |
 | `seed` | integer, 0 to 4294967295 | no |  | Random seed for a reproducible result |
 | `rate` | integer, 8000 to 192000 | no | `44100` | Sample rate in Hz |
-| `format` | one of: wav, flac, aiff | no |  | Output format; defaults to the output file's extension, otherwise WAV |
+| `format` | one of: wav, flac, aiff, mp3, aac, m4a, opus, ogg | no |  | Output format: wav, flac or aiff (lossless), mp3, aac/m4a (AAC in M4A), opus or ogg (Vorbis); defaults to the output file's extension, otherwise WAV |
 | `bits` | one of: auto, 16, 24, 32f | no | `auto` | Sample format; auto keeps the source depth where it can (16-bit for lossy sources) |
-| `output` | output path | no |  | Output audio file (.wav, .flac or .aiff), or a folder |
+| `bitrate` | integer, 8 to 512 | no |  | Bitrate in kbps for mp3, aac/m4a, opus and ogg output; defaults to 192 for MP3, 160 for AAC and Vorbis, 128 for Opus (stereo; half for mono) |
+| `output` | output path | no |  | Output audio file (.wav, .flac, .aiff, .mp3, .m4a, .aac, .opus or .ogg), or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -1167,14 +1296,16 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, AIFF, CAF, MKV/WebM audio, or the audio track of an MP4/MOV video |
+| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, AIFF, CAF, MKV/WebM audio, or the audio track of an MP4/MOV video |
 | `mode` | one of: peak, loudness | no | `peak` | Normalize the sample peak or the EBU R128 integrated loudness |
 | `target_db` | number, -60 to 0 | no | `-1` | Peak target in dBFS (peak mode) |
 | `target_lufs` | number, -60 to -5 | no | `-14` | Loudness target in LUFS (loudness mode) |
 | `ceiling_db` | number, -20 to 0 | no | `-1` | Highest allowed peak in dBFS in loudness mode; the gain is reduced to respect it |
-| `format` | one of: wav, flac, aiff | no |  | Output format; defaults to the output file's extension, otherwise WAV |
+| `format` | one of: wav, flac, aiff, mp3, aac, m4a, opus, ogg | no |  | Output format: wav, flac or aiff (lossless), mp3, aac/m4a (AAC in M4A), opus or ogg (Vorbis); defaults to the output file's extension, otherwise WAV |
 | `bits` | one of: auto, 16, 24, 32f | no | `auto` | Sample format; auto keeps the source depth where it can (16-bit for lossy sources) |
-| `output` | output path | no |  | Output audio file (.wav, .flac or .aiff), or a folder |
+| `bitrate` | integer, 8 to 512 | no |  | Bitrate in kbps for mp3, aac/m4a, opus and ogg output; defaults to 192 for MP3, 160 for AAC and Vorbis, 128 for Opus (stereo; half for mono) |
+| `output` | output path | no |  | Output audio file (.wav, .flac, .aiff, .mp3, .m4a, .aac, .opus or .ogg), or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -1210,13 +1341,15 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, AIFF, CAF, MKV/WebM audio, or the audio track of an MP4/MOV video |
+| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, AIFF, CAF, MKV/WebM audio, or the audio track of an MP4/MOV video |
 | `threshold_db` | number, -90 to -10 | no | `-45` | Level below which audio counts as silence, in dBFS |
 | `min_silence` | number, 0.05 to 60 | no | `0.5` | Only remove pauses at least this long, in seconds |
 | `padding` | number, 0 to 2 | no | `0.1` | Silence kept on each side of a cut, in seconds |
-| `format` | one of: wav, flac, aiff | no |  | Output format; defaults to the output file's extension, otherwise WAV |
+| `format` | one of: wav, flac, aiff, mp3, aac, m4a, opus, ogg | no |  | Output format: wav, flac or aiff (lossless), mp3, aac/m4a (AAC in M4A), opus or ogg (Vorbis); defaults to the output file's extension, otherwise WAV |
 | `bits` | one of: auto, 16, 24, 32f | no | `auto` | Sample format; auto keeps the source depth where it can (16-bit for lossy sources) |
-| `output` | output path | no |  | Output audio file (.wav, .flac or .aiff), or a folder |
+| `bitrate` | integer, 8 to 512 | no |  | Bitrate in kbps for mp3, aac/m4a, opus and ogg output; defaults to 192 for MP3, 160 for AAC and Vorbis, 128 for Opus (stereo; half for mono) |
+| `output` | output path | no |  | Output audio file (.wav, .flac, .aiff, .mp3, .m4a, .aac, .opus or .ogg), or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -1246,10 +1379,12 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, AIFF, CAF, MKV/WebM audio, or the audio track of an MP4/MOV video |
-| `format` | one of: wav, flac, aiff | no |  | Output format; defaults to the output file's extension, otherwise WAV |
+| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, AIFF, CAF, MKV/WebM audio, or the audio track of an MP4/MOV video |
+| `format` | one of: wav, flac, aiff, mp3, aac, m4a, opus, ogg | no |  | Output format: wav, flac or aiff (lossless), mp3, aac/m4a (AAC in M4A), opus or ogg (Vorbis); defaults to the output file's extension, otherwise WAV |
 | `bits` | one of: auto, 16, 24, 32f | no | `auto` | Sample format; auto keeps the source depth where it can (16-bit for lossy sources) |
-| `output` | output path | no |  | Output audio file (.wav, .flac or .aiff), or a folder |
+| `bitrate` | integer, 8 to 512 | no |  | Bitrate in kbps for mp3, aac/m4a, opus and ogg output; defaults to 192 for MP3, 160 for AAC and Vorbis, 128 for Opus (stereo; half for mono) |
+| `output` | output path | no |  | Output audio file (.wav, .flac, .aiff, .mp3, .m4a, .aac, .opus or .ogg), or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -1293,17 +1428,62 @@ Over MCP (`run_tool`):
 | `fade` | number, 0 to 10 | no | `0.01` | Fade-in and fade-out length in seconds, to avoid clicks |
 | `channels` | one of: mono, stereo | no | `mono` | Channel layout |
 | `rate` | integer, 8000 to 192000 | no | `44100` | Sample rate in Hz |
-| `format` | one of: wav, flac, aiff | no |  | Output format; defaults to the output file's extension, otherwise WAV |
+| `format` | one of: wav, flac, aiff, mp3, aac, m4a, opus, ogg | no |  | Output format: wav, flac or aiff (lossless), mp3, aac/m4a (AAC in M4A), opus or ogg (Vorbis); defaults to the output file's extension, otherwise WAV |
 | `bits` | one of: auto, 16, 24, 32f | no | `auto` | Sample format; auto keeps the source depth where it can (16-bit for lossy sources) |
-| `output` | output path | no |  | Output audio file (.wav, .flac or .aiff), or a folder |
+| `bitrate` | integer, 8 to 512 | no |  | Bitrate in kbps for mp3, aac/m4a, opus and ogg output; defaults to 192 for MP3, 160 for AAC and Vorbis, 128 for Opus (stereo; half for mono) |
+| `output` | output path | no |  | Output audio file (.wav, .flac, .aiff, .mp3, .m4a, .aac, .opus or .ogg), or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
 Aliases: `sine-wave-generator`, `square-wave-generator`, `sawtooth-wave-generator`, `triangle-wave-generator`, `test-tone`.
 
+## video-compress
+
+Shrink a video (H.264, HEVC, AV1, VP9 or ProRes) by re-encoding it at a lower quality or bitrate, optionally at a smaller size
+
+Smaller at medium quality:
+
+```bash
+kimoyo video-compress clip.mp4 -o out/smaller.mp4
+```
+
+Fixed bitrate:
+
+```bash
+kimoyo video-compress clip.mp4 --quality low --bitrate 200 -o out/200k.mp4
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "video-compress",
+  "arguments": {
+    "input": "clip.mp4",
+    "output": "out/smaller.mp4"
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP9 or ProRes) in MP4, MOV, M4V, 3GP, MKV, WebM or AVI |
+| `quality` | one of: best, high, medium, low | no | `medium` | Target size: best keeps about 85% of the original video bitrate, high 70%, medium 50%, low 30% |
+| `bitrate` | integer, 100 to 100000 | no |  | Target video bitrate in kbit/s, instead of a quality level |
+| `max_resolution` | one of: original, 2160, 1440, 1080, 720, 480, 360 | no | `original` | Scale down so the shorter side is at most this many pixels |
+| `speed` | one of: fast, balanced, quality | no | `balanced` | Encoder effort: fast, balanced, or quality (slowest, smallest files) |
+| `audio` | one of: keep, drop | no | `keep` | keep copies the soundtrack without re-encoding; drop removes it |
+| `output` | output path | no |  | Output video (.mp4 or .mov), or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
+
+Writes files.
+
+Aliases: `compress-video`, `video-compressor`, `reduce-video-size`, `mp4-compressor`.
+
 ## video-concat
 
-Join MP4/MOV videos end to end losslessly; every file must share the same codecs and encoding settings
+Join videos end to end losslessly into MP4 or MOV; every file must share the same codecs and encoding settings
 
 Join two clips:
 
@@ -1317,7 +1497,7 @@ Over MCP (`run_tool`):
 {
   "name": "video-concat",
   "arguments": {
-    "inputs": [
+    "input": [
       "clip.mov",
       "clip.mov"
     ],
@@ -1328,16 +1508,168 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `inputs` | 2 to 100 paths to existing files | yes |  | Videos to join, in order |
+| `input` | 2 to 100 paths to existing files | yes |  | Videos to join, in order |
 | `output` | output path | no |  | Output video file, or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
 Aliases: `video-joiner`, `merge-videos`, `mp4-joiner`.
 
+## video-converter
+
+Convert a video (H.264, HEVC, AV1, VP9 or ProRes in MP4, MOV, MKV, WebM or AVI) to H.264 MP4 or MOV (copying the audio losslessly), or to an animated GIF or WebP
+
+Re-encode to MP4:
+
+```bash
+kimoyo video-converter clip.mp4 -o out/converted.mp4
+```
+
+To QuickTime MOV:
+
+```bash
+kimoyo video-converter clip.mp4 --format mov --speed fast -o out/converted.mov
+```
+
+To animated WebP:
+
+```bash
+kimoyo video-converter clip.mp4 --format webp --width 96 --fps 5 -o out/clip.webp
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "video-converter",
+  "arguments": {
+    "input": "clip.mp4",
+    "output": "out/converted.mp4"
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP9 or ProRes) in MP4, MOV, M4V, 3GP, MKV, WebM or AVI |
+| `format` | one of: mp4, mov, gif, webp | no |  | Output format (default: from the output name, else mp4) |
+| `quality` | one of: best, high, medium, low | no | `high` | Picture quality; higher keeps more detail and makes larger files |
+| `speed` | one of: fast, balanced, quality | no | `balanced` | Encoder effort: fast, balanced, or quality (slowest, smallest files) |
+| `audio` | one of: keep, drop | no | `keep` | keep copies the soundtrack without re-encoding; drop removes it |
+| `width` | integer, 16 to 1280 | no | `480` | Width of GIF or WebP output in pixels |
+| `fps` | number, 1 to 30 | no | `10` | Frame rate of GIF or WebP output |
+| `output` | output path | no |  | Output file (.mp4, .mov, .gif or .webp), or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
+
+Writes files.
+
+Aliases: `mov-to-mp4`, `mp4-to-mov`, `video-to-webp`, `convert-video`, `video-to-mp4`.
+
+## video-crop
+
+Crop a video (H.264, HEVC, AV1, VP9 or ProRes) to a rectangle or an aspect ratio (1:1, 9:16, 4:5, 16:9) and re-encode it as H.264 MP4
+
+Square crop from the center:
+
+```bash
+kimoyo video-crop clip.mp4 --aspect 1:1 -o out/square.mp4
+```
+
+Exact rectangle:
+
+```bash
+kimoyo video-crop clip.mp4 --x 16 --y 8 --width 96 --height 64 --speed fast -o out/box.mp4
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "video-crop",
+  "arguments": {
+    "input": "clip.mp4",
+    "aspect": "1:1",
+    "output": "out/square.mp4"
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP9 or ProRes) in MP4, MOV, M4V, 3GP, MKV, WebM or AVI |
+| `aspect` | one of: 1:1, 9:16, 4:5, 16:9, 4:3, 3:4 | no |  | Crop to this aspect ratio, keeping as much of the picture as possible |
+| `position` | one of: center, top, bottom, left, right | no | `center` | Which part to keep when cropping to an aspect ratio |
+| `x` | integer, 0 to 8192 | no |  | Left edge of the crop rectangle in pixels (default: centered) |
+| `y` | integer, 0 to 8192 | no |  | Top edge of the crop rectangle in pixels (default: centered) |
+| `width` | integer, 2 to 8192 | no |  | Width of the crop rectangle in pixels |
+| `height` | integer, 2 to 8192 | no |  | Height of the crop rectangle in pixels |
+| `quality` | one of: best, high, medium, low | no | `high` | Picture quality; higher keeps more detail and makes larger files |
+| `speed` | one of: fast, balanced, quality | no | `balanced` | Encoder effort: fast, balanced, or quality (slowest, smallest files) |
+| `audio` | one of: keep, drop | no | `keep` | keep copies the soundtrack without re-encoding; drop removes it |
+| `output` | output path | no |  | Output video (.mp4 or .mov), or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
+
+Writes files.
+
+Aliases: `crop-video`, `video-to-square`, `video-to-vertical`.
+
+## video-frames
+
+Save frames of a video (H.264, HEVC, AV1, VP9 or ProRes) as PNG, JPEG or WebP images: every N seconds, at given times, or every Nth frame
+
+One frame per second:
+
+```bash
+kimoyo video-frames clip.mp4 -o out/frames
+```
+
+Frames at given times as JPEG:
+
+```bash
+kimoyo video-frames clip.mp4 --at 0.5 0:01.5 --format jpg -o out/stills
+```
+
+Every 16th frame, 96 pixels wide:
+
+```bash
+kimoyo video-frames clip.mp4 --every-frame 16 --width 96 -o out/small
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "video-frames",
+  "arguments": {
+    "input": "clip.mp4",
+    "output": "out/frames"
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP9 or ProRes) in MP4, MOV, M4V, 3GP, MKV, WebM or AVI |
+| `every` | number, 0.04 to 3600 | no |  | Save one frame every this many seconds (the default is every second) |
+| `at` | list of 1 to 1000 strings | no |  | Times to capture, in seconds or as m:ss or h:mm:ss, for example 1.5 or 0:12 |
+| `every_frame` | integer, 1 to 100000 | no |  | Save every Nth frame instead; 1 saves every frame |
+| `start` | number, 0 to 86400 | no | `0` | Start time in seconds |
+| `end` | number, 0.001 to 86400 | no |  | End time in seconds; defaults to the end |
+| `format` | one of: png, jpg, webp | no |  | Image format (default: from the output name, else png) |
+| `width` | integer, 16 to 7680 | no |  | Scale frames to this width; the height keeps the aspect ratio |
+| `quality` | integer, 1 to 100 | no | `90` | JPEG quality |
+| `max_frames` | integer, 1 to 10000 | no | `1000` | Refuse to write more frames than this |
+| `output` | output path | no |  | Output folder, or an image file when one frame is captured |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
+
+Writes files.
+
+Aliases: `extract-frames`, `video-to-images`, `video-to-jpg`, `video-to-png`, `video-screenshot`.
+
 ## video-inspector
 
-Show an MP4/MOV video's duration, tracks, codecs, resolution, frame rate, bitrate, rotation and creation time
+Show a video's (MP4, MOV, MKV, WebM, AVI) duration, tracks, codecs, resolution, frame rate, bitrate, rotation and creation time
 
 Inspect a MOV file:
 
@@ -1358,13 +1690,61 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V or 3GP |
+| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM or AVI |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `video-info`, `video-metadata`, `mp4-inspector`.
 
+## video-resize
+
+Scale a video (H.264, HEVC, AV1, VP9 or ProRes) to a new width, height or percentage and re-encode it as H.264 MP4
+
+Half size:
+
+```bash
+kimoyo video-resize clip.mp4 --scale 50 -o out/half.mp4
+```
+
+Fit inside 128x128:
+
+```bash
+kimoyo video-resize clip.mp4 --width 128 --height 128 -o out/fit.mp4
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "video-resize",
+  "arguments": {
+    "input": "clip.mp4",
+    "scale": 50,
+    "output": "out/half.mp4"
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP9 or ProRes) in MP4, MOV, M4V, 3GP, MKV, WebM or AVI |
+| `width` | integer, 16 to 7680 | no |  | Target width in pixels |
+| `height` | integer, 16 to 7680 | no |  | Target height in pixels |
+| `scale` | number, 1 to 400 | no |  | Scale by this percentage instead |
+| `fit` | one of: contain, cover, stretch | no | `contain` | With both width and height: contain fits inside, cover fills and crops, stretch ignores the aspect ratio |
+| `quality` | one of: best, high, medium, low | no | `high` | Picture quality; higher keeps more detail and makes larger files |
+| `speed` | one of: fast, balanced, quality | no | `balanced` | Encoder effort: fast, balanced, or quality (slowest, smallest files) |
+| `audio` | one of: keep, drop | no | `keep` | keep copies the soundtrack without re-encoding; drop removes it |
+| `output` | output path | no |  | Output video (.mp4 or .mov), or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
+
+Writes files.
+
+Aliases: `resize-video`, `video-scaler`, `video-to-720p`.
+
 ## video-rotate
 
-Rotate or mirror an MP4/MOV video losslessly by setting its display matrix
+Rotate or mirror a video losslessly by setting its display matrix (MP4 or MOV output)
 
 Rotate 90 degrees clockwise:
 
@@ -1393,11 +1773,12 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V or 3GP |
+| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM or AVI |
 | `rotate` | one of: 0, 90, 180, 270 | no | `90` | Clockwise rotation in degrees |
 | `flip` | one of: none, horizontal, vertical | no | `none` | Mirror the picture |
 | `absolute` | boolean | no | `false` | Replace the current orientation instead of adding to it |
 | `output` | output path | no |  | Output video file, or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -1405,7 +1786,7 @@ Aliases: `rotate-video`, `flip-video`, `mirror-video`.
 
 ## video-speed
 
-Speed up or slow down an MP4/MOV video by rescaling its timestamps; the audio is time-stretched with its pitch kept
+Speed up or slow down a video by rescaling its timestamps (MP4 or MOV output); the audio is time-stretched with its pitch kept
 
 Twice as fast without sound:
 
@@ -1435,18 +1816,113 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V or 3GP |
+| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM or AVI |
 | `speed` | number, 0.25 to 4 | yes |  | Speed factor; 2 is twice as fast |
 | `audio` | one of: keep, drop | no | `keep` | keep time-stretches the soundtrack (pitch kept) into 16-bit PCM in a .mov file; drop removes it |
 | `output` | output path | no |  | Output video file, or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
 Aliases: `change-video-speed`, `speed-up-video`, `slow-motion-video`.
 
+## video-thumbnails
+
+Make a contact sheet: a grid of evenly spaced frames from a video (H.264, HEVC, AV1, VP9 or ProRes), with their times
+
+Four by four sheet:
+
+```bash
+kimoyo video-thumbnails clip.mp4 -o out/sheet.jpg
+```
+
+Three in a row as PNG without times:
+
+```bash
+kimoyo video-thumbnails clip.mp4 --columns 3 --rows 1 --tile-width 96 --times hide -o out/strip.png
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "video-thumbnails",
+  "arguments": {
+    "input": "clip.mp4",
+    "output": "out/sheet.jpg"
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP9 or ProRes) in MP4, MOV, M4V, 3GP, MKV, WebM or AVI |
+| `columns` | integer, 1 to 12 | no | `4` | Thumbnails per row |
+| `rows` | integer, 1 to 12 | no | `4` | Rows of thumbnails |
+| `tile_width` | integer, 32 to 1920 | no | `320` | Width of each thumbnail in pixels |
+| `gap` | integer, 0 to 64 | no | `6` | Space between thumbnails in pixels |
+| `background` | text, 1 to 32 characters | no | `#111111` | Background color, as a name or hex code |
+| `times` | one of: show, hide | no | `show` | Print each thumbnail's time in its corner |
+| `format` | one of: png, jpg, webp | no |  | Image format (default: from the output name, else jpg) |
+| `quality` | integer, 1 to 100 | no | `90` | JPEG quality |
+| `output` | output path | no |  | Output image (.png, .jpg or .webp), or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
+
+Writes files.
+
+Aliases: `video-contact-sheet`, `video-thumbnail`, `video-storyboard`.
+
+## video-to-gif
+
+Turn a clip of a video (H.264, HEVC, AV1, VP9 or ProRes) into an animated GIF with an optimized palette, dithering and frame differencing
+
+Whole clip as a GIF:
+
+```bash
+kimoyo video-to-gif clip.mp4 --width 128 -o out/clip.gif
+```
+
+One second at 8 fps, 64 colors:
+
+```bash
+kimoyo video-to-gif clip.mp4 --start 0.5 --duration 1 --fps 8 --width 96 --colors 64 -o out/short.gif
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "video-to-gif",
+  "arguments": {
+    "input": "clip.mp4",
+    "width": 128,
+    "output": "out/clip.gif"
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP9 or ProRes) in MP4, MOV, M4V, 3GP, MKV, WebM or AVI |
+| `start` | number, 0 to 86400 | no | `0` | Start time in seconds |
+| `end` | number, 0.001 to 86400 | no |  | End time in seconds; defaults to the end |
+| `duration` | number, 0.04 to 86400 | no |  | Length in seconds, instead of `end` |
+| `fps` | number, 1 to 30 | no | `12` | Frames per second of the GIF |
+| `width` | integer, 16 to 1280 | no | `480` | Width in pixels; the height keeps the aspect ratio (never larger than the video) |
+| `colors` | integer, 2 to 256 | no | `256` | Palette size |
+| `dither` | one of: floyd-steinberg, none | no | `floyd-steinberg` | Dithering: floyd-steinberg is smoother, none is smaller and crisper |
+| `speed` | number, 0.25 to 4 | no | `1` | Playback speed; 2 plays twice as fast |
+| `loops` | integer, 0 to 1000 | no | `0` | How many times to play; 0 loops forever |
+| `output` | output path | no |  | Output .gif file, or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
+
+Writes files.
+
+Aliases: `mp4-to-gif`, `mov-to-gif`, `gif-from-video`.
+
 ## video-trim
 
-Cut a clip out of an MP4/MOV video losslessly, without re-encoding
+Cut a clip out of a video (MP4, MOV, MKV, WebM, AVI) losslessly into MP4 or MOV, without re-encoding
 
 Cut from 1.5 s to 2.5 s:
 
@@ -1476,12 +1952,13 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V or 3GP |
+| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM or AVI |
 | `start` | number, 0 to 86400 | no | `0` | Start time in seconds |
 | `end` | number, 0.001 to 86400 | no |  | End time in seconds; defaults to the end |
 | `duration` | number, 0.001 to 86400 | no |  | Length to keep in seconds, instead of `end` |
-| `start_mode` | one of: exact, keyframe | no | `exact` | exact starts at `start` using an edit list (frames back to the previous keyframe are stored but hidden); keyframe moves the start back to that keyframe |
+| `start_mode` | one of: exact, keyframe | no | `exact` | exact starts at `start` using an edit list (frames back to the previous keyframe are stored but hidden, and the result reports them); keyframe moves the start back to that keyframe |
 | `output` | output path | no |  | Output video file, or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
