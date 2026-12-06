@@ -210,6 +210,27 @@ pub fn tools() -> Vec<Tool> {
             markdown_toc,
         ),
         Tool::new(
+            "markdown-format",
+            Category::Text,
+            "Reformat Markdown consistently: headings, lists, emphasis, code fences and tables",
+            params![TEXT_IN],
+            markdown_format,
+        )
+        .aliases(aliases![alias("markdown-formatter", "Tidy and normalize Markdown")]),
+        Tool::new(
+            "text-clean",
+            Category::Text,
+            "Clean pasted text: normalize line endings, remove invisible characters, collapse spaces and blank lines",
+            params![
+                TEXT_IN,
+                flag("remove_blank_lines", "Remove blank lines entirely instead of keeping one between paragraphs"),
+                flag("join_lines", "Join hard-wrapped lines inside each paragraph"),
+                flag("straight_quotes", "Turn curly quotes and apostrophes into straight ones"),
+            ],
+            text_clean,
+        )
+        .aliases(aliases![alias("text-cleaner", "Clean up messy pasted text")]),
+        Tool::new(
             "markdown-links",
             Category::Text,
             "List every link and image in a Markdown document",
@@ -999,6 +1020,83 @@ fn markdown_toc(args: &Args) -> Result<Output> {
     Ok(Output::with(
         out.clone(),
         json!({ "toc": out, "headings": items }),
+    ))
+}
+
+fn markdown_format(args: &Args) -> Result<Output> {
+    let parser = pulldown_cmark::Parser::new_ext(args.str("text")?, markdown_options());
+    let mut out = String::new();
+    drop(
+        pulldown_cmark_to_cmark::cmark(parser, &mut out, markdown_options())
+            .map_err(|error| anyhow::anyhow!("failed to write Markdown: {error}"))?,
+    );
+    if !out.ends_with('\n') {
+        out.push('\n');
+    }
+    Ok(Output::text(out))
+}
+
+fn text_clean(args: &Args) -> Result<Output> {
+    let raw = args.str("text")?.replace("\r\n", "\n").replace('\r', "\n");
+    let cleaned: String = raw
+        .chars()
+        .filter_map(|c| match c {
+            '\u{200b}' | '\u{200c}' | '\u{200d}' | '\u{2060}' | '\u{feff}' | '\u{ad}' => None,
+            '\u{a0}' | '\u{2007}' | '\u{202f}' | '\t' => Some(' '),
+            c if c.is_control() && c != '\n' => None,
+            c => Some(c),
+        })
+        .collect();
+    let cleaned = if args.bool("straight_quotes") {
+        cleaned
+            .chars()
+            .map(|c| match c {
+                '\u{2018}' | '\u{2019}' | '\u{201a}' | '\u{201b}' => '\'',
+                '\u{201c}' | '\u{201d}' | '\u{201e}' | '\u{201f}' => '"',
+                other => other,
+            })
+            .collect()
+    } else {
+        cleaned
+    };
+    let spaces = Regex::new(" {2,}")?;
+    let lines: Vec<String> = cleaned
+        .lines()
+        .map(|line| spaces.replace_all(line.trim(), " ").into_owned())
+        .collect();
+    let mut paragraphs: Vec<Vec<String>> = vec![Vec::new()];
+    for line in lines {
+        if line.is_empty() {
+            if paragraphs
+                .last()
+                .is_some_and(|paragraph| !paragraph.is_empty())
+            {
+                paragraphs.push(Vec::new());
+            }
+        } else if let Some(paragraph) = paragraphs.last_mut() {
+            paragraph.push(line);
+        }
+    }
+    paragraphs.retain(|paragraph| !paragraph.is_empty());
+    let separator = if args.bool("remove_blank_lines") {
+        "\n"
+    } else {
+        "\n\n"
+    };
+    let joiner = if args.bool("join_lines") { " " } else { "\n" };
+    let result = paragraphs
+        .iter()
+        .map(|paragraph| paragraph.join(joiner))
+        .collect::<Vec<_>>()
+        .join(separator);
+    let removed = args
+        .str("text")?
+        .chars()
+        .count()
+        .saturating_sub(result.chars().count());
+    Ok(Output::with(
+        result.clone(),
+        json!({ "result": result, "charactersRemoved": removed, "paragraphs": paragraphs.len() }),
     ))
 }
 
@@ -2039,6 +2137,25 @@ mod tests {
         );
         assert_eq!(output.data["added"], 1);
         assert!(output.text.contains("-b") && output.text.contains("+c"));
+    }
+
+    #[test]
+    fn cleans_text() {
+        let output = run(
+            "text-clean",
+            json!({ "text": "  Hello\u{200b}   world\r\n\r\n\r\n\u{a0}next\tline  ", "join_lines": true }),
+        );
+        assert_eq!(output.text, "Hello world\n\nnext line");
+    }
+
+    #[test]
+    fn formats_markdown() {
+        let output = run(
+            "markdown-format",
+            json!({ "text": "Title\n=====\n\n* a\n* b\n" }),
+        );
+        assert!(output.text.starts_with("# Title"), "{}", output.text);
+        assert!(output.text.contains("* a\n* b"), "{}", output.text);
     }
 
     #[test]

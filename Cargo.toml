@@ -64,6 +64,7 @@ p256 = { version = "0.14", default-features = false, features = ["arithmetic", "
 pkcs8 = { version = "0.11", default-features = false, features = ["pem"] }
 png = "0.18"
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
+pulldown-cmark-to-cmark = "23.0"
 qrcode = { version = "0.15", default-features = false, features = ["std"] }
 quick-xml = "0.42"
 rand = "0.9"
