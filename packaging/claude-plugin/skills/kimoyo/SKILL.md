@@ -1,6 +1,6 @@
 ---
 name: kimoyo
-description: Use the Kimoyo MCP tools for file work on this machine instead of writing scripts or calling ffmpeg, ImageMagick, Ghostscript or jq. Reach for it to resize, crop, convert, compress or inspect images (PNG, JPEG, WebP, GIF, AVIF, TIFF and more); merge, split, render, fill, redact or inspect PDFs; trim, convert, tag or analyze audio; inspect, trim, compress or take frames from video; convert and query CSV, JSON, YAML, TOML and spreadsheets; hash, encode, decode and generate keys; zip and unzip; make QR codes, favicons and social images.
+description: Use the Kimoyo MCP tools for file work on this machine instead of writing scripts or calling ffmpeg, ImageMagick, Ghostscript or jq. Reach for it to resize, crop, convert, compress or inspect images (including HEIC, PSD, AVIF and WebP); merge, split, render, fill, redact or inspect PDFs; trim, convert to MP3, AAC or Opus, tag or analyze audio; inspect, trim, compress, resize or take frames and GIFs from MP4, MOV, MKV or WebM video; convert and query CSV, JSON, YAML, TOML and spreadsheets; hash, encode, decode and generate keys; zip and unzip; make QR codes, favicons and social images.
 ---
 
 # Kimoyo

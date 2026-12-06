@@ -5,7 +5,6 @@
 - [`certificate-inspector`](#certificate-inspector): Decode X.509 certificates, chains and certificate signing requests (PEM or DER): subject, issuer, validity, names, key, extensions and fingerprints
 - [`decrypt-text`](#decrypt-text): Decrypt Base64 produced by encrypt-text or encrypt-file back into text
 - [`encrypt-text`](#encrypt-text): Encrypt text with a password (AES-256-GCM, Argon2id) into Base64 that decrypt-text reverses
-- [`exif-remover`](#exif-remover): Strip GPS location, camera serials and all other EXIF/XMP metadata from photos losslessly before sharing them
 - [`exif-viewer`](#exif-viewer): Read every EXIF field in a photo and flag privacy-sensitive ones such as GPS location and serial numbers
 - [`hash-generator`](#hash-generator): Hash text with MD5, SHA-1, SHA-2, SHA-3, BLAKE3, CRC32 or xxHash, or compute an HMAC with a key
 - [`key-pair-generator`](#key-pair-generator): Generate Ed25519, ECDSA P-256 or RSA key pairs as OpenSSH, PEM (PKCS#8 and SPKI) or JWK; private keys are written with owner-only permissions
@@ -15,6 +14,7 @@
 - [`password-strength`](#password-strength): Rate a password with zxcvbn: score 0 to 4, estimated guesses, crack times and advice
 - [`pin-generator`](#pin-generator): Generate random numeric PINs, optionally avoiding repeated and sequential digits
 - [`secret-generator`](#secret-generator): Generate cryptographically random secrets and API keys as hex, Base64 or Base64URL
+- [`secret-scanner`](#secret-scanner): Find leaked secrets in text, logs, .env, JSON and HAR files: API keys and tokens (AWS, GitHub, Slack, Stripe, Google, OpenAI, Anthropic, npm), private keys, JWTs, Authorization headers, cookies and passwords, with the file, line, column and JSON path of each; secrets are shown only as a short preview
 - [`text-redact`](#text-redact): Mask emails, phone numbers, card numbers, IPs, URLs and custom words in text
 - [`totp-generator`](#totp-generator): Show the current TOTP two-factor code from a Base32 secret or otpauth:// URI, or create a new secret
 
@@ -42,6 +42,8 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `input` | path to an existing file | yes |  | Certificate, chain or CSR file in PEM or DER form |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `x509-decoder`, `ssl-certificate-decoder`, `csr-decoder`.
 
@@ -71,6 +73,8 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `text` or `text_file` | text, 1 to 16777216 characters | yes |  | The Base64 encrypted text |
 | `password` or `password_file` | text, 1 to 1024 characters | yes |  | Password the data was encrypted with; a trailing newline is ignored |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 ## encrypt-text
 
@@ -104,39 +108,8 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `text` or `text_file` | text, 1 to 16777216 characters | yes |  | The text to encrypt |
 | `password` or `password_file` | text, 8 to 1024 characters | yes |  | Password to encrypt with, 8 to 1024 characters; a trailing newline is ignored |
-
-## exif-remover
-
-Strip GPS location, camera serials and all other EXIF/XMP metadata from photos losslessly before sharing them
-
-Make a photo safe to share:
-
-```bash
-kimoyo exif-remover photo.jpg -o out/shareable.jpg
-```
-
-Over MCP (`run_tool`):
-
-```json
-{
-  "name": "exif-remover",
-  "arguments": {
-    "input": [
-      "photo.jpg"
-    ],
-    "output": "out/shareable.jpg"
-  }
-}
-```
-
-| Argument | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `input` | 1 to 1000 paths to existing files | yes |  | One or more image files |
-| `strip_icc` | boolean | no | `false` | Also remove the embedded color profile (colors may shift slightly) |
-| `strip_orientation` | boolean | no | `false` | Also drop the orientation tag, which is otherwise kept so photos stay upright |
-| `output` | output path | no |  | Output file, or a folder when several inputs are given |
-
-Writes files.
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 ## exif-viewer
 
@@ -168,6 +141,8 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `input` | path to an existing file | yes |  | Image file |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 ## hash-generator
 
@@ -210,6 +185,8 @@ Over MCP (`run_tool`):
 | `key` | text, 1 to 1024 characters | no |  | Secret key: computes an HMAC instead of a plain hash |
 | `key_encoding` | one of: utf8, hex, base64 | no | `utf8` | How the key is written |
 | `encoding` | one of: hex, base64 | no | `hex` | Digest encoding |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 ## key-pair-generator
 
@@ -252,6 +229,7 @@ Over MCP (`run_tool`):
 | `comment` | text, 1 to 200 characters | no |  | Comment stored in OpenSSH keys, such as an email address |
 | `print_private` | boolean | no | `false` | Print both keys instead of writing files (the private key is shown on screen) |
 | `output` | output path | no |  | Private key file, or a folder; the public key goes next to it with .pub |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -292,6 +270,8 @@ Over MCP (`run_tool`):
 | `separator` | text, 0 to 5 characters | no | `-` | Text between words |
 | `capitalize` | one of: none, first, all, random | no | `none` | Capitalization |
 | `digits` | integer, 0 to 10 | no | `0` | Random digits added as one more group |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `diceware`.
 
@@ -340,6 +320,8 @@ Over MCP (`run_tool`):
 | `exclude_ambiguous` | boolean | no | `false` | Leave out look-alike characters such as I, l, 1, O and 0 |
 | `symbols` | text, 1 to 100 characters | no |  | Custom symbol set to use instead of the default |
 | `exclude` | text, 1 to 200 characters | no |  | Extra characters never to use |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `random-password`, `strong-password-generator`.
 
@@ -391,6 +373,8 @@ Over MCP (`run_tool`):
 | `memory_mib` | integer, 1 to 1024 | no | `19` | Argon2 memory in MiB |
 | `iterations` | integer, 1 to 16 | no | `2` | Argon2 passes over memory |
 | `parallelism` | integer, 1 to 16 | no | `1` | Argon2 lanes |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `bcrypt-generator`, `argon2-hash`, `password-verify`.
 
@@ -431,6 +415,8 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `password` | text, 1 to 256 characters | yes |  | The password to rate; it is never stored or echoed |
 | `user_inputs` | list of 0 to 100 strings | no | `[]` | Words tied to the user, such as their name or email, that make a password weaker |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `password-checker`.
 
@@ -462,6 +448,8 @@ Over MCP (`run_tool`):
 | `length` | integer, 3 to 32 | no | `6` | Digits per PIN |
 | `count` | integer, 1 to 1000 | no | `1` | How many PINs to generate |
 | `avoid_weak` | boolean | no | `false` | Reject PINs made of one repeated digit or a straight sequence such as 1234 |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 ## secret-generator
 
@@ -495,8 +483,46 @@ Over MCP (`run_tool`):
 | `bytes` | integer, 1 to 1024 | no | `32` | Random bytes per secret |
 | `encoding` | one of: hex, base64, base64url | no | `hex` | Output encoding |
 | `count` | integer, 1 to 100 | no | `1` | How many secrets to generate |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `random-hex`, `random-base64`, `api-key-generator`.
+
+## secret-scanner
+
+Find leaked secrets in text, logs, .env, JSON and HAR files: API keys and tokens (AWS, GitHub, Slack, Stripe, Google, OpenAI, Anthropic, npm), private keys, JWTs, Authorization headers, cookies and passwords, with the file, line, column and JSON path of each; secrets are shown only as a short preview
+
+Scan pasted config:
+
+```bash
+kimoyo secret-scanner --text $'DEBUG=true\nGITHUB_TOKEN=ghp_0123456789abcdefghijABCDEFGHIJ012345\n'
+```
+
+Scan a HAR capture:
+
+```bash
+kimoyo secret-scanner session.har
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "secret-scanner",
+  "arguments": {
+    "text": "DEBUG=true\nGITHUB_TOKEN=ghp_0123456789abcdefghijABCDEFGHIJ012345\n"
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `input` | 1 to 1000 paths to existing files | no |  | Files to scan, such as .har, .json, .env, .log or source files |
+| `text` or `text_file` | text, 1 to 67108864 characters | no |  | Text to scan instead of files |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
+
+Aliases: `secrets-scan`, `har-secrets`, `leak-detector`.
 
 ## text-redact
 
@@ -531,6 +557,8 @@ Over MCP (`run_tool`):
 | `kinds` | list of 1 to 10000 strings | no | `[]` | What to redact: emails, phones, cards, ips, urls, ssn |
 | `words` | list of 1 to 10000 strings | no | `[]` | Extra words or phrases to redact |
 | `mask` | text, 1 to 50 characters | no | `[REDACTED]` | Replacement text |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `text-redactor`.
 
@@ -579,5 +607,7 @@ Over MCP (`run_tool`):
 | `issuer` | text, 1 to 100 characters | no |  | Issuer shown in authenticator apps, for new secrets |
 | `account` | text, 1 to 200 characters | no |  | Account name shown in authenticator apps, for new secrets |
 | `time` | integer, 0 to 32503680000 | no |  | Unix time in seconds to compute the code for (default: now) |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `2fa-code-generator`, `otp-generator`.

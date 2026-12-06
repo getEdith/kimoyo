@@ -1,11 +1,14 @@
 {
-  "version": "0.1.0",
+  "version": "0.3.0",
   "tools": [
     {
       "name": "add-caption",
       "category": "image",
       "summary": "Add a caption bar with text above or below images",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": []
     },
     {
@@ -13,6 +16,9 @@
       "category": "image",
       "summary": "Draw text anywhere on images, with size, color, opacity, outline and wrapping",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "add-text-to-image"
       ]
@@ -22,13 +28,19 @@
       "category": "image",
       "summary": "Cut a centered circle out of images, for avatars and profile pictures",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": []
     },
     {
       "name": "gif-frames",
       "category": "image",
-      "summary": "Extract every frame of an animated GIF, WebP or PNG as separate PNG images",
+      "summary": "Extract every frame of an animated GIF, WebP or PNG as separate PNG images, with the delay of each frame in `delays_ms` (pass it to gif-maker `delays` to rebuild the animation with the same timing)",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": []
     },
     {
@@ -36,6 +48,9 @@
       "category": "image",
       "summary": "Make an animated GIF from a sequence of images",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "gif-maker-media"
       ]
@@ -45,6 +60,9 @@
       "category": "image",
       "summary": "Remove a green or blue screen (chroma key) with soft edges and color spill suppression",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": []
     },
     {
@@ -52,6 +70,9 @@
       "category": "image",
       "summary": "Recreate images as a halftone dot pattern, in black and white or color",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "halftone-generator"
       ]
@@ -61,6 +82,9 @@
       "category": "image",
       "summary": "Adjust brightness, contrast, saturation, vibrance, exposure, temperature, tint, highlights and shadows",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "photo-editor"
       ]
@@ -70,6 +94,9 @@
       "category": "image",
       "summary": "Add a solid border around images",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": []
     },
     {
@@ -77,6 +104,9 @@
       "category": "image",
       "summary": "Join images side by side, stacked vertically or in a grid, with optional gaps",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "screenshot-stitch-vertical",
         "screenshot-stitch-horizontal",
@@ -89,6 +119,9 @@
       "category": "image",
       "summary": "Compare two images pixel by pixel: count differences, compute PSNR and write a highlighted difference image",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": []
     },
     {
@@ -96,6 +129,9 @@
       "category": "image",
       "summary": "Shrink image files: re-encode JPEG at a chosen quality, recompress PNG losslessly or reduce it to a palette, optionally downscale",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "image-optimizer",
         "batch-compress"
@@ -104,8 +140,11 @@
     {
       "name": "image-convert",
       "category": "image",
-      "summary": "Convert images between PNG, JPEG, WebP (lossless), GIF, BMP, TIFF, ICO, QOI, TGA, PNM, HDR and farbfeld (DDS is read too), optionally shrinking them",
+      "summary": "Convert images between PNG, JPEG, WebP (lossless), GIF, BMP, TIFF, ICO, QOI, TGA, PNM, HDR and farbfeld (AVIF and DDS are read too), optionally shrinking them; animated GIF, WebP and PNG stay animated when written as GIF or PNG",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "batch-convert",
         "batch-images",
@@ -124,7 +163,15 @@
         "dds-to-png",
         "hdr-to-png",
         "qoi-to-png",
-        "png-to-qoi"
+        "avif-to-jpg",
+        "avif-to-png",
+        "png-to-qoi",
+        "heic-to-jpg",
+        "heic-to-png",
+        "psd-to-png",
+        "jp2-to-png",
+        "exr-to-png",
+        "icns-to-png"
       ]
     },
     {
@@ -132,6 +179,9 @@
       "category": "image",
       "summary": "Crop images to a rectangle or to an aspect ratio such as 16:9 or 1:1",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "batch-crop"
       ]
@@ -141,6 +191,9 @@
       "category": "image",
       "summary": "Apply a photo filter or effect: grayscale, sepia, invert, posterize, threshold, emboss, edges, sketch, solarize, blur, sharpen, gamma, hue shift, vignette, film grain, colorize or duotone",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "image-filters",
         "image-effects",
@@ -168,6 +221,9 @@
       "category": "image",
       "summary": "Show an image's format, dimensions, color type, file size, EXIF fields and other embedded metadata",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "image-dimensions"
       ]
@@ -177,6 +233,9 @@
       "category": "image",
       "summary": "Pixelate whole images into large square blocks",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": []
     },
     {
@@ -184,6 +243,9 @@
       "category": "image",
       "summary": "Hide sensitive areas of images with solid boxes, pixelation or blur",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": []
     },
     {
@@ -191,6 +253,9 @@
       "category": "image",
       "summary": "Resize images by width, height or percentage with high-quality Lanczos resampling",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "batch-resize",
         "bulk-thumbnails",
@@ -202,6 +267,9 @@
       "category": "image",
       "summary": "Rotate images by any angle (clockwise) and flip them horizontally or vertically",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "batch-rotate",
         "image-transform",
@@ -213,6 +281,9 @@
       "category": "image",
       "summary": "Split an image into a grid of equal tiles, for example for Instagram carousels or puzzle grids",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": []
     },
     {
@@ -220,6 +291,9 @@
       "category": "image",
       "summary": "Turn an image into ASCII art as plain text, Unicode shade blocks or colored HTML",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": []
     },
     {
@@ -227,6 +301,9 @@
       "category": "image",
       "summary": "Make a multi-size Windows .ico icon from an image",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": []
     },
     {
@@ -234,6 +311,9 @@
       "category": "image",
       "summary": "Trace a bitmap into a scalable SVG: color layers for logos, icons and illustrations, or black and white for scans and line art",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "vectorize-image",
         "png-to-svg",
@@ -242,10 +322,25 @@
       ]
     },
     {
+      "name": "image-view",
+      "category": "image",
+      "summary": "Show an image in the terminal using kitty, iTerm2 or sixel graphics, or colored half blocks anywhere else",
+      "writesFiles": false,
+      "terminal": true,
+      "device": false,
+      "network": false,
+      "aliases": [
+        "image-viewer"
+      ]
+    },
+    {
       "name": "image-watermark",
       "category": "image",
       "summary": "Watermark images with text or a logo, in a corner or tiled across the whole image",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": []
     },
     {
@@ -253,6 +348,9 @@
       "category": "image",
       "summary": "Make a classic meme: bold white text with a black outline at the top and bottom of an image",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": []
     },
     {
@@ -260,6 +358,9 @@
       "category": "image",
       "summary": "Turn images into pixel art with chunky pixels and a limited color palette",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "pixel-art-maker"
       ]
@@ -269,6 +370,9 @@
       "category": "image",
       "summary": "Make a flat background transparent: picks the color from the image edges (or uses yours) and keys it out with soft, feathered edges",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "remove-white-background"
       ]
@@ -276,15 +380,23 @@
     {
       "name": "remove-metadata",
       "category": "image",
-      "summary": "Remove EXIF, XMP, IPTC, comments and text chunks from images without re-encoding JPEG, PNG, WebP or GIF pixels",
+      "summary": "Remove EXIF (GPS location, camera serials, dates), XMP, IPTC, comments and text chunks from images before sharing them, without re-encoding JPEG, PNG, WebP, GIF or AVIF pixels; the orientation tag and color profile are kept unless you ask",
       "writesFiles": true,
-      "aliases": []
+      "terminal": false,
+      "device": false,
+      "network": false,
+      "aliases": [
+        "exif-remover"
+      ]
     },
     {
       "name": "rounded-corners",
       "category": "image",
       "summary": "Round the corners of images with smooth, anti-aliased transparent corners",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": []
     },
     {
@@ -292,6 +404,9 @@
       "category": "image",
       "summary": "Beautify screenshots: add padding, a solid or gradient background, rounded corners, a drop shadow and an optional window frame",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": []
     },
     {
@@ -299,6 +414,9 @@
       "category": "pdf",
       "summary": "Convert a Word .docx to PDF, keeping headings, paragraphs, lists, tables, bold and italic",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "word-to-pdf"
       ]
@@ -308,6 +426,9 @@
       "category": "pdf",
       "summary": "Typeset an HTML page as a PDF: headings, paragraphs, lists, tables, code and links (no CSS or scripts)",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "htm-to-pdf",
         "webpage-to-pdf"
@@ -318,6 +439,9 @@
       "category": "pdf",
       "summary": "Combine images into a PDF, one per page; JPEGs are embedded without re-encoding",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "jpg-to-pdf",
         "png-to-pdf",
@@ -330,8 +454,29 @@
       "category": "pdf",
       "summary": "Typeset Markdown as a PDF: headings, lists, tables, code, quotes and links",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "md-to-pdf"
+      ]
+    },
+    {
+      "name": "pdf-annotate",
+      "category": "pdf",
+      "summary": "Add real, editable PDF annotations (highlight, underline, strikeout, squiggly, sticky notes, text boxes, ink, rectangles, ellipses), or list and remove them",
+      "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
+      "aliases": [
+        "annotate-pdf",
+        "pdf-annotator",
+        "pdf-highlight",
+        "pdf-markup",
+        "pdf-comment",
+        "pdf-annotations",
+        "pdf-remove-annotations"
       ]
     },
     {
@@ -339,6 +484,9 @@
       "category": "pdf",
       "summary": "List files embedded in a PDF and optionally save them",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "pdf-extract-attachments"
       ]
@@ -348,6 +496,9 @@
       "category": "pdf",
       "summary": "Add Bates numbers (prefix, zero-padded counter, suffix) to pages",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "bates-numbering"
       ]
@@ -357,6 +508,9 @@
       "category": "pdf",
       "summary": "Impose pages for saddle-stitch booklet printing (two pages per side, in fold order)",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": []
     },
     {
@@ -364,6 +518,9 @@
       "category": "pdf",
       "summary": "List a PDF's bookmarks (outline) with their levels and target pages",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "pdf-outline",
         "pdf-toc"
@@ -374,6 +531,9 @@
       "category": "pdf",
       "summary": "Replace a PDF's password, keeping its permissions",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": []
     },
     {
@@ -381,6 +541,9 @@
       "category": "pdf",
       "summary": "Report the color spaces each page uses (RGB, CMYK, gray, spot colors, ICC)",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "pdf-color-check"
       ]
@@ -390,6 +553,9 @@
       "category": "pdf",
       "summary": "Compare two PDFs: text differences per page and, optionally, a pixel diff",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "compare-pdf",
         "pdf-diff"
@@ -400,6 +566,9 @@
       "category": "pdf",
       "summary": "Shrink a PDF: compress streams, merge duplicates, drop unused objects and optionally downsample images",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "compress-pdf",
         "pdf-optimize"
@@ -410,6 +579,9 @@
       "category": "pdf",
       "summary": "Crop page edges by fixed margins, or trim surrounding white space automatically",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "crop-pdf",
         "pdf-trim-whitespace"
@@ -420,6 +592,9 @@
       "category": "pdf",
       "summary": "Find and remove blank pages",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "pdf-remove-blank-pages"
       ]
@@ -429,6 +604,9 @@
       "category": "pdf",
       "summary": "Remove the chosen pages",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "pdf-remove-pages"
       ]
@@ -438,8 +616,28 @@
       "category": "pdf",
       "summary": "Repeat pages a number of times",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "pdf-duplicate-pages"
+      ]
+    },
+    {
+      "name": "pdf-edit",
+      "category": "pdf",
+      "summary": "Edit PDF pages from a JSON list of operations: place text, images and shapes, white out areas, and rotate, delete or insert pages",
+      "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
+      "aliases": [
+        "pdf-editor",
+        "pdf-studio",
+        "edit-pdf",
+        "pdf-add-text",
+        "pdf-add-image",
+        "pdf-whiteout"
       ]
     },
     {
@@ -447,6 +645,9 @@
       "category": "pdf",
       "summary": "Keep only the chosen pages, in the order given",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "pdf-extract-pages",
         "pdf-extract-odd-even",
@@ -459,6 +660,9 @@
       "category": "pdf",
       "summary": "Burn form fields and annotations into the page content so they can no longer be edited",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "flatten-pdf"
       ]
@@ -468,6 +672,9 @@
       "category": "pdf",
       "summary": "List the fonts in a PDF with type, embedding, subsetting, encoding and pages",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "pdf-font-list"
       ]
@@ -477,6 +684,9 @@
       "category": "pdf",
       "summary": "List the fields of a PDF form, or fill text fields, checkboxes, radio buttons and dropdowns",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "pdf-form-fill",
         "pdf-form-fields",
@@ -488,6 +698,9 @@
       "category": "pdf",
       "summary": "Add a header and/or footer; {page}, {total}, {date} and {file} are replaced",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "pdf-add-date",
         "pdf-header",
@@ -499,6 +712,9 @@
       "category": "pdf",
       "summary": "Extract embedded images; JPEGs are saved byte for byte, others as PNG",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "pdf-extract-images"
       ]
@@ -508,6 +724,9 @@
       "category": "pdf",
       "summary": "Inspect a PDF: version, pages, page size, encryption, permissions and document properties",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "pdf-inspector",
         "pdf-version",
@@ -519,6 +738,9 @@
       "category": "pdf",
       "summary": "Alternate the pages of two PDFs, for example scanned fronts and backs",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "pdf-collate"
       ]
@@ -528,6 +750,9 @@
       "category": "pdf",
       "summary": "List the links in a PDF: web addresses, jumps to other pages and file links",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "pdf-extract-links",
         "pdf-urls"
@@ -538,6 +763,9 @@
       "category": "pdf",
       "summary": "Add white margins, either growing the page or shrinking the content",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "pdf-add-margins"
       ]
@@ -547,6 +775,9 @@
       "category": "pdf",
       "summary": "Combine several PDFs into one, in the order given",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "merge-pdf",
         "combine-pdf"
@@ -557,6 +788,9 @@
       "category": "pdf",
       "summary": "Set or clear the title, author, subject, keywords, creator and producer; an empty value clears a field",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "pdf-metadata-editor",
         "pdf-edit-metadata"
@@ -567,6 +801,9 @@
       "category": "pdf",
       "summary": "Put 2, 4, 6, 8, 9 or 16 pages on each sheet",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "pdf-nup",
         "pdf-pages-per-sheet"
@@ -577,6 +814,9 @@
       "category": "pdf",
       "summary": "Rebuild a PDF from a page layout: keep, drop, repeat and rotate pages in one pass",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "pdf-organizer"
       ]
@@ -586,6 +826,9 @@
       "category": "pdf",
       "summary": "Count the pages of one or many PDFs",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "pdf-page-counter"
       ]
@@ -595,6 +838,9 @@
       "category": "pdf",
       "summary": "List every page's size and orientation and match standard paper sizes",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "pdf-page-size"
       ]
@@ -604,8 +850,24 @@
       "category": "pdf",
       "summary": "Number pages, with formats like {page} or Page {page} of {total}",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "add-page-numbers"
+      ]
+    },
+    {
+      "name": "pdf-present",
+      "category": "pdf",
+      "summary": "Present a PDF full screen in the terminal: arrows, space and page keys move, a number then Enter jumps, q quits",
+      "writesFiles": false,
+      "terminal": true,
+      "device": false,
+      "network": false,
+      "aliases": [
+        "pdf-presentation",
+        "pdf-slideshow"
       ]
     },
     {
@@ -613,6 +875,9 @@
       "category": "pdf",
       "summary": "Encrypt a PDF with AES-256: a password to open it and/or restrictions on printing, copying and editing",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "pdf-password",
         "pdf-encrypt",
@@ -620,10 +885,27 @@
       ]
     },
     {
+      "name": "pdf-redact",
+      "category": "pdf",
+      "summary": "Truly redact a PDF: find words, patterns or areas, burn black boxes into a raster of each affected page so nothing underneath survives, and strip metadata, attachments and matching form fields",
+      "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
+      "aliases": [
+        "redact-pdf",
+        "pdf-redaction",
+        "pdf-redactor"
+      ]
+    },
+    {
       "name": "pdf-remove-metadata",
       "category": "pdf",
       "summary": "Strip the document information dictionary and every XMP metadata stream",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "pdf-strip-metadata"
       ]
@@ -633,6 +915,9 @@
       "category": "pdf",
       "summary": "Put every page in a new order; each page must appear exactly once",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": []
     },
     {
@@ -640,6 +925,9 @@
       "category": "pdf",
       "summary": "Change the paper size (A3, A4, A5, Letter, Legal, Tabloid), scaling content to fit",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "resize-pdf",
         "pdf-to-a4",
@@ -651,6 +939,9 @@
       "category": "pdf",
       "summary": "Reverse the page order",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": []
     },
     {
@@ -658,6 +949,9 @@
       "category": "pdf",
       "summary": "Rotate pages by 90, 180 or 270 degrees",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "rotate-pdf"
       ]
@@ -667,6 +961,9 @@
       "category": "pdf",
       "summary": "Render a region of a page to an image; coordinates start at the top-left corner",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": []
     },
     {
@@ -674,6 +971,9 @@
       "category": "pdf",
       "summary": "Find text in a PDF and list every match with its page and line",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "pdf-find",
         "search-pdf"
@@ -684,6 +984,9 @@
       "category": "pdf",
       "summary": "Place a signature image and/or typed signature on pages (a visual signature, not a digital certificate)",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "sign-pdf",
         "pdf-signature"
@@ -694,6 +997,9 @@
       "category": "pdf",
       "summary": "Break down what takes up space in a PDF: images, fonts, page content, metadata",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": []
     },
     {
@@ -701,6 +1007,9 @@
       "category": "pdf",
       "summary": "Split a PDF into several files by page ranges, every page or every N pages",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "split-pdf",
         "pdf-burst",
@@ -713,6 +1022,9 @@
       "category": "pdf",
       "summary": "Show the internal structure: object types, streams and filters, page tree, xref and revisions",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": []
     },
     {
@@ -720,6 +1032,9 @@
       "category": "pdf",
       "summary": "Convert a PDF's text to a clean HTML page with headings and paragraphs",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": []
     },
     {
@@ -727,6 +1042,9 @@
       "category": "pdf",
       "summary": "Render pages to PNG, JPG or WebP images at a chosen DPI",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "pdf-to-images",
         "pdf-to-png",
@@ -740,6 +1058,9 @@
       "category": "pdf",
       "summary": "Convert a PDF's text to Markdown, turning large lines into headings and bullets into lists",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "pdf-to-md"
       ]
@@ -749,6 +1070,9 @@
       "category": "pdf",
       "summary": "Extract the text of a PDF, page by page",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "pdf-extract-text",
         "pdf-text"
@@ -759,9 +1083,24 @@
       "category": "pdf",
       "summary": "Remove the password and restrictions from a PDF you can open",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "pdf-remove-password",
         "pdf-decrypt"
+      ]
+    },
+    {
+      "name": "pdf-view",
+      "category": "pdf",
+      "summary": "Show PDF pages in the terminal at the full window width",
+      "writesFiles": false,
+      "terminal": true,
+      "device": false,
+      "network": false,
+      "aliases": [
+        "pdf-viewer"
       ]
     },
     {
@@ -769,6 +1108,9 @@
       "category": "pdf",
       "summary": "Stamp a text or image watermark on pages, centered, tiled, top or bottom",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "watermark-pdf"
       ]
@@ -778,6 +1120,9 @@
       "category": "pdf",
       "summary": "Count words and characters in a PDF, per page and in total",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "pdf-word-counter"
       ]
@@ -787,6 +1132,9 @@
       "category": "pdf",
       "summary": "Convert a PowerPoint .pptx to PDF, one page per slide with its text and tables",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "powerpoint-to-pdf"
       ]
@@ -796,6 +1144,9 @@
       "category": "pdf",
       "summary": "Typeset plain text as a PDF with wrapping and pagination",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "txt-to-pdf"
       ]
@@ -805,6 +1156,9 @@
       "category": "media",
       "summary": "Estimate the tempo of music in beats per minute",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "bpm-detector",
         "tempo-detector"
@@ -815,6 +1169,9 @@
       "category": "media",
       "summary": "Mix to mono, duplicate to stereo, swap left and right, or extract one channel",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "stereo-to-mono",
         "mono-to-stereo",
@@ -826,8 +1183,11 @@
     {
       "name": "audio-converter",
       "category": "media",
-      "summary": "Convert MP3, M4A, Ogg, FLAC, AIFF or a video's audio to WAV (16/24/32-bit float) or FLAC, optionally resampled",
+      "summary": "Convert audio or a video's soundtrack between WAV, FLAC, AIFF, MP3, AAC (M4A), Opus and Ogg Vorbis, with a bitrate for lossy output, optionally resampled or remixed to mono or stereo; to trim, fade or copy a video's soundtrack without re-encoding, use extract-audio",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "audio-to-wav",
         "mp3-to-wav",
@@ -837,6 +1197,22 @@
         "aiff-to-wav",
         "wav-to-flac",
         "audio-to-flac",
+        "opus-to-wav",
+        "convert-to-mp3",
+        "audio-to-mp3",
+        "wav-to-mp3",
+        "flac-to-mp3",
+        "m4a-to-mp3",
+        "ogg-to-mp3",
+        "audio-to-aac",
+        "audio-to-m4a",
+        "wav-to-m4a",
+        "mp3-to-m4a",
+        "audio-to-opus",
+        "wav-to-opus",
+        "audio-to-ogg",
+        "wav-to-ogg",
+        "compress-audio",
         "audio-resampler"
       ]
     },
@@ -845,6 +1221,9 @@
       "category": "media",
       "summary": "Add a fade-in and/or fade-out to an audio file",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "fade-in-audio",
         "fade-out-audio"
@@ -855,6 +1234,9 @@
       "category": "media",
       "summary": "Filter or equalize audio: low-pass, high-pass, band-pass, notch, peaking and shelving EQ",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "low-pass-filter",
         "high-pass-filter",
@@ -870,6 +1252,9 @@
       "category": "media",
       "summary": "Show an audio file's format, codec, duration, sample rate, channels, bit depth, bitrate, peak, RMS, loudness and tags",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "audio-info",
         "audio-metadata",
@@ -882,6 +1267,9 @@
       "category": "media",
       "summary": "Join several audio files into one, with gaps or crossfades, resampling to a common rate",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "audio-merger",
         "merge-audio",
@@ -893,6 +1281,9 @@
       "category": "media",
       "summary": "Repeat audio a number of times or until it fills a length, with optional gaps",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "loop-audio",
         "audio-repeat"
@@ -903,6 +1294,9 @@
       "category": "media",
       "summary": "Mix several audio files on top of each other, with a gain and start time for each",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "audio-overlay",
         "mix-audio",
@@ -914,6 +1308,9 @@
       "category": "media",
       "summary": "Shift the pitch of audio by semitones while keeping its length",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "pitch-shifter",
         "change-pitch"
@@ -924,6 +1321,9 @@
       "category": "media",
       "summary": "Find the silent stretches of a recording and report where each starts and ends",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "silence-detector",
         "detect-silence"
@@ -934,6 +1334,9 @@
       "category": "media",
       "summary": "Render a spectrogram PNG and find the dominant frequency and its musical note",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "spectrogram",
         "pitch-detector",
@@ -945,6 +1348,9 @@
       "category": "media",
       "summary": "Speed up or slow down audio like a tape: pitch follows the speed",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "change-audio-speed",
         "nightcore",
@@ -956,9 +1362,30 @@
       "category": "media",
       "summary": "Split audio into parts of a fixed length, or at every pause",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "audio-splitter",
         "split-audio-by-silence"
+      ]
+    },
+    {
+      "name": "audio-tags",
+      "category": "media",
+      "summary": "Read, write or clear the tags of MP3 (ID3v2), M4A/AAC (iTunes), FLAC, Ogg Vorbis, Opus, WAV, AIFF and WavPack files: title, artist, album, year, track, genre, comment and cover art",
+      "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
+      "aliases": [
+        "id3-editor",
+        "mp3-tag-editor",
+        "music-tagger",
+        "audio-metadata-editor",
+        "id3-tags",
+        "add-album-art",
+        "clear-audio-tags"
       ]
     },
     {
@@ -966,6 +1393,9 @@
       "category": "media",
       "summary": "Change the tempo of audio while keeping its pitch (WSOLA time-stretch)",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "change-tempo",
         "time-stretch"
@@ -976,6 +1406,9 @@
       "category": "media",
       "summary": "Cut a section out of an audio file by start and end time, with optional fades",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "audio-cutter",
         "trim-audio",
@@ -988,6 +1421,9 @@
       "category": "media",
       "summary": "Make audio louder or quieter by a gain in dB, with optional fades",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "change-audio-volume",
         "volume-booster",
@@ -999,6 +1435,9 @@
       "category": "media",
       "summary": "Render a waveform image (PNG or SVG) of an audio file",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "waveform-generator",
         "waveform-image",
@@ -1010,6 +1449,9 @@
       "category": "media",
       "summary": "Generate stereo binaural beats: slightly different tones in each ear",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": []
     },
     {
@@ -1017,6 +1459,9 @@
       "category": "media",
       "summary": "Generate telephone keypad (DTMF) tones for a number; a comma is a half-second pause",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "dtmf-tones"
       ]
@@ -1024,13 +1469,23 @@
     {
       "name": "extract-audio",
       "category": "media",
-      "summary": "Save a video's soundtrack as WAV or FLAC (decoded, with optional trim and fades) or copy it losslessly to M4A",
+      "summary": "Extract the audio from an MP4, MOV, MKV, WebM or AVI video as WAV, FLAC, AIFF, MP3, AAC (M4A), Opus or Ogg Vorbis, copying the original stream when it already has that codec",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "video-to-audio",
         "mp4-to-wav",
         "mp4-to-m4a",
-        "video-to-wav"
+        "video-to-wav",
+        "video-to-mp3",
+        "mp4-to-mp3",
+        "mkv-to-mp3",
+        "webm-to-mp3",
+        "webm-to-opus",
+        "mkv-to-wav",
+        "avi-to-wav"
       ]
     },
     {
@@ -1038,6 +1493,9 @@
       "category": "media",
       "summary": "Generate a sine sweep gliding between two frequencies, to test speakers and hearing",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "sine-sweep",
         "chirp-generator"
@@ -1048,6 +1506,9 @@
       "category": "media",
       "summary": "Generate an accurate metronome click track with accented downbeats, 30 to 260 BPM",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "click-track",
         "online-metronome"
@@ -1056,8 +1517,11 @@
     {
       "name": "mute-video",
       "category": "media",
-      "summary": "Remove the audio from an MP4/MOV video losslessly, without re-encoding",
+      "summary": "Remove the audio from a video (MP4, MOV, MKV, WebM, AVI) losslessly into MP4 or MOV, without re-encoding",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "remove-audio-from-video",
         "silent-video"
@@ -1068,6 +1532,9 @@
       "category": "media",
       "summary": "Generate white, pink or brown noise for focus, sleep or acoustic testing",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "white-noise",
         "pink-noise",
@@ -1079,6 +1546,9 @@
       "category": "media",
       "summary": "Set the level so the loudest peak or the integrated loudness (LUFS) hits a target",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "audio-normalizer",
         "loudness-normalizer",
@@ -1090,6 +1560,9 @@
       "category": "media",
       "summary": "Cut long pauses and silent starts and ends out of audio",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "silence-remover",
         "trim-silence"
@@ -1100,6 +1573,9 @@
       "category": "media",
       "summary": "Reverse audio so it plays backwards",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "audio-reverser"
       ]
@@ -1109,6 +1585,9 @@
       "category": "media",
       "summary": "Generate a sine, square, sawtooth or triangle tone at any frequency",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "sine-wave-generator",
         "square-wave-generator",
@@ -1118,10 +1597,28 @@
       ]
     },
     {
+      "name": "video-compress",
+      "category": "media",
+      "summary": "Shrink a video (H.264, HEVC, AV1, VP9 or ProRes) by re-encoding it at a lower quality or bitrate, optionally at a smaller size",
+      "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
+      "aliases": [
+        "compress-video",
+        "video-compressor",
+        "reduce-video-size",
+        "mp4-compressor"
+      ]
+    },
+    {
       "name": "video-concat",
       "category": "media",
-      "summary": "Join MP4/MOV videos end to end losslessly; every file must share the same codecs and encoding settings",
+      "summary": "Join videos end to end losslessly into MP4 or MOV; every file must share the same codecs and encoding settings",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "video-joiner",
         "merge-videos",
@@ -1129,10 +1626,59 @@
       ]
     },
     {
+      "name": "video-converter",
+      "category": "media",
+      "summary": "Convert a video (H.264, HEVC, AV1, VP9 or ProRes in MP4, MOV, MKV, WebM or AVI) to H.264 MP4 or MOV (copying the audio losslessly), or to an animated GIF or WebP",
+      "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
+      "aliases": [
+        "mov-to-mp4",
+        "mp4-to-mov",
+        "video-to-webp",
+        "convert-video",
+        "video-to-mp4"
+      ]
+    },
+    {
+      "name": "video-crop",
+      "category": "media",
+      "summary": "Crop a video (H.264, HEVC, AV1, VP9 or ProRes) to a rectangle or an aspect ratio (1:1, 9:16, 4:5, 16:9) and re-encode it as H.264 MP4",
+      "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
+      "aliases": [
+        "crop-video",
+        "video-to-square",
+        "video-to-vertical"
+      ]
+    },
+    {
+      "name": "video-frames",
+      "category": "media",
+      "summary": "Save frames of a video (H.264, HEVC, AV1, VP9 or ProRes) as PNG, JPEG or WebP images: every N seconds, at given times, or every Nth frame",
+      "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
+      "aliases": [
+        "extract-frames",
+        "video-to-images",
+        "video-to-jpg",
+        "video-to-png",
+        "video-screenshot"
+      ]
+    },
+    {
       "name": "video-inspector",
       "category": "media",
-      "summary": "Show an MP4/MOV video's duration, tracks, codecs, resolution, frame rate, bitrate, rotation and creation time",
+      "summary": "Show a video's (MP4, MOV, MKV, WebM, AVI) duration, tracks, codecs, resolution, frame rate, bitrate, rotation and creation time",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "video-info",
         "video-metadata",
@@ -1140,10 +1686,27 @@
       ]
     },
     {
+      "name": "video-resize",
+      "category": "media",
+      "summary": "Scale a video (H.264, HEVC, AV1, VP9 or ProRes) to a new width, height or percentage and re-encode it as H.264 MP4",
+      "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
+      "aliases": [
+        "resize-video",
+        "video-scaler",
+        "video-to-720p"
+      ]
+    },
+    {
       "name": "video-rotate",
       "category": "media",
-      "summary": "Rotate or mirror an MP4/MOV video losslessly by setting its display matrix",
+      "summary": "Rotate or mirror a video losslessly by setting its display matrix (MP4 or MOV output)",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "rotate-video",
         "flip-video",
@@ -1153,8 +1716,11 @@
     {
       "name": "video-speed",
       "category": "media",
-      "summary": "Speed up or slow down an MP4/MOV video by rescaling its timestamps; the audio is time-stretched with its pitch kept",
+      "summary": "Speed up or slow down a video by rescaling its timestamps (MP4 or MOV output); the audio is time-stretched with its pitch kept",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "change-video-speed",
         "speed-up-video",
@@ -1162,10 +1728,41 @@
       ]
     },
     {
+      "name": "video-thumbnails",
+      "category": "media",
+      "summary": "Make a contact sheet: a grid of evenly spaced frames from a video (H.264, HEVC, AV1, VP9 or ProRes), with their times",
+      "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
+      "aliases": [
+        "video-contact-sheet",
+        "video-thumbnail",
+        "video-storyboard"
+      ]
+    },
+    {
+      "name": "video-to-gif",
+      "category": "media",
+      "summary": "Turn a clip of a video (H.264, HEVC, AV1, VP9 or ProRes) into an animated GIF with an optimized palette, dithering and frame differencing",
+      "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
+      "aliases": [
+        "mp4-to-gif",
+        "mov-to-gif",
+        "gif-from-video"
+      ]
+    },
+    {
       "name": "video-trim",
       "category": "media",
-      "summary": "Cut a clip out of an MP4/MOV video losslessly, without re-encoding",
+      "summary": "Cut a clip out of a video (MP4, MOV, MKV, WebM, AVI) losslessly into MP4 or MOV, without re-encoding",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "trim-video",
         "video-cutter",
@@ -1177,6 +1774,9 @@
       "category": "data",
       "summary": "Decode a CBOR file (or a CBOR sequence) to JSON, with byte strings, bignums and tags",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "cbor-decode"
       ]
@@ -1186,6 +1786,9 @@
       "category": "data",
       "summary": "Profile every CSV column: type, filled and empty counts, unique values, min, max, mean and median",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "csv-analyzer",
         "csv-profile"
@@ -1196,6 +1799,9 @@
       "category": "data",
       "summary": "Draw a bar, line or pie chart from CSV columns as an SVG image",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "csv-to-chart",
         "csv-bar-chart",
@@ -1208,6 +1814,9 @@
       "category": "data",
       "summary": "Trim cells, drop empty rows and columns, remove duplicate rows and normalize headers; with no step flags every step runs",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "csv-cleaner"
       ]
@@ -1217,6 +1826,9 @@
       "category": "data",
       "summary": "Change the field separator of CSV data (comma, tab, semicolon, pipe) with correct quoting",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "csv-delimiter-converter",
         "tsv-to-csv",
@@ -1228,6 +1840,9 @@
       "category": "data",
       "summary": "Find, remove or extract duplicate CSV rows, comparing all columns or chosen ones",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "csv-dedupe"
       ]
@@ -1237,6 +1852,9 @@
       "category": "data",
       "summary": "Render CSV as an aligned text table or a Markdown table",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "csv-formatter",
         "csv-to-markdown"
@@ -1247,6 +1865,9 @@
       "category": "data",
       "summary": "Join several CSV columns into one with a separator",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": []
     },
     {
@@ -1254,6 +1875,9 @@
       "category": "data",
       "summary": "Report, drop or fill missing CSV values (empty, NA, N/A, null, None, NaN, -)",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "csv-missing-values"
       ]
@@ -1263,6 +1887,9 @@
       "category": "data",
       "summary": "Sort CSV rows by columns, filter them with conditions like `age >= 18` or `name contains ann`, and pick columns",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "csv-studio",
         "csv-sort",
@@ -1274,6 +1901,9 @@
       "category": "data",
       "summary": "Split one CSV column into several by a separator",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": []
     },
     {
@@ -1281,6 +1911,9 @@
       "category": "data",
       "summary": "Convert CSV to JSON objects, arrays or JSON Lines, optionally typing numbers, booleans and nulls",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "tsv-to-json"
       ]
@@ -1290,6 +1923,9 @@
       "category": "data",
       "summary": "Convert CSV to an Excel .xlsx workbook with a bold, frozen, filterable header, real numbers and sized columns",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "csv-to-excel",
         "tsv-to-xlsx"
@@ -1300,6 +1936,9 @@
       "category": "data",
       "summary": "Check CSV for ragged rows, quoting problems, blank lines and bad headers, with line numbers",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "csv-validator",
         "csv-lint"
@@ -1310,6 +1949,9 @@
       "category": "data",
       "summary": "Convert .env files to JSON or JSON to .env, with quotes, multi-line values, export and ${VAR} expansion",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "env-to-json",
         "dotenv-to-json",
@@ -1321,6 +1963,9 @@
       "category": "data",
       "summary": "Summarize a browser .har capture: requests, bytes, timing, status codes, slowest and largest requests, by domain and type",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "har-analyze",
         "har-viewer"
@@ -1331,6 +1976,9 @@
       "category": "data",
       "summary": "Extract a table from HTML to CSV, TSV or JSON, expanding colspan and rowspan and decoding entities",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "html-table-to-json",
         "html-table-extractor"
@@ -1341,9 +1989,28 @@
       "category": "data",
       "summary": "Convert INI files to JSON or JSON to INI, with sections, quoted values and key[] arrays",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "ini-to-json",
         "json-to-ini"
+      ]
+    },
+    {
+      "name": "jq",
+      "category": "data",
+      "summary": "Filter, sort, group and reshape JSON, JSON Lines, YAML or TOML with a jq program (select, map, sort_by, group_by, keys, length, string interpolation and the rest of the jq language)",
+      "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
+      "aliases": [
+        "jaq",
+        "json-filter",
+        "yaml-query",
+        "toml-query",
+        "jsonl-query"
       ]
     },
     {
@@ -1351,6 +2018,9 @@
       "category": "data",
       "summary": "Structural diff of two JSON documents with the JSON path of every change",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "json-compare"
       ]
@@ -1360,6 +2030,9 @@
       "category": "data",
       "summary": "Flatten nested JSON into a single object of path keys",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": []
     },
     {
@@ -1367,6 +2040,9 @@
       "category": "data",
       "summary": "Pretty-print or minify JSON with any indent, tabs and optional recursive key sorting",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "json-formatter",
         "json-beautifier",
@@ -1381,6 +2057,9 @@
       "category": "data",
       "summary": "Deep-merge JSON documents, or apply an RFC 7386 JSON Merge Patch where null deletes a key",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "json-merge-patch",
         "json-deep-merge"
@@ -1391,6 +2070,9 @@
       "category": "data",
       "summary": "Apply a JSON Patch (RFC 6902: add, remove, replace, move, copy, test) to a JSON document, all or nothing",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "json-patch-apply"
       ]
@@ -1400,6 +2082,9 @@
       "category": "data",
       "summary": "Create the JSON Patch (RFC 6902) that turns one JSON document into another",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "json-patch-create",
         "json-patch-generate"
@@ -1410,6 +2095,9 @@
       "category": "data",
       "summary": "Query JSON with a JSONPath expression (RFC 9535), like $.store.book[?@.price < 10].title",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "jsonpath",
         "json-query"
@@ -1420,6 +2108,9 @@
       "category": "data",
       "summary": "Generate a JSON Schema (draft 2020-12) from one or more JSON samples",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "json-schema-generator"
       ]
@@ -1429,6 +2120,9 @@
       "category": "data",
       "summary": "Encode JSON as a CBOR (RFC 8949) file, reporting the size saved",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "cbor-encode"
       ]
@@ -1438,6 +2132,9 @@
       "category": "data",
       "summary": "Convert a JSON array of objects (or JSON Lines) to CSV, flattening nested objects into dotted columns",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "json-to-tsv"
       ]
@@ -1447,6 +2144,9 @@
       "category": "data",
       "summary": "Encode JSON as a MessagePack file, reporting the size saved",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "msgpack-encode"
       ]
@@ -1456,6 +2156,9 @@
       "category": "data",
       "summary": "Show JSON as an indented tree with the type and size of every node",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "json-viewer"
       ]
@@ -1465,6 +2168,9 @@
       "category": "data",
       "summary": "Rebuild nested JSON from an object of path keys like a.b[0].c",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": []
     },
     {
@@ -1472,6 +2178,9 @@
       "category": "data",
       "summary": "Check JSON and report the line and column of the first error with a readable message",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "json-validator",
         "json-lint"
@@ -1482,6 +2191,9 @@
       "category": "data",
       "summary": "Convert a GitHub-flavored Markdown table to CSV, TSV or JSON, with inline formatting stripped",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "markdown-table-to-json",
         "md-table-to-csv"
@@ -1492,6 +2204,9 @@
       "category": "data",
       "summary": "Generate realistic fake records (users, orders, products, companies...) or rows from a field:type schema, as JSON, CSV, SQL or TypeScript; seedable",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "mock-data-generator",
         "fake-data",
@@ -1505,6 +2220,9 @@
       "category": "data",
       "summary": "Decode a MessagePack file (or a stream of values) to JSON, with binary, extension and timestamp values",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "msgpack-decode"
       ]
@@ -1514,6 +2232,9 @@
       "category": "data",
       "summary": "Convert NDJSON / JSON Lines to a JSON array, or a JSON array to one record per line",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "ndjson-to-json",
         "jsonl-to-json",
@@ -1527,6 +2248,9 @@
       "category": "data",
       "summary": "Percentiles of a list of numbers, and the percentile rank of a value",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "percentile-calculator"
       ]
@@ -1536,6 +2260,9 @@
       "category": "data",
       "summary": "Convert Java .properties files to JSON or JSON to .properties, with escapes, \\uXXXX and line continuations",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "properties-to-json",
         "json-to-properties"
@@ -1546,6 +2273,9 @@
       "category": "data",
       "summary": "Generate random person names, seedable, in several locales",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "random-name-generator"
       ]
@@ -1555,6 +2285,9 @@
       "category": "data",
       "summary": "Generate SQL INSERT statements (and optionally CREATE TABLE) from CSV or JSON for PostgreSQL, MySQL, SQLite or SQL Server",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "sql-insert-generator",
         "csv-to-sql",
@@ -1566,6 +2299,9 @@
       "category": "data",
       "summary": "Turn SQL INSERT statements (MySQL, PostgreSQL, SQLite dumps) back into CSV, TSV or typed JSON rows",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "sql-to-csv",
         "sql-insert-to-json"
@@ -1576,6 +2312,9 @@
       "category": "data",
       "summary": "Descriptive statistics: count, sum, mean, median, mode, range, variance, standard deviation, quartiles, IQR and outliers",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "standard-deviation",
         "standard-deviation-calculator",
@@ -1588,6 +2327,9 @@
       "category": "data",
       "summary": "Convert TOML to JSON or JSON to TOML",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "toml-to-json",
         "json-to-toml"
@@ -1598,6 +2340,9 @@
       "category": "data",
       "summary": "Convert Excel and OpenDocument spreadsheets (.xlsx, .xlsm, .xlsb, .xls, .ods) to CSV, TSV or JSON, one file per sheet",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "excel-to-csv",
         "ods-to-csv",
@@ -1610,6 +2355,9 @@
       "category": "data",
       "summary": "Pretty-print or minify XML, keeping comments, CDATA and mixed content intact",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "xml-formatter",
         "xml-beautifier",
@@ -1621,6 +2369,9 @@
       "category": "data",
       "summary": "Convert XML to JSON with attributes, text and repeated elements as arrays",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "xml-json-converter"
       ]
@@ -1630,6 +2381,9 @@
       "category": "data",
       "summary": "Check that XML is well-formed and report the line and column of the first error",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "xml-validator"
       ]
@@ -1639,6 +2393,9 @@
       "category": "data",
       "summary": "Validate and normalize YAML, reporting the line and column of syntax errors",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "yaml-formatter",
         "yaml-validator"
@@ -1649,6 +2406,9 @@
       "category": "data",
       "summary": "Convert YAML to JSON or JSON to YAML, with multi-document YAML and merge keys",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "yaml-to-json",
         "json-to-yaml",
@@ -1660,6 +2420,9 @@
       "category": "developer",
       "summary": "ASCII table with decimal, hex, octal, binary, character and control-code names",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "ascii-chart"
       ]
@@ -1669,6 +2432,9 @@
       "category": "developer",
       "summary": "Encode or decode base32 (RFC 4648 standard or extended hex, or Crockford)",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "base32-encoder",
         "base32-decoder"
@@ -1679,6 +2445,9 @@
       "category": "developer",
       "summary": "Encode or decode Base58 (Bitcoin, Ripple or Flickr alphabet), optionally with a Base58Check checksum",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "base58-encode",
         "base58-decode",
@@ -1690,6 +2459,9 @@
       "category": "developer",
       "summary": "Decode base64 or a data: URL; text is printed, binary data is saved to a file with the right extension",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "base64-decoder",
         "base64-to-file",
@@ -1701,6 +2473,9 @@
       "category": "developer",
       "summary": "Encode text or any file as base64, standard or URL-safe, optionally as a data URL",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "base64",
         "base64-encoder",
@@ -1712,6 +2487,9 @@
       "category": "developer",
       "summary": "Encode or decode Base85: Ascii85 (Adobe, with z for zero groups), ZeroMQ Z85 or RFC 1924 (git, Python b85)",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "ascii85",
         "z85",
@@ -1723,6 +2501,9 @@
       "category": "developer",
       "summary": "Translate Unix permissions between octal (755), symbolic (u=rwx,g=rx,o=rx) and ls form (rwxr-xr-x), or apply a umask",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "chmod-calculator",
         "umask-calculator"
@@ -1733,6 +2514,9 @@
       "category": "developer",
       "summary": "Split a CIDR block into smaller subnets by new prefix length or by count",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "cidr-splitter",
         "subnet-divider"
@@ -1743,6 +2527,9 @@
       "category": "developer",
       "summary": "List the Unicode code points of text (U+1F600, 0x41 or 65), or build text from code points",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "code-point-converter"
       ]
@@ -1752,6 +2539,9 @@
       "category": "developer",
       "summary": "Build a Conventional Commits message, or validate an existing one",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "commit-message",
         "commitlint"
@@ -1762,6 +2552,9 @@
       "category": "developer",
       "summary": "Explain a cron expression in plain English and list its next run times in a time zone",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "cron-helper",
         "cron-explainer",
@@ -1773,6 +2566,9 @@
       "category": "developer",
       "summary": "Pretty-print CSS one declaration per line, with strings, url() and comments kept intact",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "css-formatter",
         "css-beautifier"
@@ -1783,6 +2579,9 @@
       "category": "developer",
       "summary": "Minify CSS by removing comments and whitespace, leaving strings and url() untouched",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "css-minifier"
       ]
@@ -1792,6 +2591,9 @@
       "category": "developer",
       "summary": "Convert a curl command into fetch, axios, Python requests, Go, PHP, HTTPie or Rust reqwest code",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "curl-converter",
         "curl-to-fetch",
@@ -1808,6 +2610,9 @@
       "category": "developer",
       "summary": "Turn any file into a base64 data URI with its MIME type detected, ready for HTML, CSS or Markdown",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "image-to-base64",
         "file-to-base64",
@@ -1819,6 +2624,9 @@
       "category": "developer",
       "summary": "Turn an issue title into a clean git branch name such as feature/ABC-12-add-login",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "branch-name-generator"
       ]
@@ -1828,6 +2636,9 @@
       "category": "developer",
       "summary": "Searchable reference of everyday git commands, each with how to undo it",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "git-cheatsheet",
         "git-undo"
@@ -1838,6 +2649,9 @@
       "category": "developer",
       "summary": "Read owner, repo, branch, path and lines from any GitHub URL and build raw, clone, zip and API links",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "github-url-parser",
         "github-raw-url"
@@ -1848,6 +2662,9 @@
       "category": "developer",
       "summary": "Build a .gitignore from built-in templates (Node, Python, Go, Rust, Java, Next.js, Vite, macOS, Windows, JetBrains, VS Code...), merged without duplicates",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "gitignore-generator"
       ]
@@ -1857,6 +2674,9 @@
       "category": "developer",
       "summary": "Decode hexadecimal bytes (any spacing, 0x or \\x prefixes) back to text or a file",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "hex-decoder",
         "hex-to-text"
@@ -1867,9 +2687,27 @@
       "category": "developer",
       "summary": "Encode text or a file as hexadecimal bytes",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "hex-encoder",
         "text-to-hex"
+      ]
+    },
+    {
+      "name": "html-bundle",
+      "category": "developer",
+      "summary": "Combine HTML, CSS and JavaScript (inline text or files) into one self-contained HTML file that opens in any browser: linked stylesheets, scripts, images, fonts and CSS url() assets are inlined as data URIs, with optional minifying",
+      "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
+      "aliases": [
+        "html-playground",
+        "css-playground",
+        "html-inliner",
+        "single-file-html"
       ]
     },
     {
@@ -1877,6 +2715,9 @@
       "category": "developer",
       "summary": "Decode HTML entities (named, decimal and hex) back to plain characters",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "html-entity-decoder",
         "html-unescape"
@@ -1887,6 +2728,9 @@
       "category": "developer",
       "summary": "Escape text as HTML entities: just the special characters, or every non-ASCII character too",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "html-entities",
         "html-encoder",
@@ -1898,6 +2742,9 @@
       "category": "developer",
       "summary": "Pretty-print HTML with consistent indentation, keeping pre, textarea, script and style content intact",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "html-formatter",
         "html-beautifier"
@@ -1908,8 +2755,27 @@
       "category": "developer",
       "summary": "Minify HTML: drop comments and collapse whitespace, keeping pre and textarea exact and minifying inline CSS",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "html-minifier"
+      ]
+    },
+    {
+      "name": "http-client",
+      "category": "developer",
+      "summary": "Send a real HTTP or HTTPS request over the network (GET, POST, PUT, PATCH, DELETE, HEAD) with headers, query, JSON, form, raw, file or multipart bodies, basic or bearer auth, redirects and a timeout, then show the status, headers, timing and body. Also runs a pasted curl command. This is the only Kimoyo tool that reaches the network",
+      "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": true,
+      "aliases": [
+        "api-tester",
+        "rest-client",
+        "http-request",
+        "curl-runner",
+        "postman-alternative"
       ]
     },
     {
@@ -1917,6 +2783,9 @@
       "category": "developer",
       "summary": "Reference for common HTTP request, response and security headers with examples",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "http-headers-reference",
         "http-header-lookup"
@@ -1927,6 +2796,9 @@
       "category": "developer",
       "summary": "Generate an HTTP request as curl, fetch, axios, Python, Go, PHP, HTTPie or Rust code from method, URL, headers and body",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "curl-generator",
         "fetch-generator",
@@ -1940,6 +2812,9 @@
       "category": "developer",
       "summary": "Look up HTTP status codes by number, class (4xx) or keyword, or list them all",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "http-status-codes",
         "status-code-lookup"
@@ -1950,6 +2825,9 @@
       "category": "developer",
       "summary": "Convert an IP address between dotted, integer, hex, binary, IPv4-mapped IPv6 and reverse-DNS forms",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "ip-converter",
         "ip-to-decimal",
@@ -1961,6 +2839,9 @@
       "category": "developer",
       "summary": "Turn an IP range (start and end) into the smallest list of CIDR blocks",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "range-to-cidr"
       ]
@@ -1970,6 +2851,9 @@
       "category": "developer",
       "summary": "Escape text into a JSON string literal, or unescape a JSON string back to text",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "json-unescape",
         "json-stringify"
@@ -1980,6 +2864,9 @@
       "category": "developer",
       "summary": "Generate TypeScript interfaces from JSON samples, with optional fields and union types",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "json-to-ts",
         "json-to-interface"
@@ -1990,6 +2877,9 @@
       "category": "developer",
       "summary": "Inspect a JWK or JWKS: key type, size, curve, use, algorithm, private parts, RFC 7638 thumbprints and problems",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "jwks-inspect",
         "jwk-thumbprint"
@@ -2000,6 +2890,9 @@
       "category": "developer",
       "summary": "Decode a JSON Web Token: header, claims, issued/expiry times and status, with optional signature verification",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "jwt-decoder",
         "jwt-inspect",
@@ -2011,9 +2904,25 @@
       "category": "developer",
       "summary": "Create a signed JSON Web Token with HS256/384/512, RS256/384/512, PS256/384/512, ES256/384 or EdDSA",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "jwt-generator",
         "jwt-encode"
+      ]
+    },
+    {
+      "name": "keyboard-test",
+      "category": "developer",
+      "summary": "Show every key press with its name, modifiers and the raw bytes the terminal sends, until Esc or Ctrl+C",
+      "writesFiles": false,
+      "terminal": true,
+      "device": false,
+      "network": false,
+      "aliases": [
+        "keyboard-tester",
+        "key-codes"
       ]
     },
     {
@@ -2021,6 +2930,9 @@
       "category": "developer",
       "summary": "Find the MIME type for a file extension or name, or the extensions for a MIME type",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "mime-type-lookup",
         "mime-types"
@@ -2031,6 +2943,9 @@
       "category": "developer",
       "summary": "Generate compact, URL-safe Nano IDs with a custom size or alphabet",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "nanoid-generator"
       ]
@@ -2040,6 +2955,9 @@
       "category": "developer",
       "summary": "Convert whole numbers of any size between bases 2 to 36 (binary, octal, decimal, hex, base36...)",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "number-base-converter",
         "base-converter",
@@ -2054,6 +2972,9 @@
       "category": "developer",
       "summary": "Convert internationalized domain names and URLs to Punycode (xn--) and back, using IDNA (UTS 46) rules",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "idn",
         "idn-to-ascii",
@@ -2065,6 +2986,9 @@
       "category": "developer",
       "summary": "Build a URL query string from a JSON object, with arrays and nested objects",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "query-string-builder"
       ]
@@ -2074,6 +2998,9 @@
       "category": "developer",
       "summary": "Parse a query string or URL into JSON; repeated and key[] parameters become arrays, a[b] nests",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "query-string-parser",
         "query-params"
@@ -2084,6 +3011,9 @@
       "category": "developer",
       "summary": "Generate random strings from letters, digits, hex, symbols or your own alphabet",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "random-string-generator",
         "random-token"
@@ -2094,6 +3024,9 @@
       "category": "developer",
       "summary": "Escape text so it matches literally inside a regular expression",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "escape-regex"
       ]
@@ -2103,6 +3036,9 @@
       "category": "developer",
       "summary": "Pull out every match of a regular expression, or one capture group of it, one per line",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "regex-match-extractor",
         "regex-extractor"
@@ -2113,6 +3049,9 @@
       "category": "developer",
       "summary": "Ready-made regular expressions for emails, URLs, IPs, dates, UUIDs, colors, phones, postal codes, semver and more; list, show or test them",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "common-regex",
         "regex-cheatsheet"
@@ -2123,6 +3062,9 @@
       "category": "developer",
       "summary": "Split text wherever a regular expression matches",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "regex-splitter"
       ]
@@ -2132,6 +3074,9 @@
       "category": "developer",
       "summary": "Run a regular expression against text and list every match with positions, numbered and named groups",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "regex-tester",
         "regex-match"
@@ -2142,6 +3087,9 @@
       "category": "developer",
       "summary": "Increment a version the way npm version does: major, minor, patch, pre* or prerelease",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "version-bump"
       ]
@@ -2151,6 +3099,9 @@
       "category": "developer",
       "summary": "Compare two semantic versions, or sort a list of them, using semver precedence",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "semver-sort"
       ]
@@ -2160,6 +3111,9 @@
       "category": "developer",
       "summary": "Parse a semantic version into major, minor, patch, prerelease and build, with its next versions",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "semver-parser",
         "semver-validate"
@@ -2170,6 +3124,9 @@
       "category": "developer",
       "summary": "Check versions against an npm range (^1.2, ~1.2.3, >=1 <2, 1.x, 1 - 2, ||) and find the best match",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "semver-calculator",
         "semver-checker",
@@ -2181,6 +3138,9 @@
       "category": "developer",
       "summary": "Pretty-print SQL with indentation and optional keyword case",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "sql-formatter",
         "sql-beautifier"
@@ -2191,6 +3151,9 @@
       "category": "developer",
       "summary": "Turn a list of values into a SQL IN (...) clause with correct quoting",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": []
     },
     {
@@ -2198,6 +3161,9 @@
       "category": "developer",
       "summary": "Minify SQL: strip comments and collapse whitespace, keeping strings and quoted names intact",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "sql-minifier"
       ]
@@ -2207,6 +3173,9 @@
       "category": "developer",
       "summary": "IPv4 and IPv6 subnet calculator: network, broadcast, masks, host range, address count and type",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "subnet-calculator",
         "ip-subnet-calculator",
@@ -2215,10 +3184,26 @@
       ]
     },
     {
+      "name": "system-info",
+      "category": "developer",
+      "summary": "Describe this machine and terminal: OS, version, architecture, CPU, memory, terminal size and colors, locale, time zone and Kimoyo version",
+      "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
+      "aliases": [
+        "browser-info",
+        "device-info"
+      ]
+    },
+    {
       "name": "text-codes",
       "category": "developer",
       "summary": "Convert text to binary, octal, decimal (ASCII) or hex codes and back",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "binary-converter",
         "text-to-binary",
@@ -2233,6 +3218,9 @@
       "category": "developer",
       "summary": "Convert between Unix time (s, ms, us, ns), ISO 8601, RFC 2822 and HTTP dates in any IANA time zone, with relative time",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "timestamp-converter",
         "unix-timestamp",
@@ -2244,6 +3232,9 @@
       "category": "developer",
       "summary": "Escape text as \\u sequences (JS, ES6, Python, Rust, CSS, HTML) or decode any of those escapes",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "unicode-converter",
         "unicode-unescape"
@@ -2254,6 +3245,9 @@
       "category": "developer",
       "summary": "Show every character's code point, name, category, UTF-8 bytes and UTF-16 units",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "unicode-inspector",
         "character-info"
@@ -2264,6 +3258,9 @@
       "category": "developer",
       "summary": "Strip utm_ and other tracking parameters (fbclid, gclid, msclkid, mc_eid, igshid...) from every URL in the text",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "url-cleaner",
         "utm-cleaner",
@@ -2275,6 +3272,9 @@
       "category": "developer",
       "summary": "Decode percent-encoded URL text; malformed escapes are left as they are",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "url-decoder",
         "percent-decode"
@@ -2285,6 +3285,9 @@
       "category": "developer",
       "summary": "Percent-encode text for URLs: a component, a whole URI, form data or every reserved character",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "url-encoder",
         "percent-encode"
@@ -2295,6 +3298,9 @@
       "category": "developer",
       "summary": "Split a URL into scheme, user, host, port, path segments, query parameters and fragment",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "url-parser"
       ]
@@ -2304,6 +3310,9 @@
       "category": "developer",
       "summary": "Parse a User-Agent string into browser, engine, operating system and device",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "user-agent-parser",
         "ua-parser"
@@ -2314,6 +3323,9 @@
       "category": "developer",
       "summary": "Add utm_source, utm_medium, utm_campaign and other campaign parameters to a URL",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "utm-builder",
         "campaign-url-builder"
@@ -2324,6 +3336,9 @@
       "category": "developer",
       "summary": "Generate UUIDs: random v4, time-ordered v7, name-based v5, nil or max, in several formats",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "uuid-generator",
         "guid-generator",
@@ -2337,6 +3352,9 @@
       "category": "developer",
       "summary": "Validate a UUID and show its version, variant, embedded timestamp and other forms",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "uuid-validator",
         "uuid-parser"
@@ -2347,6 +3365,9 @@
       "category": "text",
       "summary": "Convert text between camelCase, snake_case, kebab-case, Title Case and other cases",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "case-converter",
         "camel-case",
@@ -2367,6 +3388,9 @@
       "category": "text",
       "summary": "Remove repeated lines, keeping the first of each",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "remove-duplicate-lines"
       ]
@@ -2376,6 +3400,9 @@
       "category": "text",
       "summary": "Find accidental doubled words like \"the the\"",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "duplicate-word-finder"
       ]
@@ -2385,6 +3412,9 @@
       "category": "text",
       "summary": "Pull URLs, emails, numbers, phone numbers, hashtags, mentions or IP addresses out of text",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "extract-urls",
         "extract-emails",
@@ -2399,6 +3429,9 @@
       "category": "text",
       "summary": "Find and replace text with plain or regular-expression search",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": []
     },
     {
@@ -2406,13 +3439,36 @@
       "category": "text",
       "summary": "Convert HTML to clean Markdown",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": []
+    },
+    {
+      "name": "latex-math",
+      "category": "text",
+      "summary": "Render LaTeX math (inline or display: fractions, roots, matrices, Greek, operators, aligned and cases environments) to SVG, PNG or PDF. It typesets math formulas only, not full LaTeX documents",
+      "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
+      "aliases": [
+        "latex-editor",
+        "latex-to-svg",
+        "latex-to-png",
+        "latex-to-pdf",
+        "equation-editor",
+        "math-to-image"
+      ]
     },
     {
       "name": "line-numbers",
       "category": "text",
       "summary": "Add or remove line numbers",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": []
     },
     {
@@ -2420,6 +3476,9 @@
       "category": "text",
       "summary": "Generate placeholder words, sentences or paragraphs",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": []
     },
     {
@@ -2427,6 +3486,9 @@
       "category": "text",
       "summary": "Reformat Markdown consistently: headings, lists, emphasis, code fences and tables",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "markdown-formatter"
       ]
@@ -2436,6 +3498,9 @@
       "category": "text",
       "summary": "List every link and image in a Markdown document",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "markdown-link-extractor"
       ]
@@ -2445,6 +3510,9 @@
       "category": "text",
       "summary": "Convert Markdown (with tables, task lists and footnotes) to HTML",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "markdown-preview"
       ]
@@ -2454,13 +3522,32 @@
       "category": "text",
       "summary": "Generate a linked table of contents from Markdown headings",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": []
+    },
+    {
+      "name": "markdown-view",
+      "category": "text",
+      "summary": "Render Markdown for the terminal: styled headings, lists, quotes, tables, links and highlighted code blocks",
+      "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
+      "aliases": [
+        "markdown-editor",
+        "markdown-viewer"
+      ]
     },
     {
       "name": "morse-code",
       "category": "text",
       "summary": "Convert text to Morse code or Morse code back to text",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": []
     },
     {
@@ -2468,6 +3555,9 @@
       "category": "text",
       "summary": "Turn Unicode-styled text (bold, italic, circled, small caps...) back into normal letters",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "fancy-to-plain-text"
       ]
@@ -2477,6 +3567,9 @@
       "category": "text",
       "summary": "Turn curly quotes and apostrophes into straight ones, or the reverse",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "smart-quotes"
       ]
@@ -2486,6 +3579,9 @@
       "category": "text",
       "summary": "Delete blank and whitespace-only lines",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": []
     },
     {
@@ -2493,6 +3589,9 @@
       "category": "text",
       "summary": "Collapse runs of spaces and tabs into one space",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": []
     },
     {
@@ -2500,6 +3599,9 @@
       "category": "text",
       "summary": "Find phrases of two or more words that appear more than once",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "repeated-phrase-finder"
       ]
@@ -2509,6 +3611,9 @@
       "category": "text",
       "summary": "Reverse the order of lines",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": []
     },
     {
@@ -2516,6 +3621,9 @@
       "category": "text",
       "summary": "Reverse text by characters or by words",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": []
     },
     {
@@ -2523,6 +3631,9 @@
       "category": "text",
       "summary": "Rotate letters by 13 (or any shift), the classic Caesar cipher",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "caesar-cipher"
       ]
@@ -2532,6 +3643,9 @@
       "category": "text",
       "summary": "Randomize the order of lines",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": []
     },
     {
@@ -2539,6 +3653,9 @@
       "category": "text",
       "summary": "Turn a title into a clean URL slug",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "slug-generator"
       ]
@@ -2548,6 +3665,9 @@
       "category": "text",
       "summary": "Sort lines alphabetically, naturally, numerically or by length",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": []
     },
     {
@@ -2555,6 +3675,9 @@
       "category": "text",
       "summary": "Remove HTML tags and decode entities, leaving plain text",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "strip-html-tags"
       ]
@@ -2564,6 +3687,9 @@
       "category": "text",
       "summary": "Clean pasted text: normalize line endings, remove invisible characters, collapse spaces and blank lines",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "text-cleaner"
       ]
@@ -2573,6 +3699,9 @@
       "category": "text",
       "summary": "Compare two texts and show the differences as a unified diff",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "diff-checker",
         "markdown-diff"
@@ -2583,6 +3712,9 @@
       "category": "text",
       "summary": "Count words, characters, bytes, lines, sentences and paragraphs, with reading time and readability",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "word-counter",
         "character-counter",
@@ -2598,6 +3730,9 @@
       "category": "text",
       "summary": "Remove spaces and tabs at the start and/or end of every line",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": []
     },
     {
@@ -2605,6 +3740,9 @@
       "category": "text",
       "summary": "Reveal tabs, non-breaking spaces, zero-width and other invisible characters",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": []
     },
     {
@@ -2612,6 +3750,9 @@
       "category": "text",
       "summary": "Most used words, with common stop words optionally ignored",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": []
     },
     {
@@ -2619,6 +3760,9 @@
       "category": "design",
       "summary": "Make every iOS (AppIcon.appiconset with Contents.json) and Android launcher icon size from one image",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "ios-app-icon",
         "android-app-icon"
@@ -2629,6 +3773,9 @@
       "category": "design",
       "summary": "Make layered waves, peaks, blobs or ring backgrounds from a palette",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "wave-generator",
         "blob-background"
@@ -2639,6 +3786,9 @@
       "category": "design",
       "summary": "Generate a CSS border-radius with per-corner values and the shortest shorthand",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "border-radius-generator",
         "css-border-radius"
@@ -2649,6 +3799,9 @@
       "category": "design",
       "summary": "Fluid CSS clamp() that scales a size between two viewport widths, with sizes at common screens",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "responsive-font-calculator",
         "css-clamp-generator",
@@ -2660,6 +3813,9 @@
       "category": "design",
       "summary": "Turn source code into a shareable image with a window frame, syntax colors and the bundled mono font",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "code-screenshot",
         "carbon-image"
@@ -2670,6 +3826,9 @@
       "category": "design",
       "summary": "Show how an image looks with protanopia, deuteranopia, tritanopia or achromatopsia (Machado 2009 model)",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "image-color-blindness",
         "colorblind-simulator"
@@ -2680,6 +3839,9 @@
       "category": "design",
       "summary": "Find the dominant colors of an image with k-means, as hex codes with shares, and optionally a swatch PNG",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "image-palette",
         "palette-from-image"
@@ -2690,6 +3852,9 @@
       "category": "design",
       "summary": "Convert any CSS color to hex, rgb, hsl, hsv, hwb, cmyk, lab, lch, oklab and oklch, with the nearest named color",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "color-converter",
         "hex-to-rgb",
@@ -2709,6 +3874,9 @@
       "category": "design",
       "summary": "WCAG 2 contrast ratio of two colors with AA and AAA results, and a passing color suggestion",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "color-contrast-checker",
         "wcag-contrast-checker",
@@ -2720,6 +3888,9 @@
       "category": "design",
       "summary": "Generate an organic blob as an SVG path and as a CSS border-radius shape",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "blob-generator",
         "svg-blob-generator"
@@ -2730,6 +3901,9 @@
       "category": "design",
       "summary": "Generate a styled button: CSS with hover, active and focus states plus the HTML",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "button-generator"
       ]
@@ -2739,6 +3913,9 @@
       "category": "design",
       "summary": "Build linear, radial or conic CSS gradients from a list of colors",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "css-gradient-generator",
         "linear-gradient",
@@ -2751,6 +3928,9 @@
       "category": "design",
       "summary": "Generate a grain or noise texture as an inline SVG data URI for CSS backgrounds",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "grain-generator"
       ]
@@ -2760,6 +3940,9 @@
       "category": "design",
       "summary": "Generate pure-CSS background patterns: dots, grid, lines, stripes, checkerboard, zigzag",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "background-pattern-generator",
         "css-background-pattern"
@@ -2770,6 +3953,9 @@
       "category": "design",
       "summary": "Generate a CSS box-shadow, optionally as smooth stacked layers",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "box-shadow-generator",
         "css-box-shadow",
@@ -2781,6 +3967,9 @@
       "category": "design",
       "summary": "Turn an image or SVG into favicon.ico, PNG icons, an Apple touch icon and a web manifest",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "ico-generator"
       ]
@@ -2790,6 +3979,9 @@
       "category": "design",
       "summary": "Read a TTF, OTF or TTC font's names, metrics, glyph count, variable axes, OpenType features and script coverage, with an optional sample image",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "font-info",
         "font-preview"
@@ -2800,6 +3992,9 @@
       "category": "design",
       "summary": "Curated heading and body Google Font pairs with ready @import and CSS",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "font-pairing-generator",
         "google-font-pairs"
@@ -2810,6 +4005,9 @@
       "category": "design",
       "summary": "Generate frosted-glass CSS with backdrop blur, translucent fill and a light border",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "glassmorphism"
       ]
@@ -2819,6 +4017,9 @@
       "category": "design",
       "summary": "Golden ratio (1.618) companions of a number: larger, smaller, split and a phi sequence",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "golden-ratio-calculator"
       ]
@@ -2828,6 +4029,9 @@
       "category": "design",
       "summary": "Make a linear or radial gradient image from any colors, as PNG, JPG, WebP or SVG, with the matching CSS",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "gradient-generator",
         "gradient-wallpaper"
@@ -2838,6 +4042,9 @@
       "category": "design",
       "summary": "Column and gutter widths for a layout grid, every column span, and the CSS grid rule",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "css-grid-calculator",
         "column-width-calculator"
@@ -2848,6 +4055,9 @@
       "category": "design",
       "summary": "Make a soft mesh gradient of blurred color blobs, with optional film grain",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "aurora-gradient"
       ]
@@ -2857,6 +4067,9 @@
       "category": "design",
       "summary": "Generate neo-brutalist CSS: thick borders, hard offset shadows and a pressable hover",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "neubrutalism-generator"
       ]
@@ -2866,6 +4079,9 @@
       "category": "design",
       "summary": "Generate soft-UI (neumorphism) CSS with paired light and dark shadows",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "neumorphism"
       ]
@@ -2875,6 +4091,9 @@
       "category": "design",
       "summary": "Make film grain, cloud or turbulence noise textures (seamless) over a base color",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "noise-texture-generator",
         "film-grain-texture"
@@ -2885,6 +4104,9 @@
       "category": "design",
       "summary": "Build color harmonies, tints, shades or a 50 to 950 scale from one color, as hex and CSS variables",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "color-palette-generator",
         "color-scale-generator",
@@ -2904,6 +4126,9 @@
       "category": "design",
       "summary": "Make seamless dot, grid, stripe, diagonal, checker, zigzag, cross, triangle, wave or ring patterns",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "seamless-pattern"
       ]
@@ -2913,6 +4138,9 @@
       "category": "design",
       "summary": "Make a placeholder image of any size with its dimensions or custom text, as PNG, JPG, WebP or SVG",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "dummy-image"
       ]
@@ -2922,6 +4150,9 @@
       "category": "design",
       "summary": "Convert between px, rem and em for one or many values",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "rem-to-px",
         "px-to-em",
@@ -2934,6 +4165,9 @@
       "category": "design",
       "summary": "Generate random colors from a secure random source",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "random-color-generator"
       ]
@@ -2943,6 +4177,9 @@
       "category": "design",
       "summary": "Frame a screenshot in a browser window, macOS or Windows window, phone or laptop, on a backdrop with a shadow",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "browser-mockup",
         "macos-window-frame",
@@ -2957,6 +4194,9 @@
       "category": "design",
       "summary": "Spacing scale (linear, geometric or Tailwind-style) as px, rem and CSS variables",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "spacing-scale-generator",
         "spacing-system"
@@ -2967,6 +4207,9 @@
       "category": "design",
       "summary": "Pack images into one PNG sprite sheet with matching CSS classes and a JSON frame map",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "css-sprite-generator"
       ]
@@ -2976,6 +4219,9 @@
       "category": "design",
       "summary": "Report an SVG's size, viewBox, element counts, colors, fonts, embedded images and risky content",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": []
     },
     {
@@ -2983,6 +4229,9 @@
       "category": "design",
       "summary": "Shrink SVG files: drop comments, metadata and editor junk, round numbers and collapse whitespace",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "svg-tools",
         "svg-minifier"
@@ -2993,6 +4242,9 @@
       "category": "design",
       "summary": "Render SVG files to PNG, JPG or WebP at any size, with the bundled fonts",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "svg-rasterizer"
       ]
@@ -3002,6 +4254,9 @@
       "category": "design",
       "summary": "Make a favicon set from a letter, initials or an emoji on a colored shape",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "emoji-favicon",
         "letter-favicon"
@@ -3012,6 +4267,9 @@
       "category": "design",
       "summary": "Generate CSS text-shadow: custom, glow, neon, outline or 3D",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "css-text-shadow",
         "neon-text-generator"
@@ -3022,6 +4280,9 @@
       "category": "design",
       "summary": "Modular type scale from a base size and ratio, as px, rem and CSS variables",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "type-scale-generator",
         "modular-scale",
@@ -3033,6 +4294,9 @@
       "category": "design",
       "summary": "Convert a size between px, vw, vh, vmin, vmax and rem for a given viewport",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "px-to-vw",
         "vw-to-px",
@@ -3044,6 +4308,9 @@
       "category": "files",
       "summary": "Rename many files with a pattern, find and replace, numbering and case changes; previews unless apply is set",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "bulk-rename",
         "file-renamer"
@@ -3054,6 +4321,9 @@
       "category": "files",
       "summary": "Compress single files with gzip, xz, bzip2 or zstd, streaming with bounded memory",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "gzip",
         "xz-compress",
@@ -3067,6 +4337,9 @@
       "category": "files",
       "summary": "Make a contact sheet: a grid of labeled thumbnails of many images in one picture",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": []
     },
     {
@@ -3074,6 +4347,9 @@
       "category": "files",
       "summary": "Decompress gzip, xz, bzip2 or zstd files, detecting the format from the content; a corrupt or truncated stream is reported and nothing is written",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "gunzip",
         "unxz",
@@ -3087,6 +4363,9 @@
       "category": "files",
       "summary": "Decrypt a file made by encrypt-file; a wrong password is reported and nothing is written",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "file-decryption",
         "aes-file-decrypt"
@@ -3097,6 +4376,9 @@
       "category": "files",
       "summary": "Find identical files in a folder by size, then by BLAKE3 hash",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "duplicate-file-finder",
         "find-duplicates"
@@ -3107,6 +4389,9 @@
       "category": "files",
       "summary": "Encrypt a file with a password using AES-256-GCM and Argon2id, streaming in chunks",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "file-encryption",
         "aes-file-encrypt"
@@ -3117,6 +4402,9 @@
       "category": "files",
       "summary": "Compare two files byte for byte and report the first difference",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "binary-diff",
         "file-diff"
@@ -3127,6 +4415,9 @@
       "category": "files",
       "summary": "Compute MD5, SHA-1, SHA-2, SHA-3, BLAKE3, CRC32 or xxHash checksums of files in parallel, and verify them against an expected digest",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "checksum-calculator",
         "checksum-verifier",
@@ -3139,6 +4430,9 @@
       "category": "files",
       "summary": "Show a file's size, real type from its content, MIME, timestamps, permissions and hashes",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "file-info",
         "file-metadata-viewer"
@@ -3149,6 +4443,9 @@
       "category": "files",
       "summary": "Detect file types from magic bytes rather than the extension, and flag mismatched extensions",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "mime-type-detector",
         "file-signature-checker"
@@ -3159,6 +4456,9 @@
       "category": "files",
       "summary": "Walk a folder and report totals by type and extension, the largest files and the deepest paths",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "file-size-analyzer",
         "disk-usage-analyzer"
@@ -3169,6 +4469,9 @@
       "category": "files",
       "summary": "Hex dump part of a file with offsets and an ASCII column, and search for text or bytes",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "hex-dump"
       ]
@@ -3178,6 +4481,9 @@
       "category": "files",
       "summary": "Create a .tar, .tar.gz, .tar.xz, .tar.bz2 or .tar.zst archive from files and folders",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "tar-gz-create",
         "tar-xz-create",
@@ -3190,6 +4496,9 @@
       "category": "files",
       "summary": "Extract a tar archive (plain, .tar.gz, .tar.xz, .tar.bz2 or .tar.zst) safely: entries that escape the folder are refused and existing files are kept unless overwrite is set",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "untar"
       ]
@@ -3199,6 +4508,9 @@
       "category": "files",
       "summary": "List the entries of a tar archive, plain or compressed with gzip, xz, bzip2 or zstd, and check that it reads cleanly",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "tar-browser"
       ]
@@ -3208,6 +4520,9 @@
       "category": "files",
       "summary": "Create a ZIP archive from files and folders, keeping folder structure, permissions and dates",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "zip-files",
         "zip-folder"
@@ -3218,6 +4533,9 @@
       "category": "files",
       "summary": "Extract a ZIP archive safely: entries that escape the folder are refused and existing files are kept unless overwrite is set",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "unzip",
         "zip-extractor"
@@ -3228,6 +4546,9 @@
       "category": "files",
       "summary": "List the entries of a ZIP archive with sizes and compression ratios, and test their integrity",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "zip-tool",
         "zip-browser",
@@ -3239,6 +4560,9 @@
       "category": "security",
       "summary": "Decode X.509 certificates, chains and certificate signing requests (PEM or DER): subject, issuer, validity, names, key, extensions and fingerprints",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "x509-decoder",
         "ssl-certificate-decoder",
@@ -3250,6 +4574,9 @@
       "category": "security",
       "summary": "Decrypt Base64 produced by encrypt-text or encrypt-file back into text",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": []
     },
     {
@@ -3257,13 +4584,9 @@
       "category": "security",
       "summary": "Encrypt text with a password (AES-256-GCM, Argon2id) into Base64 that decrypt-text reverses",
       "writesFiles": false,
-      "aliases": []
-    },
-    {
-      "name": "exif-remover",
-      "category": "security",
-      "summary": "Strip GPS location, camera serials and all other EXIF/XMP metadata from photos losslessly before sharing them",
-      "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": []
     },
     {
@@ -3271,6 +4594,9 @@
       "category": "security",
       "summary": "Read every EXIF field in a photo and flag privacy-sensitive ones such as GPS location and serial numbers",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": []
     },
     {
@@ -3278,6 +4604,9 @@
       "category": "security",
       "summary": "Hash text with MD5, SHA-1, SHA-2, SHA-3, BLAKE3, CRC32 or xxHash, or compute an HMAC with a key",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": []
     },
     {
@@ -3285,6 +4614,9 @@
       "category": "security",
       "summary": "Generate Ed25519, ECDSA P-256 or RSA key pairs as OpenSSH, PEM (PKCS#8 and SPKI) or JWK; private keys are written with owner-only permissions",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "ssh-key-generator",
         "rsa-key-generator",
@@ -3296,6 +4628,9 @@
       "category": "security",
       "summary": "Generate Diceware passphrases from the EFF large or short word list",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "diceware"
       ]
@@ -3305,6 +4640,9 @@
       "category": "security",
       "summary": "Generate strong random passwords from chosen character sets, with their entropy",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "random-password",
         "strong-password-generator"
@@ -3315,6 +4653,9 @@
       "category": "security",
       "summary": "Hash a password with Argon2id or bcrypt for storing in a database, or check a password against an existing $argon2 or $2b$ hash",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "bcrypt-generator",
         "argon2-hash",
@@ -3326,6 +4667,9 @@
       "category": "security",
       "summary": "Rate a password with zxcvbn: score 0 to 4, estimated guesses, crack times and advice",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "password-checker"
       ]
@@ -3335,6 +4679,9 @@
       "category": "security",
       "summary": "Generate random numeric PINs, optionally avoiding repeated and sequential digits",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": []
     },
     {
@@ -3342,6 +4689,9 @@
       "category": "security",
       "summary": "Generate cryptographically random secrets and API keys as hex, Base64 or Base64URL",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "random-hex",
         "random-base64",
@@ -3349,10 +4699,27 @@
       ]
     },
     {
+      "name": "secret-scanner",
+      "category": "security",
+      "summary": "Find leaked secrets in text, logs, .env, JSON and HAR files: API keys and tokens (AWS, GitHub, Slack, Stripe, Google, OpenAI, Anthropic, npm), private keys, JWTs, Authorization headers, cookies and passwords, with the file, line, column and JSON path of each; secrets are shown only as a short preview",
+      "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
+      "aliases": [
+        "secrets-scan",
+        "har-secrets",
+        "leak-detector"
+      ]
+    },
+    {
       "name": "text-redact",
       "category": "security",
       "summary": "Mask emails, phone numbers, card numbers, IPs, URLs and custom words in text",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "text-redactor"
       ]
@@ -3362,6 +4729,9 @@
       "category": "security",
       "summary": "Show the current TOTP two-factor code from a Base32 secret or otpauth:// URI, or create a new secret",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "2fa-code-generator",
         "otp-generator"
@@ -3372,6 +4742,9 @@
       "category": "business",
       "summary": "Make Code 128, EAN-13, UPC-A, EAN-8 or Code 39 barcodes with check digits, as PNG, SVG, JPG or WebP",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "ean-barcode",
         "upc-barcode",
@@ -3383,6 +4756,9 @@
       "category": "business",
       "summary": "Units and revenue needed to break even, contribution margin, and units for a target profit",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "break-even-point"
       ]
@@ -3392,6 +4768,9 @@
       "category": "business",
       "summary": "Create a professional invoice, receipt, quote, bill, expense report, packing slip, purchase order, proforma or credit note as PDF",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "invoice-generator",
         "receipt-generator",
@@ -3410,6 +4789,9 @@
       "category": "business",
       "summary": "Sales commission at a flat rate or in tiers, plus base pay",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "sales-commission-calculator"
       ]
@@ -3419,6 +4801,9 @@
       "category": "business",
       "summary": "Conversion rate from conversions and visitors, with cost per conversion",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "conversion-rate-calculator"
       ]
@@ -3428,6 +4813,9 @@
       "category": "business",
       "summary": "Cost per click: give any two of cost, clicks and CPC to get the third",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "cost-per-click"
       ]
@@ -3437,6 +4825,9 @@
       "category": "business",
       "summary": "Cost per thousand impressions: give any two of cost, impressions and CPM to get the third",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "cost-per-mille"
       ]
@@ -3446,6 +4837,9 @@
       "category": "business",
       "summary": "Click-through rate from clicks and impressions",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "click-through-rate"
       ]
@@ -3455,6 +4849,9 @@
       "category": "business",
       "summary": "Hourly and day rate needed to reach a take-home income after expenses, taxes, time off and non-billable hours",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "hourly-rate-calculator"
       ]
@@ -3464,6 +4861,9 @@
       "category": "business",
       "summary": "Selling price from cost and a markup percent, or from a target margin",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "price-from-margin"
       ]
@@ -3473,6 +4873,9 @@
       "category": "business",
       "summary": "Profit, gross margin and markup from cost and selling price",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "profit-margin-calculator",
         "margin-calculator"
@@ -3483,6 +4886,9 @@
       "category": "business",
       "summary": "Revenue from price and units sold, with optional cost per unit for gross profit",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "sales-revenue-calculator"
       ]
@@ -3492,6 +4898,9 @@
       "category": "business",
       "summary": "Return on ad spend, with break-even ROAS from your profit margin",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "return-on-ad-spend"
       ]
@@ -3501,6 +4910,9 @@
       "category": "business",
       "summary": "Return on investment, net gain and annualized ROI",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "return-on-investment"
       ]
@@ -3510,6 +4922,9 @@
       "category": "business",
       "summary": "Convert pay between hourly, daily, weekly, biweekly, semimonthly, monthly and annual",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "hourly-to-salary",
         "salary-to-hourly",
@@ -3521,6 +4936,9 @@
       "category": "business",
       "summary": "Lift a handwritten signature off a photo or scan onto a transparent background, cropped tight",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": []
     },
     {
@@ -3528,6 +4946,9 @@
       "category": "business",
       "summary": "Add VAT, GST or sales tax to a net price, or remove it from a gross price",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "gst-calculator",
         "sales-tax-calculator",
@@ -3540,6 +4961,9 @@
       "category": "social",
       "summary": "Style text with Unicode letters (bold, italic, script, bubble, small caps, upside down...) that paste anywhere",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "fancy-text-generator",
         "bold-text-generator",
@@ -3556,6 +4980,9 @@
       "category": "social",
       "summary": "Turn words or phrases into clean, unique #CamelCase hashtags",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "hashtag-formatter"
       ]
@@ -3565,6 +4992,9 @@
       "category": "social",
       "summary": "Keep blank lines in Instagram and LinkedIn posts by filling them with an invisible character",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "caption-formatter"
       ]
@@ -3574,6 +5004,9 @@
       "category": "social",
       "summary": "Crop a photo into a circle, rounded or square profile picture with optional ring and background",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "avatar-maker"
       ]
@@ -3583,6 +5016,9 @@
       "category": "social",
       "summary": "Count characters the way X, Threads, Bluesky, Mastodon, Instagram, LinkedIn and others do, with limits",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "social-character-counter"
       ]
@@ -3590,8 +5026,11 @@
     {
       "name": "social-image-maker",
       "category": "social",
-      "summary": "Make Open Graph, Instagram, X, LinkedIn, YouTube and other social images from a title, subtitle, logo and background",
+      "summary": "Design Open Graph, Instagram, X, LinkedIn, YouTube and other social graphics from a title, subtitle, logo and background (a background photo is darkened so the text stays legible); to only resize or crop a photo to a platform size without text, use social-image-resizer",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "og-image-maker",
         "instagram-post-image",
@@ -3608,8 +5047,11 @@
     {
       "name": "social-image-resizer",
       "category": "social",
-      "summary": "Fit a photo to a social platform size with a blurred or solid background, or crop it, with optional safe-area guides",
+      "summary": "Fit a photo to a social platform size (Instagram post or story, X, LinkedIn, YouTube and more) with a blurred or solid background, or crop it, keeping the photo unchanged otherwise, with optional safe-area guides; to add a headline or logo, use social-image-maker",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "social-media-resizer"
       ]
@@ -3619,6 +5061,9 @@
       "category": "social",
       "summary": "Split long text into numbered posts that fit a platform's limit",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": []
     },
     {
@@ -3626,6 +5071,9 @@
       "category": "utilities",
       "summary": "Add or subtract years, months, weeks, days, hours and minutes to a date",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "date-calculator",
         "add-subtract-days",
@@ -3637,6 +5085,9 @@
       "category": "utilities",
       "summary": "Exact age in years, months and days, totals in months, weeks and days, and the next birthday",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "birthday-calculator"
       ]
@@ -3646,6 +5097,9 @@
       "category": "utilities",
       "summary": "Write a money amount in words for cheques and invoices, in many currencies with international or Indian grouping",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "check-writer",
         "cheque-amount-in-words",
@@ -3657,6 +5111,9 @@
       "category": "utilities",
       "summary": "Simplify width x height to an aspect ratio, find the nearest standard ratio, and solve a new width or height",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "aspect-ratio-calculator",
         "image-aspect-ratio"
@@ -3667,6 +5124,9 @@
       "category": "utilities",
       "summary": "Mean, median, mode, range, sum, standard deviation, variance, geometric and harmonic mean of a list of numbers",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "mean-median-mode"
       ]
@@ -3676,6 +5136,9 @@
       "category": "utilities",
       "summary": "Body mass index with the WHO category and the healthy weight range for your height",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "body-mass-index"
       ]
@@ -3685,6 +5148,9 @@
       "category": "utilities",
       "summary": "Compound annual growth rate between a start and end value",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "cagr"
       ]
@@ -3694,6 +5160,9 @@
       "category": "utilities",
       "summary": "Daily calories with the Mifflin-St Jeor equation: BMR, maintenance (TDEE) and targets to lose or gain weight",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "tdee-calculator",
         "bmr-calculator"
@@ -3704,6 +5173,9 @@
       "category": "utilities",
       "summary": "Compound interest with any compounding frequency and optional monthly contributions, with a yearly breakdown",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "compound-interest-calculator",
         "investment-calculator"
@@ -3714,6 +5186,9 @@
       "category": "utilities",
       "summary": "Time remaining until a date, or elapsed since it, in days, hours, minutes and seconds",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "days-until",
         "days-since",
@@ -3725,6 +5200,9 @@
       "category": "utilities",
       "summary": "Time between two dates or date-times in years, months and days, plus total days, weeks, hours, minutes and weekdays",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "days-between-dates",
         "date-duration",
@@ -3736,6 +5214,9 @@
       "category": "utilities",
       "summary": "Roll dice in standard notation (3d6+2, 2d20kh1, 4d6kh3, d%) or flip coins",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "roll-dice",
         "coin-flip",
@@ -3747,6 +5228,9 @@
       "category": "utilities",
       "summary": "Sale price after one or more stacked percent discounts, with savings, effective discount and optional tax",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "sale-price-calculator",
         "percent-off-calculator"
@@ -3757,6 +5241,9 @@
       "category": "utilities",
       "summary": "Pixel density (PPI) of a screen from its resolution and diagonal, or print size from pixels and DPI",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "ppi-calculator",
         "print-size-calculator"
@@ -3767,6 +5254,9 @@
       "category": "utilities",
       "summary": "Add and subtract durations like 1h 30m + 2:20:00 - PT15M, multiply or divide them, and show the total in every unit",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "time-calculator",
         "hours-calculator",
@@ -3778,6 +5268,9 @@
       "category": "utilities",
       "summary": "Energy use and running cost of an appliance per day, month and year",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "power-cost-calculator",
         "energy-cost-calculator"
@@ -3788,6 +5281,9 @@
       "category": "utilities",
       "summary": "Raise a base to a power, exactly for whole numbers (big integers) and in floating point otherwise",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "power-calculator",
         "exponents"
@@ -3798,6 +5294,9 @@
       "category": "utilities",
       "summary": "Exact factorial n! for n up to 20000, with digit count and trailing zeros",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "factorial"
       ]
@@ -3807,6 +5306,9 @@
       "category": "utilities",
       "summary": "Exact fraction arithmetic: add, subtract, multiply, divide and raise fractions, with the simplified fraction, mixed number and repeating decimal",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "fraction-simplifier",
         "decimal-to-fraction"
@@ -3817,6 +5319,9 @@
       "category": "utilities",
       "summary": "Fuel needed and trip cost from distance, fuel economy and fuel price, split between passengers",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "trip-cost-calculator",
         "gas-cost-calculator"
@@ -3827,6 +5332,9 @@
       "category": "utilities",
       "summary": "Greatest common divisor and least common multiple of whole numbers",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "gcd-calculator",
         "lcm-calculator",
@@ -3838,6 +5346,9 @@
       "category": "utilities",
       "summary": "What an amount will cost in the future and what it will be worth, at a given inflation rate",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "purchasing-power-calculator"
       ]
@@ -3847,6 +5358,9 @@
       "category": "utilities",
       "summary": "Show a date-time as ISO 8601, RFC 3339, RFC 9557, RFC 2822, HTTP date, week date, ordinal date and Unix time",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "iso-date-formatter",
         "date-format-converter"
@@ -3857,6 +5371,9 @@
       "category": "utilities",
       "summary": "Monthly payment (EMI), total interest and amortization schedule for a fixed-rate loan, with optional extra payments",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "emi-calculator",
         "car-loan-calculator",
@@ -3869,6 +5386,9 @@
       "category": "utilities",
       "summary": "Logarithm of a number in any base, plus ln, log10 and log2",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "log-calculator"
       ]
@@ -3878,6 +5398,9 @@
       "category": "utilities",
       "summary": "Remainder and modulo of a division, with truncated, floored and Euclidean conventions",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "mod-calculator"
       ]
@@ -3887,6 +5410,9 @@
       "category": "utilities",
       "summary": "Mortgage payment with down payment, property tax, insurance, HOA and PMI, total interest and a yearly or monthly amortization schedule",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "home-loan-calculator",
         "mortgage-payment-calculator"
@@ -3897,6 +5423,9 @@
       "category": "utilities",
       "summary": "Spell out a number in English words, including decimals, negatives, ordinals and numbers up to 66 digits",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "number-speller"
       ]
@@ -3906,6 +5435,9 @@
       "category": "utilities",
       "summary": "Running pace, finish time or distance from the other two, with speed and race time predictions",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "running-pace-calculator",
         "race-time-predictor"
@@ -3916,6 +5448,9 @@
       "category": "utilities",
       "summary": "Work out X% of Y, X as a percent of Y, Y increased or decreased by X%, or the whole when X is P% of it",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "percent-calculator",
         "percent-of",
@@ -3929,9 +5464,24 @@
       "category": "utilities",
       "summary": "Percent change and percent difference between an old and a new value",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "percent-change",
         "percentage-difference"
+      ]
+    },
+    {
+      "name": "pomodoro-timer",
+      "category": "utilities",
+      "summary": "Run focus and break rounds (25/5 with a long break by default) in the terminal",
+      "writesFiles": false,
+      "terminal": true,
+      "device": false,
+      "network": false,
+      "aliases": [
+        "pomodoro"
       ]
     },
     {
@@ -3939,6 +5489,9 @@
       "category": "utilities",
       "summary": "Check whether a number is prime, factorize it, count divisors and find the next and previous primes",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "prime-factorization",
         "next-prime"
@@ -3949,6 +5502,9 @@
       "category": "utilities",
       "summary": "Solve A/B = C/X for X (the rule of three)",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "rule-of-three"
       ]
@@ -3958,6 +5514,9 @@
       "category": "utilities",
       "summary": "Make a QR code for text, a URL, Wi-Fi, a vCard contact, email, SMS or a phone number, as PNG, SVG, JPG or WebP",
       "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "qr-code",
         "wifi-qr",
@@ -3970,6 +5529,9 @@
       "category": "utilities",
       "summary": "Read QR codes from images",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "qr-reader",
         "qr-decoder"
@@ -3980,6 +5542,9 @@
       "category": "utilities",
       "summary": "Solve ax^2 + bx + c = 0 with real or complex roots, discriminant and vertex",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "quadratic-equation-solver"
       ]
@@ -3989,6 +5554,9 @@
       "category": "utilities",
       "summary": "Secure random numbers in a range: integers or decimals, one or many, optionally unique and sorted",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "random-number-generator",
         "lottery-numbers"
@@ -3999,6 +5567,9 @@
       "category": "utilities",
       "summary": "Pick random winners from a list or shuffle it, using a secure random source",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "random-name-picker",
         "raffle-picker",
@@ -4011,6 +5582,9 @@
       "category": "utilities",
       "summary": "Simplify a ratio A:B and scale it to a new A or B",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "ratio-simplifier"
       ]
@@ -4020,6 +5594,9 @@
       "category": "utilities",
       "summary": "Describe a date relative to now (or another moment): 3 days ago, in 2 hours",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "time-ago"
       ]
@@ -4029,6 +5606,9 @@
       "category": "utilities",
       "summary": "Megapixels, aspect ratio, standard name, print size and uncompressed size of a resolution, with optional scaling",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "megapixel-calculator",
         "screen-resolution-calculator"
@@ -4039,6 +5619,9 @@
       "category": "utilities",
       "summary": "Convert numbers 1 to 3999 to Roman numerals and Roman numerals back to numbers",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "roman-numeral-converter",
         "roman-to-number",
@@ -4050,6 +5633,9 @@
       "category": "utilities",
       "summary": "Years to double money at a rate, or the rate needed to double in a number of years, with the exact answer",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "doubling-time"
       ]
@@ -4059,6 +5645,9 @@
       "category": "utilities",
       "summary": "Monthly saving needed to reach a goal by a deadline, or how long a monthly saving takes to reach it",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "savings-goal-calculator"
       ]
@@ -4068,6 +5657,9 @@
       "category": "utilities",
       "summary": "Evaluate math safely: + - * / % ^ !, parentheses, sin cos tan and inverses, logs, roots, nCr, constants pi e tau phi, degrees or radians, and variables across lines",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "scientific-calculator-pro",
         "calculator",
@@ -4079,6 +5671,9 @@
       "category": "utilities",
       "summary": "Simple interest I = P x r x t and the final amount",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "simple-interest-calculator"
       ]
@@ -4088,8 +5683,35 @@
       "category": "utilities",
       "summary": "Future value of a monthly SIP (systematic investment plan) with optional yearly step-up",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "mutual-fund-calculator"
+      ]
+    },
+    {
+      "name": "stopwatch",
+      "category": "utilities",
+      "summary": "A terminal stopwatch: press Enter for a lap, type q and Enter to stop",
+      "writesFiles": false,
+      "terminal": true,
+      "device": false,
+      "network": false,
+      "aliases": [
+        "lap-timer"
+      ]
+    },
+    {
+      "name": "timer",
+      "category": "utilities",
+      "summary": "Count down a duration in the terminal and ring the bell when it ends",
+      "writesFiles": false,
+      "terminal": true,
+      "device": false,
+      "network": false,
+      "aliases": [
+        "countdown-clock"
       ]
     },
     {
@@ -4097,6 +5719,9 @@
       "category": "utilities",
       "summary": "Convert a date-time from one time zone to others (IANA zones, city names or offsets)",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "tz-converter",
         "time-zone-converter",
@@ -4108,6 +5733,9 @@
       "category": "utilities",
       "summary": "Tip, total and each person's share of a bill",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "split-bill",
         "bill-splitter"
@@ -4118,6 +5746,9 @@
       "category": "utilities",
       "summary": "Convert length, weight, temperature, speed, area, volume, data size (SI and IEC), time, pressure, energy, power, data rate, fuel economy, angle, frequency, force and torque",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "unit-convert",
         "length-converter",
@@ -4148,6 +5779,9 @@
       "category": "utilities",
       "summary": "Compare unit prices to find the best deal; one item per line as `label: price / quantity`",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "unit-price-calculator",
         "price-per-unit"
@@ -4158,6 +5792,9 @@
       "category": "utilities",
       "summary": "ISO 8601 week number and week-numbering year of a date, with the week's dates, day of year and US week number",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "iso-week-number",
         "what-week-is-it"
@@ -4168,6 +5805,9 @@
       "category": "utilities",
       "summary": "Weighted mean of values, for grades, prices or portfolio returns",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "weighted-average-calculator"
       ]
@@ -4177,6 +5817,9 @@
       "category": "utilities",
       "summary": "Count business days between dates, skipping weekends and holidays, or add a number of working days to a date",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "business-days-calculator",
         "workday-calculator"
@@ -4187,6 +5830,9 @@
       "category": "utilities",
       "summary": "Current time (or any moment) in major cities or the zones you choose",
       "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
       "aliases": [
         "world-time"
       ]

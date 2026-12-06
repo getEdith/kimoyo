@@ -73,6 +73,8 @@ Over MCP (`run_tool`):
 | `step` | integer, 1 to 1000000 | no | `1` | Counter increment |
 | `sort` | one of: name, given, modified, size | no | `name` | Order in which the counter is assigned |
 | `apply` | boolean | no | `false` | Actually rename the files; without it only a preview is shown |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -120,6 +122,7 @@ Over MCP (`run_tool`):
 | `format` | one of: gzip, xz, bzip2, zstd | no | `gzip` | Compression format |
 | `level` | integer, 1 to 9 | no | `6` | Level from 1 (fastest) to 9 (smallest); xz stops at preset 6 to stay under 100 MB of memory and zstd always uses its fast level |
 | `output` | output path | no |  | Compressed file to write, or a folder when several inputs are given (default: the input name plus .gz, .xz, .bz2 or .zst) |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -171,6 +174,7 @@ Over MCP (`run_tool`):
 | `title` | text, 1 to 200 characters | no |  | Heading at the top of the sheet |
 | `background` | text, 1 to 32 characters | no | `white` | Sheet color |
 | `output` | output path | no |  | Output image (default: PNG beside the first input) |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -208,6 +212,7 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `input` | 1 to 1000 paths to existing files | yes |  | Compressed files (.gz, .tgz, .xz, .bz2, .zst and so on) |
 | `output` | output path | no |  | File to write, or a folder when several inputs are given (default: the input name without its compression extension) |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -241,6 +246,7 @@ Over MCP (`run_tool`):
 | `input` | path to an existing file | yes |  | Encrypted file |
 | `password` or `password_file` | text, 1 to 1024 characters | yes |  | Password the data was encrypted with; a trailing newline is ignored |
 | `output` | output path | no |  | Decrypted file to write (default: the input name without .enc) |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -278,6 +284,8 @@ Over MCP (`run_tool`):
 | `input` | path to an existing folder | yes |  | Folder to scan |
 | `min_size` | integer, 0 to 1099511627776 | no | `1` | Ignore files smaller than this many bytes |
 | `skip_hidden` | boolean | no | `false` | Ignore files and folders whose names start with a dot |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `duplicate-file-finder`, `find-duplicates`.
 
@@ -309,6 +317,7 @@ Over MCP (`run_tool`):
 | `input` | path to an existing file | yes |  | File to encrypt |
 | `password` or `password_file` | text, 8 to 1024 characters | yes |  | Password to encrypt with, 8 to 1024 characters; a trailing newline is ignored |
 | `output` | output path | no |  | Encrypted file to write (default: the input name plus .enc) |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -347,6 +356,8 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `input` | 2 to 2 paths to existing files | yes |  | The two files to compare |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `binary-diff`, `file-diff`.
 
@@ -390,6 +401,8 @@ Over MCP (`run_tool`):
 | `input` | 1 to 1000 paths to existing files | yes |  | Files to hash |
 | `algorithm` | one of: md5, sha1, sha224, sha256, sha384, sha512, sha512-256, sha3-256, sha3-384, sha3-512, blake3, crc32, xxh64, xxh3-64, xxh3-128, all | no |  | Hash algorithm, or all (default: sha256, or every algorithm matching the expected digest's length) |
 | `expected` | text, 8 to 200 characters | no |  | Expected digest in hex to verify against |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `checksum-calculator`, `checksum-verifier`, `md5-checksum`, `sha256-checksum`.
 
@@ -424,6 +437,8 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `input` | path to an existing file | yes |  | File to inspect |
 | `skip_hashes` | boolean | no | `false` | Do not hash the file (faster for very large files) |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `file-info`, `file-metadata-viewer`.
 
@@ -456,6 +471,8 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `input` | 1 to 1000 paths to existing files | yes |  | Files to check |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `mime-type-detector`, `file-signature-checker`.
 
@@ -492,6 +509,8 @@ Over MCP (`run_tool`):
 | `top` | integer, 1 to 1000 | no | `10` | How many largest files and deepest paths to list |
 | `max_depth` | integer, 1 to 1000 | no |  | Only descend this many folder levels |
 | `skip_hidden` | boolean | no | `false` | Ignore files and folders whose names start with a dot |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `file-size-analyzer`, `disk-usage-analyzer`.
 
@@ -536,6 +555,8 @@ Over MCP (`run_tool`):
 | `length` | integer, 1 to 1048576 | no | `256` | Bytes to show |
 | `width` | integer, 4 to 64 | no | `16` | Bytes per row |
 | `find` | text, 1 to 512 characters | no |  | Text to search for; prefix with hex: to search bytes, e.g. hex:89504e47 |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `hex-dump`.
 
@@ -575,6 +596,7 @@ Over MCP (`run_tool`):
 | `compression` | one of: gzip, xz, bzip2, zstd, none | no | `gzip` | gzip for .tar.gz, xz for .tar.xz, bzip2 for .tar.bz2, zstd for .tar.zst, none for a plain .tar |
 | `level` | integer, 1 to 9 | no | `6` | Compression level from 1 (fastest) to 9 (smallest) |
 | `output` | output path | no |  | Archive to write (default: next to the first input, named after it) |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -636,6 +658,8 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `input` | path to an existing file | yes |  | Tar archive, plain or compressed with gzip, xz, bzip2 or zstd |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `tar-browser`.
 
@@ -680,6 +704,7 @@ Over MCP (`run_tool`):
 | `input` | list of 1 to 1000 strings | yes |  | Files and folders to add |
 | `level` | integer, 0 to 9 | no | `6` | Deflate level from 1 (fastest) to 9 (smallest); 0 stores without compression |
 | `output` | output path | no |  | Archive to write (default: next to the first input, named after it) |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -748,5 +773,7 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `input` | path to an existing file | yes |  | ZIP archive |
 | `test` | boolean | no | `false` | Decompress every entry and check its CRC-32 |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `zip-tool`, `zip-browser`, `zip-test`.

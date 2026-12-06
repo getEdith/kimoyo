@@ -68,6 +68,7 @@ Over MCP (`run_tool`):
 | `fg` | text, 1 to 40 characters | no | `#000000` | Bar color |
 | `bg` | text, 1 to 40 characters | no | `#ffffff` | Background color (transparent allowed) |
 | `output` | output path | no |  | Output image file |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -108,6 +109,8 @@ Over MCP (`run_tool`):
 | `price` | number, 0 to 1000000000000 | yes |  | Selling price per unit |
 | `variable_cost` | number, 0 to 1000000000000 | yes |  | Variable cost per unit |
 | `target_profit` | number, 0 to 1000000000000 | no | `0` | Profit you want on top of breaking even |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `break-even-point`.
 
@@ -196,6 +199,7 @@ Over MCP (`run_tool`):
 | `logo` | path to an existing file | no |  | Logo image |
 | `paper` | one of: a4, letter | no | `a4` | Paper size |
 | `output` | output path | no |  | Output PDF file |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -236,6 +240,8 @@ Over MCP (`run_tool`):
 | `rate` | number, 0 to 100 | no |  | Flat commission percent (or give tiers) |
 | `tiers` | text, 1 to 500 characters | no |  | Tiered rates like "10000:5, 50000:7, 10": 5% up to 10000, 7% up to 50000, 10% above |
 | `base` | number, 0 to 1000000000000 | no | `0` | Base salary for the period |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `sales-commission-calculator`.
 
@@ -267,6 +273,8 @@ Over MCP (`run_tool`):
 | `conversions` | number, 0 to 10000000000000 | yes |  | Conversions (sales, sign-ups) |
 | `visitors` | number, 0 to 10000000000000 | yes |  | Visitors, sessions or clicks |
 | `cost` | number, 0 to 1000000000000 | no |  | Total cost, for cost per conversion |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `conversion-rate-calculator`.
 
@@ -303,6 +311,8 @@ Over MCP (`run_tool`):
 | `cost` | number, 0 to 1000000000000 | no |  | Total ad cost |
 | `clicks` | number, 0 to 10000000000000 | no |  | Clicks |
 | `cpc` | number, 0 to 1000000000000 | no |  | Cost per click |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `cost-per-click`.
 
@@ -339,6 +349,8 @@ Over MCP (`run_tool`):
 | `cost` | number, 0 to 1000000000000 | no |  | Total campaign cost |
 | `impressions` | number, 0 to 10000000000000 | no |  | Impressions |
 | `cpm` | number, 0 to 1000000000000 | no |  | Cost per 1000 impressions |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `cost-per-mille`.
 
@@ -368,6 +380,8 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `clicks` | number, 0 to 10000000000000 | yes |  | Clicks |
 | `impressions` | number, 0 to 10000000000000 | yes |  | Impressions |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `click-through-rate`.
 
@@ -407,6 +421,8 @@ Over MCP (`run_tool`):
 | `hours_per_week` | number, 1 to 100 | no | `30` | Billable hours per week |
 | `weeks_off` | number, 0 to 51 | no | `6` | Weeks off per year (holidays, sick days) |
 | `profit` | number, 0 to 100 | no | `0` | Extra margin or savings buffer percent on top |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `hourly-rate-calculator`.
 
@@ -443,6 +459,8 @@ Over MCP (`run_tool`):
 | `cost` | number, 0 to 1000000000000 | yes |  | Cost of the item |
 | `markup` | number, 0 to 100000 | no |  | Markup percent over cost (or give margin) |
 | `margin` | number, 0 to 99.99 | no |  | Target gross margin percent of the price (or give markup) |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `price-from-margin`.
 
@@ -478,6 +496,8 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `cost` | number, 0 to 1000000000000 | yes |  | Cost of the item |
 | `price` | number, 0 to 1000000000000 | yes |  | Selling price (revenue) |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `profit-margin-calculator`, `margin-calculator`.
 
@@ -517,6 +537,8 @@ Over MCP (`run_tool`):
 | `units` | number, 0 to 10000000000000 | yes |  | Units sold |
 | `cost_per_unit` | number, 0 to 1000000000000 | no |  | Cost per unit, for gross profit |
 | `discount` | number, 0 to 100 | no | `0` | Average discount percent |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `sales-revenue-calculator`.
 
@@ -548,6 +570,8 @@ Over MCP (`run_tool`):
 | `revenue` | number, 0 to 1000000000000 | yes |  | Revenue from ads |
 | `spend` | number, 0 to 1000000000000 | yes |  | Ad spend |
 | `margin` | number, 0 to 100 | no |  | Profit margin percent, for break-even ROAS |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `return-on-ad-spend`.
 
@@ -585,6 +609,8 @@ Over MCP (`run_tool`):
 | `invested` | number, 0 to 1000000000000 | yes |  | Amount invested |
 | `returned` | number, 0 to 1000000000000 | yes |  | Final value or amount returned |
 | `years` | number, 0.01 to 1000 | no |  | Holding period in years, for annualized ROI |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `return-on-investment`.
 
@@ -623,6 +649,8 @@ Over MCP (`run_tool`):
 | `hours_per_week` | number, 1 to 168 | no | `40` | Hours worked per week |
 | `days_per_week` | number, 1 to 7 | no | `5` | Days worked per week |
 | `weeks_per_year` | number, 1 to 52.18 | no | `52` | Paid weeks per year |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `hourly-to-salary`, `salary-to-hourly`, `wage-calculator`.
 
@@ -664,6 +692,7 @@ Over MCP (`run_tool`):
 | `padding` | integer, 0 to 500 | no | `12` | Transparent margin kept around the signature in pixels |
 | `no_trim` | boolean | no | `false` | Keep the full canvas instead of cropping to the signature |
 | `output` | output path | no |  | Output file, or a folder when several inputs are given |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -700,5 +729,7 @@ Over MCP (`run_tool`):
 | `amount` | number, 0 to 1000000000000 | yes |  | Price |
 | `rate` | number, 0 to 100 | yes |  | Tax rate in percent |
 | `mode` | one of: add, remove | no | `add` | add: amount is before tax; remove: amount already includes tax |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `gst-calculator`, `sales-tax-calculator`, `tax-calculator`, `reverse-vat`.

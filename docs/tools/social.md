@@ -7,8 +7,8 @@
 - [`line-break-formatter`](#line-break-formatter): Keep blank lines in Instagram and LinkedIn posts by filling them with an invisible character
 - [`profile-picture-maker`](#profile-picture-maker): Crop a photo into a circle, rounded or square profile picture with optional ring and background
 - [`social-count`](#social-count): Count characters the way X, Threads, Bluesky, Mastodon, Instagram, LinkedIn and others do, with limits
-- [`social-image-maker`](#social-image-maker): Make Open Graph, Instagram, X, LinkedIn, YouTube and other social images from a title, subtitle, logo and background
-- [`social-image-resizer`](#social-image-resizer): Fit a photo to a social platform size with a blurred or solid background, or crop it, with optional safe-area guides
+- [`social-image-maker`](#social-image-maker): Design Open Graph, Instagram, X, LinkedIn, YouTube and other social graphics from a title, subtitle, logo and background (a background photo is darkened so the text stays legible); to only resize or crop a photo to a platform size without text, use social-image-resizer
+- [`social-image-resizer`](#social-image-resizer): Fit a photo to a social platform size (Instagram post or story, X, LinkedIn, YouTube and more) with a blurred or solid background, or crop it, keeping the photo unchanged otherwise, with optional safe-area guides; to add a headline or logo, use social-image-maker
 - [`thread-splitter`](#thread-splitter): Split long text into numbered posts that fit a platform's limit
 
 ## fancy-text
@@ -42,6 +42,8 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `text` or `text_file` | text, 1 to 10000 characters | yes |  | The input text |
 | `style` | one of: all, bold, italic, bold-italic, script, bold-script, fraktur, double-struck, sans, sans-bold, sans-italic, monospace, circled, squared, fullwidth, small-caps, upside-down, strikethrough, underline | no | `all` | Unicode style, or `all` to see every style |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `fancy-text-generator`, `bold-text-generator`, `italic-text-generator`, `cursive-text-generator`, `strikethrough-text`, `upside-down-text`, `small-caps-text`, `bubble-text`.
 
@@ -70,6 +72,8 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `text` or `text_file` | text, 1 to 100000 characters | yes |  | The input text |
 | `lowercase` | boolean | no | `false` | Keep hashtags lowercase instead of CamelCase |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `hashtag-formatter`.
 
@@ -97,6 +101,8 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `text` or `text_file` | text, 1 to 16777216 characters | yes |  | The input text |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `caption-formatter`.
 
@@ -142,6 +148,7 @@ Over MCP (`run_tool`):
 | `ring_width` | integer, 1 to 20 | no | `4` | Ring width in percent of the size |
 | `format` | one of: png, jpg, webp | no |  | Image format (defaults to the output extension, else png) |
 | `output` | output path | no |  | Output image file |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -171,12 +178,14 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `text` or `text_file` | text, 1 to 1000000 characters | yes |  | The input text |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `social-character-counter`.
 
 ## social-image-maker
 
-Make Open Graph, Instagram, X, LinkedIn, YouTube and other social images from a title, subtitle, logo and background
+Design Open Graph, Instagram, X, LinkedIn, YouTube and other social graphics from a title, subtitle, logo and background (a background photo is darkened so the text stays legible); to only resize or crop a photo to a platform size without text, use social-image-resizer
 
 Open Graph card:
 
@@ -228,6 +237,7 @@ Over MCP (`run_tool`):
 | `align` | one of: left, center | no | `left` | Text alignment |
 | `format` | one of: png, jpg, webp, svg | no |  | Image format (defaults to the output extension, else png) |
 | `output` | output path | no |  | Output image file |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -235,7 +245,7 @@ Aliases: `og-image-maker`, `instagram-post-image`, `instagram-story-image`, `x-p
 
 ## social-image-resizer
 
-Fit a photo to a social platform size with a blurred or solid background, or crop it, with optional safe-area guides
+Fit a photo to a social platform size (Instagram post or story, X, LinkedIn, YouTube and more) with a blurred or solid background, or crop it, keeping the photo unchanged otherwise, with optional safe-area guides; to add a headline or logo, use social-image-maker
 
 Instagram story with a blurred fill:
 
@@ -271,6 +281,7 @@ Over MCP (`run_tool`):
 | `guides` | boolean | no | `false` | Draw the platform safe area |
 | `format` | one of: png, jpg, webp | no |  | Image format (defaults to the output extension, else jpg) |
 | `output` | output path | no |  | Output image file |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -303,3 +314,5 @@ Over MCP (`run_tool`):
 | `text` or `text_file` | text, 1 to 16777216 characters | yes |  | The input text |
 | `platform` | one of: x, threads, bluesky, mastodon, linkedin | no | `x` | Platform whose limit to use |
 | `no_numbers` | boolean | no | `false` | Do not add 1/n counters |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |

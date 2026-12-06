@@ -1,6 +1,6 @@
 # Data, JSON and CSV
 
-49 tools.
+50 tools.
 
 - [`cbor-to-json`](#cbor-to-json): Decode a CBOR file (or a CBOR sequence) to JSON, with byte strings, bignums and tags
 - [`csv-analyze`](#csv-analyze): Profile every CSV column: type, filled and empty counts, unique values, min, max, mean and median
@@ -20,6 +20,7 @@
 - [`har-summary`](#har-summary): Summarize a browser .har capture: requests, bytes, timing, status codes, slowest and largest requests, by domain and type
 - [`html-table-to-csv`](#html-table-to-csv): Extract a table from HTML to CSV, TSV or JSON, expanding colspan and rowspan and decoding entities
 - [`ini-json`](#ini-json): Convert INI files to JSON or JSON to INI, with sections, quoted values and key\[\] arrays
+- [`jq`](#jq): Filter, sort, group and reshape JSON, JSON Lines, YAML or TOML with a jq program (select, map, sort\_by, group\_by, keys, length, string interpolation and the rest of the jq language)
 - [`json-diff`](#json-diff): Structural diff of two JSON documents with the JSON path of every change
 - [`json-flatten`](#json-flatten): Flatten nested JSON into a single object of path keys
 - [`json-format`](#json-format): Pretty-print or minify JSON with any indent, tabs and optional recursive key sorting
@@ -81,6 +82,7 @@ Over MCP (`run_tool`):
 | `keep_tags` | boolean | no | `false` | Wrap tagged values as {"tag": n, "value": v} instead of unwrapping them |
 | `indent` | integer, 0 to 8 | no | `2` | Spaces per JSON level; 0 writes one line |
 | `output` | output path | no |  | Write the result to this file instead of printing it |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -118,6 +120,8 @@ Over MCP (`run_tool`):
 | `text` or `text_file` | text, 1 to 1073741824 characters | yes |  | CSV data |
 | `delimiter` | one of: auto, comma, tab, semicolon, pipe | no | `auto` | Field separator of the input; auto detects comma, tab, semicolon or pipe |
 | `no_header` | boolean | no | `false` | The first row is data; name columns column\_1, column\_2, ... |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `csv-analyzer`, `csv-profile`.
 
@@ -171,6 +175,7 @@ Over MCP (`run_tool`):
 | `height` | integer, 150 to 3000 | no | `500` | Image height in pixels |
 | `delimiter` | one of: auto, comma, tab, semicolon, pipe | no | `auto` | Field separator of the input; auto detects comma, tab, semicolon or pipe |
 | `output` | output path | no |  | Write the result to this file instead of printing it |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -213,6 +218,7 @@ Over MCP (`run_tool`):
 | `dedupe` | boolean | no | `false` | Remove exact duplicate rows, keeping the first |
 | `normalize_headers` | boolean | no | `false` | Turn headers into unique snake\_case names |
 | `output` | output path | no |  | Write the result to this file instead of printing it |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -252,6 +258,7 @@ Over MCP (`run_tool`):
 | `delimiter` | one of: auto, comma, tab, semicolon, pipe | no | `auto` | Field separator of the input; auto detects comma, tab, semicolon or pipe |
 | `to` | one of: comma, tab, semicolon, pipe | no | `comma` | Separator to write |
 | `output` | output path | no |  | Write the result to this file instead of printing it |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -300,6 +307,7 @@ Over MCP (`run_tool`):
 | `ignore_case` | boolean | no | `false` | Treat values that differ only in case as equal |
 | `trim` | boolean | no | `false` | Ignore spaces around values when comparing |
 | `output` | output path | no |  | Write the result to this file instead of printing it |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -346,6 +354,7 @@ Over MCP (`run_tool`):
 | `style` | one of: table, markdown | no | `table` | Output style |
 | `max_width` | integer, 0 to 1000 | no | `0` | Cut cells longer than this many characters (0 for no limit) |
 | `output` | output path | no |  | Write the result to this file instead of printing it |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -393,6 +402,7 @@ Over MCP (`run_tool`):
 | `keep` | boolean | no | `false` | Keep the original columns |
 | `skip_empty` | boolean | no | `false` | Leave out empty values instead of adding extra separators |
 | `output` | output path | no |  | Write the result to this file instead of printing it |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -440,6 +450,7 @@ Over MCP (`run_tool`):
 | `value` | text, 0 to 200 characters | no | `` | Replacement used by fill=value |
 | `strict` | boolean | no | `false` | Only count empty cells as missing |
 | `output` | output path | no |  | Write the result to this file instead of printing it |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -499,6 +510,7 @@ Over MCP (`run_tool`):
 | `select` | list of 0 to 1000 strings | no | `[]` | Columns to output, in order; all when empty |
 | `limit` | integer, 0 to 100000000 | no | `0` | Keep at most this many rows (0 for no limit) |
 | `output` | output path | no |  | Write the result to this file instead of printing it |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -547,6 +559,7 @@ Over MCP (`run_tool`):
 | `keep` | boolean | no | `false` | Keep the original column |
 | `keep_spaces` | boolean | no | `false` | Do not trim the split parts |
 | `output` | output path | no |  | Write the result to this file instead of printing it |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -595,6 +608,7 @@ Over MCP (`run_tool`):
 | `layout` | one of: objects, arrays, ndjson | no | `objects` | objects: one object per row; arrays: header row then value rows; ndjson: one object per line |
 | `indent` | integer, 0 to 8 | no | `2` | Spaces per JSON level; 0 writes one line |
 | `output` | output path | no |  | Write the result to this file instead of printing it |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -636,6 +650,7 @@ Over MCP (`run_tool`):
 | `text_only` | boolean | no | `false` | Store every cell as text instead of turning numbers and true/false into numbers and booleans |
 | `sheet` | text, 1 to 31 characters | no | `Sheet1` | Worksheet name |
 | `output` | output path | no |  | The .xlsx file to write |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -674,6 +689,8 @@ Over MCP (`run_tool`):
 | `delimiter` | one of: auto, comma, tab, semicolon, pipe | no | `auto` | Field separator of the input; auto detects comma, tab, semicolon or pipe |
 | `no_header` | boolean | no | `false` | The first row is data; name columns column\_1, column\_2, ... |
 | `max_issues` | integer, 1 to 10000 | no | `100` | Most issues to list |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `csv-validator`, `csv-lint`.
 
@@ -720,6 +737,7 @@ Over MCP (`run_tool`):
 | `typed` | boolean | no | `false` | Turn unquoted numbers and true/false into JSON numbers and booleans |
 | `indent` | integer, 0 to 8 | no | `2` | Spaces per JSON level; 0 writes one line |
 | `output` | output path | no |  | Write the result to this file instead of printing it |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -756,6 +774,8 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `text` or `text_file` | text, 2 to 1073741824 characters | yes |  | The HAR file contents (JSON) |
 | `top` | integer, 1 to 1000 | no | `5` | How many slowest, largest and failed requests to list |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `har-analyze`, `har-viewer`.
 
@@ -801,6 +821,7 @@ Over MCP (`run_tool`):
 | `to` | one of: csv, tsv, json | no | `csv` | Output format |
 | `list` | boolean | no | `false` | Only list the tables found, with their size and header |
 | `output` | output path | no |  | Write the result to this file instead of printing it |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -849,10 +870,67 @@ Over MCP (`run_tool`):
 | `nest_sections` | boolean | no | `false` | Split dotted section names like \[server.http\] into nested objects |
 | `indent` | integer, 0 to 8 | no | `2` | Spaces per JSON level; 0 writes one line |
 | `output` | output path | no |  | Write the result to this file instead of printing it |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
 Aliases: `ini-to-json`, `json-to-ini`.
+
+## jq
+
+Filter, sort, group and reshape JSON, JSON Lines, YAML or TOML with a jq program (select, map, sort\_by, group\_by, keys, length, string interpolation and the rest of the jq language)
+
+Active users' names and emails:
+
+```bash
+kimoyo jq --query '[.users[] | select(.active) | {name, id}]' --compact --text-file data.json
+```
+
+Sort rows and keep two fields:
+
+```bash
+kimoyo jq '[{"n":"b","v":2},{"n":"a","v":9}]' --query 'sort_by(.n) | map({n, v})' --compact
+```
+
+Count rows per city in JSON Lines:
+
+```bash
+kimoyo jq $'{"city":"Rome"}\n{"city":"Oslo"}\n{"city":"Rome"}' --query 'group_by(.city) | map({city: .[0].city, count: length})' --compact
+```
+
+Strings from YAML, unquoted:
+
+```bash
+kimoyo jq $'tags:\n- red\n- blue' --query '.tags[]' --raw
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "jq",
+  "arguments": {
+    "text_file": "data.json",
+    "query": "[.users[] | select(.active) | {name, id}]",
+    "compact": true
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `text` or `text_file` | text, 1 to 1073741824 characters | yes |  | The JSON, JSON Lines, YAML or TOML document |
+| `query` | text, 1 to 20000 characters | yes |  | jq program, like .users\[\] \| select(.active) \| {name, email} |
+| `format` | one of: auto, json, jsonl, yaml, toml | no | `auto` | Input format; auto reads JSON, then JSON Lines, then YAML, then TOML |
+| `raw` | boolean | no | `false` | Print string results without quotes, one per line, like jq -r |
+| `compact` | boolean | no | `false` | Print each result on one line instead of indenting it |
+| `limit` | integer, 1 to 1000000 | no | `100000` | Stop after this many results |
+| `output` | output path | no |  | Write the result to this file instead of printing it |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
+
+Writes files.
+
+Aliases: `jaq`, `json-filter`, `yaml-query`, `toml-query`, `jsonl-query`.
 
 ## json-diff
 
@@ -892,6 +970,8 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `before` or `before_file` | text, 1 to 1073741824 characters | yes |  | The original JSON |
 | `after` or `after_file` | text, 1 to 1073741824 characters | yes |  | The changed JSON |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `json-compare`.
 
@@ -929,6 +1009,7 @@ Over MCP (`run_tool`):
 | `separator` | text, 1 to 5 characters | no | `.` | Text between path segments |
 | `brackets` | boolean | no | `false` | Write array indexes as \[0\] instead of .0 |
 | `output` | output path | no |  | Write the result to this file instead of printing it |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -973,6 +1054,7 @@ Over MCP (`run_tool`):
 | `tabs` | boolean | no | `false` | Indent with tabs instead of spaces |
 | `sort_keys` | boolean | no | `false` | Sort object keys alphabetically at every level |
 | `output` | output path | no |  | Write the result to this file instead of printing it |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -1022,6 +1104,7 @@ Over MCP (`run_tool`):
 | `arrays` | one of: replace, concat, union | no | `replace` | How deep mode combines two arrays |
 | `indent` | integer, 0 to 8 | no | `2` | Spaces per JSON level; 0 writes one line |
 | `output` | output path | no |  | Write the result to this file instead of printing it |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -1068,6 +1151,7 @@ Over MCP (`run_tool`):
 | `patch` or `patch_file` | text, 2 to 1073741824 characters | yes |  | The JSON Patch: an array of operations |
 | `indent` | integer, 0 to 8 | no | `2` | Spaces per JSON level; 0 writes one line |
 | `output` | output path | no |  | Write the result to this file instead of printing it |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -1108,6 +1192,7 @@ Over MCP (`run_tool`):
 | `target` or `target_file` | text, 1 to 1073741824 characters | yes |  | The changed JSON |
 | `indent` | integer, 0 to 8 | no | `2` | Spaces per JSON level; 0 writes one line |
 | `output` | output path | no |  | Write the result to this file instead of printing it |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -1146,6 +1231,8 @@ Over MCP (`run_tool`):
 | `text` or `text_file` | text, 1 to 1073741824 characters | yes |  | The JSON document |
 | `query` | text, 1 to 2000 characters | yes |  | JSONPath expression starting with $ |
 | `paths` | boolean | no | `false` | Return the normalized path of every match with its value |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `jsonpath`, `json-query`.
 
@@ -1190,6 +1277,7 @@ Over MCP (`run_tool`):
 | `title` | text, 1 to 200 characters | no |  | Schema title |
 | `no_formats` | boolean | no | `false` | Do not detect string formats like date-time, email, uri and uuid |
 | `output` | output path | no |  | Write the result to this file instead of printing it |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -1227,6 +1315,7 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `text` or `text_file` | text, 1 to 1073741824 characters | yes |  | The JSON document |
 | `output` | output path | no |  | The .cbor file to write |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -1271,6 +1360,7 @@ Over MCP (`run_tool`):
 | `delimiter` | one of: comma, tab, semicolon, pipe | no | `comma` | Field separator to write |
 | `no_flatten` | boolean | no | `false` | Keep nested objects as JSON text instead of dotted columns |
 | `output` | output path | no |  | Write the result to this file instead of printing it |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -1308,6 +1398,7 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `text` or `text_file` | text, 1 to 1073741824 characters | yes |  | The JSON document |
 | `output` | output path | no |  | The .msgpack file to write |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -1346,6 +1437,8 @@ Over MCP (`run_tool`):
 | `text` or `text_file` | text, 1 to 1073741824 characters | yes |  | The JSON document |
 | `max_depth` | integer, 1 to 128 | no | `32` | Deepest level to show |
 | `max_items` | integer, 1 to 100000 | no | `100` | Children to show per object or array before summarizing |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `json-viewer`.
 
@@ -1381,6 +1474,7 @@ Over MCP (`run_tool`):
 | `text` or `text_file` | text, 1 to 1073741824 characters | yes |  | The JSON document |
 | `separator` | text, 1 to 5 characters | no | `.` | Text between path segments |
 | `output` | output path | no |  | Write the result to this file instead of printing it |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -1414,6 +1508,8 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `text` or `text_file` | text, 1 to 1073741824 characters | yes |  | The JSON document |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `json-validator`, `json-lint`.
 
@@ -1451,6 +1547,7 @@ Over MCP (`run_tool`):
 | `to` | one of: csv, tsv, json | no | `csv` | Output format |
 | `list` | boolean | no | `false` | Only list the tables found, with their size and header |
 | `output` | output path | no |  | Write the result to this file instead of printing it |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -1502,6 +1599,7 @@ Over MCP (`run_tool`):
 | `dialect` | one of: postgres, mysql, sqlite, sqlserver | no | `postgres` | SQL dialect for format=sql |
 | `table` | text, 1 to 128 characters | no |  | Table name for format=sql; defaults to the dataset name |
 | `output` | output path | no |  | Write the result to this file instead of printing it |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -1535,6 +1633,7 @@ Over MCP (`run_tool`):
 | `bytes` | one of: base64, hex, array | no | `base64` | How to show binary strings in JSON |
 | `indent` | integer, 0 to 8 | no | `2` | Spaces per JSON level; 0 writes one line |
 | `output` | output path | no |  | Write the result to this file instead of printing it |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -1580,6 +1679,7 @@ Over MCP (`run_tool`):
 | `to` | one of: auto, json, ndjson | no | `auto` | Target format; auto turns a JSON array into JSON Lines and anything else into a JSON array |
 | `indent` | integer, 0 to 8 | no | `2` | Spaces per JSON level; 0 writes one line |
 | `output` | output path | no |  | Write the result to this file instead of printing it |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -1625,6 +1725,8 @@ Over MCP (`run_tool`):
 | `rank` | number, -1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 to 1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000 | no |  | Also report the percentile rank of this value |
 | `column` | text, 1 to 200 characters | no |  | Read the numbers from this CSV column (name or #1, #2...) |
 | `delimiter` | one of: auto, comma, tab, semicolon, pipe | no | `auto` | Field separator of the input; auto detects comma, tab, semicolon or pipe |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `percentile-calculator`.
 
@@ -1667,6 +1769,7 @@ Over MCP (`run_tool`):
 | `typed` | boolean | no | `false` | Turn unquoted numbers and true/false into JSON numbers and booleans |
 | `indent` | integer, 0 to 8 | no | `2` | Spaces per JSON level; 0 writes one line |
 | `output` | output path | no |  | Write the result to this file instead of printing it |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -1706,6 +1809,8 @@ Over MCP (`run_tool`):
 | `part` | one of: full, first, last | no | `full` | Which part of the name |
 | `locale` | one of: en, fr, de, it, pt-br, ja, zh | no | `en` | Name locale |
 | `seed` | integer, 0 to 9007199254740991 | no |  | Seed for repeatable output; random when omitted |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `random-name-generator`.
 
@@ -1756,6 +1861,7 @@ Over MCP (`run_tool`):
 | `all_text` | boolean | no | `false` | Quote every CSV value as text instead of inferring numbers and booleans |
 | `delimiter` | one of: auto, comma, tab, semicolon, pipe | no | `auto` | Field separator of the input; auto detects comma, tab, semicolon or pipe |
 | `output` | output path | no |  | Write the result to this file instead of printing it |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -1802,6 +1908,7 @@ Over MCP (`run_tool`):
 | `to` | one of: csv, tsv, json | no | `csv` | Output format |
 | `list` | boolean | no | `false` | Only list the tables found, with their size and header |
 | `output` | output path | no |  | Write the result to this file instead of printing it |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -1839,6 +1946,8 @@ Over MCP (`run_tool`):
 | `text` or `text_file` | text, 1 to 1073741824 characters | yes |  | Numbers separated by spaces, commas, semicolons or new lines; or CSV data when `column` is given |
 | `column` | text, 1 to 200 characters | no |  | Read the numbers from this CSV column (name or #1, #2...) |
 | `delimiter` | one of: auto, comma, tab, semicolon, pipe | no | `auto` | Field separator of the input; auto detects comma, tab, semicolon or pipe |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `standard-deviation`, `standard-deviation-calculator`, `statistics-calculator`, `descriptive-statistics`.
 
@@ -1876,6 +1985,7 @@ Over MCP (`run_tool`):
 | `to` | one of: auto, json, toml | no | `auto` | Target format; auto turns JSON into TOML and anything else into JSON |
 | `indent` | integer, 0 to 8 | no | `2` | Spaces per JSON level; 0 writes one line |
 | `output` | output path | no |  | Write the result to this file instead of printing it |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -1922,6 +2032,7 @@ Over MCP (`run_tool`):
 | `to` | one of: csv, tsv, json | no | `csv` | Output format |
 | `list_sheets` | boolean | no | `false` | Only list the sheets and their sizes |
 | `output` | output path | no |  | Output file for one sheet, or a folder for several |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -1961,6 +2072,7 @@ Over MCP (`run_tool`):
 | `tabs` | boolean | no | `false` | Indent with tabs instead of spaces |
 | `strip_comments` | boolean | no | `false` | Drop comments |
 | `output` | output path | no |  | Write the result to this file instead of printing it |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -2008,6 +2120,7 @@ Over MCP (`run_tool`):
 | `typed` | boolean | no | `false` | Turn numeric and true/false text into JSON numbers and booleans |
 | `indent` | integer, 0 to 8 | no | `2` | Spaces per JSON level; 0 writes one line |
 | `output` | output path | no |  | Write the result to this file instead of printing it |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -2043,6 +2156,8 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `text` or `text_file` | text, 1 to 1073741824 characters | yes |  | The XML document |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `xml-validator`.
 
@@ -2079,6 +2194,7 @@ Over MCP (`run_tool`):
 | `text` or `text_file` | text, 1 to 1073741824 characters | yes |  | The YAML document |
 | `sort_keys` | boolean | no | `false` | Sort mapping keys alphabetically at every level |
 | `output` | output path | no |  | Write the result to this file instead of printing it |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -2124,6 +2240,7 @@ Over MCP (`run_tool`):
 | `to` | one of: auto, json, yaml | no | `auto` | Target format; auto turns JSON into YAML and anything else into JSON |
 | `indent` | integer, 0 to 8 | no | `2` | Spaces per JSON level; 0 writes one line |
 | `output` | output path | no |  | Write the result to this file instead of printing it |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 

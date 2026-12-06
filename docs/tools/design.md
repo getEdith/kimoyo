@@ -79,6 +79,7 @@ Over MCP (`run_tool`):
 | `background` | text, 1 to 40 characters | no |  | Fill behind the image; iOS icons are always opaque and default to white |
 | `padding` | integer, 0 to 40 | no | `0` | Space around the image, in percent of the icon size |
 | `output` | output path | no |  | Output folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -128,6 +129,7 @@ Over MCP (`run_tool`):
 | `seed` | integer, 0 to 4294967295 | no |  | Random seed for a repeatable result (default: random) |
 | `format` | one of: png, jpg, webp, svg | no |  | Image format (defaults to the output extension, else png) |
 | `output` | output path | no |  | Output image file |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -174,6 +176,8 @@ Over MCP (`run_tool`):
 | `bottom_right` | number, 0 to 1000 | no |  | Bottom-right radius |
 | `bottom_left` | number, 0 to 1000 | no |  | Bottom-left radius |
 | `unit` | one of: px, %, rem, em | no | `px` | CSS unit |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `border-radius-generator`, `css-border-radius`.
 
@@ -220,6 +224,8 @@ Over MCP (`run_tool`):
 | `max_viewport` | number, 100 to 10000 | no | `1440` | Viewport width in px where scaling stops |
 | `root` | number, 1 to 100 | no | `16` | Root font size in px that 1rem equals |
 | `property` | text, 1 to 60 characters | no | `font-size` | CSS property to set |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `responsive-font-calculator`, `css-clamp-generator`, `fluid-typography-calculator`.
 
@@ -269,6 +275,7 @@ Over MCP (`run_tool`):
 | `scale` | integer, 1 to 4 | no | `2` | Pixel density of PNG, JPG and WebP output |
 | `format` | one of: png, jpg, webp, svg | no |  | Image format (defaults to the output extension, else png) |
 | `output` | output path | no |  | Output image file |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -312,6 +319,7 @@ Over MCP (`run_tool`):
 | `severity` | number, 0 to 1 | no | `1` | Strength of the deficiency, 0 none to 1 full |
 | `format` | one of: png, jpg, webp | no |  | Image format (default: same as the input when possible, else png) |
 | `output` | output path | no |  | Output file, or a folder when several images are written |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -351,6 +359,7 @@ Over MCP (`run_tool`):
 | `count` | integer, 1 to 16 | no | `6` | How many colors to find |
 | `swatch` | boolean | no | `false` | Also write a swatch image |
 | `output` | output path | no |  | Swatch image file (implies swatch) |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -392,6 +401,8 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `color` | text, 1 to 200 characters | yes |  | Any CSS color: #hex, rgb(), hsl(), hwb(), lab(), lch(), oklab(), oklch(), a named color, or cmyk(c, m, y, k) |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `color-converter`, `hex-to-rgb`, `rgb-to-hex`, `hex-to-hsl`, `hsl-to-hex`, `rgb-to-hsl`, `hex-to-cmyk`, `cmyk-to-hex`, `hex-to-oklch`, `color-name-finder`, `color-picker`.
 
@@ -434,6 +445,8 @@ Over MCP (`run_tool`):
 | `foreground` | text, 1 to 200 characters | yes |  | Text color, any CSS color |
 | `background` | text, 1 to 200 characters | no | `#ffffff` | Background color, any CSS color |
 | `target` | one of: aa, aa-large, aaa, aaa-large | no | `aa` | Level the suggested color must reach |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `color-contrast-checker`, `wcag-contrast-checker`, `accessible-color`.
 
@@ -471,6 +484,8 @@ Over MCP (`run_tool`):
 | `size` | integer, 50 to 2000 | no | `400` | Width and height in px |
 | `color` | text, 1 to 200 characters | no | `#3b82f6` | Fill color |
 | `seed` | integer, 0 to 4294967295 | no |  | Seed for a repeatable shape (random when omitted) |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `blob-generator`, `svg-blob-generator`.
 
@@ -521,6 +536,8 @@ Over MCP (`run_tool`):
 | `font_weight` | one of: 400, 500, 600, 700, 800 | no | `600` | Font weight |
 | `shadow` | boolean | no | `false` | Add a soft drop shadow |
 | `selector` | text, 1 to 100 characters | no | `.btn` | CSS selector for the rule |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `button-generator`.
 
@@ -569,6 +586,8 @@ Over MCP (`run_tool`):
 | `position` | one of: center, top, bottom, left, right, top-left, top-right, bottom-left, bottom-right | no | `center` | Center for radial and conic gradients |
 | `interpolation` | one of: srgb, oklab, oklch, hsl | no | `srgb` | Color space to blend in |
 | `repeating` | boolean | no | `false` | Use the repeating-\* form of the gradient |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `css-gradient-generator`, `linear-gradient`, `radial-gradient`, `conic-gradient`.
 
@@ -609,6 +628,8 @@ Over MCP (`run_tool`):
 | `seed` | integer, 0 to 100000 | no | `0` | Noise seed |
 | `colored` | boolean | no | `false` | Keep colored noise instead of grayscale grain |
 | `background` | text, 1 to 200 characters | no |  | Optional base color under the noise |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `grain-generator`.
 
@@ -652,6 +673,8 @@ Over MCP (`run_tool`):
 | `background` | text, 1 to 200 characters | no | `#ffffff` | Background color |
 | `size` | integer, 4 to 400 | no | `24` | Tile size in px |
 | `thickness` | integer, 1 to 100 | no | `2` | Line width or dot radius in px |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `background-pattern-generator`, `css-background-pattern`.
 
@@ -699,6 +722,8 @@ Over MCP (`run_tool`):
 | `opacity` | number, 0 to 1 | no | `0.25` | Shadow opacity from 0 to 1 |
 | `layers` | integer, 1 to 6 | no | `1` | Stacked layers for a smoother shadow |
 | `inset` | boolean | no | `false` | Draw the shadow inside the box |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `box-shadow-generator`, `css-box-shadow`, `shadow-generator`.
 
@@ -739,6 +764,7 @@ Over MCP (`run_tool`):
 | `name` | text, 1 to 60 characters | no | `My site` | App name for the web manifest |
 | `theme_color` | text, 1 to 40 characters | no | `#ffffff` | Theme color for the web manifest |
 | `output` | output path | no |  | Output folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -778,6 +804,7 @@ Over MCP (`run_tool`):
 | `preview` | boolean | no | `false` | Also write a PNG specimen of the font |
 | `sample` | text, 1 to 200 characters | no | `The quick brown fox jumps over the lazy dog` | Sample sentence for the specimen |
 | `output` | output path | no |  | Specimen image file (implies preview) |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -823,6 +850,8 @@ Over MCP (`run_tool`):
 | `font` | text, 1 to 60 characters | no |  | Only pairs that use this font, e.g. Inter |
 | `count` | integer, 1 to 30 | no | `5` | How many pairs to show |
 | `shuffle` | boolean | no | `false` | Pick pairs in random order |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `font-pairing-generator`, `google-font-pairs`.
 
@@ -864,6 +893,8 @@ Over MCP (`run_tool`):
 | `radius` | integer, 0 to 200 | no | `16` | Corner radius in px |
 | `border_opacity` | number, 0 to 1 | no | `0.3` | Border opacity from 0 to 1 |
 | `selector` | text, 1 to 100 characters | no | `.glass` | CSS selector for the rule |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `glassmorphism`.
 
@@ -897,6 +928,8 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `value` | number, 0.0001 to 1000000000000 | yes |  | Any positive size, e.g. a width or font size |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `golden-ratio-calculator`.
 
@@ -940,6 +973,7 @@ Over MCP (`run_tool`):
 | `height` | integer, 1 to 8000 | no | `1080` | Height in pixels |
 | `format` | one of: png, jpg, webp, svg | no |  | Image format (defaults to the output extension, else png) |
 | `output` | output path | no |  | Output image file |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -980,6 +1014,8 @@ Over MCP (`run_tool`):
 | `columns` | integer, 1 to 48 | no | `12` | Number of columns |
 | `gutter` | number, 0 to 500 | no | `24` | Gap between columns in px |
 | `margin` | number, 0 to 2000 | no | `0` | Outer margin on each side in px |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `css-grid-calculator`, `column-width-calculator`.
 
@@ -1030,6 +1066,7 @@ Over MCP (`run_tool`):
 | `seed` | integer, 0 to 4294967295 | no |  | Random seed for a repeatable result (default: random) |
 | `format` | one of: png, jpg, webp, svg | no |  | Image format (defaults to the output extension, else png) |
 | `output` | output path | no |  | Output image file |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -1071,6 +1108,8 @@ Over MCP (`run_tool`):
 | `shadow_color` | text, 1 to 200 characters | no | `#000000` | Shadow color |
 | `radius` | integer, 0 to 50 | no | `0` | Corner radius in px |
 | `selector` | text, 1 to 100 characters | no | `.brutal` | CSS selector for the rule |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `neubrutalism-generator`.
 
@@ -1118,6 +1157,8 @@ Over MCP (`run_tool`):
 | `shape` | one of: flat, concave, convex, pressed | no | `flat` | Surface shape |
 | `light` | one of: top-left, top-right, bottom-right, bottom-left | no | `top-left` | Where the light comes from |
 | `selector` | text, 1 to 100 characters | no | `.neu` | CSS selector for the rule |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `neumorphism`.
 
@@ -1165,6 +1206,7 @@ Over MCP (`run_tool`):
 | `seed` | integer, 0 to 4294967295 | no |  | Random seed for a repeatable result (default: random) |
 | `format` | one of: png, jpg, webp, svg | no |  | Image format (defaults to the output extension, else png) |
 | `output` | output path | no |  | Output image file |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -1210,6 +1252,8 @@ Over MCP (`run_tool`):
 | `scheme` | one of: scale, complementary, analogous, triadic, tetradic, square, split-complementary, monochromatic, tints, shades | no | `scale` | Kind of palette |
 | `count` | integer, 2 to 12 | no | `5` | Colors for analogous, monochromatic, tints and shades |
 | `name` | text, 1 to 40 characters | no | `color` | CSS variable prefix, e.g. brand gives --brand-500 |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `color-palette-generator`, `color-scale-generator`, `tailwind-color-generator`, `complementary-colors`, `analogous-colors`, `triadic-colors`, `tetradic-colors`, `split-complementary-colors`, `monochromatic-colors`, `tint-generator`, `shade-generator`.
 
@@ -1253,6 +1297,7 @@ Over MCP (`run_tool`):
 | `height` | integer, 1 to 8000 | no | `800` | Height in pixels |
 | `format` | one of: png, jpg, webp, svg | no |  | Image format (defaults to the output extension, else png) |
 | `output` | output path | no |  | Output image file |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -1296,6 +1341,7 @@ Over MCP (`run_tool`):
 | `color` | text, 1 to 40 characters | no | `#6b7280` | Text color |
 | `format` | one of: png, jpg, webp, svg | no |  | Image format (defaults to the output extension, else png) |
 | `output` | output path | no |  | Output image file |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -1339,6 +1385,8 @@ Over MCP (`run_tool`):
 | `values` | text, 1 to 2000 characters | yes |  | Values like "24px", "1.5rem" or "12 16 24" (bare numbers are px, or rem when converting to px) |
 | `to` | one of: auto, rem, em, px | no | `auto` | Target unit; auto turns px into rem and rem or em into px |
 | `root` | number, 1 to 200 | no | `16` | Root (or parent, for em) font size in px |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `rem-to-px`, `px-to-em`, `em-to-px`, `rem-converter`.
 
@@ -1375,6 +1423,8 @@ Over MCP (`run_tool`):
 | `count` | integer, 1 to 100 | no | `1` | How many colors |
 | `format` | one of: hex, rgb, hsl, oklch | no | `hex` | Output format |
 | `mood` | one of: any, pastel, vivid, dark, light, gray | no | `any` | Restrict the colors to a look |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `random-color-generator`.
 
@@ -1419,6 +1469,7 @@ Over MCP (`run_tool`):
 | `no_shadow` | boolean | no | `false` | Leave out the drop shadow |
 | `format` | one of: png, jpg, webp, svg | no |  | Image format (defaults to the output extension, else png) |
 | `output` | output path | no |  | Output image file |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -1465,6 +1516,8 @@ Over MCP (`run_tool`):
 | `ratio` | number, 1.05 to 3 | no | `1.5` | Growth ratio for geometric |
 | `root` | number, 1 to 100 | no | `16` | Root font size in px that 1rem equals |
 | `prefix` | text, 1 to 40 characters | no | `space` | CSS variable prefix |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `spacing-scale-generator`, `spacing-system`.
 
@@ -1508,6 +1561,7 @@ Over MCP (`run_tool`):
 | `columns` | integer, 1 to 100 | no |  | Columns for the grid layout (default: square-ish) |
 | `prefix` | text, 1 to 40 characters | no | `sprite` | CSS class prefix |
 | `output` | output path | no |  | Output PNG file; the .css and .json files are written beside it |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -1537,6 +1591,8 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `input` | path to an existing file | yes |  | SVG file to inspect |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 ## svg-optimizer
 
@@ -1572,6 +1628,7 @@ Over MCP (`run_tool`):
 | `mode` | one of: minify, normalize | no | `minify` | minify keeps the structure; normalize rewrites shapes as plain paths with usvg |
 | `precision` | integer, 0 to 8 | no | `3` | Decimal places kept in numbers |
 | `output` | output path | no |  | Output SVG file |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -1617,6 +1674,7 @@ Over MCP (`run_tool`):
 | `background` | text, 1 to 40 characters | no |  | Fill behind the drawing, for example white |
 | `format` | one of: png, jpg, webp | no |  | Image format (defaults to the output extension, else png) |
 | `output` | output path | no |  | Output file, or a folder when several inputs are given |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -1660,6 +1718,7 @@ Over MCP (`run_tool`):
 | `weight` | one of: bold, regular | no | `bold` | Font weight |
 | `name` | text, 1 to 60 characters | no | `My site` | App name for the web manifest |
 | `output` | output path | no |  | Output folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
@@ -1710,6 +1769,8 @@ Over MCP (`run_tool`):
 | `blur` | integer, 0 to 100 | no | `4` | Blur radius in px |
 | `color` | text, 1 to 200 characters | no | `#000000` | Shadow color, any CSS color |
 | `opacity` | number, 0 to 1 | no | `0.5` | Shadow opacity from 0 to 1 |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `css-text-shadow`, `neon-text-generator`.
 
@@ -1756,6 +1817,8 @@ Over MCP (`run_tool`):
 | `steps_down` | integer, 0 to 6 | no | `2` | Sizes below the base |
 | `root` | number, 1 to 100 | no | `16` | Root font size in px that 1rem equals |
 | `prefix` | text, 1 to 40 characters | no | `step` | CSS variable prefix |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `type-scale-generator`, `modular-scale`, `typography-scale`.
 
@@ -1798,5 +1861,7 @@ Over MCP (`run_tool`):
 | `viewport_width` | number, 1 to 20000 | no | `1440` | Viewport width in px |
 | `viewport_height` | number, 1 to 20000 | no | `900` | Viewport height in px |
 | `root` | number, 1 to 100 | no | `16` | Root font size in px that 1rem equals |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `px-to-vw`, `vw-to-px`, `px-to-vh`.
