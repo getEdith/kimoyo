@@ -14,27 +14,42 @@ exclude = [".github/", "site/", "docs/"]
 
 [dependencies]
 ab_glyph = { version = "0.2", default-features = false, features = ["std"] }
+aes-gcm = { version = "0.11", default-features = false, features = ["aes"] }
 anyhow = "1.0"
+argon2 = { version = "0.6", default-features = false, features = ["alloc"] }
 barcoders = { version = "2.0", default-features = false, features = ["std"] }
 base64 = "0.23"
+blake3 = { version = "1.8", default-features = false, features = ["pure", "std"] }
 clap = { version = "4.5", features = ["string", "wrap_help"] }
 clap_complete = "4.5"
 color_quant = "1.1"
+crc32fast = "1.5"
 csscolorparser = "0.9"
+data-encoding = "2.11"
+diceware_wordlists = "1.2"
+ed25519-dalek = { version = "3.0", default-features = false, features = ["pem"] }
+flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
+getrandom = { version = "0.4", features = ["sys_rng"] }
 gif = "0.14"
 heck = "0.5"
+hmac = "0.13"
 htmd = "0.7"
 image = { version = "0.25", default-features = false, features = ["bmp", "gif", "ico", "jpeg", "png", "qoi", "tiff", "webp"] }
 imageproc = { version = "0.27", default-features = false }
 img-parts = "0.4"
+infer = "0.22"
 jiff = { version = "1.1", default-features = false, features = ["std", "tz-system", "tzdb-bundle-always"] }
 kamadak-exif = "0.6"
 lipsum = "0.9"
+md-5 = "0.11"
+mime_guess = "2.0"
 num-bigint = "0.4"
 num-integer = "0.1"
 num-prime = { version = "0.7", default-features = false }
 num-rational = "0.4"
 num-traits = "0.2"
+p256 = { version = "0.14", default-features = false, features = ["arithmetic", "pem"] }
+pkcs8 = { version = "0.11", default-features = false, features = ["pem"] }
 png = "0.18"
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 qrcode = { version = "0.15", default-features = false, features = ["std"] }
@@ -43,12 +58,22 @@ regex = "1.11"
 resvg = { version = "0.50", default-features = false, features = ["raster-images", "text"] }
 roxmltree = "0.21"
 rqrr = { version = "0.11", default-features = false }
+rsa = { version = "0.10", default-features = false, features = ["encoding", "std"] }
 serde_json = { version = "1.0", features = ["preserve_order"] }
+sha1 = "0.11"
+sha2 = "0.11"
+sha3 = "0.12"
 similar = "3.2"
+ssh-key = { version = "0.7", default-features = false, features = ["ed25519", "p256", "rsa", "std"] }
 svgtypes = "0.16"
+tar = { version = "0.4", default-features = false }
 ttf-parser = { version = "0.25", default-features = false, features = ["glyph-names", "opentype-layout", "std", "variable-fonts"] }
 unicode-normalization = "0.1"
 unicode-segmentation = "1.12"
+url = "2.5"
+walkdir = "2.5"
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+zxcvbn = { version = "3.1", default-features = false }
 
 [dev-dependencies]
 tempfile = "3.20"
