@@ -24,21 +24,50 @@ Wrote photo-resized.jpg (298.3 KB) in 241ms
 
 ## Install
 
+macOS and Linux:
+
 ```bash
-npm i -g kimoyo
+brew install pulkitxm/tap/kimoyo
 ```
 
 ```bash
 curl -fsSL https://kimoyo.pulkit.page/install.sh | sh
 ```
 
-```bash
-cargo install kimoyo
+Windows:
+
+```powershell
+powershell -c "irm https://kimoyo.pulkit.page/install.ps1 | iex"
 ```
+
+```powershell
+scoop install https://github.com/pulkitxm/kimoyo/releases/latest/download/kimoyo.json
+```
+
+Any platform with Node, Rust or Docker:
+
+```bash
+npm i -g kimoyo            # or: bun add -g, pnpm add -g, yarn global add, deno install -g -A -n kimoyo npm:kimoyo
+cargo binstall kimoyo      # or: cargo install kimoyo --locked
+docker run --rm -v "$PWD:/work" ghcr.io/pulkitxm/kimoyo --help
+```
+
+Native Linux packages, for x86_64 and arm64:
+
+```bash
+curl -fsSLO https://github.com/pulkitxm/kimoyo/releases/latest/download/kimoyo-$(uname -m).deb && sudo apt install ./kimoyo-$(uname -m).deb
+sudo dnf install https://github.com/pulkitxm/kimoyo/releases/latest/download/kimoyo-$(uname -m).rpm
+curl -fsSLO https://github.com/pulkitxm/kimoyo/releases/latest/download/kimoyo-$(uname -m).pkg.tar.zst && sudo pacman -U ./kimoyo-$(uname -m).pkg.tar.zst
+wget https://github.com/pulkitxm/kimoyo/releases/latest/download/kimoyo-$(uname -m).apk && apk add --allow-untrusted ./kimoyo-$(uname -m).apk
+```
+
+GitHub release installers work too: `mise use -g github:pulkitxm/kimoyo`, `eget pulkitxm/kimoyo` or `ubi --project pulkitxm/kimoyo`.
 
 Prebuilt binaries for macOS (Apple silicon and Intel), Linux (x86_64 and arm64,
 static) and Windows (x86_64) are attached to every
-[GitHub release](https://github.com/pulkitxm/kimoyo/releases).
+[GitHub release](https://github.com/pulkitxm/kimoyo/releases) with a
+`SHA256SUMS` file. [Installation](docs/installation.md) covers every route,
+updating and uninstalling.
 
 ## Use it
 

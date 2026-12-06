@@ -9,7 +9,12 @@ The binary is installed but its folder is not on your `PATH`. Find where it went
 | Installed with | Folder |
 | --- | --- |
 | Shell installer | `~/.local/bin`, or your `KIMOYO_INSTALL_DIR` |
-| Cargo | `~/.cargo/bin` |
+| PowerShell installer | `%LOCALAPPDATA%\Programs\kimoyo`, or your `KIMOYO_INSTALL_DIR` |
+| Homebrew | `$(brew --prefix)/bin` |
+| Scoop | `~\scoop\shims` |
+| apt, dnf, pacman, apk | `/usr/bin` |
+| Cargo, cargo-binstall | `~/.cargo/bin` |
+| deno | `~/.deno/bin` |
 | npm | The `bin` folder of `npm prefix -g` (on Windows, the prefix folder itself) |
 | pnpm | The folder `pnpm bin -g` prints; run `pnpm setup` once if it has none |
 | bun | `~/.bun/bin` |
@@ -225,7 +230,7 @@ Kimoyo reads and writes only the formats its built-in Rust code handles. [Suppor
 Open an issue at [github.com/pulkitxm/kimoyo/issues](https://github.com/pulkitxm/kimoyo/issues) with:
 
 - The output of `kimoyo --version` and your OS and CPU.
-- How you installed it (npm, bun, pnpm, yarn, shell installer, Cargo or a release binary).
+- How you installed it (Homebrew, npm, bun, pnpm, yarn, deno, shell or PowerShell installer, Scoop, a Linux package, Cargo, Docker or a release binary).
 - The exact command you ran.
 - The output of the same command with `--json`, which includes the error message.
 - If you can share it, a small input file that reproduces the problem. Do not attach files with private data.

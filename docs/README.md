@@ -11,7 +11,7 @@ kimoyo mcp install
 ## Start here
 
 - [Getting started](getting-started.md): install, run your first tools and connect an agent in five minutes.
-- [Installation](installation.md): npm, bun, pnpm, yarn, curl, cargo and prebuilt binaries; Windows, PATH, updates and uninstalling.
+- [Installation](installation.md): Homebrew, npm, bun, pnpm, yarn, deno, curl, PowerShell, Scoop, deb, rpm, Arch and Alpine packages, Cargo and cargo-binstall, Docker, mise and eget, and prebuilt binaries; PATH, updates and uninstalling.
 
 ## Using the CLI
 
