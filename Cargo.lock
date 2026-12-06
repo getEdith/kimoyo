@@ -1368,7 +1368,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c3c32ba15adf56264cd0039d3185da1243e039bcb16d9a7979f2ac01d9020a9e"
 dependencies = [
  "filmcraft-bitstream",
- "thiserror",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -1378,7 +1378,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5a249ac83276e0f3da68570eb7e4956833accb5a99aa87a222ead00591046698"
 dependencies = [
  "filmcraft-bitstream",
- "thiserror",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
