@@ -161,14 +161,22 @@ def release_sizes(version):
     except (OSError, subprocess.CalledProcessError):
         return []
     names = {
-        "kimoyo-macos-aarch64": "macOS Apple silicon",
-        "kimoyo-macos-x86_64": "macOS Intel",
-        "kimoyo-linux-aarch64": "Linux arm64 (static)",
-        "kimoyo-linux-x86_64": "Linux x86_64 (static)",
-        "kimoyo-windows-x86_64.exe": "Windows x86_64",
+        "kimoyo-macos-aarch64": ("macOS Apple silicon", "kimoyo-macos-aarch64.tar.xz"),
+        "kimoyo-macos-x86_64": ("macOS Intel", "kimoyo-macos-x86_64.tar.xz"),
+        "kimoyo-linux-aarch64": ("Linux arm64 (static)", "kimoyo-linux-aarch64.tar.xz"),
+        "kimoyo-linux-x86_64": ("Linux x86_64 (static)", "kimoyo-linux-x86_64.tar.xz"),
+        "kimoyo-windows-x86_64.exe": ("Windows x86_64", "kimoyo-windows-x86_64.zip"),
     }
     assets = {asset["name"]: asset["size"] for asset in json.loads(raw)["assets"]}
-    return [{"name": label, "bytes": assets[name]} for name, label in names.items() if name in assets]
+    sizes = []
+    for name, (label, archive) in names.items():
+        if name not in assets:
+            continue
+        size = {"name": label, "bytes": assets[name]}
+        if archive in assets:
+            size["download_bytes"] = assets[archive]
+        sizes.append(size)
+    return sizes
 
 
 def main():

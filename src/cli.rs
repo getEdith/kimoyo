@@ -1,3 +1,4 @@
+use std::ffi::OsString;
 use std::io::{self, IsTerminal as _, Read as _, Write as _};
 use std::process::ExitCode;
 
@@ -8,7 +9,7 @@ use clap_complete::Shell;
 use serde_json::{Map, Value, json};
 
 use crate::output::Output;
-use crate::registry::{self, Category, Found, Tool};
+use crate::registry::{self, Alias, Category, Found, Tool};
 use crate::spec::{self, Invalid, Kind, Param};
 use crate::{docs, mcp, update};
 
@@ -105,14 +106,13 @@ fn tool_command(
     command
 }
 
-fn root() -> Command {
-    let mut command = Command::new("kimoyo")
+fn base() -> Command {
+    Command::new("kimoyo")
         .about(ABOUT)
         .version(env!("CARGO_PKG_VERSION"))
         .subcommand_required(true)
         .arg_required_else_help(true)
         .help_template("{about-with-newline}\n{usage-heading} {usage}\n\n{all-args}{after-help}")
-        .after_help(overview())
         .arg(
             Arg::new("json")
                 .long("json")
@@ -161,25 +161,64 @@ fn root() -> Command {
                 .hide(true)
                 .about("Write the generated tool reference")
                 .arg(Arg::new("out").required(true)),
-        );
+        )
+}
+
+fn alias_command(tool: &Tool, alias: &Alias) -> Command {
+    let note = if alias.preset.is_empty() {
+        format!("Same as `kimoyo {}`.", tool.name)
+    } else {
+        let preset: Vec<String> = alias
+            .preset
+            .iter()
+            .map(|(key, value)| format!("--{} {value}", key.replace('_', "-")))
+            .collect();
+        format!("Same as `kimoyo {} {}`.", tool.name, preset.join(" "))
+    };
+    tool_command(alias.name, tool, alias.summary, Some(note)).hide(true)
+}
+
+fn root() -> Command {
+    let mut command = base().after_help(overview());
     for tool in registry::tools() {
         command = command.subcommand(tool_command(tool.name, tool, tool.summary, None));
         for alias in tool.aliases {
-            let note = if alias.preset.is_empty() {
-                format!("Same as `kimoyo {}`.", tool.name)
-            } else {
-                let preset: Vec<String> = alias
-                    .preset
-                    .iter()
-                    .map(|(key, value)| format!("--{} {value}", key.replace('_', "-")))
-                    .collect();
-                format!("Same as `kimoyo {} {}`.", tool.name, preset.join(" "))
-            };
-            command = command
-                .subcommand(tool_command(alias.name, tool, alias.summary, Some(note)).hide(true));
+            command = command.subcommand(alias_command(tool, alias));
         }
     }
     command
+}
+
+const BUILTINS: [&str; 7] = ["list", "search", "describe", "mcp", "update", "docs", CHILD];
+
+fn root_for(args: &[OsString]) -> Command {
+    let mut words = args.iter().skip(1).map(|arg| arg.to_str());
+    let Some(first) = words.find(|word| word.is_none_or(|word| !word.starts_with('-'))) else {
+        let flags: Vec<Option<&str>> = args.iter().skip(1).map(|arg| arg.to_str()).collect();
+        let version_only = flags
+            .iter()
+            .any(|flag| matches!(flag, Some("-V" | "--version")))
+            && flags
+                .iter()
+                .all(|flag| matches!(flag, Some("-V" | "--version" | "--json")));
+        return if version_only { base() } else { root() };
+    };
+    let Some(name) = first else {
+        return root();
+    };
+    if BUILTINS.contains(&name) {
+        return base();
+    }
+    match registry::find(name) {
+        Some(Found { tool, alias: None }) if tool.name == name => {
+            base().subcommand(tool_command(tool.name, tool, tool.summary, None))
+        }
+        Some(Found {
+            tool,
+            alias: Some(alias),
+        }) if alias.name == name => base().subcommand(alias_command(tool, alias)),
+        _ => root(),
+    }
 }
 
 fn overview() -> String {
@@ -625,7 +664,8 @@ fn dispatch(matches: &ArgMatches) -> Result<()> {
 }
 
 pub fn main() -> ExitCode {
-    let matches = match root().try_get_matches_from(std::env::args_os()) {
+    let args: Vec<OsString> = std::env::args_os().collect();
+    let matches = match root_for(&args).try_get_matches_from(args) {
         Ok(matches) => matches,
         Err(error) => {
             let code = error.exit_code();
@@ -758,6 +798,41 @@ mod tests {
         call("file-hash", json!({ "input": note, "output": data })).unwrap();
         let value: Value = serde_json::from_slice(&std::fs::read(&data).unwrap()).unwrap();
         assert!(value.is_object());
+    }
+
+    #[test]
+    fn every_built_in_command_skips_the_full_tree() {
+        for command in base().get_subcommands() {
+            let name = command.get_name();
+            assert!(
+                BUILTINS.contains(&name) || name == "completions",
+                "`{name}` is missing from BUILTINS"
+            );
+        }
+    }
+
+    #[test]
+    fn the_small_tree_parses_like_the_full_tree() {
+        let args = |line: &str| -> Vec<OsString> { line.split(' ').map(OsString::from).collect() };
+        for line in [
+            "kimoyo kebab-case hello",
+            "kimoyo --json uuid",
+            "kimoyo jpg-to-png photo.jpg -o out.png",
+            "kimoyo list pdf",
+            "kimoyo __call uuid",
+        ] {
+            let small = root_for(&args(line))
+                .try_get_matches_from(args(line))
+                .unwrap();
+            let full = root().try_get_matches_from(args(line)).unwrap();
+            assert_eq!(small.subcommand_name(), full.subcommand_name(), "{line}");
+            assert_eq!(small.get_flag("json"), full.get_flag("json"), "{line}");
+        }
+        assert!(
+            root_for(&args("kimoyo kebab-case"))
+                .find_subcommand("uuid")
+                .is_none()
+        );
     }
 
     #[test]

@@ -63,13 +63,13 @@ const mcpRows = [
     <div class="pair">
       <section aria-labelledby="size">
         <h2 id="size">Binary size</h2>
-        <p class="muted">One self-contained file per platform. Linux builds are static.</p>
+        <p class="muted">One self-contained file per platform. Linux builds are static. Releases ship it compressed, so the download is smaller still.</p>
         <div class="table-scroll">
           <table class="data-table">
-            <thead><tr><th>Platform</th><th class="num">Size</th><th class="num">Bytes</th></tr></thead>
+            <thead><tr><th>Platform</th><th class="num">Size</th><th class="num">Bytes</th><th class="num">Download</th></tr></thead>
             <tbody>
               {platforms.map((platform) => (
-                <tr><td>{platform.name}</td><td class="num">{megabytesPrecise(platform.bytes)}</td><td class="num">{platform.bytes.toLocaleString("en-US")}</td></tr>
+                <tr><td>{platform.name}</td><td class="num">{megabytesPrecise(platform.bytes)}</td><td class="num">{platform.bytes.toLocaleString("en-US")}</td><td class="num">{platform.download_bytes ? megabytesPrecise(platform.download_bytes) : "n/a"}</td></tr>
               ))}
             </tbody>
           </table>

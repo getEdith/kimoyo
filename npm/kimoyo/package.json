@@ -22,12 +22,17 @@
   "bugs": "https://github.com/pulkitxm/kimoyo/issues",
   "license": "MIT",
   "bin": {
-    "kimoyo": "bin/kimoyo.js"
+    "kimoyo": "bin/kimoyo"
   },
   "files": [
     "bin",
+    "install.js",
+    "platform.js",
     "README.md"
   ],
+  "scripts": {
+    "postinstall": "node install.js"
+  },
   "engines": {
     "node": ">=18"
   },

@@ -2,7 +2,7 @@ mod download;
 mod method;
 
 use std::fs;
-use std::io::{self, Write as _};
+use std::io::{self, Read as _, Write as _};
 use std::path::Path;
 use std::process::{Command, Stdio};
 
@@ -233,11 +233,11 @@ fn parse_release(document: &[u8]) -> Result<Release> {
 
 fn asset_for(os: &str, arch: &str, translated: bool) -> Result<&'static str> {
     match (os, arch, translated) {
-        ("linux", "x86_64", _) => Ok("kimoyo-linux-x86_64"),
-        ("linux", "aarch64", _) => Ok("kimoyo-linux-aarch64"),
-        ("macos", "x86_64", false) => Ok("kimoyo-macos-x86_64"),
-        ("macos", "x86_64", true) | ("macos", "aarch64", _) => Ok("kimoyo-macos-aarch64"),
-        ("windows", "x86_64" | "aarch64", _) => Ok("kimoyo-windows-x86_64.exe"),
+        ("linux", "x86_64", _) => Ok("kimoyo-linux-x86_64.tar.xz"),
+        ("linux", "aarch64", _) => Ok("kimoyo-linux-aarch64.tar.xz"),
+        ("macos", "x86_64", false) => Ok("kimoyo-macos-x86_64.tar.xz"),
+        ("macos", "x86_64", true) | ("macos", "aarch64", _) => Ok("kimoyo-macos-aarch64.tar.xz"),
+        ("windows", "x86_64" | "aarch64", _) => Ok("kimoyo-windows-x86_64.zip"),
         _ => bail!(
             "kimoyo has no prebuilt binary for {os} {arch}; build it with `cargo install kimoyo`"
         ),
@@ -292,12 +292,55 @@ fn install_release(downloader: Downloader, executable: &Path, release: &Release)
                 folder.display()
             )
         })?;
-    downloader.download(&format!("{base}/{asset}"), staged.path(), BINARY_LIMIT)?;
-    let actual = HEXLOWER.encode(&Sha256::digest(
-        fs::read(staged.path()).context("failed to read the downloaded release")?,
-    ));
+    let archive = downloader.fetch(&format!("{base}/{asset}"), BINARY_LIMIT)?;
+    let actual = HEXLOWER.encode(&Sha256::digest(&archive));
     ensure!(actual == expected, "checksum mismatch for {asset}");
+    let binary = unpack(asset, &archive)?;
+    fs::write(staged.path(), binary).context("failed to stage the new kimoyo binary")?;
     replace(executable, staged)
+}
+
+fn unpack(asset: &str, archive: &[u8]) -> Result<Vec<u8>> {
+    let mut binary = Vec::new();
+    let zipped = Path::new(asset)
+        .extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("zip"));
+    if zipped {
+        let mut zip = zip::ZipArchive::new(io::Cursor::new(archive))
+            .with_context(|| format!("{asset} is not a valid zip archive"))?;
+        let entry = zip
+            .by_name("kimoyo.exe")
+            .with_context(|| format!("{asset} has no kimoyo.exe"))?;
+        entry
+            .take(BINARY_LIMIT)
+            .read_to_end(&mut binary)
+            .with_context(|| format!("failed to unpack {asset}"))?;
+    } else {
+        let xz = lzma_rust2::XzReader::new(archive, false);
+        let mut tar = tar::Archive::new(xz);
+        let entries = tar
+            .entries()
+            .with_context(|| format!("{asset} is not a valid tar.xz archive"))?;
+        for entry in entries {
+            let entry = entry.with_context(|| format!("failed to read {asset}"))?;
+            let is_binary = entry.header().entry_type().is_file()
+                && entry
+                    .path()
+                    .is_ok_and(|path| path.as_ref() == Path::new("kimoyo"));
+            if is_binary {
+                entry
+                    .take(BINARY_LIMIT)
+                    .read_to_end(&mut binary)
+                    .with_context(|| format!("failed to unpack {asset}"))?;
+                break;
+            }
+        }
+    }
+    ensure!(
+        !binary.is_empty(),
+        "{asset} does not contain the kimoyo binary"
+    );
+    Ok(binary)
 }
 
 #[cfg(unix)]
@@ -404,25 +447,64 @@ mod tests {
     fn assets_match_the_release_names() {
         assert_eq!(
             asset_for("macos", "aarch64", false).unwrap(),
-            "kimoyo-macos-aarch64"
+            "kimoyo-macos-aarch64.tar.xz"
         );
         assert_eq!(
             asset_for("macos", "x86_64", true).unwrap(),
-            "kimoyo-macos-aarch64"
+            "kimoyo-macos-aarch64.tar.xz"
         );
         assert_eq!(
             asset_for("macos", "x86_64", false).unwrap(),
-            "kimoyo-macos-x86_64"
+            "kimoyo-macos-x86_64.tar.xz"
         );
         assert_eq!(
             asset_for("linux", "aarch64", false).unwrap(),
-            "kimoyo-linux-aarch64"
+            "kimoyo-linux-aarch64.tar.xz"
         );
         assert_eq!(
             asset_for("windows", "x86_64", false).unwrap(),
-            "kimoyo-windows-x86_64.exe"
+            "kimoyo-windows-x86_64.zip"
         );
         assert!(asset_for("freebsd", "x86_64", false).is_err());
+    }
+
+    fn tar_xz(entries: &[(&str, &[u8])]) -> Vec<u8> {
+        let mut builder = tar::Builder::new(Vec::new());
+        for (name, data) in entries {
+            let mut header = tar::Header::new_gnu();
+            header.set_size(data.len() as u64);
+            header.set_mode(0o755);
+            header.set_cksum();
+            builder.append_data(&mut header, name, *data).unwrap();
+        }
+        let tar = builder.into_inner().unwrap();
+        let mut xz =
+            lzma_rust2::XzWriter::new(Vec::new(), lzma_rust2::XzOptions::with_preset(1)).unwrap();
+        xz.write_all(&tar).unwrap();
+        xz.finish().unwrap()
+    }
+
+    #[test]
+    fn archives_unpack_to_the_binary() {
+        let archive = tar_xz(&[("README.md", b"docs"), ("kimoyo", b"native")]);
+        assert_eq!(
+            unpack("kimoyo-linux-x86_64.tar.xz", &archive).unwrap(),
+            b"native"
+        );
+        let missing = tar_xz(&[("other", b"native")]);
+        assert!(unpack("kimoyo-linux-x86_64.tar.xz", &missing).is_err());
+        assert!(unpack("kimoyo-linux-x86_64.tar.xz", b"garbage").is_err());
+
+        let mut zip = zip::ZipWriter::new(io::Cursor::new(Vec::new()));
+        zip.start_file("kimoyo.exe", zip::write::SimpleFileOptions::default())
+            .unwrap();
+        zip.write_all(b"windows").unwrap();
+        let zipped = zip.finish().unwrap().into_inner();
+        assert_eq!(
+            unpack("kimoyo-windows-x86_64.zip", &zipped).unwrap(),
+            b"windows"
+        );
+        assert!(unpack("kimoyo-windows-x86_64.zip", &archive).is_err());
     }
 
     #[test]
