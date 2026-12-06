@@ -274,10 +274,15 @@ impl Param {
                 json!({ "type": "string", "minLength": 1, "maxLength": PATH_MAX })
             }
             Kind::Files { min, max } => json!({
-                "type": "array",
-                "minItems": min,
-                "maxItems": max,
-                "items": { "type": "string", "minLength": 1, "maxLength": PATH_MAX },
+                "anyOf": [
+                    { "type": "string", "minLength": 1, "maxLength": PATH_MAX },
+                    {
+                        "type": "array",
+                        "minItems": min,
+                        "maxItems": max,
+                        "items": { "type": "string", "minLength": 1, "maxLength": PATH_MAX },
+                    },
+                ],
             }),
             Kind::List { min, max, item_max } => json!({
                 "type": "array",
@@ -287,14 +292,19 @@ impl Param {
             }),
             Kind::Json => json!({ "type": ["object", "array"] }),
         };
-        let mut help = self.help.to_owned();
+        let mut help = self.help.trim_end().to_owned();
         match self.kind {
             Kind::File => help.push_str(" (path to an existing file)"),
-            Kind::Files { .. } => help.push_str(" (paths to existing files)"),
+            Kind::Files { .. } => help.push_str(
+                " (one path or a list of paths; a folder or a glob such as photos/*.jpg expands to its files)",
+            ),
             Kind::Dir => help.push_str(" (path to an existing folder)"),
             _ => {}
         }
         if self.accepts_file() && self.required {
+            if !help.ends_with(['.', '!', '?']) {
+                help.push('.');
+            }
             help.push_str(&format!(" Required unless `{}` is given.", self.file_key()));
         }
         if let Some(object) = schema.as_object_mut() {
@@ -431,9 +441,26 @@ fn describe(value: &Value) -> String {
     }
 }
 
+fn located(path: &str) -> String {
+    let candidate = Path::new(path);
+    if candidate.is_absolute() {
+        return String::new();
+    }
+    let base = std::env::current_dir().unwrap_or_default();
+    format!(
+        " (resolved to {}; relative paths start at {})",
+        base.join(candidate).display(),
+        base.display()
+    )
+}
+
 fn check_file(name: &str, path: &str) -> Result<()> {
-    let metadata = fs::metadata(path)
-        .map_err(|error| invalid(format!("`{name}`: cannot read {path}: {error}")))?;
+    let metadata = fs::metadata(path).map_err(|error| {
+        invalid(format!(
+            "`{name}`: cannot read {path}{}: {error}",
+            located(path)
+        ))
+    })?;
     if !metadata.is_file() {
         return Err(invalid(format!("`{name}`: {path} is not a file")));
     }
@@ -546,7 +573,10 @@ fn check(param: &Param, value: &Value) -> Result<()> {
         Kind::Dir => {
             let path = check_path_text(name, value)?;
             if !Path::new(&path).is_dir() {
-                return Err(invalid(format!("`{name}`: {path} is not a folder")));
+                return Err(invalid(format!(
+                    "`{name}`: {path} is not a folder{}",
+                    located(&path)
+                )));
             }
         }
         Kind::Out => drop(check_path_text(name, value)?),
@@ -589,6 +619,105 @@ fn check(param: &Param, value: &Value) -> Result<()> {
     Ok(())
 }
 
+pub fn normalize_path(raw: &str) -> String {
+    if raw.starts_with("file:") {
+        if let Some(path) = url::Url::parse(raw)
+            .ok()
+            .and_then(|url| url.to_file_path().ok())
+        {
+            return path.display().to_string();
+        }
+    }
+    if raw == "~" || raw.starts_with("~/") || raw.starts_with("~\\") {
+        if let Some(home) = ["HOME", "USERPROFILE"]
+            .iter()
+            .find_map(std::env::var_os)
+            .filter(|home| !home.is_empty())
+        {
+            let rest = raw[1..].trim_start_matches(['/', '\\']);
+            return Path::new(&home).join(rest).display().to_string();
+        }
+    }
+    raw.to_owned()
+}
+
+fn normalize_value(value: Value) -> Value {
+    match value {
+        Value::String(text) => Value::String(normalize_path(&text)),
+        Value::Array(items) => Value::Array(items.into_iter().map(normalize_value).collect()),
+        other => other,
+    }
+}
+
+fn is_pattern(text: &str) -> bool {
+    text.contains(['*', '?', '['])
+}
+
+fn folder_files(name: &str, folder: &Path) -> Result<Vec<PathBuf>> {
+    let mut found: Vec<PathBuf> = fs::read_dir(folder)
+        .with_context(|| format!("`{name}`: cannot list {}", folder.display()))?
+        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+        .filter(|path| {
+            path.is_file()
+                && !path
+                    .file_name()
+                    .is_some_and(|file| file.to_string_lossy().starts_with('.'))
+        })
+        .collect();
+    found.sort();
+    Ok(found)
+}
+
+fn expand_files(name: &str, value: Value) -> Result<Value> {
+    let items = match value {
+        Value::String(text) => vec![Value::String(text)],
+        Value::Array(items) => items,
+        other => return Ok(other),
+    };
+    let mut expanded = Vec::new();
+    for item in items {
+        let Some(text) = item.as_str() else {
+            expanded.push(item);
+            continue;
+        };
+        let path = Path::new(text);
+        let matched: Vec<PathBuf> = if path.is_dir() {
+            folder_files(name, path)?
+        } else if !path.exists() && is_pattern(text) {
+            let mut paths: Vec<PathBuf> = glob::glob(text)
+                .map_err(|error| invalid(format!("`{name}`: bad pattern {text}: {error}")))?
+                .filter_map(Result::ok)
+                .filter(|path| path.is_file())
+                .collect();
+            paths.sort();
+            paths
+        } else {
+            expanded.push(item);
+            continue;
+        };
+        if matched.is_empty() {
+            return Err(invalid(format!(
+                "`{name}`: no files match {text}{}",
+                located(text)
+            )));
+        }
+        expanded.extend(
+            matched
+                .into_iter()
+                .map(|path| Value::String(path.display().to_string())),
+        );
+    }
+    Ok(Value::Array(expanded))
+}
+
+fn prepare(param: &Param, value: Value) -> Result<Value> {
+    match param.kind {
+        Kind::File | Kind::Dir | Kind::Out => Ok(normalize_value(value)),
+        Kind::Files { .. } => expand_files(param.name, normalize_value(value)),
+        _ => Ok(value),
+    }
+}
+
 pub fn validate(params: &[Param], mut raw: Map<String, Value>) -> Result<Args> {
     let mut known: Vec<String> = Vec::new();
     for param in params {
@@ -623,7 +752,7 @@ pub fn validate(params: &[Param], mut raw: Map<String, Value>) -> Result<Args> {
                     )));
                 }
                 let key = param.file_key();
-                let path = check_path_text(&key, &path)?;
+                let path = check_path_text(&key, &normalize_value(path))?;
                 check_file(&key, &path)?;
                 let bytes = fs::read(&path).with_context(|| format!("failed to read {path}"))?;
                 let text = String::from_utf8(bytes)
@@ -632,7 +761,7 @@ pub fn validate(params: &[Param], mut raw: Map<String, Value>) -> Result<Args> {
             }
         }
         let value = match (value, param.default) {
-            (Some(value), _) => value,
+            (Some(value), _) => prepare(param, value)?,
             (None, Some(raw_default)) => parse_default(param, raw_default)
                 .with_context(|| format!("bad default for `{}`", param.name))?,
             (None, None) if param.required => {

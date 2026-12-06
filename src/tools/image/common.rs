@@ -721,7 +721,7 @@ pub fn map_each(
             .map_or("png", |format| format.ext())
             .to_owned()
     };
-    let targets = output::targets(args, &inputs, suffix, &ext_of);
+    let targets = output::targets(args, &inputs, suffix, &ext_of)?;
     let jobs: Vec<(&PathBuf, &PathBuf, Format)> = inputs
         .iter()
         .zip(&targets)

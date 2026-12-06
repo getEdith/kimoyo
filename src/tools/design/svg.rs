@@ -411,7 +411,7 @@ fn svg_to_png(args: &Args) -> Result<Output> {
     let inputs = args.paths("input");
     let format = render::format(args, RASTER, "png");
     let background = render::opt_color(args, "background")?;
-    let targets = output::targets(args, &inputs, "", &|_: &Path| format.clone());
+    let targets = output::targets(args, &inputs, "", &|_: &Path| format.clone())?;
     let jobs: Vec<(&PathBuf, &PathBuf)> = inputs.iter().zip(&targets).collect();
     let sizes = crate::tools::image::parallel(&jobs, |(input, path)| {
         let text = read_svg(input)?;

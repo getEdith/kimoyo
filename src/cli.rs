@@ -261,7 +261,19 @@ pub fn run_tool(found: &Found, map: Map<String, Value>) -> Result<Output> {
     let mut map = map;
     found.apply_preset(&mut map);
     let args = spec::validate(found.tool.params, map)?;
+    let target = args.opt_path("output");
+    if let Some(target) = target.as_ref().filter(|target| target.is_file()) {
+        if !args.bool("overwrite") {
+            return Err(anyhow::Error::new(Invalid(format!(
+                "`output` {} already exists; pass `overwrite: true` to replace it, or choose another name",
+                target.display()
+            ))));
+        }
+    }
     let mut output = (found.tool.run)(&args)?;
+    if let (true, Some(target)) = (found.tool.saves, target) {
+        output = crate::output::save_result(&output, &target)?;
+    }
     output.finish(started.elapsed());
     Ok(output)
 }
@@ -513,6 +525,114 @@ pub fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn call(name: &str, args: Value) -> Result<Output> {
+        let found = registry::find(name).unwrap();
+        run_tool(&found, args.as_object().cloned().unwrap())
+    }
+
+    fn png(path: &std::path::Path) {
+        image::RgbImage::from_pixel(40, 30, image::Rgb([200, 30, 30]))
+            .save(path)
+            .unwrap();
+    }
+
+    #[test]
+    fn folders_globs_and_single_strings_expand_to_files() {
+        let dir = tempfile::tempdir().unwrap();
+        for name in ["a.txt", "b.txt", "c.md"] {
+            std::fs::write(dir.path().join(name), name).unwrap();
+        }
+        let folder = call("file-hash", json!({ "input": dir.path() })).unwrap();
+        assert_eq!(
+            folder.data["files"].as_array().unwrap().len(),
+            3,
+            "{}",
+            folder.data
+        );
+        let pattern = format!("{}/*.txt", dir.path().display());
+        let globbed = call("file-hash", json!({ "input": pattern })).unwrap();
+        assert_eq!(
+            globbed.data["files"].as_array().unwrap().len(),
+            2,
+            "{}",
+            globbed.data
+        );
+        let uri = url::Url::from_file_path(dir.path().join("c.md")).unwrap();
+        let single = call("file-hash", json!({ "input": uri.as_str() })).unwrap();
+        assert_eq!(
+            single.data["files"].as_array().unwrap().len(),
+            1,
+            "{}",
+            single.data
+        );
+        let missing = call("file-hash", json!({ "input": "nowhere/*.txt" })).unwrap_err();
+        assert!(
+            format!("{missing:#}").contains("no files match"),
+            "{missing:#}"
+        );
+    }
+
+    #[test]
+    fn output_never_replaces_a_file_unless_asked() {
+        let dir = tempfile::tempdir().unwrap();
+        let photo = dir.path().join("photo.png");
+        png(&photo);
+        let before = std::fs::read(&photo).unwrap();
+        let error = call(
+            "image-resize",
+            json!({ "input": photo, "width": 10, "output": photo }),
+        )
+        .unwrap_err();
+        assert_eq!(spec::ErrorKind::of(&error), spec::ErrorKind::Invalid);
+        assert!(format!("{error:#}").contains("overwrite"), "{error:#}");
+        assert_eq!(std::fs::read(&photo).unwrap(), before);
+        call(
+            "image-resize",
+            json!({ "input": photo, "width": 10, "output": photo, "overwrite": true }),
+        )
+        .unwrap();
+        assert_eq!(image::image_dimensions(&photo).unwrap(), (10, 8));
+    }
+
+    #[test]
+    fn output_names_follow_what_is_written() {
+        let dir = tempfile::tempdir().unwrap();
+        let photo = dir.path().join("photo.png");
+        let other = dir.path().join("other.png");
+        png(&photo);
+        png(&other);
+        let named = call(
+            "image-resize",
+            json!({ "input": photo, "width": 10, "output": dir.path().join("small") }),
+        )
+        .unwrap();
+        assert_eq!(named.files, vec![dir.path().join("small.png")]);
+        let error = call(
+            "image-resize",
+            json!({ "input": [photo, other], "width": 10, "output": dir.path().join("out/multi.png") }),
+        )
+        .unwrap_err();
+        assert!(
+            format!("{error:#}").contains("must be a folder"),
+            "{error:#}"
+        );
+    }
+
+    #[test]
+    fn read_only_tools_can_save_their_result() {
+        let dir = tempfile::tempdir().unwrap();
+        let note = dir.path().join("note.txt");
+        std::fs::write(&note, "hello").unwrap();
+        let text = dir.path().join("hash.txt");
+        let saved = call("file-hash", json!({ "input": note, "output": text })).unwrap();
+        assert_eq!(saved.files, vec![text.clone()]);
+        assert!(std::fs::read_to_string(&text).unwrap().contains("note.txt"));
+        let data = dir.path().join("hash.json");
+        call("file-hash", json!({ "input": note, "output": data })).unwrap();
+        let value: Value = serde_json::from_slice(&std::fs::read(&data).unwrap()).unwrap();
+        assert!(value.is_object());
+    }
 
     #[test]
     fn command_tree_is_valid() {

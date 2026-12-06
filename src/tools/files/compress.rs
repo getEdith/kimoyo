@@ -361,7 +361,7 @@ fn compress_file(args: &Args) -> Result<Output> {
             || format.extension().to_owned(),
             |ext| format!("{}.{}", ext.to_string_lossy(), format.extension()),
         )
-    });
+    })?;
     let mut original = 0u64;
     let mut packed = 0u64;
     for (input, target) in inputs.iter().zip(&targets) {

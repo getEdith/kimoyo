@@ -134,7 +134,7 @@ fn image_convert(args: &Args) -> Result<Output> {
     for input in &inputs {
         detect(input)?;
     }
-    let targets = output::targets(args, &inputs, "", &|_| format.ext().to_owned());
+    let targets = output::targets(args, &inputs, "", &|_| format.ext().to_owned())?;
     if let Some(input) = inputs
         .iter()
         .zip(&targets)
@@ -260,7 +260,7 @@ fn image_compress(args: &Args) -> Result<Output> {
             .map_or("png", |format| format.ext())
             .to_owned()
     };
-    let targets = output::targets(args, &inputs, "compressed", &ext_of);
+    let targets = output::targets(args, &inputs, "compressed", &ext_of)?;
     let options = Encoding {
         quality: args.int("quality")? as u8,
         background: color_arg(args, "background", "white")?,

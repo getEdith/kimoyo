@@ -133,6 +133,7 @@ impl Example {
     reason = "writes, terminal, device and network are independent markers"
 )]
 pub struct Tool {
+    pub saves: bool,
     pub name: &'static str,
     pub category: Category,
     pub summary: &'static str,
@@ -155,6 +156,7 @@ impl Tool {
         run: Runner,
     ) -> Self {
         Self {
+            saves: false,
             name,
             category,
             summary,
@@ -248,10 +250,31 @@ impl Found {
     }
 }
 
+const SAVE: Param = crate::spec::out(
+    "Save the result to this file instead of returning it inline; a .json name saves the structured result",
+);
+const OVERWRITE: Param = crate::spec::flag(
+    "overwrite",
+    "Replace `output` when it already exists, including when it is the input file",
+);
+
+fn complete(mut tool: Tool) -> Tool {
+    let mut params: Vec<Param> = tool.params.to_vec();
+    if tool.param("output").is_none() {
+        params.push(SAVE);
+        tool.saves = true;
+    }
+    if tool.param("overwrite").is_none() {
+        params.push(OVERWRITE);
+    }
+    tool.params = Box::leak(params.into_boxed_slice());
+    tool
+}
+
 pub fn tools() -> &'static [Tool] {
     static TOOLS: OnceLock<Vec<Tool>> = OnceLock::new();
     TOOLS.get_or_init(|| {
-        let mut tools = crate::tools::all();
+        let mut tools: Vec<Tool> = crate::tools::all().into_iter().map(complete).collect();
         tools.sort_by(|a, b| a.category.cmp(&b.category).then(a.name.cmp(b.name)));
         tools
     })

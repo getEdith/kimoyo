@@ -109,6 +109,7 @@ pub fn multi_targets(
         .map_or_else(|| "output".to_owned(), |s| s.to_string_lossy().into_owned());
     let folder = match args.opt_path("output") {
         Some(folder) => {
+            crate::output::require_folder(&folder, suffixes.len())?;
             fs::create_dir_all(&folder)
                 .with_context(|| format!("failed to create {}", folder.display()))?;
             folder

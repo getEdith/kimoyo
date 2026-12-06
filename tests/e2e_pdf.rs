@@ -356,7 +356,7 @@ fn fills_forms_from_the_command_line() {
         "--values",
         r#"{"town":"x"}"#,
         "-o",
-        s(&filled),
+        s(&dir.path().join("town.pdf")),
     ]);
     assert_eq!(code, 2, "{err}");
     assert!(err.contains("city"), "{err}");

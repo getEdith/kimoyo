@@ -584,7 +584,7 @@ fn remove_metadata(args: &Args) -> Result<Output> {
             .map_or("png", |format| format.ext())
             .to_owned()
     };
-    let targets = output::targets(args, &inputs, "clean", &ext_of);
+    let targets = output::targets(args, &inputs, "clean", &ext_of)?;
     let keep_icc = !args.bool("strip_icc");
     let keep_orientation = !args.bool("strip_orientation");
     let jobs: Vec<(&PathBuf, &PathBuf, Format)> = inputs
