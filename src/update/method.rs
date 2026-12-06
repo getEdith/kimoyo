@@ -4,7 +4,7 @@ use std::process::{Command, Stdio};
 
 use nodejs_semver::Version;
 
-pub const IMAGE: &str = "ghcr.io/pulkitxm/kimoyo";
+pub const IMAGE: &str = "pulkitxm/kimoyo";
 pub const IMAGE_MARKER: &str = "KIMOYO_IMAGE";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -20,6 +20,11 @@ pub enum Method {
     Mise(&'static str),
     Scoop,
     Winget,
+    Chocolatey,
+    Snap,
+    Pipx,
+    UvTool,
+    Pip,
     Nix,
     Docker,
     Package(Package),
@@ -35,6 +40,7 @@ pub enum Runner {
     PnpmDlx,
     YarnDlx,
     DenoRun,
+    Uvx,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -72,6 +78,7 @@ impl Runner {
             Self::PnpmDlx => "pnpm-dlx",
             Self::YarnDlx => "yarn-dlx",
             Self::DenoRun => "deno-run",
+            Self::Uvx => "uvx",
         }
     }
 
@@ -82,6 +89,7 @@ impl Runner {
             Self::PnpmDlx => "pnpm dlx kimoyo@latest",
             Self::YarnDlx => "yarn dlx kimoyo@latest",
             Self::DenoRun => "deno run -A npm:kimoyo@latest",
+            Self::Uvx => "uvx kimoyo@latest",
         }
     }
 }
@@ -126,6 +134,11 @@ impl Method {
             Self::Mise(_) => "mise",
             Self::Scoop => "scoop",
             Self::Winget => "winget",
+            Self::Chocolatey => "chocolatey",
+            Self::Snap => "snap",
+            Self::Pipx => "pipx",
+            Self::UvTool => "uv-tool",
+            Self::Pip => "pip",
             Self::Nix => "nix",
             Self::Docker => "docker",
             Self::Package(package) => package.slug(),
@@ -148,6 +161,11 @@ impl Method {
             Self::Mise(_) => "mise",
             Self::Scoop => "Scoop",
             Self::Winget => "WinGet",
+            Self::Chocolatey => "Chocolatey",
+            Self::Snap => "Snap",
+            Self::Pipx => "pipx",
+            Self::UvTool => "uv",
+            Self::Pip => "pip",
             Self::Nix => "Nix",
             Self::Docker => "the container image",
             Self::Package(Package::Deb) => "apt",
@@ -162,6 +180,7 @@ impl Method {
             Self::Runner(Runner::PnpmDlx) => "pnpm dlx",
             Self::Runner(Runner::YarnDlx) => "yarn dlx",
             Self::Runner(Runner::DenoRun) => "deno run",
+            Self::Runner(Runner::Uvx) => "uvx",
             Self::Project(_) => "a project dependency",
         }
     }
@@ -203,8 +222,13 @@ impl Method {
             ]),
             Self::Homebrew => Some(vec!["brew", "upgrade", "kimoyo"]),
             Self::Mise(tool) => Some(vec!["mise", "upgrade", tool]),
+            Self::Pipx => Some(vec!["pipx", "upgrade", "kimoyo"]),
+            Self::UvTool => Some(vec!["uv", "tool", "upgrade", "kimoyo"]),
             Self::Scoop
             | Self::Winget
+            | Self::Chocolatey
+            | Self::Snap
+            | Self::Pip
             | Self::Nix
             | Self::Docker
             | Self::Package(_)
@@ -218,8 +242,11 @@ impl Method {
         match self {
             Self::Scoop => Some("scoop update kimoyo"),
             Self::Winget => Some("winget upgrade --id Pulkitxm.Kimoyo --exact"),
+            Self::Chocolatey => Some("choco upgrade kimoyo"),
+            Self::Snap => Some("sudo snap refresh kimoyo"),
+            Self::Pip => Some("python -m pip install --upgrade kimoyo"),
             Self::Nix => Some("nix profile upgrade kimoyo"),
-            Self::Docker => Some("docker pull ghcr.io/pulkitxm/kimoyo"),
+            Self::Docker => Some("docker pull pulkitxm/kimoyo"),
             Self::Package(package) => Some(package.command()),
             _ => None,
         }
@@ -343,6 +370,27 @@ pub fn detect(executable: &Path, host: &Host) -> Method {
     if parts.len() > 2 && parts[0] == "nix" && parts[1] == "store" {
         return Method::Nix;
     }
+    if parts.len() > 2 && parts[0] == "snap" && parts[1] == "kimoyo" {
+        return Method::Snap;
+    }
+    if parts
+        .windows(3)
+        .any(|run| run[0] == "chocolatey" && run[1] == "lib" && run[2] == "kimoyo")
+    {
+        return Method::Chocolatey;
+    }
+    if follows("venvs", "kimoyo") && has("pipx") {
+        return Method::Pipx;
+    }
+    if follows("tools", "kimoyo") && has("uv") {
+        return Method::UvTool;
+    }
+    if has("uv") && parts.iter().any(|part| part.starts_with("archive-v")) {
+        return Method::Runner(Runner::Uvx);
+    }
+    if pip_installed(executable) {
+        return Method::Pip;
+    }
     if let Some(package) = host.package {
         return Method::Package(package);
     }
@@ -393,6 +441,44 @@ fn ledger_lists(executable: &Path, ledger: &[&str], needle: &str) -> bool {
         .iter()
         .fold(root.to_path_buf(), |path, part| path.join(part));
     fs::read_to_string(file).is_ok_and(|text| text.contains(needle))
+}
+
+fn pip_installed(executable: &Path) -> bool {
+    let Some(bin) = executable.parent() else {
+        return false;
+    };
+    if bin.file_name().is_none_or(|name| {
+        !name.eq_ignore_ascii_case("bin") && !name.eq_ignore_ascii_case("scripts")
+    }) {
+        return false;
+    }
+    let Some(root) = bin.parent() else {
+        return false;
+    };
+    let lib = |name: &str| {
+        fs::read_dir(root.join(name))
+            .into_iter()
+            .flatten()
+            .filter_map(Result::ok)
+            .map(|entry| entry.path())
+            .collect::<Vec<_>>()
+    };
+    let mut places: Vec<PathBuf> = lib("lib")
+        .into_iter()
+        .chain(lib("lib64"))
+        .flat_map(|python| [python.join("site-packages"), python.join("dist-packages")])
+        .collect();
+    places.push(root.join("Lib").join("site-packages"));
+    places.iter().any(|place| {
+        fs::read_dir(place)
+            .into_iter()
+            .flatten()
+            .filter_map(Result::ok)
+            .any(|entry| {
+                let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
+                name.starts_with("kimoyo-") && name.ends_with(".dist-info")
+            })
+    })
 }
 
 fn version_name(name: &str) -> Option<Version> {
@@ -742,7 +828,7 @@ mod tests {
         };
         let found = detect(Path::new("/usr/local/bin/kimoyo"), &image);
         assert_eq!(found, Method::Docker);
-        assert_eq!(found.manual(), Some("docker pull ghcr.io/pulkitxm/kimoyo"));
+        assert_eq!(found.manual(), Some("docker pull pulkitxm/kimoyo"));
     }
 
     #[test]
@@ -784,6 +870,48 @@ mod tests {
     }
 
     #[test]
+    fn chocolatey_snap_and_python_installs() {
+        assert_eq!(
+            method(r"C:\ProgramData\chocolatey\lib\kimoyo\tools\kimoyo.exe"),
+            Method::Chocolatey
+        );
+        assert_eq!(method("/snap/kimoyo/12/kimoyo"), Method::Snap);
+        for path in [
+            "/Users/pat/.local/pipx/venvs/kimoyo/bin/kimoyo",
+            "/home/pat/.local/share/pipx/venvs/kimoyo/bin/kimoyo",
+            r"C:\Users\pat\pipx\venvs\kimoyo\Scripts\kimoyo.exe",
+        ] {
+            assert_eq!(method(path), Method::Pipx, "{path}");
+        }
+        for path in [
+            "/Users/pat/.local/share/uv/tools/kimoyo/bin/kimoyo",
+            r"C:\Users\pat\AppData\Roaming\uv\tools\kimoyo\Scripts\kimoyo.exe",
+        ] {
+            assert_eq!(method(path), Method::UvTool, "{path}");
+        }
+        for path in [
+            "/Users/pat/.cache/uv/archive-v0/Xq1Zk2/bin/kimoyo",
+            r"C:\Users\pat\AppData\Local\uv\cache\archive-v0\Xq1Zk2\Scripts\kimoyo.exe",
+        ] {
+            assert_eq!(method(path), Method::Runner(Runner::Uvx), "{path}");
+        }
+        let venv = tempfile::tempdir().unwrap();
+        let bin = venv.path().join("bin");
+        let site = venv
+            .path()
+            .join("lib")
+            .join("python3.13")
+            .join("site-packages");
+        fs::create_dir_all(&bin).unwrap();
+        fs::create_dir_all(&site).unwrap();
+        let executable = bin.join("kimoyo");
+        fs::write(&executable, b"").unwrap();
+        assert_eq!(detect(&executable, &Host::default()), Method::Standalone);
+        fs::create_dir_all(site.join("kimoyo-0.2.0.dist-info")).unwrap();
+        assert_eq!(detect(&executable, &Host::default()), Method::Pip);
+    }
+
+    #[test]
     fn every_method_says_how_to_update() {
         for managed in [
             Method::Npm,
@@ -795,11 +923,21 @@ mod tests {
             Method::Binstall,
             Method::Homebrew,
             Method::Mise("github:pulkitxm/kimoyo"),
+            Method::Pipx,
+            Method::UvTool,
         ] {
             assert!(managed.upgrade().is_some(), "{managed:?}");
             assert!(managed.manual().is_none(), "{managed:?}");
         }
-        for printed in [Method::Scoop, Method::Winget, Method::Nix, Method::Docker] {
+        for printed in [
+            Method::Scoop,
+            Method::Winget,
+            Method::Chocolatey,
+            Method::Snap,
+            Method::Pip,
+            Method::Nix,
+            Method::Docker,
+        ] {
             assert!(printed.upgrade().is_none(), "{printed:?}");
             assert!(printed.manual().is_some(), "{printed:?}");
         }
