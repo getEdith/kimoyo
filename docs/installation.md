@@ -132,10 +132,11 @@ The script:
 
 1. Detects the OS with `uname -s` (macOS or Linux; anything else exits with a pointer to npm or Cargo).
 2. Detects the CPU with `uname -m` (`arm64`/`aarch64` or `x86_64`/`amd64`).
-3. Downloads the matching asset, for example `kimoyo-macos-aarch64`, and `SHA256SUMS` from the latest GitHub release.
+3. Downloads the matching archive, for example `kimoyo-macos-aarch64.tar.xz`, and `SHA256SUMS` from the latest GitHub release.
 4. Checks the SHA-256 of the download against `SHA256SUMS` with `sha256sum`, or `shasum -a 256` where `sha256sum` is missing, and stops with `kimoyo: checksum mismatch` if they differ.
-5. Installs the binary as `kimoyo` with mode 755 into `~/.local/bin`, creating the folder if needed.
-6. Tells you if that folder is not on your `PATH`.
+5. Unpacks the archive with `tar -xJf`. Where `tar` cannot read `.tar.xz`, as on a minimal Debian or Ubuntu image without `xz-utils`, it downloads and checks the uncompressed binary instead.
+6. Installs the binary as `kimoyo` with mode 755 into `~/.local/bin`, creating the folder if needed.
+7. Tells you if that folder is not on your `PATH`.
 
 To install somewhere else, set `KIMOYO_INSTALL_DIR`. Note that the variable goes on the `sh` side of the pipe:
 
@@ -153,7 +154,7 @@ A system folder such as `/usr/local/bin` may need `sudo sh` instead of `sh`.
 powershell -c "irm https://kimoyo.pulkit.page/install.ps1 | iex"
 ```
 
-The script downloads `kimoyo-windows-x86_64.exe` and `SHA256SUMS` from the latest GitHub release, checks the SHA-256, installs the binary as `kimoyo.exe` in `%LOCALAPPDATA%\Programs\kimoyo`, and adds that folder to your user `PATH` and to the current session. It works in Windows PowerShell 5.1 and PowerShell 7, needs no administrator rights, and runs on x64 and on Arm (through emulation). Set `KIMOYO_INSTALL_DIR` first to install elsewhere:
+The script downloads `kimoyo-windows-x86_64.zip` and `SHA256SUMS` from the latest GitHub release, checks the SHA-256, unpacks `kimoyo.exe` into `%LOCALAPPDATA%\Programs\kimoyo`, and adds that folder to your user `PATH` and to the current session. It works in Windows PowerShell 5.1 and PowerShell 7, needs no administrator rights, and runs on x64 and on Arm (through emulation). Set `KIMOYO_INSTALL_DIR` first to install elsewhere:
 
 ```powershell
 $env:KIMOYO_INSTALL_DIR = "C:\tools\kimoyo"; irm https://kimoyo.pulkit.page/install.ps1 | iex

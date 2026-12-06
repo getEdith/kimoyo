@@ -4,7 +4,7 @@
   [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
   $repo = 'pulkitxm/kimoyo'
-  $asset = 'kimoyo-windows-x86_64.exe'
+  $asset = 'kimoyo-windows-x86_64.zip'
   $dir = if ($env:KIMOYO_INSTALL_DIR) { $env:KIMOYO_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA 'Programs\kimoyo' }
 
   $cpu = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
@@ -27,8 +27,9 @@
       throw "kimoyo: checksum mismatch for $asset"
     }
 
+    Expand-Archive -Force -Path (Join-Path $tmp $asset) -DestinationPath (Join-Path $tmp 'unpacked')
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
-    Move-Item -Force -Path (Join-Path $tmp $asset) -Destination (Join-Path $dir 'kimoyo.exe')
+    Move-Item -Force -Path (Join-Path $tmp 'unpacked\kimoyo.exe') -Destination (Join-Path $dir 'kimoyo.exe')
   } finally {
     Remove-Item -Recurse -Force -Path $tmp -ErrorAction SilentlyContinue
   }

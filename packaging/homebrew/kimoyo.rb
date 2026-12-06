@@ -10,12 +10,12 @@ class Kimoyo < Formula
 
   on_macos do
     on_arm do
-      url "https://github.com/pulkitxm/kimoyo/releases/download/v@VERSION@/kimoyo-macos-aarch64",
+      url "https://github.com/pulkitxm/kimoyo/releases/download/v@VERSION@/kimoyo-macos-aarch64.tar.xz",
           verified: "github.com/pulkitxm/kimoyo/"
       sha256 "@SHA256_MACOS_AARCH64@"
     end
     on_intel do
-      url "https://github.com/pulkitxm/kimoyo/releases/download/v@VERSION@/kimoyo-macos-x86_64",
+      url "https://github.com/pulkitxm/kimoyo/releases/download/v@VERSION@/kimoyo-macos-x86_64.tar.xz",
           verified: "github.com/pulkitxm/kimoyo/"
       sha256 "@SHA256_MACOS_X86_64@"
     end
@@ -23,19 +23,19 @@ class Kimoyo < Formula
 
   on_linux do
     on_arm do
-      url "https://github.com/pulkitxm/kimoyo/releases/download/v@VERSION@/kimoyo-linux-aarch64",
+      url "https://github.com/pulkitxm/kimoyo/releases/download/v@VERSION@/kimoyo-linux-aarch64.tar.xz",
           verified: "github.com/pulkitxm/kimoyo/"
       sha256 "@SHA256_LINUX_AARCH64@"
     end
     on_intel do
-      url "https://github.com/pulkitxm/kimoyo/releases/download/v@VERSION@/kimoyo-linux-x86_64",
+      url "https://github.com/pulkitxm/kimoyo/releases/download/v@VERSION@/kimoyo-linux-x86_64.tar.xz",
           verified: "github.com/pulkitxm/kimoyo/"
       sha256 "@SHA256_LINUX_X86_64@"
     end
   end
 
   def install
-    bin.install Dir["kimoyo-*"].fetch(0) => "kimoyo"
+    bin.install "kimoyo"
   end
 
   test do

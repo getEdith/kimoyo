@@ -38,12 +38,12 @@ sum_of() {
 
 render() {
   sed -e "s/@VERSION@/$version/g" \
-    -e "s/@SHA256_MACOS_AARCH64@/$(sum_of kimoyo-macos-aarch64)/" \
-    -e "s/@SHA256_MACOS_X86_64@/$(sum_of kimoyo-macos-x86_64)/" \
-    -e "s/@SHA256_LINUX_AARCH64@/$(sum_of kimoyo-linux-aarch64)/" \
-    -e "s/@SHA256_LINUX_X86_64@/$(sum_of kimoyo-linux-x86_64)/" \
-    -e "s/@SHA256_WINDOWS_X86_64@/$(sum_of kimoyo-windows-x86_64.exe)/g" \
-    -e "s/@SHA256_WINDOWS_X86_64_UPPER@/$(sum_of kimoyo-windows-x86_64.exe | tr '[:lower:]' '[:upper:]')/g" \
+    -e "s/@SHA256_MACOS_AARCH64@/$(sum_of kimoyo-macos-aarch64.tar.xz)/" \
+    -e "s/@SHA256_MACOS_X86_64@/$(sum_of kimoyo-macos-x86_64.tar.xz)/" \
+    -e "s/@SHA256_LINUX_AARCH64@/$(sum_of kimoyo-linux-aarch64.tar.xz)/" \
+    -e "s/@SHA256_LINUX_X86_64@/$(sum_of kimoyo-linux-x86_64.tar.xz)/" \
+    -e "s/@SHA256_WINDOWS_X86_64@/$(sum_of kimoyo-windows-x86_64.zip)/g" \
+    -e "s/@SHA256_WINDOWS_X86_64_UPPER@/$(sum_of kimoyo-windows-x86_64.zip | tr '[:lower:]' '[:upper:]')/g" \
     -e "s/@RELEASE_DATE@/$release_date/g" \
     "$1" >"$2"
   if grep -n '@[A-Z0-9_]*@' "$2"; then
