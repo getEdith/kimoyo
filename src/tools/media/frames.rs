@@ -20,7 +20,11 @@ use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, Param, choice, file, float, int, list, out, short};
 use crate::{aliases, examples, params};
 
-pub const VIDEO: Param = file("input", "H.264 video: MP4, MOV, M4V or 3GP").pos();
+pub const VIDEO: Param = file(
+    "input",
+    "Video (H.264, HEVC, AV1, VP9 or ProRes) in MP4, MOV, M4V, 3GP, MKV, WebM or AVI",
+)
+.pos();
 const IMAGE_EXTS: [&str; 4] = ["png", "jpg", "jpeg", "webp"];
 const CANVAS_SIDE_MAX: u32 = 16_384;
 const ANIMATION_BYTES_MAX: usize = 1 << 30;
@@ -31,7 +35,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "video-frames",
             Category::Media,
-            "Save frames of an H.264 video as PNG, JPEG or WebP images: every N seconds, at given times, or every Nth frame",
+            "Save frames of a video (H.264, HEVC, AV1, VP9 or ProRes) as PNG, JPEG or WebP images: every N seconds, at given times, or every Nth frame",
             params![
                 VIDEO,
                 float("every", "Save one frame every this many seconds (the default is every second)", 0.04, 3_600.0).optional(),
@@ -63,7 +67,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "video-thumbnails",
             Category::Media,
-            "Make a contact sheet: a grid of evenly spaced frames from an H.264 video, with their times",
+            "Make a contact sheet: a grid of evenly spaced frames from a video (H.264, HEVC, AV1, VP9 or ProRes), with their times",
             params![
                 VIDEO,
                 int("columns", "Thumbnails per row", 1, 12).default("4"),
@@ -91,7 +95,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "video-to-gif",
             Category::Media,
-            "Turn a clip of an H.264 video into an animated GIF with an optimized palette, dithering and frame differencing",
+            "Turn a clip of a video (H.264, HEVC, AV1, VP9 or ProRes) into an animated GIF with an optimized palette, dithering and frame differencing",
             params![
                 VIDEO,
                 float("start", "Start time in seconds", 0.0, SECONDS_MAX).default("0"),
@@ -262,7 +266,7 @@ fn window(args: &Args, clip: &Clip) -> Result<(f64, f64)> {
 pub fn decode_frames<R: Send>(
     clip: &Clip,
     wanted: &[usize],
-    work: &(dyn Fn(usize, &mut Frames) -> Result<R> + Sync),
+    work: &(dyn Fn(usize, &mut Frames<'_>) -> Result<R> + Sync),
 ) -> Result<Vec<R>> {
     let mut jobs = clip.sparse_jobs(wanted)?;
     let cap = workers_cap();
@@ -381,7 +385,7 @@ fn video_frames(args: &Args) -> Result<Output> {
     }
     let wanted: Vec<usize> = slots.keys().copied().collect();
     let color = clip.color;
-    let written = decode_frames(&clip, &wanted, &|_, frames: &mut Frames| {
+    let written = decode_frames(&clip, &wanted, &|_, frames: &mut Frames<'_>| {
         let mut count = 0usize;
         while let Some((index, picture)) = frames.next()? {
             let Some(targets) = slots.get(&index) else {
@@ -531,7 +535,7 @@ fn video_thumbnails(args: &Args) -> Result<Output> {
     }
     let wanted: Vec<usize> = slots.keys().copied().collect();
     let color = clip.color;
-    let tiles = decode_frames(&clip, &wanted, &|_, frames: &mut Frames| {
+    let tiles = decode_frames(&clip, &wanted, &|_, frames: &mut Frames<'_>| {
         let mut done = Vec::new();
         while let Some((index, picture)) = frames.next()? {
             if slots.contains_key(&index) {
@@ -624,7 +628,7 @@ pub fn collect_animation(
     }
     let wanted: Vec<usize> = timeline.iter().map(|(index, _)| *index).collect();
     let color = clip.color;
-    let decoded = decode_frames(clip, &wanted, &|_, frames: &mut Frames| {
+    let decoded = decode_frames(clip, &wanted, &|_, frames: &mut Frames<'_>| {
         let mut done = Vec::new();
         while let Some((index, picture)) = frames.next()? {
             done.push((index, picture.rgb(color, width, height)?));

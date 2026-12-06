@@ -138,7 +138,7 @@ fn yaml_key(value: &yaml_serde::Value) -> String {
     }
 }
 
-fn yaml_to_value(value: yaml_serde::Value) -> Value {
+pub fn yaml_to_value(value: yaml_serde::Value) -> Value {
     match value {
         yaml_serde::Value::Null => Value::Null,
         yaml_serde::Value::Bool(flag) => Value::Bool(flag),
@@ -194,11 +194,6 @@ pub fn parse_yaml(text: &str) -> Result<Vec<yaml_serde::Value>> {
     Ok(documents)
 }
 
-fn yaml_from_json(value: &Value) -> Result<String> {
-    let text = yaml_serde::to_string(value).context("failed to write YAML")?;
-    Ok(text.trim_end().to_owned())
-}
-
 fn yaml_json(args: &Args) -> Result<Output> {
     let text = args.str("text")?;
     let to = match args.str("to")? {
@@ -216,7 +211,7 @@ fn yaml_json(args: &Args) -> Result<Output> {
     };
     if to == "yaml" {
         let values = parse_samples(text)?;
-        let parts: Vec<String> = values.iter().map(yaml_from_json).collect::<Result<_>>()?;
+        let parts: Vec<String> = values.iter().map(super::yaml_out::to_yaml).collect();
         let result = parts.join("\n---\n");
         return emit(
             args,

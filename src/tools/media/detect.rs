@@ -166,7 +166,7 @@ fn silence_detect(args: &Args) -> Result<Output> {
         }
     }
     if position == 0 {
-        return Err(invalid("the audio is empty"));
+        return Err(super::common::unsupported("the audio is empty"));
     }
     let total: u64 = ranges.iter().map(|(start, end)| end - start).sum();
     let mut text = format!(
@@ -340,9 +340,9 @@ fn audio_bpm(args: &Args) -> Result<Output> {
     let onsets = onset_envelope(&mut source, hop)?;
     let duration = onsets.len() as f64 / frames_per_second;
     let (bpm, confidence) = tempo(&onsets, frames_per_second, min_bpm, max_bpm).ok_or_else(|| {
-        invalid(format!(
+        anyhow::anyhow!(
             "no steady beat found in {duration:.1} s of audio; it may be too short, silent or free-tempo"
-        ))
+        )
     })?;
     let text = format!(
         "bpm: {:.1}\nconfidence: {:.2}\nbeat_interval: {:.3} s\nduration: {duration:.3}",

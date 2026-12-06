@@ -149,6 +149,14 @@ fn root() -> Command {
         )
         .subcommand(update::command())
         .subcommand(
+            Command::new(CHILD)
+                .hide(true)
+                .about(
+                    "Run one tool with JSON arguments from standard input (used by the MCP server)",
+                )
+                .arg(Arg::new("tool").required(true)),
+        )
+        .subcommand(
             Command::new("docs")
                 .hide(true)
                 .about("Write the generated tool reference")
@@ -256,12 +264,132 @@ fn collect(found: &Found, matches: &ArgMatches) -> Result<Map<String, Value>> {
     Ok(map)
 }
 
+pub static ISOLATE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+const CHILD: &str = "__call";
+
+fn isolated_call(found: &Found, map: &Map<String, Value>) -> Result<Output> {
+    use std::process::{Command as Process, Stdio};
+    let started = std::time::Instant::now();
+    let exe = std::env::current_exe().context("cannot find the kimoyo binary")?;
+    let mut child = Process::new(exe)
+        .arg(CHILD)
+        .arg(found.alias.map_or(found.tool.name, |alias| alias.name))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .context("cannot start a separate kimoyo process")?;
+    if let Some(mut stdin) = child.stdin.take() {
+        stdin.write_all(serde_json::to_string(map)?.as_bytes())?;
+    }
+    let mut reader = child
+        .stdout
+        .take()
+        .context("no output from the kimoyo process")?;
+    let collector = std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        drop(std::io::Read::read_to_end(&mut reader, &mut bytes));
+        bytes
+    });
+    let watcher = crate::progress::Tracker::new(0, "");
+    let status = loop {
+        if let Some(status) = child.try_wait()? {
+            break status;
+        }
+        if watcher.cancelled() {
+            drop(child.kill());
+            drop(child.wait());
+            return Err(anyhow::Error::new(crate::progress::Cancelled));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    };
+    let bytes = collector
+        .join()
+        .map_err(|_| anyhow!("lost the output of the kimoyo process"))?;
+    let reply: Value = serde_json::from_slice(&bytes).map_err(|_| {
+        anyhow!(
+            "`{}` crashed ({status}); the input or program may recurse without end or need more memory than allowed",
+            found.tool.name
+        )
+    })?;
+    if let Some(message) = reply.get("error").and_then(Value::as_str) {
+        let message = message.to_owned();
+        return Err(match reply.get("kind").and_then(Value::as_str) {
+            Some("invalid") => anyhow::Error::new(Invalid(message)),
+            Some("unsupported") => anyhow::Error::new(spec::Unsupported(message)),
+            _ => anyhow!(message),
+        });
+    }
+    let mut output = Output::with(
+        reply["text"].as_str().unwrap_or_default().to_owned(),
+        reply["data"].clone(),
+    );
+    output.files = reply["files"]
+        .as_array()
+        .map(|files| {
+            files
+                .iter()
+                .filter_map(Value::as_str)
+                .map(std::path::PathBuf::from)
+                .collect()
+        })
+        .unwrap_or_default();
+    if let Some(object) = output.data.as_object_mut() {
+        drop(object.remove("elapsed_ms"));
+    }
+    output.finish(started.elapsed());
+    Ok(output)
+}
+
+fn child_call(name: &str) -> Result<()> {
+    let found = registry::find(name).ok_or_else(|| unknown(name))?;
+    let mut text = String::new();
+    io::Read::read_to_string(&mut io::stdin(), &mut text)?;
+    let map: Map<String, Value> = serde_json::from_str(&text)?;
+    let reply = match run_tool(&found, map) {
+        Ok(output) => json!({
+            "text": output.text,
+            "data": output.data,
+            "files": output.files.iter().map(|path| path.display().to_string()).collect::<Vec<_>>(),
+        }),
+        Err(error) => json!({
+            "error": format!("{error:#}"),
+            "kind": match spec::ErrorKind::of(&error) {
+                spec::ErrorKind::Invalid => "invalid",
+                spec::ErrorKind::Unsupported => "unsupported",
+                _ => "failed",
+            },
+        }),
+    };
+    print(&serde_json::to_string(&reply)?)
+}
+
 pub fn run_tool(found: &Found, map: Map<String, Value>) -> Result<Output> {
+    if found.tool.isolated && ISOLATE.load(std::sync::atomic::Ordering::Relaxed) {
+        let mut checked = map.clone();
+        found.apply_preset(&mut checked);
+        drop(spec::validate(found.tool.params, checked)?);
+        return isolated_call(found, &map);
+    }
     let started = std::time::Instant::now();
     let mut map = map;
     found.apply_preset(&mut map);
     let args = spec::validate(found.tool.params, map)?;
+    let target = args.opt_path("output");
+    if let Some(target) = target.as_ref().filter(|target| target.is_file()) {
+        if !args.bool("overwrite") {
+            return Err(anyhow::Error::new(Invalid(format!(
+                "`output` {} already exists; pass `overwrite: true` to replace it, or choose another name",
+                target.display()
+            ))));
+        }
+    }
     let mut output = (found.tool.run)(&args)?;
+    if let (true, Some(target)) = (found.tool.saves, target) {
+        output = crate::output::save_result(&output, &target)?;
+    }
+    output.note(args.notes());
     output.finish(started.elapsed());
     Ok(output)
 }
@@ -324,34 +452,9 @@ fn list(category: Option<Category>, json: bool) -> Result<()> {
 }
 
 fn search(query: &str, json: bool) -> Result<()> {
-    let hits = registry::search(query, None);
+    let (text, data) = registry::search(query, None).render(30);
     if json {
-        let items: Vec<Value> = hits
-            .iter()
-            .take(50)
-            .map(|hit| {
-                json!({
-                    "name": hit.name,
-                    "tool": hit.tool.name,
-                    "category": hit.tool.category.slug(),
-                    "summary": hit.summary,
-                })
-            })
-            .collect();
-        return print_json(&Value::Array(items));
-    }
-    if hits.is_empty() {
-        return print(&format!("No tool matches \"{query}\". Try `kimoyo list`."));
-    }
-    let width = hits
-        .iter()
-        .take(30)
-        .map(|hit| hit.name.len())
-        .max()
-        .unwrap_or(10);
-    let mut text = String::new();
-    for hit in hits.iter().take(30) {
-        text.push_str(&format!("{:<width$}  {}\n", hit.name, hit.summary));
+        return print_json(&data);
     }
     print(&text)
 }
@@ -362,8 +465,9 @@ pub fn describe_value(found: &Found) -> Value {
         "name": found.alias.map_or(tool.name, |alias| alias.name),
         "category": tool.category.slug(),
         "summary": found.alias.map_or(tool.summary, |alias| alias.summary),
-        "writesFiles": tool.writes,
-        "inputSchema": spec::input_schema(tool.params),
+        "writes_files": tool.writes,
+        "input_schema": alias_schema(found),
+        "result_fields": tool.result_fields(),
     });
     let examples: Vec<Value> = tool
         .examples
@@ -377,7 +481,7 @@ pub fn describe_value(found: &Found) -> Value {
             });
             if let (false, Some(object)) = (example.expect.is_empty(), item.as_object_mut()) {
                 drop(object.insert(
-                    "outputIncludes".to_owned(),
+                    "output_includes".to_owned(),
                     Value::String(example.expect.to_owned()),
                 ));
             }
@@ -387,16 +491,24 @@ pub fn describe_value(found: &Found) -> Value {
     if let (false, Some(object)) = (examples.is_empty(), value.as_object_mut()) {
         drop(object.insert("examples".to_owned(), Value::Array(examples)));
     }
-    if let (Some(alias), Some(object)) = (found.alias, value.as_object_mut()) {
-        drop(object.insert("aliasOf".to_owned(), Value::String(tool.name.to_owned())));
-        let preset: Map<String, Value> = alias
-            .preset
-            .iter()
-            .map(|(key, raw)| ((*key).to_owned(), Value::String((*raw).to_owned())))
-            .collect();
-        drop(object.insert("preset".to_owned(), Value::Object(preset)));
+    if let (Some(_), Some(object)) = (found.alias, value.as_object_mut()) {
+        drop(object.insert("alias_of".to_owned(), Value::String(tool.name.to_owned())));
+        drop(object.insert("preset".to_owned(), Value::Object(found.preset_values())));
     }
     value
+}
+
+fn alias_schema(found: &Found) -> Value {
+    let mut schema = spec::input_schema(found.tool.params);
+    let preset = found.preset_values();
+    if let Some(properties) = schema.get_mut("properties").and_then(Value::as_object_mut) {
+        for (key, value) in preset {
+            if let Some(property) = properties.get_mut(&key).and_then(Value::as_object_mut) {
+                drop(property.insert("default".to_owned(), value));
+            }
+        }
+    }
+    schema
 }
 
 fn describe(name: &str, json: bool) -> Result<()> {
@@ -440,8 +552,7 @@ fn describe(name: &str, json: bool) -> Result<()> {
 }
 
 fn unknown(name: &str) -> anyhow::Error {
-    let hits = registry::search(name, None);
-    let suggestions: Vec<&str> = hits.iter().take(5).map(|hit| hit.name).collect();
+    let suggestions = registry::search(name, None).names(5);
     if suggestions.is_empty() {
         anyhow::Error::new(Invalid(format!("no tool called `{name}`")))
     } else {
@@ -486,6 +597,7 @@ fn dispatch(matches: &ArgMatches) -> Result<()> {
             print(&String::from_utf8_lossy(&buffer))
         }
         "update" => update::run(sub, json),
+        CHILD => child_call(sub.get_one::<String>("tool").map_or("", String::as_str)),
         "docs" => docs::write(
             sub.get_one::<String>("out")
                 .map_or("docs/tools", String::as_str),
@@ -524,14 +636,14 @@ pub fn main() -> ExitCode {
     match dispatch(&matches) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            let invalid = error.downcast_ref::<Invalid>().is_some();
+            let kind = spec::ErrorKind::of(&error);
             if matches.get_flag("json") {
                 drop(print_json(&json!({ "error": format!("{error:#}") })));
             } else {
                 let mut stderr = io::stderr().lock();
                 drop(writeln!(stderr, "error: {error:#}"));
             }
-            ExitCode::from(if invalid { 2 } else { 1 })
+            ExitCode::from(kind.exit_code())
         }
     }
 }
@@ -539,6 +651,114 @@ pub fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn call(name: &str, args: Value) -> Result<Output> {
+        let found = registry::find(name).unwrap();
+        run_tool(&found, args.as_object().cloned().unwrap())
+    }
+
+    fn png(path: &std::path::Path) {
+        image::RgbImage::from_pixel(40, 30, image::Rgb([200, 30, 30]))
+            .save(path)
+            .unwrap();
+    }
+
+    #[test]
+    fn folders_globs_and_single_strings_expand_to_files() {
+        let dir = tempfile::tempdir().unwrap();
+        for name in ["a.txt", "b.txt", "c.md"] {
+            std::fs::write(dir.path().join(name), name).unwrap();
+        }
+        let folder = call("file-hash", json!({ "input": dir.path() })).unwrap();
+        assert_eq!(
+            folder.data["files"].as_array().unwrap().len(),
+            3,
+            "{}",
+            folder.data
+        );
+        let pattern = format!("{}/*.txt", dir.path().display());
+        let globbed = call("file-hash", json!({ "input": pattern })).unwrap();
+        assert_eq!(
+            globbed.data["files"].as_array().unwrap().len(),
+            2,
+            "{}",
+            globbed.data
+        );
+        let uri = url::Url::from_file_path(dir.path().join("c.md")).unwrap();
+        let single = call("file-hash", json!({ "input": uri.as_str() })).unwrap();
+        assert_eq!(
+            single.data["files"].as_array().unwrap().len(),
+            1,
+            "{}",
+            single.data
+        );
+        let missing = call("file-hash", json!({ "input": "nowhere/*.txt" })).unwrap_err();
+        assert!(
+            format!("{missing:#}").contains("no files match"),
+            "{missing:#}"
+        );
+    }
+
+    #[test]
+    fn output_never_replaces_a_file_unless_asked() {
+        let dir = tempfile::tempdir().unwrap();
+        let photo = dir.path().join("photo.png");
+        png(&photo);
+        let before = std::fs::read(&photo).unwrap();
+        let error = call(
+            "image-resize",
+            json!({ "input": photo, "width": 10, "output": photo }),
+        )
+        .unwrap_err();
+        assert_eq!(spec::ErrorKind::of(&error), spec::ErrorKind::Invalid);
+        assert!(format!("{error:#}").contains("overwrite"), "{error:#}");
+        assert_eq!(std::fs::read(&photo).unwrap(), before);
+        call(
+            "image-resize",
+            json!({ "input": photo, "width": 10, "output": photo, "overwrite": true }),
+        )
+        .unwrap();
+        assert_eq!(image::image_dimensions(&photo).unwrap(), (10, 8));
+    }
+
+    #[test]
+    fn output_names_follow_what_is_written() {
+        let dir = tempfile::tempdir().unwrap();
+        let photo = dir.path().join("photo.png");
+        let other = dir.path().join("other.png");
+        png(&photo);
+        png(&other);
+        let named = call(
+            "image-resize",
+            json!({ "input": photo, "width": 10, "output": dir.path().join("small") }),
+        )
+        .unwrap();
+        assert_eq!(named.files, vec![dir.path().join("small.png")]);
+        let error = call(
+            "image-resize",
+            json!({ "input": [photo, other], "width": 10, "output": dir.path().join("out/multi.png") }),
+        )
+        .unwrap_err();
+        assert!(
+            format!("{error:#}").contains("must be a folder"),
+            "{error:#}"
+        );
+    }
+
+    #[test]
+    fn read_only_tools_can_save_their_result() {
+        let dir = tempfile::tempdir().unwrap();
+        let note = dir.path().join("note.txt");
+        std::fs::write(&note, "hello").unwrap();
+        let text = dir.path().join("hash.txt");
+        let saved = call("file-hash", json!({ "input": note, "output": text })).unwrap();
+        assert_eq!(saved.files, vec![text.clone()]);
+        assert!(std::fs::read_to_string(&text).unwrap().contains("note.txt"));
+        let data = dir.path().join("hash.json");
+        call("file-hash", json!({ "input": note, "output": data })).unwrap();
+        let value: Value = serde_json::from_slice(&std::fs::read(&data).unwrap()).unwrap();
+        assert!(value.is_object());
+    }
 
     #[test]
     fn command_tree_is_valid() {

@@ -8,7 +8,7 @@ use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 use roxmltree::{Document as Xml, Node};
 use serde_json::json;
 
-use super::common::{invalid, paper_size, save};
+use super::common::{invalid, paper_size, save, unsupported};
 use super::flow::{Align, Block, Setup, Span, typeset};
 use crate::output::{self, Output};
 use crate::spec::Args;
@@ -317,7 +317,7 @@ impl Package {
         let file =
             File::open(path).with_context(|| format!("failed to open {}", path.display()))?;
         let archive = zip::ZipArchive::new(file).map_err(|_| {
-            invalid(format!(
+            unsupported(format!(
                 "{} is not an Office document (not a zip archive)",
                 path.display()
             ))
@@ -333,7 +333,7 @@ impl Package {
             return Ok(None);
         };
         if entry.size() > 200 * 1024 * 1024 {
-            return Err(invalid(format!(
+            return Err(unsupported(format!(
                 "{name} inside {} is too large",
                 self.label
             )));
@@ -347,7 +347,7 @@ impl Package {
 
     fn require(&mut self, name: &str, kind: &str) -> Result<String> {
         self.read(name)?.ok_or_else(|| {
-            invalid(format!(
+            unsupported(format!(
                 "{} is not a {kind} file ({name} is missing)",
                 self.label
             ))
@@ -363,7 +363,7 @@ fn parse_xml<'a>(text: &'a str, label: &str) -> Result<Xml<'a>> {
             ..Default::default()
         },
     )
-    .map_err(|error| invalid(format!("{label} has broken XML: {error}")))
+    .map_err(|error| unsupported(format!("{label} has broken XML: {error}")))
 }
 
 fn rels(text: Option<String>) -> HashMap<String, String> {
@@ -652,7 +652,7 @@ pub fn docx_blocks(path: &Path) -> Result<Vec<Block>> {
     let body = xml
         .descendants()
         .find(|n| n.tag_name().name() == "body" && n.tag_name().namespace() == Some(W))
-        .ok_or_else(|| invalid(format!("{} has no document body", package.label)))?;
+        .ok_or_else(|| unsupported(format!("{} has no document body", package.label)))?;
     let mut blocks = Vec::new();
     let mut stack: Vec<Node<'_, '_>> = body.children().filter(Node::is_element).collect();
     stack.reverse();
@@ -942,7 +942,7 @@ pub fn pptx_to_pdf(args: &Args) -> Result<Output> {
         })
         .collect();
     if targets.is_empty() {
-        return Err(invalid(format!("{} has no slides", package.label)));
+        return Err(unsupported(format!("{} has no slides", package.label)));
     }
     let mut blocks = Vec::new();
     for (index, target) in targets.iter().enumerate() {

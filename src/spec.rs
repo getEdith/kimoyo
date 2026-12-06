@@ -274,10 +274,15 @@ impl Param {
                 json!({ "type": "string", "minLength": 1, "maxLength": PATH_MAX })
             }
             Kind::Files { min, max } => json!({
-                "type": "array",
-                "minItems": min,
-                "maxItems": max,
-                "items": { "type": "string", "minLength": 1, "maxLength": PATH_MAX },
+                "anyOf": [
+                    { "type": "string", "minLength": 1, "maxLength": PATH_MAX },
+                    {
+                        "type": "array",
+                        "minItems": min,
+                        "maxItems": max,
+                        "items": { "type": "string", "minLength": 1, "maxLength": PATH_MAX },
+                    },
+                ],
             }),
             Kind::List { min, max, item_max } => json!({
                 "type": "array",
@@ -287,14 +292,19 @@ impl Param {
             }),
             Kind::Json => json!({ "type": ["object", "array"] }),
         };
-        let mut help = self.help.to_owned();
+        let mut help = self.help.trim_end().to_owned();
         match self.kind {
             Kind::File => help.push_str(" (path to an existing file)"),
-            Kind::Files { .. } => help.push_str(" (paths to existing files)"),
+            Kind::Files { .. } => help.push_str(
+                " (one path or a list of paths; a folder or a glob such as photos/*.jpg expands to its files)",
+            ),
             Kind::Dir => help.push_str(" (path to an existing folder)"),
             _ => {}
         }
         if self.accepts_file() && self.required {
+            if !help.ends_with(['.', '!', '?']) {
+                help.push('.');
+            }
             help.push_str(&format!(" Required unless `{}` is given.", self.file_key()));
         }
         if let Some(object) = schema.as_object_mut() {
@@ -346,8 +356,68 @@ impl fmt::Display for Invalid {
 
 impl std::error::Error for Invalid {}
 
-fn invalid(message: impl Into<String>) -> anyhow::Error {
+#[derive(Debug)]
+pub struct Unsupported(pub String);
+
+impl fmt::Display for Unsupported {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for Unsupported {}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ErrorKind {
+    Invalid,
+    Unsupported,
+    Cancelled,
+    Failed,
+}
+
+impl ErrorKind {
+    pub fn of(error: &anyhow::Error) -> Self {
+        if error.downcast_ref::<crate::progress::Cancelled>().is_some() {
+            Self::Cancelled
+        } else if error.downcast_ref::<Unsupported>().is_some() {
+            Self::Unsupported
+        } else if error.downcast_ref::<Invalid>().is_some() {
+            Self::Invalid
+        } else {
+            Self::Failed
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Invalid => "Invalid arguments",
+            Self::Unsupported => "Unsupported input",
+            Self::Cancelled => "Cancelled",
+            Self::Failed => "Failed",
+        }
+    }
+
+    #[cfg(test)]
+    pub const fn is_clean(self) -> bool {
+        !matches!(self, Self::Failed)
+    }
+
+    pub const fn exit_code(self) -> u8 {
+        match self {
+            Self::Invalid => 2,
+            Self::Unsupported => 3,
+            Self::Cancelled => 130,
+            Self::Failed => 1,
+        }
+    }
+}
+
+pub fn invalid(message: impl Into<String>) -> anyhow::Error {
     anyhow::Error::new(Invalid(message.into()))
+}
+
+pub fn unsupported(message: impl Into<String>) -> anyhow::Error {
+    anyhow::Error::new(Unsupported(message.into()))
 }
 
 fn parse_default(param: &Param, raw: &str) -> Result<Value> {
@@ -371,9 +441,26 @@ fn describe(value: &Value) -> String {
     }
 }
 
+fn located(path: &str) -> String {
+    let candidate = Path::new(path);
+    if candidate.is_absolute() {
+        return String::new();
+    }
+    let base = std::env::current_dir().unwrap_or_default();
+    format!(
+        " (resolved to {}; relative paths start at {})",
+        base.join(candidate).display(),
+        base.display()
+    )
+}
+
 fn check_file(name: &str, path: &str) -> Result<()> {
-    let metadata = fs::metadata(path)
-        .map_err(|error| invalid(format!("`{name}`: cannot read {path}: {error}")))?;
+    let metadata = fs::metadata(path).map_err(|error| {
+        invalid(format!(
+            "`{name}`: cannot read {path}{}: {error}",
+            located(path)
+        ))
+    })?;
     if !metadata.is_file() {
         return Err(invalid(format!("`{name}`: {path} is not a file")));
     }
@@ -401,6 +488,7 @@ fn check_path_text(name: &str, value: &Value) -> Result<String> {
     if text.contains('\0') {
         return Err(invalid(format!("`{name}` must not contain NUL bytes")));
     }
+    check_confined(name, text)?;
     Ok(text.to_owned())
 }
 
@@ -486,7 +574,10 @@ fn check(param: &Param, value: &Value) -> Result<()> {
         Kind::Dir => {
             let path = check_path_text(name, value)?;
             if !Path::new(&path).is_dir() {
-                return Err(invalid(format!("`{name}`: {path} is not a folder")));
+                return Err(invalid(format!(
+                    "`{name}`: {path} is not a folder{}",
+                    located(&path)
+                )));
             }
         }
         Kind::Out => drop(check_path_text(name, value)?),
@@ -529,6 +620,268 @@ fn check(param: &Param, value: &Value) -> Result<()> {
     Ok(())
 }
 
+static CONFINED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn confine(enabled: bool) {
+    CONFINED.store(enabled, std::sync::atomic::Ordering::Relaxed);
+}
+
+fn lexical(path: &Path) -> PathBuf {
+    let mut clean = PathBuf::new();
+    for part in path.components() {
+        match part {
+            std::path::Component::ParentDir => {
+                clean.pop();
+            }
+            std::path::Component::CurDir => {}
+            other => clean.push(other),
+        }
+    }
+    clean
+}
+
+fn check_confined(name: &str, path: &str) -> Result<()> {
+    if !CONFINED.load(std::sync::atomic::Ordering::Relaxed) {
+        return Ok(());
+    }
+    let base = std::env::current_dir().context("cannot read the current folder")?;
+    within(&base, name, path)
+}
+
+fn within(base: &Path, name: &str, path: &str) -> Result<()> {
+    let base = fs::canonicalize(base).unwrap_or_else(|_| base.to_path_buf());
+    let joined = lexical(&base.join(path));
+    let mut probe = joined.clone();
+    let mut rest = Vec::new();
+    while !probe.exists() {
+        let Some(file) = probe.file_name().map(std::ffi::OsStr::to_owned) else {
+            break;
+        };
+        rest.push(file);
+        probe.pop();
+    }
+    let mut resolved = fs::canonicalize(&probe).unwrap_or(probe);
+    for part in rest.into_iter().rev() {
+        resolved.push(part);
+    }
+    if resolved.starts_with(&base) {
+        Ok(())
+    } else {
+        Err(invalid(format!(
+            "`{name}`: {path} is outside {}, and this server only reads and writes inside it",
+            base.display()
+        )))
+    }
+}
+
+pub fn normalize_path(raw: &str) -> String {
+    if raw.starts_with("file:") {
+        if let Some(path) = url::Url::parse(raw)
+            .ok()
+            .and_then(|url| url.to_file_path().ok())
+        {
+            return path.display().to_string();
+        }
+    }
+    if raw == "~" || raw.starts_with("~/") || raw.starts_with("~\\") {
+        if let Some(home) = ["HOME", "USERPROFILE"]
+            .iter()
+            .find_map(std::env::var_os)
+            .filter(|home| !home.is_empty())
+        {
+            let rest = raw[1..].trim_start_matches(['/', '\\']);
+            return Path::new(&home).join(rest).display().to_string();
+        }
+    }
+    raw.to_owned()
+}
+
+fn normalize_value(value: Value) -> Value {
+    match value {
+        Value::String(text) => Value::String(normalize_path(&text)),
+        Value::Array(items) => Value::Array(items.into_iter().map(normalize_value).collect()),
+        other => other,
+    }
+}
+
+fn is_pattern(text: &str) -> bool {
+    text.contains(['*', '?', '['])
+}
+
+fn folder_files(name: &str, folder: &Path) -> Result<Vec<PathBuf>> {
+    let mut found: Vec<PathBuf> = fs::read_dir(folder)
+        .with_context(|| format!("`{name}`: cannot list {}", folder.display()))?
+        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+        .filter(|path| {
+            path.is_file()
+                && !path
+                    .file_name()
+                    .is_some_and(|file| file.to_string_lossy().starts_with('.'))
+        })
+        .collect();
+    found.sort();
+    Ok(found)
+}
+
+fn expand_files(name: &str, value: Value) -> Result<Value> {
+    let items = match value {
+        Value::String(text) => vec![Value::String(text)],
+        Value::Array(items) => items,
+        other => return Ok(other),
+    };
+    let mut expanded = Vec::new();
+    for item in items {
+        let Some(text) = item.as_str() else {
+            expanded.push(item);
+            continue;
+        };
+        let path = Path::new(text);
+        let matched: Vec<PathBuf> = if path.is_dir() {
+            folder_files(name, path)?
+        } else if !path.exists() && is_pattern(text) {
+            let mut paths: Vec<PathBuf> = glob::glob(text)
+                .map_err(|error| invalid(format!("`{name}`: bad pattern {text}: {error}")))?
+                .filter_map(Result::ok)
+                .filter(|path| path.is_file())
+                .collect();
+            paths.sort();
+            paths
+        } else {
+            expanded.push(item);
+            continue;
+        };
+        if matched.is_empty() {
+            return Err(invalid(format!(
+                "`{name}`: no files match {text}{}",
+                located(text)
+            )));
+        }
+        expanded.extend(
+            matched
+                .into_iter()
+                .map(|path| Value::String(path.display().to_string())),
+        );
+    }
+    Ok(Value::Array(expanded))
+}
+
+const SYNONYMS: &[&[&str]] = &[
+    &["jpg", "jpeg"],
+    &["tif", "tiff"],
+    &["yml", "yaml"],
+    &["htm", "html"],
+    &["md", "markdown"],
+    &["txt", "text"],
+    &["mpg", "mpeg"],
+    &["ogg", "oga"],
+];
+
+pub fn parse_seconds(text: &str) -> Option<f64> {
+    let text = text.trim();
+    let text = text
+        .strip_suffix("sec")
+        .or_else(|| text.strip_suffix('s'))
+        .unwrap_or(text)
+        .trim();
+    if text.is_empty() {
+        return None;
+    }
+    let mut total = 0.0;
+    let parts: Vec<&str> = text.split(':').collect();
+    if parts.len() > 3 {
+        return None;
+    }
+    for (index, part) in parts.iter().enumerate() {
+        let value: f64 = part.trim().parse().ok()?;
+        if !value.is_finite() || value < 0.0 && index > 0 {
+            return None;
+        }
+        total = total * 60.0 + value;
+    }
+    Some(total)
+}
+
+fn mentions_seconds(param: &Param) -> bool {
+    let help = param.help.to_ascii_lowercase();
+    help.contains("second") || help.contains("timestamp") || help.contains("time in")
+}
+
+fn choose(options: &[&'static str], wanted: &str) -> Option<&'static str> {
+    if let Some(found) = options.iter().find(|option| **option == wanted) {
+        return Some(found);
+    }
+    let lower = wanted.trim().to_ascii_lowercase();
+    if let Some(found) = options
+        .iter()
+        .find(|option| option.eq_ignore_ascii_case(&lower))
+    {
+        return Some(found);
+    }
+    SYNONYMS
+        .iter()
+        .filter(|group| group.contains(&lower.as_str()))
+        .flat_map(|group| group.iter())
+        .find_map(|synonym| options.iter().find(|option| **option == *synonym).copied())
+}
+
+fn coerce(param: &Param, value: Value) -> Value {
+    match (param.kind, &value) {
+        (Kind::Int { .. }, Value::String(text)) => {
+            text.trim().parse::<i64>().map_or(value, Value::from)
+        }
+        (Kind::Int { .. }, Value::Number(number)) => match number.as_f64() {
+            Some(float) if number.as_i64().is_none() && float.fract() == 0.0 => {
+                Value::from(float as i64)
+            }
+            _ => value,
+        },
+        (Kind::Float { .. }, Value::String(text)) => text
+            .trim()
+            .parse::<f64>()
+            .ok()
+            .or_else(|| {
+                mentions_seconds(param)
+                    .then(|| parse_seconds(text))
+                    .flatten()
+            })
+            .map_or(value, Value::from),
+        (Kind::Bool, Value::String(text)) => match text.trim().to_ascii_lowercase().as_str() {
+            "true" => Value::Bool(true),
+            "false" => Value::Bool(false),
+            _ => value,
+        },
+        (Kind::Choice(options), Value::String(text)) => {
+            choose(options, text).map_or(value, |found| Value::String(found.to_owned()))
+        }
+        (Kind::Choice(options), Value::Number(number)) => choose(options, &number.to_string())
+            .map_or(value, |found| Value::String(found.to_owned())),
+        _ => value,
+    }
+}
+
+fn prepare(param: &Param, value: Value) -> Result<Value> {
+    match param.kind {
+        Kind::File | Kind::Dir | Kind::Out => Ok(normalize_value(value)),
+        Kind::Files { .. } => expand_files(param.name, normalize_value(value)),
+        _ => Ok(coerce(param, value)),
+    }
+}
+
+fn path_note(param: &Param, value: &Value) -> Option<String> {
+    if !param.accepts_file() {
+        return None;
+    }
+    let text = value.as_str()?;
+    if text.len() > PATH_MAX || text.contains('\n') || !Path::new(text).is_file() {
+        return None;
+    }
+    Some(format!(
+        "`{}` was used as literal text, but it is also the name of a file; pass `{}` to read the file instead",
+        param.name,
+        param.file_key()
+    ))
+}
+
 pub fn validate(params: &[Param], mut raw: Map<String, Value>) -> Result<Args> {
     let mut known: Vec<String> = Vec::new();
     for param in params {
@@ -548,6 +901,7 @@ pub fn validate(params: &[Param], mut raw: Map<String, Value>) -> Result<Args> {
         )));
     }
     let mut map = Map::new();
+    let mut notes = Vec::new();
     for param in params {
         let mut value = raw.remove(param.name).filter(|value| !value.is_null());
         if param.accepts_file() {
@@ -563,7 +917,7 @@ pub fn validate(params: &[Param], mut raw: Map<String, Value>) -> Result<Args> {
                     )));
                 }
                 let key = param.file_key();
-                let path = check_path_text(&key, &path)?;
+                let path = check_path_text(&key, &normalize_value(path))?;
                 check_file(&key, &path)?;
                 let bytes = fs::read(&path).with_context(|| format!("failed to read {path}"))?;
                 let text = String::from_utf8(bytes)
@@ -571,8 +925,11 @@ pub fn validate(params: &[Param], mut raw: Map<String, Value>) -> Result<Args> {
                 value = Some(Value::String(text));
             }
         }
+        if let Some(note) = value.as_ref().and_then(|value| path_note(param, value)) {
+            notes.push(note);
+        }
         let value = match (value, param.default) {
-            (Some(value), _) => value,
+            (Some(value), _) => prepare(param, value)?,
             (None, Some(raw_default)) => parse_default(param, raw_default)
                 .with_context(|| format!("bad default for `{}`", param.name))?,
             (None, None) if param.required => {
@@ -596,12 +953,13 @@ pub fn validate(params: &[Param], mut raw: Map<String, Value>) -> Result<Args> {
         }
         drop(map.insert(param.name.to_owned(), value));
     }
-    Ok(Args { map })
+    Ok(Args { map, notes })
 }
 
 #[derive(Debug, Clone, Default)]
 pub struct Args {
     map: Map<String, Value>,
+    notes: Vec<String>,
 }
 
 fn missing(key: &str) -> anyhow::Error {
@@ -610,7 +968,14 @@ fn missing(key: &str) -> anyhow::Error {
 
 impl Args {
     pub fn from_map(map: Map<String, Value>) -> Self {
-        Self { map }
+        Self {
+            map,
+            notes: Vec::new(),
+        }
+    }
+
+    pub fn notes(&self) -> &[String] {
+        &self.notes
     }
 
     pub fn has(&self, key: &str) -> bool {
@@ -718,7 +1083,7 @@ mod tests {
     fn rejects_unknown_and_out_of_range() {
         assert!(validate(PARAMS, map(json!({ "text": "hi", "nope": 1 }))).is_err());
         assert!(validate(PARAMS, map(json!({ "text": "hi", "width": 0 }))).is_err());
-        assert!(validate(PARAMS, map(json!({ "text": "hi", "width": "5" }))).is_err());
+        assert!(validate(PARAMS, map(json!({ "text": "hi", "width": "five" }))).is_err());
         assert!(validate(PARAMS, map(json!({ "text": "hi", "mode": "c" }))).is_err());
         assert!(validate(PARAMS, map(json!({ "text": "" }))).is_err());
         assert!(validate(PARAMS, map(json!({}))).is_err());
@@ -731,6 +1096,62 @@ mod tests {
         fs::write(&path, "from file").unwrap();
         let args = validate(PARAMS, map(json!({ "text_file": path.to_string_lossy() }))).unwrap();
         assert_eq!(args.str("text").unwrap(), "from file");
+    }
+
+    #[test]
+    fn coerces_obvious_forms() {
+        const MORE: &[Param] = &[
+            int("count", "Count", 0, 100).default("1"),
+            float("start", "Start time in seconds", 0.0, 100_000.0).default("0"),
+            float("ratio", "Ratio", 0.0, 10.0).default("1"),
+            choice("format", "Format", &["png", "jpeg", "tiff"]).default("png"),
+            choice("rotate", "Rotation", &["0", "90", "180", "270"]).default("0"),
+            flag("loud", "Loud"),
+        ];
+        let args = validate(
+            MORE,
+            map(json!({ "count": "7", "start": "1:02.5", "format": "JPG", "rotate": 90, "loud": "true" })),
+        )
+        .unwrap();
+        assert_eq!(args.int("count").unwrap(), 7);
+        assert!((args.f64("start").unwrap() - 62.5).abs() < 1e-9);
+        assert_eq!(args.str("format").unwrap(), "jpeg");
+        assert_eq!(args.str("rotate").unwrap(), "90");
+        assert!(args.bool("loud"));
+        let tif = validate(
+            MORE,
+            map(json!({ "format": "tif", "start": "1.5s", "count": 3.0 })),
+        )
+        .unwrap();
+        assert_eq!(tif.str("format").unwrap(), "tiff");
+        assert!((tif.f64("start").unwrap() - 1.5).abs() < 1e-9);
+        assert_eq!(tif.int("count").unwrap(), 3);
+        assert!(validate(MORE, map(json!({ "ratio": "1:30" }))).is_err());
+        assert!(validate(MORE, map(json!({ "count": "seven" }))).is_err());
+        assert_eq!(parse_seconds("00:00:01.5"), Some(1.5));
+        assert_eq!(parse_seconds("1"), Some(1.0));
+        assert_eq!(parse_seconds("abc"), None);
+    }
+
+    #[test]
+    fn confinement_blocks_paths_outside_the_base() {
+        let dir = tempfile::tempdir().unwrap();
+        let base = dir.path();
+        assert!(check_confined("input", "/etc/hosts").is_ok());
+        assert!(within(base, "input", "/etc/hosts").is_err());
+        assert!(within(base, "output", "../../escape.txt").is_err());
+        assert!(within(base, "output", "sub/../new-file.txt").is_ok());
+        let inside = base.join("deep/file.txt");
+        assert!(within(base, "output", &inside.to_string_lossy()).is_ok());
+    }
+
+    #[test]
+    fn notes_paths_passed_as_text() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("in.txt");
+        fs::write(&path, "x").unwrap();
+        let args = validate(PARAMS, map(json!({ "text": path.to_string_lossy() }))).unwrap();
+        assert!(args.notes()[0].contains("text_file"));
     }
 
     #[test]

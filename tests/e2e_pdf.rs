@@ -113,12 +113,22 @@ fn invalid_arguments_exit_with_two() {
     assert_eq!(code, 2);
     let value: Value = serde_json::from_str(&out).unwrap();
     assert!(value["error"].as_str().unwrap().contains("missing: 1"));
+    let (code, _, err) = run(&["pdf-to-image", s(&a), "--dpi", "5000"]);
+    assert_eq!(code, 2, "{err}");
+}
+
+#[test]
+fn unreadable_inputs_exit_with_three() {
+    let dir = tempfile::tempdir().unwrap();
     let text = dir.path().join("note.txt");
     std::fs::write(&text, "not a pdf").unwrap();
     let (code, _, err) = run(&["pdf-info", s(&text)]);
-    assert_eq!(code, 2, "{err}");
-    let (code, _, err) = run(&["pdf-to-image", s(&a), "--dpi", "5000"]);
-    assert_eq!(code, 2, "{err}");
+    assert_eq!(code, 3, "{err}");
+    assert!(err.contains("not a PDF"), "{err}");
+    let broken = dir.path().join("broken.pdf");
+    std::fs::write(&broken, "%PDF-1.7\nthis is not a real document").unwrap();
+    let (code, _, err) = run(&["pdf-info", s(&broken)]);
+    assert_eq!(code, 3, "{err}");
 }
 
 #[test]
@@ -245,8 +255,9 @@ fn protects_and_unlocks() {
     let info = json(&["pdf-info", s(&open)]);
     assert_eq!(info["encrypted"], false);
     assert_eq!(info["pages"], 2);
-    let (code, _, _) = run(&["pdf-unlock", s(&locked), "--password", "wrong"]);
+    let (code, _, err) = run(&["pdf-unlock", s(&locked), "--password", "wrong"]);
     assert_eq!(code, 2);
+    assert!(err.contains("password is wrong"), "{err}");
 }
 
 #[test]
@@ -356,7 +367,7 @@ fn fills_forms_from_the_command_line() {
         "--values",
         r#"{"town":"x"}"#,
         "-o",
-        s(&filled),
+        s(&dir.path().join("town.pdf")),
     ]);
     assert_eq!(code, 2, "{err}");
     assert!(err.contains("city"), "{err}");
@@ -377,7 +388,7 @@ fn truncated_pdfs_exit_cleanly() {
         "pdf-compress",
     ] {
         let (code, _, err) = run(&[tool, s(&cut)]);
-        assert!(code == 0 || code == 2, "{tool} exited with {code}: {err}");
+        assert!(code == 0 || code == 3, "{tool} exited with {code}: {err}");
         assert!(!err.contains("panicked"), "{tool}: {err}");
     }
 }

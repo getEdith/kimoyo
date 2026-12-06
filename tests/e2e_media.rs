@@ -157,14 +157,14 @@ fn rejects_bad_arguments_with_exit_code_two() {
     let bogus = dir.path().join("bogus.mp3");
     std::fs::write(&bogus, b"this is not audio").unwrap();
     let (code, _, err) = run(&["audio-inspector", text(&bogus)]);
-    assert_eq!(code, 2, "{err}");
+    assert_eq!(code, 3, "{err}");
     let (code, _, err) = run(&["video-inspector", text(&input)]);
-    assert_eq!(code, 2, "{err}");
+    assert_eq!(code, 3, "{err}");
     let (code, _, err) = run(&[
         "audio-converter",
         text(&input),
         "-o",
-        text(&dir.path().join("x.mp3")),
+        text(&dir.path().join("x.wma")),
     ]);
     assert_eq!(code, 2, "{err}");
 }
@@ -260,7 +260,7 @@ fn new_audio_tools_reject_bad_input_with_exit_code_two() {
     ]);
     assert_eq!(code, 2, "{err}");
     let (code, _, err) = run(&["audio-bpm", text(&input)]);
-    assert_eq!(code, 2, "{err}");
+    assert_eq!(code, 1, "{err}");
     let broken = dir.path().join("broken.wav");
     std::fs::write(&broken, b"RIFF\x10\x00\x00\x00WAVEjunk").unwrap();
     for tool in [
@@ -274,14 +274,14 @@ fn new_audio_tools_reject_bad_input_with_exit_code_two() {
             args.extend(["--mode", "lowpass"]);
         }
         let (code, _, err) = run(&args);
-        assert_eq!(code, 2, "{tool}: {err}");
+        assert_eq!(code, 3, "{tool}: {err}");
     }
     let (code, _, err) = run(&["video-concat", text(&input), text(&input)]);
-    assert_eq!(code, 2, "{err}");
+    assert_eq!(code, 3, "{err}");
 }
 
 #[test]
-fn video_codec_tools_reject_non_h264_input_with_exit_code_two() {
+fn video_codec_tools_reject_undecodable_input_with_exit_code_three() {
     let dir = tempfile::tempdir().unwrap();
     let wave = dir.path().join("a.wav");
     wav(&wave, 8_000, 0.5, 300.0);
@@ -306,9 +306,9 @@ fn video_codec_tools_reject_non_h264_input_with_exit_code_two() {
                 args.extend(["--width", "64"]);
             }
             let (code, _, err) = run(&args);
-            assert_eq!(code, 2, "{tool}: {err}");
+            assert_eq!(code, 3, "{tool}: {err}");
         }
     }
     let (code, _, err) = run(&["video-crop", text(&fake), "--aspect", "1:1"]);
-    assert_eq!(code, 2, "{err}");
+    assert_eq!(code, 3, "{err}");
 }

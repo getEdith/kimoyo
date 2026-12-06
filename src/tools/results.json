@@ -1,0 +1,9688 @@
+{
+  "add-caption": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "height": [
+      "number"
+    ],
+    "width": [
+      "number"
+    ]
+  },
+  "add-days": {
+    "day_of_year": [
+      "number"
+    ],
+    "days_between": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ],
+    "result_date": [
+      "string"
+    ],
+    "span": [
+      "string"
+    ],
+    "start": [
+      "string"
+    ],
+    "weekday": [
+      "string"
+    ]
+  },
+  "add-text": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "height": [
+      "number"
+    ],
+    "width": [
+      "number"
+    ]
+  },
+  "age-calculator": {
+    "at": [
+      "string"
+    ],
+    "birth": [
+      "string"
+    ],
+    "birthday_today": [
+      "boolean"
+    ],
+    "born_weekday": [
+      "string"
+    ],
+    "days": [
+      "number"
+    ],
+    "days_to_next_birthday": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "months": [
+      "number"
+    ],
+    "next_birthday": [
+      "string"
+    ],
+    "total_days": [
+      "number"
+    ],
+    "total_months": [
+      "number"
+    ],
+    "total_weeks": [
+      "number"
+    ],
+    "years": [
+      "number"
+    ]
+  },
+  "amount-in-words": {
+    "amount": [
+      "string"
+    ],
+    "cheque": [
+      "string"
+    ],
+    "currency": [
+      "string"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "major": [
+      "string"
+    ],
+    "minor": [
+      "number"
+    ],
+    "system": [
+      "string"
+    ],
+    "words": [
+      "string"
+    ]
+  },
+  "app-icon-generator": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "folder": [
+      "string"
+    ],
+    "icons": [
+      "object"
+    ]
+  },
+  "ascii-table": {
+    "count": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "rows": [
+      "array"
+    ]
+  },
+  "aspect-ratio": {
+    "decimal": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "height": [
+      "number"
+    ],
+    "matches_standard": [
+      "boolean"
+    ],
+    "nearest_standard": [
+      "string"
+    ],
+    "orientation": [
+      "string"
+    ],
+    "ratio": [
+      "string"
+    ],
+    "ratio_height": [
+      "number"
+    ],
+    "ratio_width": [
+      "number"
+    ],
+    "resized": [
+      "null",
+      "object"
+    ],
+    "width": [
+      "number"
+    ]
+  },
+  "audio-bpm": {
+    "beat_interval": [
+      "number"
+    ],
+    "bpm": [
+      "number"
+    ],
+    "confidence": [
+      "number"
+    ],
+    "duration": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ]
+  },
+  "audio-channels": {
+    "channels": [
+      "number"
+    ],
+    "duration": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "frames": [
+      "number"
+    ],
+    "mode": [
+      "string"
+    ],
+    "peak_dbfs": [
+      "number"
+    ],
+    "sample_rate": [
+      "number"
+    ]
+  },
+  "audio-converter": {
+    "channels": [
+      "number"
+    ],
+    "duration": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "frames": [
+      "number"
+    ],
+    "peak_dbfs": [
+      "number"
+    ],
+    "sample_rate": [
+      "number"
+    ],
+    "source_sample_rate": [
+      "number"
+    ]
+  },
+  "audio-fade": {
+    "channels": [
+      "number"
+    ],
+    "duration": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "fade_in": [
+      "number"
+    ],
+    "fade_out": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "frames": [
+      "number"
+    ],
+    "peak_dbfs": [
+      "number"
+    ],
+    "sample_rate": [
+      "number"
+    ]
+  },
+  "audio-filter": {
+    "channels": [
+      "number"
+    ],
+    "duration": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "frames": [
+      "number"
+    ],
+    "frequency": [
+      "number"
+    ],
+    "gain_db": [
+      "number"
+    ],
+    "mode": [
+      "string"
+    ],
+    "peak_dbfs": [
+      "number"
+    ],
+    "q": [
+      "number"
+    ],
+    "sample_rate": [
+      "number"
+    ],
+    "stages": [
+      "number"
+    ]
+  },
+  "audio-inspector": {
+    "bitrate_kbps": [
+      "number"
+    ],
+    "bits_per_sample": [
+      "number"
+    ],
+    "channel_peaks_dbfs": [
+      "array"
+    ],
+    "channels": [
+      "number"
+    ],
+    "clipped_samples": [
+      "number"
+    ],
+    "codec": [
+      "string"
+    ],
+    "container": [
+      "string"
+    ],
+    "duration": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "file": [
+      "string"
+    ],
+    "frames": [
+      "number"
+    ],
+    "loudness_lufs": [
+      "number"
+    ],
+    "peak_dbfs": [
+      "number"
+    ],
+    "rms_dbfs": [
+      "number"
+    ],
+    "sample_rate": [
+      "number"
+    ],
+    "size_bytes": [
+      "number"
+    ],
+    "tags": [
+      "object"
+    ]
+  },
+  "audio-joiner": {
+    "channels": [
+      "number"
+    ],
+    "duration": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "frames": [
+      "number"
+    ],
+    "input_count": [
+      "number"
+    ],
+    "input_durations": [
+      "array"
+    ],
+    "peak_dbfs": [
+      "number"
+    ],
+    "sample_rate": [
+      "number"
+    ]
+  },
+  "audio-loop": {
+    "channels": [
+      "number"
+    ],
+    "duration": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "frames": [
+      "number"
+    ],
+    "gap": [
+      "number"
+    ],
+    "peak_dbfs": [
+      "number"
+    ],
+    "repeats": [
+      "number"
+    ],
+    "sample_rate": [
+      "number"
+    ]
+  },
+  "audio-mix": {
+    "channels": [
+      "number"
+    ],
+    "duration": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "frames": [
+      "number"
+    ],
+    "input_count": [
+      "number"
+    ],
+    "length": [
+      "string"
+    ],
+    "peak_dbfs": [
+      "number"
+    ],
+    "sample_rate": [
+      "number"
+    ]
+  },
+  "audio-pitch": {
+    "channels": [
+      "number"
+    ],
+    "duration": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "frames": [
+      "number"
+    ],
+    "frequency_ratio": [
+      "number"
+    ],
+    "peak_dbfs": [
+      "number"
+    ],
+    "sample_rate": [
+      "number"
+    ],
+    "semitones": [
+      "number"
+    ]
+  },
+  "audio-silence-detect": {
+    "duration": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "ranges": [
+      "array"
+    ],
+    "silent_ranges": [
+      "number"
+    ],
+    "silent_seconds": [
+      "number"
+    ]
+  },
+  "audio-spectrogram": {
+    "cents": [
+      "number"
+    ],
+    "dominant_frequency_hz": [
+      "number"
+    ],
+    "duration": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "fft_size": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "frequency_resolution_hz": [
+      "number"
+    ],
+    "height": [
+      "number"
+    ],
+    "note": [
+      "string"
+    ],
+    "sample_rate": [
+      "number"
+    ],
+    "width": [
+      "number"
+    ]
+  },
+  "audio-speed": {
+    "channels": [
+      "number"
+    ],
+    "duration": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "frames": [
+      "number"
+    ],
+    "original_duration": [
+      "number"
+    ],
+    "peak_dbfs": [
+      "number"
+    ],
+    "pitch_change_semitones": [
+      "number"
+    ],
+    "sample_rate": [
+      "number"
+    ],
+    "speed": [
+      "number"
+    ]
+  },
+  "audio-split": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "mode": [
+      "string"
+    ],
+    "parts": [
+      "number"
+    ],
+    "sections": [
+      "array"
+    ]
+  },
+  "audio-tags": {
+    "album": [
+      "null"
+    ],
+    "album_artist": [
+      "null"
+    ],
+    "artist": [
+      "null",
+      "string"
+    ],
+    "cleared": [
+      "boolean"
+    ],
+    "comment": [
+      "null"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "file": [
+      "string"
+    ],
+    "files": [
+      "array"
+    ],
+    "genre": [
+      "null"
+    ],
+    "pictures": [
+      "array"
+    ],
+    "tag_types": [
+      "array"
+    ],
+    "title": [
+      "null",
+      "string"
+    ],
+    "track": [
+      "null"
+    ],
+    "track_total": [
+      "null"
+    ],
+    "year": [
+      "null",
+      "number"
+    ]
+  },
+  "audio-tempo": {
+    "channels": [
+      "number"
+    ],
+    "duration": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "frames": [
+      "number"
+    ],
+    "original_duration": [
+      "number"
+    ],
+    "peak_dbfs": [
+      "number"
+    ],
+    "sample_rate": [
+      "number"
+    ],
+    "tempo": [
+      "number"
+    ]
+  },
+  "audio-trimmer": {
+    "channels": [
+      "number"
+    ],
+    "duration": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "end": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "frames": [
+      "number"
+    ],
+    "peak_dbfs": [
+      "null",
+      "number"
+    ],
+    "sample_rate": [
+      "number"
+    ],
+    "start": [
+      "number"
+    ]
+  },
+  "audio-volume": {
+    "channels": [
+      "number"
+    ],
+    "duration": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "frames": [
+      "number"
+    ],
+    "gain_db": [
+      "number"
+    ],
+    "peak_dbfs": [
+      "number"
+    ],
+    "sample_rate": [
+      "number"
+    ]
+  },
+  "audio-waveform": {
+    "duration": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "height": [
+      "number"
+    ],
+    "peak_dbfs": [
+      "number"
+    ],
+    "width": [
+      "number"
+    ]
+  },
+  "average-calculator": {
+    "count": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "geometric_mean": [
+      "number"
+    ],
+    "harmonic_mean": [
+      "number"
+    ],
+    "max": [
+      "number"
+    ],
+    "mean": [
+      "number"
+    ],
+    "median": [
+      "number"
+    ],
+    "min": [
+      "number"
+    ],
+    "modes": [
+      "array"
+    ],
+    "population_std_dev": [
+      "number"
+    ],
+    "population_variance": [
+      "number"
+    ],
+    "q1": [
+      "number"
+    ],
+    "q3": [
+      "number"
+    ],
+    "range": [
+      "number"
+    ],
+    "sample_std_dev": [
+      "number"
+    ],
+    "sample_variance": [
+      "number"
+    ],
+    "sum": [
+      "number"
+    ]
+  },
+  "background-generator": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "height": [
+      "number"
+    ],
+    "seed": [
+      "number"
+    ],
+    "style": [
+      "string"
+    ],
+    "width": [
+      "number"
+    ]
+  },
+  "barcode-generator": {
+    "check": [
+      "null",
+      "number"
+    ],
+    "data": [
+      "string"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "height": [
+      "number"
+    ],
+    "modules": [
+      "number"
+    ],
+    "symbology": [
+      "string"
+    ],
+    "width": [
+      "number"
+    ]
+  },
+  "base32": {
+    "binary": [
+      "boolean"
+    ],
+    "bytes": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "base58": {
+    "binary": [
+      "boolean"
+    ],
+    "bytes": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "hex": [
+      "string"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "base64-decode": {
+    "bytes": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "mime": [
+      "string"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "base64-encode": {
+    "bytes": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "length": [
+      "number"
+    ],
+    "mime": [
+      "string"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "base85": {
+    "binary": [
+      "boolean"
+    ],
+    "bytes": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "hex": [
+      "string"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "batch-rename": {
+    "applied": [
+      "boolean"
+    ],
+    "changed": [
+      "number"
+    ],
+    "conflicts": [
+      "array"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "renames": [
+      "array"
+    ]
+  },
+  "binaural-beats": {
+    "beat_freq": [
+      "number"
+    ],
+    "channels": [
+      "number"
+    ],
+    "duration": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "frames": [
+      "number"
+    ],
+    "left_freq": [
+      "number"
+    ],
+    "peak_dbfs": [
+      "number"
+    ],
+    "right_freq": [
+      "number"
+    ],
+    "sample_rate": [
+      "number"
+    ]
+  },
+  "bmi-calculator": {
+    "bmi": [
+      "number"
+    ],
+    "bmi_prime": [
+      "number"
+    ],
+    "category": [
+      "string"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "healthy_max": [
+      "number"
+    ],
+    "healthy_min": [
+      "number"
+    ],
+    "healthy_unit": [
+      "string"
+    ],
+    "height_m": [
+      "number"
+    ],
+    "ponderal_index": [
+      "number"
+    ],
+    "weight_kg": [
+      "number"
+    ]
+  },
+  "border-radius": {
+    "border_radius": [
+      "string"
+    ],
+    "bottom_left": [
+      "string"
+    ],
+    "bottom_right": [
+      "string"
+    ],
+    "css": [
+      "string"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "top_left": [
+      "string"
+    ],
+    "top_right": [
+      "string"
+    ]
+  },
+  "break-even-calculator": {
+    "break_even_revenue": [
+      "number"
+    ],
+    "break_even_units": [
+      "number"
+    ],
+    "break_even_units_whole": [
+      "number"
+    ],
+    "contribution_margin": [
+      "number"
+    ],
+    "contribution_margin_ratio": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "fixed_costs": [
+      "number"
+    ],
+    "price": [
+      "number"
+    ],
+    "target_profit": [
+      "number"
+    ],
+    "target_revenue": [
+      "number"
+    ],
+    "target_units": [
+      "number"
+    ],
+    "variable_cost": [
+      "number"
+    ]
+  },
+  "business-document": {
+    "balance_due": [
+      "number"
+    ],
+    "currency": [
+      "string"
+    ],
+    "discount": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "items": [
+      "number"
+    ],
+    "kind": [
+      "string"
+    ],
+    "number": [
+      "string"
+    ],
+    "pages": [
+      "number"
+    ],
+    "paid": [
+      "number"
+    ],
+    "shipping": [
+      "number"
+    ],
+    "subtotal": [
+      "number"
+    ],
+    "tax": [
+      "number"
+    ],
+    "total": [
+      "number"
+    ],
+    "total_formatted": [
+      "string"
+    ]
+  },
+  "cagr-calculator": {
+    "cagr": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "end": [
+      "number"
+    ],
+    "multiple": [
+      "number"
+    ],
+    "start": [
+      "number"
+    ],
+    "total_growth": [
+      "number"
+    ],
+    "years": [
+      "number"
+    ]
+  },
+  "calorie-calculator": {
+    "activity": [
+      "string"
+    ],
+    "activity_factor": [
+      "number"
+    ],
+    "age": [
+      "number"
+    ],
+    "bmr": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "height_cm": [
+      "number"
+    ],
+    "targets": [
+      "array"
+    ],
+    "tdee": [
+      "number"
+    ],
+    "weight_kg": [
+      "number"
+    ]
+  },
+  "case": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "cbor-to-json": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "format": [
+      "string"
+    ],
+    "result": [
+      "string"
+    ],
+    "values": [
+      "number"
+    ]
+  },
+  "certificate-inspector": {
+    "certificates": [
+      "array"
+    ],
+    "count": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ]
+  },
+  "chmod": {
+    "classes": [
+      "object"
+    ],
+    "command": [
+      "string"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "file": [
+      "object"
+    ],
+    "folder": [
+      "object"
+    ],
+    "ls": [
+      "string"
+    ],
+    "octal": [
+      "string"
+    ],
+    "setgid": [
+      "boolean"
+    ],
+    "setuid": [
+      "boolean"
+    ],
+    "short": [
+      "string"
+    ],
+    "sticky": [
+      "boolean"
+    ],
+    "symbolic": [
+      "string"
+    ],
+    "umask": [
+      "string"
+    ]
+  },
+  "cidr-split": {
+    "count": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "network": [
+      "string"
+    ],
+    "new_prefix": [
+      "number"
+    ],
+    "subnets": [
+      "array"
+    ]
+  },
+  "circle-crop": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "height": [
+      "number"
+    ],
+    "width": [
+      "number"
+    ]
+  },
+  "clamp-generator": {
+    "clamp": [
+      "string"
+    ],
+    "clamp_px": [
+      "string"
+    ],
+    "css": [
+      "string"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "intercept_px": [
+      "number"
+    ],
+    "intercept_rem": [
+      "number"
+    ],
+    "max": [
+      "object"
+    ],
+    "min": [
+      "object"
+    ],
+    "sizes": [
+      "array"
+    ],
+    "slope": [
+      "number"
+    ],
+    "slope_vw": [
+      "number"
+    ]
+  },
+  "code-points": {
+    "code_points": [
+      "array"
+    ],
+    "direction": [
+      "string"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "code-to-image": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "height": [
+      "number"
+    ],
+    "language": [
+      "string"
+    ],
+    "lines": [
+      "number"
+    ],
+    "width": [
+      "number"
+    ]
+  },
+  "color-blindness-simulator": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "severity": [
+      "number"
+    ],
+    "types": [
+      "array"
+    ]
+  },
+  "color-extractor": {
+    "colors": [
+      "array"
+    ],
+    "count": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "hex": [
+      "array"
+    ]
+  },
+  "color-tools": {
+    "alpha": [
+      "number"
+    ],
+    "cmyk": [
+      "object"
+    ],
+    "css": [
+      "object"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "hex": [
+      "string"
+    ],
+    "hsl": [
+      "object"
+    ],
+    "hsv": [
+      "object"
+    ],
+    "hwb": [
+      "object"
+    ],
+    "in_gamut": [
+      "boolean"
+    ],
+    "input": [
+      "string"
+    ],
+    "lab": [
+      "object"
+    ],
+    "lch": [
+      "object"
+    ],
+    "luminance": [
+      "number"
+    ],
+    "name": [
+      "object"
+    ],
+    "oklab": [
+      "object"
+    ],
+    "oklch": [
+      "object"
+    ],
+    "rgb": [
+      "object"
+    ]
+  },
+  "commission-calculator": {
+    "base": [
+      "number"
+    ],
+    "commission": [
+      "number"
+    ],
+    "effective_rate": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "sales": [
+      "number"
+    ],
+    "tiers": [
+      "array"
+    ],
+    "total_earnings": [
+      "number"
+    ]
+  },
+  "compound-interest": {
+    "compounding": [
+      "string"
+    ],
+    "effective_annual_rate": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "final_balance": [
+      "number"
+    ],
+    "interest_earned": [
+      "number"
+    ],
+    "monthly_contribution": [
+      "number"
+    ],
+    "principal": [
+      "number"
+    ],
+    "rate": [
+      "number"
+    ],
+    "total_contributed": [
+      "number"
+    ],
+    "yearly": [
+      "array"
+    ],
+    "years": [
+      "number"
+    ]
+  },
+  "compress-file": {
+    "compressed_bytes": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "original_bytes": [
+      "number"
+    ],
+    "saved": [
+      "string"
+    ]
+  },
+  "contact-sheet": {
+    "columns": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "height": [
+      "number"
+    ],
+    "images": [
+      "number"
+    ],
+    "rows": [
+      "number"
+    ],
+    "warnings": [
+      "array"
+    ],
+    "width": [
+      "number"
+    ]
+  },
+  "contrast-checker": {
+    "background": [
+      "string"
+    ],
+    "background_luminance": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "foreground": [
+      "string"
+    ],
+    "foreground_luminance": [
+      "number"
+    ],
+    "ratio": [
+      "number"
+    ],
+    "ratio_exact": [
+      "number"
+    ],
+    "results": [
+      "object"
+    ],
+    "suggestion": [
+      "null",
+      "object"
+    ],
+    "target": [
+      "string"
+    ],
+    "target_ratio": [
+      "number"
+    ]
+  },
+  "conventional-commit": {
+    "body": [
+      "string"
+    ],
+    "breaking": [
+      "boolean"
+    ],
+    "description": [
+      "string"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "errors": [
+      "array"
+    ],
+    "footers": [
+      "array"
+    ],
+    "message": [
+      "string"
+    ],
+    "scope": [
+      "null"
+    ],
+    "type": [
+      "null"
+    ],
+    "valid": [
+      "boolean"
+    ],
+    "warnings": [
+      "array"
+    ]
+  },
+  "conversion-rate": {
+    "conversions": [
+      "number"
+    ],
+    "cost_per_conversion": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "rate": [
+      "number"
+    ],
+    "visitors": [
+      "number"
+    ]
+  },
+  "countdown-timer": {
+    "calendar": [
+      "object"
+    ],
+    "days": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "from": [
+      "string"
+    ],
+    "hours": [
+      "number"
+    ],
+    "minutes": [
+      "number"
+    ],
+    "past": [
+      "boolean"
+    ],
+    "seconds": [
+      "number"
+    ],
+    "target": [
+      "string"
+    ],
+    "total_days": [
+      "number"
+    ],
+    "total_seconds": [
+      "number"
+    ]
+  },
+  "cpc-calculator": {
+    "clicks": [
+      "number"
+    ],
+    "cost": [
+      "number"
+    ],
+    "cpc": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ]
+  },
+  "cpm-calculator": {
+    "cost": [
+      "number"
+    ],
+    "cpm": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "impressions": [
+      "number"
+    ]
+  },
+  "cron": {
+    "description": [
+      "string"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "expression": [
+      "string"
+    ],
+    "fields": [
+      "object"
+    ],
+    "next": [
+      "array"
+    ],
+    "zone": [
+      "string"
+    ]
+  },
+  "css-blob-generator": {
+    "border_radius": [
+      "string"
+    ],
+    "css": [
+      "string"
+    ],
+    "data_uri": [
+      "string"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "path": [
+      "string"
+    ],
+    "seed": [
+      "number"
+    ],
+    "svg": [
+      "string"
+    ]
+  },
+  "css-button-generator": {
+    "css": [
+      "string"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "html": [
+      "string"
+    ],
+    "text_color": [
+      "string"
+    ],
+    "variant": [
+      "string"
+    ]
+  },
+  "css-format": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "lines": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "css-gradient": {
+    "background": [
+      "string"
+    ],
+    "css": [
+      "string"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "fallback": [
+      "string"
+    ],
+    "kind": [
+      "string"
+    ],
+    "stops": [
+      "array"
+    ]
+  },
+  "css-minify": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "minified_bytes": [
+      "number"
+    ],
+    "original_bytes": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ],
+    "saved_bytes": [
+      "number"
+    ]
+  },
+  "css-noise-generator": {
+    "background_color": [
+      "null",
+      "string"
+    ],
+    "css": [
+      "string"
+    ],
+    "data_uri": [
+      "string"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "svg": [
+      "string"
+    ]
+  },
+  "css-pattern-generator": {
+    "background_image": [
+      "string"
+    ],
+    "background_position": [
+      "null"
+    ],
+    "background_size": [
+      "null",
+      "string"
+    ],
+    "css": [
+      "string"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "pattern": [
+      "string"
+    ]
+  },
+  "css-shadow": {
+    "box_shadow": [
+      "string"
+    ],
+    "css": [
+      "string"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "layers": [
+      "array"
+    ]
+  },
+  "csv-analyze": {
+    "columns": [
+      "number"
+    ],
+    "delimiter": [
+      "string"
+    ],
+    "details": [
+      "array"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "rows": [
+      "number"
+    ]
+  },
+  "csv-chart": {
+    "chart": [
+      "string"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "points": [
+      "number"
+    ],
+    "series": [
+      "array"
+    ]
+  },
+  "csv-clean": {
+    "columns": [
+      "number"
+    ],
+    "duplicates_removed": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "empty_columns_removed": [
+      "number"
+    ],
+    "empty_rows_removed": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "result": [
+      "string"
+    ],
+    "rows": [
+      "number"
+    ],
+    "trimmed_cells": [
+      "number"
+    ]
+  },
+  "csv-delimiter": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "from": [
+      "string"
+    ],
+    "result": [
+      "string"
+    ],
+    "rows": [
+      "number"
+    ],
+    "to": [
+      "string"
+    ]
+  },
+  "csv-duplicates": {
+    "columns": [
+      "number"
+    ],
+    "duplicates": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "groups": [
+      "array",
+      "number"
+    ],
+    "removed": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ],
+    "rows": [
+      "number"
+    ]
+  },
+  "csv-format": {
+    "columns": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ],
+    "rows": [
+      "number"
+    ]
+  },
+  "csv-merge-columns": {
+    "columns": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ],
+    "rows": [
+      "number"
+    ]
+  },
+  "csv-missing": {
+    "columns": [
+      "array",
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "filled": [
+      "number"
+    ],
+    "removed": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ],
+    "rows": [
+      "number"
+    ],
+    "rows_with_missing": [
+      "number"
+    ]
+  },
+  "csv-sort-filter": {
+    "columns": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "matched": [
+      "number"
+    ],
+    "of": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ],
+    "rows": [
+      "number"
+    ]
+  },
+  "csv-split-column": {
+    "columns": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "new_columns": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ],
+    "rows": [
+      "number"
+    ]
+  },
+  "csv-to-json": {
+    "columns": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "result": [
+      "string"
+    ],
+    "rows": [
+      "number"
+    ]
+  },
+  "csv-to-xlsx": {
+    "columns": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "rows": [
+      "number"
+    ],
+    "sheet": [
+      "string"
+    ]
+  },
+  "csv-validate": {
+    "columns": [
+      "number"
+    ],
+    "delimiter": [
+      "string"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "errors": [
+      "number"
+    ],
+    "issues": [
+      "array"
+    ],
+    "rows": [
+      "number"
+    ],
+    "valid": [
+      "boolean"
+    ],
+    "warnings": [
+      "number"
+    ]
+  },
+  "ctr-calculator": {
+    "clicks": [
+      "number"
+    ],
+    "ctr": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "impressions": [
+      "number"
+    ]
+  },
+  "curl-convert": {
+    "basic_auth": [
+      "null",
+      "string"
+    ],
+    "body": [
+      "null",
+      "string"
+    ],
+    "code": [
+      "string"
+    ],
+    "compressed": [
+      "boolean"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "follow_redirects": [
+      "boolean"
+    ],
+    "headers": [
+      "object"
+    ],
+    "ignored_options": [
+      "array"
+    ],
+    "insecure": [
+      "boolean"
+    ],
+    "method": [
+      "string"
+    ],
+    "multipart": [
+      "array"
+    ],
+    "notes": [
+      "array"
+    ],
+    "target": [
+      "string"
+    ],
+    "timeout_seconds": [
+      "null",
+      "number"
+    ],
+    "url": [
+      "string"
+    ]
+  },
+  "data-uri": {
+    "bytes": [
+      "number"
+    ],
+    "data_uri_length": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "mime": [
+      "string"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "date-difference": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "from": [
+      "string"
+    ],
+    "iso": [
+      "string"
+    ],
+    "reversed": [
+      "boolean"
+    ],
+    "span": [
+      "object"
+    ],
+    "to": [
+      "string"
+    ],
+    "total_days": [
+      "number"
+    ],
+    "total_hours": [
+      "number"
+    ],
+    "total_minutes": [
+      "number"
+    ],
+    "total_months": [
+      "number"
+    ],
+    "total_seconds": [
+      "number"
+    ],
+    "total_weeks": [
+      "number"
+    ],
+    "weekdays": [
+      "number"
+    ]
+  },
+  "decompress-file": {
+    "compressed_bytes": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "original_bytes": [
+      "number"
+    ]
+  },
+  "decrypt-file": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "plaintext_bytes": [
+      "number"
+    ],
+    "scheme": [
+      "string"
+    ]
+  },
+  "decrypt-text": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ],
+    "scheme": [
+      "string"
+    ]
+  },
+  "dedupe-lines": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "kept": [
+      "number"
+    ],
+    "removed": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "dice-roller": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "flips": [
+      "array"
+    ],
+    "heads": [
+      "number"
+    ],
+    "max": [
+      "number"
+    ],
+    "min": [
+      "number"
+    ],
+    "notation": [
+      "string"
+    ],
+    "rolls": [
+      "array"
+    ],
+    "tails": [
+      "number"
+    ],
+    "totals": [
+      "array"
+    ]
+  },
+  "discount-calculator": {
+    "effective_discount": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "price": [
+      "number"
+    ],
+    "sale_price": [
+      "number"
+    ],
+    "saved": [
+      "number"
+    ],
+    "steps": [
+      "array"
+    ],
+    "tax": [
+      "number"
+    ],
+    "tax_rate": [
+      "number"
+    ],
+    "total": [
+      "number"
+    ]
+  },
+  "docx-to-pdf": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "pages": [
+      "number"
+    ]
+  },
+  "dpi-calculator": {
+    "diagonal": [
+      "number"
+    ],
+    "diagonal_pixels": [
+      "number"
+    ],
+    "dot_pitch_mm": [
+      "number"
+    ],
+    "dpi": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "height": [
+      "number"
+    ],
+    "ppi": [
+      "number"
+    ],
+    "print_cm": [
+      "object"
+    ],
+    "print_inches": [
+      "object"
+    ],
+    "screen_inches": [
+      "object"
+    ],
+    "width": [
+      "number"
+    ]
+  },
+  "dtmf-generator": {
+    "channels": [
+      "number"
+    ],
+    "digits": [
+      "string"
+    ],
+    "duration": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "frames": [
+      "number"
+    ],
+    "keys": [
+      "number"
+    ],
+    "peak_dbfs": [
+      "number"
+    ],
+    "sample_rate": [
+      "number"
+    ]
+  },
+  "duplicate-files": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "groups": [
+      "array"
+    ],
+    "scanned": [
+      "number"
+    ],
+    "unreadable": [
+      "number"
+    ],
+    "wasted_bytes": [
+      "number"
+    ]
+  },
+  "duplicate-words": {
+    "count": [
+      "number"
+    ],
+    "doubles": [
+      "array"
+    ],
+    "elapsed_ms": [
+      "number"
+    ]
+  },
+  "duration-calculator": {
+    "days": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "expression": [
+      "string"
+    ],
+    "hms": [
+      "string"
+    ],
+    "hours": [
+      "number"
+    ],
+    "iso": [
+      "string"
+    ],
+    "minutes": [
+      "number"
+    ],
+    "readable": [
+      "string"
+    ],
+    "seconds": [
+      "number"
+    ],
+    "terms": [
+      "array"
+    ]
+  },
+  "electricity-cost-calculator": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "hours_per_day": [
+      "number"
+    ],
+    "periods": [
+      "object"
+    ],
+    "quantity": [
+      "number"
+    ],
+    "rate": [
+      "number"
+    ],
+    "watts": [
+      "number"
+    ]
+  },
+  "encrypt-file": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "plaintext_bytes": [
+      "number"
+    ],
+    "scheme": [
+      "string"
+    ]
+  },
+  "encrypt-text": {
+    "bytes": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ],
+    "scheme": [
+      "string"
+    ]
+  },
+  "env-json": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "keys": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "exif-viewer": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "fields": [
+      "object"
+    ],
+    "gps": [
+      "null"
+    ],
+    "has_exif": [
+      "boolean"
+    ],
+    "metadata": [
+      "array"
+    ],
+    "sensitive": [
+      "array"
+    ]
+  },
+  "exponent-calculator": {
+    "approximate": [
+      "number"
+    ],
+    "base": [
+      "number"
+    ],
+    "digits": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "exact": [
+      "boolean"
+    ],
+    "exponent": [
+      "number"
+    ],
+    "value": [
+      "string"
+    ]
+  },
+  "extract": {
+    "count": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "items": [
+      "array"
+    ],
+    "kind": [
+      "string"
+    ]
+  },
+  "extract-audio": {
+    "channels": [
+      "number"
+    ],
+    "duration": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "frames": [
+      "number"
+    ],
+    "peak_dbfs": [
+      "number"
+    ],
+    "re_encoded": [
+      "boolean"
+    ],
+    "sample_rate": [
+      "number"
+    ],
+    "start": [
+      "number"
+    ]
+  },
+  "factorial-calculator": {
+    "digits": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "n": [
+      "number"
+    ],
+    "scientific": [
+      "string"
+    ],
+    "trailing_zeros": [
+      "number"
+    ],
+    "value": [
+      "string"
+    ]
+  },
+  "fancy-text": {
+    "bold": [
+      "string"
+    ],
+    "bold-italic": [
+      "string"
+    ],
+    "bold-script": [
+      "string"
+    ],
+    "circled": [
+      "string"
+    ],
+    "double-struck": [
+      "string"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "fraktur": [
+      "string"
+    ],
+    "fullwidth": [
+      "string"
+    ],
+    "italic": [
+      "string"
+    ],
+    "monospace": [
+      "string"
+    ],
+    "result": [
+      "string"
+    ],
+    "sans": [
+      "string"
+    ],
+    "sans-bold": [
+      "string"
+    ],
+    "sans-italic": [
+      "string"
+    ],
+    "script": [
+      "string"
+    ],
+    "small-caps": [
+      "string"
+    ],
+    "squared": [
+      "string"
+    ],
+    "strikethrough": [
+      "string"
+    ],
+    "style": [
+      "string"
+    ],
+    "underline": [
+      "string"
+    ],
+    "upside-down": [
+      "string"
+    ]
+  },
+  "favicon-generator": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "folder": [
+      "string"
+    ],
+    "html": [
+      "string"
+    ],
+    "ico_sizes": [
+      "array"
+    ]
+  },
+  "file-compare": {
+    "differing_bytes": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "first_difference": [
+      "null",
+      "object"
+    ],
+    "identical": [
+      "boolean"
+    ],
+    "sizes": [
+      "array"
+    ]
+  },
+  "file-hash": {
+    "algorithms": [
+      "array"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "verified": [
+      "boolean"
+    ]
+  },
+  "file-inspector": {
+    "absolute_path": [
+      "string"
+    ],
+    "accessed": [
+      "string"
+    ],
+    "created": [
+      "string"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "hashes": [
+      "object"
+    ],
+    "mode": [
+      "string"
+    ],
+    "modified": [
+      "string"
+    ],
+    "name": [
+      "string"
+    ],
+    "path": [
+      "string"
+    ],
+    "permissions": [
+      "string"
+    ],
+    "readonly": [
+      "boolean"
+    ],
+    "size": [
+      "number"
+    ],
+    "size_human": [
+      "string"
+    ],
+    "symlink": [
+      "boolean"
+    ],
+    "type": [
+      "object"
+    ]
+  },
+  "file-type-detector": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "mismatches": [
+      "number"
+    ]
+  },
+  "find-replace": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "replacements": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "folder-inspector": {
+    "by_extension": [
+      "array"
+    ],
+    "by_type": [
+      "array"
+    ],
+    "bytes": [
+      "number"
+    ],
+    "deepest": [
+      "array"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "empty_files": [
+      "number"
+    ],
+    "file_count": [
+      "number"
+    ],
+    "folders": [
+      "number"
+    ],
+    "largest": [
+      "array"
+    ],
+    "newest": [
+      "object"
+    ],
+    "path": [
+      "string"
+    ],
+    "symlinks": [
+      "number"
+    ],
+    "unreadable": [
+      "number"
+    ]
+  },
+  "font-inspector": {
+    "ascender": [
+      "number"
+    ],
+    "axes": [
+      "array"
+    ],
+    "bytes": [
+      "number"
+    ],
+    "cap_height": [
+      "number"
+    ],
+    "characters": [
+      "number"
+    ],
+    "color_glyphs": [
+      "boolean"
+    ],
+    "coverage": [
+      "array"
+    ],
+    "descender": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "embedding": [
+      "string"
+    ],
+    "faces_in_file": [
+      "number"
+    ],
+    "family": [
+      "string"
+    ],
+    "features": [
+      "array"
+    ],
+    "file": [
+      "string"
+    ],
+    "files": [
+      "array"
+    ],
+    "glyphs": [
+      "number"
+    ],
+    "index": [
+      "number"
+    ],
+    "italic": [
+      "boolean"
+    ],
+    "line_gap": [
+      "number"
+    ],
+    "monospaced": [
+      "boolean"
+    ],
+    "names": [
+      "object"
+    ],
+    "oblique": [
+      "boolean"
+    ],
+    "outlines": [
+      "string"
+    ],
+    "specimen": [
+      "string"
+    ],
+    "subfamily": [
+      "string"
+    ],
+    "units_per_em": [
+      "number"
+    ],
+    "variable": [
+      "boolean"
+    ],
+    "weight": [
+      "number"
+    ],
+    "width_class": [
+      "number"
+    ],
+    "x_height": [
+      "number"
+    ]
+  },
+  "font-pairing": {
+    "count": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "mood": [
+      "string"
+    ],
+    "pairs": [
+      "array"
+    ]
+  },
+  "fraction-calculator": {
+    "approximate": [
+      "number"
+    ],
+    "decimal": [
+      "string"
+    ],
+    "denominator": [
+      "string"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "expression": [
+      "string"
+    ],
+    "fraction": [
+      "string"
+    ],
+    "mixed": [
+      "string"
+    ],
+    "numerator": [
+      "string"
+    ],
+    "repeating": [
+      "boolean"
+    ]
+  },
+  "freelance-rate-calculator": {
+    "annual_revenue": [
+      "number"
+    ],
+    "billable_hours": [
+      "number"
+    ],
+    "day_rate": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "expenses": [
+      "number"
+    ],
+    "hourly_rate": [
+      "number"
+    ],
+    "income": [
+      "number"
+    ],
+    "monthly_revenue": [
+      "number"
+    ],
+    "pre_tax_income": [
+      "number"
+    ],
+    "profit_buffer": [
+      "number"
+    ],
+    "tax_rate": [
+      "number"
+    ],
+    "working_weeks": [
+      "number"
+    ]
+  },
+  "frequency-sweep": {
+    "channels": [
+      "number"
+    ],
+    "curve": [
+      "string"
+    ],
+    "duration": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "end_freq": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "frames": [
+      "number"
+    ],
+    "peak_dbfs": [
+      "number"
+    ],
+    "sample_rate": [
+      "number"
+    ],
+    "start_freq": [
+      "number"
+    ]
+  },
+  "fuel-cost-calculator": {
+    "cost": [
+      "number"
+    ],
+    "cost_per_km": [
+      "number"
+    ],
+    "cost_per_mile": [
+      "number"
+    ],
+    "cost_per_person": [
+      "number"
+    ],
+    "distance": [
+      "number"
+    ],
+    "distance_unit": [
+      "string"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "km": [
+      "number"
+    ],
+    "liters": [
+      "number"
+    ],
+    "liters_per100_km": [
+      "number"
+    ],
+    "passengers": [
+      "number"
+    ],
+    "us_gallons": [
+      "number"
+    ]
+  },
+  "gcd-lcm": {
+    "coprime": [
+      "boolean"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "gcd": [
+      "string"
+    ],
+    "lcm": [
+      "string"
+    ],
+    "numbers": [
+      "array"
+    ]
+  },
+  "gif-frames": {
+    "delays_ms": [
+      "array"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "folder": [
+      "string"
+    ],
+    "frames_total": [
+      "number"
+    ],
+    "frames_written": [
+      "number"
+    ],
+    "height": [
+      "number"
+    ],
+    "width": [
+      "number"
+    ]
+  },
+  "gif-maker": {
+    "delays_ms": [
+      "array"
+    ],
+    "duration_ms": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "frames": [
+      "number"
+    ],
+    "height": [
+      "number"
+    ],
+    "width": [
+      "number"
+    ]
+  },
+  "git-branch-name": {
+    "branch": [
+      "string"
+    ],
+    "command": [
+      "string"
+    ],
+    "elapsed_ms": [
+      "number"
+    ]
+  },
+  "git-commands": {
+    "commands": [
+      "array"
+    ],
+    "count": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ]
+  },
+  "github-url-parse": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "lines": [
+      "null",
+      "object"
+    ],
+    "links": [
+      "object"
+    ],
+    "number": [
+      "null",
+      "number"
+    ],
+    "owner": [
+      "string"
+    ],
+    "path": [
+      "null",
+      "string"
+    ],
+    "ref": [
+      "null",
+      "string"
+    ],
+    "repo": [
+      "string"
+    ],
+    "type": [
+      "string"
+    ]
+  },
+  "gitignore": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "patterns": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ],
+    "templates": [
+      "array"
+    ]
+  },
+  "glassmorphism-generator": {
+    "backdrop_filter": [
+      "string"
+    ],
+    "background": [
+      "string"
+    ],
+    "border": [
+      "string"
+    ],
+    "border_radius": [
+      "string"
+    ],
+    "css": [
+      "string"
+    ],
+    "elapsed_ms": [
+      "number"
+    ]
+  },
+  "golden-ratio": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "larger": [
+      "number"
+    ],
+    "phi": [
+      "number"
+    ],
+    "sequence": [
+      "array"
+    ],
+    "smaller": [
+      "number"
+    ],
+    "split": [
+      "object"
+    ],
+    "value": [
+      "number"
+    ]
+  },
+  "gradient-image": {
+    "css": [
+      "string"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "height": [
+      "number"
+    ],
+    "width": [
+      "number"
+    ]
+  },
+  "green-screen-remover": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "height": [
+      "number"
+    ],
+    "width": [
+      "number"
+    ]
+  },
+  "grid-calculator": {
+    "column": [
+      "number"
+    ],
+    "column_percent": [
+      "number"
+    ],
+    "columns": [
+      "number"
+    ],
+    "container": [
+      "number"
+    ],
+    "content": [
+      "number"
+    ],
+    "css": [
+      "string"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "gutter": [
+      "number"
+    ],
+    "gutter_percent": [
+      "number"
+    ],
+    "margin": [
+      "number"
+    ],
+    "spans": [
+      "array"
+    ]
+  },
+  "halftone": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "height": [
+      "number"
+    ],
+    "width": [
+      "number"
+    ]
+  },
+  "har-summary": {
+    "average_wait_ms": [
+      "number"
+    ],
+    "by_domain": [
+      "array"
+    ],
+    "by_type": [
+      "array"
+    ],
+    "content_bytes": [
+      "number"
+    ],
+    "creator": [
+      "string"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "failed": [
+      "array"
+    ],
+    "largest": [
+      "array"
+    ],
+    "pages": [
+      "number"
+    ],
+    "requests": [
+      "number"
+    ],
+    "slowest": [
+      "array"
+    ],
+    "span_ms": [
+      "number"
+    ],
+    "status": [
+      "object"
+    ],
+    "transfer_bytes": [
+      "number"
+    ]
+  },
+  "hash-generator": {
+    "algorithm": [
+      "string"
+    ],
+    "digest": [
+      "string"
+    ],
+    "digests": [
+      "object"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "encoding": [
+      "string"
+    ],
+    "kind": [
+      "string"
+    ]
+  },
+  "hashtags": {
+    "count": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "hashtags": [
+      "array"
+    ]
+  },
+  "hex-decode": {
+    "bytes": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "mime": [
+      "string"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "hex-encode": {
+    "bytes": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "hex-viewer": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "file_size": [
+      "number"
+    ],
+    "length": [
+      "number"
+    ],
+    "matches": [
+      "array"
+    ],
+    "more_matches": [
+      "boolean"
+    ],
+    "offset": [
+      "number"
+    ],
+    "rows": [
+      "array"
+    ]
+  },
+  "html-bundle": {
+    "assets": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "minified": [
+      "boolean"
+    ],
+    "scripts": [
+      "number"
+    ],
+    "styles": [
+      "number"
+    ]
+  },
+  "html-decode": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "html-encode": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "html-format": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "lines": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "html-minify": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "minified_bytes": [
+      "number"
+    ],
+    "original_bytes": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ],
+    "saved_bytes": [
+      "number"
+    ]
+  },
+  "html-table-to-csv": {
+    "columns": [
+      "number"
+    ],
+    "count": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ],
+    "rows": [
+      "number"
+    ],
+    "tables": [
+      "array",
+      "number"
+    ]
+  },
+  "html-to-markdown": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "html-to-pdf": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "pages": [
+      "number"
+    ]
+  },
+  "http-headers": {
+    "count": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "headers": [
+      "array"
+    ]
+  },
+  "http-snippet": {
+    "basic_auth": [
+      "null"
+    ],
+    "body": [
+      "null",
+      "string"
+    ],
+    "code": [
+      "string"
+    ],
+    "compressed": [
+      "boolean"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "follow_redirects": [
+      "boolean"
+    ],
+    "headers": [
+      "object"
+    ],
+    "ignored_options": [
+      "array"
+    ],
+    "insecure": [
+      "boolean"
+    ],
+    "method": [
+      "string"
+    ],
+    "multipart": [
+      "array"
+    ],
+    "notes": [
+      "array"
+    ],
+    "target": [
+      "string"
+    ],
+    "timeout_seconds": [
+      "null"
+    ],
+    "url": [
+      "string"
+    ]
+  },
+  "http-status": {
+    "count": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "statuses": [
+      "array"
+    ]
+  },
+  "image-adjust": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "height": [
+      "number"
+    ],
+    "width": [
+      "number"
+    ]
+  },
+  "image-border": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "height": [
+      "number"
+    ],
+    "width": [
+      "number"
+    ]
+  },
+  "image-combine": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "height": [
+      "number"
+    ],
+    "images": [
+      "number"
+    ],
+    "width": [
+      "number"
+    ]
+  },
+  "image-compare": {
+    "changed_percent": [
+      "number"
+    ],
+    "changed_pixels": [
+      "number"
+    ],
+    "changed_region": [
+      "null",
+      "object"
+    ],
+    "compared": [
+      "string"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "height": [
+      "number"
+    ],
+    "identical": [
+      "boolean"
+    ],
+    "mean_abs_error": [
+      "number"
+    ],
+    "psnr_db": [
+      "null",
+      "number"
+    ],
+    "width": [
+      "number"
+    ]
+  },
+  "image-compress": {
+    "bytes_after": [
+      "number"
+    ],
+    "bytes_before": [
+      "number"
+    ],
+    "bytes_saved": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "percent_saved": [
+      "number"
+    ],
+    "size": [
+      "string"
+    ]
+  },
+  "image-convert": {
+    "count": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "height": [
+      "number"
+    ],
+    "sizes": [
+      "array"
+    ],
+    "webp": [
+      "string"
+    ],
+    "width": [
+      "number"
+    ]
+  },
+  "image-crop": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "height": [
+      "number"
+    ],
+    "width": [
+      "number"
+    ]
+  },
+  "image-filter": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "height": [
+      "number"
+    ],
+    "width": [
+      "number"
+    ]
+  },
+  "image-metadata": {
+    "aspect_ratio": [
+      "string"
+    ],
+    "bytes": [
+      "number"
+    ],
+    "color": [
+      "string"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "exif": [
+      "object"
+    ],
+    "format": [
+      "string"
+    ],
+    "frames": [
+      "number"
+    ],
+    "has_alpha": [
+      "boolean"
+    ],
+    "height": [
+      "number"
+    ],
+    "megapixels": [
+      "number"
+    ],
+    "metadata": [
+      "array"
+    ],
+    "orientation": [
+      "number"
+    ],
+    "path": [
+      "string"
+    ],
+    "width": [
+      "number"
+    ]
+  },
+  "image-pixelate": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "height": [
+      "number"
+    ],
+    "width": [
+      "number"
+    ]
+  },
+  "image-redact": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "height": [
+      "number"
+    ],
+    "width": [
+      "number"
+    ]
+  },
+  "image-resize": {
+    "count": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "height": [
+      "number"
+    ],
+    "sizes": [
+      "array"
+    ],
+    "width": [
+      "number"
+    ]
+  },
+  "image-rotate": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "height": [
+      "number"
+    ],
+    "width": [
+      "number"
+    ]
+  },
+  "image-split": {
+    "columns": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "folder": [
+      "string"
+    ],
+    "rows": [
+      "number"
+    ],
+    "tile_height": [
+      "number"
+    ],
+    "tile_width": [
+      "number"
+    ]
+  },
+  "image-to-ascii": {
+    "columns": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ],
+    "rows": [
+      "number"
+    ],
+    "style": [
+      "string"
+    ]
+  },
+  "image-to-ico": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "sizes": [
+      "array"
+    ]
+  },
+  "image-to-svg": {
+    "colors": [
+      "number"
+    ],
+    "curves": [
+      "string"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "height": [
+      "number"
+    ],
+    "mode": [
+      "string"
+    ],
+    "paths": [
+      "number"
+    ],
+    "width": [
+      "number"
+    ]
+  },
+  "image-watermark": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "height": [
+      "number"
+    ],
+    "width": [
+      "number"
+    ]
+  },
+  "images-to-pdf": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "pages": [
+      "number"
+    ]
+  },
+  "inflation-calculator": {
+    "amount": [
+      "number"
+    ],
+    "cumulative_inflation": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "factor": [
+      "number"
+    ],
+    "future_cost": [
+      "number"
+    ],
+    "purchasing_power": [
+      "number"
+    ],
+    "purchasing_power_lost": [
+      "number"
+    ],
+    "rate": [
+      "number"
+    ],
+    "years": [
+      "number"
+    ]
+  },
+  "ini-json": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "keys": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "ip-convert": {
+    "binary": [
+      "string"
+    ],
+    "class": [
+      "string"
+    ],
+    "compressed": [
+      "string"
+    ],
+    "dotted": [
+      "string"
+    ],
+    "dotted_hex": [
+      "string"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "embedded_ipv4": [
+      "null"
+    ],
+    "expanded": [
+      "string"
+    ],
+    "hex": [
+      "string"
+    ],
+    "integer": [
+      "number",
+      "string"
+    ],
+    "ipv4_mapped": [
+      "string"
+    ],
+    "ipv4_mapped_hex": [
+      "string"
+    ],
+    "octal": [
+      "string"
+    ],
+    "ptr": [
+      "string"
+    ],
+    "six_to_four": [
+      "string"
+    ],
+    "type": [
+      "string"
+    ],
+    "version": [
+      "number"
+    ]
+  },
+  "ip-range-to-cidr": {
+    "cidrs": [
+      "array"
+    ],
+    "count": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "end": [
+      "string"
+    ],
+    "start": [
+      "string"
+    ]
+  },
+  "iso-8601-formatter": {
+    "basic": [
+      "string"
+    ],
+    "date": [
+      "string"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "http_date": [
+      "string"
+    ],
+    "human": [
+      "string"
+    ],
+    "iso8601": [
+      "string"
+    ],
+    "ordinal_date": [
+      "string"
+    ],
+    "rfc2822": [
+      "string"
+    ],
+    "rfc9557": [
+      "string"
+    ],
+    "time": [
+      "string"
+    ],
+    "time_zone": [
+      "string"
+    ],
+    "unix_milliseconds": [
+      "string"
+    ],
+    "unix_seconds": [
+      "string"
+    ],
+    "utc": [
+      "string"
+    ],
+    "week_date": [
+      "string"
+    ]
+  },
+  "jq": {
+    "count": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ],
+    "results": [
+      "array"
+    ]
+  },
+  "json-diff": {
+    "added": [
+      "number"
+    ],
+    "changed": [
+      "number"
+    ],
+    "changes": [
+      "array"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "equal": [
+      "boolean"
+    ],
+    "removed": [
+      "number"
+    ]
+  },
+  "json-escape": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "json-flatten": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "keys": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "json-format": {
+    "bytes": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "result": [
+      "string"
+    ],
+    "type": [
+      "string"
+    ]
+  },
+  "json-merge": {
+    "documents": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "mode": [
+      "string"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "json-patch": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "operations": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "json-patch-diff": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "equal": [
+      "boolean"
+    ],
+    "operations": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "json-path": {
+    "count": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "matches": [
+      "array"
+    ]
+  },
+  "json-schema": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "result": [
+      "string"
+    ],
+    "samples": [
+      "number"
+    ]
+  },
+  "json-to-cbor": {
+    "bytes": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "json_bytes": [
+      "number"
+    ],
+    "saved_percent": [
+      "number"
+    ]
+  },
+  "json-to-csv": {
+    "columns": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "result": [
+      "string"
+    ],
+    "rows": [
+      "number"
+    ]
+  },
+  "json-to-msgpack": {
+    "bytes": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "json_bytes": [
+      "number"
+    ],
+    "saved_percent": [
+      "number"
+    ]
+  },
+  "json-to-typescript": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ],
+    "samples": [
+      "number"
+    ]
+  },
+  "json-tree": {
+    "bytes": [
+      "number"
+    ],
+    "depth": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "nodes": [
+      "number"
+    ],
+    "tree": [
+      "string"
+    ],
+    "type": [
+      "string"
+    ]
+  },
+  "json-unflatten": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "keys": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "json-validate": {
+    "column": [
+      "number"
+    ],
+    "depth": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "hint": [
+      "string"
+    ],
+    "line": [
+      "number"
+    ],
+    "message": [
+      "string"
+    ],
+    "nodes": [
+      "number"
+    ],
+    "type": [
+      "string"
+    ],
+    "valid": [
+      "boolean"
+    ]
+  },
+  "jwk-inspect": {
+    "count": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "keys": [
+      "array"
+    ],
+    "problems": [
+      "number"
+    ]
+  },
+  "jwt-decode": {
+    "algorithm": [
+      "string"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "expires_in_seconds": [
+      "number"
+    ],
+    "header": [
+      "object"
+    ],
+    "payload": [
+      "object"
+    ],
+    "signature": [
+      "string"
+    ],
+    "status": [
+      "string"
+    ],
+    "times": [
+      "object"
+    ],
+    "verified": [
+      "boolean",
+      "null"
+    ]
+  },
+  "jwt-sign": {
+    "algorithm": [
+      "string"
+    ],
+    "claims": [
+      "object"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "header": [
+      "object"
+    ],
+    "token": [
+      "string"
+    ]
+  },
+  "key-pair-generator": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "fingerprint": [
+      "string"
+    ],
+    "format": [
+      "string"
+    ],
+    "private_key": [
+      "object",
+      "string"
+    ],
+    "private_key_path": [
+      "string"
+    ],
+    "public_key": [
+      "object",
+      "string"
+    ],
+    "type": [
+      "string"
+    ]
+  },
+  "latex-math": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "height_pt": [
+      "number"
+    ],
+    "mode": [
+      "string"
+    ],
+    "pixels": [
+      "string"
+    ],
+    "width_pt": [
+      "number"
+    ]
+  },
+  "line-break-formatter": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "line-numbers": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "loan-calculator": {
+    "annual_rate": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "extra_payment": [
+      "number"
+    ],
+    "interest_saved": [
+      "number"
+    ],
+    "monthly_payment": [
+      "number"
+    ],
+    "monthly_rate": [
+      "number"
+    ],
+    "months": [
+      "number"
+    ],
+    "payoff_months": [
+      "number"
+    ],
+    "principal": [
+      "number"
+    ],
+    "schedule": [
+      "array",
+      "null"
+    ],
+    "total_interest": [
+      "number"
+    ],
+    "total_interest_with_extra": [
+      "number"
+    ],
+    "total_paid": [
+      "number"
+    ],
+    "total_paid_with_extra": [
+      "number"
+    ]
+  },
+  "logarithm-calculator": {
+    "base": [
+      "number"
+    ],
+    "check": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "ln": [
+      "number"
+    ],
+    "log10": [
+      "number"
+    ],
+    "log2": [
+      "number"
+    ],
+    "result": [
+      "number"
+    ],
+    "value": [
+      "number"
+    ]
+  },
+  "lorem-ipsum": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "markdown-format": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "markdown-links": {
+    "count": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "links": [
+      "array"
+    ]
+  },
+  "markdown-table-to-csv": {
+    "columns": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ],
+    "rows": [
+      "number"
+    ],
+    "tables": [
+      "number"
+    ]
+  },
+  "markdown-to-html": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "markdown-to-pdf": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "pages": [
+      "number"
+    ]
+  },
+  "markdown-toc": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "headings": [
+      "array"
+    ],
+    "toc": [
+      "string"
+    ]
+  },
+  "markdown-view": {
+    "color": [
+      "boolean"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "headings": [
+      "array"
+    ],
+    "lines": [
+      "number"
+    ],
+    "links": [
+      "array"
+    ],
+    "width": [
+      "number"
+    ]
+  },
+  "markup-calculator": {
+    "cost": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "margin": [
+      "number"
+    ],
+    "markup": [
+      "number"
+    ],
+    "price": [
+      "number"
+    ],
+    "profit": [
+      "number"
+    ]
+  },
+  "meme-generator": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "height": [
+      "number"
+    ],
+    "width": [
+      "number"
+    ]
+  },
+  "mesh-gradient-generator": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "height": [
+      "number"
+    ],
+    "seed": [
+      "number"
+    ],
+    "width": [
+      "number"
+    ]
+  },
+  "metronome": {
+    "accent": [
+      "boolean"
+    ],
+    "beats": [
+      "number"
+    ],
+    "beats_per_bar": [
+      "number"
+    ],
+    "bpm": [
+      "number"
+    ],
+    "channels": [
+      "number"
+    ],
+    "duration": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "frames": [
+      "number"
+    ],
+    "interval_ms": [
+      "number"
+    ],
+    "peak_dbfs": [
+      "number"
+    ],
+    "sample_rate": [
+      "number"
+    ]
+  },
+  "mime-lookup": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "extension": [
+      "string"
+    ],
+    "extensions": [
+      "array"
+    ],
+    "mime": [
+      "string"
+    ],
+    "mimes": [
+      "array"
+    ],
+    "preferred_extension": [
+      "string"
+    ]
+  },
+  "mock-data": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "fields": [
+      "array"
+    ],
+    "files": [
+      "array"
+    ],
+    "records": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ],
+    "seed": [
+      "number"
+    ]
+  },
+  "modulo-calculator": {
+    "a": [
+      "number"
+    ],
+    "b": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "euclidean": [
+      "number"
+    ],
+    "floored": [
+      "number"
+    ],
+    "quotient": [
+      "number"
+    ],
+    "remainder": [
+      "number"
+    ],
+    "truncated_quotient": [
+      "number"
+    ]
+  },
+  "morse-code": {
+    "direction": [
+      "string"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "mortgage-calculator": {
+    "annual_rate": [
+      "number"
+    ],
+    "down_payment": [
+      "number"
+    ],
+    "down_percent": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "extra_payment": [
+      "number"
+    ],
+    "interest_saved": [
+      "number"
+    ],
+    "loan_amount": [
+      "number"
+    ],
+    "monthly_hoa": [
+      "number"
+    ],
+    "monthly_insurance": [
+      "number"
+    ],
+    "monthly_pmi": [
+      "number"
+    ],
+    "monthly_property_tax": [
+      "number"
+    ],
+    "months": [
+      "number"
+    ],
+    "payoff_months": [
+      "number"
+    ],
+    "pmi_months": [
+      "number"
+    ],
+    "price": [
+      "number"
+    ],
+    "principal_and_interest": [
+      "number"
+    ],
+    "schedule": [
+      "array",
+      "null"
+    ],
+    "total_cost": [
+      "number"
+    ],
+    "total_interest": [
+      "number"
+    ],
+    "total_monthly_payment": [
+      "number"
+    ]
+  },
+  "msgpack-to-json": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "format": [
+      "string"
+    ],
+    "result": [
+      "string"
+    ],
+    "values": [
+      "number"
+    ]
+  },
+  "mute-video": {
+    "audio_tracks_removed": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "re_encoded": [
+      "boolean"
+    ],
+    "tracks": [
+      "number"
+    ]
+  },
+  "nanoid": {
+    "count": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "ids": [
+      "array"
+    ]
+  },
+  "ndjson-json": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "records": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "neo-brutalism-generator": {
+    "background": [
+      "string"
+    ],
+    "border": [
+      "string"
+    ],
+    "box_shadow": [
+      "string"
+    ],
+    "css": [
+      "string"
+    ],
+    "elapsed_ms": [
+      "number"
+    ]
+  },
+  "neumorphism-generator": {
+    "background": [
+      "string"
+    ],
+    "box_shadow": [
+      "string"
+    ],
+    "css": [
+      "string"
+    ],
+    "dark_shadow": [
+      "string"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "light_shadow": [
+      "string"
+    ],
+    "surface": [
+      "string"
+    ]
+  },
+  "noise-generator": {
+    "channels": [
+      "number"
+    ],
+    "color": [
+      "string"
+    ],
+    "duration": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "frames": [
+      "number"
+    ],
+    "peak_dbfs": [
+      "number"
+    ],
+    "sample_rate": [
+      "number"
+    ],
+    "seed": [
+      "number"
+    ]
+  },
+  "noise-texture": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "frequency": [
+      "number"
+    ],
+    "height": [
+      "number"
+    ],
+    "kind": [
+      "string"
+    ],
+    "octaves": [
+      "number"
+    ],
+    "seed": [
+      "number"
+    ],
+    "width": [
+      "number"
+    ]
+  },
+  "normalize-audio": {
+    "channels": [
+      "number"
+    ],
+    "duration": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "frames": [
+      "number"
+    ],
+    "gain_db": [
+      "number"
+    ],
+    "limited_by_ceiling": [
+      "boolean"
+    ],
+    "measured_lufs": [
+      "number"
+    ],
+    "measured_peak_dbfs": [
+      "number"
+    ],
+    "mode": [
+      "string"
+    ],
+    "peak_dbfs": [
+      "number"
+    ],
+    "result_lufs": [
+      "number"
+    ],
+    "sample_rate": [
+      "number"
+    ]
+  },
+  "number-base": {
+    "base36": [
+      "string"
+    ],
+    "binary": [
+      "string"
+    ],
+    "bits": [
+      "number"
+    ],
+    "decimal": [
+      "string"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "from": [
+      "number"
+    ],
+    "hex": [
+      "string"
+    ],
+    "negative": [
+      "boolean"
+    ],
+    "octal": [
+      "string"
+    ],
+    "result": [
+      "string"
+    ],
+    "to": [
+      "number"
+    ]
+  },
+  "number-to-words": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "fractional_part": [
+      "string"
+    ],
+    "input": [
+      "string"
+    ],
+    "integer_part": [
+      "string"
+    ],
+    "negative": [
+      "boolean"
+    ],
+    "words": [
+      "string"
+    ]
+  },
+  "pace-calculator": {
+    "distance": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "kmh": [
+      "number"
+    ],
+    "mph": [
+      "number"
+    ],
+    "pace_per_km": [
+      "string"
+    ],
+    "pace_per_mile": [
+      "string"
+    ],
+    "pace_seconds_per_km": [
+      "number"
+    ],
+    "pace_seconds_per_mile": [
+      "number"
+    ],
+    "predictions": [
+      "array"
+    ],
+    "seconds": [
+      "number"
+    ],
+    "time": [
+      "string"
+    ],
+    "unit": [
+      "string"
+    ]
+  },
+  "palette-generator": {
+    "base": [
+      "string"
+    ],
+    "base_step": [
+      "number"
+    ],
+    "colors": [
+      "array"
+    ],
+    "css": [
+      "string"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "items": [
+      "array"
+    ],
+    "scheme": [
+      "string"
+    ]
+  },
+  "passphrase-generator": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "entropy_bits": [
+      "number"
+    ],
+    "passphrases": [
+      "array"
+    ],
+    "strength": [
+      "string"
+    ],
+    "wordlist_size": [
+      "number"
+    ],
+    "words": [
+      "number"
+    ]
+  },
+  "password-generator": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "entropy_bits": [
+      "number"
+    ],
+    "length": [
+      "number"
+    ],
+    "passwords": [
+      "array"
+    ],
+    "pool_size": [
+      "number"
+    ],
+    "strength": [
+      "string"
+    ]
+  },
+  "password-hash": {
+    "algorithm": [
+      "string"
+    ],
+    "cost": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "hash": [
+      "string"
+    ],
+    "iterations": [
+      "number"
+    ],
+    "matches": [
+      "boolean"
+    ],
+    "memory_kib": [
+      "number"
+    ],
+    "parallelism": [
+      "number"
+    ]
+  },
+  "password-strength": {
+    "crack_times": [
+      "object"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "guesses": [
+      "number"
+    ],
+    "guesses_log10": [
+      "number"
+    ],
+    "label": [
+      "string"
+    ],
+    "score": [
+      "number"
+    ],
+    "suggestions": [
+      "array"
+    ],
+    "warning": [
+      "null",
+      "string"
+    ]
+  },
+  "pattern-generator": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "height": [
+      "number"
+    ],
+    "pattern": [
+      "string"
+    ],
+    "tile": [
+      "number"
+    ],
+    "width": [
+      "number"
+    ]
+  },
+  "pdf-annotate": {
+    "added": [
+      "number"
+    ],
+    "annotations": [
+      "array"
+    ],
+    "by_type": [
+      "object"
+    ],
+    "count": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "pages": [
+      "array"
+    ]
+  },
+  "pdf-attachments": {
+    "attachments": [
+      "array"
+    ],
+    "count": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ]
+  },
+  "pdf-bates": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "first": [
+      "string"
+    ],
+    "last": [
+      "string"
+    ],
+    "next_start": [
+      "number"
+    ],
+    "pages_stamped": [
+      "number"
+    ]
+  },
+  "pdf-booklet": {
+    "blank_pages_added": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "paper_sheets": [
+      "number"
+    ],
+    "sheet_sides": [
+      "number"
+    ],
+    "source_pages": [
+      "number"
+    ]
+  },
+  "pdf-bookmarks": {
+    "bookmarks": [
+      "array"
+    ],
+    "count": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ]
+  },
+  "pdf-change-password": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "encryption": [
+      "string"
+    ],
+    "files": [
+      "array"
+    ],
+    "permissions_kept": [
+      "boolean"
+    ]
+  },
+  "pdf-color-space": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "pages": [
+      "array"
+    ],
+    "spot_colors": [
+      "array"
+    ],
+    "summary": [
+      "array"
+    ],
+    "uses_cmyk": [
+      "boolean"
+    ],
+    "uses_rgb": [
+      "boolean"
+    ]
+  },
+  "pdf-compare": {
+    "changed_pages": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "identical_text": [
+      "boolean"
+    ],
+    "pages": [
+      "array"
+    ],
+    "pages_first": [
+      "number"
+    ],
+    "pages_second": [
+      "number"
+    ],
+    "visual": [
+      "array"
+    ]
+  },
+  "pdf-compress": {
+    "compressed_bytes": [
+      "number"
+    ],
+    "duplicate_streams_merged": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "images_recompressed": [
+      "number"
+    ],
+    "level": [
+      "string"
+    ],
+    "original_bytes": [
+      "number"
+    ],
+    "saved_bytes": [
+      "number"
+    ],
+    "saved_percent": [
+      "number"
+    ],
+    "streams_recompressed": [
+      "number"
+    ]
+  },
+  "pdf-crop": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "pages": [
+      "array"
+    ],
+    "pages_cropped": [
+      "number"
+    ]
+  },
+  "pdf-delete-blank": {
+    "blank_pages_removed": [
+      "array"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "pages": [
+      "number"
+    ]
+  },
+  "pdf-delete-pages": {
+    "deleted": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "pages": [
+      "number"
+    ]
+  },
+  "pdf-duplicate": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "pages": [
+      "number"
+    ]
+  },
+  "pdf-edit": {
+    "applied": [
+      "array"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "operations": [
+      "number"
+    ],
+    "pages": [
+      "number"
+    ]
+  },
+  "pdf-extract": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "pages": [
+      "number"
+    ],
+    "source_pages": [
+      "number"
+    ]
+  },
+  "pdf-flatten": {
+    "annotations_flattened": [
+      "number"
+    ],
+    "dropped_without_appearance": [
+      "array"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "form_removed": [
+      "boolean"
+    ]
+  },
+  "pdf-fonts": {
+    "count": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "fonts": [
+      "array"
+    ],
+    "not_embedded": [
+      "number"
+    ]
+  },
+  "pdf-forms": {
+    "count": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "fields": [
+      "array"
+    ],
+    "fields_filled": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "filled": [
+      "array"
+    ]
+  },
+  "pdf-header-footer": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "pages_stamped": [
+      "number"
+    ]
+  },
+  "pdf-images": {
+    "count": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "images": [
+      "array"
+    ],
+    "skipped": [
+      "number"
+    ]
+  },
+  "pdf-info": {
+    "bytes": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "encrypted": [
+      "boolean"
+    ],
+    "file": [
+      "string"
+    ],
+    "has_forms": [
+      "boolean"
+    ],
+    "has_outline": [
+      "boolean"
+    ],
+    "has_xmp": [
+      "boolean"
+    ],
+    "header_version": [
+      "string"
+    ],
+    "incremental_updates": [
+      "number"
+    ],
+    "linearized": [
+      "boolean"
+    ],
+    "metadata": [
+      "object"
+    ],
+    "needs_password": [
+      "boolean"
+    ],
+    "page_size": [
+      "object"
+    ],
+    "pages": [
+      "number"
+    ],
+    "permissions": [
+      "object"
+    ],
+    "size": [
+      "string"
+    ],
+    "tagged": [
+      "boolean"
+    ],
+    "version": [
+      "string"
+    ]
+  },
+  "pdf-interleave": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "first_pages": [
+      "number"
+    ],
+    "pages": [
+      "number"
+    ],
+    "second_pages": [
+      "number"
+    ]
+  },
+  "pdf-links": {
+    "count": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "internal": [
+      "number"
+    ],
+    "links": [
+      "array"
+    ],
+    "urls": [
+      "array"
+    ],
+    "web": [
+      "number"
+    ]
+  },
+  "pdf-margins": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "pages_changed": [
+      "number"
+    ]
+  },
+  "pdf-merge": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "files_merged": [
+      "number"
+    ],
+    "pages": [
+      "number"
+    ]
+  },
+  "pdf-metadata": {
+    "changed": [
+      "object"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "xmp_removed": [
+      "boolean"
+    ]
+  },
+  "pdf-n-up": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "grid": [
+      "string"
+    ],
+    "sheet_size_pt": [
+      "array"
+    ],
+    "sheets": [
+      "number"
+    ],
+    "source_pages": [
+      "number"
+    ]
+  },
+  "pdf-organize": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "pages": [
+      "number"
+    ],
+    "source_pages": [
+      "number"
+    ]
+  },
+  "pdf-page-count": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "total": [
+      "number"
+    ]
+  },
+  "pdf-page-dimensions": {
+    "distinct_sizes": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "pages": [
+      "array"
+    ]
+  },
+  "pdf-page-numbers": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "first_number": [
+      "number"
+    ],
+    "last_number": [
+      "number"
+    ],
+    "pages_numbered": [
+      "number"
+    ]
+  },
+  "pdf-protect": {
+    "annotate": [
+      "boolean"
+    ],
+    "copy": [
+      "boolean"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "encryption": [
+      "string"
+    ],
+    "files": [
+      "array"
+    ],
+    "modify": [
+      "boolean"
+    ],
+    "needs_password_to_open": [
+      "boolean"
+    ],
+    "print": [
+      "boolean"
+    ]
+  },
+  "pdf-redact": {
+    "areas": [
+      "array",
+      "number"
+    ],
+    "by_rule": [
+      "object"
+    ],
+    "dpi": [
+      "number"
+    ],
+    "dry_run": [
+      "boolean"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "hits": [
+      "array"
+    ],
+    "matches": [
+      "number"
+    ],
+    "pages": [
+      "array"
+    ],
+    "pages_redacted": [
+      "array"
+    ],
+    "removed": [
+      "object"
+    ],
+    "verified": [
+      "boolean"
+    ]
+  },
+  "pdf-remove-metadata": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "info_removed": [
+      "boolean"
+    ],
+    "piece_info_removed": [
+      "number"
+    ],
+    "xmp_removed": [
+      "number"
+    ]
+  },
+  "pdf-reorder": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "order": [
+      "array"
+    ],
+    "pages": [
+      "number"
+    ]
+  },
+  "pdf-resize": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "pages_resized": [
+      "number"
+    ],
+    "size": [
+      "string"
+    ]
+  },
+  "pdf-reverse": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "pages": [
+      "number"
+    ]
+  },
+  "pdf-rotate": {
+    "angle": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "pages_rotated": [
+      "number"
+    ]
+  },
+  "pdf-screenshot": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "height": [
+      "number"
+    ],
+    "page": [
+      "number"
+    ],
+    "region_pt": [
+      "array"
+    ],
+    "width": [
+      "number"
+    ]
+  },
+  "pdf-search": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "matches": [
+      "number"
+    ],
+    "pages": [
+      "array"
+    ],
+    "pages_searched": [
+      "number"
+    ],
+    "query": [
+      "string"
+    ],
+    "results": [
+      "array"
+    ],
+    "truncated": [
+      "boolean"
+    ]
+  },
+  "pdf-sign": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "pages": [
+      "array"
+    ],
+    "pages_signed": [
+      "number"
+    ]
+  },
+  "pdf-size-analyzer": {
+    "breakdown": [
+      "array"
+    ],
+    "bytes": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "largest": [
+      "array"
+    ],
+    "objects": [
+      "number"
+    ]
+  },
+  "pdf-split": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "files_created": [
+      "number"
+    ],
+    "parts": [
+      "array"
+    ],
+    "source_pages": [
+      "number"
+    ]
+  },
+  "pdf-structure": {
+    "bytes": [
+      "number"
+    ],
+    "catalog_keys": [
+      "array"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "encrypted": [
+      "boolean"
+    ],
+    "file": [
+      "string"
+    ],
+    "header_version": [
+      "string"
+    ],
+    "max_object_id": [
+      "number"
+    ],
+    "object_types": [
+      "object"
+    ],
+    "objects": [
+      "number"
+    ],
+    "page_tree_depth": [
+      "number"
+    ],
+    "pages": [
+      "number"
+    ],
+    "revisions": [
+      "number"
+    ],
+    "stream_bytes": [
+      "number"
+    ],
+    "stream_filters": [
+      "object"
+    ],
+    "streams": [
+      "number"
+    ],
+    "trailer_keys": [
+      "array"
+    ],
+    "xref": [
+      "string"
+    ]
+  },
+  "pdf-to-html": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "headings": [
+      "number"
+    ],
+    "pages": [
+      "number"
+    ]
+  },
+  "pdf-to-image": {
+    "dpi": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "images": [
+      "array"
+    ],
+    "pages": [
+      "number"
+    ]
+  },
+  "pdf-to-markdown": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "headings": [
+      "number"
+    ],
+    "markdown": [
+      "string"
+    ],
+    "no_text_layer": [
+      "boolean"
+    ],
+    "pages": [
+      "number"
+    ]
+  },
+  "pdf-to-text": {
+    "characters": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "no_text_layer": [
+      "boolean"
+    ],
+    "pages": [
+      "array",
+      "number"
+    ],
+    "text": [
+      "string"
+    ]
+  },
+  "pdf-unlock": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "encrypted": [
+      "boolean"
+    ],
+    "files": [
+      "array"
+    ],
+    "pages": [
+      "number"
+    ]
+  },
+  "pdf-watermark": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "pages_stamped": [
+      "number"
+    ]
+  },
+  "pdf-word-count": {
+    "characters": [
+      "number"
+    ],
+    "characters_no_spaces": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "pages": [
+      "number"
+    ],
+    "per_page": [
+      "array"
+    ],
+    "reading_minutes": [
+      "number"
+    ],
+    "words": [
+      "number"
+    ]
+  },
+  "percentage-calculator": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "formula": [
+      "string"
+    ],
+    "mode": [
+      "string"
+    ],
+    "result": [
+      "number"
+    ],
+    "sentence": [
+      "string"
+    ],
+    "x": [
+      "number"
+    ],
+    "y": [
+      "number"
+    ]
+  },
+  "percentage-change": {
+    "change": [
+      "number"
+    ],
+    "direction": [
+      "string"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "from": [
+      "number"
+    ],
+    "multiplier": [
+      "number"
+    ],
+    "percent_change": [
+      "number"
+    ],
+    "percent_difference": [
+      "number"
+    ],
+    "to": [
+      "number"
+    ]
+  },
+  "percentile": {
+    "count": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "method": [
+      "string"
+    ],
+    "percentiles": [
+      "array"
+    ],
+    "rank": [
+      "object"
+    ]
+  },
+  "pin-generator": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "entropy_bits": [
+      "number"
+    ],
+    "length": [
+      "number"
+    ],
+    "pins": [
+      "array"
+    ]
+  },
+  "pixel-art": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "height": [
+      "number"
+    ],
+    "width": [
+      "number"
+    ]
+  },
+  "placeholder-image": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "height": [
+      "number"
+    ],
+    "text": [
+      "string"
+    ],
+    "width": [
+      "number"
+    ]
+  },
+  "plain-text": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "pptx-to-pdf": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "pages": [
+      "number"
+    ],
+    "slides": [
+      "number"
+    ]
+  },
+  "prime-checker": {
+    "divisor_count": [
+      "number"
+    ],
+    "divisor_sum": [
+      "string"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "factorization": [
+      "string"
+    ],
+    "factors": [
+      "array"
+    ],
+    "is_prime": [
+      "boolean"
+    ],
+    "next_prime": [
+      "number"
+    ],
+    "number": [
+      "number"
+    ],
+    "previous_prime": [
+      "number"
+    ],
+    "verdict": [
+      "string"
+    ]
+  },
+  "profile-picture-maker": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "shape": [
+      "string"
+    ],
+    "size": [
+      "number"
+    ]
+  },
+  "profit-margin": {
+    "cost": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "margin": [
+      "number"
+    ],
+    "markup": [
+      "number"
+    ],
+    "price": [
+      "number"
+    ],
+    "profit": [
+      "number"
+    ]
+  },
+  "properties-json": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "keys": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "proportion-calculator": {
+    "a": [
+      "number"
+    ],
+    "b": [
+      "number"
+    ],
+    "c": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "formula": [
+      "string"
+    ],
+    "x": [
+      "number"
+    ]
+  },
+  "punycode": {
+    "count": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "items": [
+      "array"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "px-to-rem": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "items": [
+      "array"
+    ],
+    "root": [
+      "number"
+    ]
+  },
+  "qr-generator": {
+    "ecc": [
+      "string"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "kind": [
+      "string"
+    ],
+    "modules": [
+      "number"
+    ],
+    "payload": [
+      "string"
+    ],
+    "size": [
+      "number"
+    ],
+    "verified": [
+      "boolean",
+      "null"
+    ],
+    "version": [
+      "string"
+    ]
+  },
+  "qr-scanner": {
+    "count": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "results": [
+      "array"
+    ]
+  },
+  "quadratic-solver": {
+    "a": [
+      "number"
+    ],
+    "axis_of_symmetry": [
+      "number"
+    ],
+    "b": [
+      "number"
+    ],
+    "c": [
+      "number"
+    ],
+    "discriminant": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "nature": [
+      "string"
+    ],
+    "opens_upward": [
+      "boolean"
+    ],
+    "product_of_roots": [
+      "number"
+    ],
+    "roots": [
+      "array"
+    ],
+    "sum_of_roots": [
+      "number"
+    ],
+    "vertex": [
+      "object"
+    ],
+    "y_intercept": [
+      "number"
+    ]
+  },
+  "query-string-build": {
+    "count": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "query": [
+      "string"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "query-string-parse": {
+    "count": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "pairs": [
+      "array"
+    ],
+    "params": [
+      "object"
+    ]
+  },
+  "quotes": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "random-color": {
+    "colors": [
+      "array"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "format": [
+      "string"
+    ],
+    "hex": [
+      "array"
+    ],
+    "mood": [
+      "string"
+    ]
+  },
+  "random-name": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "names": [
+      "array"
+    ],
+    "seed": [
+      "number"
+    ]
+  },
+  "random-number": {
+    "count": [
+      "number"
+    ],
+    "decimals": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "max": [
+      "number"
+    ],
+    "min": [
+      "number"
+    ],
+    "numbers": [
+      "array"
+    ],
+    "unique": [
+      "boolean"
+    ]
+  },
+  "random-picker": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "mode": [
+      "string"
+    ],
+    "picked": [
+      "array"
+    ],
+    "teams": [
+      "array"
+    ]
+  },
+  "random-string": {
+    "alphabet_size": [
+      "number"
+    ],
+    "count": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "entropy_bits": [
+      "number"
+    ],
+    "strings": [
+      "array"
+    ]
+  },
+  "ratio-calculator": {
+    "a": [
+      "number"
+    ],
+    "b": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "quotient": [
+      "number"
+    ],
+    "scaled": [
+      "object"
+    ],
+    "share_a": [
+      "number"
+    ],
+    "share_b": [
+      "number"
+    ],
+    "simplified": [
+      "string"
+    ],
+    "simplified_a": [
+      "string"
+    ],
+    "simplified_b": [
+      "string"
+    ]
+  },
+  "regex-escape": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "regex-extract": {
+    "count": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "values": [
+      "array"
+    ]
+  },
+  "regex-library": {
+    "anchored": [
+      "string"
+    ],
+    "count": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "examples": [
+      "object"
+    ],
+    "lines": [
+      "array"
+    ],
+    "matches": [
+      "array"
+    ],
+    "name": [
+      "string"
+    ],
+    "pattern": [
+      "string"
+    ],
+    "patterns": [
+      "array"
+    ],
+    "summary": [
+      "string"
+    ],
+    "valid_count": [
+      "number"
+    ]
+  },
+  "regex-split": {
+    "count": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "parts": [
+      "array"
+    ]
+  },
+  "regex-test": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "group_count": [
+      "number"
+    ],
+    "match_count": [
+      "number"
+    ],
+    "matches": [
+      "array"
+    ],
+    "pattern": [
+      "string"
+    ],
+    "replaced": [
+      "string"
+    ],
+    "truncated": [
+      "boolean"
+    ]
+  },
+  "relative-time": {
+    "date": [
+      "string"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "exact": [
+      "string"
+    ],
+    "past": [
+      "boolean"
+    ],
+    "reference": [
+      "string"
+    ],
+    "relative": [
+      "string"
+    ],
+    "seconds": [
+      "number"
+    ],
+    "unit": [
+      "string"
+    ],
+    "value": [
+      "number"
+    ]
+  },
+  "remove-background": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "height": [
+      "number"
+    ],
+    "width": [
+      "number"
+    ]
+  },
+  "remove-empty-lines": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "remove-extra-spaces": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "remove-metadata": {
+    "bytes_after": [
+      "number"
+    ],
+    "bytes_before": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "lossless": [
+      "boolean"
+    ],
+    "removed": [
+      "array"
+    ]
+  },
+  "remove-silence": {
+    "channels": [
+      "number"
+    ],
+    "duration": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "frames": [
+      "number"
+    ],
+    "original_duration": [
+      "number"
+    ],
+    "pauses_removed": [
+      "number"
+    ],
+    "peak_dbfs": [
+      "number"
+    ],
+    "removed_seconds": [
+      "number"
+    ],
+    "sample_rate": [
+      "number"
+    ]
+  },
+  "repeated-phrases": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "phrases": [
+      "array"
+    ]
+  },
+  "resolution-calculator": {
+    "aspect_ratio": [
+      "string"
+    ],
+    "dpi": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "height": [
+      "number"
+    ],
+    "megapixels": [
+      "number"
+    ],
+    "name": [
+      "null",
+      "string"
+    ],
+    "nearest_standard": [
+      "string"
+    ],
+    "pixels": [
+      "number"
+    ],
+    "print_cm": [
+      "object"
+    ],
+    "print_inches": [
+      "object"
+    ],
+    "uncompressed_bytes": [
+      "number"
+    ],
+    "width": [
+      "number"
+    ]
+  },
+  "revenue-calculator": {
+    "discount": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "gross_margin": [
+      "number"
+    ],
+    "gross_profit": [
+      "number"
+    ],
+    "gross_revenue": [
+      "number"
+    ],
+    "net_revenue": [
+      "number"
+    ],
+    "price": [
+      "number"
+    ],
+    "total_cost": [
+      "number"
+    ],
+    "units": [
+      "number"
+    ]
+  },
+  "reverse-audio": {
+    "channels": [
+      "number"
+    ],
+    "duration": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "frames": [
+      "number"
+    ],
+    "peak_dbfs": [
+      "number"
+    ],
+    "sample_rate": [
+      "number"
+    ]
+  },
+  "reverse-lines": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "reverse-text": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "roas-calculator": {
+    "break_even_roas": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "profitable": [
+      "boolean"
+    ],
+    "revenue": [
+      "number"
+    ],
+    "roas": [
+      "number"
+    ],
+    "roas_percent": [
+      "number"
+    ],
+    "spend": [
+      "number"
+    ]
+  },
+  "roi-calculator": {
+    "annualized_roi": [
+      "null",
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "gain": [
+      "number"
+    ],
+    "invested": [
+      "number"
+    ],
+    "multiple": [
+      "number"
+    ],
+    "returned": [
+      "number"
+    ],
+    "roi": [
+      "number"
+    ]
+  },
+  "roman-numerals": {
+    "direction": [
+      "string"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "number": [
+      "number"
+    ],
+    "roman": [
+      "string"
+    ]
+  },
+  "rot13": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "rounded-corners": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "height": [
+      "number"
+    ],
+    "width": [
+      "number"
+    ]
+  },
+  "rule-of-72": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "exact_rate": [
+      "number"
+    ],
+    "exact_years": [
+      "number"
+    ],
+    "rate": [
+      "number"
+    ],
+    "rule693": [
+      "number"
+    ],
+    "rule70": [
+      "number"
+    ],
+    "rule72": [
+      "number"
+    ],
+    "rule72_rate": [
+      "number"
+    ],
+    "years": [
+      "number"
+    ]
+  },
+  "salary-calculator": {
+    "amount": [
+      "number"
+    ],
+    "days_per_week": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "hours_per_week": [
+      "number"
+    ],
+    "pay": [
+      "object"
+    ],
+    "period": [
+      "string"
+    ],
+    "weeks_per_year": [
+      "number"
+    ]
+  },
+  "savings-goal": {
+    "current": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "final_balance": [
+      "number"
+    ],
+    "goal": [
+      "number"
+    ],
+    "interest": [
+      "number"
+    ],
+    "monthly": [
+      "number"
+    ],
+    "monthly_needed": [
+      "number"
+    ],
+    "months": [
+      "number"
+    ],
+    "rate": [
+      "number"
+    ],
+    "reached": [
+      "boolean"
+    ],
+    "total_deposits": [
+      "number"
+    ]
+  },
+  "scientific-calculator": {
+    "angle": [
+      "string"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "expression": [
+      "string"
+    ],
+    "formatted": [
+      "string"
+    ],
+    "result": [
+      "number"
+    ],
+    "steps": [
+      "array"
+    ],
+    "variables": [
+      "object"
+    ]
+  },
+  "screenshot-mockup": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "frame": [
+      "string"
+    ],
+    "height": [
+      "number"
+    ],
+    "width": [
+      "number"
+    ]
+  },
+  "screenshot-studio": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "height": [
+      "number"
+    ],
+    "width": [
+      "number"
+    ]
+  },
+  "secret-generator": {
+    "bytes": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "encoding": [
+      "string"
+    ],
+    "entropy_bits": [
+      "number"
+    ],
+    "secrets": [
+      "array"
+    ]
+  },
+  "secret-scanner": {
+    "by_kind": [
+      "object"
+    ],
+    "count": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files_scanned": [
+      "number"
+    ],
+    "findings": [
+      "array"
+    ],
+    "formats": [
+      "object"
+    ]
+  },
+  "semver-bump": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "from": [
+      "string"
+    ],
+    "release": [
+      "string"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "semver-compare": {
+    "a": [
+      "string"
+    ],
+    "b": [
+      "string"
+    ],
+    "comparison": [
+      "number"
+    ],
+    "difference": [
+      "string"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "newest": [
+      "string"
+    ],
+    "sorted": [
+      "array"
+    ]
+  },
+  "semver-parse": {
+    "build": [
+      "array"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "is_prerelease": [
+      "boolean"
+    ],
+    "is_stable": [
+      "boolean"
+    ],
+    "major": [
+      "number"
+    ],
+    "minor": [
+      "number"
+    ],
+    "next": [
+      "object"
+    ],
+    "patch": [
+      "number"
+    ],
+    "prerelease": [
+      "array"
+    ],
+    "version": [
+      "string"
+    ]
+  },
+  "semver-range": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "max_satisfying": [
+      "null",
+      "string"
+    ],
+    "min_satisfying": [
+      "null",
+      "string"
+    ],
+    "min_version": [
+      "string"
+    ],
+    "normalized": [
+      "string"
+    ],
+    "range": [
+      "string"
+    ],
+    "results": [
+      "array"
+    ]
+  },
+  "shuffle-lines": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "signature-extractor": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "height": [
+      "number"
+    ],
+    "width": [
+      "number"
+    ]
+  },
+  "simple-interest": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "interest": [
+      "number"
+    ],
+    "interest_per_year": [
+      "number"
+    ],
+    "principal": [
+      "number"
+    ],
+    "rate": [
+      "number"
+    ],
+    "total": [
+      "number"
+    ],
+    "years": [
+      "number"
+    ]
+  },
+  "sip-calculator": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "gains": [
+      "number"
+    ],
+    "invested": [
+      "number"
+    ],
+    "maturity_value": [
+      "number"
+    ],
+    "monthly": [
+      "number"
+    ],
+    "monthly_rate": [
+      "number"
+    ],
+    "rate": [
+      "number"
+    ],
+    "step_up": [
+      "number"
+    ],
+    "yearly": [
+      "array"
+    ],
+    "years": [
+      "number"
+    ]
+  },
+  "slug": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "social-count": {
+    "characters": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "graphemes": [
+      "number"
+    ],
+    "platforms": [
+      "array"
+    ],
+    "words": [
+      "number"
+    ]
+  },
+  "social-image-maker": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "height": [
+      "number"
+    ],
+    "platform": [
+      "string"
+    ],
+    "title_lines": [
+      "array"
+    ],
+    "title_size": [
+      "number"
+    ],
+    "width": [
+      "number"
+    ]
+  },
+  "social-image-resizer": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "height": [
+      "number"
+    ],
+    "mode": [
+      "string"
+    ],
+    "platform": [
+      "string"
+    ],
+    "width": [
+      "number"
+    ]
+  },
+  "sort-lines": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "spacing-calculator": {
+    "base": [
+      "number"
+    ],
+    "css": [
+      "string"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "method": [
+      "string"
+    ],
+    "steps": [
+      "array"
+    ]
+  },
+  "sprite-sheet-generator": {
+    "count": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "height": [
+      "number"
+    ],
+    "width": [
+      "number"
+    ]
+  },
+  "sql-format": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "lines": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "sql-in-clause": {
+    "count": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "quoted": [
+      "boolean"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "sql-insert": {
+    "columns": [
+      "number"
+    ],
+    "dialect": [
+      "string"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "result": [
+      "string"
+    ],
+    "rows": [
+      "number"
+    ]
+  },
+  "sql-insert-to-csv": {
+    "columns": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ],
+    "rows": [
+      "number"
+    ],
+    "statements": [
+      "number"
+    ],
+    "table": [
+      "string"
+    ]
+  },
+  "sql-minify": {
+    "bytes": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ],
+    "saved_bytes": [
+      "number"
+    ]
+  },
+  "statistics": {
+    "coefficient_of_variation_percent": [
+      "number"
+    ],
+    "count": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "iqr": [
+      "number"
+    ],
+    "lower_fence": [
+      "number"
+    ],
+    "max": [
+      "number"
+    ],
+    "mean": [
+      "number"
+    ],
+    "median": [
+      "number"
+    ],
+    "min": [
+      "number"
+    ],
+    "mode": [
+      "array"
+    ],
+    "outliers": [
+      "array"
+    ],
+    "q1": [
+      "number"
+    ],
+    "q3": [
+      "number"
+    ],
+    "range": [
+      "number"
+    ],
+    "standard_error": [
+      "number"
+    ],
+    "std_dev_population": [
+      "number"
+    ],
+    "std_dev_sample": [
+      "number"
+    ],
+    "sum": [
+      "number"
+    ],
+    "upper_fence": [
+      "number"
+    ],
+    "variance_population": [
+      "number"
+    ],
+    "variance_sample": [
+      "number"
+    ]
+  },
+  "strip-html": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "subnet": {
+    "address": [
+      "string"
+    ],
+    "binary_address": [
+      "string"
+    ],
+    "binary_netmask": [
+      "string"
+    ],
+    "broadcast": [
+      "string"
+    ],
+    "cidr": [
+      "string"
+    ],
+    "class": [
+      "string"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "expanded": [
+      "string"
+    ],
+    "first_address": [
+      "string"
+    ],
+    "first_host": [
+      "string"
+    ],
+    "hex_address": [
+      "string"
+    ],
+    "integer_range": [
+      "array"
+    ],
+    "last_address": [
+      "string"
+    ],
+    "last_host": [
+      "string"
+    ],
+    "netmask": [
+      "string"
+    ],
+    "network": [
+      "string"
+    ],
+    "network_expanded": [
+      "string"
+    ],
+    "prefix": [
+      "number"
+    ],
+    "ptr": [
+      "string"
+    ],
+    "reverse_zone": [
+      "string"
+    ],
+    "subnets64": [
+      "string"
+    ],
+    "total_addresses": [
+      "number",
+      "string"
+    ],
+    "total_addresses_power": [
+      "string"
+    ],
+    "type": [
+      "string"
+    ],
+    "usable_hosts": [
+      "number"
+    ],
+    "version": [
+      "number"
+    ],
+    "wildcard": [
+      "string"
+    ]
+  },
+  "svg-inspector": {
+    "bytes": [
+      "number"
+    ],
+    "colors": [
+      "array"
+    ],
+    "content_box": [
+      "array"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "element_counts": [
+      "object"
+    ],
+    "elements": [
+      "number"
+    ],
+    "embedded_images": [
+      "number"
+    ],
+    "event_handlers": [
+      "number"
+    ],
+    "external_references": [
+      "array"
+    ],
+    "file": [
+      "string"
+    ],
+    "fonts": [
+      "array"
+    ],
+    "has_style_element": [
+      "boolean"
+    ],
+    "height_attr": [
+      "string"
+    ],
+    "ids": [
+      "number"
+    ],
+    "rendered_height": [
+      "number"
+    ],
+    "rendered_width": [
+      "number"
+    ],
+    "safe": [
+      "boolean"
+    ],
+    "scripts": [
+      "number"
+    ],
+    "view_box": [
+      "string"
+    ],
+    "width_attr": [
+      "string"
+    ]
+  },
+  "svg-optimizer": {
+    "after_bytes": [
+      "number"
+    ],
+    "before_bytes": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "mode": [
+      "string"
+    ],
+    "removed_nodes": [
+      "number"
+    ],
+    "saved_percent": [
+      "number"
+    ]
+  },
+  "svg-to-png": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "images": [
+      "array"
+    ]
+  },
+  "system-info": {
+    "arch": [
+      "string"
+    ],
+    "colors": [
+      "string"
+    ],
+    "cores": [
+      "object"
+    ],
+    "cpu": [
+      "string"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "image_protocol": [
+      "string"
+    ],
+    "kernel": [
+      "string"
+    ],
+    "kimoyo_version": [
+      "string"
+    ],
+    "locale": [
+      "string"
+    ],
+    "memory_bytes": [
+      "object"
+    ],
+    "os": [
+      "string"
+    ],
+    "os_version": [
+      "string"
+    ],
+    "shell": [
+      "string"
+    ],
+    "terminal": [
+      "object"
+    ],
+    "time_zone": [
+      "string"
+    ],
+    "uptime_seconds": [
+      "number"
+    ]
+  },
+  "tar-create": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "entries": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "original_bytes": [
+      "number"
+    ],
+    "skipped_links": [
+      "number"
+    ]
+  },
+  "tar-extract": {
+    "bytes": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "file_count": [
+      "number"
+    ],
+    "folder": [
+      "string"
+    ],
+    "folders": [
+      "number"
+    ],
+    "skipped": [
+      "array"
+    ]
+  },
+  "tar-list": {
+    "count": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "entries": [
+      "array"
+    ],
+    "ok": [
+      "boolean"
+    ],
+    "total_size": [
+      "number"
+    ]
+  },
+  "text-clean": {
+    "characters_removed": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "paragraphs": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "text-codes": {
+    "count": [
+      "number"
+    ],
+    "direction": [
+      "string"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "text-diff": {
+    "added": [
+      "number"
+    ],
+    "diff": [
+      "string"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "identical": [
+      "boolean"
+    ],
+    "removed": [
+      "number"
+    ],
+    "similarity": [
+      "number"
+    ]
+  },
+  "text-favicon": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "folder": [
+      "string"
+    ],
+    "html": [
+      "string"
+    ],
+    "text": [
+      "string"
+    ]
+  },
+  "text-redact": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "redacted": [
+      "object"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "text-shadow-generator": {
+    "css": [
+      "string"
+    ],
+    "effect": [
+      "string"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "layers": [
+      "array"
+    ],
+    "text_shadow": [
+      "string"
+    ]
+  },
+  "text-stats": {
+    "average_words_per_sentence": [
+      "number"
+    ],
+    "blank_lines": [
+      "number"
+    ],
+    "bytes": [
+      "number"
+    ],
+    "characters": [
+      "number"
+    ],
+    "characters_no_spaces": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "flesch_reading_ease": [
+      "number"
+    ],
+    "lines": [
+      "number"
+    ],
+    "longest_line": [
+      "number"
+    ],
+    "paragraphs": [
+      "number"
+    ],
+    "reading_seconds": [
+      "number"
+    ],
+    "reading_time": [
+      "string"
+    ],
+    "sentences": [
+      "number"
+    ],
+    "speaking_seconds": [
+      "number"
+    ],
+    "speaking_time": [
+      "string"
+    ],
+    "unique_words": [
+      "number"
+    ],
+    "words": [
+      "number"
+    ]
+  },
+  "text-to-pdf": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "pages": [
+      "number"
+    ]
+  },
+  "thread-splitter": {
+    "count": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "limit": [
+      "number"
+    ],
+    "platform": [
+      "string"
+    ],
+    "posts": [
+      "array"
+    ]
+  },
+  "timestamp": {
+    "day_of_year": [
+      "number"
+    ],
+    "detected": [
+      "string"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "formatted": [
+      "null",
+      "string"
+    ],
+    "http_date": [
+      "string"
+    ],
+    "input": [
+      "string"
+    ],
+    "iso_week": [
+      "string"
+    ],
+    "leap_year": [
+      "boolean"
+    ],
+    "local": [
+      "string"
+    ],
+    "local_zoned": [
+      "string"
+    ],
+    "offset": [
+      "string"
+    ],
+    "relative": [
+      "string"
+    ],
+    "rfc2822": [
+      "string"
+    ],
+    "unix_microseconds": [
+      "number"
+    ],
+    "unix_milliseconds": [
+      "number"
+    ],
+    "unix_nanoseconds": [
+      "string"
+    ],
+    "unix_seconds": [
+      "number"
+    ],
+    "utc": [
+      "string"
+    ],
+    "utc_date": [
+      "string"
+    ],
+    "weekday": [
+      "string"
+    ],
+    "zone": [
+      "string"
+    ]
+  },
+  "timezone-converter": {
+    "conversions": [
+      "array"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "source": [
+      "string"
+    ],
+    "source_zone": [
+      "string"
+    ],
+    "utc": [
+      "string"
+    ]
+  },
+  "tip-calculator": {
+    "bill": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "people": [
+      "number"
+    ],
+    "per_person": [
+      "number"
+    ],
+    "per_person_exact": [
+      "number"
+    ],
+    "tip": [
+      "number"
+    ],
+    "tip_per_person": [
+      "number"
+    ],
+    "tip_percent": [
+      "number"
+    ],
+    "total": [
+      "number"
+    ]
+  },
+  "toml-json": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "keys": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "tone-generator": {
+    "channels": [
+      "number"
+    ],
+    "duration": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "frames": [
+      "number"
+    ],
+    "frequency": [
+      "number"
+    ],
+    "peak_dbfs": [
+      "number"
+    ],
+    "sample_rate": [
+      "number"
+    ],
+    "waveform": [
+      "string"
+    ]
+  },
+  "totp-generator": {
+    "algorithm": [
+      "string"
+    ],
+    "code": [
+      "string"
+    ],
+    "digits": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "issuer": [
+      "string"
+    ],
+    "label": [
+      "string"
+    ],
+    "next_code": [
+      "string"
+    ],
+    "period": [
+      "number"
+    ],
+    "seconds_remaining": [
+      "number"
+    ],
+    "secret": [
+      "string"
+    ],
+    "time": [
+      "number"
+    ],
+    "uri": [
+      "string"
+    ]
+  },
+  "trim-whitespace": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "type-scale": {
+    "base": [
+      "number"
+    ],
+    "css": [
+      "string"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "ratio": [
+      "number"
+    ],
+    "ratio_name": [
+      "string"
+    ],
+    "steps": [
+      "array"
+    ]
+  },
+  "unicode-escape": {
+    "direction": [
+      "string"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "unicode-inspect": {
+    "characters": [
+      "number"
+    ],
+    "chars": [
+      "array"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "graphemes": [
+      "number"
+    ],
+    "utf16_units": [
+      "number"
+    ],
+    "utf8_bytes": [
+      "number"
+    ]
+  },
+  "unit-converter": {
+    "conversions": [
+      "array"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "factor": [
+      "number"
+    ],
+    "from": [
+      "string"
+    ],
+    "from_name": [
+      "string"
+    ],
+    "quantity": [
+      "string"
+    ],
+    "result": [
+      "number"
+    ],
+    "to": [
+      "string"
+    ],
+    "to_name": [
+      "string"
+    ],
+    "value": [
+      "number"
+    ]
+  },
+  "unit-price": {
+    "best": [
+      "string"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "items": [
+      "array"
+    ],
+    "per": [
+      "number"
+    ]
+  },
+  "url-clean": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "removed_params": [
+      "array"
+    ],
+    "result": [
+      "string"
+    ],
+    "urls": [
+      "array"
+    ]
+  },
+  "url-decode": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "url-encode": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "url-parse": {
+    "effective_port": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "fragment": [
+      "null",
+      "string"
+    ],
+    "host": [
+      "string"
+    ],
+    "host_type": [
+      "string"
+    ],
+    "href": [
+      "string"
+    ],
+    "origin": [
+      "string"
+    ],
+    "params": [
+      "array"
+    ],
+    "password": [
+      "null",
+      "string"
+    ],
+    "path": [
+      "string"
+    ],
+    "path_segments": [
+      "array"
+    ],
+    "port": [
+      "null",
+      "number"
+    ],
+    "query": [
+      "null",
+      "string"
+    ],
+    "scheme": [
+      "string"
+    ],
+    "scheme_assumed": [
+      "boolean"
+    ],
+    "username": [
+      "null",
+      "string"
+    ]
+  },
+  "user-agent": {
+    "browser": [
+      "object"
+    ],
+    "device": [
+      "object"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "engine": [
+      "object"
+    ],
+    "is_bot": [
+      "boolean"
+    ],
+    "is_mobile": [
+      "boolean"
+    ],
+    "notes": [
+      "array"
+    ],
+    "os": [
+      "object"
+    ],
+    "user_agent": [
+      "string"
+    ],
+    "vendor": [
+      "null",
+      "string"
+    ]
+  },
+  "utm-build": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "params": [
+      "object"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "uuid": {
+    "count": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "uuids": [
+      "array"
+    ],
+    "version": [
+      "string"
+    ]
+  },
+  "uuid-inspect": {
+    "compact": [
+      "string"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "kind": [
+      "string"
+    ],
+    "timestamp": [
+      "null",
+      "object"
+    ],
+    "urn": [
+      "string"
+    ],
+    "uuid": [
+      "string"
+    ],
+    "valid": [
+      "boolean"
+    ],
+    "variant": [
+      "string"
+    ],
+    "version": [
+      "number"
+    ]
+  },
+  "vat-calculator": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "gross": [
+      "number"
+    ],
+    "mode": [
+      "string"
+    ],
+    "net": [
+      "number"
+    ],
+    "rate": [
+      "number"
+    ],
+    "tax": [
+      "number"
+    ]
+  },
+  "video-compress": {
+    "audio": [
+      "string"
+    ],
+    "container": [
+      "string"
+    ],
+    "duration": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "fps": [
+      "number"
+    ],
+    "frames": [
+      "number"
+    ],
+    "height": [
+      "number"
+    ],
+    "input_bytes": [
+      "number"
+    ],
+    "output_bytes": [
+      "number"
+    ],
+    "re_encoded": [
+      "boolean"
+    ],
+    "saved_percent": [
+      "number"
+    ],
+    "source": [
+      "string"
+    ],
+    "video_codec": [
+      "string"
+    ],
+    "video_kbps": [
+      "number"
+    ],
+    "width": [
+      "number"
+    ]
+  },
+  "video-concat": {
+    "duration": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "input_count": [
+      "number"
+    ],
+    "input_durations": [
+      "array"
+    ],
+    "re_encoded": [
+      "boolean"
+    ],
+    "tracks": [
+      "number"
+    ]
+  },
+  "video-converter": {
+    "audio": [
+      "string"
+    ],
+    "container": [
+      "string"
+    ],
+    "duration": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "fps": [
+      "number"
+    ],
+    "frames": [
+      "number"
+    ],
+    "height": [
+      "number"
+    ],
+    "input_bytes": [
+      "number"
+    ],
+    "output_bytes": [
+      "number"
+    ],
+    "re_encoded": [
+      "boolean"
+    ],
+    "source": [
+      "string"
+    ],
+    "video_codec": [
+      "string"
+    ],
+    "video_kbps": [
+      "number"
+    ],
+    "width": [
+      "number"
+    ]
+  },
+  "video-crop": {
+    "audio": [
+      "string"
+    ],
+    "container": [
+      "string"
+    ],
+    "duration": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "fps": [
+      "number"
+    ],
+    "frames": [
+      "number"
+    ],
+    "height": [
+      "number"
+    ],
+    "input_bytes": [
+      "number"
+    ],
+    "output_bytes": [
+      "number"
+    ],
+    "re_encoded": [
+      "boolean"
+    ],
+    "source": [
+      "string"
+    ],
+    "video_codec": [
+      "string"
+    ],
+    "video_kbps": [
+      "number"
+    ],
+    "width": [
+      "number"
+    ],
+    "x": [
+      "number"
+    ],
+    "y": [
+      "number"
+    ]
+  },
+  "video-frames": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "folder": [
+      "string"
+    ],
+    "format": [
+      "string"
+    ],
+    "frames_written": [
+      "number"
+    ],
+    "height": [
+      "number"
+    ],
+    "times": [
+      "array"
+    ],
+    "width": [
+      "number"
+    ]
+  },
+  "video-inspector": {
+    "audio_codec": [
+      "string"
+    ],
+    "bitrate_kbps": [
+      "number"
+    ],
+    "container": [
+      "string"
+    ],
+    "created": [
+      "null"
+    ],
+    "duration": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "file": [
+      "string"
+    ],
+    "frame_rate": [
+      "number"
+    ],
+    "height": [
+      "number"
+    ],
+    "rotation": [
+      "number"
+    ],
+    "size_bytes": [
+      "number"
+    ],
+    "tracks": [
+      "array"
+    ],
+    "video_codec": [
+      "string"
+    ],
+    "width": [
+      "number"
+    ]
+  },
+  "video-resize": {
+    "audio": [
+      "string"
+    ],
+    "container": [
+      "string"
+    ],
+    "duration": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "fps": [
+      "number"
+    ],
+    "frames": [
+      "number"
+    ],
+    "height": [
+      "number"
+    ],
+    "input_bytes": [
+      "number"
+    ],
+    "output_bytes": [
+      "number"
+    ],
+    "re_encoded": [
+      "boolean"
+    ],
+    "source": [
+      "string"
+    ],
+    "video_codec": [
+      "string"
+    ],
+    "video_kbps": [
+      "number"
+    ],
+    "width": [
+      "number"
+    ]
+  },
+  "video-rotate": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "mirrored": [
+      "boolean"
+    ],
+    "re_encoded": [
+      "boolean"
+    ],
+    "rotation": [
+      "number"
+    ]
+  },
+  "video-speed": {
+    "audio": [
+      "string"
+    ],
+    "duration": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "speed": [
+      "number"
+    ],
+    "video_re_encoded": [
+      "boolean"
+    ]
+  },
+  "video-thumbnails": {
+    "columns": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "height": [
+      "number"
+    ],
+    "rows": [
+      "number"
+    ],
+    "tiles": [
+      "number"
+    ],
+    "times": [
+      "array"
+    ],
+    "width": [
+      "number"
+    ]
+  },
+  "video-to-gif": {
+    "duration": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "fps": [
+      "number"
+    ],
+    "frames": [
+      "number"
+    ],
+    "height": [
+      "number"
+    ],
+    "start": [
+      "number"
+    ],
+    "width": [
+      "number"
+    ]
+  },
+  "video-trim": {
+    "duration": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "end": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "hidden_frames": [
+      "number"
+    ],
+    "keyframe": [
+      "number"
+    ],
+    "re_encoded": [
+      "boolean"
+    ],
+    "start": [
+      "number"
+    ],
+    "stored_from": [
+      "number"
+    ],
+    "tracks": [
+      "number"
+    ],
+    "warnings": [
+      "array"
+    ]
+  },
+  "viewport-calculator": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "input": [
+      "string"
+    ],
+    "px": [
+      "number"
+    ],
+    "rem": [
+      "number"
+    ],
+    "vh": [
+      "number"
+    ],
+    "viewport": [
+      "object"
+    ],
+    "vmax": [
+      "number"
+    ],
+    "vmin": [
+      "number"
+    ],
+    "vw": [
+      "number"
+    ]
+  },
+  "week-number": {
+    "date": [
+      "string"
+    ],
+    "day_of_year": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "iso_week": [
+      "number"
+    ],
+    "iso_weekday": [
+      "number"
+    ],
+    "iso_year": [
+      "number"
+    ],
+    "us_week": [
+      "number"
+    ],
+    "week_date": [
+      "string"
+    ],
+    "week_end": [
+      "string"
+    ],
+    "week_start": [
+      "string"
+    ],
+    "weeks_in_year": [
+      "number"
+    ]
+  },
+  "weighted-average": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "items": [
+      "array"
+    ],
+    "total_weight": [
+      "number"
+    ],
+    "unweighted_mean": [
+      "number"
+    ],
+    "weighted_average": [
+      "number"
+    ],
+    "weighted_sum": [
+      "number"
+    ]
+  },
+  "whitespace-visualizer": {
+    "counts": [
+      "object"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "visible": [
+      "string"
+    ]
+  },
+  "word-frequency": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "total_words": [
+      "number"
+    ],
+    "words": [
+      "array"
+    ]
+  },
+  "working-days": {
+    "add": [
+      "number"
+    ],
+    "calendar_days": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "end": [
+      "string"
+    ],
+    "holidays": [
+      "number"
+    ],
+    "holidays_skipped": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ],
+    "start": [
+      "string"
+    ],
+    "weekday": [
+      "string"
+    ],
+    "weekend_days": [
+      "number"
+    ],
+    "working_days": [
+      "number"
+    ]
+  },
+  "world-clock": {
+    "clocks": [
+      "array"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "utc": [
+      "string"
+    ]
+  },
+  "xlsx-to-csv": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "sheets": [
+      "array"
+    ]
+  },
+  "xml-format": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "elements": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "xml-to-json": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "elements": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "xml-validate": {
+    "attributes": [
+      "number"
+    ],
+    "column": [
+      "number"
+    ],
+    "depth": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "elements": [
+      "number"
+    ],
+    "line": [
+      "number"
+    ],
+    "message": [
+      "string"
+    ],
+    "root": [
+      "string"
+    ],
+    "valid": [
+      "boolean"
+    ]
+  },
+  "yaml-format": {
+    "documents": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "yaml-json": {
+    "documents": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "zip-create": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "entries": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "original_bytes": [
+      "number"
+    ],
+    "ratio": [
+      "number"
+    ],
+    "skipped_links": [
+      "number"
+    ],
+    "stored_entries": [
+      "number"
+    ]
+  },
+  "zip-extract": {
+    "bytes": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "file_count": [
+      "number"
+    ],
+    "folder": [
+      "string"
+    ],
+    "folders": [
+      "number"
+    ],
+    "skipped_links": [
+      "array"
+    ]
+  },
+  "zip-list": {
+    "compressed_size": [
+      "number"
+    ],
+    "count": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "entries": [
+      "array"
+    ],
+    "failures": [
+      "array"
+    ],
+    "ok": [
+      "boolean"
+    ],
+    "ratio": [
+      "number"
+    ],
+    "total_size": [
+      "number"
+    ]
+  }
+}

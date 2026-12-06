@@ -1,0 +1,499 @@
+use std::collections::VecDeque;
+
+use anyhow::{Result, anyhow};
+use rust_h265::{NalUnitType, PixelData, parse_hvcc, parse_nal};
+
+use super::h264::Picture;
+
+pub enum Samples<'a> {
+    Bytes(&'a [u8]),
+    Wide(&'a [u16]),
+    LittleEndian(&'a [u8]),
+}
+
+pub struct Plane<'a> {
+    pub samples: Samples<'a>,
+    pub width: usize,
+    pub height: usize,
+    pub stride: usize,
+}
+
+impl Plane<'_> {
+    fn at(&self, x: usize, y: usize) -> u32 {
+        let index = y * self.stride + x;
+        match &self.samples {
+            Samples::Bytes(data) => data.get(index).map_or(0, |value| u32::from(*value)),
+            Samples::Wide(data) => data.get(index).map_or(0, |value| u32::from(*value)),
+            Samples::LittleEndian(data) => data
+                .get(index * 2..index * 2 + 2)
+                .map_or(0, |pair| u32::from(u16::from_le_bytes([pair[0], pair[1]]))),
+        }
+    }
+}
+
+fn narrow(value: u32, depth: u32) -> u8 {
+    if depth <= 8 {
+        return value.min(255) as u8;
+    }
+    let shift = depth - 8;
+    ((value + (1 << (shift - 1))) >> shift).min(255) as u8
+}
+
+fn chroma_plane(plane: Option<&Plane<'_>>, target: (usize, usize), depth: u32) -> Vec<u8> {
+    let Some(plane) = plane else {
+        return vec![128; target.0 * target.1];
+    };
+    let mut out = Vec::with_capacity(target.0 * target.1);
+    let (width, height) = (plane.width.max(1), plane.height.max(1));
+    for cy in 0..target.1 {
+        let y0 = (cy * height / target.1).min(height - 1);
+        let y1 = ((cy + 1) * height / target.1).clamp(y0 + 1, height);
+        for cx in 0..target.0 {
+            let x0 = (cx * width / target.0).min(width - 1);
+            let x1 = ((cx + 1) * width / target.0).clamp(x0 + 1, width);
+            let mut total = 0u32;
+            for y in y0..y1 {
+                for x in x0..x1 {
+                    total += plane.at(x, y);
+                }
+            }
+            let count = ((y1 - y0) * (x1 - x0)) as u32;
+            out.push(narrow((total + count / 2) / count, depth));
+        }
+    }
+    out
+}
+
+pub fn picture(
+    width: usize,
+    height: usize,
+    depth: u32,
+    luma: &Plane<'_>,
+    chroma: Option<(&Plane<'_>, &Plane<'_>)>,
+) -> Picture {
+    let mut y = Vec::with_capacity(width * height);
+    for row in 0..height {
+        for column in 0..width {
+            y.push(narrow(luma.at(column, row), depth));
+        }
+    }
+    let target = (width.div_ceil(2), height.div_ceil(2));
+    Picture {
+        width,
+        height,
+        y,
+        u: chroma_plane(chroma.map(|pair| pair.0), target, depth),
+        v: chroma_plane(chroma.map(|pair| pair.1), target, depth),
+    }
+}
+
+pub struct HevcConfig {
+    pub length_size: u8,
+    pub nals: Vec<Vec<u8>>,
+    pub profile: u8,
+    pub chroma: u8,
+}
+
+pub fn hevc_config(record: &[u8]) -> Option<HevcConfig> {
+    if record.len() < 23 {
+        return None;
+    }
+    let mut nals = Vec::new();
+    let mut at = 23;
+    for _ in 0..record[22] {
+        let count = u16::from_be_bytes([*record.get(at + 1)?, *record.get(at + 2)?]);
+        at += 3;
+        for _ in 0..count {
+            let length = usize::from(u16::from_be_bytes([*record.get(at)?, *record.get(at + 1)?]));
+            nals.push(record.get(at + 2..at + 2 + length)?.to_vec());
+            at += 2 + length;
+        }
+    }
+    Some(HevcConfig {
+        length_size: (record[21] & 3) + 1,
+        nals,
+        profile: record[1] & 0x1f,
+        chroma: record[16] & 3,
+    })
+}
+
+pub fn hevc_profile(profile: u8) -> &'static str {
+    match profile {
+        1 => "Main",
+        2 => "Main 10",
+        3 => "Main Still Picture",
+        4 => "Range Extensions",
+        5 => "High Throughput",
+        9 => "Screen Content",
+        _ => "unknown profile",
+    }
+}
+
+pub fn hevc_kind(sample: &[u8], length_size: u8) -> Option<NalUnitType> {
+    parse_hvcc(sample, length_size)
+        .into_iter()
+        .map(|nal| nal.nal_unit_type)
+        .find(|kind| kind.is_vcl())
+}
+
+pub fn hevc_rasl(kind: NalUnitType) -> bool {
+    matches!(kind, NalUnitType::RaslN | NalUnitType::RaslR)
+}
+
+pub type Decoded = Vec<(Picture, usize)>;
+
+pub struct Hevc {
+    decoder: rust_h265::Decoder,
+    length_size: u8,
+    queue: VecDeque<usize>,
+    skipping: bool,
+    started: bool,
+}
+
+fn pixel_plane(data: &PixelData, width: usize, height: usize) -> Option<Plane<'_>> {
+    let samples = if let Some(bytes) = data.as_u8() {
+        Samples::Bytes(bytes)
+    } else {
+        Samples::Wide(data.as_u16()?)
+    };
+    (data.len() >= width * height).then_some(Plane {
+        samples,
+        width,
+        height,
+        stride: width,
+    })
+}
+
+fn hevc_picture(frame: &rust_h265::Frame) -> Result<Picture> {
+    let plane = pixel_plane;
+    let (width, height) = (frame.width as usize, frame.height as usize);
+    let (chroma_width, chroma_height) = match frame.chroma_format_idc {
+        1 => (width.div_ceil(2), height.div_ceil(2)),
+        2 => (width.div_ceil(2), height),
+        3 => (width, height),
+        _ => (0, 0),
+    };
+    let luma = plane(&frame.y, width, height)
+        .ok_or_else(|| anyhow!("internal error: the HEVC decoder returned a short picture"))?;
+    let chroma = if chroma_width == 0 {
+        None
+    } else {
+        Some((
+            plane(&frame.u, chroma_width, chroma_height).ok_or_else(|| {
+                anyhow!("internal error: the HEVC decoder returned a short chroma plane")
+            })?,
+            plane(&frame.v, chroma_width, chroma_height).ok_or_else(|| {
+                anyhow!("internal error: the HEVC decoder returned a short chroma plane")
+            })?,
+        ))
+    };
+    Ok(picture(
+        width,
+        height,
+        u32::from(frame.bit_depth),
+        &luma,
+        chroma.as_ref().map(|(u, v)| (u, v)),
+    ))
+}
+
+impl Hevc {
+    pub fn new(config: &HevcConfig) -> Result<Self, rust_h265::DecodeError> {
+        let mut decoder = rust_h265::Decoder::new();
+        for nal in &config.nals {
+            if let Some(unit) = parse_nal(nal) {
+                drop(decoder.decode_nal(&unit)?);
+            }
+        }
+        Ok(Self {
+            decoder,
+            length_size: config.length_size,
+            queue: VecDeque::new(),
+            skipping: false,
+            started: false,
+        })
+    }
+
+    fn take(
+        &mut self,
+        frame: Option<rust_h265::Frame>,
+        out: &mut Vec<(Picture, usize)>,
+    ) -> Result<()> {
+        if let Some(frame) = frame {
+            if let Some(index) = self.queue.pop_front() {
+                out.push((hevc_picture(&frame)?, index));
+            }
+        }
+        Ok(())
+    }
+
+    pub fn feed(
+        &mut self,
+        sample: &[u8],
+        index: usize,
+    ) -> Result<Decoded, (rust_h265::DecodeError, Decoded)> {
+        let mut out = Vec::new();
+        let units = parse_hvcc(sample, self.length_size);
+        if let Some(kind) = units
+            .iter()
+            .map(|nal| nal.nal_unit_type)
+            .find(|kind| kind.is_vcl())
+        {
+            if kind.is_irap() {
+                self.skipping = !self.started && kind.is_cra();
+            } else if !self.started {
+                return Ok(out);
+            }
+            self.started = true;
+            if self.skipping && hevc_rasl(kind) {
+                return Ok(out);
+            }
+            self.queue.push_back(index);
+        }
+        for unit in &units {
+            match self.decoder.decode_nal(unit) {
+                Ok(frame) => {
+                    if self.take(frame, &mut out).is_err() {
+                        return Err((rust_h265::DecodeError::InvalidSyntax("bad picture"), out));
+                    }
+                }
+                Err(error) => return Err((error, out)),
+            }
+        }
+        Ok(out)
+    }
+
+    pub fn flush(&mut self) -> Result<Vec<(Picture, usize)>> {
+        let mut out = Vec::new();
+        while let Some(frame) = self.decoder.flush() {
+            self.take(Some(frame), &mut out)?;
+        }
+        Ok(out)
+    }
+}
+
+pub struct Av1 {
+    decoder: av1oxide::Decoder,
+}
+
+fn av1_picture(frame: &av1oxide::Frame) -> Result<Picture> {
+    use av1oxide::{BitDepth, PlaneType};
+    let depth = match frame.bit_depth() {
+        BitDepth::Eight => 8,
+        BitDepth::Ten => 10,
+        BitDepth::Twelve => 12,
+    };
+    let plane = |kind: PlaneType| -> Option<Plane<'_>> {
+        let source = frame.plane(kind)?;
+        let samples = if depth == 8 {
+            Samples::Bytes(source.data())
+        } else {
+            Samples::LittleEndian(source.data())
+        };
+        let unit = if depth == 8 { 1 } else { 2 };
+        Some(Plane {
+            samples,
+            width: source.width(),
+            height: source.height(),
+            stride: source.stride() / unit,
+        })
+    };
+    let luma = plane(PlaneType::Y)
+        .ok_or_else(|| anyhow!("internal error: the AV1 decoder returned no luma plane"))?;
+    let chroma = match (plane(PlaneType::U), plane(PlaneType::V)) {
+        (Some(u), Some(v)) => Some((u, v)),
+        _ => None,
+    };
+    Ok(picture(
+        frame.width(),
+        frame.height(),
+        depth,
+        &luma,
+        chroma.as_ref().map(|(u, v)| (u, v)),
+    ))
+}
+
+impl Av1 {
+    pub fn new() -> Result<Self, av1oxide::Error> {
+        let config = av1oxide::Config {
+            n_threads: 1,
+            max_frame_delay: 1,
+            ..av1oxide::Config::default()
+        };
+        Ok(Self {
+            decoder: av1oxide::Decoder::new(config)?,
+        })
+    }
+
+    fn drain(&mut self, out: &mut Vec<(Picture, usize)>) -> Result<(), av1oxide::Error> {
+        while let Some(frame) = self.decoder.receive_frame()? {
+            if let Some(index) = frame.metadata().timestamp {
+                if let Ok(picture) = av1_picture(&frame) {
+                    out.push((picture, index as usize));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub fn feed(
+        &mut self,
+        sample: &[u8],
+        index: usize,
+    ) -> Result<Vec<(Picture, usize)>, av1oxide::Error> {
+        let mut out = Vec::new();
+        self.decoder
+            .send_packet(&av1oxide::Packet::with_timestamp(sample, index as i64))?;
+        self.drain(&mut out)?;
+        Ok(out)
+    }
+
+    pub fn flush(&mut self) -> Result<Vec<(Picture, usize)>, av1oxide::Error> {
+        let mut out = Vec::new();
+        self.decoder.flush();
+        self.drain(&mut out)?;
+        Ok(out)
+    }
+
+    pub fn sequence(&self) -> Option<(u8, u8, u8, bool, u8)> {
+        self.decoder.sequence_header().map(|header| {
+            (
+                header.pri,
+                header.trc,
+                header.mtrx,
+                header.color_range != 0,
+                header.profile,
+            )
+        })
+    }
+}
+
+pub struct Vp9 {
+    decoder: filmcraft_vp9::Decoder,
+}
+
+fn vp9_plane(
+    data: &filmcraft_vp9::Plane,
+    width: u32,
+    height: u32,
+    stride: usize,
+) -> Option<Plane<'_>> {
+    let samples = match (data.as_u8(), data.as_u16()) {
+        (Some(bytes), _) => Samples::Bytes(bytes),
+        (None, Some(wide)) => Samples::Wide(wide),
+        _ => return None,
+    };
+    Some(Plane {
+        samples,
+        width: width as usize,
+        height: height as usize,
+        stride,
+    })
+}
+
+fn vp9_picture(frame: &filmcraft_vp9::Picture) -> Option<Picture> {
+    let plane = vp9_plane;
+    let luma = plane(&frame.y, frame.width, frame.height, frame.y_stride)?;
+    let u = plane(
+        &frame.u,
+        frame.chroma_width,
+        frame.chroma_height,
+        frame.uv_stride,
+    )?;
+    let v = plane(
+        &frame.v,
+        frame.chroma_width,
+        frame.chroma_height,
+        frame.uv_stride,
+    )?;
+    Some(picture(
+        frame.width as usize,
+        frame.height as usize,
+        frame.bit_depth,
+        &luma,
+        Some((&u, &v)),
+    ))
+}
+
+pub fn vp9_matrix(color_space: u8) -> u8 {
+    match color_space {
+        1 | 3 => 6,
+        2 => 1,
+        4 => 7,
+        5 => 9,
+        _ => 2,
+    }
+}
+
+impl Vp9 {
+    pub fn new() -> Self {
+        Self {
+            decoder: filmcraft_vp9::Decoder::with_threads(1),
+        }
+    }
+
+    fn convert(pictures: Vec<filmcraft_vp9::Picture>) -> Decoded {
+        pictures
+            .iter()
+            .filter_map(|frame| Some((vp9_picture(frame)?, usize::try_from(frame.pts).ok()?)))
+            .collect()
+    }
+
+    pub fn feed(&mut self, sample: &[u8], index: usize) -> Result<Decoded, filmcraft_vp9::Error> {
+        Ok(Self::convert(self.decoder.decode(sample, index as i64)?))
+    }
+
+    pub fn flush(&mut self) -> Decoded {
+        Self::convert(self.decoder.flush())
+    }
+}
+
+fn wide_plane(data: &[u16], width: usize, height: usize) -> Plane<'_> {
+    Plane {
+        samples: Samples::Wide(data),
+        width,
+        height,
+        stride: width,
+    }
+}
+
+pub fn prores(sample: &[u8], index: usize) -> Result<(Picture, usize), filmcraft_prores::Error> {
+    let frame = filmcraft_prores::decode_frame(sample)?;
+    let (width, height) = (frame.width as usize, frame.height as usize);
+    let chroma_width = match frame.chroma {
+        filmcraft_prores::ChromaFormat::Yuv444 => width,
+        filmcraft_prores::ChromaFormat::Yuv422 => width.div_ceil(2),
+    };
+    let luma = wide_plane(&frame.y, width, height);
+    let u = wide_plane(&frame.cb, chroma_width, height);
+    let v = wide_plane(&frame.cr, chroma_width, height);
+    Ok((
+        picture(
+            width,
+            height,
+            u32::from(frame.bit_depth),
+            &luma,
+            Some((&u, &v)),
+        ),
+        index,
+    ))
+}
+
+pub fn prores_signal(sample: &[u8]) -> Option<(u8, u8, u8)> {
+    let header = filmcraft_prores::probe(sample).ok()?;
+    Some((
+        header.color.primaries,
+        header.color.transfer,
+        header.color.matrix,
+    ))
+}
+
+pub fn prores_name(codec: [u8; 4]) -> &'static str {
+    match &codec {
+        b"apco" => "ProRes 422 Proxy",
+        b"apcs" => "ProRes 422 LT",
+        b"apch" => "ProRes 422 HQ",
+        b"ap4h" => "ProRes 4444",
+        b"ap4x" => "ProRes 4444 XQ",
+        _ => "ProRes 422",
+    }
+}

@@ -7,7 +7,7 @@ use base64::engine::general_purpose::STANDARD;
 use regex::{Captures, Regex};
 use serde_json::json;
 
-use super::invalid;
+use super::{invalid, unsupported};
 use crate::output::{self, Output};
 use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, dir, file, files, flag, out, short, text};
@@ -556,7 +556,8 @@ fn minify_html(patterns: &Patterns, html: &str, stats: &mut Stats) -> String {
 
 fn read_text(path: &Path) -> Result<String> {
     let bytes = fs::read(path).with_context(|| format!("failed to read {}", path.display()))?;
-    String::from_utf8(bytes).map_err(|_| invalid(format!("{} is not UTF-8 text", path.display())))
+    String::from_utf8(bytes)
+        .map_err(|_| unsupported(format!("{} is not UTF-8 text", path.display())))
 }
 
 fn run(args: &Args) -> Result<Output> {
@@ -766,5 +767,17 @@ mod tests {
         let found = find("html-bundle").unwrap();
         let error = run_tool(&found, serde_json::Map::new()).unwrap_err();
         assert!(error.downcast_ref::<crate::spec::Invalid>().is_some());
+        let dir = tempfile::tempdir().unwrap();
+        let binary = dir.path().join("page.html");
+        std::fs::write(&binary, [0xff, 0xfe, 0x00, 0xc3]).unwrap();
+        let error = run_tool(
+            &found,
+            json!({ "html_file": binary.display().to_string() })
+                .as_object()
+                .cloned()
+                .unwrap(),
+        )
+        .unwrap_err();
+        assert!(error.downcast_ref::<crate::spec::Unsupported>().is_some());
     }
 }

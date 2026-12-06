@@ -77,6 +77,18 @@ impl Output {
 }
 
 impl Output {
+    pub fn note(&mut self, notes: &[String]) {
+        if notes.is_empty() {
+            return;
+        }
+        for note in notes {
+            self.text.push_str(&format!("\nNote: {note}"));
+        }
+        if let Some(object) = self.data.as_object_mut() {
+            drop(object.insert("notes".to_owned(), json!(notes)));
+        }
+    }
+
     pub fn finish(&mut self, elapsed: Duration) {
         self.elapsed = elapsed;
         let millis = (elapsed.as_secs_f64() * 100_000.0).round() / 100.0;
@@ -125,6 +137,22 @@ pub fn human_bytes(bytes: u64) -> String {
     } else {
         format!("{size:.1} {}", UNITS.get(unit).copied().unwrap_or("B"))
     }
+}
+
+pub fn save_result(output: &Output, path: &Path) -> Result<Output> {
+    let json = path
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("json"));
+    let mut bytes = if json {
+        serde_json::to_vec_pretty(&output.data)?
+    } else {
+        output.text.clone().into_bytes()
+    };
+    if !bytes.ends_with(b"\n") {
+        bytes.push(b'\n');
+    }
+    write(path, &bytes)?;
+    Ok(Output::written(&[path.to_path_buf()], Value::Null))
 }
 
 pub fn write(path: &Path, bytes: &[u8]) -> Result<()> {
@@ -179,17 +207,36 @@ fn derived(input: Option<&Path>, base: &str, suffix: &str, ext: &str) -> (PathBu
     (folder, name)
 }
 
+fn looks_like_folder(args: &Args, path: &Path) -> bool {
+    path.is_dir()
+        || args
+            .opt_str("output")
+            .is_some_and(|raw| raw.ends_with('/') || raw.ends_with('\\'))
+}
+
 pub fn target(args: &Args, input: Option<&Path>, base: &str, suffix: &str, ext: &str) -> PathBuf {
     let (folder, name) = derived(input, base, suffix, ext);
     match args.opt_path("output") {
-        Some(path)
-            if path.is_dir() || args.opt_str("output").is_some_and(|raw| raw.ends_with('/')) =>
-        {
-            unique(path.join(name))
+        Some(path) if looks_like_folder(args, &path) => unique(path.join(name)),
+        Some(path) if path.extension().is_none() && !ext.is_empty() => {
+            let mut named = path.into_os_string();
+            named.push(".");
+            named.push(ext);
+            PathBuf::from(named)
         }
         Some(path) => path,
         None => unique(folder.join(name)),
     }
+}
+
+pub fn require_folder(output: &Path, count: usize) -> Result<()> {
+    if count > 1 && output.extension().is_some() && !output.is_dir() {
+        return Err(crate::spec::invalid(format!(
+            "`output` must be a folder because {count} files will be written; got {}",
+            output.display()
+        )));
+    }
+    Ok(())
 }
 
 pub fn targets(
@@ -197,16 +244,19 @@ pub fn targets(
     inputs: &[PathBuf],
     suffix: &str,
     ext: &dyn Fn(&Path) -> String,
-) -> Vec<PathBuf> {
+) -> Result<Vec<PathBuf>> {
     if inputs.len() == 1 {
-        return inputs
+        return Ok(inputs
             .iter()
             .map(|input| target(args, Some(input), "output", suffix, &ext(input)))
-            .collect();
+            .collect());
     }
     let folder = args.opt_path("output");
+    if let Some(folder) = &folder {
+        require_folder(folder, inputs.len())?;
+    }
     let mut taken = std::collections::HashSet::new();
-    inputs
+    Ok(inputs
         .iter()
         .map(|input| {
             let (default_folder, name) = derived(Some(input), "output", suffix, &ext(input));
@@ -215,7 +265,7 @@ pub fn targets(
             taken.insert(path.clone());
             path
         })
-        .collect()
+        .collect())
 }
 
 #[cfg(test)]
@@ -236,7 +286,8 @@ mod tests {
         let args = Args::from_map(map);
         let paths = targets(&args, &[first.clone(), second, first], "small", &|_| {
             "jpg".to_owned()
-        });
+        })
+        .unwrap();
         assert_eq!(paths[0], out.join("photo-small.jpg"));
         assert_eq!(paths[1], out.join("photo-small-2.jpg"));
         assert_eq!(paths[2], out.join("photo-small-3.jpg"));

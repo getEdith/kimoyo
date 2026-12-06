@@ -67,7 +67,7 @@ Tool declaration +--> JSON Schema for describe and MCP              (spec.rs)
 
 ## The MCP server
 
-The server in `mcp.rs` is a small hand-written JSON-RPC loop over standard input and output. It answers `initialize`, `tools/list` and `tools/call`, runs each call on its own thread, and serializes responses through one locked writer. Compact mode wraps the registry's search, describe and run functions as three tools; direct mode turns each selected tool's declaration into an MCP tool. Both call the same `run_tool` function as the CLI. See [MCP server](mcp.md).
+The server in `mcp.rs` is a small hand-written JSON-RPC loop over standard input and output. It answers `initialize`, `tools/list`, `tools/call`, resources, prompts and completion, asks the client for its roots, runs each call on its own thread with a progress reporter and a cancel flag (`progress.rs`), bounds each result and attaches image previews (`tools/preview.rs`), and serializes responses through one locked writer. Compact mode wraps the registry's search, describe and run functions, plus a pipeline runner, as four tools; direct mode turns each selected tool's declaration into an MCP tool. Both call the same `run_tool` function as the CLI. See [MCP server](mcp.md).
 
 ## A pure-Rust stack
 

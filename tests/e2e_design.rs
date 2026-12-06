@@ -103,6 +103,22 @@ fn invalid_arguments_exit_with_two() {
 }
 
 #[test]
+fn unreadable_input_files_exit_with_three() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("broken.svg"), "<svg><g></svg>").unwrap();
+    std::fs::write(dir.path().join("broken.png"), "not an image").unwrap();
+    std::fs::write(dir.path().join("broken.ttf"), "not a font").unwrap();
+    for args in [
+        vec!["svg-inspector", "broken.svg"],
+        vec!["color-extractor", "broken.png"],
+        vec!["font-inspector", "broken.ttf"],
+    ] {
+        let output = kimoyo(dir.path(), &args);
+        assert_eq!(output.status.code(), Some(3), "{args:?}");
+    }
+}
+
+#[test]
 fn social_images_and_mockups_have_platform_sizes() {
     let dir = tempfile::tempdir().unwrap();
     for (alias, size) in [

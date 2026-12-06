@@ -367,17 +367,17 @@ fn break_even(args: &Args) -> Result<Output> {
     Ok(Output::with(
         report(&lines),
         json!({
-            "fixedCosts": clean(fixed),
+            "fixed_costs": clean(fixed),
             "price": clean(price),
-            "variableCost": clean(variable),
-            "contributionMargin": clean(contribution),
-            "contributionMarginRatio": clean(ratio * 100.0),
-            "breakEvenUnits": clean(units),
-            "breakEvenUnitsWhole": clean(units_whole),
-            "breakEvenRevenue": clean(revenue),
-            "targetProfit": clean(target),
-            "targetUnits": clean(target_units),
-            "targetRevenue": clean(target_units * price),
+            "variable_cost": clean(variable),
+            "contribution_margin": clean(contribution),
+            "contribution_margin_ratio": clean(ratio * 100.0),
+            "break_even_units": clean(units),
+            "break_even_units_whole": clean(units_whole),
+            "break_even_revenue": clean(revenue),
+            "target_profit": clean(target),
+            "target_units": clean(target_units),
+            "target_revenue": clean(target_units * price),
         }),
     ))
 }
@@ -393,7 +393,7 @@ fn revenue(args: &Args) -> Result<Output> {
         lines.push(("Discounts", money(gross - net)));
         lines.push(("Net revenue", money(net)));
     }
-    let mut data = json!({ "price": clean(price), "units": clean(units), "discount": clean(discount), "grossRevenue": clean(gross), "netRevenue": clean(net) });
+    let mut data = json!({ "price": clean(price), "units": clean(units), "discount": clean(discount), "gross_revenue": clean(gross), "net_revenue": clean(net) });
     if let Some(unit_cost) = args.opt_f64("cost_per_unit") {
         let cost = unit_cost * units;
         let profit = net - cost;
@@ -408,10 +408,10 @@ fn revenue(args: &Args) -> Result<Output> {
             },
         ));
         if let Some(object) = data.as_object_mut() {
-            drop(object.insert("totalCost".to_owned(), clean(cost)));
-            drop(object.insert("grossProfit".to_owned(), clean(profit)));
+            drop(object.insert("total_cost".to_owned(), clean(cost)));
+            drop(object.insert("gross_profit".to_owned(), clean(profit)));
             drop(object.insert(
-                "grossMargin".to_owned(),
+                "gross_margin".to_owned(),
                 if net == 0.0 {
                     Value::Null
                 } else {
@@ -522,7 +522,7 @@ fn commission(args: &Args) -> Result<Output> {
     }
     Ok(Output::with(
         text,
-        json!({ "sales": clean(sales), "commission": clean(total), "effectiveRate": clean(effective), "base": clean(base), "totalEarnings": clean(base + total), "tiers": breakdown }),
+        json!({ "sales": clean(sales), "commission": clean(total), "effective_rate": clean(effective), "base": clean(base), "total_earnings": clean(base + total), "tiers": breakdown }),
     ))
 }
 
@@ -561,7 +561,7 @@ fn salary(args: &Args) -> Result<Output> {
     let text = table(&["period", "pay"], &rows);
     Ok(Output::with(
         text,
-        json!({ "amount": clean(amount), "period": period, "hoursPerWeek": clean(hours), "daysPerWeek": clean(days), "weeksPerYear": clean(weeks), "pay": data }),
+        json!({ "amount": clean(amount), "period": period, "hours_per_week": clean(hours), "days_per_week": clean(days), "weeks_per_year": clean(weeks), "pay": data }),
     ))
 }
 
@@ -586,7 +586,7 @@ fn roi(args: &Args) -> Result<Output> {
     }
     Ok(Output::with(
         report(&lines),
-        json!({ "invested": clean(invested), "returned": clean(returned), "gain": clean(gain), "roi": clean(roi), "multiple": clean(returned / invested), "annualizedRoi": opt_clean(annualized) }),
+        json!({ "invested": clean(invested), "returned": clean(returned), "gain": clean(gain), "roi": clean(roi), "multiple": clean(returned / invested), "annualized_roi": opt_clean(annualized) }),
     ))
 }
 
@@ -617,7 +617,7 @@ fn roas(args: &Args) -> Result<Output> {
     };
     Ok(Output::with(
         report(&lines),
-        json!({ "revenue": clean(revenue), "spend": clean(spend), "roas": clean(ratio), "roasPercent": clean(ratio * 100.0), "breakEvenRoas": opt_clean(break_even), "profitable": break_even.map(|value| ratio >= value) }),
+        json!({ "revenue": clean(revenue), "spend": clean(spend), "roas": clean(ratio), "roas_percent": clean(ratio * 100.0), "break_even_roas": opt_clean(break_even), "profitable": break_even.map(|value| ratio >= value) }),
     ))
 }
 
@@ -642,7 +642,7 @@ fn conversion_rate(args: &Args) -> Result<Output> {
     };
     Ok(Output::with(
         report(&lines),
-        json!({ "conversions": clean(conversions), "visitors": clean(visitors), "rate": clean(rate), "costPerConversion": opt_clean(cost_per) }),
+        json!({ "conversions": clean(conversions), "visitors": clean(visitors), "rate": clean(rate), "cost_per_conversion": opt_clean(cost_per) }),
     ))
 }
 
@@ -746,15 +746,15 @@ fn freelance_rate(args: &Args) -> Result<Output> {
         json!({
             "income": clean(income),
             "expenses": clean(expenses),
-            "taxRate": clean(tax),
-            "profitBuffer": clean(profit),
-            "workingWeeks": clean(working_weeks),
-            "billableHours": clean(billable_hours),
-            "preTaxIncome": clean(pre_tax),
-            "annualRevenue": clean(needed),
-            "hourlyRate": clean(hourly),
-            "dayRate": clean(day),
-            "monthlyRevenue": clean(needed / 12.0),
+            "tax_rate": clean(tax),
+            "profit_buffer": clean(profit),
+            "working_weeks": clean(working_weeks),
+            "billable_hours": clean(billable_hours),
+            "pre_tax_income": clean(pre_tax),
+            "annual_revenue": clean(needed),
+            "hourly_rate": clean(hourly),
+            "day_rate": clean(day),
+            "monthly_revenue": clean(needed / 12.0),
         }),
     ))
 }
@@ -794,8 +794,8 @@ mod tests {
             json!({ "fixed_costs": 10000, "price": 50, "variable_cost": 30 }),
         )
         .unwrap();
-        close(&out.data["breakEvenUnits"], 500.0, 1e-9);
-        close(&out.data["breakEvenRevenue"], 25000.0, 1e-9);
+        close(&out.data["break_even_units"], 500.0, 1e-9);
+        close(&out.data["break_even_revenue"], 25000.0, 1e-9);
         assert!(
             run(
                 "break-even-calculator",
@@ -814,7 +814,7 @@ mod tests {
             json!({ "sales": 20000, "rate": 5, "base": 3000 }),
         )
         .unwrap();
-        close(&out.data["totalEarnings"], 4000.0, 1e-9);
+        close(&out.data["total_earnings"], 4000.0, 1e-9);
         assert!(
             run(
                 "commission-calculator",
@@ -835,14 +835,14 @@ mod tests {
         )
         .unwrap();
         close(&out.data["roi"], 50.0, 1e-9);
-        close(&out.data["annualizedRoi"], 22.4744871392, 1e-8);
+        close(&out.data["annualized_roi"], 22.4744871392, 1e-8);
         let out = run(
             "roas-calculator",
             json!({ "revenue": 5000, "spend": 1000, "margin": 40 }),
         )
         .unwrap();
         close(&out.data["roas"], 5.0, 1e-9);
-        close(&out.data["breakEvenRoas"], 2.5, 1e-9);
+        close(&out.data["break_even_roas"], 2.5, 1e-9);
         let out = run(
             "cpm-calculator",
             json!({ "cost": 500, "impressions": 100000 }),
@@ -865,7 +865,7 @@ mod tests {
         .unwrap();
         close(&out.data["rate"], 2.5, 1e-9);
         let out = run("freelance-rate-calculator", json!({ "income": 75000, "expenses": 5000, "tax": 25, "hours_per_week": 30, "weeks_off": 6 })).unwrap();
-        close(&out.data["hourlyRate"], 105000.0 / 1380.0, 1e-9);
+        close(&out.data["hourly_rate"], 105000.0 / 1380.0, 1e-9);
     }
 
     #[test]

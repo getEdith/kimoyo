@@ -56,6 +56,8 @@
               ./Cargo.lock
               ./src
               ./assets
+              ./docs/formats.md
+              ./docs/limitations.md
             ];
           };
           cargoLock.lockFile = ./Cargo.lock;

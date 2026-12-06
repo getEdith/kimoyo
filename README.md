@@ -3,13 +3,13 @@
 Hundreds of file, image, PDF, audio, data and developer tools in one small native
 binary, with a built-in MCP server so AI agents can use them.
 
-Resize and convert images, merge and encrypt PDFs, trim audio, mute or trim
-videos, convert CSV to JSON, sign JWTs, generate QR codes, invoices and favicons,
+Resize and convert images (HEIC included), merge and encrypt PDFs, convert
+audio to MP3 or Opus, compress or take frames from videos, convert CSV to JSON, sign JWTs, generate QR codes, invoices and favicons,
 and a few hundred more, all locally. Nothing is uploaded and nothing shells out
 to ffmpeg, ImageMagick, Ghostscript or qpdf: every format is handled by Rust
 code inside the binary.
 
-**421 tools and 877 aliases** across images, PDF, audio and video, data, text,
+**445 tools and 994 aliases** across images, PDF, audio and video, data, text,
 developer utilities, design, files, security, business documents, social media
 and calculators. Site: [kimoyo.pulkit.page](https://kimoyo.pulkit.page).
 
@@ -134,12 +134,23 @@ and Gemini CLI, whichever are installed. For any other client:
 }
 ```
 
-By default the server exposes three small tools, `search_tools`,
-`describe_tool` and `run_tool`, so an agent can reach every tool without
-loading hundreds of schemas into its context. `kimoyo mcp --tools all` or
-`--tools pdf,image` exposes tools directly instead. Arguments are validated
-strictly against each tool's schema, and results carry structured JSON plus
-links to every file written. See [docs/mcp.md](docs/mcp.md).
+In Claude Code you can also install it as a plugin, which adds a short skill on
+when to reach for Kimoyo:
+
+```text
+/plugin marketplace add pulkitxm/kimoyo
+/plugin install kimoyo@kimoyo
+```
+
+By default the server exposes four small tools, `search_tools`,
+`describe_tool`, `run_tool` and `run_pipeline`, so an agent can reach every
+tool without loading hundreds of schemas into its context. `--tools pdf,image`
+exposes tools directly instead. Arguments are validated strictly against each
+tool's schema, and results carry structured JSON, links to every file written
+and an image preview of images, SVGs and PDFs, so the agent can see what it
+made. Large results are saved to a file instead of flooding the context, long
+jobs report progress and can be cancelled, and existing files are only
+replaced with `overwrite: true`. See [docs/mcp.md](docs/mcp.md).
 
 ## What is inside
 
@@ -147,7 +158,7 @@ links to every file written. See [docs/mcp.md](docs/mcp.md).
 | --- | --- |
 | [Images](docs/tools/image.md) | Convert, compress, resize, crop, rotate, filters and adjustments, lossless metadata removal, watermarks, memes, background and green-screen removal, GIFs, contact sheets |
 | [PDF](docs/tools/pdf.md) | Merge, split, reorder, rotate, compress, AES-256 protect and unlock, watermark, page numbers, Bates, n-up, booklets, render to images, extract text and images, Markdown, DOCX and PPTX to PDF |
-| [Audio and video](docs/tools/media.md) | Decode MP3, AAC, ALAC, FLAC, Vorbis and AIFF; trim, fade, normalize to LUFS, tempo and pitch, waveforms, spectrograms, generators; lossless MP4 and MOV trim, mute, rotate, speed and audio extraction |
+| [Audio and video](docs/tools/media.md) | Decode MP3, AAC, ALAC, FLAC, Vorbis, Opus, WavPack and AIFF and write MP3, AAC, Opus and Vorbis; tags and cover art; trim, fade, normalize to LUFS, tempo and pitch, waveforms, spectrograms, generators; MP4, MOV, MKV, WebM and AVI with H.264, HEVC, AV1, VP9 and ProRes: frames, thumbnails, GIFs, resize, crop, compress, lossless trim, mute, rotate, speed and audio extraction |
 | [Data](docs/tools/data.md) | JSON, CSV, YAML, TOML, XML and SQL formatting, validation and conversion, JSONPath, JSON Schema, TypeScript types, statistics, charts, mock data, XLSX to CSV |
 | [Developer](docs/tools/developer.md) | Regex, JWT sign and verify, UUIDs, encodings, URLs, HTML and CSS formatting, timestamps, cron, curl to code, gitignore, semver, subnets |
 | [Text](docs/tools/text.md) | Counts and readability, case conversion, line tools, extraction, diffs, Markdown, cleaning, slugs |

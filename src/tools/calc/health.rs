@@ -167,13 +167,13 @@ fn bmi(args: &Args) -> Result<Output> {
         json!({
             "bmi": clean(value),
             "category": category,
-            "weightKg": clean(kg),
-            "heightM": clean(meters),
-            "healthyMin": clean(low_shown),
-            "healthyMax": clean(high_shown),
-            "healthyUnit": unit,
-            "bmiPrime": clean(value / 25.0),
-            "ponderalIndex": clean(kg / meters.powi(3)),
+            "weight_kg": clean(kg),
+            "height_m": clean(meters),
+            "healthy_min": clean(low_shown),
+            "healthy_max": clean(high_shown),
+            "healthy_unit": unit,
+            "bmi_prime": clean(value / 25.0),
+            "ponderal_index": clean(kg / meters.powi(3)),
         }),
     ))
 }
@@ -228,7 +228,7 @@ fn calories(args: &Args) -> Result<Output> {
             note.to_owned(),
         ]);
         targets.push(
-            json!({ "goal": label, "calories": value.round(), "belowSafeMinimum": value < floor }),
+            json!({ "goal": label, "calories": value.round(), "below_safe_minimum": value < floor }),
         );
     }
     let text = format!(
@@ -245,7 +245,7 @@ fn calories(args: &Args) -> Result<Output> {
     );
     Ok(Output::with(
         text,
-        json!({ "bmr": clean(bmr), "tdee": clean(tdee), "activity": activity, "activityFactor": factor, "weightKg": clean(kg), "heightCm": clean(cm), "age": age, "targets": targets }),
+        json!({ "bmr": clean(bmr), "tdee": clean(tdee), "activity": activity, "activity_factor": factor, "weight_kg": clean(kg), "height_cm": clean(cm), "age": age, "targets": targets }),
     ))
 }
 
@@ -416,10 +416,10 @@ fn pace(args: &Args) -> Result<Output> {
             "unit": unit,
             "seconds": clean(seconds),
             "time": clock(seconds),
-            "pacePerKm": clock(per_km),
-            "pacePerMile": clock(per_mile),
-            "paceSecondsPerKm": clean(per_km),
-            "paceSecondsPerMile": clean(per_mile),
+            "pace_per_km": clock(per_km),
+            "pace_per_mile": clock(per_mile),
+            "pace_seconds_per_km": clean(per_km),
+            "pace_seconds_per_mile": clean(per_mile),
             "kmh": clean(kmh),
             "mph": clean(mph),
             "predictions": predictions,
@@ -473,16 +473,16 @@ fn fuel_cost(args: &Args) -> Result<Output> {
         report(&lines),
         json!({
             "distance": clean(distance),
-            "distanceUnit": distance_unit,
+            "distance_unit": distance_unit,
             "km": clean(km),
-            "litersPer100Km": clean(l_per_100),
+            "liters_per100_km": clean(l_per_100),
             "liters": clean(liters),
-            "usGallons": clean(liters / LITERS_PER_GALLON),
+            "us_gallons": clean(liters / LITERS_PER_GALLON),
             "cost": clean(cost),
-            "costPerKm": clean(cost / km),
-            "costPerMile": clean(cost / km * KM_PER_MILE),
+            "cost_per_km": clean(cost / km),
+            "cost_per_mile": clean(cost / km * KM_PER_MILE),
             "passengers": passengers as u32,
-            "costPerPerson": clean(cost / passengers),
+            "cost_per_person": clean(cost / passengers),
         }),
     ))
 }
@@ -514,7 +514,7 @@ fn electricity(args: &Args) -> Result<Output> {
     let text = table(&["period", "energy", "cost"], &rows);
     Ok(Output::with(
         text,
-        json!({ "watts": clean(watts), "hoursPerDay": clean(hours), "rate": clean(rate), "quantity": quantity as u32, "periods": Value::Object(data) }),
+        json!({ "watts": clean(watts), "hours_per_day": clean(hours), "rate": clean(rate), "quantity": quantity as u32, "periods": Value::Object(data) }),
     ))
 }
 
@@ -565,7 +565,7 @@ mod tests {
             json!({ "distance": 10, "time": "50:00" }),
         )
         .unwrap();
-        assert_eq!(out.data["pacePerKm"], "5:00");
+        assert_eq!(out.data["pace_per_km"], "5:00");
         close(&out.data["kmh"], 12.0, 1e-9);
         let out = run(
             "pace-calculator",
@@ -617,8 +617,8 @@ mod tests {
             out.text
         );
         let out = run("pace-calculator", json!({ "distance": 5, "time": "1h 5m" })).unwrap();
-        assert_eq!(out.data["pacePerKm"], "13:00");
-        assert_eq!(out.data["pacePerMile"], "20:55");
+        assert_eq!(out.data["pace_per_km"], "13:00");
+        assert_eq!(out.data["pace_per_mile"], "20:55");
         let out = run(
             "pace-calculator",
             json!({ "distance": 42.195, "pace": "5:00" }),

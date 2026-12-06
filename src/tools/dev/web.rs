@@ -305,17 +305,17 @@ fn url_parse(args: &Args) -> Result<Output> {
         .collect();
     let data = json!({
         "href": url.as_str(),
-        "schemeAssumed": assumed,
+        "scheme_assumed": assumed,
         "scheme": url.scheme(),
         "username": if url.username().is_empty() { None } else { Some(decode_str(url.username(), false)) },
         "password": url.password().map(|password| decode_str(password, false)),
         "host": url.host_str(),
-        "hostType": host_kind,
+        "host_type": host_kind,
         "port": url.port(),
-        "effectivePort": url.port_or_known_default(),
+        "effective_port": url.port_or_known_default(),
         "origin": url.origin().ascii_serialization(),
         "path": url.path(),
-        "pathSegments": segments,
+        "path_segments": segments,
         "query": url.query(),
         "params": params,
         "fragment": url.fragment(),
@@ -327,7 +327,7 @@ fn url_parse(args: &Args) -> Result<Output> {
         ("Username", "username"),
         ("Password", "password"),
         ("Host", "host"),
-        ("Port", "effectivePort"),
+        ("Port", "effective_port"),
         ("Origin", "origin"),
         ("Path", "path"),
         ("Query", "query"),
@@ -486,13 +486,13 @@ fn url_clean(args: &Args) -> Result<Output> {
         format!("{cleaned}{tail}")
     });
     if urls.is_empty() {
-        return Err(invalid("no http or https URL found in the text"));
+        return Err(anyhow::anyhow!("no http or https URL found in the text"));
     }
     removed.sort();
     removed.dedup();
     Ok(Output::with(
         result.clone().into_owned(),
-        json!({ "result": result, "urls": urls, "removedParams": removed }),
+        json!({ "result": result, "urls": urls, "removed_params": removed }),
     ))
 }
 
@@ -825,8 +825,8 @@ fn github_url_parse(args: &Args) -> Result<Output> {
     let mut links = Map::new();
     let mut link = |name: &str, value: String| drop(links.insert(name.to_owned(), json!(value)));
     link("repo", base.clone());
-    link("httpsClone", format!("{base}.git"));
-    link("sshClone", format!("git@github.com:{owner}/{repo}.git"));
+    link("https_clone", format!("{base}.git"));
+    link("ssh_clone", format!("git@github.com:{owner}/{repo}.git"));
     link(
         "api",
         format!("https://api.github.com/repos/{owner}/{repo}"),
@@ -857,7 +857,7 @@ fn github_url_parse(args: &Args) -> Result<Output> {
     if let Some(number) = number {
         let section = if kind == "pull" { "pulls" } else { "issues" };
         link(
-            "apiItem",
+            "api_item",
             format!("https://api.github.com/repos/{owner}/{repo}/{section}/{number}"),
         );
         if kind == "pull" {
@@ -957,12 +957,12 @@ mod tests {
         assert_eq!(out.data["host"], "xn--r8jz45g.jp");
         assert_eq!(out.data["port"], 8443);
         assert_eq!(out.data["password"], "pa ss");
-        assert_eq!(out.data["pathSegments"], json!(["a", "b c"]));
+        assert_eq!(out.data["path_segments"], json!(["a", "b c"]));
         assert_eq!(out.data["params"][1]["value"], "two words");
         assert_eq!(out.data["fragment"], "frag");
         let out = run("url-parse", json!({ "url": "example.com/path" })).unwrap();
-        assert_eq!(out.data["schemeAssumed"], true);
-        assert_eq!(out.data["effectivePort"], 443);
+        assert_eq!(out.data["scheme_assumed"], true);
+        assert_eq!(out.data["effective_port"], 443);
     }
 
     #[test]
@@ -977,7 +977,7 @@ mod tests {
             "See https://shop.example.com/item?id=42&color=red#top."
         );
         assert_eq!(
-            out.data["removedParams"],
+            out.data["removed_params"],
             json!(["fbclid", "utm_medium", "utm_source"])
         );
         let out = run(
@@ -992,6 +992,11 @@ mod tests {
         )
         .unwrap();
         assert_eq!(out.text, "https://x.com/?gclid=1");
+        let none = run("url-clean", json!({ "text": "no links here" })).unwrap_err();
+        assert_eq!(
+            crate::spec::ErrorKind::of(&none),
+            crate::spec::ErrorKind::Failed
+        );
     }
 
     #[test]
@@ -1070,7 +1075,7 @@ mod tests {
         .unwrap();
         assert_eq!(out.data["repo"], "tokio");
         assert_eq!(
-            out.data["links"]["httpsClone"],
+            out.data["links"]["https_clone"],
             "https://github.com/tokio-rs/tokio.git"
         );
         let out = run(
@@ -1124,23 +1129,23 @@ mod tests {
         let data = |url: &str| run("url-parse", json!({ "url": url })).unwrap().data;
         let ipv6 = data("http://[::1]:80/");
         assert_eq!(ipv6["host"], "[::1]");
-        assert_eq!(ipv6["hostType"], "ipv6");
+        assert_eq!(ipv6["host_type"], "ipv6");
         assert_eq!(ipv6["port"], Value::Null);
-        assert_eq!(ipv6["effectivePort"], 80);
+        assert_eq!(ipv6["effective_port"], 80);
         let mail = data("mailto:a@b.co");
         assert_eq!(mail["scheme"], "mailto");
         assert_eq!(mail["path"], "a@b.co");
-        assert_eq!(mail["schemeAssumed"], false);
+        assert_eq!(mail["scheme_assumed"], false);
         let local = data("localhost:3000/api");
         assert_eq!(local["host"], "localhost");
         assert_eq!(local["port"], 3000);
-        assert_eq!(local["schemeAssumed"], true);
+        assert_eq!(local["scheme_assumed"], true);
         let ip = data("http://192.168.0.1:8080/x");
-        assert_eq!(ip["hostType"], "ipv4");
+        assert_eq!(ip["host_type"], "ipv4");
         assert_eq!(ip["origin"], "http://192.168.0.1:8080");
         let unicode = data("https://例え.jp/パス?q=ü#frag");
         assert_eq!(unicode["host"], "xn--r8jz45g.jp");
-        assert_eq!(unicode["pathSegments"], json!(["パス"]));
+        assert_eq!(unicode["path_segments"], json!(["パス"]));
         assert_eq!(unicode["params"][0]["value"], "ü");
         let error = run("url-parse", json!({ "url": "http://exa mple.com" })).unwrap_err();
         assert!(error.downcast_ref::<crate::spec::Invalid>().is_some());
@@ -1239,12 +1244,12 @@ mod tests {
         );
         let short = data("o/r");
         assert_eq!(short["type"], "repo");
-        assert_eq!(short["links"]["sshClone"], "git@github.com:o/r.git");
+        assert_eq!(short["links"]["ssh_clone"], "git@github.com:o/r.git");
         let issue = data("https://www.github.com/o/r/issues/7");
         assert_eq!(issue["type"], "issue");
         assert_eq!(issue["number"], 7);
         assert_eq!(
-            issue["links"]["apiItem"],
+            issue["links"]["api_item"],
             "https://api.github.com/repos/o/r/issues/7"
         );
         let tree = data("https://github.com/o/r/tree/dev/src%20dir");

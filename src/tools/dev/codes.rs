@@ -498,7 +498,7 @@ fn code_points(args: &Args) -> Result<Output> {
     let result = codes.join(" ");
     Ok(Output::with(
         result.clone(),
-        json!({ "direction": "encode", "result": result, "codePoints": codes }),
+        json!({ "direction": "encode", "result": result, "code_points": codes }),
     ))
 }
 
@@ -631,11 +631,11 @@ fn unicode_inspect(args: &Args) -> Result<Output> {
         rows.push(json!({
             "index": index,
             "char": c.to_string(),
-            "codePoint": format!("U+{code:04X}"),
+            "code_point": format!("U+{code:04X}"),
             "decimal": code,
             "name": name,
             "category": category_code(category),
-            "categoryName": format!("{category:?}").to_title_case(),
+            "category_name": format!("{category:?}").to_title_case(),
             "utf8": utf8.join(" "),
             "utf16": utf16.join(" "),
             "html": format!("&#x{code:X};"),
@@ -659,8 +659,8 @@ fn unicode_inspect(args: &Args) -> Result<Output> {
         json!({
             "characters": rows.len(),
             "graphemes": graphemes,
-            "utf8Bytes": text.len(),
-            "utf16Units": text.encode_utf16().count(),
+            "utf8_bytes": text.len(),
+            "utf16_units": text.encode_utf16().count(),
             "chars": rows,
         }),
     ))
@@ -873,7 +873,7 @@ mod tests {
         assert_eq!(out.data["chars"][2]["utf16"], "D83D DE00");
         assert_eq!(out.data["chars"][2]["name"], "GRINNING FACE");
         assert_eq!(out.data["chars"][3]["name"], "<control> LINE FEED");
-        assert_eq!(out.data["utf16Units"], 5);
+        assert_eq!(out.data["utf16_units"], 5);
     }
 
     #[test]
@@ -1051,7 +1051,7 @@ mod tests {
         let out = run("unicode-inspect", json!({ "text": "👩‍💻" })).unwrap();
         assert_eq!(out.data["characters"], 3);
         assert_eq!(out.data["graphemes"], 1);
-        assert_eq!(out.data["utf8Bytes"], 11);
+        assert_eq!(out.data["utf8_bytes"], 11);
         assert_eq!(out.data["chars"][1]["name"], "ZERO WIDTH JOINER");
         let out = run("ascii-table", json!({ "range": "printable" })).unwrap();
         assert_eq!(out.data["count"], 95);

@@ -6,7 +6,7 @@ use anyhow::{Context, Result};
 use serde_json::{Map, Value, json};
 use ttf_parser::name_id;
 
-use super::render::{self, Face, Metrics, esc, invalid, num};
+use super::render::{self, Face, Metrics, esc, invalid, num, unsupported};
 use crate::output::{self, Output};
 use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, file, flag, int, out, short};
@@ -117,7 +117,7 @@ fn font_inspector(args: &Args) -> Result<Output> {
     let input = args.path("input")?;
     let data = fs::read(&input).with_context(|| format!("failed to read {}", input.display()))?;
     if data.starts_with(b"wOFF") || data.starts_with(b"wOF2") {
-        return Err(invalid(
+        return Err(unsupported(
             "WOFF and WOFF2 fonts are compressed; convert them to TTF or OTF first",
         ));
     }
@@ -130,7 +130,7 @@ fn font_inspector(args: &Args) -> Result<Output> {
         )));
     }
     let face = ttf_parser::Face::parse(&data, index).map_err(|error| {
-        invalid(format!(
+        unsupported(format!(
             "{} is not a readable font: {error}",
             input.display()
         ))
@@ -336,7 +336,7 @@ fn specimen(
         .faces()
         .find(|info| info.index == index)
         .or_else(|| db.faces().next())
-        .ok_or_else(|| invalid("the font has no usable face"))?;
+        .ok_or_else(|| unsupported("the font has no usable face"))?;
     let css_family = info
         .families
         .first()
@@ -453,6 +453,7 @@ mod tests {
         assert_eq!(specimen.width(), 1600);
         let bad = dir.path().join("bad.ttf");
         fs::write(&bad, b"not a font at all").unwrap();
-        assert!(run("font-inspector", json!({ "input": bad.to_string_lossy() })).is_err());
+        let error = run("font-inspector", json!({ "input": bad.to_string_lossy() })).unwrap_err();
+        assert!(error.downcast_ref::<crate::spec::Unsupported>().is_some());
     }
 }

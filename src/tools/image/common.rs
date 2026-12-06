@@ -18,6 +18,7 @@ use image::{
 };
 use serde_json::{Map, Value, json};
 
+use super::formats;
 use crate::output::{self, Output};
 use crate::spec::{Args, Invalid};
 
@@ -26,6 +27,10 @@ pub const OUT_HELP: &str = "Output file, or a folder when several inputs are giv
 
 pub fn invalid(message: impl Into<String>) -> anyhow::Error {
     anyhow::Error::new(Invalid(message.into()))
+}
+
+pub fn unsupported_input(message: impl Into<String>) -> anyhow::Error {
+    crate::spec::unsupported(message)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,10 +49,14 @@ pub enum Format {
     Farbfeld,
     Dds,
     Avif,
+    Heic,
+    Psd,
+    Jpeg2000,
+    Exr,
+    Icns,
 }
 
-pub const READABLE: &str =
-    "PNG, JPEG, WebP, AVIF, GIF, BMP, TIFF, ICO, QOI, TGA, PNM, HDR, farbfeld or DDS";
+pub const READABLE: &str = "PNG, JPEG, WebP, AVIF, HEIC/HEIF, GIF, BMP, TIFF, ICO, ICNS, PSD, JPEG 2000, OpenEXR, QOI, TGA, PNM, HDR, farbfeld or DDS";
 pub const WRITABLE: &str = "png, jpg, webp, gif, bmp, tiff, ico, qoi, tga, ppm, hdr or ff";
 
 impl Format {
@@ -67,6 +76,7 @@ impl Format {
             ImageFormat::Farbfeld => Self::Farbfeld,
             ImageFormat::Dds => Self::Dds,
             ImageFormat::Avif => Self::Avif,
+            ImageFormat::OpenExr => Self::Exr,
             _ => return None,
         })
     }
@@ -87,6 +97,11 @@ impl Format {
             "ff" | "farbfeld" => Self::Farbfeld,
             "dds" => Self::Dds,
             "avif" => Self::Avif,
+            "heic" | "heif" | "hif" | "heics" | "heifs" => Self::Heic,
+            "psd" | "psb" => Self::Psd,
+            "jp2" | "j2k" | "j2c" | "jpc" | "jpf" | "jpx" | "jpg2" => Self::Jpeg2000,
+            "exr" => Self::Exr,
+            "icns" => Self::Icns,
             _ => return None,
         })
     }
@@ -107,6 +122,11 @@ impl Format {
             Self::Farbfeld => "ff",
             Self::Dds => "dds",
             Self::Avif => "avif",
+            Self::Heic => "heic",
+            Self::Psd => "psd",
+            Self::Jpeg2000 => "jp2",
+            Self::Exr => "exr",
+            Self::Icns => "icns",
         }
     }
 
@@ -115,6 +135,7 @@ impl Format {
             Self::Jpeg => "jpeg",
             Self::Pnm => "pnm",
             Self::Farbfeld => "farbfeld",
+            Self::Jpeg2000 => "jpeg2000",
             other => other.ext(),
         }
     }
@@ -123,8 +144,8 @@ impl Format {
         !matches!(self, Self::Jpeg | Self::Pnm | Self::Hdr)
     }
 
-    pub const fn image_format(self) -> ImageFormat {
-        match self {
+    pub const fn image_format(self) -> Option<ImageFormat> {
+        Some(match self {
             Self::Png => ImageFormat::Png,
             Self::Jpeg => ImageFormat::Jpeg,
             Self::Webp => ImageFormat::WebP,
@@ -139,15 +160,26 @@ impl Format {
             Self::Farbfeld => ImageFormat::Farbfeld,
             Self::Dds => ImageFormat::Dds,
             Self::Avif => ImageFormat::Avif,
-        }
+            Self::Exr => ImageFormat::OpenExr,
+            Self::Heic | Self::Psd | Self::Jpeg2000 | Self::Icns => return None,
+        })
     }
 
     pub const fn writable(self) -> bool {
-        !matches!(self, Self::Dds | Self::Avif)
+        !matches!(
+            self,
+            Self::Dds
+                | Self::Avif
+                | Self::Heic
+                | Self::Psd
+                | Self::Jpeg2000
+                | Self::Exr
+                | Self::Icns
+        )
     }
 
     pub const fn output_for(self, needs_alpha: bool) -> Self {
-        if (needs_alpha && !self.alpha()) || matches!(self, Self::Ico | Self::Dds | Self::Avif) {
+        if (needs_alpha && !self.alpha()) || matches!(self, Self::Ico) || !self.writable() {
             Self::Png
         } else {
             self
@@ -155,9 +187,9 @@ impl Format {
     }
 }
 
-pub fn is_avif(head: &[u8]) -> bool {
+fn ftyp_brands(head: &[u8]) -> Vec<[u8; 4]> {
     if head.get(4..8) != Some(b"ftyp".as_slice()) {
-        return false;
+        return Vec::new();
     }
     let declared = head
         .get(0..4)
@@ -166,36 +198,78 @@ pub fn is_avif(head: &[u8]) -> bool {
     let end = declared.clamp(12, head.len().max(12)).min(head.len());
     let major = head
         .get(8..12)
-        .and_then(|brand| <&[u8; 4]>::try_from(brand).ok());
+        .and_then(|brand| <[u8; 4]>::try_from(brand).ok());
     let compatible = head.get(16..end).unwrap_or_default().as_chunks::<4>().0;
     major
         .into_iter()
-        .chain(compatible)
+        .chain(compatible.iter().copied())
+        .collect()
+}
+
+pub fn is_avif(head: &[u8]) -> bool {
+    ftyp_brands(head)
+        .iter()
         .any(|brand| brand == b"avif" || brand == b"avis")
 }
 
-pub fn sniff(head: &[u8]) -> Option<ImageFormat> {
+pub fn is_heif(head: &[u8]) -> bool {
+    ftyp_brands(head).iter().any(|brand| {
+        matches!(
+            brand,
+            b"heic" | b"heix" | b"heim" | b"heis" | b"hevc" | b"hevx" | b"mif1" | b"msf1"
+        )
+    })
+}
+
+pub fn sniff(head: &[u8]) -> Option<Format> {
     if is_avif(head) {
-        Some(ImageFormat::Avif)
+        Some(Format::Avif)
+    } else if is_heif(head) {
+        Some(Format::Heic)
+    } else if head.starts_with(b"8BPS") {
+        Some(Format::Psd)
+    } else if head.starts_with(b"\x00\x00\x00\x0cjP  ") || head.starts_with(b"\xff\x4f\xff\x51") {
+        Some(Format::Jpeg2000)
+    } else if head.starts_with(b"icns") {
+        Some(Format::Icns)
     } else {
-        image::guess_format(head).ok()
+        image::guess_format(head).ok().and_then(Format::from_image)
     }
 }
 
 pub fn decoder_for<'a, R: BufRead + Seek + 'a>(
     reader: R,
-    format: ImageFormat,
+    format: Format,
 ) -> ImageResult<Box<dyn ImageDecoder + 'a>> {
-    if format == ImageFormat::Avif {
-        return Ok(Box::new(av1oxide_image::AvifDecoder::new(reader)?));
+    match format {
+        Format::Avif => Ok(Box::new(av1oxide_image::AvifDecoder::new(reader)?)),
+        Format::Heic => formats::heic(reader),
+        Format::Psd => formats::psd(reader),
+        Format::Jpeg2000 => formats::jpeg2000(reader),
+        Format::Exr => formats::exr(reader),
+        Format::Icns => formats::icns(reader),
+        Format::Ico => formats::ico(reader),
+        other => match other.image_format() {
+            Some(known) => Ok(Box::new(
+                ImageReader::with_format(reader, known).into_decoder()?,
+            )),
+            None => Err(image::ImageError::Unsupported(
+                image::error::UnsupportedError::from_format_and_kind(
+                    image::error::ImageFormatHint::Unknown,
+                    image::error::UnsupportedErrorKind::GenericFeature(other.name().to_owned()),
+                ),
+            )),
+        },
     }
-    Ok(Box::new(
-        ImageReader::with_format(reader, format).into_decoder()?,
-    ))
 }
 
-pub fn decode_bytes(bytes: &[u8], format: ImageFormat) -> ImageResult<DynamicImage> {
+pub fn decode_bytes(bytes: &[u8], format: Format) -> ImageResult<DynamicImage> {
     DynamicImage::from_decoder(decoder_for(Cursor::new(bytes), format)?)
+}
+
+pub fn from_path(path: &Path) -> Option<Format> {
+    path.extension()
+        .and_then(|ext| Format::from_name(&ext.to_string_lossy()))
 }
 
 fn open_decoder(path: &Path) -> Result<(Format, Box<dyn ImageDecoder>)> {
@@ -204,14 +278,10 @@ fn open_decoder(path: &Path) -> Result<(Format, Box<dyn ImageDecoder>)> {
     let head = reader
         .fill_buf()
         .with_context(|| format!("failed to read {}", path.display()))?;
-    let format = sniff(head)
-        .or_else(|| ImageFormat::from_path(path).ok())
-        .and_then(|format| Format::from_image(format).map(|known| (format, known)));
-    let Some((image_format, format)) = format else {
+    let Some(format) = sniff(head).or_else(|| from_path(path)) else {
         return Err(unsupported(path));
     };
-    let decoder = decoder_for(reader, image_format)
-        .map_err(|error| invalid(format!("cannot decode {}: {error}", path.display())))?;
+    let decoder = decoder_for(reader, format).map_err(|error| undecodable(path, &error))?;
     Ok((format, decoder))
 }
 
@@ -219,8 +289,18 @@ pub fn detect(path: &Path) -> Result<Format> {
     open_decoder(path).map(|(format, _)| format)
 }
 
+fn undecodable(path: &Path, error: &image::ImageError) -> anyhow::Error {
+    if let image::ImageError::Limits(_) = error {
+        return invalid(format!(
+            "{} is too large to decode: {error}",
+            path.display()
+        ));
+    }
+    crate::spec::unsupported(format!("cannot decode {}: {error}", path.display()))
+}
+
 fn unsupported(path: &Path) -> anyhow::Error {
-    invalid(format!(
+    crate::spec::unsupported(format!(
         "{} is not a supported image ({READABLE})",
         path.display()
     ))
@@ -230,8 +310,8 @@ pub fn load(path: &Path) -> Result<DynamicImage> {
     let (_, mut decoder) = open_decoder(path)?;
     crate::tools::guard_decoder(&mut decoder, &path.display().to_string())?;
     let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
-    let mut image = DynamicImage::from_decoder(decoder)
-        .map_err(|error| invalid(format!("cannot decode {}: {error}", path.display())))?;
+    let mut image =
+        DynamicImage::from_decoder(decoder).map_err(|error| undecodable(path, &error))?;
     image.apply_orientation(orientation);
     Ok(image)
 }
@@ -542,7 +622,13 @@ pub fn encode(image: &DynamicImage, format: Format, options: Encoding) -> Result
             bytes = write_with(&DynamicImage::ImageRgb32F(linear), ImageFormat::Hdr)
                 .with_context(failed)?;
         }
-        Format::Dds | Format::Avif => {
+        Format::Dds
+        | Format::Avif
+        | Format::Heic
+        | Format::Psd
+        | Format::Jpeg2000
+        | Format::Exr
+        | Format::Icns => {
             return Err(invalid(format!(
                 "{} can be read but not written; use one of {WRITABLE}",
                 format.name().to_ascii_uppercase()
@@ -704,6 +790,7 @@ pub fn map_each(
 ) -> Result<Output> {
     let inputs = inputs_of(args);
     let mut formats = Vec::with_capacity(inputs.len());
+    let mut sources = Vec::with_capacity(inputs.len());
     for input in &inputs {
         let detected = detect(input)?;
         let format = if inputs.len() == 1 {
@@ -712,6 +799,7 @@ pub fn map_each(
             detected.output_for(needs_alpha)
         };
         formats.push(format);
+        sources.push(detected);
     }
     let ext_of = |path: &Path| {
         inputs
@@ -721,19 +809,47 @@ pub fn map_each(
             .map_or("png", |format| format.ext())
             .to_owned()
     };
-    let targets = output::targets(args, &inputs, suffix, &ext_of);
-    let jobs: Vec<(&PathBuf, &PathBuf, Format)> = inputs
+    let targets = output::targets(args, &inputs, suffix, &ext_of)?;
+    let jobs: Vec<(&PathBuf, &PathBuf, Format, Format)> = inputs
         .iter()
         .zip(&targets)
-        .zip(formats.iter().copied())
-        .map(|((input, target), format)| (input, target, format))
+        .zip(formats.iter().copied().zip(sources.iter().copied()))
+        .map(|((input, target), (format, detected))| (input, target, format, detected))
         .collect();
-    let results = parallel(&jobs, |(input, target, format)| {
+    let results = parallel(&jobs, |(input, target, format, detected)| {
+        let per_frame = |image: DynamicImage| process(image, input);
+        if let Some(animated) = super::animation::transform(input, *detected, *format, &per_frame)?
+        {
+            output::write(target, &animated.bytes)?;
+            return Ok((
+                (animated.width, animated.height, *format),
+                animated.frames,
+                None,
+            ));
+        }
+        let warning = super::animation::first_frame_warning(input, *detected, *format)?;
         let processed = process(load(input)?, input)?;
         save(&processed, target, *format, Encoding::default())?;
-        Ok((processed.width(), processed.height(), *format))
+        Ok(((processed.width(), processed.height(), *format), 1, warning))
     })?;
-    Ok(Output::written(&targets, summary(&results)))
+    let sizes: Vec<(u32, u32, Format)> = results.iter().map(|(size, _, _)| *size).collect();
+    let mut extra = summary(&sizes);
+    let frames: Vec<usize> = results.iter().map(|(_, frames, _)| *frames).collect();
+    if frames.iter().any(|count| *count > 1) {
+        if let Some(object) = extra.as_object_mut() {
+            let value = match frames.as_slice() {
+                [single] => json!(single),
+                many => json!(many),
+            };
+            drop(object.insert("frames".to_owned(), value));
+        }
+    }
+    let warnings = results
+        .into_iter()
+        .filter_map(|(_, _, warning)| warning)
+        .collect();
+    super::animation::attach(&mut extra, warnings);
+    Ok(Output::written(&targets, extra))
 }
 
 pub fn summary(results: &[(u32, u32, Format)]) -> Value {

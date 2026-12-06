@@ -265,7 +265,7 @@ fn folder_inspector(args: &Args) -> Result<Output> {
         lines.join("\n"),
         json!({
             "path": root.display().to_string(),
-            "files": files,
+            "file_count": files,
             "folders": folders,
             "symlinks": symlinks,
             "empty_files": empty_files,
@@ -410,7 +410,7 @@ mod tests {
             "folder-inspector",
             json!({ "input": dir.path().display().to_string(), "top": 2 }),
         );
-        assert_eq!(output.data["files"], 6);
+        assert_eq!(output.data["file_count"], 6);
         assert_eq!(output.data["bytes"], 5000 + 12 * 4);
         assert_eq!(output.data["largest"][0]["path"], "a/b/c/deep.png");
         assert_eq!(output.data["deepest"][0]["depth"], 4);
@@ -420,7 +420,7 @@ mod tests {
             "folder-inspector",
             json!({ "input": dir.path().display().to_string(), "skip_hidden": true }),
         );
-        assert_eq!(output.data["files"], 5);
+        assert_eq!(output.data["file_count"], 5);
     }
 
     #[test]
@@ -459,7 +459,7 @@ mod tests {
             "folder-inspector",
             json!({ "input": dir.path().display().to_string() }),
         );
-        assert_eq!(output.data["files"], 0);
+        assert_eq!(output.data["file_count"], 0);
         assert_eq!(output.data["folders"], 2);
         assert_eq!(output.data["bytes"], 0);
         assert!(output.data["newest"].is_null());
@@ -479,7 +479,7 @@ mod tests {
                 "folder-inspector",
                 json!({ "input": dir.path().display().to_string() }),
             );
-            assert_eq!(output.data["files"], 1);
+            assert_eq!(output.data["file_count"], 1);
             assert_eq!(output.data["symlinks"], 2);
             let dupes = run(
                 "duplicate-files",

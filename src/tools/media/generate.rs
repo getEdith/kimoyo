@@ -5,17 +5,17 @@ use rand::rngs::StdRng;
 use rand::{Rng as _, SeedableRng as _};
 use serde_json::{Value, json};
 
-use super::common::{BITS, FORMAT, audio_target, frames_at, invalid, seconds};
+use super::common::{BITRATE, BITS, FORMAT, audio_target, frames_at, invalid, seconds};
 use super::dsp::db_to_gain;
 use super::encode::{Spec, Writer, extend};
 use crate::output::Output;
 use crate::registry::{Category, Tool, alias, example};
-use crate::spec::{Args, Param, choice, flag, float, int, out, short};
+use crate::spec::{Args, Param, choice, flag, float, int, short};
 use crate::{aliases, examples, params};
 
 const RATE: Param = int("rate", "Sample rate in Hz", 8_000, 192_000).default("44100");
 const VOLUME: Param = float("volume_db", "Peak level in dBFS", -60.0, 0.0).default("-6");
-const OUTPUT: Param = out("Output audio file (.wav, .flac or .aiff), or a folder");
+const OUTPUT: Param = super::common::OUTPUT;
 
 pub fn tools() -> Vec<Tool> {
     vec![
@@ -50,6 +50,7 @@ pub fn tools() -> Vec<Tool> {
                 RATE,
                 FORMAT,
                 BITS,
+                BITRATE,
                 OUTPUT,
             ],
             tone_generator,
@@ -94,6 +95,7 @@ pub fn tools() -> Vec<Tool> {
                 RATE,
                 FORMAT,
                 BITS,
+                BITRATE,
                 OUTPUT,
             ],
             noise_generator,
@@ -127,6 +129,7 @@ pub fn tools() -> Vec<Tool> {
                 RATE,
                 FORMAT,
                 BITS,
+                BITRATE,
                 OUTPUT,
             ],
             frequency_sweep,
@@ -168,6 +171,7 @@ pub fn tools() -> Vec<Tool> {
                 RATE,
                 FORMAT,
                 BITS,
+                BITRATE,
                 OUTPUT,
             ],
             binaural_beats,
@@ -192,6 +196,7 @@ pub fn tools() -> Vec<Tool> {
                 RATE,
                 FORMAT,
                 BITS,
+                BITRATE,
                 OUTPUT,
             ],
             dtmf_generator,
@@ -228,6 +233,7 @@ pub fn tools() -> Vec<Tool> {
                 RATE,
                 FORMAT,
                 BITS,
+                BITRATE,
                 OUTPUT,
             ],
             metronome,

@@ -1,19 +1,32 @@
 mod analyze;
 mod arrange;
+mod avi;
+mod avi_movie;
+#[cfg(test)]
+mod codec_tests;
+mod codecs;
 mod common;
+mod copy;
 mod decode;
+mod demux;
 mod detect;
 mod dsp;
 mod edit;
 mod encode;
 mod filter;
+#[cfg(test)]
+mod format_tests;
 mod frames;
 mod generate;
 mod h264;
 #[cfg(test)]
 mod h264_tests;
+mod lossy;
+mod mkv;
 mod mp4;
 mod reencode;
+mod synth;
+mod tags;
 #[cfg(test)]
 mod tests;
 pub(crate) mod video;
@@ -33,6 +46,7 @@ pub fn tools() -> Vec<Tool> {
     tools.extend(frames::tools());
     tools.extend(generate::tools());
     tools.extend(reencode::tools());
+    tools.extend(tags::tools());
     tools.extend(video::tools());
     tools
 }

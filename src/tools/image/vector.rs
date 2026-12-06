@@ -8,7 +8,7 @@ use serde_json::json;
 use visioncortex::color_clusters::{HIERARCHICAL_MAX, KeyingAction, Runner, RunnerConfig};
 use visioncortex::{Color, ColorImage, CompoundPath, PathSimplifyMode, PointF64};
 
-use super::common::{invalid, load_rgba, luma};
+use super::common::{load_rgba, luma};
 use crate::output::{self, Output};
 use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, int, out};
@@ -238,7 +238,7 @@ fn image_to_svg(args: &Args) -> Result<Output> {
     }
     let traced = trace(&rgba, args)?;
     if traced.paths == 0 {
-        return Err(invalid(format!(
+        return Err(anyhow::anyhow!(
             "nothing to trace in {}: it is empty or a single flat color{}",
             input.display(),
             if args.str("mode")? == "binary" {
@@ -246,19 +246,21 @@ fn image_to_svg(args: &Args) -> Result<Output> {
             } else {
                 ""
             }
-        )));
+        ));
     }
     let target = output::target(args, Some(&input), "image", "", "svg");
     output::write(&target, traced.svg.as_bytes())?;
-    Ok(Output::written(
-        &[target],
-        json!({
-            "width": rgba.width(),
-            "height": rgba.height(),
-            "paths": traced.paths,
-            "colors": traced.colors,
-            "mode": args.str("mode")?,
-            "curves": args.str("curves")?,
-        }),
-    ))
+    let mut extra = json!({
+        "width": rgba.width(),
+        "height": rgba.height(),
+        "paths": traced.paths,
+        "colors": traced.colors,
+        "mode": args.str("mode")?,
+        "curves": args.str("curves")?,
+    });
+    super::animation::attach(
+        &mut extra,
+        super::animation::still_warnings([input.as_path()]),
+    );
+    Ok(Output::written(&[target], extra))
 }

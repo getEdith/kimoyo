@@ -161,7 +161,7 @@ fn aspect_ratio(args: &Args) -> Result<Output> {
             "Resized",
             format!("{} x {}", num(new_width), num(new_height)),
         ));
-        resized = json!({ "width": clean(new_width), "height": clean(new_height), "heightRounded": new_height.round() });
+        resized = json!({ "width": clean(new_width), "height": clean(new_height), "height_rounded": new_height.round() });
     }
     if let Some(new_height) = args.opt_f64("new_height") {
         let new_width = new_height * ratio;
@@ -169,7 +169,7 @@ fn aspect_ratio(args: &Args) -> Result<Output> {
             "Resized",
             format!("{} x {}", num(new_width), num(new_height)),
         ));
-        resized = json!({ "width": clean(new_width), "height": clean(new_height), "widthRounded": new_width.round() });
+        resized = json!({ "width": clean(new_width), "height": clean(new_height), "width_rounded": new_width.round() });
     }
     Ok(Output::with(
         report(&lines),
@@ -177,11 +177,11 @@ fn aspect_ratio(args: &Args) -> Result<Output> {
             "width": width,
             "height": height,
             "ratio": format!("{a}:{b}"),
-            "ratioWidth": a,
-            "ratioHeight": b,
+            "ratio_width": a,
+            "ratio_height": b,
             "decimal": clean(ratio),
-            "nearestStandard": name,
-            "matchesStandard": exact,
+            "nearest_standard": name,
+            "matches_standard": exact,
             "orientation": orientation,
             "resized": resized,
         }),
@@ -244,12 +244,12 @@ fn resolution(args: &Args) -> Result<Output> {
             "name": named,
             "pixels": pixels,
             "megapixels": clean(megapixels),
-            "aspectRatio": format!("{a}:{b}"),
-            "nearestStandard": standard,
+            "aspect_ratio": format!("{a}:{b}"),
+            "nearest_standard": standard,
             "dpi": dpi,
-            "printInches": { "width": clean(print_w), "height": clean(print_h) },
-            "printCm": { "width": clean(print_w * 2.54), "height": clean(print_h * 2.54) },
-            "uncompressedBytes": bytes,
+            "print_inches": { "width": clean(print_w), "height": clean(print_h) },
+            "print_cm": { "width": clean(print_w * 2.54), "height": clean(print_h * 2.54) },
+            "uncompressed_bytes": bytes,
         }),
     ))
 }
@@ -281,7 +281,7 @@ fn dpi(args: &Args) -> Result<Output> {
         ]);
         return Ok(Output::with(
             text,
-            json!({ "width": width, "height": height, "diagonal": clean(diagonal), "ppi": clean(ppi), "dotPitchMm": clean(pitch), "screenInches": { "width": clean(screen_w), "height": clean(screen_h) }, "diagonalPixels": clean(diagonal_px) }),
+            json!({ "width": width, "height": height, "diagonal": clean(diagonal), "ppi": clean(ppi), "dot_pitch_mm": clean(pitch), "screen_inches": { "width": clean(screen_w), "height": clean(screen_h) }, "diagonal_pixels": clean(diagonal_px) }),
         ));
     }
     let dpi = args.f64("dpi")?;
@@ -307,7 +307,7 @@ fn dpi(args: &Args) -> Result<Output> {
     ]);
     Ok(Output::with(
         text,
-        json!({ "width": width, "height": height, "dpi": clean(dpi), "printInches": { "width": clean(print_w), "height": clean(print_h) }, "printCm": { "width": clean(print_w * 2.54), "height": clean(print_h * 2.54) } }),
+        json!({ "width": width, "height": height, "dpi": clean(dpi), "print_inches": { "width": clean(print_w), "height": clean(print_h) }, "print_cm": { "width": clean(print_w * 2.54), "height": clean(print_h * 2.54) } }),
     ))
 }
 
@@ -333,7 +333,7 @@ mod tests {
         close(&out.data["resized"]["height"], 720.0, 1e-9);
         let out = run("aspect-ratio", json!({ "width": 3440, "height": 1440 })).unwrap();
         assert_eq!(out.data["ratio"], "43:18");
-        assert_eq!(out.data["nearestStandard"], "21:9");
+        assert_eq!(out.data["nearest_standard"], "21:9");
         let out = run(
             "resolution-calculator",
             json!({ "width": 3840, "height": 2160 }),
@@ -352,7 +352,7 @@ mod tests {
             json!({ "width": 3000, "height": 2000, "dpi": 300 }),
         )
         .unwrap();
-        close(&out.data["printInches"]["width"], 10.0, 1e-12);
+        close(&out.data["print_inches"]["width"], 10.0, 1e-12);
         assert!(run("dpi-calculator", json!({ "width": 10, "height": 10 })).is_err());
     }
 

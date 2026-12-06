@@ -10,6 +10,8 @@ use flacenc::error::{Verified, Verify as _};
 use flacenc::source::{Context as FlacContext, Fill as _, FrameBuf};
 use serde_json::{Value, json};
 
+use super::dsp::{Resample, Stage as _};
+use super::lossy::{Codec, LossySink};
 use crate::spec::{Args, Invalid};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -17,14 +19,48 @@ pub enum Container {
     Wav,
     Flac,
     Aiff,
+    Lossy(Codec),
 }
 
 impl Container {
-    fn from_name(name: &str) -> Option<Self> {
-        match name {
+    fn from_ext(ext: &str) -> Option<Self> {
+        match ext {
             "wav" => Some(Self::Wav),
             "flac" => Some(Self::Flac),
             "aiff" | "aif" => Some(Self::Aiff),
+            "mp3" => Some(Self::Lossy(Codec::Mp3)),
+            "m4a" => Some(Self::Lossy(Codec::M4a)),
+            "aac" => Some(Self::Lossy(Codec::Adts)),
+            "opus" => Some(Self::Lossy(Codec::Opus)),
+            "ogg" | "oga" => Some(Self::Lossy(Codec::Vorbis)),
+            _ => None,
+        }
+    }
+
+    fn from_format(name: &str) -> Option<Self> {
+        match name {
+            "aac" | "m4a" => Some(Self::Lossy(Codec::M4a)),
+            "vorbis" => Some(Self::Lossy(Codec::Vorbis)),
+            other => Self::from_ext(other),
+        }
+    }
+
+    fn resolve(format: &str, ext: &str) -> Option<Self> {
+        let chosen = Self::from_format(format)?;
+        let Some(by_ext) = Self::from_ext(ext) else {
+            return Some(chosen);
+        };
+        match (format, chosen, by_ext) {
+            (_, chosen, by_ext) if chosen == by_ext => Some(chosen),
+            ("aac", _, Self::Lossy(Codec::Adts)) => Some(by_ext),
+            (_, Self::Lossy(Codec::Opus), Self::Lossy(Codec::Vorbis)) => Some(chosen),
+            _ => None,
+        }
+    }
+
+    pub const fn lossy(self) -> Option<Codec> {
+        match self {
+            Self::Lossy(codec) => Some(codec),
             _ => None,
         }
     }
@@ -41,6 +77,7 @@ pub enum Depth {
 pub struct Spec {
     pub container: Container,
     pub depth: Depth,
+    pub kbps: Option<u32>,
 }
 
 impl Spec {
@@ -49,10 +86,21 @@ impl Spec {
             Container::Wav => "wav",
             Container::Flac => "flac",
             Container::Aiff => "aiff",
+            Container::Lossy(Codec::Mp3) => "mp3",
+            Container::Lossy(Codec::M4a) => "m4a",
+            Container::Lossy(Codec::Adts) => "aac",
+            Container::Lossy(Codec::Opus) => "opus",
+            Container::Lossy(Codec::Vorbis) => "ogg",
         }
     }
 
     pub fn label(self) -> String {
+        if let Container::Lossy(codec) = self.container {
+            return match self.kbps {
+                Some(kbps) => format!("{} {kbps} kbps", codec.name()),
+                None => codec.name().to_owned(),
+            };
+        }
         let depth = match self.depth {
             Depth::I16 => "16-bit",
             Depth::I24 => "24-bit",
@@ -62,25 +110,44 @@ impl Spec {
     }
 
     pub fn from_args(args: &Args, source_bits: Option<u32>, source_float: bool) -> Result<Self> {
-        let from_ext = args
+        let ext = args
             .opt_path("output")
             .filter(|path| !path.is_dir())
             .and_then(|path| {
                 path.extension()
                     .map(|ext| ext.to_string_lossy().to_ascii_lowercase())
-            })
-            .and_then(|ext| Container::from_name(&ext));
-        let from_format = args.opt_str("format").and_then(Container::from_name);
-        let container = match (from_format, from_ext) {
-            (Some(format), Some(ext)) if format != ext => {
-                return Err(anyhow::Error::new(Invalid(
+            });
+        let container = match (args.opt_str("format"), ext.as_deref()) {
+            (Some(format), Some(ext)) => Container::resolve(format, ext).ok_or_else(|| {
+                anyhow::Error::new(Invalid(
                     "`format` contradicts the output file extension".to_owned(),
-                )));
-            }
-            (Some(container), _) | (None, Some(container)) => container,
+                ))
+            })?,
+            (Some(format), None) => Container::from_format(format).unwrap_or(Container::Wav),
+            (None, Some(ext)) => Container::from_ext(ext).unwrap_or(Container::Wav),
             (None, None) => Container::Wav,
         };
-        let depth = match args.opt_str("bits").unwrap_or("auto") {
+        let bits = args.opt_str("bits").filter(|bits| *bits != "auto");
+        let kbps = args.opt_int("bitrate").map(|kbps| kbps as u32);
+        if container.lossy().is_some() {
+            if bits.is_some() {
+                return Err(anyhow::Error::new(Invalid(
+                    "`bits` applies to WAV, FLAC and AIFF output; use `bitrate` for lossy formats"
+                        .to_owned(),
+                )));
+            }
+            return Ok(Self {
+                container,
+                depth: Depth::F32,
+                kbps,
+            });
+        }
+        if kbps.is_some() {
+            return Err(anyhow::Error::new(Invalid(
+                "`bitrate` applies to MP3, AAC, Opus and Vorbis output".to_owned(),
+            )));
+        }
+        let depth = match bits.unwrap_or("auto") {
             "16" => Depth::I16,
             "24" => Depth::I24,
             "32f" => Depth::F32,
@@ -88,7 +155,7 @@ impl Spec {
             _ if source_bits.is_some_and(|bits| bits > 16) => Depth::I24,
             _ => Depth::I16,
         };
-        let depth = match (container, depth, args.opt_str("bits")) {
+        let depth = match (container, depth, bits) {
             (Container::Flac | Container::Aiff, Depth::F32, Some("32f")) => {
                 return Err(anyhow::Error::new(Invalid(
                     "FLAC and AIFF store integer samples; use `bits` 16 or 24".to_owned(),
@@ -97,7 +164,11 @@ impl Spec {
             (Container::Flac | Container::Aiff, Depth::F32, _) => Depth::I24,
             (_, depth, _) => depth,
         };
-        Ok(Self { container, depth })
+        Ok(Self {
+            container,
+            depth,
+            kbps: None,
+        })
     }
 }
 
@@ -379,6 +450,7 @@ enum Sink {
     Wav(hound::WavWriter<BufWriter<File>>),
     Flac(Box<FlacSink>),
     Aiff(AiffSink),
+    Lossy(Box<LossySink>),
 }
 
 pub struct Writer {
@@ -391,6 +463,10 @@ pub struct Writer {
     peak: f32,
     clipped: u64,
     scratch: Vec<i32>,
+    resampler: Option<Resample>,
+    resampled: Vec<f32>,
+    encoded_rate: u32,
+    encoded_frames: u64,
 }
 
 #[derive(Debug, Clone)]
@@ -461,7 +537,30 @@ impl Writer {
                 .with_context(|| format!("failed to create {}", parent.display()))?;
         }
         let channels_u16 = u16::try_from(channels).context("too many channels")?;
+        let mut spec = spec;
+        let mut encoded_rate = rate;
+        let mut resampler = None;
         let sink = match spec.container {
+            Container::Lossy(codec) => {
+                codec.check_channels(channels)?;
+                encoded_rate = codec.rate(rate);
+                if encoded_rate != rate {
+                    resampler = Some(Resample::new(
+                        channels,
+                        f64::from(encoded_rate) / f64::from(rate),
+                    )?);
+                }
+                let kbps = spec.kbps.unwrap_or_else(|| codec.default_kbps(channels));
+                spec.kbps = Some(kbps);
+                Sink::Lossy(Box::new(LossySink::create(
+                    path,
+                    codec,
+                    encoded_rate,
+                    rate,
+                    channels,
+                    kbps,
+                )?))
+            }
             Container::Wav => {
                 let (bits_per_sample, sample_format) = match spec.depth {
                     Depth::I16 => (16, hound::SampleFormat::Int),
@@ -503,6 +602,10 @@ impl Writer {
             peak: 0.0,
             clipped: 0,
             scratch: Vec::new(),
+            resampler,
+            resampled: Vec::new(),
+            encoded_rate,
+            encoded_frames: 0,
         })
     }
 
@@ -526,6 +629,17 @@ impl Writer {
             .sink
             .as_mut()
             .ok_or_else(|| anyhow!("the audio writer is closed"))?;
+        if let Sink::Lossy(lossy) = sink {
+            let channels = self.channels.max(1);
+            if let Some(resampler) = self.resampler.as_mut() {
+                self.resampled.clear();
+                resampler.push(samples, &mut self.resampled)?;
+                self.encoded_frames += (self.resampled.len() / channels) as u64;
+                return lossy.push(&self.resampled);
+            }
+            self.encoded_frames += (samples.len() / channels) as u64;
+            return lossy.push(samples);
+        }
         if self.spec.depth == Depth::F32 {
             if let Sink::Wav(wav) = sink {
                 for &sample in samples {
@@ -551,24 +665,48 @@ impl Writer {
             }
             Sink::Flac(flac) => flac.push(&self.scratch),
             Sink::Aiff(aiff) => aiff.push(&self.scratch),
+            Sink::Lossy(_) => Ok(()),
         }
     }
 
-    pub fn finish(mut self) -> Result<Summary> {
-        match self.sink.take() {
-            Some(Sink::Wav(wav)) => wav
-                .finalize()
-                .with_context(|| format!("failed to finish {}", self.path.display()))?,
+    fn close(&mut self, sink: Option<Sink>) -> Result<(u32, u64)> {
+        match sink {
+            Some(Sink::Wav(wav)) => {
+                wav.finalize()
+                    .with_context(|| format!("failed to finish {}", self.path.display()))?;
+            }
             Some(Sink::Flac(flac)) => flac.finish()?,
             Some(Sink::Aiff(aiff)) => aiff.finish()?,
+            Some(Sink::Lossy(mut lossy)) => {
+                if let Some(mut resampler) = self.resampler.take() {
+                    self.resampled.clear();
+                    resampler.finish(&mut self.resampled)?;
+                    self.encoded_frames += (self.resampled.len() / self.channels.max(1)) as u64;
+                    lossy.push(&self.resampled)?;
+                }
+                lossy.finish()?;
+                return Ok((self.encoded_rate, self.encoded_frames));
+            }
             None => {}
         }
+        Ok((self.rate, self.frames))
+    }
+
+    pub fn finish(mut self) -> Result<Summary> {
+        let sink = self.sink.take();
+        let (rate, frames) = match self.close(sink) {
+            Ok(done) => done,
+            Err(error) => {
+                drop(fs::remove_file(&self.path));
+                return Err(error);
+            }
+        };
         Ok(Summary {
             path: self.path.clone(),
             spec: self.spec,
-            rate: self.rate,
+            rate,
             channels: self.channels,
-            frames: self.frames,
+            frames,
             peak: self.peak,
             clipped: self.clipped,
         })

@@ -6,7 +6,7 @@ use lopdf::{Document, Object, ObjectId, dictionary};
 use serde_json::{Value, json};
 
 use super::annotate::{ellipse_path, wrap};
-use super::common::{PAPERS, invalid, load, page_ids, paper_size, pdf_target, save};
+use super::common::{PAPERS, invalid, load, page_ids, paper_size, pdf_target, save, unsupported};
 use super::draw::{
     Canvas, Geometry, Rgb, TextRun, add_resource, fmt, opacity_state, overlay, rect_object,
     rotation,
@@ -284,7 +284,7 @@ fn image(doc: &mut Document, editor: &mut Editor, item: &Value, label: &str) -> 
             invalid(format!("{label}: cannot read {}: {error}", path.display()))
         })?;
         let embedded = embed_image(doc, &bytes, &path.display().to_string())
-            .map_err(|error| invalid(format!("{label}: {error:#}")))?;
+            .map_err(|error| unsupported(format!("{label}: {error:#}")))?;
         editor.images.insert(path.clone(), embedded);
     }
     let (image_id, natural) = {
@@ -542,7 +542,7 @@ fn blank(doc: &mut Document, item: &Value, label: &str) -> Result<Vec<u32>> {
         .context("the page tree is not a dictionary")?;
     let mut kids = match tree.get(b"Kids") {
         Ok(Object::Array(kids)) => kids.clone(),
-        _ => return Err(invalid("the page tree has no Kids array")),
+        _ => return Err(unsupported("the page tree has no Kids array")),
     };
     let position = kids
         .iter()

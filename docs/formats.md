@@ -14,18 +14,24 @@ Image tools detect the format from the file content. Most of them keep the input
 | GIF | `.gif` | yes | yes | Animated GIFs: [`gif-maker`](tools/image.md#gif-maker) writes them, [`gif-frames`](tools/image.md#gif-frames) splits them |
 | BMP | `.bmp` | yes | yes | |
 | TIFF | `.tif`, `.tiff` | yes | yes | |
-| ICO | `.ico` | yes | yes | At most 256x256 per image; [`image-to-ico`](tools/image.md#image-to-ico) writes multi-size icons |
+| ICO | `.ico` | yes | yes | At most 256x256 per image; [`image-to-ico`](tools/image.md#image-to-ico) writes multi-size icons. The largest icon is read, including PNG icons in RGB, gray or palette form as macOS writes them |
 | QOI | `.qoi` | yes | yes | |
 | TGA | `.tga` | yes | yes | Detected by extension; see the note below |
 | PNM | `.ppm`, `.pgm`, `.pbm`, `.pam`, `.pnm` | yes | yes (`.ppm`) | Written as RGB PPM |
 | Radiance HDR | `.hdr` | yes | yes | 32-bit float |
 | farbfeld | `.ff` | yes | 16-bit sources only | Writing an 8-bit image to farbfeld currently fails |
 | DDS | `.dds` | yes | no | Read only |
+| AVIF | `.avif` | yes | no | Read only; 8, 10 and 12-bit, grids, alpha and rotation |
+| HEIC / HEIF | `.heic`, `.heif` | yes | no | Read only. iPhone photos, including grid-tiled images, 10-bit, `irot`/`imir`/`clap` transforms and Display P3, which is converted to sRGB. 4:4:4 HEIC is not decoded |
+| PSD | `.psd`, `.psb` | yes | no | Read only: the flattened composite image (raw or RLE, 8, 16 or 32-bit, gray, indexed, RGB or CMYK). Layers are not read, and a file saved without "Maximize compatibility" has no composite |
+| JPEG 2000 | `.jp2`, `.j2k`, `.j2c` | yes | no | Read only |
+| OpenEXR | `.exr` | yes | no | Read only; linear light is converted to 16-bit sRGB |
+| ICNS | `.icns` | yes | no | Read only; the largest icon (PNG, JPEG 2000 or classic RLE) |
 | SVG | `.svg` | some tools | some tools | See [SVG](#svg) |
 
 TGA files have no signature, so tools that sniff the content can miss them: [`image-convert`](tools/image.md#image-convert) and [`image-resize`](tools/image.md#image-resize) read a `.tga`, while [`image-metadata`](tools/image.md#image-metadata) reports that the format could not be determined. Convert TGA to PNG first when a tool refuses it.
 
-[`images-to-pdf`](tools/pdf.md#images-to-pdf) accepts JPG, PNG, WebP, GIF, BMP and TIFF, and embeds JPEGs without re-encoding them.
+[`images-to-pdf`](tools/pdf.md#images-to-pdf) accepts every readable format above, and embeds JPEGs without re-encoding them.
 
 Metadata:
 
@@ -37,7 +43,7 @@ Metadata:
 
 Tools that re-encode pixels (resize, compress, convert, filters) do not carry EXIF over to the output.
 
-Not supported: AVIF input or output (`t.avif is not a supported image`), HEIC/HEIF, JPEG XL, camera RAW (CR2, NEF, ARW, DNG) and PSD. Lossy WebP output does not exist. Image tools such as `image-resize` do not read SVG; render it with [`svg-to-png`](tools/design.md#svg-to-png) first.
+Not supported: AVIF, HEIC, JPEG 2000, PSD, OpenEXR and ICNS output, JPEG XL, and camera RAW (CR2, NEF, ARW, DNG). [`remove-metadata`](tools/image.md#remove-metadata) refuses HEIC, PSD, JPEG 2000, OpenEXR and ICNS; convert them first. Lossy WebP output does not exist. Image tools such as `image-resize` do not read SVG; render it with [`svg-to-png`](tools/design.md#svg-to-png) first.
 
 ## SVG
 
@@ -107,42 +113,55 @@ Decoding covers these codecs and containers. Every audio tool reads them, and ea
 
 | Codec | Containers and extensions | Read |
 | --- | --- | --- |
-| PCM (16-bit, 24-bit, 32-bit float) | `.wav`, `.aiff`, `.aif`, `.caf` | yes |
-| ADPCM | `.wav` | yes |
-| MP3 (and MP2) | `.mp3`, `.mp2` | yes |
-| AAC | `.m4a`, `.aac`, the audio track of `.mp4` and `.mov` | yes |
+| PCM (16-bit, 24-bit, 32-bit float) | `.wav`, `.aiff`, `.aif`, `.caf`, the audio track of `.avi` | yes |
+| ADPCM | `.wav`, `.avi` | yes |
+| MP3 (and MP1, MP2) | `.mp3`, `.mp2`, the audio track of `.mkv`, `.mp4` and `.avi` | yes |
+| AAC | `.m4a`, `.aac`, the audio track of `.mp4`, `.mov`, `.3gp` and `.mkv` | yes |
 | ALAC (Apple Lossless) | `.m4a` | yes |
-| FLAC | `.flac`, `.mka` | yes |
-| Vorbis | `.ogg` | yes |
-| Opus | `.opus`, `.webm` | no |
-| WMA, AC-3 | `.wma`, `.ac3` | no |
+| FLAC | `.flac`, `.mka`, `.mkv` | yes |
+| Vorbis | `.ogg`, `.webm`, `.mkv` | yes |
+| Opus | `.opus`, `.ogg`, `.webm`, `.mkv`, `.mp4` | yes |
+| WavPack (lossless, mono or stereo) | `.wv` | yes |
+| Hybrid (lossy) or multichannel WavPack, WMA, AC-3, DTS, Monkey's Audio, TTA, Musepack | `.wv`, `.wma`, `.ac3`, `.ape` and others | no, refused with an error that names the format |
 
 Encoding:
 
-| Format | Sample formats | Tools |
-| --- | --- | --- |
-| WAV | 16-bit, 24-bit, 32-bit float | Every tool that writes audio |
-| FLAC | 16-bit, 24-bit | Every tool that writes audio |
-| AIFF | 16-bit, 24-bit | Every tool that writes audio |
-| M4A (copy) | the source codec, unchanged | [`extract-audio --format m4a`](tools/media.md#extract-audio), from an MP4 or MOV |
+| Format | Codec | Quality setting | Tools |
+| --- | --- | --- | --- |
+| WAV | PCM 16-bit, 24-bit, 32-bit float | `--bits` | Every tool that writes audio |
+| FLAC | FLAC 16-bit, 24-bit | `--bits` | Every tool that writes audio |
+| AIFF | PCM 16-bit, 24-bit | `--bits` | Every tool that writes audio |
+| MP3 | MPEG-1/2 Layer III, CBR, with a LAME gapless tag | `--bitrate`, default 192 kbps stereo, 96 mono | Every tool that writes audio |
+| M4A | AAC-LC in MP4, with an edit list for exact length | `--bitrate`, default 160 kbps stereo, 80 mono | Every tool that writes audio |
+| AAC | AAC-LC in raw ADTS (`.aac`) | `--bitrate`, as M4A | Every tool that writes audio |
+| Opus | Opus in Ogg (`.opus`, or `.ogg` with `--format opus`), exact length | `--bitrate`, default 128 kbps stereo, 64 mono | Every tool that writes audio |
+| Ogg Vorbis | Vorbis in Ogg (`.ogg`) | `--bitrate` (nominal), default 160 kbps stereo, 80 mono | Every tool that writes audio |
 
-The output format comes from `--format` or the `-o` extension (`.wav`, `.flac`, `.aiff`, `.aif`); without either it is WAV. `--bits auto` keeps the source depth where it can and uses 16-bit for lossy sources, and `--rate` on [`audio-converter`](tools/media.md#audio-converter) resamples.
+The output format comes from `--format` (`wav`, `flac`, `aiff`, `mp3`, `aac`, `m4a`, `opus`, `ogg`) or the `-o` extension (`.wav`, `.flac`, `.aiff`, `.aif`, `.mp3`, `.m4a`, `.aac`, `.opus`, `.ogg`); without either it is WAV. `--format aac` writes M4A unless the output ends in `.aac`. `--bits auto` keeps the source depth where it can and uses 16-bit for lossy sources; `--bits` only applies to WAV, FLAC and AIFF and `--bitrate` only to the lossy formats. `--rate` on [`audio-converter`](tools/media.md#audio-converter) resamples, and a rate a codec cannot store (for example 96 kHz to MP3, or 44.1 kHz to Opus) is resampled to the nearest one it can (48 kHz for both).
 
-Not supported: encoding MP3, AAC, Ogg Vorbis or Opus (`-o ep.mp3` is refused with "`output` must end in .wav or .flac or .aiff or .aif"), decoding Opus, WMA and AC-3. FLAC and AIFF cannot hold 32-bit float samples.
+[`extract-audio`](tools/media.md#extract-audio) copies the original stream without re-encoding when the requested format matches it: `m4a`/`aac` for AAC (and ALAC, AC-3 or Opus inside MP4), `mp3` for MP3 and `opus` for Opus, from MP4, MOV, MKV, WebM or AVI. Fades or a `--bitrate` force re-encoding.
 
-## Video containers
+[`audio-tags`](tools/media.md#audio-tags) reads and writes title, artist, album, album artist, genre, comment, year, track and cover art as ID3v2 (MP3, WAV, AIFF), MP4 ilst (M4A), Vorbis comments (FLAC, Ogg, Opus) and APE (WavPack).
 
-Video tools work on the container and never decode a frame. They read and write MP4, MOV, M4V and 3GP, whatever the video codec inside (tested with H.264 and HEVC); [`video-inspector`](tools/media.md#video-inspector) also names AV1, VP8, VP9, MPEG-4 Part 2, ProRes and Motion JPEG tracks.
+Not supported: decoding WMA, AC-3, DTS, hybrid WavPack and the other formats in the last row of the decoding table. MP3 holds at most 2 channels, AAC at most 6 and Opus at most 8. FLAC and AIFF cannot hold 32-bit float samples.
+
+## Video
+
+Video tools read MP4, MOV, M4V, 3GP, fragmented MP4 (fMP4, DASH, CMAF), MKV, WebM and AVI. Tools that decode frames handle H.264 (Baseline, Main, High, High 10, High 4:2:2), HEVC (Main, Main 10, 4:2:0 and 4:4:4), AV1, VP9 (profiles 0 to 3) and Apple ProRes (422 Proxy to 4444 XQ). Output video is always H.264 in MP4 or MOV.
 
 | Tool | Input | Output |
 | --- | --- | --- |
-| [`video-inspector`](tools/media.md#video-inspector) | MP4, MOV, M4V, 3GP | Report |
-| [`video-trim`](tools/media.md#video-trim), [`video-rotate`](tools/media.md#video-rotate), [`mute-video`](tools/media.md#mute-video) | MP4, MOV, M4V, 3GP | Same container, no re-encoding |
-| [`video-concat`](tools/media.md#video-concat) | MP4, MOV with identical codec settings | Same container, no re-encoding |
-| [`video-speed`](tools/media.md#video-speed) | MP4, MOV | Video untouched; the kept soundtrack is time-stretched to 16-bit PCM in a `.mov` |
-| [`extract-audio`](tools/media.md#extract-audio) | MP4, MOV, M4V, 3GP | WAV, FLAC or AIFF (decoded), or M4A (copied) |
+| [`video-inspector`](tools/media.md#video-inspector) | every container above, any codec | Report |
+| [`video-frames`](tools/media.md#video-frames), [`video-thumbnails`](tools/media.md#video-thumbnails), [`video-to-gif`](tools/media.md#video-to-gif) | the decodable codecs, in every container | PNG, JPEG, WebP, GIF |
+| [`video-resize`](tools/media.md#video-resize), [`video-crop`](tools/media.md#video-crop), [`video-compress`](tools/media.md#video-compress), [`video-converter`](tools/media.md#video-converter) | the decodable codecs, in every container | H.264 MP4 or MOV (audio copied), GIF, WebP |
+| [`video-trim`](tools/media.md#video-trim), [`video-rotate`](tools/media.md#video-rotate), [`mute-video`](tools/media.md#mute-video) | every container, when MP4 can hold the codecs | MP4 or MOV, no re-encoding |
+| [`video-concat`](tools/media.md#video-concat) | files with identical codec settings | MP4 or MOV, no re-encoding |
+| [`video-speed`](tools/media.md#video-speed) | every container, when MP4 can hold the codecs | Video untouched; the kept soundtrack is time-stretched to 16-bit PCM in a `.mov` |
+| [`extract-audio`](tools/media.md#extract-audio) | MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM and AVI, when the audio codec is in the audio table | Any audio format above; AAC, MP3 and Opus are copied without re-encoding when the format matches |
 
-Not supported: re-encoding, compressing, scaling or cropping video, changing the frame rate, extracting frames or thumbnails, and video to GIF, because Kimoyo includes no H.264 or HEVC decoder. MKV, WebM, AVI and other containers are refused with "is not an MP4, MOV, M4V or 3GP file"; the audio tools can still read the audio of an MKV or WebM when its codec is in the audio table.
+The lossless tools copy MKV and WebM tracks into MP4 when MP4 can hold them: H.264, HEVC, AV1, MPEG-4 Part 2, AAC, Opus, FLAC, MP3 and 16-bit PCM. VP9, VP8, Vorbis, AC-3 and every AVI track are refused with a message that says to re-encode instead.
+
+Not supported: decoding MPEG-4 Part 2 (Xvid, DivX), VP8, H.264 High 4:4:4 and Motion JPEG, writing any codec other than H.264, and writing MKV, WebM or AVI. Files with no `moov` index (a recording that was cut off) are refused as unsupported input.
 
 ## Data
 

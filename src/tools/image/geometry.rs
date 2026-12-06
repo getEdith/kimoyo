@@ -394,16 +394,18 @@ fn image_split(args: &Args) -> Result<Output> {
             paths.push(path);
         }
     }
-    Ok(Output::written(
-        &paths,
-        json!({
-            "folder": folder.display().to_string(),
-            "rows": rows,
-            "columns": columns,
-            "tile_width": w / columns,
-            "tile_height": h / rows,
-        }),
-    ))
+    let mut extra = json!({
+        "folder": folder.display().to_string(),
+        "rows": rows,
+        "columns": columns,
+        "tile_width": w / columns,
+        "tile_height": h / rows,
+    });
+    super::animation::attach(
+        &mut extra,
+        super::animation::still_warnings([input.as_path()]),
+    );
+    Ok(Output::written(&paths, extra))
 }
 
 fn image_border(args: &Args) -> Result<Output> {

@@ -3,6 +3,7 @@ mod docs;
 mod examples;
 mod mcp;
 mod output;
+mod progress;
 mod registry;
 mod spec;
 mod tools;

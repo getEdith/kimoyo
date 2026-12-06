@@ -210,11 +210,11 @@ fn remove_background(args: &Args) -> Result<Output> {
             }
         }
         if removed == 0 {
-            return Err(invalid(format!(
+            return Err(anyhow::anyhow!(
                 "no background matching {} was found in {}; raise `tolerance` or pass `color`",
                 hex(background),
                 input.display()
-            )));
+            ));
         }
         if do_trim {
             if let Some(trimmed) = trim(&rgba, 0) {
@@ -354,10 +354,10 @@ fn signature_extractor(args: &Args) -> Result<Output> {
         }
         let total = u64::from(rgba.width()) * u64::from(rgba.height());
         if ink_pixels == 0 || ink_pixels * 2 > total {
-            return Err(invalid(format!(
+            return Err(anyhow::anyhow!(
                 "could not separate ink from paper in {}; try setting `threshold`",
                 input.display()
-            )));
+            ));
         }
         if !keep_canvas {
             if let Some(trimmed) = trim(&rgba, padding) {

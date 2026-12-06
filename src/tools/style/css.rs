@@ -436,7 +436,7 @@ fn css_shadow(args: &Args) -> Result<Output> {
         .collect();
     let value = shadows.join(",\n    ");
     let css = format!("box-shadow: {value};");
-    let data = json!({ "css": css, "boxShadow": shadows.join(", "), "layers": shadows });
+    let data = json!({ "css": css, "box_shadow": shadows.join(", "), "layers": shadows });
     Ok(Output::with(css, data))
 }
 
@@ -477,11 +477,11 @@ fn border_radius(args: &Args) -> Result<Output> {
     let css = format!("border-radius: {value};");
     let data = json!({
         "css": css,
-        "borderRadius": value,
-        "topLeft": values[0],
-        "topRight": values[1],
-        "bottomRight": values[2],
-        "bottomLeft": values[3],
+        "border_radius": value,
+        "top_left": values[0],
+        "top_right": values[1],
+        "bottom_right": values[2],
+        "bottom_left": values[3],
     });
     Ok(Output::with(css, data))
 }
@@ -538,7 +538,7 @@ fn text_shadow(args: &Args) -> Result<Output> {
     };
     let value = shadows.join(", ");
     let css = format!("text-shadow: {value};");
-    let data = json!({ "css": css, "textShadow": value, "effect": effect, "layers": shadows });
+    let data = json!({ "css": css, "text_shadow": value, "effect": effect, "layers": shadows });
     Ok(Output::with(css, data))
 }
 
@@ -557,9 +557,9 @@ fn glassmorphism(args: &Args) -> Result<Output> {
     let data = json!({
         "css": css,
         "background": background,
-        "backdropFilter": filter,
+        "backdrop_filter": filter,
         "border": border,
-        "borderRadius": format!("{radius}px"),
+        "border_radius": format!("{radius}px"),
     });
     Ok(Output::with(css, data))
 }
@@ -618,9 +618,9 @@ fn neumorphism(args: &Args) -> Result<Output> {
         "css": css,
         "surface": base,
         "background": background,
-        "darkShadow": dark,
-        "lightShadow": bright,
-        "boxShadow": shadow.replace(",\n    ", ", "),
+        "dark_shadow": dark,
+        "light_shadow": bright,
+        "box_shadow": shadow.replace(",\n    ", ", "),
     });
     Ok(Output::with(css, data))
 }
@@ -640,7 +640,7 @@ fn neo_brutalism(args: &Args) -> Result<Output> {
     );
     let data = json!({
         "css": css,
-        "boxShadow": format!("{offset}px {offset}px 0 0 {shadow_color}"),
+        "box_shadow": format!("{offset}px {offset}px 0 0 {shadow_color}"),
         "border": format!("{width}px solid {border_color}"),
         "background": background,
     });
@@ -733,7 +733,7 @@ fn css_button(args: &Args) -> Result<Output> {
         "<button class=\"{class}\" type=\"button\">{}</button>",
         html_escape(args.str("label")?)
     );
-    let data = json!({ "css": css, "html": html, "variant": variant, "textColor": color });
+    let data = json!({ "css": css, "html": html, "variant": variant, "text_color": color });
     Ok(Output::with(format!("{html}\n\n{css}"), data))
 }
 
@@ -828,10 +828,10 @@ fn css_blob(args: &Args) -> Result<Output> {
     );
     let data = json!({
         "css": css,
-        "borderRadius": radius,
+        "border_radius": radius,
         "svg": svg,
         "path": path,
-        "dataUri": svg_data_uri(&svg),
+        "data_uri": svg_data_uri(&svg),
         "seed": seed,
     });
     Ok(Output::with(format!("{css}\n\n{svg}"), data))
@@ -872,8 +872,8 @@ fn css_noise(args: &Args) -> Result<Output> {
     let data = json!({
         "css": css,
         "svg": svg,
-        "dataUri": uri,
-        "backgroundColor": background,
+        "data_uri": uri,
+        "background_color": background,
     });
     Ok(Output::with(css, data))
 }
@@ -946,9 +946,9 @@ fn css_pattern(args: &Args) -> Result<Output> {
     let data = json!({
         "css": css,
         "pattern": pattern,
-        "backgroundImage": image.replace(",\n    ", ", "),
-        "backgroundSize": if tile.is_empty() { Value::Null } else { Value::String(tile) },
-        "backgroundPosition": position,
+        "background_image": image.replace(",\n    ", ", "),
+        "background_size": if tile.is_empty() { Value::Null } else { Value::String(tile) },
+        "background_position": position,
     });
     Ok(Output::with(css, data))
 }
@@ -1037,8 +1037,8 @@ mod tests {
                 .contains("background: rgba(255, 255, 255, 0.2);")
         );
         let output = run("neumorphism-generator", json!({ "color": "#e0e0e0" }));
-        assert_eq!(output.data["darkShadow"], "#bebebe");
-        assert_eq!(output.data["lightShadow"], "#ffffff");
+        assert_eq!(output.data["dark_shadow"], "#bebebe");
+        assert_eq!(output.data["light_shadow"], "#ffffff");
         assert!(output.text.contains("20px 20px 40px #bebebe"));
         assert!(output.text.contains("-20px -20px 40px #ffffff"));
         let output = run("neo-brutalism-generator", json!({}));
@@ -1055,9 +1055,9 @@ mod tests {
             json!({ "label": "Buy <now>", "background": "#1d4ed8" }),
         );
         assert!(output.text.contains("&lt;now&gt;"));
-        assert_eq!(output.data["textColor"], "#ffffff");
+        assert_eq!(output.data["text_color"], "#ffffff");
         let output = run("css-button-generator", json!({ "background": "#ffde59" }));
-        assert_eq!(output.data["textColor"], "#111827");
+        assert_eq!(output.data["text_color"], "#111827");
     }
 
     #[test]
@@ -1067,7 +1067,7 @@ mod tests {
         assert_eq!(first.data["svg"], second.data["svg"]);
         assert!(first.data["path"].as_str().unwrap().ends_with('Z'));
         let output = run("css-noise-generator", json!({ "octaves": 4 }));
-        let uri = output.data["dataUri"].as_str().unwrap();
+        let uri = output.data["data_uri"].as_str().unwrap();
         assert!(uri.starts_with("data:image/svg+xml,%3Csvg"));
         assert!(uri.contains("numOctaves='4'"));
         assert!(!uri.contains('#') && !uri.contains('<'));
@@ -1138,7 +1138,7 @@ mod tests {
     fn shadow_layers_and_alpha() {
         let output = run("css-shadow", json!({ "layers": 2, "y": 10, "blur": 20 }));
         assert_eq!(
-            output.data["boxShadow"],
+            output.data["box_shadow"],
             "0px 5px 10px -5px rgba(0, 0, 0, 0.167), 0px 10px 20px -5px rgba(0, 0, 0, 0.167)"
         );
         let output = run(
@@ -1168,7 +1168,7 @@ mod tests {
             json!({ "effect": "3d", "x": 2, "y": -2 }),
         );
         assert_eq!(
-            output.data["textShadow"],
+            output.data["text_shadow"],
             "1px -1px 0 rgba(0, 0, 0, 0.5), 2px -2px 0 rgba(0, 0, 0, 0.5), 3px -3px 4px rgba(0, 0, 0, 0.3)"
         );
         let output = run(
@@ -1207,7 +1207,7 @@ mod tests {
             "border-radius: 1.235em;"
         );
         let output = run("border-radius", json!({ "radius": 100, "unit": "%" }));
-        assert_eq!(output.data["topLeft"], "100%");
+        assert_eq!(output.data["top_left"], "100%");
         assert!(
             run_err(
                 "border-radius",
@@ -1224,7 +1224,7 @@ mod tests {
             json!({ "light": "bottom-right", "blur": 0 }),
         );
         assert_eq!(
-            output.data["boxShadow"],
+            output.data["box_shadow"],
             "-20px -20px 0px #bebebe, 20px 20px 0px #ffffff"
         );
         let output = run("neumorphism-generator", json!({ "shape": "convex" }));
@@ -1240,14 +1240,14 @@ mod tests {
         assert!(output.text.contains("box-shadow: 4px 4px 0 0 #000000;"));
         assert_eq!(output.data["border"], "2px solid #000080");
         let output = run("neo-brutalism-generator", json!({ "offset": 0 }));
-        assert_eq!(output.data["boxShadow"], "0px 0px 0 0 #000000");
+        assert_eq!(output.data["box_shadow"], "0px 0px 0 0 #000000");
         let output = run(
             "glassmorphism-generator",
             json!({ "opacity": 1, "border_opacity": 0, "blur": 0, "radius": 0 }),
         );
         assert_eq!(output.data["background"], "rgb(255, 255, 255)");
         assert_eq!(output.data["border"], "1px solid rgba(255, 255, 255, 0)");
-        assert_eq!(output.data["backdropFilter"], "blur(0px) saturate(180%)");
+        assert_eq!(output.data["backdrop_filter"], "blur(0px) saturate(180%)");
     }
 
     #[test]
@@ -1273,7 +1273,7 @@ mod tests {
             output.data["html"],
             "<button class=\"btn\" type=\"button\">Tom &amp; &quot;Jerry&quot;</button>"
         );
-        assert_eq!(output.data["textColor"], "#ffff00");
+        assert_eq!(output.data["text_color"], "#ffff00");
         assert!(output.text.contains("#cta:focus-visible {"));
         assert!(
             run_err("css-button-generator", json!({ "selector": ".a;b" })).contains("selector")
@@ -1291,7 +1291,7 @@ mod tests {
             json!({ "randomness": 0, "seed": 1, "points": 3, "size": 100 }),
         );
         assert_eq!(
-            flat.data["borderRadius"],
+            flat.data["border_radius"],
             "50% 50% 50% 50% / 50% 50% 50% 50%"
         );
         let path = flat.data["path"].as_str().unwrap();
@@ -1311,12 +1311,12 @@ mod tests {
             "css-noise-generator",
             json!({ "frequency": 0.0125, "size": 64, "seed": 9 }),
         );
-        let uri = output.data["dataUri"].as_str().unwrap();
+        let uri = output.data["data_uri"].as_str().unwrap();
         assert!(uri.contains("baseFrequency='0.0125'"));
         assert!(uri.contains("seed='9'"));
         assert!(uri.contains("url(%23n)"));
         assert!(output.text.ends_with("background-size: 64px 64px;"));
-        assert!(output.data["backgroundColor"].is_null());
+        assert!(output.data["background_color"].is_null());
         let colored = run("css-noise-generator", json!({ "colored": true }));
         assert!(
             !colored.data["svg"]
@@ -1341,13 +1341,13 @@ mod tests {
             output.text,
             "background-color: #ffffff;\nbackground-image: repeating-linear-gradient(0deg, #3b82f6 0 1px, transparent 1px 10px);"
         );
-        assert!(output.data["backgroundSize"].is_null());
+        assert!(output.data["background_size"].is_null());
         let output = run(
             "css-pattern-generator",
             json!({ "pattern": "grid", "size": 8, "thickness": 1, "foreground": "black" }),
         );
         assert_eq!(
-            output.data["backgroundImage"],
+            output.data["background_image"],
             "linear-gradient(#000000 1px, transparent 1px), linear-gradient(90deg, #000000 1px, transparent 1px)"
         );
     }

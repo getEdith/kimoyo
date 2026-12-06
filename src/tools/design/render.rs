@@ -26,6 +26,10 @@ pub fn invalid(message: impl Into<String>) -> anyhow::Error {
     anyhow::Error::new(Invalid(message.into()))
 }
 
+pub fn unsupported(message: impl Into<String>) -> anyhow::Error {
+    crate::spec::unsupported(message)
+}
+
 pub fn esc(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
@@ -373,7 +377,7 @@ pub fn tree(svg: &str, db: Arc<fontdb::Database>) -> Result<usvg::Tree> {
         ..usvg::Options::default()
     };
     usvg::Tree::from_str(svg, &options)
-        .map_err(|error| invalid(format!("cannot read SVG: {error}")))
+        .map_err(|error| unsupported(format!("cannot read SVG: {error}")))
 }
 
 pub fn check_size(width: u32, height: u32) -> Result<()> {
@@ -514,7 +518,7 @@ impl Photo {
         let bytes = fs::read(path).with_context(|| format!("failed to read {}", path.display()))?;
         if looks_like_svg(path, &bytes) {
             let text = String::from_utf8(bytes.clone())
-                .map_err(|_| invalid(format!("{} is not UTF-8 SVG text", path.display())))?;
+                .map_err(|_| unsupported(format!("{} is not UTF-8 SVG text", path.display())))?;
             let parsed = tree(&text, font_db(&text, None))?;
             let size = parsed.size();
             return Ok(Self {
@@ -589,24 +593,26 @@ impl Photo {
 
 pub fn decode(path: &Path, bytes: &[u8]) -> Result<DynamicImage> {
     let unreadable = |error: &dyn std::fmt::Display| {
-        invalid(format!(
+        unsupported(format!(
             "{} is not a readable image: {error}",
             path.display()
         ))
     };
-    let Some(format) =
-        crate::tools::image::sniff(bytes).or_else(|| ImageFormat::from_path(path).ok())
-    else {
-        return Err(invalid(format!(
-            "{} is not a supported image (PNG, JPEG, WebP, AVIF, GIF, BMP, TIFF, ICO, QOI, TGA, PNM, HDR, farbfeld, DDS or SVG)",
-            path.display()
+    let Some(format) = crate::tools::image::sniff(bytes).or_else(|| {
+        path.extension()
+            .and_then(|ext| crate::tools::image::Format::from_name(&ext.to_string_lossy()))
+    }) else {
+        return Err(unsupported(format!(
+            "{} is not a supported image ({} or SVG)",
+            path.display(),
+            crate::tools::image::READABLE
         )));
     };
     let mut decoder = crate::tools::image::decoder_for(Cursor::new(bytes), format)
         .map_err(|error| unreadable(&error))?;
     crate::tools::guard_decoder(&mut decoder, "the image")?;
     let (width, height) = decoder.dimensions();
-    check_size(width, height)?;
+    check_size(width, height).map_err(|error| unsupported(error.to_string()))?;
     let orientation = decoder.orientation().ok();
     let mut image = DynamicImage::from_decoder(decoder).map_err(|error| unreadable(&error))?;
     if let Some(orientation) = orientation {

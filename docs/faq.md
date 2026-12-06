@@ -4,11 +4,11 @@ Short answers to the questions people ask most about Kimoyo: privacy, size, spee
 
 ## Is anything uploaded?
 
-No. Every tool runs on your machine, inside the Kimoyo binary, and works offline. Files are read from and written to your disk and nothing is sent anywhere. The only time Kimoyo touches the network is when you install or update it.
+No. Every tool runs on your machine, inside the Kimoyo binary, and works offline. Files are read from and written to your disk and nothing is sent anywhere. Kimoyo touches the network only when you install or update it, and when you run the [`http-client`](tools/developer.md#http-client) tool, which requests exactly the URL you give it.
 
 ## Does Kimoyo collect telemetry?
 
-No. There is no telemetry, analytics, crash reporting or update check. The source has no HTTP client and no socket code: searching `src/` for `reqwest`, `ureq`, `hyper`, `TcpStream`, `UdpSocket` and `tokio` finds only the Rust code that the `curl-convert` tool prints as text, a test URL and the word "hyperlink" in the DOCX reader. The one use of `std::net` is the IP address types behind the `subnet` tool. The only external program Kimoyo ever starts is the `claude` command, and only when `kimoyo mcp install` adds the server to Claude Code.
+No. There is no telemetry, analytics, crash reporting or background update check. The HTTP client in the binary is used only by `kimoyo update` and the `http-client` tool, and only when you run them. Apart from the package manager that `kimoyo update` calls, the only external program Kimoyo starts is the `claude` command, when `kimoyo mcp install` adds the server to Claude Code. The MCP server also runs `jq` in a second copy of itself, so a runaway jq program cannot take the server down.
 
 ## Why doesn't it need ffmpeg or ImageMagick?
 
@@ -62,17 +62,17 @@ kimoyo mcp install
 
 This adds a `kimoyo` MCP server to Claude Code, Codex, Cursor, VS Code, Windsurf and Gemini CLI, whichever are installed. For any other client, `kimoyo mcp install --print` prints the JSON to paste. The agent then reaches every tool through three MCP tools: `search_tools`, `describe_tool` and `run_tool`. See [MCP server](mcp.md) and [Agent setup](agents.md).
 
-## Why does the MCP server expose only three tools?
+## Why does the MCP server expose only four tools?
 
-Hundreds of tool schemas would fill an agent's context window before it did any work, and some clients cap how many tools a server may offer. In compact mode the agent searches for a tool, reads that one schema and runs it, so it pays only for what it uses. If you want tools exposed directly, pass `--tools all`, a list of categories (`--tools pdf,image`) or tool names (`--tools image-resize,pdf-merge`), to `kimoyo mcp` or `kimoyo mcp install`.
+Hundreds of tool schemas would fill an agent's context window before it did any work, and some clients cap how many tools a server may offer. In compact mode the agent searches for a tool, reads that one schema and runs it, so it pays only for what it uses. The fourth tool, `run_pipeline`, chains several tools in one call. If you want tools exposed directly, pass `--tools all`, a list of categories (`--tools pdf,image`) or tool names (`--tools image-resize,pdf-merge`), to `kimoyo mcp` or `kimoyo mcp install`.
 
 ## Can it re-encode, resize or extract frames from video?
 
-No. Video support is container-level only: inspecting, trimming, muting, rotating and changing the speed of MP4, MOV, M4V and 3GP files, and extracting their audio, all without re-encoding the video stream. Re-encoding needs an H.264 or HEVC codec, and no pure-Rust one is mature enough yet. See [Limitations](limitations.md#video).
+Yes. Kimoyo reads MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM and AVI, decodes H.264, HEVC, AV1, VP9 and ProRes, and writes H.264. It extracts frames and thumbnails, makes GIFs, resizes, crops, compresses and converts, and still trims, mutes, rotates and changes speed without re-encoding. Decoding is software only, so it is slower than ffmpeg. MPEG-4 Part 2 (Xvid, DivX), VP8 and H.264 High 4:4:4 are not decoded. See [Limitations](limitations.md#video).
 
 ## Can it write MP3 or AAC?
 
-No. Kimoyo decodes MP3, AAC, ALAC, FLAC, Ogg Vorbis, AIFF, WAV, CAF and more, but writes audio as WAV or FLAC. `extract-audio --format m4a` copies a video's existing audio track without re-encoding it.
+Yes. Every tool that writes audio can write MP3, AAC (M4A), Opus and Ogg Vorbis as well as WAV, FLAC and AIFF, with a `bitrate` for the lossy formats. `extract-audio` copies a video's AAC, MP3 or Opus track without re-encoding when the format matches.
 
 ## Is a `pdf-sign` signature legally binding?
 
