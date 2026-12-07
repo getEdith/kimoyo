@@ -109,7 +109,21 @@ function bundle(manifest, files) {
   return new Blob([length, head, ...files.map(({ file }) => file)]);
 }
 
-document.querySelector("[data-theme-toggle]").addEventListener("click", () => {
+const drawer = matchMedia("(max-width: 1100px)");
+const openNav = (focusSearch) => {
+  document.body.classList.add("nav-open");
+  if (focusSearch) setTimeout(() => search.focus(), 160);
+};
+const closeNav = () => document.body.classList.remove("nav-open");
+document.querySelector("[data-nav-open]").addEventListener("click", () => openNav(false));
+document.querySelector("[data-nav-search]").addEventListener("click", () => openNav(true));
+document.querySelector("[data-nav-close]").addEventListener("click", closeNav);
+addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && document.body.classList.contains("nav-open")) closeNav();
+});
+drawer.addEventListener("change", closeNav);
+
+for (const toggle of document.querySelectorAll("[data-theme-toggle]")) toggle.addEventListener("click", () => {
   const current = root.dataset.theme || "system";
   const next = THEMES[(THEMES.indexOf(current) + 1) % THEMES.length];
   if (next === "system") {
@@ -133,6 +147,10 @@ function remember(key, value) {
 
 if (remember("kimoyo-nav") === "collapsed") document.body.classList.add("nav-collapsed");
 document.querySelector("[data-nav-toggle]").addEventListener("click", () => {
+  if (drawer.matches) {
+    closeNav();
+    return;
+  }
   const collapsed = document.body.classList.toggle("nav-collapsed");
   remember("kimoyo-nav", collapsed ? "collapsed" : "open");
 });
@@ -145,8 +163,11 @@ if (currentLink) {
 addEventListener("keydown", (event) => {
   if (event.key === "/" && !typing()) {
     event.preventDefault();
-    document.body.classList.remove("nav-collapsed");
-    search.focus();
+    if (drawer.matches) openNav(true);
+    else {
+      document.body.classList.remove("nav-collapsed");
+      search.focus();
+    }
   }
 });
 

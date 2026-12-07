@@ -112,6 +112,8 @@ pub struct Frame<'a> {
 const HOME_ICON: &str = "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 11 12 4l8 7v9h-5v-6H9v6H4z\"/></svg>";
 const API_ICON: &str =
     "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"m8 7-5 5 5 5M16 7l5 5-5 5\"/></svg>";
+const MENU_ICON: &str =
+    "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 7h16M4 12h16M4 17h16\"/></svg>";
 const COLLAPSE_ICON: &str = "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M9 4v16\"/></svg>";
 
 fn nav(frame: &Frame<'_>) -> String {
@@ -182,7 +184,12 @@ pub fn layout(frame: &Frame<'_>, main: &str) -> String {
          <title>{page_title}</title>\n<meta name=\"color-scheme\" content=\"light dark\">\n\
          <link rel=\"icon\" href=\"/icon.svg\" type=\"image/svg+xml\">\n\
          <link rel=\"stylesheet\" href=\"/app.css\">\n<script src=\"/app.js\" defer></script>\n</head>\n\
-         <body class=\"shell page-{page}\">\n{nav}\n<main id=\"app\" class=\"main\">{main}</main>\n</body>\n</html>\n",
+         <body class=\"shell page-{page}\">\n\
+         <header class=\"mobile-bar\"><button type=\"button\" class=\"icon-button\" data-nav-open aria-label=\"Open the menu\">{MENU_ICON}</button>\
+         <a class=\"brand\" href=\"/\" aria-label=\"Kimoyo home\">{LOGO}<span>kimoyo</span></a><span class=\"grow\"></span>\
+         <button type=\"button\" class=\"icon-button\" data-nav-search aria-label=\"Search tools\">{SEARCH_ICON}</button>\
+         <button class=\"theme icon-button\" type=\"button\" data-theme-toggle aria-label=\"Switch theme\">{THEME_ICONS}</button></header>\n\
+         {nav}\n<div class=\"scrim\" data-nav-close></div>\n<main id=\"app\" class=\"main\">{main}</main>\n</body>\n</html>\n",
         theme = frame.theme.attribute(),
         nav = nav(frame),
         page = frame.page,
