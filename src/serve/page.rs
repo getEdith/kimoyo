@@ -2,6 +2,8 @@ use std::path::Path;
 
 use serde_json::Value;
 
+use super::editors;
+use super::shapes::{self, Shape};
 use crate::output::human_bytes;
 use crate::registry::{self, Category, Found};
 use crate::spec::{self, Kind, Param};
@@ -35,6 +37,13 @@ impl Theme {
             Self::Dark => " data-theme=\"dark\"",
         }
     }
+}
+
+pub fn concat<T>(items: impl IntoIterator<Item = T>, render: impl Fn(T) -> String) -> String {
+    items.into_iter().fold(String::new(), |mut out, item| {
+        out.push_str(&render(item));
+        out
+    })
 }
 
 pub fn esc(text: &str) -> String {
@@ -84,7 +93,7 @@ pub fn title(name: &str) -> String {
         .join(" ")
 }
 
-fn label(name: &str) -> String {
+pub fn label(name: &str) -> String {
     title(&name.replace('_', "-")).replace('-', " ")
 }
 
@@ -231,12 +240,13 @@ pub fn not_found() -> String {
         .to_owned()
 }
 
-fn is_file(param: &Param) -> bool {
+fn is_file(tool: &str, param: &Param) -> bool {
     matches!(param.kind, Kind::File | Kind::Files { .. })
+        || matches!(shapes::shape(tool, param.name), Some(Shape::Files))
 }
 
 fn picker(param: &Param, primary: bool) -> String {
-    let multiple = matches!(param.kind, Kind::Files { .. });
+    let multiple = matches!(param.kind, Kind::Files { .. } | Kind::List { .. });
     let noun = if multiple { "files" } else { "file" };
     let empty = if primary {
         format!(
@@ -296,7 +306,31 @@ fn swatch(default: &str) -> String {
     }
 }
 
-fn field(param: &Param, main: bool) -> String {
+fn editor(tool: &str, param: &Param) -> Option<String> {
+    let shape = shapes::shape(tool, param.name)
+        .or_else(|| matches!(param.kind, Kind::List { .. } | Kind::Json).then_some(Shape::Tags))?;
+    if matches!(shape, Shape::Files) {
+        return Some(format!(
+            "<div class=\"field\"><span class=\"label\">{}</span>{}<small>{}</small></div>",
+            esc(&label(param.name)),
+            picker(param, false),
+            esc(param.help)
+        ));
+    }
+    let help = shapes::help(tool, param.name)
+        .or_else(|| editors::hint(&shape))
+        .map_or_else(|| esc(param.help), esc);
+    Some(format!(
+        "<div class=\"field\"><span class=\"label\">{}</span>{}<small>{help}</small></div>",
+        esc(&label(param.name)),
+        editors::render(&shape, param)
+    ))
+}
+
+fn field(tool: &str, param: &Param, main: bool) -> String {
+    if let Some(html) = editor(tool, param) {
+        return html;
+    }
     let id = format!("f-{}", param.name);
     let name = param.name;
     let default = param.default.unwrap_or_default();
@@ -339,14 +373,7 @@ fn field(param: &Param, main: bool) -> String {
             picker(param, false),
             esc(param.help)
         ),
-        Kind::List { .. } => wrap(format!(
-            "<textarea id=\"{id}\" rows=\"4\" placeholder=\"One per line\" spellcheck=\"false\" {}></textarea>",
-            data("list")
-        )),
-        Kind::Json => wrap(format!(
-            "<textarea id=\"{id}\" rows=\"6\" placeholder=\"{{ }}\" spellcheck=\"false\" {}></textarea>",
-            data("json")
-        )),
+        Kind::List { .. } | Kind::Json | Kind::Out => String::new(),
         Kind::Text { max, .. } if max > spec::SHORT_MAX => {
             let attach = if param.accepts_file() {
                 format!(
@@ -370,6 +397,13 @@ fn field(param: &Param, main: bool) -> String {
                 esc(default)
             ))
         }
+        Kind::Text {
+            min: 10, max: 10, ..
+        } if param.help.contains("YYYY-MM-DD") => wrap(format!(
+            "<input type=\"date\" id=\"{id}\" value=\"{}\" {}>",
+            esc(default),
+            data("text")
+        )),
         Kind::Text { .. } if is_secret(param) => wrap(format!(
             "<div class=\"secret\"><input type=\"password\" id=\"{id}\" autocomplete=\"off\" spellcheck=\"false\" {}>\
              <button type=\"button\" class=\"btn ghost small\" data-reveal>Show</button></div>",
@@ -392,7 +426,6 @@ fn field(param: &Param, main: bool) -> String {
             "<input type=\"text\" id=\"{id}\" placeholder=\"A folder on this computer, like ~/Downloads\" spellcheck=\"false\" {}>",
             data("text")
         )),
-        Kind::Out => String::new(),
     }
 }
 
@@ -455,9 +488,18 @@ fn choice(param: &Param, options: &[&str], id: &str, data: &str) -> String {
 
 pub fn tool(found: &Found) -> String {
     let name = found.alias.map_or(found.tool.name, |alias| alias.name);
-    let summary = found
-        .alias
-        .map_or(found.tool.summary, |alias| alias.summary);
+    let summary = shapes::summary(name).unwrap_or_else(|| {
+        found
+            .alias
+            .map_or(found.tool.summary, |alias| alias.summary)
+    });
+    let tool_name = found.tool.name;
+    let wide = found.tool.params.iter().any(|param| {
+        matches!(
+            shapes::shape(tool_name, param.name),
+            Some(Shape::Rows { canvas, .. }) if canvas != shapes::Canvas::None
+        )
+    });
     let preset = found.preset_values();
     let params: Vec<&Param> = found
         .tool
@@ -472,7 +514,7 @@ pub fn tool(found: &Found) -> String {
     let primary = params
         .iter()
         .copied()
-        .find(|param| is_file(param) && param.required);
+        .find(|param| is_file(tool_name, param) && param.required);
     let rest: Vec<&Param> = params
         .iter()
         .copied()
@@ -482,7 +524,12 @@ pub fn tool(found: &Found) -> String {
     let shown: Vec<bool> = rest
         .iter()
         .enumerate()
-        .map(|(index, param)| param.required || param.positional || (nothing_required && index < 2))
+        .map(|(index, param)| {
+            param.required
+                || param.positional
+                || shapes::prominent(tool_name, param.name)
+                || (nothing_required && index < 2)
+        })
         .collect();
     let main_text = rest
         .iter()
@@ -495,7 +542,7 @@ pub fn tool(found: &Found) -> String {
         rest.iter()
             .zip(&shown)
             .filter(|(_, shown)| **shown == want)
-            .map(|(param, _)| field(param, Some(param.name) == main_text))
+            .map(|(param, _)| field(tool_name, param, Some(param.name) == main_text))
             .collect()
     };
     let visible = render(true);
@@ -517,7 +564,7 @@ pub fn tool(found: &Found) -> String {
         format!("<div class=\"panel\">{panel}</div>")
     };
     format!(
-        "<div class=\"tool\"><a class=\"back\" href=\"/\">\u{2190} All tools</a>\
+        "<div class=\"tool{wide}\"><a class=\"back\" href=\"/\">\u{2190} All tools</a>\
          <header class=\"tool-head\">{icon}<h1>{title}</h1><p>{summary}</p></header>\
          <form class=\"run\" data-tool=\"{name}\" novalidate>{picker}\
          <div class=\"options\"{hide}>{panel}<div class=\"actions\"><button type=\"submit\" class=\"btn cta xl\">{title}</button></div>\
@@ -525,6 +572,8 @@ pub fn tool(found: &Found) -> String {
          <div class=\"result\" aria-live=\"polite\"></div>\
          <template id=\"file-row\"><li><span class=\"ext\"></span><button type=\"button\" class=\"name\" disabled></button>\
          <span class=\"size\"></span><button type=\"button\" class=\"x\" aria-label=\"Remove\">\u{d7}</button></li></template>\
+         <template id=\"pending\"><div class=\"pending\"><span class=\"spinner\" aria-hidden=\"true\"></span>\
+         <strong data-status>Working on it</strong><div class=\"track\"><span data-progress></span></div></div></template>\
          <template id=\"viewer\"><div class=\"viewer-bar\"><div class=\"meta\"><strong data-slot=\"name\"></strong><small data-slot=\"size\"></small></div>\
          <a class=\"btn cta\" data-slot=\"download\">Download</a>\
          <button type=\"button\" class=\"btn ghost close\" aria-label=\"Close\" data-close>\u{d7}</button></div>\
@@ -535,6 +584,7 @@ pub fn tool(found: &Found) -> String {
         name = esc(name),
         picker = primary.map(|param| picker(param, true)).unwrap_or_default(),
         hide = if primary.is_some() { " hidden" } else { "" },
+        wide = if wide { " wide" } else { "" },
     )
 }
 
@@ -658,12 +708,21 @@ pub fn result(text: &str, data: &Value, files: &[Value]) -> String {
     if let [only] = files {
         html.push_str(&stage(only));
     }
-    if files.is_empty() {
-        html.push_str(&format!(
-            "<div class=\"text-out\"><pre>{}</pre><button type=\"button\" class=\"btn\" data-copy>Copy</button></div>",
-            esc(text)
-        ));
-    } else {
+    for (key, tone) in [("warnings", "warn"), ("notes", "info")] {
+        if let Some(items) = data.get(key).and_then(Value::as_array) {
+            for item in items.iter().filter_map(Value::as_str) {
+                html.push_str(&format!("<p class=\"callout {tone}\">{}</p>", esc(item)));
+            }
+        }
+    }
+    let main = data.get("result").and_then(Value::as_str);
+    let details = details(data);
+    if let Some(main) = main {
+        html.push_str(&copy_block(main, "text-out"));
+    } else if files.is_empty() && details.is_empty() {
+        html.push_str(&copy_block(text, "text-out"));
+    }
+    if !files.is_empty() {
         html.push_str("<div class=\"outs\">");
         for file in files {
             let name = text_of(file, "name");
@@ -703,13 +762,159 @@ pub fn result(text: &str, data: &Value, files: &[Value]) -> String {
         }
         html.push_str("</div>");
     }
+    if !details.is_empty() {
+        html.push_str(&format!(
+            "<section class=\"details\"><h2>Details</h2>{details}</section>"
+        ));
+    }
     html.push_str(&format!(
         "<div class=\"again\"><button type=\"button\" class=\"btn\" data-edit>Change options</button>\
-         <a class=\"btn ghost\" href=\"\" data-restart>Start over</a></div>\
-         <details class=\"raw\"><summary>Raw result</summary><pre>{}</pre></details>",
-        esc(&serde_json::to_string_pretty(data).unwrap_or_default())
+         <a class=\"btn ghost\" href=\"\" data-restart>Start over</a>\
+         <span class=\"copy-source\"><pre hidden>{}</pre><button type=\"button\" class=\"btn ghost\" data-copy>Copy as text</button></span></div>",
+        esc(text)
     ));
     html
+}
+
+const QUIET_KEYS: &[&str] = &[
+    "result",
+    "files",
+    "elapsed_ms",
+    "notes",
+    "warnings",
+    "truncated",
+    "full_result",
+    "full_bytes",
+    "preview",
+];
+const ROWS_MAX: usize = 200;
+const COLUMNS_MAX: usize = 8;
+
+fn copy_block(text: &str, class: &str) -> String {
+    format!(
+        "<div class=\"{class}\"><pre>{}</pre><button type=\"button\" class=\"btn\" data-copy>Copy</button></div>",
+        esc(text)
+    )
+}
+
+fn details(data: &Value) -> String {
+    let Some(object) = data.as_object() else {
+        return String::new();
+    };
+    let rows = concat(
+        object
+            .iter()
+            .filter(|(key, value)| !QUIET_KEYS.contains(&key.as_str()) && !value.is_null()),
+        |(key, value)| {
+            format!(
+                "<div class=\"kv-row\"><dt>{}</dt><dd>{}</dd></div>",
+                esc(&label(key)),
+                show(value, 0)
+            )
+        },
+    );
+    if rows.is_empty() {
+        String::new()
+    } else {
+        format!("<dl class=\"kv\">{rows}</dl>")
+    }
+}
+
+fn number(value: &serde_json::Number) -> String {
+    match (value.as_i64(), value.as_f64()) {
+        (Some(whole), _) => whole.to_string(),
+        (None, Some(real)) => {
+            let text = format!("{real:.4}");
+            text.trim_end_matches('0').trim_end_matches('.').to_owned()
+        }
+        _ => value.to_string(),
+    }
+}
+
+fn scalar(value: &Value) -> Option<String> {
+    match value {
+        Value::Null => Some("<span class=\"faint\">None</span>".to_owned()),
+        Value::Bool(flag) => Some(if *flag { "Yes" } else { "No" }.to_owned()),
+        Value::Number(value) => Some(number(value)),
+        Value::String(text) if text.len() <= 120 && !text.contains('\n') => Some(esc(text)),
+        _ => None,
+    }
+}
+
+fn show(value: &Value, depth: usize) -> String {
+    if let Some(text) = scalar(value) {
+        return text;
+    }
+    match value {
+        Value::String(text) => copy_block(text, "value-block"),
+        Value::Array(items) if items.is_empty() => "<span class=\"faint\">None</span>".to_owned(),
+        Value::Array(items) if items.iter().all(|item| scalar(item).is_some()) => {
+            let chips = concat(items.iter().take(ROWS_MAX).filter_map(scalar), |text| {
+                format!("<li>{text}</li>")
+            });
+            format!("<ul class=\"value-list\">{chips}</ul>{}", more(items.len()))
+        }
+        Value::Array(items) if items.iter().all(Value::is_object) && depth < 3 => {
+            table(items, depth)
+        }
+        Value::Object(object) if depth < 3 => {
+            let rows = concat(
+                object.iter().filter(|(_, value)| !value.is_null()),
+                |(key, value)| {
+                    format!(
+                        "<div class=\"kv-row\"><dt>{}</dt><dd>{}</dd></div>",
+                        esc(&label(key)),
+                        show(value, depth + 1)
+                    )
+                },
+            );
+            format!("<dl class=\"kv nested\">{rows}</dl>")
+        }
+        other => copy_block(
+            &serde_json::to_string_pretty(other).unwrap_or_default(),
+            "value-block",
+        ),
+    }
+}
+
+fn more(total: usize) -> String {
+    if total > ROWS_MAX {
+        format!(
+            "<p class=\"faint\">and {} more; copy as text to see everything</p>",
+            total - ROWS_MAX
+        )
+    } else {
+        String::new()
+    }
+}
+
+fn table(items: &[Value], depth: usize) -> String {
+    let mut columns: Vec<&str> = Vec::new();
+    for item in items.iter().take(50).filter_map(Value::as_object) {
+        for key in item.keys() {
+            if columns.len() < COLUMNS_MAX && !columns.contains(&key.as_str()) {
+                columns.push(key);
+            }
+        }
+    }
+    let head = concat(columns.iter(), |column| {
+        format!("<th>{}</th>", esc(&label(column)))
+    });
+    let body = concat(items.iter().take(ROWS_MAX), |item| {
+        let cells = concat(columns.iter(), |column| {
+            format!(
+                "<td>{}</td>",
+                item.get(*column)
+                    .map(|value| show(value, depth + 1))
+                    .unwrap_or_default()
+            )
+        });
+        format!("<tr>{cells}</tr>")
+    });
+    format!(
+        "<div class=\"table-wrap\"><table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>{}",
+        more(items.len())
+    )
 }
 
 pub fn api(base: &str) -> String {

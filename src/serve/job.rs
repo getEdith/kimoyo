@@ -15,6 +15,8 @@ use crate::spec::{self, Kind};
 const MANIFEST_MAX: u32 = 64 * 1024 * 1024;
 const NAME_MAX: usize = 200;
 const PREVIEWS_MAX: usize = 24;
+const PAGES_MAX: usize = 100;
+const PAGE_SIDE: u32 = 1400;
 
 struct Upload {
     field: String,
@@ -132,6 +134,7 @@ pub fn run(
         ));
     }
     let mut fields: Vec<(String, Vec<String>)> = Vec::new();
+    let mut nested: Vec<(String, String)> = Vec::new();
     let mut renames: Vec<(String, String)> = Vec::new();
     for (index, upload) in uploads.iter().enumerate() {
         if upload.size > spec::FILE_MAX {
@@ -151,6 +154,10 @@ pub fn run(
         }
         let shown = path.display().to_string();
         renames.push((shown.clone(), name));
+        if upload.field.starts_with('/') {
+            nested.push((upload.field.clone(), shown));
+            continue;
+        }
         match fields.iter_mut().find(|(field, _)| *field == upload.field) {
             Some((_, paths)) => paths.push(shown),
             None => fields.push((upload.field.clone(), vec![shown])),
@@ -159,7 +166,7 @@ pub fn run(
     for (field, paths) in fields {
         let many = matches!(
             found.tool.param(&field).map(|param| param.kind),
-            Some(Kind::Files { .. })
+            Some(Kind::Files { .. } | Kind::List { .. })
         );
         let value = if many {
             Value::Array(paths.into_iter().map(Value::String).collect())
@@ -167,6 +174,19 @@ pub fn run(
             paths.into_iter().next().map_or(Value::Null, Value::String)
         };
         drop(args.insert(field, value));
+    }
+    if !nested.is_empty() {
+        let mut whole = Value::Object(args);
+        for (pointer, path) in nested {
+            let slot = whole
+                .pointer_mut(&pointer)
+                .ok_or_else(|| spec::invalid(format!("no place for the file at {pointer}")))?;
+            *slot = Value::String(path);
+        }
+        args = match whole {
+            Value::Object(map) => map,
+            _ => Map::new(),
+        };
     }
     let out = job.path().join("out");
     if found.tool.writes && found.tool.param("output").is_some() && !args.contains_key("output") {
@@ -242,6 +262,7 @@ pub fn run(
         Value::String(page::result(&text, &data, &files)),
     ));
     drop(head.insert("files".to_owned(), Value::Array(files)));
+    drop(head.insert("data".to_owned(), data));
     let head = serde_json::to_vec(&Value::Object(head))?;
     let mut framed = u32::try_from(head.len())
         .context("the result manifest is too large")?
@@ -253,6 +274,55 @@ pub fn run(
         .header("Cache-Control", "no-store".to_owned());
     response.keep = Some(job);
     Ok(response)
+}
+
+fn framed(head: &Value, mut parts: Vec<Body>) -> Result<Body> {
+    let head = serde_json::to_vec(head)?;
+    let mut bytes = u32::try_from(head.len())
+        .context("the result manifest is too large")?
+        .to_be_bytes()
+        .to_vec();
+    bytes.extend_from_slice(&head);
+    parts.insert(0, Body::Bytes(bytes));
+    Ok(Body::Parts(parts))
+}
+
+pub fn pages(
+    workspace: &Path,
+    request: &Request,
+    reader: &mut BufReader<TcpStream>,
+) -> Result<Response> {
+    if request.length > spec::FILE_MAX {
+        return Err(spec::invalid("files larger than 2 GB are not supported"));
+    }
+    let job = tempfile::Builder::new()
+        .prefix("pages-")
+        .tempdir_in(workspace)
+        .context("failed to create a work folder")?;
+    let path = job.path().join("document.pdf");
+    let mut file =
+        File::create(&path).with_context(|| format!("failed to create {}", path.display()))?;
+    let copied = io::copy(&mut reader.take(request.length), &mut file)
+        .context("failed to receive the PDF")?;
+    if copied != request.length {
+        return Err(anyhow::anyhow!("the upload ended early"));
+    }
+    drop(file);
+    let (count, rendered) = crate::tools::preview::pdf_pages(&path, PAGE_SIDE, PAGES_MAX)?;
+    let mut offset = 0_u64;
+    let mut listed = Vec::new();
+    let mut parts = Vec::new();
+    for page in rendered {
+        let size = page.jpeg.len() as u64;
+        listed.push(
+            json!({ "width": page.width, "height": page.height, "offset": offset, "size": size }),
+        );
+        offset += size;
+        parts.push(Body::Bytes(page.jpeg));
+    }
+    let body = framed(&json!({ "count": count, "pages": listed }), parts)?;
+    Ok(Response::new(200, "application/octet-stream", body)
+        .header("Cache-Control", "no-store".to_owned()))
 }
 
 #[cfg(test)]

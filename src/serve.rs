@@ -17,9 +17,11 @@ use crate::cli::{describe_value, run_tool};
 use crate::registry::{self, Category, Found};
 use crate::spec::{self, Kind, Param};
 
+mod editors;
 mod http;
 mod job;
 mod page;
+mod shapes;
 
 use http::{Body, Request, Response};
 
@@ -240,6 +242,9 @@ fn route(server: &Server, request: &Request, reader: &mut BufReader<TcpStream>) 
         }
         ("POST", _) if path.starts_with("/api/tools/") => {
             execute(path.trim_start_matches("/api/tools/"), request, reader)
+        }
+        ("POST", "/pages") => {
+            job::pages(&server.workspace, request, reader).unwrap_or_else(|error| failure(&error))
         }
         ("POST", _) if path.starts_with("/run/") => {
             let name = path.trim_start_matches("/run/");
