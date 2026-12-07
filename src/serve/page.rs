@@ -53,15 +53,16 @@ pub fn esc(text: &str) -> String {
 }
 
 const UPPER: &[&str] = &[
-    "aac", "aes", "aiff", "api", "ascii", "av1", "avif", "bcrypt", "bmi", "bmp", "bson", "bz2",
-    "cbor", "cidr", "cmyk", "crc", "css", "csv", "dds", "dns", "docx", "ean", "emi", "env", "epub",
-    "exif", "exr", "flac", "gif", "gps", "gst", "gz", "h264", "hdr", "heic", "heif", "hevc", "hex",
-    "hmac", "hsl", "html", "http", "iban", "icns", "ico", "ics", "id", "ini", "ip", "ipv4", "ipv6",
-    "irr", "isbn", "jpeg", "jpg", "js", "json", "jwt", "lufs", "m4a", "md", "md5", "mkv", "mov",
-    "mp3", "mp4", "npv", "ocr", "ogg", "opus", "otp", "pdf", "pem", "png", "pnm", "pptx", "qoi",
-    "qr", "rgb", "roi", "rsa", "rtf", "sha", "sha1", "sha256", "sms", "sql", "srt", "ssh", "svg",
-    "tar", "tga", "tiff", "toml", "totp", "tsv", "ulid", "upc", "url", "urls", "utf8", "uuid",
-    "vat", "vcf", "vp9", "vtt", "wav", "webm", "webp", "xlsx", "xml", "xz", "yaml", "zip", "zst",
+    "aac", "aes", "bpm", "dpi", "ecc", "fps", "ssid", "aiff", "api", "ascii", "av1", "avif",
+    "bcrypt", "bmi", "bmp", "bson", "bz2", "cbor", "cidr", "cmyk", "crc", "css", "csv", "dds",
+    "dns", "docx", "ean", "emi", "env", "epub", "exif", "exr", "flac", "gif", "gps", "gst", "gz",
+    "h264", "hdr", "heic", "heif", "hevc", "hex", "hmac", "hsl", "html", "http", "iban", "icns",
+    "ico", "ics", "id", "ini", "ip", "ipv4", "ipv6", "irr", "isbn", "jpeg", "jpg", "js", "json",
+    "jwt", "lufs", "m4a", "md", "md5", "mkv", "mov", "mp3", "mp4", "npv", "ocr", "ogg", "opus",
+    "otp", "pdf", "pem", "png", "pnm", "pptx", "qoi", "qr", "rgb", "roi", "rsa", "rtf", "sha",
+    "sha1", "sha256", "sms", "sql", "srt", "ssh", "svg", "tar", "tga", "tiff", "toml", "totp",
+    "tsv", "ulid", "upc", "url", "urls", "utf8", "uuid", "vat", "vcf", "vp9", "vtt", "wav", "webm",
+    "webp", "xlsx", "xml", "xz", "yaml", "zip", "zst",
 ];
 
 pub fn title(name: &str) -> String {
@@ -84,11 +85,7 @@ pub fn title(name: &str) -> String {
 }
 
 fn label(name: &str) -> String {
-    let text = name.replace('_', " ");
-    let mut chars = text.chars();
-    chars.next().map_or_else(String::new, |first| {
-        first.to_uppercase().chain(chars).collect()
-    })
+    title(&name.replace('_', "-")).replace('-', " ")
 }
 
 fn icon(category: &str, large: bool) -> String {
@@ -241,22 +238,16 @@ fn is_file(param: &Param) -> bool {
 fn picker(param: &Param, primary: bool) -> String {
     let multiple = matches!(param.kind, Kind::Files { .. });
     let noun = if multiple { "files" } else { "file" };
-    let (button, hint) = if primary {
-        (
-            format!(
-                "<button type=\"button\" class=\"btn cta xl\" data-pick>Select {noun}</button>"
-            ),
-            format!("<small>or drop or paste {noun} here</small>"),
+    let empty = if primary {
+        format!(
+            "<button type=\"button\" class=\"btn cta xl\" data-pick>Select {noun}</button><small>or drop or paste {noun} here</small>"
         )
     } else {
-        (
-            format!("<button type=\"button\" class=\"btn\" data-pick>Choose {noun}</button>"),
-            String::new(),
-        )
+        format!("<button type=\"button\" class=\"btn\" data-pick>Choose {noun}</button>")
     };
     format!(
         "<div class=\"picker{}\" data-field data-name=\"{}\" data-kind=\"{}\">\
-         <input type=\"file\" hidden{}><div class=\"drop{}\"><div class=\"empty-state\">{button}{hint}</div>\
+         <input type=\"file\" hidden{}><div class=\"drop{}\"><div class=\"empty-state\">{empty}</div>\
          <ul class=\"files\"></ul><button type=\"button\" class=\"btn ghost add\" data-pick>{}</button></div></div>",
         if primary { " primary" } else { "" },
         param.name,
@@ -265,6 +256,44 @@ fn picker(param: &Param, primary: bool) -> String {
         if primary { "" } else { " mini" },
         if multiple { "+ Add more" } else { "Replace" },
     )
+}
+
+fn is_color(param: &Param) -> bool {
+    let name = param.name;
+    let default = param.default.unwrap_or_default();
+    let hex = default.strip_prefix('#').is_some_and(|digits| {
+        matches!(digits.len(), 3 | 6 | 8) && digits.chars().all(|c| c.is_ascii_hexdigit())
+    });
+    let help = param.help.to_ascii_lowercase();
+    hex || name.contains("color")
+        || name.contains("colour")
+        || help
+            .split(|c: char| !c.is_ascii_alphabetic())
+            .any(|word| word == "color" || word == "colour")
+}
+
+fn is_secret(param: &Param) -> bool {
+    let name = param.name;
+    name == "password" || name.ends_with("_password") || name == "secret" || name == "bearer"
+}
+
+fn swatch(default: &str) -> String {
+    let named = match default {
+        "white" => "#ffffff",
+        "black" => "#000000",
+        other => other,
+    };
+    let digits = named.trim_start_matches('#');
+    let full = match digits.len() {
+        3 => digits.chars().flat_map(|c| [c, c]).collect(),
+        6 | 8 => digits[..6].to_owned(),
+        _ => String::new(),
+    };
+    if full.len() == 6 && full.chars().all(|c| c.is_ascii_hexdigit()) {
+        format!("#{}", full.to_ascii_lowercase())
+    } else {
+        "#000000".to_owned()
+    }
 }
 
 fn field(param: &Param, main: bool) -> String {
@@ -303,54 +332,7 @@ fn field(param: &Param, main: bool) -> String {
             esc(default),
             data("float")
         )),
-        Kind::Choice(options) => {
-            let initial = param
-                .default
-                .or_else(|| param.required.then(|| options.first().copied()).flatten());
-            let segmented = options.len() <= 5
-                && initial.is_some()
-                && options.iter().all(|option| option.len() <= 14);
-            if segmented {
-                let mut radios = String::new();
-                for option in options {
-                    radios.push_str(&format!(
-                        "<label><input type=\"radio\" name=\"{name}\" value=\"{}\"{}><span>{}</span></label>",
-                        esc(option),
-                        if Some(*option) == initial {
-                            " checked"
-                        } else {
-                            ""
-                        },
-                        esc(option)
-                    ));
-                }
-                format!(
-                    "<div class=\"field\"><span class=\"label\" id=\"{id}\">{}</span>\
-                     <div class=\"seg\" role=\"radiogroup\" aria-labelledby=\"{id}\" {}>{radios}</div><small>{}</small></div>",
-                    esc(&label(name)),
-                    data("choice"),
-                    esc(param.help)
-                )
-            } else {
-                let mut select = format!("<select id=\"{id}\" {}>", data("choice"));
-                if initial.is_none() {
-                    select.push_str("<option value=\"\">Default</option>");
-                }
-                for option in options {
-                    select.push_str(&format!(
-                        "<option{}>{}</option>",
-                        if Some(*option) == initial {
-                            " selected"
-                        } else {
-                            ""
-                        },
-                        esc(option)
-                    ));
-                }
-                select.push_str("</select>");
-                wrap(select)
-            }
-        }
+        Kind::Choice(options) => choice(param, options, &id, &data("choice")),
         Kind::File | Kind::Files { .. } => format!(
             "<div class=\"field\"><span class=\"label\">{}</span>{}<small>{}</small></div>",
             esc(&label(name)),
@@ -365,15 +347,41 @@ fn field(param: &Param, main: bool) -> String {
             "<textarea id=\"{id}\" rows=\"6\" placeholder=\"{{ }}\" spellcheck=\"false\" {}></textarea>",
             data("json")
         )),
-        Kind::Text { max, .. } if max > spec::SHORT_MAX => wrap(format!(
-            "<textarea id=\"{id}\" rows=\"6\" spellcheck=\"false\"{} {}>{}</textarea>",
-            if main {
-                " class=\"main\" data-main"
+        Kind::Text { max, .. } if max > spec::SHORT_MAX => {
+            let attach = if param.accepts_file() {
+                format!(
+                    "<div class=\"attach\" data-attach=\"{}\"><input type=\"file\" hidden>\
+                     <button type=\"button\" class=\"btn ghost small\" data-pick>Open a file instead</button>\
+                     <span class=\"attached\" hidden><span class=\"attached-name\"></span>\
+                     <button type=\"button\" class=\"x\" aria-label=\"Use typed text\">\u{d7}</button></span></div>",
+                    esc(&param.file_key())
+                )
             } else {
-                ""
-            },
-            data("text"),
-            esc(default)
+                String::new()
+            };
+            wrap(format!(
+                "<textarea id=\"{id}\" rows=\"6\" spellcheck=\"false\"{} {}>{}</textarea>{attach}",
+                if main {
+                    " class=\"main\" data-main"
+                } else {
+                    ""
+                },
+                data("text"),
+                esc(default)
+            ))
+        }
+        Kind::Text { .. } if is_secret(param) => wrap(format!(
+            "<div class=\"secret\"><input type=\"password\" id=\"{id}\" autocomplete=\"off\" spellcheck=\"false\" {}>\
+             <button type=\"button\" class=\"btn ghost small\" data-reveal>Show</button></div>",
+            data("text")
+        )),
+        Kind::Text { .. } if is_color(param) => wrap(format!(
+            "<div class=\"color\"><input type=\"color\" value=\"{}\" aria-label=\"Pick {}\" data-swatch tabindex=\"-1\">\
+             <input type=\"text\" id=\"{id}\" value=\"{}\" placeholder=\"#rrggbb or a name\" spellcheck=\"false\" {}></div>",
+            swatch(default),
+            esc(&label(name).to_lowercase()),
+            esc(default),
+            data("text")
         )),
         Kind::Text { .. } => wrap(format!(
             "<input type=\"text\" id=\"{id}\" value=\"{}\" spellcheck=\"false\" {}>",
@@ -381,11 +389,68 @@ fn field(param: &Param, main: bool) -> String {
             data("text")
         )),
         Kind::Dir => wrap(format!(
-            "<input type=\"text\" id=\"{id}\" placeholder=\"Folder path\" spellcheck=\"false\" {}>",
+            "<input type=\"text\" id=\"{id}\" placeholder=\"A folder on this computer, like ~/Downloads\" spellcheck=\"false\" {}>",
             data("text")
         )),
         Kind::Out => String::new(),
     }
+}
+
+fn choice(param: &Param, options: &[&str], id: &str, data: &str) -> String {
+    let name = param.name;
+    let initial = param
+        .default
+        .or_else(|| param.required.then(|| options.first().copied()).flatten());
+    let auto = initial.is_none();
+    let count = options.len() + usize::from(auto);
+    let short = options.iter().all(|option| option.len() <= 14);
+    if count <= 6 && short {
+        let mut radios = String::new();
+        if auto {
+            radios.push_str(&format!(
+                "<label><input type=\"radio\" name=\"{name}\" value=\"\" checked><span>Auto</span></label>"
+            ));
+        }
+        for option in options {
+            radios.push_str(&format!(
+                "<label><input type=\"radio\" name=\"{name}\" value=\"{}\"{}><span>{}</span></label>",
+                esc(option),
+                if Some(*option) == initial {
+                    " checked"
+                } else {
+                    ""
+                },
+                esc(option)
+            ));
+        }
+        return format!(
+            "<div class=\"field\"><span class=\"label\" id=\"{id}\">{}</span>\
+             <div class=\"seg\" role=\"radiogroup\" aria-labelledby=\"{id}\" {data}>{radios}</div><small>{}</small></div>",
+            esc(&label(name)),
+            esc(param.help)
+        );
+    }
+    let mut select = format!("<select id=\"{id}\" {data}>");
+    if auto {
+        select.push_str("<option value=\"\">Auto</option>");
+    }
+    for option in options {
+        select.push_str(&format!(
+            "<option{}>{}</option>",
+            if Some(*option) == initial {
+                " selected"
+            } else {
+                ""
+            },
+            esc(option)
+        ));
+    }
+    select.push_str("</select>");
+    format!(
+        "<div class=\"field\"><label for=\"{id}\">{}</label>{select}<small>{}</small></div>",
+        esc(&label(name)),
+        esc(param.help)
+    )
 }
 
 pub fn tool(found: &Found) -> String {
@@ -459,7 +524,11 @@ pub fn tool(found: &Found) -> String {
          <p class=\"error\" role=\"alert\"></p></div></form>\
          <div class=\"result\" aria-live=\"polite\"></div>\
          <template id=\"file-row\"><li><span class=\"ext\"></span><button type=\"button\" class=\"name\" disabled></button>\
-         <span class=\"size\"></span><button type=\"button\" class=\"x\" aria-label=\"Remove\">\u{d7}</button><span class=\"progress\"></span></li></template></div>",
+         <span class=\"size\"></span><button type=\"button\" class=\"x\" aria-label=\"Remove\">\u{d7}</button></li></template>\
+         <template id=\"viewer\"><div class=\"viewer-bar\"><div class=\"meta\"><strong data-slot=\"name\"></strong><small data-slot=\"size\"></small></div>\
+         <a class=\"btn cta\" data-slot=\"download\">Download</a>\
+         <button type=\"button\" class=\"btn ghost close\" aria-label=\"Close\" data-close>\u{d7}</button></div>\
+         <div class=\"viewer-body\" data-slot=\"body\"></div></template></div>",
         icon = icon(found.tool.category.slug(), true),
         title = esc(&title(name)),
         summary = esc(summary),
@@ -527,34 +596,38 @@ fn extension_badge(name: &str) -> String {
         .unwrap_or_else(|| "file".to_owned())
 }
 
-fn player(kind: &str, url: &str) -> String {
+fn player(kind: &str, index: u64) -> String {
     if kind == "video" {
         format!(
-            "<video src=\"{}\" controls preload=\"metadata\" playsinline></video>",
-            esc(url)
+            "<video data-src=\"file:{index}\" controls preload=\"metadata\" playsinline></video>"
         )
     } else {
-        format!(
-            "<audio src=\"{}\" controls preload=\"metadata\"></audio>",
-            esc(url)
-        )
+        format!("<audio data-src=\"file:{index}\" controls preload=\"metadata\"></audio>")
     }
+}
+
+fn index_of(file: &Value) -> u64 {
+    file.get("index")
+        .and_then(Value::as_u64)
+        .unwrap_or_default()
 }
 
 fn stage(file: &Value) -> String {
     let kind = text_of(file, "view");
-    let url = text_of(file, "url");
-    let preview = text_of(file, "preview");
-    match kind.as_str() {
-        "video" | "audio" => format!("<div class=\"stage {kind}\">{}</div>", player(&kind, &url)),
-        "image" | "pdf" | "rendered" if !preview.is_empty() => format!(
-            "<button type=\"button\" class=\"stage\" data-view=\"{}\" aria-label=\"Open {}\"><img src=\"{}\" alt=\"\"></button>",
-            esc(&text_of(file, "viewer")),
-            esc(&text_of(file, "name")),
-            esc(if kind == "image" { &url } else { &preview })
-        ),
-        _ => String::new(),
-    }
+    let index = index_of(file);
+    let has_preview = file.get("preview").is_some_and(Value::is_object);
+    let source = match kind.as_str() {
+        "video" | "audio" => {
+            return format!("<div class=\"stage {kind}\">{}</div>", player(&kind, index));
+        }
+        "image" => format!("file:{index}"),
+        "pdf" | "rendered" if has_preview => format!("preview:{index}"),
+        _ => return String::new(),
+    };
+    format!(
+        "<button type=\"button\" class=\"stage\" data-view=\"{index}\" aria-label=\"Open {}\"><img data-src=\"{source}\" alt=\"\"></button>",
+        esc(&text_of(file, "name"))
+    )
 }
 
 fn duration(ms: f64) -> String {
@@ -594,35 +667,37 @@ pub fn result(text: &str, data: &Value, files: &[Value]) -> String {
         html.push_str("<div class=\"outs\">");
         for file in files {
             let name = text_of(file, "name");
-            let viewer = text_of(file, "viewer");
-            let preview = text_of(file, "preview");
-            let thumb = if preview.is_empty() {
-                esc(&extension_badge(&name))
+            let kind = text_of(file, "view");
+            let index = index_of(file);
+            let source = if kind == "image" {
+                Some(format!("file:{index}"))
             } else {
-                format!("<img src=\"{}\" alt=\"\" loading=\"lazy\">", esc(&preview))
+                file.get("preview")
+                    .is_some_and(Value::is_object)
+                    .then(|| format!("preview:{index}"))
             };
-            let (thumb, button) = if viewer.is_empty() {
-                (format!("<div class=\"thumb\">{thumb}</div>"), String::new())
+            let inner = source.map_or_else(
+                || esc(&extension_badge(&name)),
+                |source| format!("<img data-src=\"{source}\" alt=\"\" loading=\"lazy\">"),
+            );
+            let (thumb, button) = if kind.is_empty() {
+                (format!("<div class=\"thumb\">{inner}</div>"), String::new())
             } else {
                 (
                     format!(
-                        "<button type=\"button\" class=\"thumb\" data-view=\"{}\" aria-label=\"Preview {}\">{thumb}</button>",
-                        esc(&viewer),
+                        "<button type=\"button\" class=\"thumb\" data-view=\"{index}\" aria-label=\"Preview {}\">{inner}</button>",
                         esc(&name)
                     ),
                     format!(
-                        "<button type=\"button\" class=\"btn ghost\" data-view=\"{}\">Preview</button>",
-                        esc(&viewer)
+                        "<button type=\"button\" class=\"btn ghost\" data-view=\"{index}\">Preview</button>"
                     ),
                 )
             };
             html.push_str(&format!(
-                "<div class=\"out\">{thumb}<div class=\"meta\"><strong title=\"{}\">{}</strong><small>{}</small></div>{button}\
-                 <a class=\"btn cta\" href=\"{}?download=1\" download=\"{}\">Download</a></div>",
-                esc(&text_of(file, "path")),
+                "<div class=\"out\">{thumb}<div class=\"meta\"><strong>{}</strong><small>{}</small></div>{button}\
+                 <a class=\"btn cta\" data-href=\"file:{index}\" download=\"{}\">Download</a></div>",
                 esc(&name),
-                human_bytes(file.get("bytes").and_then(Value::as_u64).unwrap_or_default()),
-                esc(&text_of(file, "url")),
+                human_bytes(file.get("size").and_then(Value::as_u64).unwrap_or_default()),
                 esc(&name)
             ));
         }
@@ -637,45 +712,6 @@ pub fn result(text: &str, data: &Value, files: &[Value]) -> String {
     html
 }
 
-pub fn viewer(file: &Value, text: Option<&str>) -> String {
-    let kind = text_of(file, "view");
-    let name = text_of(file, "name");
-    let url = text_of(file, "url");
-    let body = match kind.as_str() {
-        "pdf" => format!(
-            "<iframe src=\"{}\" title=\"{}\"></iframe>",
-            esc(&url),
-            esc(&name)
-        ),
-        "image" => format!("<img src=\"{}\" alt=\"{}\">", esc(&url), esc(&name)),
-        "rendered" => format!(
-            "<img src=\"{}\" alt=\"{}\">",
-            esc(&text_of(file, "preview")),
-            esc(&name)
-        ),
-        "video" | "audio" => player(&kind, &url),
-        "text" => format!(
-            "<pre class=\"viewer-text\">{}</pre>",
-            esc(text.unwrap_or_default())
-        ),
-        _ => "<p class=\"empty\">There is no preview for this kind of file.</p>".to_owned(),
-    };
-    format!(
-        "<div class=\"viewer-bar\"><div class=\"meta\"><strong>{}</strong><small>{}</small></div>\
-         <a class=\"btn cta\" href=\"{}?download=1\" download=\"{}\">Download</a>\
-         <button type=\"button\" class=\"btn ghost close\" aria-label=\"Close\" data-close>\u{d7}</button></div>\
-         <div class=\"viewer-body {kind}\">{body}</div>",
-        esc(&name),
-        human_bytes(
-            file.get("bytes")
-                .and_then(Value::as_u64)
-                .unwrap_or_default()
-        ),
-        esc(&url),
-        esc(&name)
-    )
-}
-
 pub fn api(base: &str) -> String {
     let endpoint = |verb: &str, route: &str, text: &str| {
         format!(
@@ -687,7 +723,7 @@ pub fn api(base: &str) -> String {
     let example = format!(
         "curl {base}/api/search?q=resize+image\n\n\
          curl -X POST {base}/api/tools/kebab-case \\\n  -H 'X-Kimoyo: 1' -d '{{\"text\": \"Hello Big World\"}}'\n\n\
-         curl -X POST {base}/api/tools/image-resize \\\n  -H 'X-Kimoyo: 1' -d '{{\"input\": \"photo.jpg\", \"width\": 800}}'"
+         curl -X POST {base}/api/tools/image-resize \\\n  -H 'X-Kimoyo: 1' -d '{{\"input\": \"/Users/me/photo.jpg\", \"width\": 800}}'"
     );
     [
         "<div class=\"doc\"><h1>API</h1><p>Every tool in this app is also a JSON endpoint on this computer. \
@@ -703,17 +739,7 @@ pub fn api(base: &str) -> String {
         endpoint(
             "POST",
             "/api/tools/{name}",
-            "Run a tool. The body is a JSON object of arguments. Files are local paths.",
-        ),
-        endpoint(
-            "POST",
-            "/api/upload?name={file}",
-            "Send raw file bytes; the reply has a path to pass to a tool.",
-        ),
-        endpoint(
-            "GET",
-            "/files/{id}",
-            "Download a file a tool wrote. Add ?download=1 to save it.",
+            "Run a tool. The body is a JSON object of arguments. Files are paths on this computer, and results are written next to their inputs unless you pass `output`, just like the CLI.",
         ),
         format!("<h2>Examples</h2><pre>{}</pre></div>", esc(&example)),
     ]
@@ -729,6 +755,8 @@ mod tests {
         assert_eq!(title("qr-generator"), "QR generator");
         assert_eq!(title("jpg-to-png"), "JPG to PNG");
         assert_eq!(title("image-resize"), "Image resize");
+        assert_eq!(label("ssid"), "SSID");
+        assert_eq!(label("max_width"), "Max width");
     }
 
     #[test]
@@ -747,6 +775,34 @@ mod tests {
         );
         assert_eq!(Theme::from_cookie(Some("kimoyo-theme=light")), Theme::Light);
         assert_eq!(Theme::from_cookie(None), Theme::System);
+    }
+
+    #[test]
+    fn every_input_of_every_tool_has_a_control() {
+        for tool in registry::tools().iter().filter(|tool| tool.for_agents()) {
+            let html = super::tool(&Found { tool, alias: None });
+            for param in tool.params {
+                if matches!(param.kind, Kind::Out) || param.name == "overwrite" {
+                    continue;
+                }
+                assert!(
+                    html.contains(&format!("data-name=\"{}\"", param.name)),
+                    "{} has no control for `{}`",
+                    tool.name,
+                    param.name
+                );
+                if param.accepts_file()
+                    && matches!(param.kind, Kind::Text { max, .. } if max > spec::SHORT_MAX)
+                {
+                    assert!(
+                        html.contains(&format!("data-attach=\"{}\"", param.file_key())),
+                        "{} cannot attach a file for `{}`",
+                        tool.name,
+                        param.name
+                    );
+                }
+            }
+        }
     }
 
     #[test]

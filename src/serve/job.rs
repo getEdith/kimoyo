@@ -1,0 +1,279 @@
+use std::fs::{self, File};
+use std::io::{self, BufReader, Read as _};
+use std::net::TcpStream;
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, Result};
+use serde_json::{Map, Value, json};
+
+use super::http::{Body, Request, Response};
+use super::page;
+use crate::cli::run_tool;
+use crate::registry::Found;
+use crate::spec::{self, Kind};
+
+const MANIFEST_MAX: u32 = 64 * 1024 * 1024;
+const NAME_MAX: usize = 200;
+const PREVIEWS_MAX: usize = 24;
+
+struct Upload {
+    field: String,
+    name: String,
+    size: u64,
+}
+
+fn uploads(manifest: &Value) -> Result<Vec<Upload>> {
+    let Some(items) = manifest.get("files") else {
+        return Ok(Vec::new());
+    };
+    let items = items
+        .as_array()
+        .ok_or_else(|| spec::invalid("`files` must be a list"))?;
+    items
+        .iter()
+        .map(|item| {
+            let text = |key: &str| item.get(key).and_then(Value::as_str).map(str::to_owned);
+            Ok(Upload {
+                field: text("field").ok_or_else(|| spec::invalid("every file needs a `field`"))?,
+                name: text("name").unwrap_or_else(|| "file".to_owned()),
+                size: item
+                    .get("size")
+                    .and_then(Value::as_u64)
+                    .ok_or_else(|| spec::invalid("every file needs a `size`"))?,
+            })
+        })
+        .collect()
+}
+
+pub fn clean_name(raw: &str) -> String {
+    let base = Path::new(raw)
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let cleaned: String = base
+        .chars()
+        .map(|c| {
+            if c.is_control() || matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') {
+                '_'
+            } else {
+                c
+            }
+        })
+        .take(NAME_MAX)
+        .collect();
+    let cleaned = cleaned.trim().to_owned();
+    if cleaned.is_empty() || cleaned.chars().all(|c| c == '.') {
+        "file".to_owned()
+    } else {
+        cleaned
+    }
+}
+
+fn file_name(path: &Path) -> String {
+    path.file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "file".to_owned())
+}
+
+fn json_text(text: &str) -> String {
+    let quoted = serde_json::to_string(text).unwrap_or_default();
+    quoted
+        .strip_prefix('"')
+        .and_then(|rest| rest.strip_suffix('"'))
+        .unwrap_or_default()
+        .to_owned()
+}
+
+fn tidy(text: &str, renames: &[(String, String)]) -> String {
+    renames
+        .iter()
+        .fold(text.to_owned(), |text, (from, to)| text.replace(from, to))
+}
+
+pub fn run(
+    found: &Found,
+    workspace: &Path,
+    request: &Request,
+    reader: &mut BufReader<TcpStream>,
+) -> Result<Response> {
+    let job = tempfile::Builder::new()
+        .prefix("job-")
+        .tempdir_in(workspace)
+        .context("failed to create a work folder")?;
+    let mut prefix = [0_u8; 4];
+    reader
+        .read_exact(&mut prefix)
+        .context("the request ended early")?;
+    let manifest_length = u32::from_be_bytes(prefix);
+    if manifest_length > MANIFEST_MAX {
+        return Err(spec::invalid("the request manifest is too large"));
+    }
+    let mut bytes = vec![0_u8; manifest_length as usize];
+    reader
+        .read_exact(&mut bytes)
+        .context("the request ended early")?;
+    let manifest: Value = serde_json::from_slice(&bytes).map_err(|error| {
+        spec::invalid(format!("the request manifest is not valid JSON: {error}"))
+    })?;
+    let mut args = manifest
+        .get("args")
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    let uploads = uploads(&manifest)?;
+    let expected = uploads
+        .iter()
+        .fold(4 + u64::from(manifest_length), |sum, upload| {
+            sum.saturating_add(upload.size)
+        });
+    if expected != request.length {
+        return Err(spec::invalid(
+            "the request size does not match its manifest",
+        ));
+    }
+    let mut fields: Vec<(String, Vec<String>)> = Vec::new();
+    let mut renames: Vec<(String, String)> = Vec::new();
+    for (index, upload) in uploads.iter().enumerate() {
+        if upload.size > spec::FILE_MAX {
+            return Err(spec::invalid("files larger than 2 GB are not supported"));
+        }
+        let folder = job.path().join("in").join(index.to_string());
+        fs::create_dir_all(&folder)
+            .with_context(|| format!("failed to create {}", folder.display()))?;
+        let name = clean_name(&upload.name);
+        let path = folder.join(&name);
+        let mut file =
+            File::create(&path).with_context(|| format!("failed to create {}", path.display()))?;
+        let copied = io::copy(&mut reader.take(upload.size), &mut file)
+            .context("failed to receive the files")?;
+        if copied != upload.size {
+            return Err(anyhow::anyhow!("the upload ended early"));
+        }
+        let shown = path.display().to_string();
+        renames.push((shown.clone(), name));
+        match fields.iter_mut().find(|(field, _)| *field == upload.field) {
+            Some((_, paths)) => paths.push(shown),
+            None => fields.push((upload.field.clone(), vec![shown])),
+        }
+    }
+    for (field, paths) in fields {
+        let many = matches!(
+            found.tool.param(&field).map(|param| param.kind),
+            Some(Kind::Files { .. })
+        );
+        let value = if many {
+            Value::Array(paths.into_iter().map(Value::String).collect())
+        } else {
+            paths.into_iter().next().map_or(Value::Null, Value::String)
+        };
+        drop(args.insert(field, value));
+    }
+    let out = job.path().join("out");
+    if found.tool.writes && found.tool.param("output").is_some() && !args.contains_key("output") {
+        fs::create_dir_all(&out).with_context(|| format!("failed to create {}", out.display()))?;
+        drop(args.insert(
+            "output".to_owned(),
+            Value::String(format!("{}{}", out.display(), std::path::MAIN_SEPARATOR)),
+        ));
+    }
+    let output = run_tool(found, args)?;
+    let written: Vec<PathBuf> = output
+        .files
+        .iter()
+        .filter(|path| path.is_file())
+        .cloned()
+        .collect();
+    for path in &written {
+        renames.push((path.display().to_string(), file_name(path)));
+    }
+    renames.push((
+        format!("{}{}", job.path().display(), std::path::MAIN_SEPARATOR),
+        String::new(),
+    ));
+    renames.sort_by_key(|(from, _)| std::cmp::Reverse(from.len()));
+    let json_renames: Vec<(String, String)> = renames
+        .iter()
+        .map(|(from, to)| (json_text(from), json_text(to)))
+        .collect();
+    let text = tidy(&output.text, &renames);
+    let data = serde_json::from_str(&tidy(
+        &serde_json::to_string(&output.data).unwrap_or_default(),
+        &json_renames,
+    ))
+    .unwrap_or(Value::Null);
+    let mut parts: Vec<Body> = Vec::new();
+    let mut offset = 0_u64;
+    let mut files = Vec::new();
+    for (index, path) in written.iter().enumerate() {
+        let handle =
+            File::open(path).with_context(|| format!("failed to read {}", path.display()))?;
+        let size = handle.metadata()?.len();
+        let view = page::view_kind(path);
+        let mut entry = json!({
+            "index": index,
+            "name": file_name(path),
+            "size": size,
+            "type": mime_guess::from_path(path).first_or_octet_stream().essence_str(),
+            "view": view,
+            "offset": offset,
+        });
+        parts.push(Body::File(handle, size));
+        offset += size;
+        let wants_preview = matches!(view, Some("pdf" | "rendered")) && index < PREVIEWS_MAX;
+        if let Some((bytes, mime)) = wants_preview
+            .then(|| crate::tools::preview::encode(path).ok())
+            .flatten()
+        {
+            let length = bytes.len() as u64;
+            if let Some(object) = entry.as_object_mut() {
+                drop(object.insert(
+                    "preview".to_owned(),
+                    json!({ "offset": offset, "size": length, "type": mime }),
+                ));
+            }
+            parts.push(Body::Bytes(bytes));
+            offset += length;
+        }
+        files.push(entry);
+    }
+    let mut head = Map::new();
+    drop(head.insert(
+        "html".to_owned(),
+        Value::String(page::result(&text, &data, &files)),
+    ));
+    drop(head.insert("files".to_owned(), Value::Array(files)));
+    let head = serde_json::to_vec(&Value::Object(head))?;
+    let mut framed = u32::try_from(head.len())
+        .context("the result manifest is too large")?
+        .to_be_bytes()
+        .to_vec();
+    framed.extend_from_slice(&head);
+    parts.insert(0, Body::Bytes(framed));
+    let mut response = Response::new(200, "application/octet-stream", Body::Parts(parts))
+        .header("Cache-Control", "no-store".to_owned());
+    response.keep = Some(job);
+    Ok(response)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn upload_names_stay_inside_their_folder() {
+        assert_eq!(clean_name("../../etc/passwd"), "passwd");
+        assert!(!clean_name("..\\..\\boot.ini").contains(['/', '\\']));
+        assert_eq!(clean_name(".."), "file");
+        assert_eq!(clean_name(""), "file");
+        assert_eq!(clean_name("photo 1.jpg"), "photo 1.jpg");
+    }
+
+    #[test]
+    fn work_folder_paths_are_hidden_from_results() {
+        let renames = vec![
+            ("/tmp/job-1/out/a.png".to_owned(), "a.png".to_owned()),
+            ("/tmp/job-1/".to_owned(), String::new()),
+        ];
+        assert_eq!(tidy("Wrote /tmp/job-1/out/a.png", &renames), "Wrote a.png");
+    }
+}

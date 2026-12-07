@@ -3,7 +3,12 @@ const search = document.getElementById("q");
 const app = document.getElementById("app");
 const form = document.querySelector("form.run");
 const pickers = new Map();
+const attachments = new Map();
 const THEMES = ["system", "light", "dark"];
+const NATIVE_IMAGES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp", "image/avif", "image/bmp", "image/svg+xml", "image/x-icon", "image/vnd.microsoft.icon"]);
+const TEXT_TYPES = /^(text\/|application\/(json|xml|x-yaml|yaml|toml|javascript|x-subrip|ld\+json))/;
+const TEXT_PREVIEW = 512 * 1024;
+let results = [];
 
 function bytes(size) {
   const units = ["B", "KB", "MB", "GB"];
@@ -23,6 +28,15 @@ function extension(name) {
 
 function typing() {
   return /^(input|textarea|select)$/i.test(document.activeElement.tagName);
+}
+
+function kindOf(type, name) {
+  if (type === "application/pdf") return "pdf";
+  if (NATIVE_IMAGES.has(type)) return "image";
+  if (type.startsWith("video/")) return "video";
+  if (type.startsWith("audio/")) return "audio";
+  if (TEXT_TYPES.test(type) || /\.(txt|md|csv|tsv|json|ya?ml|toml|xml|html?|css|js|srt|vtt|log|sql|ini)$/i.test(name)) return "text";
+  return null;
 }
 
 document.querySelector("[data-theme-toggle]").addEventListener("click", () => {
@@ -59,25 +73,6 @@ search.addEventListener("input", () => {
   }, 140);
 });
 
-function upload(file, onProgress) {
-  return new Promise((resolve, reject) => {
-    const request = new XMLHttpRequest();
-    request.open("POST", `/api/upload?name=${encodeURIComponent(file.name)}`);
-    request.setRequestHeader("X-Kimoyo", "1");
-    request.upload.onprogress = (event) => {
-      if (event.lengthComputable) onProgress(event.loaded / event.total);
-    };
-    request.onload = () => {
-      let body = {};
-      try { body = JSON.parse(request.responseText); } catch { body = {}; }
-      if (request.status === 200) resolve(body);
-      else reject(new Error(body.error || "Upload failed"));
-    };
-    request.onerror = () => reject(new Error("Upload failed"));
-    request.send(file);
-  });
-}
-
 function setupPicker(box) {
   const input = box.querySelector("input[type=file]");
   const zone = box.querySelector(".drop");
@@ -89,41 +84,41 @@ function setupPicker(box) {
     zone.classList.toggle("has", items.length > 0);
     syncOptions();
   };
+  const drop = (item) => {
+    if (item.url) URL.revokeObjectURL(item.url);
+    item.row.remove();
+  };
   const add = (files) => {
     for (const file of Array.from(files)) {
-      if (!multiple) for (const old of items.splice(0)) old.row.remove();
+      if (!multiple) for (const old of items.splice(0)) drop(old);
       const row = template.content.firstElementChild.cloneNode(true);
       const badge = row.querySelector(".ext");
       const name = row.querySelector(".name");
-      const progress = row.querySelector(".progress");
+      const item = { row, file, url: null };
       badge.textContent = extension(file.name);
       name.textContent = file.name;
       name.title = file.name;
       row.querySelector(".size").textContent = bytes(file.size);
-      const item = { row };
-      row.querySelector(".x").setAttribute("aria-label", `Remove ${file.name}`);
-      row.querySelector(".x").addEventListener("click", () => {
-        items.splice(items.indexOf(item), 1);
-        row.remove();
-        refresh();
-      });
-      const sent = upload(file, (share) => { progress.style.width = `${share * 100}%`; });
-      item.path = sent.then((body) => body.path);
-      item.path.catch(() => {});
-      sent.then((body) => {
-        row.classList.add("done");
-        if (body.preview) {
+      const kind = kindOf(file.type, file.name);
+      if (kind) {
+        item.url = URL.createObjectURL(file);
+        name.disabled = false;
+        name.addEventListener("click", () => openViewer({ name: file.name, size: file.size, kind, url: item.url, blob: file }));
+        if (kind === "image") {
           const thumb = document.createElement("img");
           thumb.className = "mini";
           thumb.alt = "";
-          thumb.src = body.preview;
+          thumb.src = item.url;
           badge.replaceWith(thumb);
         }
-        if (body.viewer) {
-          name.disabled = false;
-          name.dataset.view = body.viewer;
-        }
-      }, () => row.classList.add("failed"));
+      }
+      const remove = row.querySelector(".x");
+      remove.setAttribute("aria-label", `Remove ${file.name}`);
+      remove.addEventListener("click", () => {
+        items.splice(items.indexOf(item), 1);
+        drop(item);
+        refresh();
+      });
       items.push(item);
       list.append(row);
       if (!multiple) break;
@@ -137,42 +132,72 @@ function setupPicker(box) {
     add(input.files);
     input.value = "";
   });
-  const picker = {
-    zone,
-    add,
-    count: () => items.length,
-    async value() {
-      if (!items.length) return undefined;
-      const paths = await Promise.all(items.map((item) => item.path));
-      return multiple ? paths : paths[0];
-    },
-  };
+  const picker = { zone, add, count: () => items.length, files: () => items.map((item) => item.file) };
   pickers.set(box, picker);
   return picker;
+}
+
+function setupAttach(box) {
+  const input = box.querySelector("input[type=file]");
+  const area = box.parentElement.querySelector("textarea");
+  const chip = box.querySelector(".attached");
+  const pick = box.querySelector("[data-pick]");
+  const set = (file) => {
+    if (file) attachments.set(box, file);
+    else attachments.delete(box);
+    area.disabled = Boolean(file);
+    chip.hidden = !file;
+    pick.hidden = Boolean(file);
+    box.querySelector(".attached-name").textContent = file ? `${file.name} (${bytes(file.size)})` : "";
+  };
+  pick.addEventListener("click", () => input.click());
+  input.addEventListener("change", () => {
+    set(input.files[0]);
+    input.value = "";
+  });
+  chip.querySelector(".x").addEventListener("click", () => set(null));
+  return set;
 }
 
 const primaryBox = form && form.querySelector(".picker.primary");
 const primary = primaryBox ? setupPicker(primaryBox) : null;
 if (form) for (const box of form.querySelectorAll(".picker:not(.primary)")) setupPicker(box);
+const attachSetters = new Map();
+if (form) for (const box of form.querySelectorAll("[data-attach]")) attachSetters.set(box, setupAttach(box));
 const mainText = form && form.querySelector("[data-main]");
+const mainAttach = mainText && mainText.parentElement.querySelector("[data-attach]");
 
 function syncOptions() {
   if (!form || !primary) return;
   form.querySelector(".options").hidden = primary.count() === 0;
 }
 
-if (primary) {
+function takeFiles(files) {
+  if (primary) {
+    primary.add(files);
+    return true;
+  }
+  if (mainAttach) {
+    attachSetters.get(mainAttach)(files[0]);
+    return true;
+  }
+  return false;
+}
+
+if (form) {
   addEventListener("dragover", (event) => {
+    if (!primary && !mainAttach) return;
     event.preventDefault();
-    primary.zone.classList.add("over");
+    if (primary) primary.zone.classList.add("over");
   });
   addEventListener("dragleave", (event) => {
-    if (!event.relatedTarget) primary.zone.classList.remove("over");
+    if (primary && !event.relatedTarget) primary.zone.classList.remove("over");
   });
   addEventListener("drop", (event) => {
+    if (!primary && !mainAttach) return;
     event.preventDefault();
-    primary.zone.classList.remove("over");
-    if (event.dataTransfer.files.length) primary.add(event.dataTransfer.files);
+    if (primary) primary.zone.classList.remove("over");
+    if (event.dataTransfer.files.length) takeFiles(Array.from(event.dataTransfer.files));
   });
 }
 
@@ -184,12 +209,11 @@ addEventListener("paste", (event) => {
     const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
     return new File([file], `pasted-${stamp}.${file.name.split(".").pop()}`, { type: file.type });
   });
-  if (files.length && primary) {
+  if (files.length && takeFiles(files)) {
     event.preventDefault();
-    primary.add(files);
     return;
   }
-  if (!mainText || typing()) return;
+  if (!mainText || mainText.disabled || typing()) return;
   const text = event.clipboardData.getData("text");
   if (!text) return;
   event.preventDefault();
@@ -197,15 +221,34 @@ addEventListener("paste", (event) => {
   mainText.focus();
 });
 
-async function collect() {
+document.addEventListener("input", (event) => {
+  const swatch = event.target.closest("[data-swatch]");
+  if (swatch) {
+    swatch.parentElement.querySelector("input[type=text]").value = swatch.value;
+    return;
+  }
+  const text = event.target.closest(".color input[type=text]");
+  if (text) {
+    const value = text.value.trim();
+    const short = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/i.exec(value);
+    const full = short ? `#${short[1]}${short[1]}${short[2]}${short[2]}${short[3]}${short[3]}` : value.slice(0, 7);
+    if (/^#[0-9a-f]{6}$/i.test(full)) text.parentElement.querySelector("[data-swatch]").value = full.toLowerCase();
+  }
+});
+
+function collect() {
   const args = {};
+  const files = [];
   for (const node of form.querySelectorAll("[data-field]")) {
     const name = node.dataset.name;
     const kind = node.dataset.kind;
     const fallback = node.dataset.default || "";
     let value;
-    if (kind === "file" || kind === "files") value = await pickers.get(node).value();
-    else if (kind === "bool") value = node.checked === (fallback === "true") ? undefined : node.checked;
+    if (kind === "file" || kind === "files") {
+      for (const file of pickers.get(node).files()) files.push({ field: name, file });
+      continue;
+    }
+    if (kind === "bool") value = node.checked === (fallback === "true") ? undefined : node.checked;
     else if (kind === "int" || kind === "float") value = node.value === "" ? undefined : Number(node.value);
     else if (kind === "choice") {
       const picked = node.matches("select") ? node.value : (node.querySelector("input:checked") || {}).value;
@@ -217,39 +260,114 @@ async function collect() {
       if (node.value.trim()) {
         try { value = JSON.parse(node.value); } catch { throw new Error(`${name} is not valid JSON`); }
       }
-    } else value = node.value === "" ? undefined : node.value;
+    } else if (!node.disabled) value = node.value === "" ? undefined : node.value;
     if (value !== undefined) args[name] = value;
   }
-  return args;
+  for (const [box, file] of attachments) files.push({ field: box.dataset.attach, file });
+  return { args, files };
+}
+
+function bundle({ args, files }) {
+  const manifest = new TextEncoder().encode(JSON.stringify({
+    args,
+    files: files.map(({ field, file }) => ({ field, name: file.name, size: file.size })),
+  }));
+  const length = new Uint8Array(4);
+  new DataView(length.buffer).setUint32(0, manifest.length);
+  return new Blob([length, manifest, ...files.map(({ file }) => file)]);
+}
+
+function send(tool, body, onProgress) {
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    request.open("POST", `/run/${encodeURIComponent(tool)}`);
+    request.setRequestHeader("X-Kimoyo", "1");
+    request.responseType = "blob";
+    request.upload.onprogress = (event) => {
+      if (event.lengthComputable) onProgress(event.loaded / event.total);
+    };
+    request.upload.onload = () => onProgress(1);
+    request.onload = async () => {
+      if (request.status === 200) {
+        resolve(request.response);
+        return;
+      }
+      let message = `Request failed (${request.status})`;
+      try { message = JSON.parse(await request.response.text()).error || message; } catch { message = `Request failed (${request.status})`; }
+      reject(new Error(message));
+    };
+    request.onerror = () => reject(new Error("The server could not be reached"));
+    request.send(body);
+  });
+}
+
+async function unpack(blob) {
+  const length = new DataView(await blob.slice(0, 4).arrayBuffer()).getUint32(0);
+  const head = JSON.parse(await blob.slice(4, 4 + length).text());
+  const base = 4 + length;
+  const part = (offset, size, type) => blob.slice(base + offset, base + offset + size, type);
+  const files = head.files.map((file) => {
+    const data = part(file.offset, file.size, file.type);
+    const preview = file.preview ? part(file.preview.offset, file.preview.size, file.preview.type) : null;
+    return {
+      name: file.name,
+      size: file.size,
+      kind: file.view,
+      blob: data,
+      url: URL.createObjectURL(data),
+      preview: preview ? URL.createObjectURL(preview) : null,
+    };
+  });
+  return { html: head.html, files };
+}
+
+function release() {
+  for (const file of results) {
+    URL.revokeObjectURL(file.url);
+    if (file.preview) URL.revokeObjectURL(file.preview);
+  }
+  results = [];
+}
+
+function hydrate(container) {
+  const resolve = (ref) => {
+    const [what, index] = ref.split(":");
+    const file = results[Number(index)];
+    return file && (what === "preview" ? file.preview : file.url);
+  };
+  for (const node of container.querySelectorAll("[data-src]")) node.src = resolve(node.dataset.src) || "";
+  for (const node of container.querySelectorAll("[data-href]")) node.href = resolve(node.dataset.href) || "";
 }
 
 if (form) {
   const run = form.querySelector("button[type=submit]");
+  const label = run.textContent;
   const error = form.querySelector(".error");
   const result = document.querySelector(".result");
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     error.textContent = "";
     result.replaceChildren();
+    release();
     run.disabled = true;
     run.classList.add("busy");
     try {
-      const response = await fetch(`/api/tools/${encodeURIComponent(form.dataset.tool)}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-Kimoyo": "1", Accept: "text/html" },
-        body: JSON.stringify(await collect()),
+      const parts = collect();
+      const total = parts.files.reduce((sum, { file }) => sum + file.size, 0);
+      const blob = await send(form.dataset.tool, bundle(parts), (share) => {
+        run.textContent = share < 1 && total > 4 * 1024 * 1024 ? `Sending ${Math.round(share * 100)}%` : "Working";
       });
-      if (!response.ok) {
-        const body = await response.json().catch(() => ({}));
-        throw new Error(body.error || `Request failed (${response.status})`);
-      }
-      result.innerHTML = await response.text();
+      const { html, files } = await unpack(blob);
+      results = files;
+      result.innerHTML = html;
+      hydrate(result);
       result.scrollIntoView({ behavior: "smooth", block: "start" });
     } catch (failure) {
       error.textContent = failure.message;
     } finally {
       run.disabled = false;
       run.classList.remove("busy");
+      run.textContent = label;
     }
   });
   addEventListener("keydown", (event) => {
@@ -258,24 +376,52 @@ if (form) {
   if (mainText && !primary) mainText.focus();
 }
 
-async function openViewer(url) {
+async function openViewer(file) {
+  const template = document.getElementById("viewer");
+  if (!template) return;
   const dialog = document.createElement("dialog");
   dialog.className = "viewer";
+  dialog.append(template.content.cloneNode(true));
+  dialog.querySelector("[data-slot=name]").textContent = file.name;
+  dialog.querySelector("[data-slot=size]").textContent = bytes(file.size);
+  const download = dialog.querySelector("[data-slot=download]");
+  download.href = file.url;
+  download.download = file.name;
+  const body = dialog.querySelector("[data-slot=body]");
+  body.classList.add(file.kind);
   dialog.addEventListener("close", () => dialog.remove());
   dialog.addEventListener("click", (event) => {
     if (event.target === dialog || event.target.closest("[data-close]")) dialog.close();
   });
   document.body.append(dialog);
   dialog.showModal();
-  const response = await fetch(url);
-  dialog.innerHTML = response.ok ? await response.text() : "<p class=\"empty\">This file is no longer available.</p>";
+  let content;
+  if (file.kind === "image") content = Object.assign(document.createElement("img"), { src: file.url, alt: file.name });
+  else if (file.kind === "rendered") content = Object.assign(document.createElement("img"), { src: file.preview || "", alt: file.name });
+  else if (file.kind === "pdf") content = Object.assign(document.createElement("iframe"), { src: file.url, title: file.name });
+  else if (file.kind === "video" || file.kind === "audio") content = Object.assign(document.createElement(file.kind), { src: file.url, controls: true });
+  else if (file.kind === "text") {
+    content = Object.assign(document.createElement("pre"), { className: "viewer-text" });
+    const text = await file.blob.slice(0, TEXT_PREVIEW).text();
+    content.textContent = file.size > TEXT_PREVIEW ? `${text}\n… showing the first 512 KB of ${bytes(file.size)}` : text;
+  } else content = Object.assign(document.createElement("p"), { className: "empty", textContent: "There is no preview for this kind of file." });
+  body.append(content);
 }
 
 document.addEventListener("click", async (event) => {
   const view = event.target.closest("[data-view]");
   if (view) {
     event.preventDefault();
-    openViewer(view.dataset.view);
+    const file = results[Number(view.dataset.view)];
+    if (file) openViewer(file);
+    return;
+  }
+  const reveal = event.target.closest("[data-reveal]");
+  if (reveal) {
+    const input = reveal.parentElement.querySelector("input");
+    const hidden = input.type === "password";
+    input.type = hidden ? "text" : "password";
+    reveal.textContent = hidden ? "Hide" : "Show";
     return;
   }
   const copy = event.target.closest("[data-copy]");
@@ -287,6 +433,7 @@ document.addEventListener("click", async (event) => {
   }
   if (event.target.closest("[data-edit]")) {
     document.querySelector(".result").replaceChildren();
+    release();
     scrollTo({ top: 0, behavior: "smooth" });
   }
 });

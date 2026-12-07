@@ -71,6 +71,7 @@
 .c-utilities { --hue: #ad7f58; }
 
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html { -webkit-text-size-adjust: 100%; }
 body {
   margin: 0; min-height: 100vh; display: flex; flex-direction: column;
@@ -196,8 +197,6 @@ kbd { font-size: 11px; color: var(--faint); border: 1px solid var(--line-2); bor
 .files .size { color: var(--faint); font-size: 13px; font-variant-numeric: tabular-nums; }
 .files .x { border: 0; background: none; cursor: pointer; color: var(--faint); font-size: 18px; line-height: 1; padding: 2px 6px; border-radius: 6px; }
 .files .x:hover { color: var(--text); background: var(--code-bg); }
-.files .progress { position: absolute; left: 0; bottom: 0; height: 2px; width: 0; background: var(--cta); transition: width 0.15s; }
-.files li.done .progress { opacity: 0; }
 .files li.failed { border-color: var(--bad); }
 .add { align-self: flex-start; }
 
@@ -206,12 +205,27 @@ kbd { font-size: 11px; color: var(--faint); border: 1px solid var(--line-2); bor
 .field { display: grid; gap: 6px; min-width: 0; }
 .field > label, .field > .label { font-size: 13.5px; font-weight: 500; }
 .field small { color: var(--faint); font-size: 12.5px; line-height: 1.45; }
-.field input[type="text"], .field input[type="number"], .field select, .field textarea {
+.field input[type="text"], .field input[type="password"], .field input[type="number"], .field select, .field textarea {
   width: 100%; height: 40px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: 9px; background: var(--bg); outline: 0;
 }
 .field textarea { height: auto; min-height: 96px; padding: 10px 12px; resize: vertical; font-family: var(--mono); font-size: 13px; line-height: 1.55; }
 .field textarea.main { min-height: 180px; }
 .field :is(input, select, textarea):focus { border-color: var(--text); }
+.btn.small { height: 30px; padding: 0 10px; font-size: 13px; border-radius: 8px; }
+.color, .secret { display: flex; gap: 8px; align-items: center; }
+.color input[type="text"], .secret input { flex: 1; min-width: 0; }
+.color input[type="color"] { flex: none; width: 40px; height: 40px; padding: 3px; border: 1px solid var(--line-2); border-radius: 9px; background: var(--bg); cursor: pointer; }
+.color input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+.color input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 6px; }
+.color input[type="color"]::-moz-color-swatch { border: 0; border-radius: 6px; }
+.secret .btn { flex: none; height: 40px; }
+.attach { display: flex; align-items: center; gap: 8px; }
+.attach .btn { padding-left: 0; }
+.attach .btn:hover { border-color: transparent; color: var(--text); }
+.attached { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 4px 0 10px; border: 1px solid var(--line-2); border-radius: 8px; font-size: 13px; background: var(--bg-2); }
+.attached .x { border: 0; background: none; cursor: pointer; color: var(--faint); font-size: 16px; line-height: 1; padding: 2px 6px; border-radius: 6px; }
+.attached .x:hover { color: var(--text); }
+.field textarea:disabled { opacity: 0.45; }
 .toggle { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .toggle > span { display: grid; gap: 2px; }
 .switch { appearance: none; -webkit-appearance: none; flex: none; width: 40px; height: 24px; border-radius: 999px; background: var(--line-2); position: relative; cursor: pointer; transition: background 0.15s; margin: 0; }

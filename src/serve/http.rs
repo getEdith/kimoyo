@@ -100,6 +100,37 @@ pub enum Body {
     Bytes(Vec<u8>),
     Static(&'static [u8]),
     File(File, u64),
+    Parts(Vec<Body>),
+}
+
+impl Body {
+    fn length(&self) -> u64 {
+        match self {
+            Self::Bytes(bytes) => bytes.len() as u64,
+            Self::Static(bytes) => bytes.len() as u64,
+            Self::File(_, length) => *length,
+            Self::Parts(parts) => parts.iter().map(Self::length).sum(),
+        }
+    }
+
+    fn write(self, stream: &mut TcpStream) -> io::Result<()> {
+        match self {
+            Self::Bytes(bytes) => stream.write_all(&bytes),
+            Self::Static(bytes) => stream.write_all(bytes),
+            Self::File(mut file, length) => {
+                let copied = io::copy(&mut (&mut file).take(length), stream)?;
+                if copied == length {
+                    Ok(())
+                } else {
+                    Err(io::Error::new(
+                        io::ErrorKind::UnexpectedEof,
+                        "a file shrank while it was being sent",
+                    ))
+                }
+            }
+            Self::Parts(parts) => parts.into_iter().try_for_each(|part| part.write(stream)),
+        }
+    }
 }
 
 pub struct Response {
@@ -107,6 +138,7 @@ pub struct Response {
     pub content_type: String,
     pub body: Body,
     pub headers: Vec<(&'static str, String)>,
+    pub keep: Option<tempfile::TempDir>,
 }
 
 impl Response {
@@ -116,6 +148,7 @@ impl Response {
             content_type: content_type.to_owned(),
             body,
             headers: Vec::new(),
+            keep: None,
         }
     }
 
@@ -145,7 +178,7 @@ impl Response {
         let bytes: &[u8] = match &self.body {
             Body::Bytes(bytes) => bytes,
             Body::Static(bytes) => bytes,
-            Body::File(..) => return self,
+            Body::File(..) | Body::Parts(_) => return self,
         };
         if !wants || !textual || bytes.len() < 1024 {
             return self;
@@ -173,28 +206,23 @@ const fn reason(status: u16) -> &'static str {
     match status {
         200 => "OK",
         204 => "No Content",
-        206 => "Partial Content",
         400 => "Bad Request",
         403 => "Forbidden",
         404 => "Not Found",
         405 => "Method Not Allowed",
         413 => "Payload Too Large",
-        416 => "Range Not Satisfiable",
         422 => "Unprocessable Content",
         _ => "Internal Server Error",
     }
 }
 
 pub fn write_response(stream: &mut TcpStream, response: Response) -> io::Result<()> {
-    let length = match &response.body {
-        Body::Bytes(bytes) => bytes.len() as u64,
-        Body::Static(bytes) => bytes.len() as u64,
-        Body::File(_, length) => *length,
-    };
+    let length = response.body.length();
     let mut head = format!(
         "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {length}\r\nConnection: close\r\n\
          X-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\n\
          Content-Security-Policy: default-src 'self'; img-src 'self' data: blob:; \
+         media-src 'self' blob:; frame-src 'self' blob:; \
          frame-ancestors 'self'; base-uri 'none'; form-action 'none'\r\n",
         response.status,
         reason(response.status),
@@ -205,12 +233,6 @@ pub fn write_response(stream: &mut TcpStream, response: Response) -> io::Result<
     }
     head.push_str("\r\n");
     stream.write_all(head.as_bytes())?;
-    match response.body {
-        Body::Bytes(bytes) => stream.write_all(&bytes)?,
-        Body::Static(bytes) => stream.write_all(bytes)?,
-        Body::File(mut file, length) => {
-            io::copy(&mut (&mut file).take(length), stream)?;
-        }
-    }
+    response.body.write(stream)?;
     stream.flush()
 }
