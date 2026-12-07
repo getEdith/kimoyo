@@ -3,6 +3,7 @@ const search = document.getElementById("q");
 const state = { category: "all" };
 let catalogRequest;
 let dropTarget = null;
+let pasteTarget = null;
 
 const ICONS = {
   image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m3 17 5-5 4 4 3-3 6 6"/>',
@@ -140,8 +141,30 @@ addEventListener("drop", (event) => {
   if (event.dataTransfer.files.length) dropTarget.add(event.dataTransfer.files);
 });
 
+addEventListener("paste", (event) => {
+  const files = Array.from(event.clipboardData.files).map((file) => {
+    if (!/^image\.\w+$/.test(file.name)) return file;
+    const now = new Date();
+    const pad = (value) => String(value).padStart(2, "0");
+    const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+    return new File([file], `pasted-${stamp}.${file.name.split(".").pop()}`, { type: file.type });
+  });
+  if (files.length && dropTarget) {
+    event.preventDefault();
+    dropTarget.add(files);
+    return;
+  }
+  if (!pasteTarget || /^(input|textarea|select)$/i.test(document.activeElement.tagName)) return;
+  const text = event.clipboardData.getData("text");
+  if (!text) return;
+  event.preventDefault();
+  pasteTarget.value = text;
+  pasteTarget.focus();
+});
+
 async function render() {
   dropTarget = null;
+  pasteTarget = null;
   const path = decodeURIComponent(location.pathname.slice(1));
   document.querySelector(".links a").toggleAttribute("aria-current", path === "api");
   if (!path) return home();
@@ -234,7 +257,7 @@ function picker(field, primary, onChange) {
   const choose = h("button", { type: "button", class: primary ? "btn cta xl" : "btn", onclick: () => input.click() },
     primary ? `Select ${noun}` : `Choose ${noun}`);
   const more = h("button", { type: "button", class: "btn ghost add", onclick: () => input.click() }, multiple ? "+ Add more" : "Replace");
-  const hint = h("small", null, primary ? `or drop ${noun} here` : field.help);
+  const hint = h("small", null, primary ? `or drop or paste ${noun} here` : field.help);
   const zone = h("div", { class: primary ? "drop" : "drop mini" });
   function refresh() {
     zone.classList.toggle("has", items.length > 0);
@@ -396,7 +419,10 @@ async function toolPage(name) {
   const requiredFields = build(required);
   const optionalFields = build(optional);
   const firstText = required.find((field) => field.kind === "text" && field.long);
-  if (firstText) controls.get(firstText.name).input.classList.add("main");
+  if (firstText) {
+    pasteTarget = controls.get(firstText.name).input;
+    pasteTarget.classList.add("main");
+  }
   const panelKids = [];
   if (requiredFields.length) panelKids.push(h("div", { class: "fields" }, requiredFields));
   if (optionalFields.length) {
