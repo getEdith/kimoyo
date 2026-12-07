@@ -1,6 +1,6 @@
 [package]
 name = "kimoyo"
-version = "0.3.0"
+version = "0.3.1"
 edition = "2024"
 description = "Hundreds of file, image, PDF, audio, data and developer tools in one small binary, with a built-in MCP server for AI agents"
 repository = "https://github.com/pulkitxm/kimoyo"
