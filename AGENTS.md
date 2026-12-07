@@ -15,6 +15,8 @@ src/
   cli.rs           builds the clap tree from the registry, collects argv into JSON
   mcp.rs           stdio JSON-RPC server (compact or direct tool sets)
   mcp/install.rs   writes MCP config for Claude Code, Codex, Cursor, VS Code, Windsurf, Gemini CLI
+  serve.rs         `kimoyo serve`: local web app and JSON API on kimoyo.localhost
+  serve/page.rs    server-rendered HTML; serve/ui holds the CSS, JS and icons
   spec.rs          parameter kinds, JSON Schema, strict validation, typed Args
   registry.rs      Tool, Alias, Category, lookup and search
   output.rs        Output, output path derivation, file writing

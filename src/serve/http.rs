@@ -3,6 +3,8 @@ use std::io::{self, BufRead as _, BufReader, Read, Write as _};
 use std::net::TcpStream;
 
 use anyhow::{Context, Result, bail};
+use flate2::Compression;
+use flate2::write::GzEncoder;
 use serde_json::Value;
 
 const HEAD_MAX: usize = 64 * 1024;
@@ -127,6 +129,38 @@ impl Response {
 
     pub fn error(status: u16, message: &str) -> Self {
         Self::json(status, &serde_json::json!({ "error": message }))
+    }
+
+    pub fn compress(mut self, accept: Option<&str>) -> Self {
+        let wants = accept.is_some_and(|accept| {
+            accept.split(',').any(|item| {
+                item.split(';')
+                    .next()
+                    .is_some_and(|name| name.trim() == "gzip")
+            })
+        });
+        let textual = self.content_type.starts_with("text/")
+            || self.content_type.starts_with("application/json")
+            || self.content_type.starts_with("image/svg");
+        let bytes: &[u8] = match &self.body {
+            Body::Bytes(bytes) => bytes,
+            Body::Static(bytes) => bytes,
+            Body::File(..) => return self,
+        };
+        if !wants || !textual || bytes.len() < 1024 {
+            return self;
+        }
+        let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
+        if encoder.write_all(bytes).is_err() {
+            return self;
+        }
+        let Ok(packed) = encoder.finish() else {
+            return self;
+        };
+        self.body = Body::Bytes(packed);
+        self.headers.push(("Content-Encoding", "gzip".to_owned()));
+        self.headers.push(("Vary", "Accept-Encoding".to_owned()));
+        self
     }
 
     pub fn header(mut self, name: &'static str, value: String) -> Self {

@@ -17,6 +17,7 @@ use crate::registry::{self, Category, Found};
 use crate::spec::{self, Kind, Param};
 
 mod http;
+mod page;
 
 use http::{Body, Request, Response};
 
@@ -26,10 +27,11 @@ const LOCAL_NAMES: [&str; 4] = [HOST, "localhost", "127.0.0.1", "[::1]"];
 const JSON_MAX: u64 = 64 * 1024 * 1024;
 const NAME_MAX: usize = 200;
 
-const INDEX: &str = include_str!("serve/ui/index.html");
 const STYLE: &str = include_str!("serve/ui/app.css");
 const SCRIPT: &str = include_str!("serve/ui/app.js");
 const ICON: &str = include_str!("serve/ui/icon.svg");
+const ICONS: &str = include_str!("serve/ui/icons.svg");
+const TEXT_PREVIEW_MAX: u64 = 512 * 1024;
 
 pub fn command() -> Command {
     Command::new("serve")
@@ -80,19 +82,7 @@ impl Server {
                 .unwrap_or_else(PoisonError::into_inner)
                 .insert(id, path.to_path_buf()),
         );
-        let bytes = fs::metadata(path)
-            .map(|meta| meta.len())
-            .unwrap_or_default();
-        let preview =
-            crate::tools::preview::previewable(path).then(|| format!("/files/{id}/preview"));
-        json!({
-            "name": file_name(path),
-            "path": path.display().to_string(),
-            "bytes": bytes,
-            "type": mime_guess::from_path(path).first_or_octet_stream().essence_str(),
-            "url": format!("/files/{id}"),
-            "preview": preview,
-        })
+        describe_file(&id.to_string(), path)
     }
 
     fn path_of(&self, id: &str) -> Option<PathBuf> {
@@ -103,6 +93,24 @@ impl Server {
             .get(&id)
             .cloned()
     }
+}
+
+fn describe_file(id: &str, path: &Path) -> Value {
+    let bytes = fs::metadata(path)
+        .map(|meta| meta.len())
+        .unwrap_or_default();
+    let preview = crate::tools::preview::previewable(path).then(|| format!("/files/{id}/preview"));
+    let view = page::view_kind(path);
+    json!({
+        "name": file_name(path),
+        "path": path.display().to_string(),
+        "bytes": bytes,
+        "type": mime_guess::from_path(path).first_or_octet_stream().essence_str(),
+        "url": format!("/files/{id}"),
+        "preview": preview,
+        "view": view,
+        "viewer": view.map(|_| format!("/view/{id}")),
+    })
 }
 
 pub fn run(matches: &ArgMatches, json: bool) -> Result<()> {
@@ -233,7 +241,9 @@ fn handle(server: &Server, stream: TcpStream) {
     let mut reader = BufReader::new(read_half);
     let mut writer = stream;
     let response = match http::read_request(&mut reader) {
-        Ok(Some(request)) => route(server, &request, &mut reader),
+        Ok(Some(request)) => {
+            route(server, &request, &mut reader).compress(request.header("accept-encoding"))
+        }
         Ok(None) => return,
         Err(error) => Response::error(400, &format!("{error:#}")),
     };
@@ -267,6 +277,21 @@ fn route(server: &Server, request: &Request, reader: &mut BufReader<TcpStream>) 
         ("GET", "/app.css") => asset("text/css; charset=utf-8", "app.css", STYLE),
         ("GET", "/app.js") => asset("text/javascript; charset=utf-8", "app.js", SCRIPT),
         ("GET", "/icon.svg") => asset("image/svg+xml", "icon.svg", ICON),
+        ("GET", "/icons.svg") => asset("image/svg+xml", "icons.svg", ICONS),
+        ("GET", "/") => {
+            let query = request.param("q").unwrap_or("").trim();
+            let main = if query.is_empty() {
+                page::home(request.param("category").and_then(Category::from_slug))
+            } else {
+                page::results(query)
+            };
+            html_page(request, "", query, false, &main)
+        }
+        ("GET", "/api") => {
+            let base = format!("http://{}", request.header("host").unwrap_or(HOST));
+            html_page(request, "API", "", true, &page::api(&base))
+        }
+        ("GET", _) if path.starts_with("/view/") => view(server, path.trim_start_matches("/view/")),
         ("GET", "/api/health") => Response::json(
             200,
             &json!({ "name": "kimoyo", "version": env!("CARGO_PKG_VERSION") }),
@@ -292,11 +317,73 @@ fn route(server: &Server, request: &Request, reader: &mut BufReader<TcpStream>) 
             }
         }
         ("GET", _) if !path.starts_with("/api/") && path[1..].find('/').is_none() => {
-            asset("text/html; charset=utf-8", "index.html", INDEX)
+            let name = &path[1..];
+            if let Some(found) = find(name) {
+                html_page(
+                    request,
+                    &page::title(found.alias.map_or(found.tool.name, |alias| alias.name)),
+                    "",
+                    false,
+                    &page::tool(&found),
+                )
+            } else {
+                let mut response = html_page(request, "Not found", "", false, &page::not_found());
+                response.status = 404;
+                response
+            }
         }
         (_, _) if path.starts_with("/api/") => Response::error(404, "no such endpoint"),
         _ => Response::error(405, "method not allowed"),
     }
+}
+
+fn html(text: String) -> Response {
+    Response::new(
+        200,
+        "text/html; charset=utf-8",
+        Body::Bytes(text.into_bytes()),
+    )
+    .header("Cache-Control", "no-cache".to_owned())
+}
+
+fn html_page(request: &Request, title: &str, query: &str, api: bool, main: &str) -> Response {
+    if request.header("x-fragment").is_some() {
+        return html(main.to_owned());
+    }
+    let frame = page::Frame {
+        theme: page::Theme::from_cookie(request.header("cookie")),
+        title,
+        query,
+        api,
+    };
+    html(page::layout(&frame, main))
+}
+
+fn view(server: &Server, id: &str) -> Response {
+    let Some(path) = server.path_of(id) else {
+        return Response::error(404, "no such file");
+    };
+    let file = describe_file(id, &path);
+    let text = (file.get("view").and_then(Value::as_str) == Some("text")).then(|| {
+        let mut bytes = Vec::new();
+        drop(
+            File::open(&path)
+                .and_then(|handle| handle.take(TEXT_PREVIEW_MAX).read_to_end(&mut bytes)),
+        );
+        let mut text = String::from_utf8_lossy(&bytes).into_owned();
+        let total = file
+            .get("bytes")
+            .and_then(Value::as_u64)
+            .unwrap_or_default();
+        if total > TEXT_PREVIEW_MAX {
+            text.push_str(&format!(
+                "\n\u{2026} showing the first 512 KB of {}",
+                crate::output::human_bytes(total)
+            ));
+        }
+        text
+    });
+    html(page::viewer(&file, text.as_deref()))
 }
 
 fn asset(content_type: &str, name: &str, text: &'static str) -> Response {
@@ -477,6 +564,12 @@ fn execute(
                 .filter(|path| path.is_file())
                 .map(|path| server.publish(path))
                 .collect();
+            if request
+                .header("accept")
+                .is_some_and(|accept| accept.contains("text/html"))
+            {
+                return html(page::result(&output.text, &output.data, &files));
+            }
             Response::json(
                 200,
                 &json!({ "text": output.text, "data": output.data, "files": files }),
