@@ -22,6 +22,7 @@ mod http;
 mod job;
 mod page;
 mod shapes;
+mod workspace;
 
 use http::{Body, Request, Response};
 
@@ -225,11 +226,11 @@ fn route(server: &Server, request: &Request, reader: &mut BufReader<TcpStream>) 
             } else {
                 page::results(query)
             };
-            html_page(request, "", query, false, &main)
+            html_page(request, "", query, None, "home", &main)
         }
         ("GET", "/api") => {
             let base = format!("http://{}", request.header("host").unwrap_or(HOST));
-            html_page(request, "API", "", true, &page::api(&base))
+            html_page(request, "API", "", None, "api", &page::api(&base))
         }
         ("GET", "/api/health") => Response::json(
             200,
@@ -242,6 +243,9 @@ fn route(server: &Server, request: &Request, reader: &mut BufReader<TcpStream>) 
         }
         ("POST", _) if path.starts_with("/api/tools/") => {
             execute(path.trim_start_matches("/api/tools/"), request, reader)
+        }
+        ("POST", "/preview") => {
+            job::preview(&server.workspace, request, reader).unwrap_or_else(|error| failure(&error))
         }
         ("POST", "/pages") => {
             job::pages(&server.workspace, request, reader).unwrap_or_else(|error| failure(&error))
@@ -261,11 +265,13 @@ fn route(server: &Server, request: &Request, reader: &mut BufReader<TcpStream>) 
                     request,
                     &page::title(found.alias.map_or(found.tool.name, |alias| alias.name)),
                     "",
-                    false,
-                    &page::tool(&found),
+                    Some((found.tool.category, found.tool.name)),
+                    "tool",
+                    &workspace::render(&found),
                 )
             } else {
-                let mut response = html_page(request, "Not found", "", false, &page::not_found());
+                let mut response =
+                    html_page(request, "Not found", "", None, "home", &page::not_found());
                 response.status = 404;
                 response
             }
@@ -284,7 +290,14 @@ fn html(text: String) -> Response {
     .header("Cache-Control", "no-cache".to_owned())
 }
 
-fn html_page(request: &Request, title: &str, query: &str, api: bool, main: &str) -> Response {
+fn html_page(
+    request: &Request,
+    title: &str,
+    query: &str,
+    current: Option<(Category, &str)>,
+    kind: &str,
+    main: &str,
+) -> Response {
     if request.header("x-fragment").is_some() {
         return html(main.to_owned());
     }
@@ -292,7 +305,8 @@ fn html_page(request: &Request, title: &str, query: &str, api: bool, main: &str)
         theme: page::Theme::from_cookie(request.header("cookie")),
         title,
         query,
-        api,
+        current,
+        page: kind,
     };
     html(page::layout(&frame, main))
 }

@@ -53,7 +53,7 @@ fn control(item: &Item) -> String {
     }
 }
 
-fn sub(item: &Item) -> String {
+pub fn sub(item: &Item) -> String {
     let wide = matches!(item.input, Input::Long);
     if matches!(item.input, Input::Bool) {
         return format!(

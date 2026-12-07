@@ -175,9 +175,17 @@ pub fn run(
         };
         drop(args.insert(field, value));
     }
+    let mut steps = manifest.get("steps").cloned().unwrap_or(Value::Null);
     if !nested.is_empty() {
         let mut whole = Value::Object(args);
         for (pointer, path) in nested {
+            if let Some(inner) = pointer.strip_prefix("/steps") {
+                let slot = steps
+                    .pointer_mut(inner)
+                    .ok_or_else(|| spec::invalid(format!("no place for the file at {pointer}")))?;
+                *slot = Value::String(path);
+                continue;
+            }
             let slot = whole
                 .pointer_mut(&pointer)
                 .ok_or_else(|| spec::invalid(format!("no place for the file at {pointer}")))?;
@@ -188,15 +196,12 @@ pub fn run(
             _ => Map::new(),
         };
     }
-    let out = job.path().join("out");
-    if found.tool.writes && found.tool.param("output").is_some() && !args.contains_key("output") {
-        fs::create_dir_all(&out).with_context(|| format!("failed to create {}", out.display()))?;
-        drop(args.insert(
-            "output".to_owned(),
-            Value::String(format!("{}{}", out.display(), std::path::MAIN_SEPARATOR)),
-        ));
-    }
-    let output = run_tool(found, args)?;
+    let output = if let Value::Array(steps) = steps {
+        chain(job.path(), &steps)?
+    } else {
+        prepare_output(found, &mut args, &job.path().join("out"))?;
+        run_tool(found, args)?
+    };
     let written: Vec<PathBuf> = output
         .files
         .iter()
@@ -276,6 +281,64 @@ pub fn run(
     Ok(response)
 }
 
+fn prepare_output(found: &Found, args: &mut Map<String, Value>, folder: &Path) -> Result<()> {
+    if found.tool.writes && found.tool.param("output").is_some() && !args.contains_key("output") {
+        fs::create_dir_all(folder)
+            .with_context(|| format!("failed to create {}", folder.display()))?;
+        drop(args.insert(
+            "output".to_owned(),
+            Value::String(format!("{}{}", folder.display(), std::path::MAIN_SEPARATOR)),
+        ));
+    }
+    Ok(())
+}
+
+const STEPS_MAX: usize = 8;
+
+fn chain(folder: &Path, steps: &[Value]) -> Result<crate::output::Output> {
+    if steps.is_empty() || steps.len() > STEPS_MAX {
+        return Err(spec::invalid(format!(
+            "a chain holds 1 to {STEPS_MAX} steps"
+        )));
+    }
+    let mut previous: Vec<PathBuf> = Vec::new();
+    let mut last = None;
+    for (index, step) in steps.iter().enumerate() {
+        let name = step.get("tool").and_then(Value::as_str).unwrap_or_default();
+        let found = crate::registry::find(name)
+            .filter(|found| found.tool.for_agents())
+            .ok_or_else(|| spec::invalid(format!("step {}: no tool named `{name}`", index + 1)))?;
+        let mut args = step
+            .get("args")
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default();
+        if index > 0 {
+            let paths: Vec<Value> = previous
+                .iter()
+                .map(|path| Value::String(path.display().to_string()))
+                .collect();
+            let value = match found.tool.param("input").map(|param| param.kind) {
+                Some(Kind::Files { .. } | Kind::List { .. }) => Value::Array(paths),
+                _ => paths.into_iter().next().unwrap_or(Value::Null),
+            };
+            drop(args.insert("input".to_owned(), value));
+        }
+        prepare_output(&found, &mut args, &folder.join(format!("out-{index}")))?;
+        let output = run_tool(&found, args)
+            .map_err(|error| error.context(format!("step {} ({})", index + 1, title_of(name))))?;
+        if !output.files.is_empty() {
+            previous.clone_from(&output.files);
+        }
+        last = Some(output);
+    }
+    last.ok_or_else(|| spec::invalid("the chain ran no steps"))
+}
+
+fn title_of(name: &str) -> String {
+    page::title(name)
+}
+
 fn framed(head: &Value, mut parts: Vec<Body>) -> Result<Body> {
     let head = serde_json::to_vec(head)?;
     let mut bytes = u32::try_from(head.len())
@@ -308,7 +371,11 @@ pub fn pages(
         return Err(anyhow::anyhow!("the upload ended early"));
     }
     drop(file);
-    let (count, rendered) = crate::tools::preview::pdf_pages(&path, PAGE_SIDE, PAGES_MAX)?;
+    let limit = request
+        .param("limit")
+        .and_then(|raw| raw.parse::<usize>().ok())
+        .map_or(PAGES_MAX, |limit| limit.clamp(1, PAGES_MAX));
+    let (count, rendered) = crate::tools::preview::pdf_pages(&path, PAGE_SIDE, limit)?;
     let mut offset = 0_u64;
     let mut listed = Vec::new();
     let mut parts = Vec::new();
@@ -323,6 +390,33 @@ pub fn pages(
     let body = framed(&json!({ "count": count, "pages": listed }), parts)?;
     Ok(Response::new(200, "application/octet-stream", body)
         .header("Cache-Control", "no-store".to_owned()))
+}
+
+pub fn preview(
+    workspace: &Path,
+    request: &Request,
+    reader: &mut BufReader<TcpStream>,
+) -> Result<Response> {
+    if request.length > spec::FILE_MAX {
+        return Err(spec::invalid("files larger than 2 GB are not supported"));
+    }
+    let job = tempfile::Builder::new()
+        .prefix("preview-")
+        .tempdir_in(workspace)
+        .context("failed to create a work folder")?;
+    let path = job
+        .path()
+        .join(clean_name(request.param("name").unwrap_or("file")));
+    let mut file =
+        File::create(&path).with_context(|| format!("failed to create {}", path.display()))?;
+    let copied = io::copy(&mut reader.take(request.length), &mut file)
+        .context("failed to receive the file")?;
+    if copied != request.length {
+        return Err(anyhow::anyhow!("the upload ended early"));
+    }
+    drop(file);
+    let (bytes, mime) = crate::tools::preview::encode(&path)?;
+    Ok(Response::new(200, mime, Body::Bytes(bytes)).header("Cache-Control", "no-store".to_owned()))
 }
 
 #[cfg(test)]

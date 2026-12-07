@@ -5,7 +5,7 @@ use serde_json::Value;
 use super::editors;
 use super::shapes::{self, Shape};
 use crate::output::human_bytes;
-use crate::registry::{self, Category, Found};
+use crate::registry::{self, Category};
 use crate::spec::{self, Kind, Param};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -97,22 +97,77 @@ pub fn label(name: &str) -> String {
     title(&name.replace('_', "-")).replace('-', " ")
 }
 
-fn icon(category: &str, large: bool) -> String {
-    format!(
-        "<span class=\"icon c-{category}{}\" aria-hidden=\"true\"><svg viewBox=\"0 0 24 24\"><use href=\"/icons.svg#{category}\"/></svg></span>",
-        if large { " lg" } else { "" }
-    )
-}
-
 const SEARCH_ICON: &str = "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"11\" cy=\"11\" r=\"7\"/><path d=\"m20 20-3.5-3.5\"/></svg>";
 const LOGO: &str = "<svg viewBox=\"0 0 24 24\" fill=\"none\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"10\" stroke=\"currentColor\" stroke-width=\"1.6\"/><circle cx=\"12\" cy=\"2.9\" r=\"1.9\" fill=\"currentColor\"/><circle cx=\"20.6\" cy=\"9.2\" r=\"1.9\" fill=\"currentColor\"/><circle cx=\"17.3\" cy=\"19.4\" r=\"1.9\" fill=\"currentColor\"/><circle cx=\"6.7\" cy=\"19.4\" r=\"1.9\" fill=\"currentColor\"/><circle cx=\"3.4\" cy=\"9.2\" r=\"1.9\" fill=\"currentColor\"/></svg>";
-const THEME_ICONS: &str = "<svg class=\"t-system\" viewBox=\"0 0 24 24\"><rect x=\"3\" y=\"4\" width=\"18\" height=\"12\" rx=\"2\"/><path d=\"M8 20h8M12 16v4\"/></svg><svg class=\"t-light\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4\"/></svg><svg class=\"t-dark\" viewBox=\"0 0 24 24\"><path d=\"M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z\"/></svg>";
+pub const THEME_ICONS: &str = "<svg class=\"t-system\" viewBox=\"0 0 24 24\"><rect x=\"3\" y=\"4\" width=\"18\" height=\"12\" rx=\"2\"/><path d=\"M8 20h8M12 16v4\"/></svg><svg class=\"t-light\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4\"/></svg><svg class=\"t-dark\" viewBox=\"0 0 24 24\"><path d=\"M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z\"/></svg>";
 
 pub struct Frame<'a> {
     pub theme: Theme,
     pub title: &'a str,
     pub query: &'a str,
-    pub api: bool,
+    pub current: Option<(Category, &'a str)>,
+    pub page: &'a str,
+}
+
+const HOME_ICON: &str = "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 11 12 4l8 7v9h-5v-6H9v6H4z\"/></svg>";
+const API_ICON: &str =
+    "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"m8 7-5 5 5 5M16 7l5 5-5 5\"/></svg>";
+const COLLAPSE_ICON: &str = "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M9 4v16\"/></svg>";
+
+fn nav(frame: &Frame<'_>) -> String {
+    let tools: Vec<_> = registry::tools()
+        .iter()
+        .filter(|tool| tool.for_agents())
+        .collect();
+    let groups = concat(Category::ALL, |category| {
+        let items: Vec<_> = tools
+            .iter()
+            .filter(|tool| tool.category == category)
+            .collect();
+        if items.is_empty() {
+            return String::new();
+        }
+        let current = frame.current.is_some_and(|(open, _)| open == category);
+        let links = concat(&items, |tool| {
+            format!(
+                "<li><a href=\"/{}\"{}>{}</a></li>",
+                tool.name,
+                if frame.current.is_some_and(|(_, name)| name == tool.name) {
+                    " aria-current=\"page\""
+                } else {
+                    ""
+                },
+                esc(&title(tool.name))
+            )
+        });
+        format!(
+            "<details class=\"cat\"{}><summary>{}<span class=\"cat-name\">{}</span><span class=\"count\">{}</span></summary><ul>{links}</ul></details>",
+            if current { " open" } else { "" },
+            icon(category.slug(), false),
+            esc(category.label()),
+            items.len()
+        )
+    });
+    format!(
+        "<aside class=\"nav\" aria-label=\"Tools\"><div class=\"nav-top\"><a class=\"brand\" href=\"/\" aria-label=\"Kimoyo home\">{LOGO}<span>kimoyo</span></a>\
+         <button type=\"button\" class=\"icon-button\" data-nav-toggle aria-label=\"Collapse the sidebar\" title=\"Collapse the sidebar\">{COLLAPSE_ICON}</button></div>\
+         <form class=\"search\" action=\"/\" role=\"search\">{SEARCH_ICON}<input id=\"q\" name=\"q\" type=\"search\" value=\"{query}\" placeholder=\"Search tools\" autocomplete=\"off\" spellcheck=\"false\" aria-label=\"Search tools\"><kbd>/</kbd></form>\
+         <nav class=\"nav-links\"><a href=\"/\"{home}>{HOME_ICON}<span>Home</span></a><a href=\"/api\"{api}>{API_ICON}<span>API</span></a></nav>\
+         <p class=\"nav-label\">Tools</p><div class=\"cats\">{groups}</div>\
+         <div class=\"nav-foot\"><span class=\"local\"><i></i>Runs on this computer</span>\
+         <button class=\"theme icon-button\" type=\"button\" data-theme-toggle aria-label=\"Switch theme\" title=\"Switch theme\">{THEME_ICONS}</button></div></aside>",
+        query = esc(frame.query),
+        home = if frame.page == "home" {
+            " aria-current=\"page\""
+        } else {
+            ""
+        },
+        api = if frame.page == "api" {
+            " aria-current=\"page\""
+        } else {
+            ""
+        },
+    )
 }
 
 pub fn layout(frame: &Frame<'_>, main: &str) -> String {
@@ -126,24 +181,18 @@ pub fn layout(frame: &Frame<'_>, main: &str) -> String {
          <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n\
          <title>{page_title}</title>\n<meta name=\"color-scheme\" content=\"light dark\">\n\
          <link rel=\"icon\" href=\"/icon.svg\" type=\"image/svg+xml\">\n\
-         <link rel=\"stylesheet\" href=\"/app.css\">\n<script src=\"/app.js\" defer></script>\n</head>\n<body>\n\
-         <header class=\"top\"><div class=\"wrap bar\">\
-         <a class=\"brand\" href=\"/\" aria-label=\"Kimoyo home\">{LOGO}kimoyo</a>\
-         <form class=\"search\" action=\"/\" role=\"search\">{SEARCH_ICON}\
-         <input id=\"q\" name=\"q\" type=\"search\" value=\"{query}\" placeholder=\"Search tools\" autocomplete=\"off\" spellcheck=\"false\" aria-label=\"Search tools\"><kbd>/</kbd></form>\
-         <nav class=\"links\"><a href=\"/api\"{api}>API</a>\
-         <button class=\"theme\" type=\"button\" data-theme-toggle aria-label=\"Switch theme\" title=\"Switch theme\">{THEME_ICONS}</button></nav>\
-         </div></header>\n<main id=\"app\" class=\"wrap\">{main}</main>\n\
-         <footer class=\"wrap foot\"><span>Runs on this computer. Files never leave it.</span><span>v{version}</span></footer>\n\
-         </body>\n</html>\n",
+         <link rel=\"stylesheet\" href=\"/app.css\">\n<script src=\"/app.js\" defer></script>\n</head>\n\
+         <body class=\"shell page-{page}\">\n{nav}\n<main id=\"app\" class=\"main\">{main}</main>\n</body>\n</html>\n",
         theme = frame.theme.attribute(),
-        query = esc(frame.query),
-        api = if frame.api {
-            " aria-current=\"page\""
-        } else {
-            ""
-        },
-        version = env!("CARGO_PKG_VERSION"),
+        nav = nav(frame),
+        page = frame.page,
+    )
+}
+
+pub fn icon(category: &str, large: bool) -> String {
+    format!(
+        "<span class=\"icon c-{category}{}\" aria-hidden=\"true\"><svg viewBox=\"0 0 24 24\"><use href=\"/icons.svg#{category}\"/></svg></span>",
+        if large { " lg" } else { "" }
     )
 }
 
@@ -240,7 +289,7 @@ pub fn not_found() -> String {
         .to_owned()
 }
 
-fn is_file(tool: &str, param: &Param) -> bool {
+pub fn is_file(tool: &str, param: &Param) -> bool {
     matches!(param.kind, Kind::File | Kind::Files { .. })
         || matches!(shapes::shape(tool, param.name), Some(Shape::Files))
 }
@@ -327,7 +376,7 @@ fn editor(tool: &str, param: &Param) -> Option<String> {
     ))
 }
 
-fn field(tool: &str, param: &Param, main: bool) -> String {
+pub fn field(tool: &str, param: &Param, main: bool) -> String {
     if let Some(html) = editor(tool, param) {
         return html;
     }
@@ -486,108 +535,6 @@ fn choice(param: &Param, options: &[&str], id: &str, data: &str) -> String {
     )
 }
 
-pub fn tool(found: &Found) -> String {
-    let name = found.alias.map_or(found.tool.name, |alias| alias.name);
-    let summary = shapes::summary(name).unwrap_or_else(|| {
-        found
-            .alias
-            .map_or(found.tool.summary, |alias| alias.summary)
-    });
-    let tool_name = found.tool.name;
-    let wide = found.tool.params.iter().any(|param| {
-        matches!(
-            shapes::shape(tool_name, param.name),
-            Some(Shape::Rows { canvas, .. }) if canvas != shapes::Canvas::None
-        )
-    });
-    let preset = found.preset_values();
-    let params: Vec<&Param> = found
-        .tool
-        .params
-        .iter()
-        .filter(|param| {
-            !matches!(param.kind, Kind::Out)
-                && param.name != "overwrite"
-                && !preset.contains_key(param.name)
-        })
-        .collect();
-    let primary = params
-        .iter()
-        .copied()
-        .find(|param| is_file(tool_name, param) && param.required);
-    let rest: Vec<&Param> = params
-        .iter()
-        .copied()
-        .filter(|param| primary.is_none_or(|primary| primary.name != param.name))
-        .collect();
-    let nothing_required = !rest.iter().any(|param| param.required);
-    let shown: Vec<bool> = rest
-        .iter()
-        .enumerate()
-        .map(|(index, param)| {
-            param.required
-                || param.positional
-                || shapes::prominent(tool_name, param.name)
-                || (nothing_required && index < 2)
-        })
-        .collect();
-    let main_text = rest
-        .iter()
-        .zip(&shown)
-        .find(|(param, shown)| {
-            **shown && matches!(param.kind, Kind::Text { max, .. } if max > spec::SHORT_MAX)
-        })
-        .map(|(param, _)| param.name);
-    let render = |want: bool| -> String {
-        rest.iter()
-            .zip(&shown)
-            .filter(|(_, shown)| **shown == want)
-            .map(|(param, _)| field(tool_name, param, Some(param.name) == main_text))
-            .collect()
-    };
-    let visible = render(true);
-    let hidden = render(false);
-    let hidden_count = shown.iter().filter(|shown| !**shown).count();
-    let mut panel = String::new();
-    if !visible.is_empty() {
-        panel.push_str(&format!("<div class=\"fields\">{visible}</div>"));
-    }
-    if hidden_count > 0 {
-        panel.push_str(&format!(
-            "<details class=\"more{}\"><summary>More options ({hidden_count})</summary><div class=\"fields\">{hidden}</div></details>",
-            if visible.is_empty() { " solo" } else { "" }
-        ));
-    }
-    let panel = if panel.is_empty() {
-        String::new()
-    } else {
-        format!("<div class=\"panel\">{panel}</div>")
-    };
-    format!(
-        "<div class=\"tool{wide}\"><a class=\"back\" href=\"/\">\u{2190} All tools</a>\
-         <header class=\"tool-head\">{icon}<h1>{title}</h1><p>{summary}</p></header>\
-         <form class=\"run\" data-tool=\"{name}\" novalidate>{picker}\
-         <div class=\"options\"{hide}>{panel}<div class=\"actions\"><button type=\"submit\" class=\"btn cta xl\">{title}</button></div>\
-         <p class=\"error\" role=\"alert\"></p></div></form>\
-         <div class=\"result\" aria-live=\"polite\"></div>\
-         <template id=\"file-row\"><li><span class=\"ext\"></span><button type=\"button\" class=\"name\" disabled></button>\
-         <span class=\"size\"></span><button type=\"button\" class=\"x\" aria-label=\"Remove\">\u{d7}</button></li></template>\
-         <template id=\"pending\"><div class=\"pending\"><span class=\"spinner\" aria-hidden=\"true\"></span>\
-         <strong data-status>Working on it</strong><div class=\"track\"><span data-progress></span></div></div></template>\
-         <template id=\"viewer\"><div class=\"viewer-bar\"><div class=\"meta\"><strong data-slot=\"name\"></strong><small data-slot=\"size\"></small></div>\
-         <a class=\"btn cta\" data-slot=\"download\">Download</a>\
-         <button type=\"button\" class=\"btn ghost close\" aria-label=\"Close\" data-close>\u{d7}</button></div>\
-         <div class=\"viewer-body\" data-slot=\"body\"></div></template></div>",
-        icon = icon(found.tool.category.slug(), true),
-        title = esc(&title(name)),
-        summary = esc(summary),
-        name = esc(name),
-        picker = primary.map(|param| picker(param, true)).unwrap_or_default(),
-        hide = if primary.is_some() { " hidden" } else { "" },
-        wide = if wide { " wide" } else { "" },
-    )
-}
-
 const NATIVE_IMAGES: &[&str] = &[
     "image/png",
     "image/jpeg",
@@ -646,38 +593,10 @@ fn extension_badge(name: &str) -> String {
         .unwrap_or_else(|| "file".to_owned())
 }
 
-fn player(kind: &str, index: u64) -> String {
-    if kind == "video" {
-        format!(
-            "<video data-src=\"file:{index}\" controls preload=\"metadata\" playsinline></video>"
-        )
-    } else {
-        format!("<audio data-src=\"file:{index}\" controls preload=\"metadata\"></audio>")
-    }
-}
-
 fn index_of(file: &Value) -> u64 {
     file.get("index")
         .and_then(Value::as_u64)
         .unwrap_or_default()
-}
-
-fn stage(file: &Value) -> String {
-    let kind = text_of(file, "view");
-    let index = index_of(file);
-    let has_preview = file.get("preview").is_some_and(Value::is_object);
-    let source = match kind.as_str() {
-        "video" | "audio" => {
-            return format!("<div class=\"stage {kind}\">{}</div>", player(&kind, index));
-        }
-        "image" => format!("file:{index}"),
-        "pdf" | "rendered" if has_preview => format!("preview:{index}"),
-        _ => return String::new(),
-    };
-    format!(
-        "<button type=\"button\" class=\"stage\" data-view=\"{index}\" aria-label=\"Open {}\"><img data-src=\"{source}\" alt=\"\"></button>",
-        esc(&text_of(file, "name"))
-    )
 }
 
 fn duration(ms: f64) -> String {
@@ -705,9 +624,6 @@ pub fn result(text: &str, data: &Value, files: &[Value]) -> String {
         "<div class=\"ready\"><span class=\"tick\"><svg viewBox=\"0 0 24 24\"><path d=\"m5 12.5 4.5 4.5L19 7.5\"/></svg></span>\
          <strong>{heading}</strong>{elapsed}</div>"
     );
-    if let [only] = files {
-        html.push_str(&stage(only));
-    }
     for (key, tone) in [("warnings", "warn"), ("notes", "info")] {
         if let Some(items) = data.get(key).and_then(Value::as_array) {
             for item in items.iter().filter_map(Value::as_str) {
@@ -768,9 +684,7 @@ pub fn result(text: &str, data: &Value, files: &[Value]) -> String {
         ));
     }
     html.push_str(&format!(
-        "<div class=\"again\"><button type=\"button\" class=\"btn\" data-edit>Change options</button>\
-         <a class=\"btn ghost\" href=\"\" data-restart>Start over</a>\
-         <span class=\"copy-source\"><pre hidden>{}</pre><button type=\"button\" class=\"btn ghost\" data-copy>Copy as text</button></span></div>",
+        "<div class=\"again\"><span class=\"copy-source\"><pre hidden>{}</pre><button type=\"button\" class=\"btn ghost small\" data-copy>Copy as text</button></span></div>",
         esc(text)
     ));
     html
@@ -980,45 +894,5 @@ mod tests {
         );
         assert_eq!(Theme::from_cookie(Some("kimoyo-theme=light")), Theme::Light);
         assert_eq!(Theme::from_cookie(None), Theme::System);
-    }
-
-    #[test]
-    fn every_input_of_every_tool_has_a_control() {
-        for tool in registry::tools().iter().filter(|tool| tool.for_agents()) {
-            let html = super::tool(&Found { tool, alias: None });
-            for param in tool.params {
-                if matches!(param.kind, Kind::Out) || param.name == "overwrite" {
-                    continue;
-                }
-                assert!(
-                    html.contains(&format!("data-name=\"{}\"", param.name)),
-                    "{} has no control for `{}`",
-                    tool.name,
-                    param.name
-                );
-                if param.accepts_file()
-                    && matches!(param.kind, Kind::Text { max, .. } if max > spec::SHORT_MAX)
-                {
-                    assert!(
-                        html.contains(&format!("data-attach=\"{}\"", param.file_key())),
-                        "{} cannot attach a file for `{}`",
-                        tool.name,
-                        param.name
-                    );
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn every_tool_page_renders_with_its_main_fields() {
-        for tool in registry::tools().iter().filter(|tool| tool.for_agents()) {
-            let html = super::tool(&Found { tool, alias: None });
-            assert!(html.contains("type=\"submit\""), "{}", tool.name);
-        }
-        let qr = registry::find("qr-generator").unwrap();
-        let html = super::tool(&qr);
-        let open = html.find("<details").unwrap_or(html.len());
-        assert!(html[..open].contains("data-name=\"text\""), "{html}");
     }
 }
