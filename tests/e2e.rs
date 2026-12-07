@@ -482,11 +482,17 @@ fn serve_runs_in_the_background_and_stops() {
         .unwrap()
         .port()
         .to_string();
-    let (code, out, err) = run(
-        &["--json", "serve", "-b", "--no-open", "--port", &port],
-        None,
-    );
-    assert_eq!(code, 0, "{out}{err}");
+    let dir = tempfile::tempdir().unwrap();
+    let captured = dir.path().join("serve.out");
+    let status = kimoyo()
+        .args(["--json", "serve", "-b", "--no-open", "--port", &port])
+        .stdin(Stdio::null())
+        .stdout(std::fs::File::create(&captured).unwrap())
+        .stderr(Stdio::null())
+        .status()
+        .unwrap();
+    let out = std::fs::read_to_string(&captured).unwrap();
+    assert!(status.success(), "{out}");
     let started: Value = serde_json::from_str(out.trim()).unwrap();
     assert_eq!(started["background"], true, "{out}");
     let (_, out, _) = run(&["--json", "serve", "--status", "--port", &port], None);

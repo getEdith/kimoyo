@@ -383,6 +383,9 @@ fn handle(server: &Server, stream: TcpStream) {
     };
     drop(http::write_response(&mut writer, response));
     if shutdown {
+        drop(writer.shutdown(std::net::Shutdown::Write));
+        drop(writer.set_read_timeout(Some(Duration::from_secs(2))));
+        drop(io::copy(&mut reader, &mut io::sink()));
         drop(fs::remove_dir_all(&server.workspace));
         std::process::exit(0);
     }
