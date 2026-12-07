@@ -42,7 +42,7 @@ Tool::new(
 ```
 
 - The name is kebab-case, unique across tools and aliases, and never one of
-  `list`, `search`, `describe`, `mcp`, `completions`, `docs` or `help`.
+  `list`, `search`, `describe`, `mcp`, `serve`, `completions`, `docs` or `help`.
 - Wrap parameter lists in `params![...]` and alias lists in `aliases![...]`;
   they make the slices `'static`.
 - Parameter names are snake_case. CLI flags are the same names in kebab-case.
