@@ -240,7 +240,7 @@ function upload(file, onProgress) {
     request.onload = () => {
       let body = {};
       try { body = JSON.parse(request.responseText); } catch { body = {}; }
-      if (request.status === 200) resolve(body.path);
+      if (request.status === 200) resolve(body);
       else reject(new Error(body.error || "Upload failed"));
     };
     request.onerror = () => reject(new Error("Upload failed"));
@@ -274,14 +274,24 @@ function picker(field, primary, onChange) {
       if (!multiple) for (const old of items.splice(0)) old.row.remove();
       const progress = h("span", { class: "progress" });
       const item = { row: null, promise: null };
+      const badge = h("span", { class: "ext" }, extension(file.name));
+      const nameButton = h("button", { type: "button", class: "name", title: `Preview ${file.name}`, disabled: true }, file.name);
       item.row = h("li", null,
-        h("span", { class: "ext" }, extension(file.name)),
-        h("span", { class: "name", title: file.name }, file.name),
+        badge,
+        nameButton,
         h("span", { class: "size" }, bytes(file.size)),
         h("button", { type: "button", class: "x", "aria-label": `Remove ${file.name}`, onclick: () => remove(item) }, "×"),
         progress);
-      item.promise = upload(file, (share) => { progress.style.width = `${share * 100}%`; });
-      item.promise.then(() => item.row.classList.add("done"), () => item.row.classList.add("failed"));
+      const sent = upload(file, (share) => { progress.style.width = `${share * 100}%`; });
+      item.promise = sent.then((body) => body.path);
+      sent.then((body) => {
+        item.row.classList.add("done");
+        if (body.preview) badge.replaceWith(h("img", { class: "mini", src: body.preview, alt: "" }));
+        if (previewKind(body)) {
+          nameButton.disabled = false;
+          nameButton.addEventListener("click", () => openViewer(body));
+        }
+      }, () => item.row.classList.add("failed"));
       items.push(item);
       list.append(item.row);
       if (!multiple) break;
@@ -460,13 +470,20 @@ async function toolPage(name) {
     const tick = h("span", { class: "tick" });
     tick.innerHTML = '<svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
     const heading = files.length > 1 ? `Your ${files.length} files are ready` : files.length ? "Your file is ready" : "Done";
-    const parts = [h("div", { class: "done" }, tick, h("strong", null, heading),
+    const parts = [h("div", { class: "ready" }, tick, h("strong", null, heading),
       elapsed != null ? h("span", null, `Finished in ${duration(elapsed)}`) : null)];
+    if (files.length === 1) parts.push(stage(files[0]));
     if (files.length) {
-      parts.push(h("div", { class: "outs" }, files.map((file) => h("div", { class: "out" },
-        h("div", { class: "thumb" }, file.type.startsWith("image/") ? h("img", { src: file.url, alt: "" }) : extension(file.name)),
-        h("div", { class: "meta" }, h("strong", { title: file.path }, file.name), h("small", null, bytes(file.bytes))),
-        h("a", { class: "btn cta", href: `${file.url}?download=1`, download: file.name }, "Download")))));
+      parts.push(h("div", { class: "outs" }, files.map((file) => {
+        const viewable = previewKind(file);
+        const open = () => openViewer(file);
+        return h("div", { class: "out" },
+          h(viewable ? "button" : "div", { type: viewable ? "button" : null, class: "thumb", onclick: viewable ? open : null, "aria-label": viewable ? `Preview ${file.name}` : null },
+            file.preview ? h("img", { src: file.preview, alt: "", loading: "lazy" }) : mediaGlyph(file)),
+          h("div", { class: "meta" }, h("strong", { title: file.path }, file.name), h("small", null, bytes(file.bytes))),
+          viewable ? h("button", { type: "button", class: "btn ghost", onclick: open }, "Preview") : null,
+          h("a", { class: "btn cta", href: `${file.url}?download=1`, download: file.name }, "Download"));
+      })));
     } else {
       const copy = h("button", { type: "button", class: "btn", onclick: async () => {
         await navigator.clipboard.writeText(body.text);
@@ -489,6 +506,71 @@ async function toolPage(name) {
     h("form", { onsubmit: submit, novalidate: true }, primary ? primary.el : null, options),
     result));
   if (!primary && firstText) controls.get(firstText.name).input.focus();
+}
+
+const NATIVE_IMAGES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp", "image/avif", "image/bmp", "image/svg+xml", "image/x-icon", "image/vnd.microsoft.icon"]);
+const TEXT_EXTENSIONS = new Set("txt md markdown csv tsv json jsonl ndjson yaml yml toml xml html htm css js mjs ts srt vtt ini env log sql sh py rs go rb java c h cpp ics vcf tex rtf diff patch pem pub key crt csr asc".split(" "));
+
+function previewKind(file) {
+  if (file.type === "application/pdf") return "pdf";
+  if (NATIVE_IMAGES.has(file.type)) return "image";
+  if (file.preview) return "rendered";
+  if (file.type.startsWith("video/")) return "video";
+  if (file.type.startsWith("audio/")) return "audio";
+  if (file.type.startsWith("text/") || TEXT_EXTENSIONS.has(extension(file.name).toLowerCase())) return "text";
+  return null;
+}
+
+function mediaGlyph(file) {
+  return extension(file.name);
+}
+
+function media(file, kind) {
+  return kind === "video"
+    ? h("video", { src: file.url, controls: true, preload: "metadata", playsinline: true })
+    : h("audio", { src: file.url, controls: true, preload: "metadata" });
+}
+
+function stage(file) {
+  const kind = previewKind(file);
+  if (kind === "video" || kind === "audio") return h("div", { class: `stage ${kind}` }, media(file, kind));
+  if (!file.preview) return null;
+  return h("button", { type: "button", class: "stage", onclick: () => openViewer(file), "aria-label": `Open ${file.name}` },
+    h("img", { src: kind === "image" ? file.url : file.preview, alt: file.name }));
+}
+
+async function textPreview(file) {
+  const box = h("pre", { class: "viewer-text" }, "Loading\u2026");
+  try {
+    const response = await fetch(file.url, { headers: { Range: "bytes=0-524287" } });
+    const text = await response.text();
+    box.textContent = file.bytes > 524288 ? `${text}\n\u2026 showing the first 512 KB of ${bytes(file.bytes)}` : text;
+  } catch {
+    box.textContent = "This file could not be read.";
+  }
+  return box;
+}
+
+async function openViewer(file) {
+  const kind = previewKind(file);
+  const body = h("div", { class: `viewer-body ${kind}` });
+  const dialog = h("dialog", { class: "viewer", "aria-label": file.name },
+    h("div", { class: "viewer-bar" },
+      h("div", { class: "meta" }, h("strong", null, file.name), h("small", null, bytes(file.bytes))),
+      h("a", { class: "btn cta", href: `${file.url}?download=1`, download: file.name }, "Download"),
+      h("button", { type: "button", class: "btn ghost close", "aria-label": "Close", onclick: () => dialog.close() }, "\u00d7")),
+    body);
+  dialog.addEventListener("click", (event) => {
+    if (event.target === dialog) dialog.close();
+  });
+  dialog.addEventListener("close", () => dialog.remove());
+  document.body.append(dialog);
+  dialog.showModal();
+  if (kind === "pdf") body.append(h("iframe", { src: file.url, title: file.name }));
+  else if (kind === "image") body.append(h("img", { src: file.url, alt: file.name }));
+  else if (kind === "rendered") body.append(h("img", { src: file.preview, alt: file.name }));
+  else if (kind === "video" || kind === "audio") body.append(media(file, kind));
+  else if (kind === "text") body.append(await textPreview(file));
 }
 
 function apiPage() {

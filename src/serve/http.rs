@@ -139,11 +139,13 @@ const fn reason(status: u16) -> &'static str {
     match status {
         200 => "OK",
         204 => "No Content",
+        206 => "Partial Content",
         400 => "Bad Request",
         403 => "Forbidden",
         404 => "Not Found",
         405 => "Method Not Allowed",
         413 => "Payload Too Large",
+        416 => "Range Not Satisfiable",
         422 => "Unprocessable Content",
         _ => "Internal Server Error",
     }
@@ -159,7 +161,7 @@ pub fn write_response(stream: &mut TcpStream, response: Response) -> io::Result<
         "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {length}\r\nConnection: close\r\n\
          X-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\n\
          Content-Security-Policy: default-src 'self'; img-src 'self' data: blob:; \
-         frame-ancestors 'none'; base-uri 'none'; form-action 'none'\r\n",
+         frame-ancestors 'self'; base-uri 'none'; form-action 'none'\r\n",
         response.status,
         reason(response.status),
         response.content_type,

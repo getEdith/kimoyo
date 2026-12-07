@@ -145,7 +145,10 @@ kbd { font-size: 11px; color: var(--faint); border: 1px solid var(--line-2); bor
   border: 1px solid var(--line); border-radius: 10px; background: var(--bg); font-size: 14px;
 }
 .files .ext { font-family: var(--mono); font-size: 10.5px; font-weight: 500; text-transform: uppercase; color: var(--faint); border: 1px solid var(--line-2); border-radius: 5px; padding: 1px 5px; flex: none; }
-.files .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.files .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 0; background: none; padding: 0; text-align: left; font-size: 14px; cursor: pointer; }
+.files .name:disabled { cursor: default; }
+.files .name:not(:disabled):hover { text-decoration: underline; }
+.files .mini { width: 32px; height: 32px; border-radius: 6px; object-fit: cover; flex: none; border: 1px solid var(--line); background: var(--code-bg); }
 .files .size { color: var(--faint); font-size: 13px; font-variant-numeric: tabular-nums; }
 .files .x { border: 0; background: none; cursor: pointer; color: var(--faint); font-size: 18px; line-height: 1; padding: 2px 6px; border-radius: 6px; }
 .files .x:hover { color: var(--text); background: var(--code-bg); }
@@ -188,15 +191,39 @@ details.more .fields { margin-top: 18px; }
 
 .result { margin-top: 28px; }
 .result:empty { display: none; }
-.done { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; padding: 8px 0 20px; }
-.done .tick { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ok); }
-.done .tick svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
-.done strong { font-size: 22px; letter-spacing: -0.02em; font-weight: 600; }
-.done span { color: var(--faint); font-size: 13.5px; }
+.ready { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; padding: 8px 0 20px; }
+.ready .tick { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ok); }
+.ready .tick svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.ready strong { font-size: 22px; letter-spacing: -0.02em; font-weight: 600; }
+.ready span { color: var(--faint); font-size: 13.5px; }
 .outs { display: grid; gap: 10px; }
 .out { display: flex; align-items: center; gap: 14px; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); }
-.out .thumb { width: 64px; height: 64px; border-radius: 10px; background: var(--code-bg); border: 1px solid var(--line); display: grid; place-items: center; overflow: hidden; flex: none; font-family: var(--mono); font-size: 11px; text-transform: uppercase; color: var(--faint); }
+.out .thumb { padding: 0; cursor: default; width: 64px; height: 64px; border-radius: 10px; background: var(--code-bg); border: 1px solid var(--line); display: grid; place-items: center; overflow: hidden; flex: none; font-family: var(--mono); font-size: 11px; text-transform: uppercase; color: var(--faint); }
 .out .thumb img { width: 100%; height: 100%; object-fit: contain; }
+.out button.thumb { cursor: zoom-in; }
+.out button.thumb:hover { border-color: var(--line-2); }
+.stage { display: block; width: 100%; margin: 0 0 14px; padding: 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--bg-2); cursor: zoom-in; }
+.stage img { display: block; margin: 0 auto; max-width: 100%; max-height: 440px; border-radius: 6px; }
+.stage.video, .stage.audio { cursor: default; padding: 0; overflow: hidden; }
+.stage.audio { padding: 14px; }
+.stage video { display: block; width: 100%; max-height: 480px; background: #000; }
+.stage audio, .viewer-body audio { width: 100%; }
+.viewer { width: min(1100px, calc(100vw - 32px)); height: min(860px, calc(100vh - 48px)); max-width: none; max-height: none; padding: 0; border: 1px solid var(--line-2); border-radius: 16px; background: var(--bg); color: var(--text); box-shadow: var(--shadow); overflow: hidden; }
+.viewer[open] { display: flex; flex-direction: column; }
+.viewer::backdrop { background: rgb(0 0 0 / 55%); backdrop-filter: blur(3px); }
+.viewer-bar { display: flex; align-items: center; gap: 10px; padding: 10px 10px 10px 18px; border-bottom: 1px solid var(--line); }
+.viewer-bar .meta { flex: 1; min-width: 0; display: grid; }
+.viewer-bar strong { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.viewer-bar small { color: var(--faint); font-size: 12.5px; }
+.viewer-bar .close { font-size: 22px; width: 40px; padding: 0; }
+.viewer-body { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: auto; background: var(--bg-2); }
+.viewer-body.image, .viewer-body.rendered { padding: 20px; background-color: var(--bg-2); background-image: conic-gradient(var(--line) 25%, transparent 0 50%, var(--line) 0 75%, transparent 0); background-size: 20px 20px; }
+.viewer-body img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.viewer-body iframe { width: 100%; height: 100%; border: 0; background: #fff; }
+.viewer-body video { max-width: 100%; max-height: 100%; background: #000; }
+.viewer-body.audio { padding: 32px; }
+.viewer-body.text { align-items: stretch; justify-content: stretch; }
+.viewer-text { margin: 0; padding: 18px 20px; width: 100%; font-size: 12.5px; line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
 .out .meta { flex: 1; min-width: 0; display: grid; }
 .out .meta strong { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .out .meta small { color: var(--faint); font-size: 13px; }
@@ -224,5 +251,5 @@ details.raw pre { background: var(--code-bg); border: 1px solid var(--line); bor
   .btn.xl { width: 100%; }
   .panel { padding: 18px; }
   .out { flex-wrap: wrap; }
-  .out .btn { width: 100%; }
+  .out .btn { flex: 1; }
 }

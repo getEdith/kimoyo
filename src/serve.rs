@@ -50,11 +50,14 @@ pub fn command() -> Command {
         )
 }
 
+type Preview = Arc<(Vec<u8>, &'static str)>;
+
 struct Server {
     port: u16,
     workspace: PathBuf,
     next: AtomicU64,
     downloads: Mutex<HashMap<u64, PathBuf>>,
+    previews: Mutex<HashMap<u64, Preview>>,
 }
 
 impl Server {
@@ -80,13 +83,25 @@ impl Server {
         let bytes = fs::metadata(path)
             .map(|meta| meta.len())
             .unwrap_or_default();
+        let preview =
+            crate::tools::preview::previewable(path).then(|| format!("/files/{id}/preview"));
         json!({
             "name": file_name(path),
             "path": path.display().to_string(),
             "bytes": bytes,
             "type": mime_guess::from_path(path).first_or_octet_stream().essence_str(),
             "url": format!("/files/{id}"),
+            "preview": preview,
         })
+    }
+
+    fn path_of(&self, id: &str) -> Option<PathBuf> {
+        let id = id.parse::<u64>().ok()?;
+        self.downloads
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&id)
+            .cloned()
     }
 }
 
@@ -130,6 +145,7 @@ pub fn run(matches: &ArgMatches, json: bool) -> Result<()> {
         workspace,
         next: AtomicU64::new(1),
         downloads: Mutex::new(HashMap::new()),
+        previews: Mutex::new(HashMap::new()),
     });
     if let Ok(second) = TcpListener::bind((Ipv6Addr::LOCALHOST, port)) {
         let server = Arc::clone(&server);
@@ -268,7 +284,12 @@ fn route(server: &Server, request: &Request, reader: &mut BufReader<TcpStream>) 
             reader,
         ),
         ("GET", _) if path.starts_with("/files/") => {
-            download(server, path.trim_start_matches("/files/"), request)
+            let rest = path.trim_start_matches("/files/");
+            match rest.split_once('/') {
+                Some((id, "preview")) => preview(server, id),
+                Some(_) => Response::error(404, "no such file"),
+                None => download(server, rest, request),
+            }
         }
         ("GET", _) if !path.starts_with("/api/") && path[1..].find('/').is_none() => {
             asset("text/html; charset=utf-8", "index.html", INDEX)
@@ -506,10 +527,7 @@ fn upload(server: &Server, request: &Request, reader: &mut BufReader<TcpStream>)
         Ok(path)
     });
     match saved {
-        Ok(path) => Response::json(
-            200,
-            &json!({ "name": name, "path": path.display().to_string(), "bytes": request.length }),
-        ),
+        Ok(path) => Response::json(200, &server.publish(&path)),
         Err(error) => failure(&error),
     }
 }
@@ -532,24 +550,103 @@ fn encode(text: &str) -> String {
     encoded
 }
 
+fn preview(server: &Server, id: &str) -> Response {
+    let Some(key) = id.parse::<u64>().ok() else {
+        return Response::error(404, "no such file");
+    };
+    let cached = server
+        .previews
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(&key)
+        .cloned();
+    let made = if let Some(made) = cached {
+        made
+    } else {
+        let Some(path) = server.path_of(id) else {
+            return Response::error(404, "no such file");
+        };
+        match crate::tools::preview::encode(&path) {
+            Ok(made) => {
+                let made = Arc::new(made);
+                drop(
+                    server
+                        .previews
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .insert(key, Arc::clone(&made)),
+                );
+                made
+            }
+            Err(error) => return failure(&error),
+        }
+    };
+    Response::new(200, made.1, Body::Bytes(made.0.clone()))
+        .header("Cache-Control", "private, max-age=3600".to_owned())
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Range {
+    Whole,
+    Part(u64, u64),
+    Unsatisfiable,
+}
+
+fn byte_range(header: Option<&str>, length: u64) -> Range {
+    parse_range(header, length).unwrap_or(Range::Whole)
+}
+
+fn parse_range(header: Option<&str>, length: u64) -> Option<Range> {
+    let spec = header?.trim().strip_prefix("bytes=")?;
+    if spec.contains(',') {
+        return None;
+    }
+    let (start, end) = spec.split_once('-')?;
+    let range = match (start.trim(), end.trim()) {
+        ("", suffix) => {
+            let suffix: u64 = suffix.parse().ok()?;
+            (suffix > 0 && length > 0).then(|| (length.saturating_sub(suffix), length - 1))
+        }
+        (start, "") => {
+            let start: u64 = start.parse().ok()?;
+            (start < length).then(|| (start, length - 1))
+        }
+        (start, end) => {
+            let (start, end): (u64, u64) = (start.parse().ok()?, end.parse().ok()?);
+            (start <= end && start < length).then(|| (start, end.min(length - 1)))
+        }
+    };
+    Some(range.map_or(Range::Unsatisfiable, |(start, end)| Range::Part(start, end)))
+}
+
 fn download(server: &Server, id: &str, request: &Request) -> Response {
-    let path = id.parse::<u64>().ok().and_then(|id| {
-        server
-            .downloads
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(&id)
-            .cloned()
-    });
-    let Some(path) = path else {
+    use std::io::{Seek as _, SeekFrom};
+    let Some(path) = server.path_of(id) else {
         return Response::error(404, "no such file");
     };
     let opened = File::open(&path).and_then(|file| {
         let length = file.metadata()?.len();
         Ok((file, length))
     });
-    let Ok((file, length)) = opened else {
+    let Ok((mut file, length)) = opened else {
         return Response::error(404, "the file is gone");
+    };
+    let (status, body, range) = match byte_range(request.header("range"), length) {
+        Range::Whole => (200, Body::File(file, length), None),
+        Range::Unsatisfiable => {
+            return Response::error(416, "the requested range is outside the file")
+                .header("Content-Range", format!("bytes */{length}"));
+        }
+        Range::Part(start, end) => {
+            if file.seek(SeekFrom::Start(start)).is_err() {
+                return Response::error(500, "failed to read the file");
+            }
+            (
+                206,
+                Body::File(file, end - start + 1),
+                Some(format!("bytes {start}-{end}/{length}")),
+            )
+        }
     };
     let name = file_name(&path);
     let disposition = if request.param("download").is_some() {
@@ -567,22 +664,24 @@ fn download(server: &Server, id: &str, request: &Request) -> Response {
             }
         })
         .collect();
-    Response::new(
-        200,
-        mime_guess::from_path(&path)
-            .first_or_octet_stream()
-            .essence_str(),
-        Body::File(file, length),
-    )
-    .header(
-        "Content-Disposition",
-        format!(
-            "{disposition}; filename=\"{fallback}\"; filename*=UTF-8''{}",
-            encode(&name)
-        ),
-    )
-    .header("Content-Security-Policy", "sandbox".to_owned())
-    .header("Cache-Control", "no-store".to_owned())
+    let mime = mime_guess::from_path(&path).first_or_octet_stream();
+    let mut response = Response::new(status, mime.essence_str(), body)
+        .header("Accept-Ranges", "bytes".to_owned())
+        .header(
+            "Content-Disposition",
+            format!(
+                "{disposition}; filename=\"{fallback}\"; filename*=UTF-8''{}",
+                encode(&name)
+            ),
+        )
+        .header("Cache-Control", "no-store".to_owned());
+    if let Some(range) = range {
+        response = response.header("Content-Range", range);
+    }
+    if mime.essence_str() != "application/pdf" {
+        response = response.header("Content-Security-Policy", "sandbox".to_owned());
+    }
+    response
 }
 
 #[cfg(test)]
@@ -615,6 +714,18 @@ mod tests {
                 assert!(item["kind"].is_string(), "{}: {item}", tool.name);
             }
         }
+    }
+
+    #[test]
+    fn byte_ranges_follow_rfc_9110() {
+        assert_eq!(byte_range(None, 100), Range::Whole);
+        assert_eq!(byte_range(Some("bytes=0-9"), 100), Range::Part(0, 9));
+        assert_eq!(byte_range(Some("bytes=90-"), 100), Range::Part(90, 99));
+        assert_eq!(byte_range(Some("bytes=-10"), 100), Range::Part(90, 99));
+        assert_eq!(byte_range(Some("bytes=50-500"), 100), Range::Part(50, 99));
+        assert_eq!(byte_range(Some("bytes=100-"), 100), Range::Unsatisfiable);
+        assert_eq!(byte_range(Some("bytes=0-1,5-6"), 100), Range::Whole);
+        assert_eq!(byte_range(Some("items=0-1"), 100), Range::Whole);
     }
 
     #[test]
