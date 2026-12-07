@@ -2,19 +2,74 @@ name: Release
 
 on:
   push:
-    tags: ['v*']
+    branches: [main]
   workflow_dispatch:
     inputs:
       tag:
-        description: Tag to build, such as v0.1.0
+        description: Existing tag to rebuild, such as v0.3.0
         required: true
 
 permissions:
   contents: read
 
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
+  version:
+    name: Bump version and tag
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: read
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - if: github.event_name == 'push'
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: main
+      - if: github.event_name == 'push'
+        name: Bump, commit and tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          current="$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)"
+          if ! git ls-remote --exit-code --tags origin "refs/tags/v$current" > /dev/null; then
+            next="$current"
+          else
+            labels="$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq '[.[].labels[].name] | join(" ")')"
+            IFS=. read -r major minor patch <<< "$current"
+            case " $labels " in
+              *" release:major "*) next="$((major + 1)).0.0" ;;
+              *" release:minor "*) next="$major.$((minor + 1)).0" ;;
+              *) next="$major.$minor.$((patch + 1))" ;;
+            esac
+            old="${current//./\\.}"
+            sed -i "0,/^version = \"$old\"$/s//version = \"$next\"/" Cargo.toml
+            sed -i "/^name = \"kimoyo\"$/{n;s/^version = \"$old\"$/version = \"$next\"/}" Cargo.lock
+            sed -i "s/\"$old\"/\"$next\"/g" npm/kimoyo/package.json
+            sed -i "0,/\"version\": \"$old\"/s//\"version\": \"$next\"/" packaging/claude-plugin/.claude-plugin/plugin.json docs/tools/catalog.json
+            test "$(git diff --name-only | wc -l)" -eq 5
+            if git grep -n "\"$old\"" -- Cargo.toml npm/kimoyo/package.json packaging/claude-plugin/.claude-plugin/plugin.json; then
+              exit 1
+            fi
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -qam "Release v$next"
+          fi
+          git tag "v$next"
+          git push --atomic origin HEAD:main "refs/tags/v$next"
+          echo "TAG=v$next" >> "$GITHUB_ENV"
+      - id: tag
+        env:
+          TAG: ${{ inputs.tag || env.TAG }}
+        run: echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
   build:
     name: Build ${{ matrix.asset }}
+    needs: version
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -28,7 +83,7 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          ref: ${{ needs.version.outputs.tag }}
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
         with:
@@ -62,7 +117,7 @@ jobs:
 
   release:
     name: Publish GitHub release
-    needs: build
+    needs: [version, build]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -92,14 +147,14 @@ jobs:
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.tag || github.ref_name }}
+          TAG: ${{ needs.version.outputs.tag }}
         run: |
           gh release create "$TAG" release/* --repo "${{ github.repository }}" --title "$TAG" --generate-notes \
             || gh release upload "$TAG" release/* --repo "${{ github.repository }}" --clobber
 
   npm:
     name: Publish to npm
-    needs: release
+    needs: [version, release]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -107,7 +162,7 @@ jobs:
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          ref: ${{ needs.version.outputs.tag }}
           persist-credentials: false
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
         with:
@@ -119,23 +174,23 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           NPM_PROVENANCE: '1'
-          TAG: ${{ inputs.tag || github.ref_name }}
+          TAG: ${{ needs.version.outputs.tag }}
         run: ./scripts/publish-npm.sh "${TAG#v}"
 
   crates:
     name: Publish to crates.io
-    needs: release
+    needs: [version, release]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          ref: ${{ needs.version.outputs.tag }}
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
       - name: Publish crate
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
-          TAG: ${{ inputs.tag || github.ref_name }}
+          TAG: ${{ needs.version.outputs.tag }}
         run: |
           version="${TAG#v}"
           status=$(curl -s -o /dev/null -w '%{http_code}' -A "kimoyo-release" "https://crates.io/api/v1/crates/kimoyo/$version")
@@ -147,7 +202,7 @@ jobs:
 
   packages:
     name: Packages
-    needs: release
+    needs: [version, release]
     permissions:
       contents: write
       packages: write
@@ -155,7 +210,7 @@ jobs:
       id-token: write
     uses: ./.github/workflows/packages.yml
     with:
-      tag: ${{ inputs.tag || github.ref_name }}
+      tag: ${{ needs.version.outputs.tag }}
     secrets:
       PACKAGES_GPG_KEY: ${{ secrets.PACKAGES_GPG_KEY }}
       APK_RSA_KEY: ${{ secrets.APK_RSA_KEY }}
