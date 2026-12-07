@@ -473,3 +473,35 @@ fn mcp_survives_a_crashing_isolated_tool() {
     let ping = session.request(4, "ping", json!({}));
     assert!(ping["result"].is_object());
 }
+
+#[test]
+fn serve_runs_in_the_background_and_stops() {
+    let port = std::net::TcpListener::bind(("127.0.0.1", 0))
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port()
+        .to_string();
+    let (code, out, err) = run(
+        &["--json", "serve", "-b", "--no-open", "--port", &port],
+        None,
+    );
+    assert_eq!(code, 0, "{out}{err}");
+    let started: Value = serde_json::from_str(out.trim()).unwrap();
+    assert_eq!(started["background"], true, "{out}");
+    let (_, out, _) = run(&["--json", "serve", "--status", "--port", &port], None);
+    let status: Value = serde_json::from_str(out.trim()).unwrap();
+    assert_eq!(status["running"], true, "{out}");
+    assert_eq!(status["pid"], started["pid"], "{out}");
+    let (code, out, _) = run(&["--json", "serve", "--stop", "--port", &port], None);
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(
+        serde_json::from_str::<Value>(out.trim()).unwrap()["stopped"],
+        true
+    );
+    let (_, out, _) = run(&["--json", "serve", "--status", "--port", &port], None);
+    assert_eq!(
+        serde_json::from_str::<Value>(out.trim()).unwrap()["running"],
+        false
+    );
+}

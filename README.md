@@ -79,6 +79,20 @@ kimoyo mcp install
 Gemini CLI. Every tool takes `--json`, and `kimoyo <tool> --help` shows its
 arguments.
 
+### Web app
+
+```bash
+kimoyo serve            # opens http://kimoyo.localhost:5466 in your browser
+kimoyo serve -b         # keeps serving in the background, even after the terminal closes
+kimoyo serve --status   # shows whether it is running, and where
+kimoyo serve --stop     # stops the background server
+```
+
+Every tool opens in an editor that fits it: a PDF editor with pages and
+thumbnails, an image canvas, an audio and video timeline, and live input and
+output for text and data. It only listens on this computer, keeps nothing
+between runs, and every tool is also a JSON endpoint (see `/api`).
+
 ## Benchmarks
 
 Median of 3 runs of the release binary on real files, wall time including

@@ -53,6 +53,27 @@ pub fn command() -> Command {
                 .action(ArgAction::SetTrue)
                 .help("Do not open the browser"),
         )
+        .arg(
+            Arg::new("background")
+                .long("background")
+                .short('b')
+                .action(ArgAction::SetTrue)
+                .help("Keep serving in the background and return to the prompt; closing the terminal does not stop it"),
+        )
+        .arg(
+            Arg::new("status")
+                .long("status")
+                .action(ArgAction::SetTrue)
+                .conflicts_with_all(["background", "no_open"])
+                .help("Show whether Kimoyo is serving, and where"),
+        )
+        .arg(
+            Arg::new("stop")
+                .long("stop")
+                .action(ArgAction::SetTrue)
+                .conflicts_with_all(["background", "no_open", "status"])
+                .help("Stop Kimoyo serving in the background"),
+        )
 }
 
 struct Server {
@@ -64,10 +85,19 @@ pub fn run(matches: &ArgMatches, json: bool) -> Result<()> {
     let requested = matches.get_one::<u16>("port").copied();
     let open = !matches.get_flag("no_open");
     let port = requested.unwrap_or(DEFAULT_PORT);
+    if matches.get_flag("status") {
+        return status(port, json);
+    }
+    if matches.get_flag("stop") {
+        return stop(port, json);
+    }
+    if matches.get_flag("background") {
+        return background(requested, open, json);
+    }
     let listener = match TcpListener::bind((Ipv4Addr::LOCALHOST, port)) {
         Ok(listener) => listener,
         Err(error) if error.kind() == io::ErrorKind::AddrInUse => {
-            if is_kimoyo(port) {
+            if health(port).is_some() {
                 let url = address(port);
                 announce(&url, json, true)?;
                 if open {
@@ -130,20 +160,178 @@ fn announce(url: &str, json: bool, already: bool) -> Result<()> {
     Ok(())
 }
 
-fn is_kimoyo(port: u16) -> bool {
-    let probe = || -> Result<bool> {
-        let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
-        let mut stream = TcpStream::connect_timeout(&address, Duration::from_millis(500))?;
-        stream.set_read_timeout(Some(Duration::from_secs(2)))?;
-        write!(
-            stream,
-            "GET /api/health HTTP/1.1\r\nHost: {HOST}:{port}\r\nConnection: close\r\n\r\n"
-        )?;
-        let mut reply = String::new();
-        stream.read_to_string(&mut reply)?;
-        Ok(reply.contains("\"name\":\"kimoyo\""))
-    };
-    probe().unwrap_or(false)
+fn local_request(port: u16, method: &str, path: &str) -> Result<(u16, String)> {
+    let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
+    let mut stream = TcpStream::connect_timeout(&address, Duration::from_millis(500))?;
+    stream.set_read_timeout(Some(Duration::from_secs(3)))?;
+    write!(
+        stream,
+        "{method} {path} HTTP/1.1\r\nHost: {HOST}:{port}\r\nX-Kimoyo: 1\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+    )?;
+    let mut reply = String::new();
+    stream.read_to_string(&mut reply)?;
+    let status = reply
+        .split_whitespace()
+        .nth(1)
+        .and_then(|code| code.parse().ok())
+        .unwrap_or_default();
+    let body = reply
+        .split_once("\r\n\r\n")
+        .map(|(_, body)| body.to_owned())
+        .unwrap_or_default();
+    Ok((status, body))
+}
+
+fn health(port: u16) -> Option<Value> {
+    let (status, body) = local_request(port, "GET", "/api/health").ok()?;
+    let value: Value = serde_json::from_str(&body).ok()?;
+    (status == 200 && value.get("name").and_then(Value::as_str) == Some("kimoyo")).then_some(value)
+}
+
+fn print_line(json: bool, value: &Value, text: &str) -> Result<()> {
+    let mut stdout = io::stdout().lock();
+    if json {
+        writeln!(stdout, "{value}")?;
+    } else {
+        writeln!(stdout, "{text}")?;
+    }
+    stdout.flush()?;
+    Ok(())
+}
+
+fn port_hint(port: u16) -> String {
+    if port == DEFAULT_PORT {
+        String::new()
+    } else {
+        format!(" --port {port}")
+    }
+}
+
+fn status(port: u16, json: bool) -> Result<()> {
+    match health(port) {
+        Some(info) => {
+            let url = address(port);
+            let pid = info.get("pid").and_then(Value::as_u64).unwrap_or_default();
+            print_line(
+                json,
+                &json!({ "running": true, "url": url, "pid": pid, "version": info.get("version") }),
+                &format!("Kimoyo is running at {url} (process {pid})"),
+            )
+        }
+        None => print_line(
+            json,
+            &json!({ "running": false, "port": port }),
+            &format!("Kimoyo is not running on port {port}"),
+        ),
+    }
+}
+
+fn stop(port: u16, json: bool) -> Result<()> {
+    if health(port).is_none() {
+        return print_line(
+            json,
+            &json!({ "stopped": false, "running": false, "port": port }),
+            &format!("Kimoyo is not running on port {port}"),
+        );
+    }
+    let (code, _) = local_request(port, "POST", "/api/shutdown")?;
+    if code != 200 {
+        anyhow::bail!("Kimoyo on port {port} refused to stop (HTTP {code})");
+    }
+    for _ in 0..50 {
+        if health(port).is_none() {
+            return print_line(
+                json,
+                &json!({ "stopped": true, "port": port }),
+                &format!("Stopped Kimoyo on port {port}"),
+            );
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
+    anyhow::bail!("Kimoyo on port {port} did not stop in time")
+}
+
+#[cfg(unix)]
+fn detach(command: &mut std::process::Command) {
+    use std::os::unix::process::CommandExt as _;
+    command.process_group(0);
+}
+
+#[cfg(windows)]
+fn detach(command: &mut std::process::Command) {
+    use std::os::windows::process::CommandExt as _;
+    command.creation_flags(0x0000_0008 | 0x0000_0200);
+}
+
+#[cfg(not(any(unix, windows)))]
+fn detach(_command: &mut std::process::Command) {}
+
+fn background(requested: Option<u16>, open: bool, json: bool) -> Result<()> {
+    use std::process::{Command as Process, Stdio};
+    let mut port = requested.unwrap_or(DEFAULT_PORT);
+    if health(port).is_some() {
+        let url = address(port);
+        announce(&url, json, true)?;
+        if open {
+            open_browser(&url);
+        }
+        return Ok(());
+    }
+    match TcpListener::bind((Ipv4Addr::LOCALHOST, port)) {
+        Ok(listener) => drop(listener),
+        Err(error) if error.kind() == io::ErrorKind::AddrInUse => {
+            if requested.is_some() {
+                return Err(anyhow::Error::new(spec::Invalid(format!(
+                    "port {port} is already in use; pick another with --port"
+                ))));
+            }
+            let free = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
+                .context("failed to open a local port")?;
+            port = free.local_addr()?.port();
+        }
+        Err(error) => return Err(error).context(format!("failed to listen on port {port}")),
+    }
+    let log = std::env::temp_dir().join(format!("kimoyo-serve-{port}.log"));
+    let output =
+        fs::File::create(&log).with_context(|| format!("failed to create {}", log.display()))?;
+    let errors = output.try_clone()?;
+    let mut command =
+        Process::new(std::env::current_exe().context("cannot find the kimoyo binary")?);
+    command
+        .args(["serve", "--no-open", "--port", &port.to_string()])
+        .stdin(Stdio::null())
+        .stdout(output)
+        .stderr(errors);
+    detach(&mut command);
+    let mut child = command
+        .spawn()
+        .context("cannot start Kimoyo in the background")?;
+    for _ in 0..100 {
+        if health(port).is_some() {
+            let url = address(port);
+            let hint = port_hint(port);
+            print_line(
+                json,
+                &json!({ "url": url, "pid": child.id(), "background": true, "log": log.display().to_string() }),
+                &format!(
+                    "Kimoyo is running in the background at {url}\nStop it with `kimoyo serve --stop{hint}`, check it with `kimoyo serve --status{hint}`."
+                ),
+            )?;
+            if open {
+                open_browser(&url);
+            }
+            return Ok(());
+        }
+        if let Some(exit) = child.try_wait()? {
+            let reason = fs::read_to_string(&log).unwrap_or_default();
+            anyhow::bail!("Kimoyo stopped right away ({exit}): {}", reason.trim());
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
+    anyhow::bail!(
+        "Kimoyo did not answer on port {port} in time; see {}",
+        log.display()
+    )
 }
 
 fn open_browser(url: &str) {
@@ -181,14 +369,23 @@ fn handle(server: &Server, stream: TcpStream) {
     };
     let mut reader = BufReader::new(read_half);
     let mut writer = stream;
-    let response = match http::read_request(&mut reader) {
+    let (response, shutdown) = match http::read_request(&mut reader) {
         Ok(Some(request)) => {
-            route(server, &request, &mut reader).compress(request.header("accept-encoding"))
+            let response =
+                route(server, &request, &mut reader).compress(request.header("accept-encoding"));
+            let shutdown = request.method == "POST"
+                && request.path == "/api/shutdown"
+                && response.status == 200;
+            (response, shutdown)
         }
         Ok(None) => return,
-        Err(error) => Response::error(400, &format!("{error:#}")),
+        Err(error) => (Response::error(400, &format!("{error:#}")), false),
     };
     drop(http::write_response(&mut writer, response));
+    if shutdown {
+        drop(fs::remove_dir_all(&server.workspace));
+        std::process::exit(0);
+    }
 }
 
 fn local(value: &str, port: u16, scheme: &str) -> bool {
@@ -234,8 +431,9 @@ fn route(server: &Server, request: &Request, reader: &mut BufReader<TcpStream>) 
         }
         ("GET", "/api/health") => Response::json(
             200,
-            &json!({ "name": "kimoyo", "version": env!("CARGO_PKG_VERSION") }),
+            &json!({ "name": "kimoyo", "version": env!("CARGO_PKG_VERSION"), "pid": std::process::id() }),
         ),
+        ("POST", "/api/shutdown") => Response::json(200, &json!({ "stopping": true })),
         ("GET", "/api/tools") => Response::json(200, &catalog()),
         ("GET", "/api/search") => Response::json(200, &search(request.param("q").unwrap_or(""))),
         ("GET", _) if path.starts_with("/api/tools/") => {
