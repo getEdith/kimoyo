@@ -961,6 +961,7 @@ mod tests {
                             | "search"
                             | "describe"
                             | "mcp"
+                            | "serve"
                             | "completions"
                             | "update"
                             | "docs"

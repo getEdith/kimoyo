@@ -119,6 +119,32 @@ pub fn encode(path: &Path) -> Result<(Vec<u8>, &'static str)> {
     }
 }
 
+pub struct Page {
+    pub width: f64,
+    pub height: f64,
+    pub jpeg: Vec<u8>,
+}
+
+pub fn pdf_pages(path: &Path, side: u32, limit: usize) -> Result<(usize, Vec<Page>)> {
+    let document = super::pdf::render::open_pdf(path, None)?;
+    let pages = document.pages();
+    let renderer = super::pdf::render::Renderer::new();
+    let mut rendered = Vec::new();
+    for page in pages.iter().take(limit) {
+        let (width, height) = page.render_dimensions();
+        let scale = f64::from(side) / f64::from(width.max(height)).max(1.0);
+        let rgb = DynamicImage::ImageRgba8(renderer.page(page, scale)?).to_rgb8();
+        let mut jpeg = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 78).encode_image(&rgb)?;
+        rendered.push(Page {
+            width: f64::from(width),
+            height: f64::from(height),
+            jpeg,
+        });
+    }
+    Ok((pages.len(), rendered))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

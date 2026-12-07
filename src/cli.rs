@@ -11,7 +11,7 @@ use serde_json::{Map, Value, json};
 use crate::output::Output;
 use crate::registry::{self, Alias, Category, Found, Tool};
 use crate::spec::{self, Invalid, Kind, Param};
-use crate::{docs, mcp, update};
+use crate::{docs, mcp, serve, update};
 
 const ABOUT: &str = "Hundreds of file, image, PDF, audio, data and developer tools in one binary";
 
@@ -138,6 +138,7 @@ fn base() -> Command {
                 .arg(Arg::new("tool").required(true)),
         )
         .subcommand(mcp::command())
+        .subcommand(serve::command())
         .subcommand(
             Command::new("completions")
                 .about("Print a shell completion script")
@@ -189,7 +190,9 @@ fn root() -> Command {
     command
 }
 
-const BUILTINS: [&str; 7] = ["list", "search", "describe", "mcp", "update", "docs", CHILD];
+const BUILTINS: [&str; 8] = [
+    "list", "search", "describe", "mcp", "serve", "update", "docs", CHILD,
+];
 
 fn root_for(args: &[OsString]) -> Command {
     let mut words = args.iter().skip(1).map(|arg| arg.to_str());
@@ -625,6 +628,7 @@ fn dispatch(matches: &ArgMatches) -> Result<()> {
             json,
         ),
         "mcp" => mcp::run(sub, json),
+        "serve" => serve::run(sub, json),
         "completions" => {
             let shell = sub
                 .get_one::<Shell>("shell")
