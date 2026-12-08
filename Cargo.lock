@@ -2525,6 +2525,7 @@ dependencies = [
  "rust_h264",
  "rust_h265",
  "rustfft",
+ "rustix",
  "rustls",
  "rustls-rustcrypto",
  "rusty_aac",

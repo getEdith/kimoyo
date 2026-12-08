@@ -495,6 +495,15 @@ fn serve_runs_in_the_background_and_stops() {
     assert!(status.success(), "{out}");
     let started: Value = serde_json::from_str(out.trim()).unwrap();
     assert_eq!(started["background"], true, "{out}");
+    #[cfg(unix)]
+    {
+        let pid = rustix::process::Pid::from_raw(started["pid"].as_i64().unwrap() as i32).unwrap();
+        assert_eq!(
+            rustix::process::getsid(Some(pid)).unwrap(),
+            pid,
+            "the background server must lead its own session so closing the terminal does not stop it"
+        );
+    }
     let (_, out, _) = run(&["--json", "serve", "--status", "--port", &port], None);
     let status: Value = serde_json::from_str(out.trim()).unwrap();
     assert_eq!(status["running"], true, "{out}");
