@@ -74,6 +74,12 @@ pub fn command() -> Command {
                 .conflicts_with_all(["background", "no_open", "status"])
                 .help("Stop Kimoyo serving in the background"),
         )
+        .arg(
+            Arg::new("detached")
+                .long("detached")
+                .action(ArgAction::SetTrue)
+                .hide(true),
+        )
 }
 
 struct Server {
@@ -93,6 +99,9 @@ pub fn run(matches: &ArgMatches, json: bool) -> Result<()> {
     }
     if matches.get_flag("background") {
         return background(requested, open, json);
+    }
+    if matches.get_flag("detached") {
+        leave_terminal()?;
     }
     let listener = match TcpListener::bind((Ipv4Addr::LOCALHOST, port)) {
         Ok(listener) => listener,
@@ -252,9 +261,14 @@ fn stop(port: u16, json: bool) -> Result<()> {
 }
 
 #[cfg(unix)]
-fn detach(command: &mut std::process::Command) {
-    use std::os::unix::process::CommandExt as _;
-    command.process_group(0);
+fn leave_terminal() -> Result<()> {
+    rustix::process::setsid().context("cannot leave the terminal session")?;
+    Ok(())
+}
+
+#[cfg(not(unix))]
+fn leave_terminal() -> Result<()> {
+    Ok(())
 }
 
 #[cfg(windows)]
@@ -263,7 +277,7 @@ fn detach(command: &mut std::process::Command) {
     command.creation_flags(0x0000_0008 | 0x0000_0200);
 }
 
-#[cfg(not(any(unix, windows)))]
+#[cfg(not(windows))]
 fn detach(_command: &mut std::process::Command) {}
 
 fn background(requested: Option<u16>, open: bool, json: bool) -> Result<()> {
@@ -298,7 +312,13 @@ fn background(requested: Option<u16>, open: bool, json: bool) -> Result<()> {
     let mut command =
         Process::new(std::env::current_exe().context("cannot find the kimoyo binary")?);
     command
-        .args(["serve", "--no-open", "--port", &port.to_string()])
+        .args([
+            "serve",
+            "--no-open",
+            "--detached",
+            "--port",
+            &port.to_string(),
+        ])
         .stdin(Stdio::null())
         .stdout(output)
         .stderr(errors);

@@ -245,6 +245,9 @@ zxcvbn = { version = "3.1", default-features = false }
 [dev-dependencies]
 wavicle = { version = "0.2", default-features = false, features = ["decode", "encode"] }
 
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["process"] }
+
 [target.'cfg(windows)'.dependencies]
 self-replace = "1.5"
 
