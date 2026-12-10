@@ -262,6 +262,20 @@ pub fn tools() -> Vec<Tool> {
             example("Convert a page", r##"{"text_file":"{html}"}"##).expect("# Hello"),
         ]),
         Tool::new(
+            "rtf-to-markdown",
+            Category::Text,
+            "Convert Rich Text Format (.rtf, as TextEdit and Word save it) to Markdown, keeping headings, bold, italic, lists, tables and links",
+            params![text("text", "The RTF document").pos()],
+            rtf_to_markdown,
+        )
+        .examples(examples![
+            example("Convert a TextEdit document", r##"{"text_file":"{rtf}"}"##).expect("Trip to Zürich: **book** the *train*"),
+        ])
+        .aliases(aliases![
+            alias("rtf-to-text", "Read the text of an RTF document, as Markdown"),
+            alias("textedit-to-markdown", "Convert a TextEdit .rtf document to Markdown"),
+        ]),
+        Tool::new(
             "markdown-toc",
             Category::Text,
             "Generate a linked table of contents from Markdown headings",
@@ -1084,6 +1098,13 @@ fn markdown_to_html(args: &Args) -> Result<Output> {
         html
     };
     Ok(Output::text(result))
+}
+
+fn rtf_to_markdown(args: &Args) -> Result<Output> {
+    let markdown = super::rtf::to_markdown(args.str("text")?).ok_or_else(|| {
+        crate::spec::unsupported("this is not an RTF document: RTF starts with {\\rtf")
+    })?;
+    Ok(Output::text(markdown))
 }
 
 fn html_to_markdown(args: &Args) -> Result<Output> {

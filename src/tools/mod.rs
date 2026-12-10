@@ -13,6 +13,7 @@ mod image;
 mod media;
 mod pdf;
 pub mod preview;
+mod rtf;
 mod security;
 mod style;
 mod term;

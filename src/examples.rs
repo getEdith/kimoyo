@@ -25,6 +25,7 @@ pub const PLACEHOLDERS: &[(&str, &str)] = &[
     ("toml", "config.toml"),
     ("md", "notes.md"),
     ("html", "page.html"),
+    ("rtf", "notes.rtf"),
     ("txt", "notes.txt"),
     ("zip", "archive.zip"),
     ("tar", "archive.tar.gz"),

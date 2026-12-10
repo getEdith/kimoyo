@@ -104,9 +104,9 @@ Out of PDF:
 | Embedded images | [`pdf-images`](tools/pdf.md#pdf-images) | JPEGs saved byte for byte, others as PNG |
 | Attachments | [`pdf-attachments`](tools/pdf.md#pdf-attachments) | Lists embedded files and optionally saves them |
 
-Other document conversions are text to text: [`markdown-to-html`](tools/text.md#markdown-to-html), [`html-to-markdown`](tools/text.md#html-to-markdown) and [`strip-html`](tools/text.md#strip-html).
+Other document conversions are text to text: [`markdown-to-html`](tools/text.md#markdown-to-html), [`html-to-markdown`](tools/text.md#html-to-markdown), [`strip-html`](tools/text.md#strip-html) and [`rtf-to-markdown`](tools/text.md#rtf-to-markdown), which reads TextEdit and Word `.rtf` files (for a TextEdit `.rtfd` bundle, pass the `TXT.rtf` inside it) and keeps bold, italic, lists, tables and links.
 
-Not supported: legacy `.doc` and `.ppt`, OpenDocument text (`.odt` is refused by `docx-to-pdf`), RTF, EPUB, and any conversion from PDF back to Word or PowerPoint. There is no OCR, so a scanned PDF made of page images yields no text. PDFs that Kimoyo creates use the bundled Geist fonts, which cover Latin and Cyrillic but not CJK, Arabic, Devanagari or emoji.
+Not supported: legacy `.doc` and `.ppt`, OpenDocument text (`.odt` is refused by `docx-to-pdf`), Apple Pages, Numbers and Keynote files, RTF to PDF, EPUB, and any conversion from PDF back to Word or PowerPoint. There is no OCR, so a scanned PDF made of page images yields no text. PDFs that Kimoyo creates use the bundled Geist fonts, which cover Latin and Cyrillic but not CJK, Arabic, Devanagari or emoji.
 
 ## Audio
 

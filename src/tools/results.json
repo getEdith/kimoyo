@@ -7419,6 +7419,14 @@
       "number"
     ]
   },
+  "rtf-to-markdown": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ]
+  },
   "rule-of-72": {
     "elapsed_ms": [
       "number"

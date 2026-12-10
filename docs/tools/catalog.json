@@ -3679,6 +3679,19 @@
       ]
     },
     {
+      "name": "rtf-to-markdown",
+      "category": "text",
+      "summary": "Convert Rich Text Format (.rtf, as TextEdit and Word save it) to Markdown, keeping headings, bold, italic, lists, tables and links",
+      "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
+      "aliases": [
+        "rtf-to-text",
+        "textedit-to-markdown"
+      ]
+    },
+    {
       "name": "shuffle-lines",
       "category": "text",
       "summary": "Randomize the order of lines",

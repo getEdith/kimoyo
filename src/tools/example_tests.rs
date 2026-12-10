@@ -218,6 +218,11 @@ impl Fixtures {
                 "<!doctype html><html><head><title>Page</title><style>body{color:red}</style></head><body><h1>Hello &amp; welcome</h1><p>Visit <a href=\"https://example.com\">example</a>.</p><ul><li>One</li><li>Two</li></ul></body></html>",
             )
             .unwrap(),
+            "rtf" => fs::write(
+                &path,
+                "{\\rtf1\\ansi\\ansicpg1252\\cocoartf2908\n{\\fonttbl\\f0\\fswiss\\fcharset0 Helvetica;}\n\\pard\\f0\\fs24 Trip to Z\\'fcrich: {\\b book} the {\\i train}\\par\n\\uc0\\u8212  done\\par\n}",
+            )
+            .unwrap(),
             "txt" => fs::write(
                 &path,
                 "Kimoyo keeps every tool in one binary.\n\nIt runs offline. Contact a@b.co or call 555-123-4567.\nVisit https://kimoyo.pulkit.page for docs.\n",
