@@ -1,6 +1,6 @@
 {
   "name": "kimoyo",
-  "version": "0.3.2",
+  "version": "0.4.0",
   "description": "Hundreds of local file, image, PDF, audio, video, data and developer tools through the Kimoyo MCP server, plus a skill on when to use them",
   "author": {
     "name": "Pulkit"
