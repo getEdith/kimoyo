@@ -55,9 +55,10 @@ pub enum Format {
     Jpeg2000,
     Exr,
     Icns,
+    Jxl,
 }
 
-pub const READABLE: &str = "PNG, JPEG, WebP, AVIF, HEIC/HEIF, GIF, BMP, TIFF, ICO, ICNS, PSD, JPEG 2000, OpenEXR, QOI, TGA, PNM, HDR, farbfeld or DDS";
+pub const READABLE: &str = "PNG, JPEG, WebP, AVIF, HEIC/HEIF, JPEG XL, GIF, BMP, TIFF, ICO, ICNS, PSD, JPEG 2000, OpenEXR, QOI, TGA, PNM, HDR, farbfeld or DDS";
 pub const WRITABLE: &str =
     "png, jpg, webp, heic, avif, gif, bmp, tiff, ico, icns, qoi, tga, ppm, hdr or ff";
 
@@ -104,6 +105,7 @@ impl Format {
             "jp2" | "j2k" | "j2c" | "jpc" | "jpf" | "jpx" | "jpg2" => Self::Jpeg2000,
             "exr" => Self::Exr,
             "icns" => Self::Icns,
+            "jxl" => Self::Jxl,
             _ => return None,
         })
     }
@@ -129,6 +131,7 @@ impl Format {
             Self::Jpeg2000 => "jp2",
             Self::Exr => "exr",
             Self::Icns => "icns",
+            Self::Jxl => "jxl",
         }
     }
 
@@ -163,7 +166,7 @@ impl Format {
             Self::Dds => ImageFormat::Dds,
             Self::Avif => ImageFormat::Avif,
             Self::Exr => ImageFormat::OpenExr,
-            Self::Heic | Self::Psd | Self::Jpeg2000 | Self::Icns => return None,
+            Self::Heic | Self::Psd | Self::Jpeg2000 | Self::Icns | Self::Jxl => return None,
         })
     }
 
@@ -228,6 +231,8 @@ pub fn sniff(head: &[u8]) -> Option<Format> {
         Some(Format::Jpeg2000)
     } else if head.starts_with(b"icns") {
         Some(Format::Icns)
+    } else if head.starts_with(b"\xff\x0a") || head.starts_with(b"\x00\x00\x00\x0cJXL \r\n\x87\n") {
+        Some(Format::Jxl)
     } else {
         image::guess_format(head).ok().and_then(Format::from_image)
     }
@@ -244,6 +249,7 @@ pub fn decoder_for<'a, R: BufRead + Seek + 'a>(
         Format::Jpeg2000 => formats::jpeg2000(reader),
         Format::Exr => formats::exr(reader),
         Format::Icns => formats::icns(reader),
+        Format::Jxl => Ok(Box::new(jxl_oxide::integration::JxlDecoder::new(reader)?)),
         Format::Ico => formats::ico(reader),
         other => match other.image_format() {
             Some(known) => Ok(Box::new(
@@ -632,7 +638,7 @@ pub fn encode(image: &DynamicImage, format: Format, options: Encoding) -> Result
         Format::Icns => {
             bytes = formats::icns_encode(image).with_context(failed)?;
         }
-        Format::Dds | Format::Psd | Format::Jpeg2000 | Format::Exr => {
+        Format::Dds | Format::Psd | Format::Jpeg2000 | Format::Exr | Format::Jxl => {
             return Err(invalid(format!(
                 "{} can be read but not written; use one of {WRITABLE}",
                 format.name().to_ascii_uppercase()

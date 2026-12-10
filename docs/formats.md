@@ -23,6 +23,7 @@ Image tools detect the format from the file content. Most of them keep the input
 | DDS | `.dds` | yes | no | Read only |
 | AVIF | `.avif` | yes | yes | 8, 10 and 12-bit, grids, alpha and rotation. Written lossy with `--quality` (default 80), alpha kept |
 | HEIC / HEIF | `.heic`, `.heif`, `.hif` | yes | yes | iPhone and Mac photos, including grid-tiled images, overlays, 8 to 12-bit, 4:0:0 to 4:4:4, alpha, `irot`/`imir`/`clap` transforms, `.heics` sequences (the first image) and HDR photos (the standard-range image); ICC profiles such as Display P3 are converted to sRGB. Written lossy with `--quality` (default 80), alpha kept, 10-bit for 16-bit sources |
+| JPEG XL | `.jxl` | yes | no | Read only, with alpha |
 | PSD | `.psd`, `.psb` | yes | no | Read only: the flattened composite image (raw or RLE, 8, 16 or 32-bit, gray, indexed, RGB or CMYK). Layers are not read, and a file saved without "Maximize compatibility" has no composite |
 | JPEG 2000 | `.jp2`, `.j2k`, `.j2c` | yes | no | Read only |
 | OpenEXR | `.exr` | yes | no | Read only; linear light is converted to 16-bit sRGB |
@@ -43,7 +44,7 @@ Metadata:
 
 Tools that re-encode pixels (resize, compress, convert, filters) do not carry EXIF over to the output.
 
-Not supported: JPEG 2000, PSD and OpenEXR output, JPEG XL, and camera RAW (CR2, NEF, ARW, DNG). [`remove-metadata`](tools/image.md#remove-metadata) refuses PSD, JPEG 2000, OpenEXR and ICNS; convert them first. Lossy WebP output does not exist. Image tools such as `image-resize` do not read SVG; render it with [`svg-to-png`](tools/design.md#svg-to-png) first.
+Not supported: JPEG XL, JPEG 2000, PSD and OpenEXR output, and camera RAW (CR2, NEF, ARW, DNG). [`remove-metadata`](tools/image.md#remove-metadata) refuses JPEG XL, PSD, JPEG 2000, OpenEXR and ICNS; convert them first. Lossy WebP output does not exist. Image tools such as `image-resize` do not read SVG; render it with [`svg-to-png`](tools/design.md#svg-to-png) first.
 
 ## SVG
 

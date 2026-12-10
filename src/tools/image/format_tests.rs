@@ -336,6 +336,37 @@ fn writes_icns_with_every_size_up_to_the_source() {
 }
 
 #[test]
+fn jpeg_xl_is_read_by_content() {
+    let dir = tempfile::tempdir().unwrap();
+    let plain = fixture(dir.path(), "quad.jxl", "no-extension");
+    assert_eq!(detect(&plain).unwrap(), Format::Jxl);
+    check_quadrants(&load_rgba(&plain).unwrap());
+    let alpha = fixture(dir.path(), "quad-alpha.jxl", "alpha.jxl");
+    let image = load_rgba(&alpha).unwrap();
+    assert_eq!(image.get_pixel(8, 8).0[3], 255);
+    assert_eq!(image.get_pixel(56, 8).0[3], 0);
+    let png = dir.path().join("quad.png");
+    let output = run(
+        "jxl-to-png",
+        json!({ "input": [alpha.display().to_string()], "output": png.display().to_string() }),
+    )
+    .unwrap();
+    assert_eq!(output.data["format"], "png");
+    let meta = run(
+        "image-metadata",
+        json!({ "input": alpha.display().to_string() }),
+    )
+    .unwrap();
+    assert!(meta.text.starts_with("JXL 64x48"), "{}", meta.text);
+    let refused = run(
+        "image-resize",
+        json!({ "input": [png.display().to_string()], "width": 32, "output": dir.path().join("x.jxl").display().to_string() }),
+    )
+    .unwrap_err();
+    assert!(refused.to_string().contains("JXL can be read but not written"), "{refused}");
+}
+
+#[test]
 fn icns_takes_the_largest_icon() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("app.icns");

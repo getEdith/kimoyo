@@ -203,7 +203,7 @@ fn accept(workspace: Workspace) -> &'static str {
     match workspace {
         Workspace::Pdf | Workspace::PdfEditor => " accept=\"application/pdf,.pdf\"",
         Workspace::Image => {
-            " accept=\"image/*,.heic,.heif,.psd,.tif,.tiff,.svg,.ico,.icns,.qoi,.exr,.hdr,.jp2,.dds,.tga\""
+            " accept=\"image/*,.heic,.heif,.heics,.jxl,.psd,.tif,.tiff,.svg,.ico,.icns,.qoi,.exr,.hdr,.jp2,.dds,.tga\""
         }
         Workspace::Media => " accept=\"audio/*,video/*\"",
         Workspace::Files | Workspace::Text | Workspace::Live => "",

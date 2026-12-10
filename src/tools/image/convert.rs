@@ -29,7 +29,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "image-convert",
             Category::Image,
-            "Convert images between PNG, JPEG, WebP (lossless), HEIC, AVIF, GIF, BMP, TIFF, ICO, ICNS, QOI, TGA, PNM, HDR and farbfeld (PSD, JPEG 2000, OpenEXR and DDS are read too), optionally shrinking them; animated GIF, WebP and PNG stay animated when written as GIF or PNG",
+            "Convert images between PNG, JPEG, WebP (lossless), HEIC, AVIF, GIF, BMP, TIFF, ICO, ICNS, QOI, TGA, PNM, HDR and farbfeld (JPEG XL, PSD, JPEG 2000, OpenEXR and DDS are read too), optionally shrinking them; animated GIF, WebP and PNG stay animated when written as GIF or PNG",
             params![
                 files("input", "Images to convert").pos(),
                 choice("format", "Target format", FORMATS),
@@ -84,6 +84,8 @@ pub fn tools() -> Vec<Tool> {
             alias("jp2-to-png", "Convert JPEG 2000 images to PNG").preset(&[("format", "png")]),
             alias("exr-to-png", "Convert OpenEXR images to 16-bit sRGB PNG").preset(&[("format", "png")]),
             alias("icns-to-png", "Convert the largest icon in a macOS ICNS file to PNG").preset(&[("format", "png")]),
+            alias("jxl-to-png", "Convert JPEG XL images to PNG, keeping transparency").preset(&[("format", "png")]),
+            alias("jxl-to-jpg", "Convert JPEG XL images to JPEG").preset(&[("format", "jpeg")]),
             alias("image-to-icns", "Make a macOS .icns app icon with every size from 16 to 1024 pixels").preset(&[("format", "icns")]),
             alias("png-to-icns", "Convert a PNG to a macOS .icns icon").preset(&[("format", "icns")]),
         ]),

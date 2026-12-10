@@ -34,7 +34,7 @@ Decoding uses Symphonia with a pure-Rust Opus decoder, wavicle for WavPack and a
 
 ## Images
 
-- PSD, JPEG 2000 and OpenEXR are read but not written. JPEG XL and camera RAW formats (CR2, NEF, ARW, DNG) are not read. Export to JPEG or PNG first.
+- JPEG XL, PSD, JPEG 2000 and OpenEXR are read but not written. Camera RAW formats (CR2, NEF, ARW, DNG, Apple ProRAW) are not read: the pure-Rust RAW decoders are LGPL-licensed, which Kimoyo's license policy does not allow. Export to JPEG or PNG first.
 - HEIC and AVIF are written lossy only. Encoding is slower than JPEG: about 1 second for a 12-megapixel photo as HEIC, and 8 seconds (HEIC) or 6 seconds (AVIF) for 36 megapixels on a recent laptop. HEIC image sequences (`.heics`) are read as their first image, HEIC holding H.264 (`avci`) is not read, and HDR photos are read as their standard-range image, without the gain map.
 - PSD files are read through their flattened composite image. Layers, adjustment layers and smart objects are not rendered, so a file saved without "Maximize compatibility" reads as blank. ZIP-compressed composites and Lab colour are not supported.
 - WebP output is always lossless. That suits graphics and screenshots, but a photo converted to WebP is usually larger than the JPEG it came from. Use JPEG output (with `--quality`) when size matters.

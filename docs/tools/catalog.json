@@ -140,7 +140,7 @@
     {
       "name": "image-convert",
       "category": "image",
-      "summary": "Convert images between PNG, JPEG, WebP (lossless), HEIC, AVIF, GIF, BMP, TIFF, ICO, ICNS, QOI, TGA, PNM, HDR and farbfeld (PSD, JPEG 2000, OpenEXR and DDS are read too), optionally shrinking them; animated GIF, WebP and PNG stay animated when written as GIF or PNG",
+      "summary": "Convert images between PNG, JPEG, WebP (lossless), HEIC, AVIF, GIF, BMP, TIFF, ICO, ICNS, QOI, TGA, PNM, HDR and farbfeld (JPEG XL, PSD, JPEG 2000, OpenEXR and DDS are read too), optionally shrinking them; animated GIF, WebP and PNG stay animated when written as GIF or PNG",
       "writesFiles": true,
       "terminal": false,
       "device": false,
@@ -180,6 +180,8 @@
         "jp2-to-png",
         "exr-to-png",
         "icns-to-png",
+        "jxl-to-png",
+        "jxl-to-jpg",
         "image-to-icns",
         "png-to-icns"
       ]

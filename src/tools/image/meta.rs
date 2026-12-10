@@ -567,7 +567,7 @@ pub fn strip(
         | Format::Dds => (bytes.to_vec(), true),
         Format::Avif => (super::avif_meta::strip(bytes, keep_icc)?, true),
         Format::Heic => (strip_heic(bytes)?, true),
-        Format::Psd | Format::Jpeg2000 | Format::Exr | Format::Icns => {
+        Format::Psd | Format::Jpeg2000 | Format::Exr | Format::Icns | Format::Jxl => {
             return Err(crate::spec::unsupported(format!(
                 "metadata cannot be removed from {} files in place; convert them with image-convert to PNG or JPEG first",
                 format.name().to_ascii_uppercase()
