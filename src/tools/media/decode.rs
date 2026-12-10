@@ -7,14 +7,15 @@ use anyhow::{Context, Result, anyhow};
 use heck::ToSnakeCase as _;
 use serde_json::{Map, Value};
 use symphonia::core::codecs::audio::well_known::{
-    CODEC_ID_AAC, CODEC_ID_AC3, CODEC_ID_AC4, CODEC_ID_ALAC, CODEC_ID_APTX, CODEC_ID_APTX_HD,
-    CODEC_ID_ATRAC1, CODEC_ID_ATRAC3, CODEC_ID_ATRAC3PLUS, CODEC_ID_ATRAC9, CODEC_ID_COOK,
-    CODEC_ID_DCA, CODEC_ID_EAC3, CODEC_ID_FLAC, CODEC_ID_LDAC, CODEC_ID_MONKEYS_AUDIO,
-    CODEC_ID_MP1, CODEC_ID_MP2, CODEC_ID_MP3, CODEC_ID_MUSEPACK, CODEC_ID_OPUS, CODEC_ID_PCM_F32BE,
-    CODEC_ID_PCM_F32BE_PLANAR, CODEC_ID_PCM_F32LE, CODEC_ID_PCM_F32LE_PLANAR, CODEC_ID_PCM_F64BE,
-    CODEC_ID_PCM_F64BE_PLANAR, CODEC_ID_PCM_F64LE, CODEC_ID_PCM_F64LE_PLANAR, CODEC_ID_RA10,
-    CODEC_ID_RA20, CODEC_ID_RALF, CODEC_ID_SBC, CODEC_ID_SIPR, CODEC_ID_SPEEX, CODEC_ID_TRUEHD,
-    CODEC_ID_TTA, CODEC_ID_VORBIS, CODEC_ID_WAVPACK, CODEC_ID_WMA,
+    CODEC_ID_AAC, CODEC_ID_AC3, CODEC_ID_AC4, CODEC_ID_ADPCM_IMA_QT, CODEC_ID_ALAC, CODEC_ID_APTX,
+    CODEC_ID_APTX_HD, CODEC_ID_ATRAC1, CODEC_ID_ATRAC3, CODEC_ID_ATRAC3PLUS, CODEC_ID_ATRAC9,
+    CODEC_ID_COOK, CODEC_ID_DCA, CODEC_ID_EAC3, CODEC_ID_FLAC, CODEC_ID_LDAC,
+    CODEC_ID_MONKEYS_AUDIO, CODEC_ID_MP1, CODEC_ID_MP2, CODEC_ID_MP3, CODEC_ID_MUSEPACK,
+    CODEC_ID_OPUS, CODEC_ID_PCM_F32BE, CODEC_ID_PCM_F32BE_PLANAR, CODEC_ID_PCM_F32LE,
+    CODEC_ID_PCM_F32LE_PLANAR, CODEC_ID_PCM_F64BE, CODEC_ID_PCM_F64BE_PLANAR, CODEC_ID_PCM_F64LE,
+    CODEC_ID_PCM_F64LE_PLANAR, CODEC_ID_RA10, CODEC_ID_RA20, CODEC_ID_RALF, CODEC_ID_SBC,
+    CODEC_ID_SIPR, CODEC_ID_SPEEX, CODEC_ID_TRUEHD, CODEC_ID_TTA, CODEC_ID_VORBIS,
+    CODEC_ID_WAVPACK, CODEC_ID_WMA,
 };
 use symphonia::core::codecs::audio::{
     AudioCodecId, AudioCodecParameters, AudioDecoder, AudioDecoderOptions,
@@ -36,6 +37,7 @@ static CODECS: LazyLock<CodecRegistry> = LazyLock::new(|| {
     let mut registry = CodecRegistry::new();
     symphonia::default::register_enabled_codecs(&mut registry);
     registry.register_audio_decoder::<symphonia_opus::OpusDecoder>();
+    registry.register_audio_decoder::<super::ima4::Ima4Decoder>();
     registry
 });
 
@@ -242,6 +244,33 @@ fn codec_error(path: &Path, container: &str, codec: AudioCodecId) -> anyhow::Err
     }
 }
 
+fn caf_gapless(path: &Path) -> Option<(u64, u64)> {
+    let mut file = BufReader::new(File::open(path).ok()?);
+    let mut header = [0u8; 8];
+    file.read_exact(&mut header).ok()?;
+    if &header[..4] != b"caff" {
+        return None;
+    }
+    loop {
+        let mut chunk = [0u8; 12];
+        file.read_exact(&mut chunk).ok()?;
+        let size = i64::from_be_bytes(chunk[4..12].try_into().ok()?);
+        if &chunk[..4] == b"pakt" {
+            let mut table = [0u8; 24];
+            file.read_exact(&mut table).ok()?;
+            let valid = i64::from_be_bytes(table[8..16].try_into().ok()?);
+            let priming = i32::from_be_bytes(table[16..20].try_into().ok()?);
+            let remainder = i32::from_be_bytes(table[20..24].try_into().ok()?);
+            return (valid > 0 && (priming > 0 || remainder > 0))
+                .then(|| (priming.max(0) as u64, valid as u64));
+        }
+        if size < 0 {
+            return None;
+        }
+        file.seek_relative(size).ok()?;
+    }
+}
+
 struct Opened {
     format: Demuxer,
     params: AudioCodecParameters,
@@ -368,6 +397,109 @@ fn open_mp4(path: &Path) -> Result<Opened> {
         frames_hint: None,
         container: container_label("isomp4", path).to_owned(),
     })
+}
+
+fn aiff_rate(extended: &[u8]) -> Option<u32> {
+    let exponent = i32::from(u16::from_be_bytes([extended[0], extended[1]]) & 0x7fff);
+    let mantissa = u64::from_be_bytes(extended.get(2..10)?.try_into().ok()?);
+    let rate = mantissa as f64 * 2f64.powi(exponent - 16_383 - 63);
+    (rate >= 1.0 && rate < f64::from(u32::MAX)).then(|| rate.round() as u32)
+}
+
+fn open_aiff_ima4(path: &Path) -> Result<Opened> {
+    let mut file = BufReader::new(
+        File::open(path).with_context(|| format!("failed to open {}", path.display()))?,
+    );
+    let mut header = [0u8; 12];
+    file.read_exact(&mut header)?;
+    if &header[..4] != b"FORM" || &header[8..] != b"AIFC" {
+        return Err(invalid(path, "it is not an AIFF-C file"));
+    }
+    let mut common = None;
+    let mut sound = None;
+    let mut position = 12u64;
+    while common.is_none() || sound.is_none() {
+        let mut chunk = [0u8; 8];
+        if file.read_exact(&mut chunk).is_err() {
+            break;
+        }
+        let size = u64::from(u32::from_be_bytes([chunk[4], chunk[5], chunk[6], chunk[7]]));
+        let body = position + 8;
+        match &chunk[..4] {
+            b"COMM" => {
+                let mut fields = [0u8; 22];
+                file.read_exact(&mut fields)?;
+                common = Some(fields);
+            }
+            b"SSND" => {
+                let mut offset = [0u8; 4];
+                file.read_exact(&mut offset)?;
+                let skip = u64::from(u32::from_be_bytes(offset));
+                sound = Some((body + 8 + skip, size.saturating_sub(8 + skip)));
+            }
+            _ => {}
+        }
+        position = body + size + (size & 1);
+        file.seek(SeekFrom::Start(position))?;
+    }
+    let (Some(common), Some((start, length))) = (common, sound) else {
+        return Err(invalid(path, "the AIFF-C file has no audio"));
+    };
+    if &common[18..22] != b"ima4" {
+        return Err(invalid(
+            path,
+            "AIFF-C with this compression is not supported",
+        ));
+    }
+    let channels = u16::from_be_bytes([common[0], common[1]]);
+    let rate =
+        aiff_rate(&common[8..18]).ok_or_else(|| invalid(path, "the sample rate is damaged"))?;
+    if !(1..=2).contains(&channels) {
+        return Err(invalid(
+            path,
+            "IMA4 audio with more than two channels is not supported",
+        ));
+    }
+    let packet = 34 * u64::from(channels);
+    let declared = u64::from(u32::from_be_bytes([
+        common[2], common[3], common[4], common[5],
+    ]));
+    let count = (length / packet).min(declared.max(1));
+    let samples = (0..count)
+        .map(|index| mp4::Sample {
+            offset: start + index * packet,
+            size: packet as u32,
+            duration: super::ima4::FRAMES as u32,
+            cts: 0,
+            sync: true,
+        })
+        .collect();
+    let mut params = AudioCodecParameters::new();
+    params
+        .for_codec(CODEC_ID_ADPCM_IMA_QT)
+        .with_sample_rate(rate)
+        .with_channels(symphonia::core::audio::Channels::Discrete(channels))
+        .with_frames_per_block(super::ima4::FRAMES as u64)
+        .with_max_frames_per_packet(super::ima4::FRAMES as u64);
+    Ok(Opened {
+        format: Demuxer::Mp4(Box::new(Mp4Packets {
+            file,
+            samples,
+            next: 0,
+            dts: 0,
+        })),
+        params,
+        track_id: 0,
+        frames_hint: Some(count * super::ima4::FRAMES as u64),
+        container: "AIFF-C".to_owned(),
+    })
+}
+
+fn is_aifc(path: &Path) -> bool {
+    let mut head = [0u8; 12];
+    File::open(path)
+        .and_then(|mut file| file.read_exact(&mut head))
+        .is_ok_and(|()| &head[..4] == b"FORM" && &head[8..] == b"AIFC")
 }
 
 fn wavpack_error(path: &Path, error: &wavicle::Error) -> anyhow::Error {
@@ -555,15 +687,24 @@ impl Source {
         } {
             Ok(opened) => opened,
             Err(error) if mp4::is_mp4(path) => open_mp4(path).map_err(|_| error)?,
+            Err(error) if is_aifc(path) => open_aiff_ima4(path).map_err(|_| error)?,
             Err(error) => return Err(error),
         };
         let Opened {
             format,
-            params,
+            mut params,
             track_id,
             frames_hint,
             container,
         } = opened;
+        if params.codec == CODEC_ID_OPUS
+            && !params
+                .extra_data
+                .as_deref()
+                .is_some_and(|head| head.starts_with(b"OpusHead"))
+        {
+            params.extra_data = None;
+        }
         let decoder = CODECS
             .make_audio_decoder(&params, &AudioDecoderOptions::default())
             .map_err(|_| codec_error(path, &container, params.codec))?;
@@ -607,10 +748,16 @@ impl Source {
             tracker: Tracker::new(frames_hint.unwrap_or(0), "frames"),
             trim_packets: params.codec == CODEC_ID_OPUS,
         };
-        if params.codec == CODEC_ID_OPUS {
-            if let Demuxer::Symphonia(format) = &source.format {
-                if matches!(format.format_info().short_name, "matroska" | "mkv" | "ogg") {
-                    source.skip = opus_pre_skip(params.extra_data.as_deref());
+        if let Demuxer::Symphonia(format) = &source.format {
+            let short_name = format.format_info().short_name;
+            if params.codec == CODEC_ID_OPUS && matches!(short_name, "matroska" | "mkv" | "ogg") {
+                source.skip = opus_pre_skip(params.extra_data.as_deref());
+            }
+            if short_name == "caf" {
+                if let Some((priming, valid)) = caf_gapless(path) {
+                    source.skip = priming;
+                    source.remaining = Some(valid);
+                    source.frames_hint = Some(valid);
                 }
             }
         }

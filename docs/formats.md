@@ -115,15 +115,17 @@ Decoding covers these codecs and containers. Every audio tool reads them, and ea
 | Codec | Containers and extensions | Read |
 | --- | --- | --- |
 | PCM (16-bit, 24-bit, 32-bit float) | `.wav`, `.aiff`, `.aif`, `.caf`, the audio track of `.avi` | yes |
-| ADPCM | `.wav`, `.avi` | yes |
+| ADPCM, including Apple IMA4 | `.wav`, `.avi`, `.caf`, `.aifc` | yes |
 | MP3 (and MP1, MP2) | `.mp3`, `.mp2`, the audio track of `.mkv`, `.mp4` and `.avi` | yes |
-| AAC | `.m4a`, `.aac`, the audio track of `.mp4`, `.mov`, `.3gp` and `.mkv` | yes |
-| ALAC (Apple Lossless) | `.m4a` | yes |
+| AAC | `.m4a`, `.aac`, `.caf`, the audio track of `.mp4`, `.mov`, `.3gp` and `.mkv` | yes |
+| ALAC (Apple Lossless) | `.m4a`, `.caf` | yes |
 | FLAC | `.flac`, `.mka`, `.mkv` | yes |
 | Vorbis | `.ogg`, `.webm`, `.mkv` | yes |
-| Opus | `.opus`, `.ogg`, `.webm`, `.mkv`, `.mp4` | yes |
+| Opus | `.opus`, `.ogg`, `.webm`, `.mkv`, `.mp4`, `.caf` (iMessage audio messages) | yes |
 | WavPack (lossless, mono or stereo) | `.wv` | yes |
 | Hybrid (lossy) or multichannel WavPack, WMA, AC-3, DTS, Monkey's Audio, TTA, Musepack | `.wv`, `.wma`, `.ac3`, `.ape` and others | no, refused with an error that names the format |
+
+Audio is trimmed to its exact length when the file records the encoder delay and padding in a CAF packet table or an M4A `iTunSMPB` tag, as files from Apple's encoders (for example `afconvert` and iTunes) do.
 
 Encoding:
 

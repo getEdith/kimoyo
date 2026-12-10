@@ -259,3 +259,42 @@ fn hevc_leading_pictures_decode_with_any_worker_count() {
         assert_eq!(decoded.iter().sum::<usize>(), all.len(), "cap {cap}");
     }
 }
+
+fn sine_snr(path: &Path) -> (usize, f64) {
+    let mut reader = hound::WavReader::open(path).unwrap();
+    assert_eq!(reader.spec().channels, 1);
+    let rate = f64::from(reader.spec().sample_rate);
+    let samples: Vec<f64> = reader
+        .samples::<i16>()
+        .map(|sample| f64::from(sample.unwrap()) / 32_768.0)
+        .collect();
+    let (mut signal, mut noise) = (0.0, 0.0);
+    for (index, sample) in samples.iter().take(12_000).enumerate() {
+        let expected = 0.125 * (std::f64::consts::TAU * 440.0 * index as f64 / rate).sin();
+        signal += expected * expected;
+        noise += (sample - expected) * (sample - expected);
+    }
+    (samples.len(), 10.0 * (signal / noise.max(1e-12)).log10())
+}
+
+#[test]
+fn apple_audio_decodes_to_its_exact_length() {
+    let dir = tempfile::tempdir().unwrap();
+    for (name, codec, frames, floor) in [
+        ("tiny-opus.caf", "Opus", 12_000, 10.0),
+        ("tiny-aac.m4a", "AAC", 12_000, 20.0),
+        ("tiny-ima4.caf", "Apple IMA4 ADPCM", 12_000, 40.0),
+        ("tiny-ima4.aifc", "Apple IMA4 ADPCM", 12_032, 40.0),
+    ] {
+        let info = ok("audio-info", json!({ "input": text(&fixture(name)) }));
+        assert_eq!(info.data["codec"], codec, "{name}");
+        let target = dir.path().join(format!("{name}.wav"));
+        ok(
+            "audio-converter",
+            json!({ "input": text(&fixture(name)), "format": "wav", "output": text(&target) }),
+        );
+        let (decoded, snr) = sine_snr(&target);
+        assert_eq!(decoded, frames, "{name}");
+        assert!(snr > floor, "{name} is {snr:.1} dB from the source tone");
+    }
+}

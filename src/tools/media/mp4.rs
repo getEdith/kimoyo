@@ -1473,9 +1473,51 @@ pub fn now_1904() -> u64 {
     jiff::Timestamp::now().as_second().max(0) as u64 + 2_082_844_800
 }
 
+fn itunes_gapless(moov: &Node) -> Option<(u64, u64)> {
+    let udta = moov.child(*b"udta")?;
+    let mut bytes = Vec::new();
+    udta.encode(&mut bytes);
+    let name = bytes.windows(8).position(|window| window == b"iTunSMPB")?;
+    let after = name + 8;
+    let data = bytes
+        .get(after..)?
+        .windows(4)
+        .position(|window| window == b"data")?
+        + after;
+    let text: String = bytes
+        .get(data + 12..)?
+        .iter()
+        .take_while(|byte| byte.is_ascii_hexdigit() || **byte == b' ')
+        .map(|byte| char::from(*byte))
+        .collect();
+    let fields: Vec<u64> = text
+        .split_whitespace()
+        .map(|field| u64::from_str_radix(field, 16))
+        .collect::<Result<_, _>>()
+        .ok()?;
+    match fields.as_slice() {
+        [_, priming, _, valid, ..] if *valid > 0 => Some((*priming, *valid)),
+        _ => None,
+    }
+}
+
 pub fn audio_edit(path: &Path) -> Option<(u32, Edit)> {
     let movie = read(path).ok()?;
     let track = movie.tracks.iter().find(|track| track.is_audio())?;
+    if track.edit == Edit::default() {
+        if let Some((priming, valid)) = itunes_gapless(&movie.moov) {
+            let rate = track
+                .sample_rate
+                .filter(|rate| *rate > 0)
+                .unwrap_or(track.timescale);
+            let edit = Edit {
+                empty: 0,
+                media_time: scale(priming, rate, track.timescale) as i64,
+                duration: Some(scale(valid, rate, track.timescale)),
+            };
+            return Some((track.timescale, edit));
+        }
+    }
     let edit = Edit {
         empty: 0,
         media_time: track.edit.media_time,

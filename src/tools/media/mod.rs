@@ -21,6 +21,7 @@ mod generate;
 mod h264;
 #[cfg(test)]
 mod h264_tests;
+mod ima4;
 mod lossy;
 mod mkv;
 mod mp4;
