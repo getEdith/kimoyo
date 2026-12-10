@@ -59,7 +59,7 @@ pub enum Format {
 
 pub const READABLE: &str = "PNG, JPEG, WebP, AVIF, HEIC/HEIF, GIF, BMP, TIFF, ICO, ICNS, PSD, JPEG 2000, OpenEXR, QOI, TGA, PNM, HDR, farbfeld or DDS";
 pub const WRITABLE: &str =
-    "png, jpg, webp, heic, avif, gif, bmp, tiff, ico, qoi, tga, ppm, hdr or ff";
+    "png, jpg, webp, heic, avif, gif, bmp, tiff, ico, icns, qoi, tga, ppm, hdr or ff";
 
 impl Format {
     pub fn from_image(format: ImageFormat) -> Option<Self> {
@@ -168,14 +168,14 @@ impl Format {
     }
 
     pub const fn writable(self) -> bool {
-        !matches!(
-            self,
-            Self::Dds | Self::Psd | Self::Jpeg2000 | Self::Exr | Self::Icns
-        )
+        !matches!(self, Self::Dds | Self::Psd | Self::Jpeg2000 | Self::Exr)
     }
 
     pub const fn output_for(self, needs_alpha: bool) -> Self {
-        if (needs_alpha && !self.alpha()) || matches!(self, Self::Ico) || !self.writable() {
+        if (needs_alpha && !self.alpha())
+            || matches!(self, Self::Ico | Self::Icns)
+            || !self.writable()
+        {
             Self::Png
         } else {
             self
@@ -629,7 +629,10 @@ pub fn encode(image: &DynamicImage, format: Format, options: Encoding) -> Result
             bytes = formats::heif_encode(image, codec, options.quality.unwrap_or(HEIF_QUALITY))
                 .with_context(failed)?;
         }
-        Format::Dds | Format::Psd | Format::Jpeg2000 | Format::Exr | Format::Icns => {
+        Format::Icns => {
+            bytes = formats::icns_encode(image).with_context(failed)?;
+        }
+        Format::Dds | Format::Psd | Format::Jpeg2000 | Format::Exr => {
             return Err(invalid(format!(
                 "{} can be read but not written; use one of {WRITABLE}",
                 format.name().to_ascii_uppercase()

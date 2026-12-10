@@ -140,7 +140,7 @@
     {
       "name": "image-convert",
       "category": "image",
-      "summary": "Convert images between PNG, JPEG, WebP (lossless), HEIC, AVIF, GIF, BMP, TIFF, ICO, QOI, TGA, PNM, HDR and farbfeld (PSD, JPEG 2000, OpenEXR and DDS are read too), optionally shrinking them; animated GIF, WebP and PNG stay animated when written as GIF or PNG",
+      "summary": "Convert images between PNG, JPEG, WebP (lossless), HEIC, AVIF, GIF, BMP, TIFF, ICO, ICNS, QOI, TGA, PNM, HDR and farbfeld (PSD, JPEG 2000, OpenEXR and DDS are read too), optionally shrinking them; animated GIF, WebP and PNG stay animated when written as GIF or PNG",
       "writesFiles": true,
       "terminal": false,
       "device": false,
@@ -179,7 +179,9 @@
         "psd-to-png",
         "jp2-to-png",
         "exr-to-png",
-        "icns-to-png"
+        "icns-to-png",
+        "image-to-icns",
+        "png-to-icns"
       ]
     },
     {
@@ -3766,14 +3768,15 @@
     {
       "name": "app-icon-generator",
       "category": "design",
-      "summary": "Make every iOS (AppIcon.appiconset with Contents.json) and Android launcher icon size from one image",
+      "summary": "Make every iOS (AppIcon.appiconset with Contents.json), macOS (AppIcon.icns) and Android launcher icon size from one image",
       "writesFiles": true,
       "terminal": false,
       "device": false,
       "network": false,
       "aliases": [
         "ios-app-icon",
-        "android-app-icon"
+        "android-app-icon",
+        "macos-app-icon"
       ]
     },
     {

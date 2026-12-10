@@ -281,6 +281,44 @@ pub fn icns<'a, R: BufRead + Seek>(reader: R) -> ImageResult<Box<dyn ImageDecode
     ))
 }
 
+const ICNS_TYPES: [icns::IconType; 10] = [
+    icns::IconType::RGBA32_16x16,
+    icns::IconType::RGBA32_16x16_2x,
+    icns::IconType::RGBA32_32x32,
+    icns::IconType::RGBA32_32x32_2x,
+    icns::IconType::RGBA32_128x128,
+    icns::IconType::RGBA32_128x128_2x,
+    icns::IconType::RGBA32_256x256,
+    icns::IconType::RGBA32_256x256_2x,
+    icns::IconType::RGBA32_512x512,
+    icns::IconType::RGBA32_512x512_2x,
+];
+
+pub fn icns_encode(image: &DynamicImage) -> anyhow::Result<Vec<u8>> {
+    let side = image.width().max(image.height());
+    let mut square = image::RgbaImage::new(side, side);
+    image::imageops::overlay(
+        &mut square,
+        &image.to_rgba8(),
+        i64::from((side - image.width()) / 2),
+        i64::from((side - image.height()) / 2),
+    );
+    let mut family = icns::IconFamily::new();
+    for kind in ICNS_TYPES {
+        let size = kind.pixel_width();
+        if size > side.max(16) {
+            continue;
+        }
+        let scaled =
+            image::imageops::resize(&square, size, size, image::imageops::FilterType::Lanczos3);
+        let icon = icns::Image::from_data(icns::PixelFormat::RGBA, size, size, scaled.into_raw())?;
+        family.add_icon_with_type(&icon, kind)?;
+    }
+    let mut bytes = Vec::new();
+    family.write(&mut bytes)?;
+    Ok(bytes)
+}
+
 fn srgb(linear: f32) -> f32 {
     let value = linear.clamp(0.0, 1.0);
     if value <= 0.003_130_8 {

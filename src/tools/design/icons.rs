@@ -64,10 +64,10 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "app-icon-generator",
             Category::Design,
-            "Make every iOS (AppIcon.appiconset with Contents.json) and Android launcher icon size from one image",
+            "Make every iOS (AppIcon.appiconset with Contents.json), macOS (AppIcon.icns) and Android launcher icon size from one image",
             params![
                 file("input", "Square app icon image or SVG, ideally 1024x1024").pos(),
-                choice("platform", "Which platforms to export", &["all", "ios", "android"]).default("all"),
+                choice("platform", "Which platforms to export", &["all", "ios", "macos", "android"]).default("all"),
                 short("background", "Fill behind the image; iOS icons are always opaque and default to white").len(1, 40).optional(),
                 int("padding", "Space around the image, in percent of the icon size", 0, 40).default("0"),
                 out("Output folder"),
@@ -75,13 +75,14 @@ pub fn tools() -> Vec<Tool> {
             app_icon_generator,
         )
         .examples(examples![
-            example("iOS and Android icons from an SVG", r##"{"input":"{svg}","output":"{out}/appicons"}"##).expect("Wrote 27 files"),
+            example("iOS, macOS and Android icons from an SVG", r##"{"input":"{svg}","output":"{out}/appicons"}"##).expect("Wrote 28 files"),
             example("iOS only on white", r##"{"input":"{alpha}","platform":"ios","background":"#ffffff","padding":8,"output":"{out}/ios"}"##).expect("Contents.json"),
         ])
         .writes()
         .aliases(aliases![
             alias("ios-app-icon", "Make all iOS app icon sizes").preset(&[("platform", "ios")]),
             alias("android-app-icon", "Make all Android launcher icon sizes").preset(&[("platform", "android")]),
+            alias("macos-app-icon", "Make a macOS AppIcon.icns with every size from 16 to 1024 pixels").preset(&[("platform", "macos")]),
         ]),
         Tool::new(
             "sprite-sheet-generator",
@@ -451,7 +452,7 @@ fn app_icon_generator(args: &Args) -> Result<Output> {
     let dir = render::out_dir(args, Some(&input), "app-icons")?;
     let mut written = Vec::new();
     let mut counts = serde_json::Map::new();
-    if platform != "android" {
+    if matches!(platform, "all" | "ios") {
         let set = dir.join("ios").join("AppIcon.appiconset");
         let fill = background.unwrap_or(Rgba::rgb(255, 255, 255));
         let mut images = Vec::new();
@@ -483,7 +484,19 @@ fn app_icon_generator(args: &Args) -> Result<Output> {
         written.push(path);
         drop(counts.insert("ios".to_owned(), json!(done.len())));
     }
-    if platform != "ios" {
+    if matches!(platform, "all" | "macos") {
+        let image = padded(&photo, 1024, padding, false, background)?;
+        let bytes = crate::tools::image::encode(
+            &image::DynamicImage::ImageRgba8(image),
+            crate::tools::image::Format::Icns,
+            crate::tools::image::Encoding::default(),
+        )?;
+        let path = dir.join("macos").join("AppIcon.icns");
+        output::write(&path, &bytes)?;
+        written.push(path);
+        drop(counts.insert("macos".to_owned(), json!(10)));
+    }
+    if matches!(platform, "all" | "android") {
         let root = dir.join("android");
         for (density, size) in ANDROID_ICONS {
             let image = padded(&photo, *size, padding, false, background)?;
@@ -864,6 +877,9 @@ mod tests {
         .unwrap();
         assert_eq!(output.data["icons"]["ios"], 15);
         assert_eq!(output.data["icons"]["android"], 11);
+        assert_eq!(output.data["icons"]["macos"], 10);
+        let icns = crate::tools::image::load(&icons.join("macos/AppIcon.icns")).unwrap();
+        assert_eq!(icns.width(), 1024);
         let marketing = image::open(icons.join("ios/AppIcon.appiconset/Icon-1024@1x.png")).unwrap();
         assert_eq!(marketing.width(), 1024);
         let round = image::open(icons.join("android/mipmap-xxxhdpi/ic_launcher_round.png"))

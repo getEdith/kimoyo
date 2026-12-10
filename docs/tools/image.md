@@ -14,7 +14,7 @@
 - [`image-combine`](#image-combine): Join images side by side, stacked vertically or in a grid, with optional gaps
 - [`image-compare`](#image-compare): Compare two images pixel by pixel: count differences, compute PSNR and write a highlighted difference image
 - [`image-compress`](#image-compress): Shrink image files: re-encode JPEG, HEIC or AVIF at a chosen quality, recompress PNG losslessly or reduce it to a palette, optionally downscale
-- [`image-convert`](#image-convert): Convert images between PNG, JPEG, WebP (lossless), HEIC, AVIF, GIF, BMP, TIFF, ICO, QOI, TGA, PNM, HDR and farbfeld (PSD, JPEG 2000, OpenEXR and DDS are read too), optionally shrinking them; animated GIF, WebP and PNG stay animated when written as GIF or PNG
+- [`image-convert`](#image-convert): Convert images between PNG, JPEG, WebP (lossless), HEIC, AVIF, GIF, BMP, TIFF, ICO, ICNS, QOI, TGA, PNM, HDR and farbfeld (PSD, JPEG 2000, OpenEXR and DDS are read too), optionally shrinking them; animated GIF, WebP and PNG stay animated when written as GIF or PNG
 - [`image-crop`](#image-crop): Crop images to a rectangle or to an aspect ratio such as 16:9 or 1:1
 - [`image-filter`](#image-filter): Apply a photo filter or effect: grayscale, sepia, invert, posterize, threshold, emboss, edges, sketch, solarize, blur, sharpen, gamma, hue shift, vignette, film grain, colorize or duotone
 - [`image-metadata`](#image-metadata): Show an image's format, dimensions, color type, file size, EXIF fields and other embedded metadata
@@ -607,7 +607,7 @@ Aliases: `image-optimizer`, `batch-compress`.
 
 ## image-convert
 
-Convert images between PNG, JPEG, WebP (lossless), HEIC, AVIF, GIF, BMP, TIFF, ICO, QOI, TGA, PNM, HDR and farbfeld (PSD, JPEG 2000, OpenEXR and DDS are read too), optionally shrinking them; animated GIF, WebP and PNG stay animated when written as GIF or PNG
+Convert images between PNG, JPEG, WebP (lossless), HEIC, AVIF, GIF, BMP, TIFF, ICO, ICNS, QOI, TGA, PNM, HDR and farbfeld (PSD, JPEG 2000, OpenEXR and DDS are read too), optionally shrinking them; animated GIF, WebP and PNG stay animated when written as GIF or PNG
 
 PNG to lossless WebP:
 
@@ -657,7 +657,7 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `input` | 1 to 1000 paths to existing files | yes |  | Images to convert |
-| `format` | one of: png, jpeg, webp, heic, avif, gif, bmp, tiff, ico, qoi, tga, pnm, hdr, farbfeld | yes |  | Target format |
+| `format` | one of: png, jpeg, webp, heic, avif, gif, bmp, tiff, ico, icns, qoi, tga, pnm, hdr, farbfeld | yes |  | Target format |
 | `quality` | integer, 1 to 100 | no |  | Quality for JPEG (default 90), HEIC and AVIF (default 80) |
 | `background` | text, 1 to 32 characters | no | `white` | Color behind transparent areas when the target has no alpha (JPEG) |
 | `max_width` | integer, 1 to 20000 | no |  | Shrink wider images to this width, keeping the aspect ratio |
@@ -667,7 +667,7 @@ Over MCP (`run_tool`):
 
 Writes files.
 
-Aliases: `batch-convert`, `batch-images`, `jpg-to-png`, `png-to-jpg`, `jpg-to-webp`, `png-to-webp`, `webp-to-jpg`, `webp-to-png`, `bmp-to-png`, `gif-to-png`, `tiff-to-png`, `tga-to-png`, `png-to-tga`, `ppm-to-png`, `dds-to-png`, `hdr-to-png`, `qoi-to-png`, `avif-to-jpg`, `avif-to-png`, `png-to-qoi`, `heic-to-jpg`, `heic-to-png`, `heic-to-webp`, `jpg-to-heic`, `png-to-heic`, `jpg-to-avif`, `png-to-avif`, `webp-to-avif`, `heic-to-avif`, `avif-to-heic`, `psd-to-png`, `jp2-to-png`, `exr-to-png`, `icns-to-png`.
+Aliases: `batch-convert`, `batch-images`, `jpg-to-png`, `png-to-jpg`, `jpg-to-webp`, `png-to-webp`, `webp-to-jpg`, `webp-to-png`, `bmp-to-png`, `gif-to-png`, `tiff-to-png`, `tga-to-png`, `png-to-tga`, `ppm-to-png`, `dds-to-png`, `hdr-to-png`, `qoi-to-png`, `avif-to-jpg`, `avif-to-png`, `png-to-qoi`, `heic-to-jpg`, `heic-to-png`, `heic-to-webp`, `jpg-to-heic`, `png-to-heic`, `jpg-to-avif`, `png-to-avif`, `webp-to-avif`, `heic-to-avif`, `avif-to-heic`, `psd-to-png`, `jp2-to-png`, `exr-to-png`, `icns-to-png`, `image-to-icns`, `png-to-icns`.
 
 ## image-crop
 

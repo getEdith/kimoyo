@@ -26,7 +26,7 @@ Image tools detect the format from the file content. Most of them keep the input
 | PSD | `.psd`, `.psb` | yes | no | Read only: the flattened composite image (raw or RLE, 8, 16 or 32-bit, gray, indexed, RGB or CMYK). Layers are not read, and a file saved without "Maximize compatibility" has no composite |
 | JPEG 2000 | `.jp2`, `.j2k`, `.j2c` | yes | no | Read only |
 | OpenEXR | `.exr` | yes | no | Read only; linear light is converted to 16-bit sRGB |
-| ICNS | `.icns` | yes | no | Read only; the largest icon (PNG, JPEG 2000 or classic RLE) |
+| ICNS | `.icns` | yes | yes | Reads the largest icon (PNG, JPEG 2000 or classic RLE). Writes the macOS icon sizes from 16 to 1024 pixels that fit the source, centered on a transparent square; [`image-to-icns`](tools/image.md#image-convert) is the shortcut |
 | SVG | `.svg` | some tools | some tools | See [SVG](#svg) |
 
 TGA files have no signature, so tools that sniff the content can miss them: [`image-convert`](tools/image.md#image-convert) and [`image-resize`](tools/image.md#image-resize) read a `.tga`, while [`image-metadata`](tools/image.md#image-metadata) reports that the format could not be determined. Convert TGA to PNG first when a tool refuses it.
@@ -43,7 +43,7 @@ Metadata:
 
 Tools that re-encode pixels (resize, compress, convert, filters) do not carry EXIF over to the output.
 
-Not supported: JPEG 2000, PSD, OpenEXR and ICNS output, JPEG XL, and camera RAW (CR2, NEF, ARW, DNG). [`remove-metadata`](tools/image.md#remove-metadata) refuses PSD, JPEG 2000, OpenEXR and ICNS; convert them first. Lossy WebP output does not exist. Image tools such as `image-resize` do not read SVG; render it with [`svg-to-png`](tools/design.md#svg-to-png) first.
+Not supported: JPEG 2000, PSD and OpenEXR output, JPEG XL, and camera RAW (CR2, NEF, ARW, DNG). [`remove-metadata`](tools/image.md#remove-metadata) refuses PSD, JPEG 2000, OpenEXR and ICNS; convert them first. Lossy WebP output does not exist. Image tools such as `image-resize` do not read SVG; render it with [`svg-to-png`](tools/design.md#svg-to-png) first.
 
 ## SVG
 
@@ -70,7 +70,7 @@ Generators take the format from `--format` or the `-o` extension.
 | [`audio-spectrogram`](tools/media.md#audio-spectrogram) | yes | no | no | no | |
 | [`csv-chart`](tools/data.md#csv-chart) | no | no | no | yes | Bar, line or pie |
 | [`favicon-generator`](tools/design.md#favicon-generator), [`text-favicon`](tools/design.md#text-favicon) | yes | no | no | yes | `favicon.ico`, Apple touch icon, `site.webmanifest`; `favicon-generator` writes `favicon.svg` only from an SVG source |
-| [`app-icon-generator`](tools/design.md#app-icon-generator) | yes | no | no | no | iOS `AppIcon.appiconset` with `Contents.json`, Android `mipmap-*` folders |
+| [`app-icon-generator`](tools/design.md#app-icon-generator) | yes | no | no | no | iOS `AppIcon.appiconset` with `Contents.json`, macOS `AppIcon.icns`, Android `mipmap-*` folders |
 | [`sprite-sheet-generator`](tools/design.md#sprite-sheet-generator) | yes | no | no | no | CSS classes and a JSON frame map |
 | [`image-to-ascii`](tools/image.md#image-to-ascii) | no | no | no | no | Plain text, Unicode blocks or colored HTML |
 

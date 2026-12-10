@@ -310,6 +310,32 @@ fn openexr_is_converted_from_linear_light() {
 }
 
 #[test]
+fn writes_icns_with_every_size_up_to_the_source() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("wide.png");
+    translucent().save(&source).unwrap();
+    let target = dir.path().join("wide.icns");
+    let output = run(
+        "image-to-icns",
+        json!({ "input": [source.display().to_string()], "output": target.display().to_string() }),
+    )
+    .unwrap();
+    assert_eq!(output.data["format"], "icns");
+    let family = icns::IconFamily::read(fs::File::open(&target).unwrap()).unwrap();
+    let mut sizes: Vec<u32> = family
+        .available_icons()
+        .iter()
+        .map(|kind| kind.pixel_width())
+        .collect();
+    sizes.sort_unstable();
+    assert_eq!(sizes, [16, 32, 32, 64]);
+    let largest = load_rgba(&target).unwrap();
+    assert_eq!(largest.dimensions(), (64, 64));
+    assert!(largest.get_pixel(32, 4).0[3] < 16, "padding is transparent");
+    near(&largest, 4, 20, [255, 0, 0]);
+}
+
+#[test]
 fn icns_takes_the_largest_icon() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("app.icns");

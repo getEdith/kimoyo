@@ -2,7 +2,7 @@
 
 41 tools.
 
-- [`app-icon-generator`](#app-icon-generator): Make every iOS (AppIcon.appiconset with Contents.json) and Android launcher icon size from one image
+- [`app-icon-generator`](#app-icon-generator): Make every iOS (AppIcon.appiconset with Contents.json), macOS (AppIcon.icns) and Android launcher icon size from one image
 - [`background-generator`](#background-generator): Make layered waves, peaks, blobs or ring backgrounds from a palette
 - [`border-radius`](#border-radius): Generate a CSS border-radius with per-corner values and the shortest shorthand
 - [`clamp-generator`](#clamp-generator): Fluid CSS clamp() that scales a size between two viewport widths, with sizes at common screens
@@ -46,9 +46,9 @@
 
 ## app-icon-generator
 
-Make every iOS (AppIcon.appiconset with Contents.json) and Android launcher icon size from one image
+Make every iOS (AppIcon.appiconset with Contents.json), macOS (AppIcon.icns) and Android launcher icon size from one image
 
-iOS and Android icons from an SVG:
+iOS, macOS and Android icons from an SVG:
 
 ```bash
 kimoyo app-icon-generator icon.svg -o out/appicons
@@ -75,7 +75,7 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `input` | path to an existing file | yes |  | Square app icon image or SVG, ideally 1024x1024 |
-| `platform` | one of: all, ios, android | no | `all` | Which platforms to export |
+| `platform` | one of: all, ios, macos, android | no | `all` | Which platforms to export |
 | `background` | text, 1 to 40 characters | no |  | Fill behind the image; iOS icons are always opaque and default to white |
 | `padding` | integer, 0 to 40 | no | `0` | Space around the image, in percent of the icon size |
 | `output` | output path | no |  | Output folder |
@@ -83,7 +83,7 @@ Over MCP (`run_tool`):
 
 Writes files.
 
-Aliases: `ios-app-icon`, `android-app-icon`.
+Aliases: `ios-app-icon`, `android-app-icon`, `macos-app-icon`.
 
 ## background-generator
 

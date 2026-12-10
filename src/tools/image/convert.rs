@@ -19,8 +19,8 @@ use crate::spec::{Args, choice, files, flag, int, list, out, short};
 use crate::{aliases, examples, params};
 
 const FORMATS: &[&str] = &[
-    "png", "jpeg", "webp", "heic", "avif", "gif", "bmp", "tiff", "ico", "qoi", "tga", "pnm", "hdr",
-    "farbfeld",
+    "png", "jpeg", "webp", "heic", "avif", "gif", "bmp", "tiff", "ico", "icns", "qoi", "tga",
+    "pnm", "hdr", "farbfeld",
 ];
 const ICO_SIZES: [u32; 7] = [16, 24, 32, 48, 64, 128, 256];
 
@@ -29,7 +29,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "image-convert",
             Category::Image,
-            "Convert images between PNG, JPEG, WebP (lossless), HEIC, AVIF, GIF, BMP, TIFF, ICO, QOI, TGA, PNM, HDR and farbfeld (PSD, JPEG 2000, OpenEXR and DDS are read too), optionally shrinking them; animated GIF, WebP and PNG stay animated when written as GIF or PNG",
+            "Convert images between PNG, JPEG, WebP (lossless), HEIC, AVIF, GIF, BMP, TIFF, ICO, ICNS, QOI, TGA, PNM, HDR and farbfeld (PSD, JPEG 2000, OpenEXR and DDS are read too), optionally shrinking them; animated GIF, WebP and PNG stay animated when written as GIF or PNG",
             params![
                 files("input", "Images to convert").pos(),
                 choice("format", "Target format", FORMATS),
@@ -84,6 +84,8 @@ pub fn tools() -> Vec<Tool> {
             alias("jp2-to-png", "Convert JPEG 2000 images to PNG").preset(&[("format", "png")]),
             alias("exr-to-png", "Convert OpenEXR images to 16-bit sRGB PNG").preset(&[("format", "png")]),
             alias("icns-to-png", "Convert the largest icon in a macOS ICNS file to PNG").preset(&[("format", "png")]),
+            alias("image-to-icns", "Make a macOS .icns app icon with every size from 16 to 1024 pixels").preset(&[("format", "icns")]),
+            alias("png-to-icns", "Convert a PNG to a macOS .icns icon").preset(&[("format", "icns")]),
         ]),
         Tool::new(
             "image-compress",
