@@ -1101,11 +1101,13 @@ fn avif_aliases_convert_to_png_and_jpeg() {
     assert_eq!(open(&written(&resized)).dimensions(), (32, 24));
     let meta = ok("image-metadata", json!({ "input": path_str(&avif) }));
     assert!(meta.text.starts_with("AVIF 64x48"), "{}", meta.text);
-    let refused = invalid(
+    let small = dir.path().join("x.avif");
+    ok(
         "image-resize",
-        json!({ "input": [path_str(&avif)], "width": 32, "output": path_str(&dir.path().join("x.avif")) }),
+        json!({ "input": [path_str(&avif)], "width": 32, "output": path_str(&small) }),
     );
-    assert!(refused.contains(".avif"), "{refused}");
+    let reread = super::common::load_rgba(&small).unwrap();
+    assert_eq!(reread.dimensions(), (32, 24));
 }
 
 #[test]

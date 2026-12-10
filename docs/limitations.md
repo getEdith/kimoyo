@@ -34,12 +34,12 @@ Decoding uses Symphonia with a pure-Rust Opus decoder, wavicle for WavPack and a
 
 ## Images
 
-- AVIF, HEIC/HEIF, PSD, JPEG 2000, OpenEXR and ICNS are read but not written. JPEG XL and camera RAW formats (CR2, NEF, ARW, DNG) are not read. Export to JPEG or PNG first.
-- HEIC decoding handles iPhone photos (grids, 10-bit, rotation, Display P3) but not 4:4:4 HEIC. Alpha in HEIC is kept only when it is coded as 4:2:0.
+- JPEG XL, PSD, JPEG 2000 and OpenEXR are read but not written. Camera RAW formats (CR2, NEF, ARW, DNG, Apple ProRAW) are not read: the pure-Rust RAW decoders are LGPL-licensed, which Kimoyo's license policy does not allow. Export to JPEG or PNG first.
+- HEIC and AVIF are written lossy only. Encoding is slower than JPEG: about 1 second for a 12-megapixel photo as HEIC, and 8 seconds (HEIC) or 6 seconds (AVIF) for 36 megapixels on a recent laptop. HEIC image sequences (`.heics`) are read as their first image, HEIC holding H.264 (`avci`) is not read, and HDR photos are read as their standard-range image, without the gain map.
 - PSD files are read through their flattened composite image. Layers, adjustment layers and smart objects are not rendered, so a file saved without "Maximize compatibility" reads as blank. ZIP-compressed composites and Lab colour are not supported.
 - WebP output is always lossless. That suits graphics and screenshots, but a photo converted to WebP is usually larger than the JPEG it came from. Use JPEG output (with `--quality`) when size matters.
 - DDS files can be read but not written.
-- Output formats are PNG, JPEG, WebP (lossless), GIF, BMP, TIFF, ICO, QOI, TGA, PPM, HDR and farbfeld. There is no AVIF, HEIC or JPEG XL output. The pure-Rust AVIF encoder (rav1e through ravif) was measured at about 40 seconds for a 24-megapixel photo and several megabytes of binary size, so it is not included.
+- Output formats are PNG, JPEG, WebP (lossless), HEIC, AVIF, GIF, BMP, TIFF, ICO, ICNS, QOI, TGA, PPM, HDR and farbfeld. There is no JPEG XL output.
 - `remove-background` and `green-screen-remover` key out a flat or chroma color. They are not AI subject segmentation, so a busy background stays.
 - Text drawn into images, SVG renders and generated graphics uses the bundled Geist fonts. SVG text that asks for other fonts falls back to them.
 

@@ -1,6 +1,6 @@
 # Text
 
-33 tools.
+34 tools.
 
 - [`case`](#case): Convert text between camelCase, snake\_case, kebab-case, Title Case and other cases
 - [`dedupe-lines`](#dedupe-lines): Remove repeated lines, keeping the first of each
@@ -25,6 +25,7 @@
 - [`reverse-lines`](#reverse-lines): Reverse the order of lines
 - [`reverse-text`](#reverse-text): Reverse text by characters or by words
 - [`rot13`](#rot13): Rotate letters by 13 (or any shift), the classic Caesar cipher
+- [`rtf-to-markdown`](#rtf-to-markdown): Convert Rich Text Format (.rtf, as TextEdit and Word save it) to Markdown, keeping headings, bold, italic, lists, tables and links
 - [`shuffle-lines`](#shuffle-lines): Randomize the order of lines
 - [`slug`](#slug): Turn a title into a clean URL slug
 - [`sort-lines`](#sort-lines): Sort lines alphabetically, naturally, numerically or by length
@@ -799,6 +800,35 @@ Over MCP (`run_tool`):
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `caesar-cipher`.
+
+## rtf-to-markdown
+
+Convert Rich Text Format (.rtf, as TextEdit and Word save it) to Markdown, keeping headings, bold, italic, lists, tables and links
+
+Convert a TextEdit document:
+
+```bash
+kimoyo rtf-to-markdown --text-file notes.rtf
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "rtf-to-markdown",
+  "arguments": {
+    "text_file": "notes.rtf"
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `text` or `text_file` | text, 1 to 16777216 characters | yes |  | The RTF document |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
+
+Aliases: `rtf-to-text`, `textedit-to-markdown`.
 
 ## shuffle-lines
 

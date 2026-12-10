@@ -19,6 +19,7 @@ pub enum Container {
     Wav,
     Flac,
     Aiff,
+    Alac,
     Lossy(Codec),
 }
 
@@ -40,6 +41,7 @@ impl Container {
     fn from_format(name: &str) -> Option<Self> {
         match name {
             "aac" | "m4a" => Some(Self::Lossy(Codec::M4a)),
+            "alac" => Some(Self::Alac),
             "vorbis" => Some(Self::Lossy(Codec::Vorbis)),
             other => Self::from_ext(other),
         }
@@ -53,7 +55,8 @@ impl Container {
         match (format, chosen, by_ext) {
             (_, chosen, by_ext) if chosen == by_ext => Some(chosen),
             ("aac", _, Self::Lossy(Codec::Adts)) => Some(by_ext),
-            (_, Self::Lossy(Codec::Opus), Self::Lossy(Codec::Vorbis)) => Some(chosen),
+            (_, Self::Alac, Self::Lossy(Codec::M4a))
+            | (_, Self::Lossy(Codec::Opus), Self::Lossy(Codec::Vorbis)) => Some(chosen),
             _ => None,
         }
     }
@@ -86,8 +89,8 @@ impl Spec {
             Container::Wav => "wav",
             Container::Flac => "flac",
             Container::Aiff => "aiff",
+            Container::Alac | Container::Lossy(Codec::M4a) => "m4a",
             Container::Lossy(Codec::Mp3) => "mp3",
-            Container::Lossy(Codec::M4a) => "m4a",
             Container::Lossy(Codec::Adts) => "aac",
             Container::Lossy(Codec::Opus) => "opus",
             Container::Lossy(Codec::Vorbis) => "ogg",
@@ -100,6 +103,9 @@ impl Spec {
                 Some(kbps) => format!("{} {kbps} kbps", codec.name()),
                 None => codec.name().to_owned(),
             };
+        }
+        if self.container == Container::Alac {
+            return "ALAC 16-bit".to_owned();
         }
         let depth = match self.depth {
             Depth::I16 => "16-bit",
@@ -162,6 +168,12 @@ impl Spec {
                 )));
             }
             (Container::Flac | Container::Aiff, Depth::F32, _) => Depth::I24,
+            (Container::Alac, _, Some("24" | "32f")) => {
+                return Err(anyhow::Error::new(Invalid(
+                    "ALAC output is 16-bit; use `bits` 16 or auto".to_owned(),
+                )));
+            }
+            (Container::Alac, _, _) => Depth::I16,
             (_, depth, _) => depth,
         };
         Ok(Self {
@@ -450,6 +462,7 @@ enum Sink {
     Wav(hound::WavWriter<BufWriter<File>>),
     Flac(Box<FlacSink>),
     Aiff(AiffSink),
+    Alac(Box<super::alac::AlacSink>),
     Lossy(Box<LossySink>),
 }
 
@@ -591,6 +604,16 @@ impl Writer {
                 let bits = if spec.depth == Depth::I16 { 16 } else { 24 };
                 Sink::Aiff(AiffSink::create(path, rate, channels, bits)?)
             }
+            Container::Alac => {
+                if channels > 8 {
+                    return Err(anyhow::Error::new(Invalid(
+                        "ALAC holds at most 8 channels".to_owned(),
+                    )));
+                }
+                Sink::Alac(Box::new(super::alac::AlacSink::create(
+                    path, rate, channels,
+                )?))
+            }
         };
         Ok(Self {
             sink: Some(sink),
@@ -665,6 +688,7 @@ impl Writer {
             }
             Sink::Flac(flac) => flac.push(&self.scratch),
             Sink::Aiff(aiff) => aiff.push(&self.scratch),
+            Sink::Alac(alac) => alac.push(&self.scratch),
             Sink::Lossy(_) => Ok(()),
         }
     }
@@ -677,6 +701,7 @@ impl Writer {
             }
             Some(Sink::Flac(flac)) => flac.finish()?,
             Some(Sink::Aiff(aiff)) => aiff.finish()?,
+            Some(Sink::Alac(alac)) => alac.finish()?,
             Some(Sink::Lossy(mut lossy)) => {
                 if let Some(mut resampler) = self.resampler.take() {
                     self.resampled.clear();

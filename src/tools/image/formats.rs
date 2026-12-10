@@ -84,25 +84,88 @@ fn buffer<P: image::Pixel>(
 
 pub fn heic<'a, R: BufRead + Seek>(reader: R) -> ImageResult<Box<dyn ImageDecoder + 'a>> {
     let bytes = read_all(reader)?;
-    let info = heif_oxide::read_metadata(&bytes).map_err(|error| failed("HEIC", error))?;
+    let info = heifer::read_info(&bytes).map_err(|error| failed("HEIC", error))?;
     check_size(u64::from(info.width), u64::from(info.height), 8)?;
-    let decoded = heif_oxide::decode_bytes(&bytes).map_err(|error| failed("HEIC", error))?;
-    let (width, height) = (decoded.width, decoded.height);
-    let image = match decoded.pixels {
-        heif_oxide::Pixels::Rgb8(data) => {
-            DynamicImage::ImageRgb8(buffer::<Rgb<u8>>("HEIC", width, height, data)?)
-        }
-        heif_oxide::Pixels::Rgba8(data) => {
+    let options = heifer::Options::new()
+        .with_max_pixels(MAX_DECODE_BYTES / 8)
+        .with_fallback_to_coded_color(true);
+    let decoded = if info.has_primary_image {
+        heifer::decode_srgb_with_options(&bytes, &options)
+    } else {
+        heifer::decode_sequence_frame_with_options(&bytes, 0, &options)
+    }
+    .map_err(|error| failed("HEIC", error))?;
+    Ok(Decoded::boxed(heif_image(decoded)?))
+}
+
+fn heif_image(decoded: heifer::Image) -> ImageResult<DynamicImage> {
+    let (width, height, alpha) = (decoded.width, decoded.height, decoded.has_alpha);
+    let max = u32::from(decoded.max_value()).max(1);
+    let channels = if alpha { 4 } else { 3 };
+    let pixels = decoded.data.as_chunks::<4>().0;
+    if decoded.bit_depth <= 8 {
+        let data: Vec<u8> = pixels
+            .iter()
+            .flat_map(|pixel| {
+                pixel[..channels]
+                    .iter()
+                    .map(|&value| (u32::from(value) * 255 / max) as u8)
+            })
+            .collect();
+        return Ok(if alpha {
             DynamicImage::ImageRgba8(buffer::<Rgba<u8>>("HEIC", width, height, data)?)
-        }
-        heif_oxide::Pixels::Rgb16(data) => {
-            DynamicImage::ImageRgb16(buffer::<Rgb<u16>>("HEIC", width, height, data)?)
-        }
-        heif_oxide::Pixels::Rgba16(data) => {
-            DynamicImage::ImageRgba16(buffer::<Rgba<u16>>("HEIC", width, height, data)?)
-        }
+        } else {
+            DynamicImage::ImageRgb8(buffer::<Rgb<u8>>("HEIC", width, height, data)?)
+        });
+    }
+    let data: Vec<u16> = pixels
+        .iter()
+        .flat_map(|pixel| {
+            pixel[..channels]
+                .iter()
+                .map(|&value| ((u32::from(value) * 65_535 + max / 2) / max) as u16)
+        })
+        .collect();
+    Ok(if alpha {
+        DynamicImage::ImageRgba16(buffer::<Rgba<u16>>("HEIC", width, height, data)?)
+    } else {
+        DynamicImage::ImageRgb16(buffer::<Rgb<u16>>("HEIC", width, height, data)?)
+    })
+}
+
+pub fn heif_encode(
+    image: &DynamicImage,
+    codec: heifer::EncodeCodec,
+    quality: u8,
+) -> anyhow::Result<Vec<u8>> {
+    let speed = if codec == heifer::EncodeCodec::Hevc {
+        heifer::EncodeSpeed::Medium
+    } else {
+        heifer::EncodeSpeed::Fast
     };
-    Ok(Decoded::boxed(image))
+    let options = heifer::EncodeOptions::new()
+        .with_quality(quality.min(100))
+        .with_speed(speed)
+        .with_codec(codec);
+    let (width, height) = (image.width(), image.height());
+    let deep = matches!(
+        image.color(),
+        ColorType::L16
+            | ColorType::La16
+            | ColorType::Rgb16
+            | ColorType::Rgba16
+            | ColorType::Rgb32F
+            | ColorType::Rgba32F
+    );
+    let encoded = if deep {
+        let rgba = image.to_rgba16();
+        let alpha = rgba.pixels().any(|pixel| pixel.0[3] != u16::MAX);
+        let source = heifer::Image::new(width, height, 16, alpha, rgba.into_raw());
+        heifer::encode(&source, &options)
+    } else {
+        heifer::encode_rgba8(width, height, image.to_rgba8().as_raw(), &options)
+    };
+    encoded.map_err(anyhow::Error::new)
 }
 
 pub fn psd<'a, R: BufRead + Seek>(reader: R) -> ImageResult<Box<dyn ImageDecoder + 'a>> {
@@ -216,6 +279,44 @@ pub fn icns<'a, R: BufRead + Seek>(reader: R) -> ImageResult<Box<dyn ImageDecode
             |error| error.to_string(),
         ),
     ))
+}
+
+const ICNS_TYPES: [icns::IconType; 10] = [
+    icns::IconType::RGBA32_16x16,
+    icns::IconType::RGBA32_16x16_2x,
+    icns::IconType::RGBA32_32x32,
+    icns::IconType::RGBA32_32x32_2x,
+    icns::IconType::RGBA32_128x128,
+    icns::IconType::RGBA32_128x128_2x,
+    icns::IconType::RGBA32_256x256,
+    icns::IconType::RGBA32_256x256_2x,
+    icns::IconType::RGBA32_512x512,
+    icns::IconType::RGBA32_512x512_2x,
+];
+
+pub fn icns_encode(image: &DynamicImage) -> anyhow::Result<Vec<u8>> {
+    let side = image.width().max(image.height());
+    let mut square = image::RgbaImage::new(side, side);
+    image::imageops::overlay(
+        &mut square,
+        &image.to_rgba8(),
+        i64::from((side - image.width()) / 2),
+        i64::from((side - image.height()) / 2),
+    );
+    let mut family = icns::IconFamily::new();
+    for kind in ICNS_TYPES {
+        let size = kind.pixel_width();
+        if size > side.max(16) {
+            continue;
+        }
+        let scaled =
+            image::imageops::resize(&square, size, size, image::imageops::FilterType::Lanczos3);
+        let icon = icns::Image::from_data(icns::PixelFormat::RGBA, size, size, scaled.into_raw())?;
+        family.add_icon_with_type(&icon, kind)?;
+    }
+    let mut bytes = Vec::new();
+    family.write(&mut bytes)?;
+    Ok(bytes)
 }
 
 fn srgb(linear: f32) -> f32 {

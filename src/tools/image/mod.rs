@@ -27,7 +27,9 @@ mod property_tests;
 #[cfg(test)]
 mod tests;
 
-pub use common::{Format, READABLE, decode_bytes, decoder_for, load, parallel, sniff};
+pub use common::{
+    Encoding, Format, READABLE, decode_bytes, decoder_for, encode, load, parallel, sniff,
+};
 
 pub const INPUT: Param = file("input", "Image file").pos();
 pub const INPUTS: Param = files("input", "One or more image files").pos();

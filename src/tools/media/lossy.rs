@@ -105,7 +105,7 @@ impl Codec {
     }
 }
 
-fn create(path: &Path) -> Result<BufWriter<File>> {
+pub fn create(path: &Path) -> Result<BufWriter<File>> {
     Ok(BufWriter::new(File::create(path).with_context(|| {
         format!("failed to create {}", path.display())
     })?))
@@ -293,18 +293,29 @@ pub struct M4aTrack<'a> {
 
 pub fn mux_m4a(data: &Path, target: &Path, track: M4aTrack<'_>) -> Result<()> {
     let entry = mp4a_entry(track.rate, track.channels, track.kbps, track.config);
+    mux_audio(data, target, entry, track.rate, track.samples, track.edit)
+}
+
+pub fn mux_audio(
+    data: &Path,
+    target: &Path,
+    entry: Node,
+    rate: u32,
+    samples: Vec<Sample>,
+    edit: Option<(u64, i64)>,
+) -> Result<()> {
     let out = OutTrack {
-        node: sound_trak(1, track.rate, entry),
-        samples: track.samples,
-        timescale: track.rate,
+        node: sound_trak(1, rate, entry),
+        samples,
+        timescale: rate,
         pcm_frame: None,
-        edits: track.edit.into_iter().collect(),
+        edits: edit.into_iter().collect(),
         ctts_signed: false,
     };
     let layout = Layout {
         ftyp: mp4::ftyp_box(*b"M4A ", &[b"M4A ", b"mp42", b"isom"]),
-        moov: Node::parent(*b"moov", vec![mvhd(track.rate, 2)]),
-        timescale: track.rate,
+        moov: Node::parent(*b"moov", vec![mvhd(rate, 2)]),
+        timescale: rate,
         duration: None,
     };
     mp4::write(&[data], target, &layout, &[out], &[])?;

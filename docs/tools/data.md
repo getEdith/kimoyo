@@ -1,6 +1,6 @@
 # Data, JSON and CSV
 
-50 tools.
+52 tools.
 
 - [`cbor-to-json`](#cbor-to-json): Decode a CBOR file (or a CBOR sequence) to JSON, with byte strings, bignums and tags
 - [`csv-analyze`](#csv-analyze): Profile every CSV column: type, filled and empty counts, unique values, min, max, mean and median
@@ -32,6 +32,7 @@
 - [`json-to-cbor`](#json-to-cbor): Encode JSON as a CBOR (RFC 8949) file, reporting the size saved
 - [`json-to-csv`](#json-to-csv): Convert a JSON array of objects (or JSON Lines) to CSV, flattening nested objects into dotted columns
 - [`json-to-msgpack`](#json-to-msgpack): Encode JSON as a MessagePack file, reporting the size saved
+- [`json-to-plist`](#json-to-plist): Encode JSON as an Apple property list, in XML or binary form
 - [`json-tree`](#json-tree): Show JSON as an indented tree with the type and size of every node
 - [`json-unflatten`](#json-unflatten): Rebuild nested JSON from an object of path keys like a.b\[0\].c
 - [`json-validate`](#json-validate): Check JSON and report the line and column of the first error with a readable message
@@ -40,6 +41,7 @@
 - [`msgpack-to-json`](#msgpack-to-json): Decode a MessagePack file (or a stream of values) to JSON, with binary, extension and timestamp values
 - [`ndjson-json`](#ndjson-json): Convert NDJSON / JSON Lines to a JSON array, or a JSON array to one record per line
 - [`percentile`](#percentile): Percentiles of a list of numbers, and the percentile rank of a value
+- [`plist-to-json`](#plist-to-json): Decode an Apple property list (binary, XML or old-style text, such as .plist, .webloc and .strings files) to JSON, with dates as RFC 3339 text
 - [`properties-json`](#properties-json): Convert Java .properties files to JSON or JSON to .properties, with escapes, \uXXXX and line continuations
 - [`random-name`](#random-name): Generate random person names, seedable, in several locales
 - [`sql-insert`](#sql-insert): Generate SQL INSERT statements (and optionally CREATE TABLE) from CSV or JSON for PostgreSQL, MySQL, SQLite or SQL Server
@@ -1404,6 +1406,46 @@ Writes files.
 
 Aliases: `msgpack-encode`.
 
+## json-to-plist
+
+Encode JSON as an Apple property list, in XML or binary form
+
+JSON file to binary plist:
+
+```bash
+kimoyo json-to-plist --format binary -o out/data.plist --text-file data.json
+```
+
+JSON to XML plist:
+
+```bash
+kimoyo json-to-plist '{"name":"Kimoyo","count":3}'
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "json-to-plist",
+  "arguments": {
+    "text_file": "data.json",
+    "format": "binary",
+    "output": "out/data.plist"
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `text` or `text_file` | text, 1 to 1073741824 characters | yes |  | The JSON document |
+| `format` | one of: xml, binary | no | `xml` | xml writes the text form, binary the compact form macOS uses for preferences |
+| `output` | output path | no |  | Write the result to this file instead of printing it |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
+
+Writes files.
+
+Aliases: `plist-encode`.
+
 ## json-tree
 
 Show JSON as an indented tree with the type and size of every node
@@ -1729,6 +1771,40 @@ Over MCP (`run_tool`):
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `percentile-calculator`.
+
+## plist-to-json
+
+Decode an Apple property list (binary, XML or old-style text, such as .plist, .webloc and .strings files) to JSON, with dates as RFC 3339 text
+
+Decode a binary plist:
+
+```bash
+kimoyo plist-to-json data.plist --indent 0
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "plist-to-json",
+  "arguments": {
+    "input": "data.plist",
+    "indent": 0
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `input` | path to an existing file | yes |  | The property list file |
+| `bytes` | one of: base64, hex, array | no | `base64` | How to show binary strings in JSON |
+| `indent` | integer, 0 to 8 | no | `2` | Spaces per JSON level; 0 writes one line |
+| `output` | output path | no |  | Write the result to this file instead of printing it |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
+
+Writes files.
+
+Aliases: `plist-decode`, `webloc-to-json`.
 
 ## properties-json
 

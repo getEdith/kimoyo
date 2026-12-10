@@ -69,6 +69,89 @@ fn png_bytes(raw: &[u8], width: u32, height: u32, color: ExtendedColorType) -> V
     bytes
 }
 
+fn translucent() -> RgbaImage {
+    RgbaImage::from_fn(64, 48, |x, y| {
+        let alpha = if x < 32 { 255 } else { 0 };
+        let red = if y < 24 { 255 } else { 0 };
+        image::Rgba([red, 0, 255 - red, alpha])
+    })
+}
+
+#[test]
+fn heic_and_avif_round_trip_with_transparency() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("alpha.png");
+    translucent().save(&source).unwrap();
+    for (alias, ext, format) in [
+        ("png-to-heic", "heic", Format::Heic),
+        ("png-to-avif", "avif", Format::Avif),
+    ] {
+        let target = dir.path().join(format!("alpha.{ext}"));
+        let output = run(
+            alias,
+            json!({ "input": [source.display().to_string()], "output": target.display().to_string() }),
+        )
+        .unwrap();
+        assert_eq!(output.data["format"], format.name());
+        assert_eq!(detect(&target).unwrap(), format);
+        let image = load_rgba(&target).unwrap();
+        assert_eq!(image.dimensions(), (64, 48));
+        assert!(
+            image.get_pixel(8, 8).0[3] > 240,
+            "{ext} lost the opaque half"
+        );
+        assert!(
+            image.get_pixel(56, 8).0[3] < 16,
+            "{ext} lost the transparent half"
+        );
+        near(&image, 8, 8, [255, 0, 0]);
+        near(&image, 8, 40, [0, 0, 255]);
+    }
+}
+
+#[test]
+fn heic_metadata_is_removed_without_reencoding() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("quad.png");
+    quadrants().save(&source).unwrap();
+    let plain = dir.path().join("plain.heic");
+    run(
+        "image-convert",
+        json!({ "input": [source.display().to_string()], "format": "heic", "output": plain.display().to_string() }),
+    )
+    .unwrap();
+    let exif = b"MM\0*\0\0\0\x08\0\x01\x01\x0f\0\x02\0\0\0\x06\0\0\0\x1a\0\0\0\0Apple\0";
+    let mut patch = heifer::MetadataPatch::default();
+    patch.exif = heifer::MetadataAction::Replace(exif);
+    let tagged = dir.path().join("tagged.heic");
+    fs::write(
+        &tagged,
+        heifer::remux_metadata(&fs::read(&plain).unwrap(), &patch).unwrap(),
+    )
+    .unwrap();
+    let before = run(
+        "image-metadata",
+        json!({ "input": tagged.display().to_string() }),
+    )
+    .unwrap();
+    assert!(before.text.contains("Make: Apple"), "{}", before.text);
+    let clean = dir.path().join("clean.heic");
+    let output = run(
+        "remove-metadata",
+        json!({ "input": [tagged.display().to_string()], "output": clean.display().to_string() }),
+    )
+    .unwrap();
+    assert_eq!(output.data["removed"], json!(["EXIF"]));
+    assert_eq!(output.data["lossless"], true);
+    assert!(
+        heifer::read_metadata(&fs::read(&clean).unwrap())
+            .unwrap()
+            .exif
+            .is_none()
+    );
+    check_quadrants(&load_rgba(&clean).unwrap());
+}
+
 #[test]
 fn heic_grid_with_rotation_decodes_upright() {
     let dir = tempfile::tempdir().unwrap();
@@ -224,6 +307,68 @@ fn openexr_is_converted_from_linear_light() {
     let gray = image.get_pixel(1, 1).0;
     assert!((125..=131).contains(&gray[0]), "{gray:?}");
     assert_eq!(image.get_pixel(6, 2).0, [255, 0, 255, 255]);
+}
+
+#[test]
+fn writes_icns_with_every_size_up_to_the_source() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("wide.png");
+    translucent().save(&source).unwrap();
+    let target = dir.path().join("wide.icns");
+    let output = run(
+        "image-to-icns",
+        json!({ "input": [source.display().to_string()], "output": target.display().to_string() }),
+    )
+    .unwrap();
+    assert_eq!(output.data["format"], "icns");
+    let family = icns::IconFamily::read(fs::File::open(&target).unwrap()).unwrap();
+    let mut sizes: Vec<u32> = family
+        .available_icons()
+        .iter()
+        .map(|kind| kind.pixel_width())
+        .collect();
+    sizes.sort_unstable();
+    assert_eq!(sizes, [16, 32, 32, 64]);
+    let largest = load_rgba(&target).unwrap();
+    assert_eq!(largest.dimensions(), (64, 64));
+    assert!(largest.get_pixel(32, 4).0[3] < 16, "padding is transparent");
+    near(&largest, 4, 20, [255, 0, 0]);
+}
+
+#[test]
+fn jpeg_xl_is_read_by_content() {
+    let dir = tempfile::tempdir().unwrap();
+    let plain = fixture(dir.path(), "quad.jxl", "no-extension");
+    assert_eq!(detect(&plain).unwrap(), Format::Jxl);
+    check_quadrants(&load_rgba(&plain).unwrap());
+    let alpha = fixture(dir.path(), "quad-alpha.jxl", "alpha.jxl");
+    let image = load_rgba(&alpha).unwrap();
+    assert_eq!(image.get_pixel(8, 8).0[3], 255);
+    assert_eq!(image.get_pixel(56, 8).0[3], 0);
+    let png = dir.path().join("quad.png");
+    let output = run(
+        "jxl-to-png",
+        json!({ "input": [alpha.display().to_string()], "output": png.display().to_string() }),
+    )
+    .unwrap();
+    assert_eq!(output.data["format"], "png");
+    let meta = run(
+        "image-metadata",
+        json!({ "input": alpha.display().to_string() }),
+    )
+    .unwrap();
+    assert!(meta.text.starts_with("JXL 64x48"), "{}", meta.text);
+    let refused = run(
+        "image-resize",
+        json!({ "input": [png.display().to_string()], "width": 32, "output": dir.path().join("x.jxl").display().to_string() }),
+    )
+    .unwrap_err();
+    assert!(
+        refused
+            .to_string()
+            .contains("JXL can be read but not written"),
+        "{refused}"
+    );
 }
 
 #[test]

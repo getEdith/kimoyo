@@ -67,11 +67,11 @@ const UPPER: &[&str] = &[
     "dns", "docx", "ean", "emi", "env", "epub", "exif", "exr", "flac", "gif", "gps", "gst", "gz",
     "h264", "hdr", "heic", "heif", "hevc", "hex", "hmac", "hsl", "html", "http", "iban", "icns",
     "ico", "ics", "id", "ini", "ip", "ipv4", "ipv6", "irr", "isbn", "jpeg", "jpg", "js", "json",
-    "jwt", "lufs", "m4a", "md", "md5", "mkv", "mov", "mp3", "mp4", "npv", "ocr", "ogg", "opus",
-    "otp", "pdf", "pem", "png", "pnm", "pptx", "qoi", "qr", "rgb", "roi", "rsa", "rtf", "sha",
-    "sha1", "sha256", "sms", "sql", "srt", "ssh", "svg", "tar", "tga", "tiff", "toml", "totp",
-    "tsv", "ulid", "upc", "url", "urls", "utf8", "uuid", "vat", "vcf", "vp9", "vtt", "wav", "webm",
-    "webp", "xlsx", "xml", "xz", "yaml", "zip", "zst",
+    "jxl", "jwt", "lufs", "m4a", "md", "md5", "mkv", "mov", "mp3", "mp4", "npv", "ocr", "ogg",
+    "opus", "otp", "pdf", "pem", "png", "pnm", "pptx", "qoi", "qr", "rgb", "roi", "rsa", "rtf",
+    "sha", "sha1", "sha256", "sms", "sql", "srt", "ssh", "svg", "tar", "tga", "tiff", "toml",
+    "totp", "tsv", "ulid", "upc", "url", "urls", "utf8", "uuid", "vat", "vcf", "vp9", "vtt", "wav",
+    "webm", "webp", "xlsx", "xml", "xz", "yaml", "zip", "zst",
 ];
 
 pub fn title(name: &str) -> String {

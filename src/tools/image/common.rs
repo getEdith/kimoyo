@@ -23,6 +23,7 @@ use crate::output::{self, Output};
 use crate::spec::{Args, Invalid};
 
 pub const JPEG_QUALITY: u8 = 92;
+pub const HEIF_QUALITY: u8 = 80;
 pub const OUT_HELP: &str = "Output file, or a folder when several inputs are given";
 
 pub fn invalid(message: impl Into<String>) -> anyhow::Error {
@@ -54,10 +55,12 @@ pub enum Format {
     Jpeg2000,
     Exr,
     Icns,
+    Jxl,
 }
 
-pub const READABLE: &str = "PNG, JPEG, WebP, AVIF, HEIC/HEIF, GIF, BMP, TIFF, ICO, ICNS, PSD, JPEG 2000, OpenEXR, QOI, TGA, PNM, HDR, farbfeld or DDS";
-pub const WRITABLE: &str = "png, jpg, webp, gif, bmp, tiff, ico, qoi, tga, ppm, hdr or ff";
+pub const READABLE: &str = "PNG, JPEG, WebP, AVIF, HEIC/HEIF, JPEG XL, GIF, BMP, TIFF, ICO, ICNS, PSD, JPEG 2000, OpenEXR, QOI, TGA, PNM, HDR, farbfeld or DDS";
+pub const WRITABLE: &str =
+    "png, jpg, webp, heic, avif, gif, bmp, tiff, ico, icns, qoi, tga, ppm, hdr or ff";
 
 impl Format {
     pub fn from_image(format: ImageFormat) -> Option<Self> {
@@ -102,6 +105,7 @@ impl Format {
             "jp2" | "j2k" | "j2c" | "jpc" | "jpf" | "jpx" | "jpg2" => Self::Jpeg2000,
             "exr" => Self::Exr,
             "icns" => Self::Icns,
+            "jxl" => Self::Jxl,
             _ => return None,
         })
     }
@@ -127,6 +131,7 @@ impl Format {
             Self::Jpeg2000 => "jp2",
             Self::Exr => "exr",
             Self::Icns => "icns",
+            Self::Jxl => "jxl",
         }
     }
 
@@ -161,25 +166,19 @@ impl Format {
             Self::Dds => ImageFormat::Dds,
             Self::Avif => ImageFormat::Avif,
             Self::Exr => ImageFormat::OpenExr,
-            Self::Heic | Self::Psd | Self::Jpeg2000 | Self::Icns => return None,
+            Self::Heic | Self::Psd | Self::Jpeg2000 | Self::Icns | Self::Jxl => return None,
         })
     }
 
     pub const fn writable(self) -> bool {
-        !matches!(
-            self,
-            Self::Dds
-                | Self::Avif
-                | Self::Heic
-                | Self::Psd
-                | Self::Jpeg2000
-                | Self::Exr
-                | Self::Icns
-        )
+        !matches!(self, Self::Dds | Self::Psd | Self::Jpeg2000 | Self::Exr)
     }
 
     pub const fn output_for(self, needs_alpha: bool) -> Self {
-        if (needs_alpha && !self.alpha()) || matches!(self, Self::Ico) || !self.writable() {
+        if (needs_alpha && !self.alpha())
+            || matches!(self, Self::Ico | Self::Icns)
+            || !self.writable()
+        {
             Self::Png
         } else {
             self
@@ -232,6 +231,8 @@ pub fn sniff(head: &[u8]) -> Option<Format> {
         Some(Format::Jpeg2000)
     } else if head.starts_with(b"icns") {
         Some(Format::Icns)
+    } else if head.starts_with(b"\xff\x0a") || head.starts_with(b"\x00\x00\x00\x0cJXL \r\n\x87\n") {
+        Some(Format::Jxl)
     } else {
         image::guess_format(head).ok().and_then(Format::from_image)
     }
@@ -248,6 +249,7 @@ pub fn decoder_for<'a, R: BufRead + Seek + 'a>(
         Format::Jpeg2000 => formats::jpeg2000(reader),
         Format::Exr => formats::exr(reader),
         Format::Icns => formats::icns(reader),
+        Format::Jxl => Ok(Box::new(jxl_oxide::integration::JxlDecoder::new(reader)?)),
         Format::Ico => formats::ico(reader),
         other => match other.image_format() {
             Some(known) => Ok(Box::new(
@@ -520,7 +522,7 @@ fn write_with(image: &DynamicImage, format: ImageFormat) -> image::ImageResult<V
 
 #[derive(Debug, Clone, Copy)]
 pub struct Encoding {
-    pub quality: u8,
+    pub quality: Option<u8>,
     pub background: Rgba<u8>,
     pub best: bool,
 }
@@ -528,7 +530,7 @@ pub struct Encoding {
 impl Default for Encoding {
     fn default() -> Self {
         Self {
-            quality: JPEG_QUALITY,
+            quality: None,
             background: Rgba([255, 255, 255, 255]),
             best: false,
         }
@@ -541,8 +543,10 @@ pub fn encode(image: &DynamicImage, format: Format, options: Encoding) -> Result
     let failed = || format!("failed to encode {} image", format.name());
     match format {
         Format::Jpeg => {
-            let mut encoder =
-                JpegEncoder::new_with_quality(&mut bytes, options.quality.clamp(1, 100));
+            let mut encoder = JpegEncoder::new_with_quality(
+                &mut bytes,
+                options.quality.unwrap_or(JPEG_QUALITY).clamp(1, 100),
+            );
             match image {
                 DynamicImage::ImageRgb8(rgb) => encoder.encode_image(rgb),
                 DynamicImage::ImageLuma8(gray) => encoder.encode_image(gray),
@@ -622,13 +626,19 @@ pub fn encode(image: &DynamicImage, format: Format, options: Encoding) -> Result
             bytes = write_with(&DynamicImage::ImageRgb32F(linear), ImageFormat::Hdr)
                 .with_context(failed)?;
         }
-        Format::Dds
-        | Format::Avif
-        | Format::Heic
-        | Format::Psd
-        | Format::Jpeg2000
-        | Format::Exr
-        | Format::Icns => {
+        Format::Heic | Format::Avif => {
+            let codec = if format == Format::Heic {
+                heifer::EncodeCodec::Hevc
+            } else {
+                heifer::EncodeCodec::Av1
+            };
+            bytes = formats::heif_encode(image, codec, options.quality.unwrap_or(HEIF_QUALITY))
+                .with_context(failed)?;
+        }
+        Format::Icns => {
+            bytes = formats::icns_encode(image).with_context(failed)?;
+        }
+        Format::Dds | Format::Psd | Format::Jpeg2000 | Format::Exr | Format::Jxl => {
             return Err(invalid(format!(
                 "{} can be read but not written; use one of {WRITABLE}",
                 format.name().to_ascii_uppercase()

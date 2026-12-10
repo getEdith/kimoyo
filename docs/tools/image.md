@@ -13,8 +13,8 @@
 - [`image-border`](#image-border): Add a solid border around images
 - [`image-combine`](#image-combine): Join images side by side, stacked vertically or in a grid, with optional gaps
 - [`image-compare`](#image-compare): Compare two images pixel by pixel: count differences, compute PSNR and write a highlighted difference image
-- [`image-compress`](#image-compress): Shrink image files: re-encode JPEG at a chosen quality, recompress PNG losslessly or reduce it to a palette, optionally downscale
-- [`image-convert`](#image-convert): Convert images between PNG, JPEG, WebP (lossless), GIF, BMP, TIFF, ICO, QOI, TGA, PNM, HDR and farbfeld (AVIF and DDS are read too), optionally shrinking them; animated GIF, WebP and PNG stay animated when written as GIF or PNG
+- [`image-compress`](#image-compress): Shrink image files: re-encode JPEG, HEIC or AVIF at a chosen quality, recompress PNG losslessly or reduce it to a palette, optionally downscale
+- [`image-convert`](#image-convert): Convert images between PNG, JPEG, WebP (lossless), HEIC, AVIF, GIF, BMP, TIFF, ICO, ICNS, QOI, TGA, PNM, HDR and farbfeld (JPEG XL, PSD, JPEG 2000, OpenEXR and DDS are read too), optionally shrinking them; animated GIF, WebP and PNG stay animated when written as GIF or PNG
 - [`image-crop`](#image-crop): Crop images to a rectangle or to an aspect ratio such as 16:9 or 1:1
 - [`image-filter`](#image-filter): Apply a photo filter or effect: grayscale, sepia, invert, posterize, threshold, emboss, edges, sketch, solarize, blur, sharpen, gamma, hue shift, vignette, film grain, colorize or duotone
 - [`image-metadata`](#image-metadata): Show an image's format, dimensions, color type, file size, EXIF fields and other embedded metadata
@@ -31,7 +31,7 @@
 - [`meme-generator`](#meme-generator): Make a classic meme: bold white text with a black outline at the top and bottom of an image
 - [`pixel-art`](#pixel-art): Turn images into pixel art with chunky pixels and a limited color palette
 - [`remove-background`](#remove-background): Make a flat background transparent: picks the color from the image edges (or uses yours) and keys it out with soft, feathered edges
-- [`remove-metadata`](#remove-metadata): Remove EXIF (GPS location, camera serials, dates), XMP, IPTC, comments and text chunks from images before sharing them, without re-encoding JPEG, PNG, WebP, GIF or AVIF pixels; the orientation tag and color profile are kept unless you ask
+- [`remove-metadata`](#remove-metadata): Remove EXIF (GPS location, camera serials, dates), XMP, IPTC, comments and text chunks from images before sharing them, without re-encoding JPEG, PNG, WebP, GIF, HEIC or AVIF pixels; the orientation tag and color profile are kept unless you ask
 - [`rounded-corners`](#rounded-corners): Round the corners of images with smooth, anti-aliased transparent corners
 - [`screenshot-studio`](#screenshot-studio): Beautify screenshots: add padding, a solid or gradient background, rounded corners, a drop shadow and an optional window frame
 
@@ -554,7 +554,7 @@ Writes files.
 
 ## image-compress
 
-Shrink image files: re-encode JPEG at a chosen quality, recompress PNG losslessly or reduce it to a palette, optionally downscale
+Shrink image files: re-encode JPEG, HEIC or AVIF at a chosen quality, recompress PNG losslessly or reduce it to a palette, optionally downscale
 
 Recompress a JPEG at quality 70:
 
@@ -592,9 +592,9 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `input` | 1 to 1000 paths to existing files | yes |  | Images to compress |
-| `quality` | integer, 1 to 100 | no | `80` | JPEG quality; lower means smaller files |
+| `quality` | integer, 1 to 100 | no | `80` | JPEG, HEIC and AVIF quality; lower means smaller files |
 | `colors` | integer, 2 to 256 | no |  | Reduce PNG output to this many colors (lossy, much smaller) |
-| `format` | one of: keep, jpeg, png, webp | no | `keep` | Output format; keep leaves each file in its own format |
+| `format` | one of: keep, jpeg, png, webp, heic, avif | no | `keep` | Output format; keep leaves each file in its own format |
 | `max_width` | integer, 1 to 20000 | no |  | Shrink wider images to this width |
 | `max_height` | integer, 1 to 20000 | no |  | Shrink taller images to this height |
 | `allow_larger` | boolean | no | `false` | Write the re-encoded file even when it is larger than the original |
@@ -607,7 +607,7 @@ Aliases: `image-optimizer`, `batch-compress`.
 
 ## image-convert
 
-Convert images between PNG, JPEG, WebP (lossless), GIF, BMP, TIFF, ICO, QOI, TGA, PNM, HDR and farbfeld (AVIF and DDS are read too), optionally shrinking them; animated GIF, WebP and PNG stay animated when written as GIF or PNG
+Convert images between PNG, JPEG, WebP (lossless), HEIC, AVIF, GIF, BMP, TIFF, ICO, ICNS, QOI, TGA, PNM, HDR and farbfeld (JPEG XL, PSD, JPEG 2000, OpenEXR and DDS are read too), optionally shrinking them; animated GIF, WebP and PNG stay animated when written as GIF or PNG
 
 PNG to lossless WebP:
 
@@ -625,6 +625,12 @@ JPEG to Targa:
 
 ```bash
 kimoyo image-convert photo.jpg --format tga -o out/photo.tga
+```
+
+PNG to HEIC, keeping transparency:
+
+```bash
+kimoyo image-convert logo.png --format heic -o out/alpha.heic
 ```
 
 AVIF to JPEG:
@@ -651,8 +657,8 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `input` | 1 to 1000 paths to existing files | yes |  | Images to convert |
-| `format` | one of: png, jpeg, webp, gif, bmp, tiff, ico, qoi, tga, pnm, hdr, farbfeld | yes |  | Target format |
-| `quality` | integer, 1 to 100 | no | `90` | JPEG quality |
+| `format` | one of: png, jpeg, webp, heic, avif, gif, bmp, tiff, ico, icns, qoi, tga, pnm, hdr, farbfeld | yes |  | Target format |
+| `quality` | integer, 1 to 100 | no |  | Quality for JPEG (default 90), HEIC and AVIF (default 80) |
 | `background` | text, 1 to 32 characters | no | `white` | Color behind transparent areas when the target has no alpha (JPEG) |
 | `max_width` | integer, 1 to 20000 | no |  | Shrink wider images to this width, keeping the aspect ratio |
 | `max_height` | integer, 1 to 20000 | no |  | Shrink taller images to this height, keeping the aspect ratio |
@@ -661,7 +667,7 @@ Over MCP (`run_tool`):
 
 Writes files.
 
-Aliases: `batch-convert`, `batch-images`, `jpg-to-png`, `png-to-jpg`, `jpg-to-webp`, `png-to-webp`, `webp-to-jpg`, `webp-to-png`, `bmp-to-png`, `gif-to-png`, `tiff-to-png`, `tga-to-png`, `png-to-tga`, `ppm-to-png`, `dds-to-png`, `hdr-to-png`, `qoi-to-png`, `avif-to-jpg`, `avif-to-png`, `png-to-qoi`, `heic-to-jpg`, `heic-to-png`, `psd-to-png`, `jp2-to-png`, `exr-to-png`, `icns-to-png`.
+Aliases: `batch-convert`, `batch-images`, `jpg-to-png`, `png-to-jpg`, `jpg-to-webp`, `png-to-webp`, `webp-to-jpg`, `webp-to-png`, `bmp-to-png`, `gif-to-png`, `tiff-to-png`, `tga-to-png`, `png-to-tga`, `ppm-to-png`, `dds-to-png`, `hdr-to-png`, `qoi-to-png`, `avif-to-jpg`, `avif-to-png`, `png-to-qoi`, `heic-to-jpg`, `heic-to-png`, `heic-to-webp`, `jpg-to-heic`, `png-to-heic`, `jpg-to-avif`, `png-to-avif`, `webp-to-avif`, `heic-to-avif`, `avif-to-heic`, `psd-to-png`, `jp2-to-png`, `exr-to-png`, `icns-to-png`, `jxl-to-png`, `jxl-to-jpg`, `image-to-icns`, `png-to-icns`.
 
 ## image-crop
 
@@ -1404,7 +1410,7 @@ Aliases: `remove-white-background`.
 
 ## remove-metadata
 
-Remove EXIF (GPS location, camera serials, dates), XMP, IPTC, comments and text chunks from images before sharing them, without re-encoding JPEG, PNG, WebP, GIF or AVIF pixels; the orientation tag and color profile are kept unless you ask
+Remove EXIF (GPS location, camera serials, dates), XMP, IPTC, comments and text chunks from images before sharing them, without re-encoding JPEG, PNG, WebP, GIF, HEIC or AVIF pixels; the orientation tag and color profile are kept unless you ask
 
 Strip a JPEG without re-encoding:
 

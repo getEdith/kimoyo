@@ -11,13 +11,13 @@ use crate::spec::{Args, Invalid, Param, choice, file, int, out};
 
 pub const INPUT: Param = file(
     "input",
-    "Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, AIFF, CAF, MKV/WebM audio, or the audio track of an MP4/MOV video",
+    "Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV video",
 )
 .pos();
 pub const FORMAT: Param = choice(
     "format",
-    "Output format: wav, flac or aiff (lossless), mp3, aac/m4a (AAC in M4A), opus or ogg (Vorbis); defaults to the output file's extension, otherwise WAV",
-    &["wav", "flac", "aiff", "mp3", "aac", "m4a", "opus", "ogg"],
+    "Output format: wav, flac, aiff or alac (Apple Lossless in M4A), mp3, aac/m4a (AAC in M4A), opus or ogg (Vorbis); defaults to the output file's extension, otherwise WAV",
+    &["wav", "flac", "aiff", "alac", "mp3", "aac", "m4a", "opus", "ogg"],
 )
 .optional();
 pub const BITRATE: Param = int(
