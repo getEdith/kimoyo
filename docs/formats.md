@@ -180,6 +180,8 @@ Not supported: decoding MPEG-4 Part 2 (Xvid, DivX), VP8, H.264 High 4:4:4 and Mo
 | `.env` | JSON, and back | [`env-json`](tools/data.md#env-json) |
 | INI | JSON, and back | [`ini-json`](tools/data.md#ini-json) |
 | Java `.properties` | JSON, and back | [`properties-json`](tools/data.md#properties-json) |
+| Apple property list (binary, XML or old-style text: `.plist`, `.webloc`, `.strings`) | JSON | [`plist-to-json`](tools/data.md#plist-to-json) |
+| JSON | Apple property list, XML or binary | [`json-to-plist`](tools/data.md#json-to-plist) |
 | Nested JSON | Flat path keys, and back | [`json-flatten`](tools/data.md#json-flatten), [`json-unflatten`](tools/data.md#json-unflatten) |
 | JSON samples | JSON Schema (draft 2020-12) | [`json-schema`](tools/data.md#json-schema) |
 | JSON samples | TypeScript interfaces or types | [`json-to-typescript`](tools/developer.md#json-to-typescript) |

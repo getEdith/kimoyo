@@ -141,6 +141,7 @@ opus-pure = { version = "0.2.6", default-features = false }
 oxivorbis = { version = "0.1", default-features = false }
 p256 = { version = "0.14", default-features = false, features = ["arithmetic", "pem"] }
 pkcs8 = { version = "0.11", default-features = false, features = ["pem"] }
+plist = { version = "1.10", default-features = false }
 png = "0.18"
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 pulldown-cmark-to-cmark = "23.0"

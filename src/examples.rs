@@ -45,6 +45,7 @@ pub const PLACEHOLDERS: &[(&str, &str)] = &[
     ("cert", "server.pem"),
     ("msgpack", "data.msgpack"),
     ("cbor", "data.cbor"),
+    ("plist", "data.plist"),
     ("har", "session.har"),
     ("out", "out"),
 ];

@@ -363,7 +363,12 @@ fn jpeg_xl_is_read_by_content() {
         json!({ "input": [png.display().to_string()], "width": 32, "output": dir.path().join("x.jxl").display().to_string() }),
     )
     .unwrap_err();
-    assert!(refused.to_string().contains("JXL can be read but not written"), "{refused}");
+    assert!(
+        refused
+            .to_string()
+            .contains("JXL can be read but not written"),
+        "{refused}"
+    );
 }
 
 #[test]

@@ -4486,6 +4486,29 @@
       "number"
     ]
   },
+  "json-to-plist": {
+    "bytes": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "json_bytes": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ],
+    "saved_percent": [
+      "number"
+    ]
+  },
   "json-to-typescript": {
     "elapsed_ms": [
       "number"
@@ -6593,6 +6616,20 @@
   },
   "plain-text": {
     "elapsed_ms": [
+      "number"
+    ],
+    "result": [
+      "string"
+    ]
+  },
+  "plist-to-json": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "format": [
+      "string"
+    ],
+    "keys": [
       "number"
     ],
     "result": [

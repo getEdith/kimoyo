@@ -2164,6 +2164,18 @@
       ]
     },
     {
+      "name": "json-to-plist",
+      "category": "data",
+      "summary": "Encode JSON as an Apple property list, in XML or binary form",
+      "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
+      "aliases": [
+        "plist-encode"
+      ]
+    },
+    {
       "name": "json-tree",
       "category": "data",
       "summary": "Show JSON as an indented tree with the type and size of every node",
@@ -2265,6 +2277,19 @@
       "network": false,
       "aliases": [
         "percentile-calculator"
+      ]
+    },
+    {
+      "name": "plist-to-json",
+      "category": "data",
+      "summary": "Decode an Apple property list (binary, XML or old-style text, such as .plist, .webloc and .strings files) to JSON, with dates as RFC 3339 text",
+      "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
+      "aliases": [
+        "plist-decode",
+        "webloc-to-json"
       ]
     },
     {

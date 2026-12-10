@@ -366,6 +366,12 @@ impl Fixtures {
                     json!({ "text": "{\"compact\":true,\"schema\":0}", "output": text_of(&path) }),
                 );
             }
+            "plist" => {
+                run_named(
+                    "json-to-plist",
+                    json!({ "text": "{\"name\":\"Kimoyo\",\"count\":3,\"enabled\":true}", "format": "binary", "output": text_of(&path) }),
+                );
+            }
             "cbor" => {
                 run_named(
                     "json-to-cbor",

@@ -88,6 +88,38 @@ pub fn tools() -> Vec<Tool> {
         ])
         .aliases(aliases![alias("cbor-decode", "Decode CBOR to JSON")]),
         Tool::new(
+            "plist-to-json",
+            Category::Data,
+            "Decode an Apple property list (binary, XML or old-style text, such as .plist, .webloc and .strings files) to JSON, with dates as RFC 3339 text",
+            params![file("input", "The property list file").pos(), BYTES, INDENT, OUT],
+            plist_to_json,
+        )
+        .writes()
+        .examples(examples![
+            example("Decode a binary plist", r##"{"input":"{plist}","indent":0}"##).expect(r#"{"name":"Kimoyo","count":3,"enabled":true"#),
+        ])
+        .aliases(aliases![
+            alias("plist-decode", "Read a macOS or iOS property list as JSON"),
+            alias("webloc-to-json", "Read the address saved in a macOS .webloc link file"),
+        ]),
+        Tool::new(
+            "json-to-plist",
+            Category::Data,
+            "Encode JSON as an Apple property list, in XML or binary form",
+            params![
+                JSON_IN,
+                choice("format", "xml writes the text form, binary the compact form macOS uses for preferences", &["xml", "binary"]).default("xml"),
+                OUT,
+            ],
+            json_to_plist,
+        )
+        .writes()
+        .examples(examples![
+            example("JSON file to binary plist", r##"{"text_file":"{json}","format":"binary","output":"{out}/data.plist"}"##).expect("\"format\":\"plist\""),
+            example("JSON to XML plist", r##"{"text":"{\"name\":\"Kimoyo\",\"count\":3}"}"##).expect("<key>count</key>"),
+        ])
+        .aliases(aliases![alias("plist-encode", "Write JSON as a property list")]),
+        Tool::new(
             "csv-to-xlsx",
             Category::Data,
             "Convert CSV to an Excel .xlsx workbook with a bold, frozen, filterable header, real numbers and sized columns",
@@ -387,6 +419,145 @@ fn cbor_to_json(args: &Args) -> Result<Output> {
         values.push(from_cbor(value, mode, keep_tags));
     }
     decoded_output(args, values, "cbor")
+}
+
+fn from_plist(value: plist::Value, bytes: &str) -> Value {
+    match value {
+        plist::Value::Array(items) => Value::Array(
+            items
+                .into_iter()
+                .map(|item| from_plist(item, bytes))
+                .collect(),
+        ),
+        plist::Value::Dictionary(map) => Value::Object(
+            map.into_iter()
+                .map(|(key, item)| (key, from_plist(item, bytes)))
+                .collect(),
+        ),
+        plist::Value::Boolean(flag) => Value::Bool(flag),
+        plist::Value::Data(data) => show_bytes(&data, bytes),
+        plist::Value::Date(date) => Value::String(date.to_xml_format()),
+        plist::Value::Real(number) => float_value(number),
+        plist::Value::Integer(integer) => integer.as_signed().map_or_else(
+            || integer.as_unsigned().map_or(Value::Null, Value::from),
+            Value::from,
+        ),
+        plist::Value::String(text) => Value::String(text),
+        plist::Value::Uid(uid) => json!({ "uid": uid.get() }),
+        _ => Value::Null,
+    }
+}
+
+fn plist_text(bytes: &[u8]) -> Option<String> {
+    let utf16 = |big: bool| {
+        let units: Vec<u16> = bytes[2..]
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|pair| {
+                if big {
+                    u16::from_be_bytes([pair[0], pair[1]])
+                } else {
+                    u16::from_le_bytes([pair[0], pair[1]])
+                }
+            })
+            .collect();
+        String::from_utf16(&units).ok()
+    };
+    match bytes {
+        [0xff, 0xfe, ..] => utf16(false),
+        [0xfe, 0xff, ..] => utf16(true),
+        _ => std::str::from_utf8(bytes)
+            .ok()
+            .map(|text| text.trim_start_matches('\u{feff}').to_owned()),
+    }
+}
+
+fn ascii_plist(text: &str) -> Option<plist::Value> {
+    let parse = |source: &str| {
+        plist::Value::from_reader_ascii(source.as_bytes())
+            .ok()
+            .filter(|value| matches!(value, plist::Value::Dictionary(_) | plist::Value::Array(_)))
+    };
+    parse(text).or_else(|| {
+        (text.contains('=') && text.contains(';'))
+            .then(|| parse(&format!("{{{text}\n}}")))
+            .flatten()
+    })
+}
+
+fn plist_to_json(args: &Args) -> Result<Output> {
+    let bytes = read_binary(&args.path("input")?)?;
+    let value = match plist::Value::from_reader(Cursor::new(&bytes)) {
+        Ok(value) => value,
+        Err(error) => plist_text(&bytes)
+            .filter(|text| !text.trim_start().starts_with('<'))
+            .and_then(|text| ascii_plist(&text))
+            .ok_or_else(|| unsupported(format!("not a valid property list: {error}")))?,
+    };
+    let value = from_plist(value, args.str("bytes")?);
+    let keys = value.as_object().map_or(0, serde_json::Map::len);
+    let result = render(&value, indent_unit(args)?.as_deref())?;
+    emit(
+        args,
+        result,
+        "data",
+        "json",
+        json!({ "format": "plist", "keys": keys }),
+    )
+}
+
+fn to_plist(value: &Value, path: &str) -> Result<plist::Value> {
+    Ok(match value {
+        Value::Null => {
+            return Err(invalid(format!(
+                "property lists have no null, found one at {path}; remove it or use a string"
+            )));
+        }
+        Value::Bool(flag) => plist::Value::Boolean(*flag),
+        Value::Number(number) => {
+            if let Some(signed) = number.as_i64() {
+                plist::Value::Integer(signed.into())
+            } else if let Some(unsigned) = number.as_u64() {
+                plist::Value::Integer(unsigned.into())
+            } else {
+                plist::Value::Real(number.as_f64().unwrap_or_default())
+            }
+        }
+        Value::String(text) => plist::Value::String(text.clone()),
+        Value::Array(items) => plist::Value::Array(
+            items
+                .iter()
+                .enumerate()
+                .map(|(index, item)| to_plist(item, &format!("{path}[{index}]")))
+                .collect::<Result<_>>()?,
+        ),
+        Value::Object(map) => {
+            let mut dictionary = plist::Dictionary::new();
+            for (key, item) in map {
+                drop(dictionary.insert(key.clone(), to_plist(item, &format!("{path}.{key}"))?));
+            }
+            plist::Value::Dictionary(dictionary)
+        }
+    })
+}
+
+fn json_to_plist(args: &Args) -> Result<Output> {
+    let source = parse_json(args.str("text")?)?;
+    let value = to_plist(&source, "$")?;
+    let mut bytes = Vec::new();
+    if args.str("format")? == "binary" {
+        value
+            .to_writer_binary(&mut bytes)
+            .context("failed to encode the property list")?;
+        let json_bytes = serde_json::to_string(&source)?.len();
+        return encoded_output(args, &bytes, json_bytes, "plist");
+    }
+    value
+        .to_writer_xml(&mut bytes)
+        .context("failed to encode the property list")?;
+    let text = String::from_utf8(bytes).context("the property list is not UTF-8")?;
+    emit(args, text, "data", "plist", json!({ "format": "plist" }))
 }
 
 fn column_name(mut index: usize) -> String {
@@ -940,5 +1111,82 @@ mod tests {
         assert_eq!(column_name(25), "Z");
         assert_eq!(column_name(26), "AA");
         assert_eq!(column_name(16_383), "XFD");
+    }
+
+    #[test]
+    fn plist_round_trips_through_binary_and_xml() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = json!({ "name": "Zoë", "count": -3, "big": 18446744073709551615u64, "ratio": 2.5, "on": true, "list": [1, "x"], "nested": { "a": [] } });
+        for format in ["binary", "xml"] {
+            let target = dir.path().join(format!("{format}.plist"));
+            let written = run(
+                "json-to-plist",
+                json!({ "text": source.to_string(), "format": format, "output": path_arg(&target) }),
+            )
+            .unwrap();
+            assert!(written.text.starts_with("Wrote "), "{}", written.text);
+            let bytes = fs::read(&target).unwrap();
+            assert_eq!(bytes.starts_with(b"bplist00"), format == "binary");
+            let back = run(
+                "plist-to-json",
+                json!({ "input": path_arg(&target), "indent": 0 }),
+            )
+            .unwrap();
+            assert_eq!(serde_json::from_str::<Value>(&back.text).unwrap(), source);
+        }
+        let printed = run("json-to-plist", json!({ "text": "{\"a\":1}" })).unwrap();
+        assert!(printed.text.contains("<key>a</key>"), "{}", printed.text);
+        let null = run("json-to-plist", json!({ "text": "{\"a\":[null]}" })).unwrap_err();
+        assert!(is_invalid(&null), "{null:#}");
+        assert!(null.to_string().contains("$.a[0]"), "{null}");
+    }
+
+    #[test]
+    fn plist_reads_dates_data_and_text_forms() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut dictionary = plist::Dictionary::new();
+        let date = plist::Date::from_xml_format("2024-01-01T00:00:00Z").unwrap();
+        drop(dictionary.insert("when".to_owned(), plist::Value::Date(date)));
+        drop(dictionary.insert("blob".to_owned(), plist::Value::Data(vec![0, 255])));
+        drop(dictionary.insert("ref".to_owned(), plist::Value::Uid(plist::Uid::new(7))));
+        let binary = dir.path().join("special.plist");
+        plist::Value::Dictionary(dictionary)
+            .to_file_binary(&binary)
+            .unwrap();
+        let decoded = run(
+            "plist-to-json",
+            json!({ "input": path_arg(&binary), "bytes": "hex", "indent": 0 }),
+        )
+        .unwrap();
+        assert_eq!(
+            serde_json::from_str::<Value>(&decoded.text).unwrap(),
+            json!({ "when": "2024-01-01T00:00:00Z", "blob": "00ff", "ref": { "uid": 7 } })
+        );
+        let strings = dir.path().join("Localizable.strings");
+        fs::write(&strings, "/* greeting */\n\"Hello\" = \"Bonjour\";\n").unwrap();
+        let utf16 = dir.path().join("utf16.strings");
+        let mut wide = vec![0xff, 0xfe];
+        for unit in "\"Bye\" = \"Au revoir\";".encode_utf16() {
+            wide.extend_from_slice(&unit.to_le_bytes());
+        }
+        fs::write(&utf16, wide).unwrap();
+        for (path, expected) in [
+            (&strings, json!({ "Hello": "Bonjour" })),
+            (&utf16, json!({ "Bye": "Au revoir" })),
+        ] {
+            let decoded = run(
+                "plist-to-json",
+                json!({ "input": path_arg(path), "indent": 0 }),
+            )
+            .unwrap();
+            assert_eq!(
+                serde_json::from_str::<Value>(&decoded.text).unwrap(),
+                expected
+            );
+        }
+        let junk = dir.path().join("junk.plist");
+        fs::write(&junk, "just words").unwrap();
+        let error = run("plist-to-json", json!({ "input": path_arg(&junk) })).unwrap_err();
+        assert!(is_unsupported(&error), "{error:#}");
     }
 }
