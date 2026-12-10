@@ -85,7 +85,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "remove-metadata",
             Category::Image,
-            "Remove EXIF (GPS location, camera serials, dates), XMP, IPTC, comments and text chunks from images before sharing them, without re-encoding JPEG, PNG, WebP, GIF or AVIF pixels; the orientation tag and color profile are kept unless you ask",
+            "Remove EXIF (GPS location, camera serials, dates), XMP, IPTC, comments and text chunks from images before sharing them, without re-encoding JPEG, PNG, WebP, GIF, HEIC or AVIF pixels; the orientation tag and color profile are kept unless you ask",
             strip_params,
             remove_metadata,
         )
@@ -240,8 +240,19 @@ pub fn blocks(bytes: &[u8], format: Format) -> Vec<&'static str> {
         }
         Format::Tiff => add("EXIF"),
         Format::Heic => {
-            if read_exif(bytes).is_some() {
-                add("EXIF");
+            if let Ok(metadata) = heifer::read_metadata(bytes) {
+                if metadata.exif.is_some() {
+                    add("EXIF");
+                }
+                if metadata.xmp.is_some() {
+                    add("XMP");
+                }
+                if metadata.iptc.is_some() {
+                    add("IPTC");
+                }
+                if metadata.icc_profile.is_some() {
+                    add("ICC profile");
+                }
             }
         }
         Format::Avif => {
@@ -525,6 +536,15 @@ pub fn strip_gif(bytes: &[u8]) -> Result<Vec<u8>> {
     Ok(out)
 }
 
+fn strip_heic(bytes: &[u8]) -> Result<Vec<u8>> {
+    let mut patch = heifer::MetadataPatch::default();
+    patch.exif = heifer::MetadataAction::Remove;
+    patch.xmp = heifer::MetadataAction::Remove;
+    patch.iptc = heifer::MetadataAction::Remove;
+    heifer::remux_metadata(bytes, &patch)
+        .map_err(|error| unsupported_input(format!("cannot clean HEIC: {error}")))
+}
+
 pub fn strip(
     bytes: &[u8],
     format: Format,
@@ -546,7 +566,8 @@ pub fn strip(
         | Format::Farbfeld
         | Format::Dds => (bytes.to_vec(), true),
         Format::Avif => (super::avif_meta::strip(bytes, keep_icc)?, true),
-        Format::Heic | Format::Psd | Format::Jpeg2000 | Format::Exr | Format::Icns => {
+        Format::Heic => (strip_heic(bytes)?, true),
+        Format::Psd | Format::Jpeg2000 | Format::Exr | Format::Icns => {
             return Err(crate::spec::unsupported(format!(
                 "metadata cannot be removed from {} files in place; convert them with image-convert to PNG or JPEG first",
                 format.name().to_ascii_uppercase()

@@ -19,7 +19,8 @@ use crate::spec::{Args, choice, files, flag, int, list, out, short};
 use crate::{aliases, examples, params};
 
 const FORMATS: &[&str] = &[
-    "png", "jpeg", "webp", "gif", "bmp", "tiff", "ico", "qoi", "tga", "pnm", "hdr", "farbfeld",
+    "png", "jpeg", "webp", "heic", "avif", "gif", "bmp", "tiff", "ico", "qoi", "tga", "pnm", "hdr",
+    "farbfeld",
 ];
 const ICO_SIZES: [u32; 7] = [16, 24, 32, 48, 64, 128, 256];
 
@@ -28,11 +29,11 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "image-convert",
             Category::Image,
-            "Convert images between PNG, JPEG, WebP (lossless), GIF, BMP, TIFF, ICO, QOI, TGA, PNM, HDR and farbfeld (AVIF and DDS are read too), optionally shrinking them; animated GIF, WebP and PNG stay animated when written as GIF or PNG",
+            "Convert images between PNG, JPEG, WebP (lossless), HEIC, AVIF, GIF, BMP, TIFF, ICO, QOI, TGA, PNM, HDR and farbfeld (PSD, JPEG 2000, OpenEXR and DDS are read too), optionally shrinking them; animated GIF, WebP and PNG stay animated when written as GIF or PNG",
             params![
                 files("input", "Images to convert").pos(),
                 choice("format", "Target format", FORMATS),
-                int("quality", "JPEG quality", 1, 100).default("90"),
+                int("quality", "Quality for JPEG (default 90), HEIC and AVIF (default 80)", 1, 100).optional(),
                 short("background", "Color behind transparent areas when the target has no alpha (JPEG)").len(1, 32).default("white"),
                 int("max_width", "Shrink wider images to this width, keeping the aspect ratio", 1, 20_000).optional(),
                 int("max_height", "Shrink taller images to this height, keeping the aspect ratio", 1, 20_000).optional(),
@@ -44,6 +45,7 @@ pub fn tools() -> Vec<Tool> {
             example("PNG to lossless WebP", r##"{"input":["{image}"],"format":"webp","output":"{out}/photo.webp"}"##).expect("webp: lossless"),
             example("Batch to JPEG, at most 400 pixels wide", r##"{"input":["{image}","{alpha}"],"format":"jpeg","max_width":400,"output":"{out}"}"##).expect("400x250"),
             example("JPEG to Targa", r##"{"input":["{photo}"],"format":"tga","output":"{out}/photo.tga"}"##).expect("format: tga"),
+            example("PNG to HEIC, keeping transparency", r##"{"input":["{alpha}"],"format":"heic","output":"{out}/alpha.heic"}"##).expect("format: heic"),
             example("AVIF to JPEG", r##"{"input":["{avif}"],"format":"jpeg","output":"{out}/avif.jpg"}"##).expect("width: 64"),
         ])
         .writes()
@@ -69,7 +71,15 @@ pub fn tools() -> Vec<Tool> {
             alias("avif-to-png", "Convert AVIF images to PNG, keeping transparency").preset(&[("format", "png")]),
             alias("png-to-qoi", "Convert PNG images to QOI").preset(&[("format", "qoi")]),
             alias("heic-to-jpg", "Convert iPhone HEIC/HEIF photos to JPEG").preset(&[("format", "jpeg")]),
-            alias("heic-to-png", "Convert iPhone HEIC/HEIF photos to PNG").preset(&[("format", "png")]),
+            alias("heic-to-png", "Convert iPhone HEIC/HEIF photos to PNG, keeping transparency").preset(&[("format", "png")]),
+            alias("heic-to-webp", "Convert iPhone HEIC/HEIF photos to lossless WebP").preset(&[("format", "webp")]),
+            alias("jpg-to-heic", "Convert JPEG photos to HEIC, the iPhone and Mac photo format").preset(&[("format", "heic")]),
+            alias("png-to-heic", "Convert PNG images to HEIC, keeping transparency").preset(&[("format", "heic")]),
+            alias("jpg-to-avif", "Convert JPEG photos to AVIF").preset(&[("format", "avif")]),
+            alias("png-to-avif", "Convert PNG images to AVIF, keeping transparency").preset(&[("format", "avif")]),
+            alias("webp-to-avif", "Convert WebP images to AVIF").preset(&[("format", "avif")]),
+            alias("heic-to-avif", "Convert HEIC photos to AVIF").preset(&[("format", "avif")]),
+            alias("avif-to-heic", "Convert AVIF images to HEIC").preset(&[("format", "heic")]),
             alias("psd-to-png", "Convert Photoshop PSD files (the flattened image) to PNG").preset(&[("format", "png")]),
             alias("jp2-to-png", "Convert JPEG 2000 images to PNG").preset(&[("format", "png")]),
             alias("exr-to-png", "Convert OpenEXR images to 16-bit sRGB PNG").preset(&[("format", "png")]),
@@ -78,12 +88,12 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "image-compress",
             Category::Image,
-            "Shrink image files: re-encode JPEG at a chosen quality, recompress PNG losslessly or reduce it to a palette, optionally downscale",
+            "Shrink image files: re-encode JPEG, HEIC or AVIF at a chosen quality, recompress PNG losslessly or reduce it to a palette, optionally downscale",
             params![
                 files("input", "Images to compress").pos(),
-                int("quality", "JPEG quality; lower means smaller files", 1, 100).default("80"),
+                int("quality", "JPEG, HEIC and AVIF quality; lower means smaller files", 1, 100).default("80"),
                 int("colors", "Reduce PNG output to this many colors (lossy, much smaller)", 2, 256).optional(),
-                choice("format", "Output format; keep leaves each file in its own format", &["keep", "jpeg", "png", "webp"]).default("keep"),
+                choice("format", "Output format; keep leaves each file in its own format", &["keep", "jpeg", "png", "webp", "heic", "avif"]).default("keep"),
                 int("max_width", "Shrink wider images to this width", 1, 20_000).optional(),
                 int("max_height", "Shrink taller images to this height", 1, 20_000).optional(),
                 flag("allow_larger", "Write the re-encoded file even when it is larger than the original"),
@@ -133,7 +143,14 @@ fn shrink(image: DynamicImage, args: &Args) -> DynamicImage {
 fn image_convert(args: &Args) -> Result<Output> {
     let format = Format::from_name(args.str("format")?).context("unknown format")?;
     let options = Encoding {
-        quality: args.int("quality")? as u8,
+        quality: Some(args.opt_int("quality").map_or(
+            if matches!(format, Format::Heic | Format::Avif) {
+                super::common::HEIF_QUALITY
+            } else {
+                90
+            },
+            |quality| quality as u8,
+        )),
         background: color_arg(args, "background", "white")?,
         best: false,
     };
@@ -266,7 +283,12 @@ fn image_compress(args: &Args) -> Result<Output> {
         let format = match wanted {
             "keep" => {
                 let base = match detected {
-                    Format::Jpeg | Format::Png | Format::Webp | Format::Gif => detected,
+                    Format::Jpeg
+                    | Format::Png
+                    | Format::Webp
+                    | Format::Gif
+                    | Format::Heic
+                    | Format::Avif => detected,
                     _ => Format::Png,
                 };
                 if inputs.len() == 1 {
@@ -289,7 +311,7 @@ fn image_compress(args: &Args) -> Result<Output> {
     };
     let targets = output::targets(args, &inputs, "compressed", &ext_of)?;
     let options = Encoding {
-        quality: args.int("quality")? as u8,
+        quality: Some(args.int("quality")? as u8),
         background: color_arg(args, "background", "white")?,
         best: true,
     };

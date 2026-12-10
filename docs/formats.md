@@ -21,8 +21,8 @@ Image tools detect the format from the file content. Most of them keep the input
 | Radiance HDR | `.hdr` | yes | yes | 32-bit float |
 | farbfeld | `.ff` | yes | 16-bit sources only | Writing an 8-bit image to farbfeld currently fails |
 | DDS | `.dds` | yes | no | Read only |
-| AVIF | `.avif` | yes | no | Read only; 8, 10 and 12-bit, grids, alpha and rotation |
-| HEIC / HEIF | `.heic`, `.heif` | yes | no | Read only. iPhone photos, including grid-tiled images, 10-bit, `irot`/`imir`/`clap` transforms and Display P3, which is converted to sRGB. 4:4:4 HEIC is not decoded |
+| AVIF | `.avif` | yes | yes | 8, 10 and 12-bit, grids, alpha and rotation. Written lossy with `--quality` (default 80), alpha kept |
+| HEIC / HEIF | `.heic`, `.heif`, `.hif` | yes | yes | iPhone and Mac photos, including grid-tiled images, overlays, 8 to 12-bit, 4:0:0 to 4:4:4, alpha, `irot`/`imir`/`clap` transforms, `.heics` sequences (the first image) and HDR photos (the standard-range image); ICC profiles such as Display P3 are converted to sRGB. Written lossy with `--quality` (default 80), alpha kept, 10-bit for 16-bit sources |
 | PSD | `.psd`, `.psb` | yes | no | Read only: the flattened composite image (raw or RLE, 8, 16 or 32-bit, gray, indexed, RGB or CMYK). Layers are not read, and a file saved without "Maximize compatibility" has no composite |
 | JPEG 2000 | `.jp2`, `.j2k`, `.j2c` | yes | no | Read only |
 | OpenEXR | `.exr` | yes | no | Read only; linear light is converted to 16-bit sRGB |
@@ -37,13 +37,13 @@ Metadata:
 
 | Tool | Formats | What it does |
 | --- | --- | --- |
-| [`remove-metadata`](tools/image.md#remove-metadata) | JPEG, PNG, WebP, GIF | Removes EXIF, XMP, IPTC, comments and text chunks without re-encoding the pixels |
+| [`remove-metadata`](tools/image.md#remove-metadata) | JPEG, PNG, WebP, GIF, HEIC, AVIF | Removes EXIF, XMP, IPTC, comments and text chunks without re-encoding the pixels |
 | [`exif-remover`](tools/security.md#exif-remover) | photos | Strips GPS, serial numbers and all other EXIF/XMP losslessly |
 | [`exif-viewer`](tools/security.md#exif-viewer), [`image-metadata`](tools/image.md#image-metadata) | readable formats | Show EXIF fields and other embedded metadata |
 
 Tools that re-encode pixels (resize, compress, convert, filters) do not carry EXIF over to the output.
 
-Not supported: AVIF, HEIC, JPEG 2000, PSD, OpenEXR and ICNS output, JPEG XL, and camera RAW (CR2, NEF, ARW, DNG). [`remove-metadata`](tools/image.md#remove-metadata) refuses HEIC, PSD, JPEG 2000, OpenEXR and ICNS; convert them first. Lossy WebP output does not exist. Image tools such as `image-resize` do not read SVG; render it with [`svg-to-png`](tools/design.md#svg-to-png) first.
+Not supported: JPEG 2000, PSD, OpenEXR and ICNS output, JPEG XL, and camera RAW (CR2, NEF, ARW, DNG). [`remove-metadata`](tools/image.md#remove-metadata) refuses PSD, JPEG 2000, OpenEXR and ICNS; convert them first. Lossy WebP output does not exist. Image tools such as `image-resize` do not read SVG; render it with [`svg-to-png`](tools/design.md#svg-to-png) first.
 
 ## SVG
 

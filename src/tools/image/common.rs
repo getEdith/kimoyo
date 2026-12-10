@@ -23,6 +23,7 @@ use crate::output::{self, Output};
 use crate::spec::{Args, Invalid};
 
 pub const JPEG_QUALITY: u8 = 92;
+pub const HEIF_QUALITY: u8 = 80;
 pub const OUT_HELP: &str = "Output file, or a folder when several inputs are given";
 
 pub fn invalid(message: impl Into<String>) -> anyhow::Error {
@@ -57,7 +58,8 @@ pub enum Format {
 }
 
 pub const READABLE: &str = "PNG, JPEG, WebP, AVIF, HEIC/HEIF, GIF, BMP, TIFF, ICO, ICNS, PSD, JPEG 2000, OpenEXR, QOI, TGA, PNM, HDR, farbfeld or DDS";
-pub const WRITABLE: &str = "png, jpg, webp, gif, bmp, tiff, ico, qoi, tga, ppm, hdr or ff";
+pub const WRITABLE: &str =
+    "png, jpg, webp, heic, avif, gif, bmp, tiff, ico, qoi, tga, ppm, hdr or ff";
 
 impl Format {
     pub fn from_image(format: ImageFormat) -> Option<Self> {
@@ -168,13 +170,7 @@ impl Format {
     pub const fn writable(self) -> bool {
         !matches!(
             self,
-            Self::Dds
-                | Self::Avif
-                | Self::Heic
-                | Self::Psd
-                | Self::Jpeg2000
-                | Self::Exr
-                | Self::Icns
+            Self::Dds | Self::Psd | Self::Jpeg2000 | Self::Exr | Self::Icns
         )
     }
 
@@ -520,7 +516,7 @@ fn write_with(image: &DynamicImage, format: ImageFormat) -> image::ImageResult<V
 
 #[derive(Debug, Clone, Copy)]
 pub struct Encoding {
-    pub quality: u8,
+    pub quality: Option<u8>,
     pub background: Rgba<u8>,
     pub best: bool,
 }
@@ -528,7 +524,7 @@ pub struct Encoding {
 impl Default for Encoding {
     fn default() -> Self {
         Self {
-            quality: JPEG_QUALITY,
+            quality: None,
             background: Rgba([255, 255, 255, 255]),
             best: false,
         }
@@ -541,8 +537,10 @@ pub fn encode(image: &DynamicImage, format: Format, options: Encoding) -> Result
     let failed = || format!("failed to encode {} image", format.name());
     match format {
         Format::Jpeg => {
-            let mut encoder =
-                JpegEncoder::new_with_quality(&mut bytes, options.quality.clamp(1, 100));
+            let mut encoder = JpegEncoder::new_with_quality(
+                &mut bytes,
+                options.quality.unwrap_or(JPEG_QUALITY).clamp(1, 100),
+            );
             match image {
                 DynamicImage::ImageRgb8(rgb) => encoder.encode_image(rgb),
                 DynamicImage::ImageLuma8(gray) => encoder.encode_image(gray),
@@ -622,13 +620,16 @@ pub fn encode(image: &DynamicImage, format: Format, options: Encoding) -> Result
             bytes = write_with(&DynamicImage::ImageRgb32F(linear), ImageFormat::Hdr)
                 .with_context(failed)?;
         }
-        Format::Dds
-        | Format::Avif
-        | Format::Heic
-        | Format::Psd
-        | Format::Jpeg2000
-        | Format::Exr
-        | Format::Icns => {
+        Format::Heic | Format::Avif => {
+            let codec = if format == Format::Heic {
+                heifer::EncodeCodec::Hevc
+            } else {
+                heifer::EncodeCodec::Av1
+            };
+            bytes = formats::heif_encode(image, codec, options.quality.unwrap_or(HEIF_QUALITY))
+                .with_context(failed)?;
+        }
+        Format::Dds | Format::Psd | Format::Jpeg2000 | Format::Exr | Format::Icns => {
             return Err(invalid(format!(
                 "{} can be read but not written; use one of {WRITABLE}",
                 format.name().to_ascii_uppercase()
