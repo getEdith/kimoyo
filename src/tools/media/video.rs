@@ -50,7 +50,7 @@ pub fn tools() -> Vec<Tool> {
             "Extract the audio from an MP4, MOV, MKV, WebM or AVI video as WAV, FLAC, AIFF, MP3, AAC (M4A), Opus or Ogg Vorbis, copying the original stream when it already has that codec",
             params![
                 file("input", "Video file: MP4, MOV, M4V, 3GP, MKV, WebM or AVI").pos(),
-                choice("format", "Output format; m4a/aac, mp3 and opus copy the original audio without re-encoding when the video already holds AAC, MP3 or Opus and no fades or bitrate are asked for, everything else is decoded and encoded; defaults to the output extension, otherwise WAV", &["wav", "flac", "aiff", "mp3", "aac", "m4a", "opus", "ogg"]).optional(),
+                choice("format", "Output format; m4a/aac, mp3 and opus copy the original audio without re-encoding when the video already holds AAC, MP3 or Opus and no fades or bitrate are asked for, everything else is decoded and encoded; alac writes Apple Lossless; defaults to the output extension, otherwise WAV", &["wav", "flac", "aiff", "alac", "mp3", "aac", "m4a", "opus", "ogg"]).optional(),
                 BITS,
                 BITRATE,
                 float("start", "Start time in seconds", 0.0, SECONDS_MAX).default("0"),

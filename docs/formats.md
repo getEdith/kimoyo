@@ -134,19 +134,20 @@ Encoding:
 | WAV | PCM 16-bit, 24-bit, 32-bit float | `--bits` | Every tool that writes audio |
 | FLAC | FLAC 16-bit, 24-bit | `--bits` | Every tool that writes audio |
 | AIFF | PCM 16-bit, 24-bit | `--bits` | Every tool that writes audio |
+| ALAC | Apple Lossless 16-bit in M4A (`--format alac`) | none, lossless | Every tool that writes audio |
 | MP3 | MPEG-1/2 Layer III, CBR, with a LAME gapless tag | `--bitrate`, default 192 kbps stereo, 96 mono | Every tool that writes audio |
 | M4A | AAC-LC in MP4, with an edit list for exact length | `--bitrate`, default 160 kbps stereo, 80 mono | Every tool that writes audio |
 | AAC | AAC-LC in raw ADTS (`.aac`) | `--bitrate`, as M4A | Every tool that writes audio |
 | Opus | Opus in Ogg (`.opus`, or `.ogg` with `--format opus`), exact length | `--bitrate`, default 128 kbps stereo, 64 mono | Every tool that writes audio |
 | Ogg Vorbis | Vorbis in Ogg (`.ogg`) | `--bitrate` (nominal), default 160 kbps stereo, 80 mono | Every tool that writes audio |
 
-The output format comes from `--format` (`wav`, `flac`, `aiff`, `mp3`, `aac`, `m4a`, `opus`, `ogg`) or the `-o` extension (`.wav`, `.flac`, `.aiff`, `.aif`, `.mp3`, `.m4a`, `.aac`, `.opus`, `.ogg`); without either it is WAV. `--format aac` writes M4A unless the output ends in `.aac`. `--bits auto` keeps the source depth where it can and uses 16-bit for lossy sources; `--bits` only applies to WAV, FLAC and AIFF and `--bitrate` only to the lossy formats. `--rate` on [`audio-converter`](tools/media.md#audio-converter) resamples, and a rate a codec cannot store (for example 96 kHz to MP3, or 44.1 kHz to Opus) is resampled to the nearest one it can (48 kHz for both).
+The output format comes from `--format` (`wav`, `flac`, `aiff`, `alac`, `mp3`, `aac`, `m4a`, `opus`, `ogg`) or the `-o` extension (`.wav`, `.flac`, `.aiff`, `.aif`, `.mp3`, `.m4a`, `.aac`, `.opus`, `.ogg`); without either it is WAV. `--format aac` writes M4A unless the output ends in `.aac`, and a `.m4a` output holds AAC unless `--format alac` is given. `--bits auto` keeps the source depth where it can and uses 16-bit for lossy sources; `--bits` only applies to WAV, FLAC and AIFF and `--bitrate` only to the lossy formats. `--rate` on [`audio-converter`](tools/media.md#audio-converter) resamples, and a rate a codec cannot store (for example 96 kHz to MP3, or 44.1 kHz to Opus) is resampled to the nearest one it can (48 kHz for both).
 
 [`extract-audio`](tools/media.md#extract-audio) copies the original stream without re-encoding when the requested format matches it: `m4a`/`aac` for AAC (and ALAC, AC-3 or Opus inside MP4), `mp3` for MP3 and `opus` for Opus, from MP4, MOV, MKV, WebM or AVI. Fades or a `--bitrate` force re-encoding.
 
 [`audio-tags`](tools/media.md#audio-tags) reads and writes title, artist, album, album artist, genre, comment, year, track and cover art as ID3v2 (MP3, WAV, AIFF), MP4 ilst (M4A), Vorbis comments (FLAC, Ogg, Opus) and APE (WavPack).
 
-Not supported: decoding WMA, AC-3, DTS, hybrid WavPack and the other formats in the last row of the decoding table. MP3 holds at most 2 channels, AAC at most 6 and Opus at most 8. FLAC and AIFF cannot hold 32-bit float samples.
+Not supported: decoding WMA, AC-3, DTS, hybrid WavPack and the other formats in the last row of the decoding table. MP3 holds at most 2 channels, AAC at most 6, and Opus and ALAC at most 8. FLAC and AIFF cannot hold 32-bit float samples, and ALAC output is 16-bit only. Writing CAF is not supported.
 
 ## Video
 

@@ -298,3 +298,44 @@ fn apple_audio_decodes_to_its_exact_length() {
         assert!(snr > floor, "{name} is {snr:.1} dB from the source tone");
     }
 }
+
+#[test]
+fn alac_output_is_lossless() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("noise.wav");
+    let spec = hound::WavSpec {
+        channels: 2,
+        sample_rate: 44_100,
+        bits_per_sample: 16,
+        sample_format: hound::SampleFormat::Int,
+    };
+    let mut writer = hound::WavWriter::create(&source, spec).unwrap();
+    let mut state = 12_345u32;
+    let mut original = Vec::new();
+    for _ in 0..10_000 * 2 {
+        state = state.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+        let sample = ((state >> 16) as i16) / 4;
+        original.push(sample);
+        writer.write_sample(sample).unwrap();
+    }
+    writer.finalize().unwrap();
+    let alac = dir.path().join("noise.m4a");
+    let written = ok(
+        "audio-to-alac",
+        json!({ "input": text(&source), "output": text(&alac) }),
+    );
+    assert_eq!(written.data["format"], "ALAC 16-bit");
+    let info = ok("audio-info", json!({ "input": text(&alac) }));
+    assert_eq!(info.data["codec"], "ALAC");
+    let back = dir.path().join("back.wav");
+    ok(
+        "audio-converter",
+        json!({ "input": text(&alac), "format": "wav", "output": text(&back) }),
+    );
+    let decoded: Vec<i16> = hound::WavReader::open(&back)
+        .unwrap()
+        .samples::<i16>()
+        .map(Result::unwrap)
+        .collect();
+    assert_eq!(decoded, original);
+}

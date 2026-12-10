@@ -37,6 +37,7 @@ x86_64-pc-windows-msvc = { pkg-url = "{ repo }/releases/download/v{ version }/ki
 [dependencies]
 ab_glyph = { version = "0.2", default-features = false, features = ["std"] }
 aes-gcm = { version = "0.11", default-features = false, features = ["aes"] }
+alac-encoder = { version = "0.3", default-features = false }
 anyhow = "1.0"
 argon2 = { version = "0.6", default-features = false, features = ["alloc", "password-hash"] }
 av1oxide = { version = "0.6", default-features = false, features = ["std"] }

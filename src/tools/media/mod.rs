@@ -1,3 +1,4 @@
+mod alac;
 mod analyze;
 mod arrange;
 mod avi;

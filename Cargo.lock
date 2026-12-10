@@ -71,6 +71,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "alac-encoder"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0a32a4e6eec2ede679898711c25120685f4cd472be57be0b98642312232b9f29"
+dependencies = [
+ "log",
+]
+
+[[package]]
 name = "alloc-no-stdlib"
 version = "2.0.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2667,6 +2676,7 @@ version = "0.3.2"
 dependencies = [
  "ab_glyph",
  "aes-gcm",
+ "alac-encoder",
  "anyhow",
  "argon2",
  "av1oxide",

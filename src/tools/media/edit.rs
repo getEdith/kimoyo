@@ -287,6 +287,7 @@ pub fn tools() -> Vec<Tool> {
             example("Convert to MP3 at 128 kbps", r##"{"input":"{wav}","bitrate":128,"output":"{out}/voice.mp3"}"##).expect("format: MP3 128 kbps"),
             example("Convert to AAC in M4A", r##"{"input":"{wav}","format":"aac","output":"{out}/voice.m4a"}"##).expect("format: M4A AAC"),
             example("Convert to Opus", r##"{"input":"{wav}","output":"{out}/voice.opus"}"##).expect("format: Opus"),
+            example("Apple Lossless (ALAC)", r##"{"input":"{wav}","format":"alac","output":"{out}/voice-lossless.m4a"}"##).expect("format: ALAC 16-bit"),
         ])
         .writes()
         .aliases(aliases![
@@ -307,6 +308,9 @@ pub fn tools() -> Vec<Tool> {
             alias("ogg-to-mp3", "Convert Ogg Vorbis or Opus to MP3").preset(&[("format", "mp3")]),
             alias("audio-to-aac", "Convert any audio to AAC in an M4A file").preset(&[("format", "aac")]),
             alias("audio-to-m4a", "Convert any audio to AAC in an M4A file").preset(&[("format", "m4a")]),
+            alias("audio-to-alac", "Convert any audio to Apple Lossless (ALAC) in an M4A file").preset(&[("format", "alac")]),
+            alias("flac-to-alac", "Convert FLAC to Apple Lossless for Apple Music and iTunes").preset(&[("format", "alac")]),
+            alias("caf-to-wav", "Convert Core Audio (CAF) files, such as iMessage voice notes, to WAV").preset(&[("format", "wav")]),
             alias("wav-to-m4a", "Compress WAV to AAC in an M4A file").preset(&[("format", "m4a")]),
             alias("mp3-to-m4a", "Convert MP3 to AAC in an M4A file").preset(&[("format", "m4a")]),
             alias("audio-to-opus", "Convert any audio to Opus").preset(&[("format", "opus")]),
