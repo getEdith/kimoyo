@@ -16,19 +16,19 @@ use crate::spec::{Args, Param, choice, float, int, out};
 use crate::{aliases, examples, params};
 
 const VIDEO_OUTS: [&str; 3] = ["mp4", "mov", "m4v"];
-const QUALITY: Param = choice(
+pub(super) const QUALITY: Param = choice(
     "quality",
     "Picture quality; higher keeps more detail and makes larger files",
     &["best", "high", "medium", "low"],
 )
 .default("high");
-const SPEED: Param = choice(
+pub(super) const SPEED: Param = choice(
     "speed",
     "Encoder effort: fast, balanced, or quality (slowest, smallest files)",
     &["fast", "balanced", "quality"],
 )
 .default("balanced");
-const AUDIO: Param = choice(
+pub(super) const AUDIO: Param = choice(
     "audio",
     "keep copies the soundtrack without re-encoding; drop removes it",
     &["keep", "drop"],
@@ -152,7 +152,7 @@ pub fn tools() -> Vec<Tool> {
     ]
 }
 
-fn qp_of(quality: &str) -> u8 {
+pub(super) fn qp_of(quality: &str) -> u8 {
     match quality {
         "best" => 18,
         "high" => 22,
@@ -161,14 +161,15 @@ fn qp_of(quality: &str) -> u8 {
     }
 }
 
-fn even(value: f64) -> usize {
+pub(super) fn even(value: f64) -> usize {
     ((value / 2.0).round() as usize * 2).max(2)
 }
 
-struct Geometry {
-    crop: Option<(usize, usize, usize, usize)>,
-    width: usize,
-    height: usize,
+pub(super) struct Geometry {
+    pub crop: Option<(usize, usize, usize, usize)>,
+    pub width: usize,
+    pub height: usize,
+    pub overlay: Option<std::sync::Arc<super::overlay::Overlay>>,
 }
 
 fn check_size(width: usize, height: usize) -> Result<()> {
@@ -190,7 +191,7 @@ fn output_ext(args: &Args) -> Option<String> {
         .map(|ext| ext.to_string_lossy().to_ascii_lowercase())
 }
 
-fn container(args: &Args, clip: &Clip, explicit: Option<&str>) -> Result<String> {
+pub(super) fn container(args: &Args, clip: &Clip, explicit: Option<&str>) -> Result<String> {
     if let Some(format) = explicit {
         if let Some(ext) = output_ext(args).filter(|ext| ext != format) {
             return Err(invalid(format!(
@@ -211,7 +212,7 @@ fn container(args: &Args, clip: &Clip, explicit: Option<&str>) -> Result<String>
     Ok(if keep && awkward { "mov" } else { "mp4" }.to_owned())
 }
 
-fn reencode(
+pub(super) fn reencode(
     args: &Args,
     clip: &Clip,
     geometry: &Geometry,
@@ -260,12 +261,17 @@ fn reencode(
     let color = clip.color;
     let crop = geometry.crop;
     let (width, height) = (geometry.width, geometry.height);
+    let overlay = geometry.overlay.clone();
     let shape = move |picture: Picture| -> Result<Picture> {
         let picture = match crop {
             Some((x, y, w, h)) => picture.crop(x, y, w, h),
             None => picture,
         };
-        picture.limited(color).scaled(width, height)
+        let mut picture = picture.limited(color).scaled(width, height)?;
+        if let Some(overlay) = &overlay {
+            overlay.apply(&mut picture);
+        }
+        Ok(picture)
     };
     let segments = clip.run(&jobs, workers, &|index, frames: &mut Frames<'_>| {
         encode_segment(frames, &encode, parts.path(index)?, &shape)
@@ -310,7 +316,7 @@ fn reencode(
     ))
 }
 
-fn finish(result: Result<(PathBuf, Value)>) -> Result<Output> {
+pub(super) fn finish(result: Result<(PathBuf, Value)>) -> Result<Output> {
     let (path, extra) = result?;
     Ok(Output::written(&[path], extra))
 }
@@ -383,6 +389,7 @@ fn video_crop(args: &Args) -> Result<Output> {
         crop: Some((x, y, width, height)),
         width,
         height,
+        overlay: None,
     };
     let format = container(args, &clip, None)?;
     let qp = qp_of(args.str("quality")?);
@@ -439,6 +446,7 @@ fn video_resize(args: &Args) -> Result<Output> {
         crop,
         width,
         height,
+        overlay: None,
     };
     let format = container(args, &clip, None)?;
     let qp = qp_of(args.str("quality")?);
@@ -470,6 +478,7 @@ fn video_compress(args: &Args) -> Result<Output> {
         crop: None,
         width,
         height,
+        overlay: None,
     };
     let quality = args.str("quality")?;
     let bitrate = if let Some(kbps) = args.opt_int("bitrate") {
@@ -558,6 +567,7 @@ fn video_converter(args: &Args) -> Result<Output> {
                 crop: None,
                 width: (clip.width & !1).max(2),
                 height: (clip.height & !1).max(2),
+                overlay: None,
             };
             let qp = qp_of(args.str("quality")?);
             finish(reencode(

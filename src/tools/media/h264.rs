@@ -1404,6 +1404,15 @@ pub fn encode_segment(
     part: &Path,
     shape: &(dyn Fn(Picture) -> Result<Picture> + Sync),
 ) -> Result<Segment> {
+    encode_pictures(&mut || frames.next(), settings, part, shape)
+}
+
+pub fn encode_pictures(
+    next: &mut dyn FnMut() -> Result<Option<(usize, Picture)>>,
+    settings: &Settings,
+    part: &Path,
+    shape: &(dyn Fn(Picture) -> Result<Picture> + Sync),
+) -> Result<Segment> {
     let mut config = EncoderConfig::new(settings.width, settings.height);
     config.preset = settings.preset;
     config.qp = settings.qp;
@@ -1432,7 +1441,7 @@ pub fn encode_segment(
         sps: Vec::new(),
         pps: Vec::new(),
     };
-    while let Some((index, picture)) = frames.next()? {
+    while let Some((index, picture)) = next()? {
         let picture = shape(picture)?;
         let planes = YuvPlanes::new(
             settings.width,
@@ -1665,6 +1674,20 @@ pub fn write_movie(
     target: &Path,
     mov: bool,
 ) -> Result<Written> {
+    write_timed(clip, segments, size, audio, target, mov, &|index| {
+        (clip.pts[index], clip.sample_seconds(index))
+    })
+}
+
+pub fn write_timed(
+    clip: &Clip,
+    segments: &[Segment],
+    size: (usize, usize),
+    audio: Vec<OutTrack>,
+    target: &Path,
+    mov: bool,
+    timing: &dyn Fn(usize) -> (f64, f64),
+) -> Result<Written> {
     let first = segments
         .iter()
         .find(|segment| !segment.sps.is_empty())
@@ -1688,7 +1711,7 @@ pub fn write_movie(
         let mut offset = 0u64;
         for &(bytes, sync, index) in &segment.samples {
             entries.push((
-                clip.pts[index],
+                timing(index).0,
                 bytes,
                 sync,
                 mp4::from_source(part + 1, offset),
@@ -1703,7 +1726,7 @@ pub fn write_movie(
         .rev()
         .find_map(|segment| segment.samples.last())
         .map_or(0, |sample| sample.2);
-    let tail = ((clip.sample_seconds(last_index) * f64::from(timescale)).round() as u64).max(1);
+    let tail = ((timing(last_index).1 * f64::from(timescale)).round() as u64).max(1);
     let mut samples = Vec::with_capacity(entries.len());
     for (position, entry) in entries.iter().enumerate() {
         let start = ticks(entry.0);

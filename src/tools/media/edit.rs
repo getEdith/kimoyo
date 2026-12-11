@@ -435,12 +435,12 @@ fn audio_volume(args: &Args) -> Result<Output> {
     Ok(written(&result.summary, json!({ "gain_db": gain_db })))
 }
 
-struct Measure {
-    peak: f64,
-    loudness: Option<f64>,
+pub(super) struct Measure {
+    pub peak: f64,
+    pub loudness: Option<f64>,
 }
 
-fn measure(source: &mut Source, loudness: bool) -> Result<Measure> {
+pub(super) fn measure(source: &mut Source, loudness: bool) -> Result<Measure> {
     let mut meter = if loudness {
         Some(
             EbuR128::new(source.channels as u32, source.rate, Mode::I)

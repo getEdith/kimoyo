@@ -381,7 +381,7 @@ fn mp4a_entry(rate: u32, channels: u16, kbps: u32, config: &[u8]) -> Node {
     Node::leaf(*b"mp4a", entry)
 }
 
-fn mvhd(timescale: u32, next_track: u32) -> Node {
+pub(super) fn mvhd(timescale: u32, next_track: u32) -> Node {
     let now = mp4::now_1904() as u32;
     let mut body = vec![0, 0, 0, 0];
     body.extend_from_slice(&now.to_be_bytes());
