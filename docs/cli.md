@@ -10,6 +10,8 @@ Every Kimoyo tool is a subcommand of one binary: `kimoyo <tool> [arguments]`. Al
 | `kimoyo search <words>...` | Finds tools and aliases by keywords, best matches first |
 | `kimoyo describe <tool>` | Shows a tool's parameters, types and defaults; with `--json`, its full JSON Schema and examples |
 | `kimoyo <tool> --help` | Shows the arguments of one tool, with types, ranges and choices |
+| `kimoyo run <tool>` | Runs a tool with JSON arguments and streams progress and the result as JSON lines; see [Apps that run Kimoyo](#apps-that-run-kimoyo) |
+| `kimoyo catalog` | Prints every tool with its parameters as one JSON document; see [Apps that run Kimoyo](#apps-that-run-kimoyo) |
 | `kimoyo mcp` | Serves the tools to an AI agent over MCP; see [MCP server](mcp.md) |
 | `kimoyo mcp install` | Connects the AI agents installed on this machine; see [Agent setup](agents.md) |
 | `kimoyo completions <shell>` | Prints a completion script for `bash`, `elvish`, `fish`, `powershell` or `zsh` |
@@ -159,6 +161,28 @@ Tools that return text put it under `result`. Errors with `--json` print `{"erro
 
 `kimoyo list --json`, `kimoyo search <words> --json` and `kimoyo describe <tool> --json` return machine-readable listings and schemas.
 
+## Apps that run Kimoyo
+
+Apps that use Kimoyo as their engine call two commands with stable, versioned output.
+
+`kimoyo catalog` prints one JSON document: `protocol` (the format version, currently `1`), `version`, the `categories`, and every tool with its `name`, `title`, `category`, `summary`, `workspace`, `writes_files`, `network`, `terminal`, `input` (the main input parameter, if any), `input_mode` (`file`, or `text` for tools that read text and also take it from a file through `input_file_key`), `input_min`, `input_max`, `accepts` (file extensions the main input takes, `*` for any), `params` (each with `name`, `label`, `help`, `kind`, `required`, `default`, bounds or `options`, and `positional`), `input_schema`, `result_fields` and `aliases`.
+
+`kimoyo run <tool>` takes the arguments as a JSON object, from `--args` or standard input, and prints one JSON object per line:
+
+```bash
+echo '{"input": "clip.webm", "output": "clip.mp4"}' | kimoyo run video-converter
+```
+
+```json
+{"event":"started","tool":"video-converter"}
+{"event":"progress","done":12,"total":48,"message":"12 of 48 frames"}
+{"event":"result","text":"Wrote clip.mp4 (210.4 KB) in 1.21s","data":{"files":[{"path":"clip.mp4","bytes":215449}],"elapsed_ms":1210.5},"files":["clip.mp4"]}
+```
+
+The first line is `started` once the run can be cancelled, and the last line is always a `result` or an `error` with a `kind` of `invalid`, `unsupported`, `cancelled` or `failed` and a `message`, and the exit code matches the kind. `SIGINT` or `SIGTERM` cancels the run at its next progress step; a second signal stops it at once. Files are written under a temporary name and renamed when complete, so a cancelled run never leaves a half-written output.
+
+An app that ships its own copy of Kimoyo places a `kimoyo.managed` file next to the binary, holding the app's name. `kimoyo update` then refuses to replace that copy and names the app that manages it.
+
 ## Timing
 
 Results that write files end their first line with `in <time>`: `0.7ms`, `241ms` or `3.39s`. Tools that print text show `done in <time>` on standard error when standard error is a terminal, so pipes and redirected output stay clean. With `--json`, the time is the `elapsed_ms` field in milliseconds. The time covers argument validation and the work itself, not process start.
@@ -170,6 +194,8 @@ Results that write files end their first line with `in <time>`: `0.7ms`, `241ms`
 | `0` | Success, including `--help` and `--version` |
 | `1` | The tool ran and failed, for example a corrupt file or a wrong PDF password |
 | `2` | Invalid arguments: unknown tool or flag, wrong type, out of range, missing required argument, missing input file |
+| `3` | The input is not supported, for example a format the tool cannot read |
+| `130` | The run was cancelled |
 
 ```bash
 if kimoyo pdf-info contract.pdf --json > info.json; then

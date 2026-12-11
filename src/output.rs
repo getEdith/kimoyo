@@ -163,7 +163,35 @@ pub fn write(path: &Path, bytes: &[u8]) -> Result<()> {
         fs::create_dir_all(parent)
             .with_context(|| format!("failed to create {}", parent.display()))?;
     }
-    fs::write(path, bytes).with_context(|| format!("failed to write {}", path.display()))
+    let folder = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let existing = fs::metadata(path).ok().map(|meta| meta.permissions());
+    let mut staged = tempfile::Builder::new()
+        .prefix(".kimoyo-")
+        .suffix(".part")
+        .tempfile_in(folder)
+        .with_context(|| format!("failed to write {}", path.display()))?;
+    std::io::Write::write_all(&mut staged, bytes)
+        .with_context(|| format!("failed to write {}", path.display()))?;
+    #[cfg(unix)]
+    let fallback = Some(<fs::Permissions as std::os::unix::fs::PermissionsExt>::from_mode(0o644));
+    #[cfg(not(unix))]
+    let fallback = None;
+    if let Some(permissions) = existing.or(fallback) {
+        staged
+            .as_file()
+            .set_permissions(permissions)
+            .with_context(|| format!("failed to write {}", path.display()))?;
+    }
+    drop(
+        staged
+            .persist(path)
+            .map_err(|error| error.error)
+            .with_context(|| format!("failed to write {}", path.display()))?,
+    );
+    Ok(())
 }
 
 fn unique(path: PathBuf) -> PathBuf {
