@@ -19,13 +19,13 @@ use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, Param, choice, file, files, flag, float, out};
 use crate::{aliases, examples, params};
 
-const VIDEO: Param = file(
+pub(super) const VIDEO: Param = file(
     "input",
     "Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM or AVI",
 )
 .pos();
-const VIDEO_OUT: Param = out("Output video file, or a folder");
-const VIDEO_EXTS: [&str; 4] = ["mp4", "mov", "m4v", "3gp"];
+pub(super) const VIDEO_OUT: Param = out("Output video file, or a folder");
+pub(super) const VIDEO_EXTS: [&str; 4] = ["mp4", "mov", "m4v", "3gp"];
 
 pub fn tools() -> Vec<Tool> {
     vec![
@@ -186,7 +186,7 @@ pub fn tools() -> Vec<Tool> {
     ]
 }
 
-fn open_movie(path: &Path) -> Result<Movie> {
+pub(super) fn open_movie(path: &Path) -> Result<Movie> {
     super::demux::open(path)
 }
 
@@ -225,14 +225,14 @@ fn check_copyable(movie: &Movie, tracks: &[OutTrack]) -> Result<()> {
     Ok(())
 }
 
-fn input_ext(path: &Path) -> String {
+pub(super) fn input_ext(path: &Path) -> String {
     path.extension()
         .map(|ext| ext.to_string_lossy().to_ascii_lowercase())
         .filter(|ext| VIDEO_EXTS.contains(&ext.as_str()))
         .unwrap_or_else(|| "mp4".to_owned())
 }
 
-fn video_target(
+pub(super) fn video_target(
     args: &Args,
     input: &Path,
     suffix: &str,
@@ -289,7 +289,7 @@ fn frame_rate(track: &Track) -> Option<(f64, bool)> {
     Some((rate, constant))
 }
 
-fn track_kind(track: &Track) -> &'static str {
+pub(super) fn track_kind(track: &Track) -> &'static str {
     match &track.handler {
         b"vide" => "video",
         b"soun" => "audio",
@@ -467,14 +467,14 @@ fn video_inspector(args: &Args) -> Result<Output> {
     ))
 }
 
-fn source_ftyp(movie: &Movie) -> Vec<u8> {
+pub(super) fn source_ftyp(movie: &Movie) -> Vec<u8> {
     movie
         .ftyp
         .clone()
         .unwrap_or_else(|| mp4::ftyp_box(*b"isom", &[b"isom", b"iso2", b"mp41"]))
 }
 
-fn remux(
+pub(super) fn remux(
     input: &[&Path],
     target: &Path,
     movie: &Movie,
@@ -741,14 +741,14 @@ fn presentation_times(track: &Track, timing: &Timing) -> Vec<f64> {
         .collect()
 }
 
-struct Cut {
-    tracks: Vec<OutTrack>,
-    start: f64,
-    end: f64,
-    keyframe: f64,
+pub(super) struct Cut {
+    pub tracks: Vec<OutTrack>,
+    pub start: f64,
+    pub end: f64,
+    pub keyframe: f64,
 }
 
-fn cut(
+pub(super) fn cut(
     movie: &Movie,
     keep: &dyn Fn(&Track) -> bool,
     start: f64,
@@ -1400,14 +1400,14 @@ fn video_speed(args: &Args) -> Result<Output> {
     ))
 }
 
-fn stsd_of(track: &Track) -> Option<&[u8]> {
+pub(super) fn stsd_of(track: &Track) -> Option<&[u8]> {
     track
         .node
         .find(&[b"mdia", b"minf", b"stbl", b"stsd"])
         .map(|node| node.payload.as_slice())
 }
 
-fn concat_tracks(movie: &Movie) -> Vec<&Track> {
+pub(super) fn concat_tracks(movie: &Movie) -> Vec<&Track> {
     movie
         .tracks
         .iter()
@@ -1494,6 +1494,28 @@ fn video_concat(args: &Args) -> Result<Output> {
     if inputs.iter().any(|input| same_file(input, &path)) {
         return Err(invalid("`output` must not be one of the inputs"));
     }
+    let joined = join(&inputs, &movies, &path)?;
+    Ok(Output::written(
+        &[path],
+        json!({
+            "input_count": inputs.len(),
+            "duration": joined.duration,
+            "input_durations": Value::Array(joined.durations),
+            "tracks": joined.tracks,
+            "re_encoded": false,
+        }),
+    ))
+}
+
+pub(super) struct Joined {
+    pub duration: Value,
+    pub durations: Vec<Value>,
+    pub tracks: usize,
+}
+
+pub(super) fn join(inputs: &[PathBuf], movies: &[Movie], path: &Path) -> Result<Joined> {
+    let base = &movies[0];
+    let reference = concat_tracks(base);
     let out_scale = base.timescale;
     let mut outs: Vec<OutTrack> = reference
         .iter()
@@ -1564,7 +1586,7 @@ fn video_concat(args: &Args) -> Result<Output> {
         }
     }
     let sources: Vec<&Path> = inputs.iter().map(PathBuf::as_path).collect();
-    remux(&sources, &path, base, source_ftyp(base), &outs, &[])?;
+    remux(&sources, path, base, source_ftyp(base), &outs, &[])?;
     let total = outs
         .iter()
         .map(|track| {
@@ -1576,16 +1598,11 @@ fn video_concat(args: &Args) -> Result<Output> {
         })
         .max()
         .unwrap_or(0);
-    Ok(Output::written(
-        &[path],
-        json!({
-            "input_count": inputs.len(),
-            "duration": seconds(total as f64 / f64::from(out_scale)),
-            "input_durations": Value::Array(durations),
-            "tracks": outs.len(),
-            "re_encoded": false,
-        }),
-    ))
+    Ok(Joined {
+        duration: seconds(total as f64 / f64::from(out_scale)),
+        durations,
+        tracks: outs.len(),
+    })
 }
 
 #[cfg(test)]

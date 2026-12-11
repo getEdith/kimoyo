@@ -104,7 +104,7 @@ pub fn tools() -> Vec<Tool> {
     ]
 }
 
-fn part_folder(args: &Args, input: &Path) -> PathBuf {
+pub(super) fn part_folder(args: &Args, input: &Path) -> PathBuf {
     if let Some(folder) = args.opt_path("output") {
         return folder;
     }

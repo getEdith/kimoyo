@@ -27,6 +27,7 @@ mod lossy;
 mod mkv;
 mod mp4;
 mod reencode;
+mod sequence;
 mod synth;
 mod tags;
 #[cfg(test)]
@@ -48,6 +49,7 @@ pub fn tools() -> Vec<Tool> {
     tools.extend(frames::tools());
     tools.extend(generate::tools());
     tools.extend(reencode::tools());
+    tools.extend(sequence::tools());
     tools.extend(tags::tools());
     tools.extend(video::tools());
     tools

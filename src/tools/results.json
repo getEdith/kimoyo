@@ -9251,6 +9251,26 @@
       "number"
     ]
   },
+  "video-loop": {
+    "duration": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "loops": [
+      "number"
+    ],
+    "re_encoded": [
+      "boolean"
+    ],
+    "tracks": [
+      "number"
+    ]
+  },
   "video-resize": {
     "audio": [
       "string"
@@ -9332,6 +9352,26 @@
       "number"
     ],
     "video_re_encoded": [
+      "boolean"
+    ]
+  },
+  "video-split": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "folder": [
+      "string"
+    ],
+    "parts": [
+      "number"
+    ],
+    "ranges": [
+      "array"
+    ],
+    "re_encoded": [
       "boolean"
     ]
   },
