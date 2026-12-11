@@ -1,6 +1,6 @@
 [package]
 name = "kimoyo"
-version = "0.5.2"
+version = "0.6.0"
 edition = "2024"
 description = "Hundreds of file, image, PDF, audio, data and developer tools in one small binary, with a built-in MCP server for AI agents"
 repository = "https://github.com/getEdith/kimoyo"
