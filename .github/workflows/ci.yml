@@ -99,6 +99,29 @@ jobs:
           name: dev-${{ runner.os }}
           path: target/${{ matrix.target }}/debug/${{ matrix.file }}
 
+  site:
+    name: Site build
+    needs: dev-binary
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          name: dev-Linux
+          path: dev
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Build the site from this branch's binary
+        run: |
+          chmod +x dev/kimoyo
+          cd site
+          npm ci
+          KIMOYO_BIN="$GITHUB_WORKSPACE/dev/kimoyo" npm run build
+
   installers:
     name: Installers (${{ matrix.os }})
     needs: dev-binary
