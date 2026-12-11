@@ -155,3 +155,81 @@ fn tools_refuse_what_they_cannot_do() {
     .unwrap_err();
     assert_eq!(ErrorKind::of(&error), ErrorKind::Invalid);
 }
+
+#[test]
+fn short_music_loops_and_fades_out() {
+    let dir = tempfile::tempdir().unwrap();
+    let clip = video(dir.path());
+    let jingle = dir.path().join("jingle.wav");
+    tone(&jingle, 440.0, 0.8, 0.5);
+    let once = ok(
+        "video-add-audio",
+        json!({ "input": clip, "audio": jingle, "output": dir.path().join("once.mp4") }),
+    );
+    let (once_seconds, _) = audio_of(&once.files[0]);
+    assert!(once_seconds < 1.2, "{once_seconds}");
+    let looped = ok(
+        "video-add-audio",
+        json!({ "input": clip, "audio": jingle, "loop": true, "fade_out": 1.0, "output": dir.path().join("loop.mp4") }),
+    );
+    assert_eq!(looped.data["looped"], true);
+    let mut source = Source::open(&looped.files[0]).unwrap();
+    let mut samples = Vec::new();
+    while let Some(block) = source.next_block().unwrap() {
+        samples.extend_from_slice(block);
+    }
+    let rate = f64::from(source.rate);
+    assert!((samples.len() as f64 / rate - 2.56).abs() < 0.1);
+    let window = |from: f64, to: f64| -> f64 {
+        let slice = &samples[(from * rate) as usize..(to * rate) as usize];
+        (slice
+            .iter()
+            .map(|value| f64::from(*value).powi(2))
+            .sum::<f64>()
+            / slice.len() as f64)
+            .sqrt()
+    };
+    assert!(window(1.0, 1.4) > 0.3, "{}", window(1.0, 1.4));
+    assert!(window(2.4, 2.5) < 0.1, "{}", window(2.4, 2.5));
+}
+
+#[test]
+fn normalizing_reaches_the_target_loudness() {
+    let dir = tempfile::tempdir().unwrap();
+    let clip = video(dir.path());
+    let quiet = dir.path().join("quiet.wav");
+    tone(&quiet, 440.0, 2.5, 0.05);
+    let scored = ok(
+        "video-add-audio",
+        json!({ "input": clip, "audio": quiet, "output": dir.path().join("q.mp4") }),
+    );
+    let out = ok(
+        "video-volume",
+        json!({ "input": scored.files[0], "mode": "normalize", "output": dir.path().join("n.mp4") }),
+    );
+    assert_eq!(out.data["mode"], "normalize");
+    assert!(
+        out.data["volume_db"].as_f64().unwrap() > 10.0,
+        "{}",
+        out.data
+    );
+    let (_, rms) = audio_of(&out.files[0]);
+    assert!(rms > 0.1, "{rms}");
+}
+
+#[test]
+fn a_canvas_size_letterboxes_the_picture() {
+    let dir = tempfile::tempdir().unwrap();
+    let song = dir.path().join("song.wav");
+    tone(&song, 330.0, 1.0, 0.3);
+    let cover = dir.path().join("cover.png");
+    image::RgbImage::from_pixel(200, 200, image::Rgb([250, 250, 250]))
+        .save(&cover)
+        .unwrap();
+    let out = ok(
+        "audio-to-video",
+        json!({ "input": song, "image": cover, "width": 320, "height": 180, "output": dir.path().join("wide.mp4") }),
+    );
+    let clip = Clip::open(&out.files[0]).unwrap();
+    assert_eq!((clip.width, clip.height), (320, 180));
+}

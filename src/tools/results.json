@@ -9041,6 +9041,9 @@
     "files": [
       "array"
     ],
+    "looped": [
+      "boolean"
+    ],
     "mode": [
       "string"
     ],
@@ -9572,6 +9575,9 @@
     ],
     "files": [
       "array"
+    ],
+    "mode": [
+      "string"
     ],
     "peak_dbfs": [
       "number"

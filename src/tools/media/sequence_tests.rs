@@ -117,3 +117,22 @@ fn split_and_loop_refuse_bad_targets() {
     );
     assert!(missing.is_err_and(|error| ErrorKind::of(&error).is_clean()));
 }
+
+#[test]
+fn at_mode_cuts_at_the_given_times() {
+    let dir = tempfile::tempdir().unwrap();
+    let clip = fixture(dir.path());
+    let out = ok(
+        "video-split",
+        json!({ "input": clip, "mode": "at", "times": ["2", "0:01"], "boundaries": "exact", "output": dir.path().join("at") }),
+    );
+    assert_eq!(out.files.len(), 3, "{}", out.data);
+    assert_eq!(out.data["ranges"][1]["start"], 1.0);
+    assert_eq!(out.data["ranges"][2]["start"], 2.0);
+    let error = run(
+        "video-split",
+        json!({ "input": clip, "mode": "at", "times": ["soon"] }),
+    )
+    .unwrap_err();
+    assert_eq!(ErrorKind::of(&error), ErrorKind::Invalid);
+}

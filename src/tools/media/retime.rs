@@ -48,6 +48,7 @@ pub fn tools() -> Vec<Tool> {
                 float("size", "Size in percent: text height of the frame height (default 5), or image width of the frame width (default 20)", 1.0, 100.0).optional(),
                 float("opacity", "Opacity from 0 to 1", 0.05, 1.0).default("0.8"),
                 short("color", "Text color").default("#FFFFFF"),
+                choice("weight", "Text weight", &["bold", "regular"]).default("bold"),
                 QUALITY,
                 SPEED,
                 AUDIO,
@@ -118,7 +119,11 @@ fn frame_size(clip: &Clip) -> (usize, usize) {
 }
 
 fn text_mark(args: &Args, text: &str, frame: (usize, usize)) -> Result<RgbaImage> {
-    let font = Face::Bold.font()?;
+    let font = if args.str("weight")? == "regular" {
+        Face::Regular.font()?
+    } else {
+        Face::Bold.font()?
+    };
     let percent = args.opt_f64("size").unwrap_or(5.0);
     let size = (frame.1 as f64 * percent / 100.0).max(8.0) as f32;
     let lines = wrap(&font, size, text, Some(frame.0 as f32 * 0.9));

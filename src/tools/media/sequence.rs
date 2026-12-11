@@ -13,7 +13,7 @@ use super::video::{
 };
 use crate::output::Output;
 use crate::registry::{Category, Tool, alias, example};
-use crate::spec::{Args, choice, float, int, out};
+use crate::spec::{Args, choice, float, int, list, out};
 use crate::{aliases, examples, params};
 
 pub fn tools() -> Vec<Tool> {
@@ -43,9 +43,10 @@ pub fn tools() -> Vec<Tool> {
             "Split a video into parts of a fixed length or a set number of parts, losslessly into MP4 or MOV",
             params![
                 VIDEO,
-                choice("mode", "time cuts every `segment` seconds; parts cuts into `parts` equal pieces", &["time", "parts"]).default("time"),
+                choice("mode", "time cuts every `segment` seconds; parts cuts into `parts` equal pieces; at cuts at each of `times`", &["time", "parts", "at"]).default("time"),
                 float("segment", "Length of each part in seconds (time mode)", 0.1, SECONDS_MAX).default("60"),
                 int("parts", "Number of equal parts (parts mode)", 2, 1000).default("2"),
+                list("times", "Times to cut at, in seconds or m:ss (at mode)").optional(),
                 choice("boundaries", "keyframe starts every part on a keyframe so parts share no frames; exact cuts at the exact times and hides the frames before each start", &["keyframe", "exact"]).default("keyframe"),
                 out("Folder for the parts (default: a new folder beside the input)"),
             ],
@@ -114,7 +115,18 @@ fn keep(track: &Track) -> bool {
 }
 
 fn starts(args: &Args, movie: &Movie, total: f64) -> Result<Vec<f64>> {
-    let raw: Vec<f64> = if args.str("mode")? == "parts" {
+    let mode = args.str("mode")?;
+    let raw: Vec<f64> = if mode == "at" {
+        let mut times = vec![0.0];
+        for item in args.strings("times") {
+            times.push(clock(&item)?);
+        }
+        if times.len() == 1 {
+            return Err(invalid("at mode needs `times`, such as 0:30 and 1:15"));
+        }
+        times.sort_by(f64::total_cmp);
+        times
+    } else if mode == "parts" {
         let parts = args.usize("parts")?;
         (0..parts)
             .map(|index| total * index as f64 / parts as f64)
@@ -145,6 +157,21 @@ fn starts(args: &Args, movie: &Movie, total: f64) -> Result<Vec<f64>> {
         chosen.push(0.0);
     }
     Ok(chosen)
+}
+
+fn clock(text: &str) -> Result<f64> {
+    let mut total = 0.0;
+    for part in text.trim().split(':') {
+        let value: f64 = part
+            .trim()
+            .parse()
+            .map_err(|_| invalid(format!("`{text}` is not a time; use seconds or m:ss")))?;
+        total = total * 60.0 + value;
+    }
+    if !(0.0..=SECONDS_MAX).contains(&total) {
+        return Err(invalid(format!("`{text}` is out of range")));
+    }
+    Ok(total)
 }
 
 fn video_split(args: &Args) -> Result<Output> {
@@ -203,6 +230,8 @@ fn video_split(args: &Args) -> Result<Output> {
     });
     let requested = if args.str("mode")? == "parts" {
         args.usize("parts")?
+    } else if args.str("mode")? == "at" {
+        args.strings("times").len() + 1
     } else {
         (total / args.f64("segment")?).ceil().max(1.0) as usize
     };

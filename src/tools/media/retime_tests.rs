@@ -157,6 +157,11 @@ fn a_watermark_changes_only_its_corner() {
 fn watermark_needs_exactly_one_mark() {
     let dir = tempfile::tempdir().unwrap();
     let clip = video(dir.path());
+    let regular = ok(
+        "video-watermark",
+        json!({ "input": clip, "text": "thin", "weight": "regular", "output": dir.path().join("r.mp4") }),
+    );
+    assert_eq!(regular.files.len(), 1);
     let neither = run("video-watermark", json!({ "input": clip })).unwrap_err();
     assert_eq!(ErrorKind::of(&neither), ErrorKind::Invalid);
     let both = run(

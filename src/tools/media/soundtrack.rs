@@ -21,7 +21,7 @@ use super::video::{
 };
 use crate::output::Output;
 use crate::registry::{Category, Tool, alias, example};
-use crate::spec::{Args, Param, choice, file, float, int};
+use crate::spec::{Args, Param, choice, file, flag, float, int};
 use crate::{aliases, examples, params};
 
 const BITRATE: Param =
@@ -36,7 +36,9 @@ pub fn tools() -> Vec<Tool> {
             "Make a video's sound louder or quieter; the picture is copied and the audio re-encoded to AAC",
             params![
                 VIDEO,
-                float("volume_db", "Gain in dB; negative is quieter, positive is louder", -60.0, 30.0),
+                choice("mode", "adjust changes the sound by `volume_db`; normalize evens it out to `target_lufs`", &["adjust", "normalize"]).default("adjust"),
+                float("volume_db", "Gain in dB; negative is quieter, positive is louder (adjust mode)", -60.0, 30.0).default("0"),
+                float("target_lufs", "Loudness to reach in LUFS (normalize mode)", -40.0, -5.0).default("-16"),
                 BITRATE,
                 VIDEO_OUT,
             ],
@@ -48,6 +50,7 @@ pub fn tools() -> Vec<Tool> {
         .writes()
         .aliases(aliases![
             alias("video-louder", "Make a video's sound louder").preset(&[("volume_db", "6")]),
+            alias("normalize-video-audio", "Even out a video's loudness").preset(&[("mode", "normalize")]),
             alias("video-quieter", "Make a video's sound quieter").preset(&[("volume_db", "-6")]),
         ]),
         Tool::new(
@@ -60,6 +63,8 @@ pub fn tools() -> Vec<Tool> {
                 choice("mode", "replace drops the video's own sound; mix plays both together", &["replace", "mix"]).default("replace"),
                 float("audio_volume_db", "Gain for the added audio in dB", -60.0, 30.0).default("0"),
                 float("video_volume_db", "Gain for the video's own sound in dB (mix mode)", -60.0, 30.0).default("0"),
+                flag("loop", "Repeat the added audio until the video ends"),
+                float("fade_out", "Fade the added audio out over this many seconds at the end", 0.0, 60.0).default("0"),
                 BITRATE,
                 VIDEO_OUT,
             ],
@@ -82,6 +87,7 @@ pub fn tools() -> Vec<Tool> {
                 file("input", "Audio file").pos(),
                 file("image", "Picture to show for the whole video"),
                 int("width", "Largest video width in pixels; the picture keeps its shape", 64, WIDTH_MAX as i64).default("1280"),
+                int("height", "Video height in pixels; with it the picture is fitted inside width x height with black bars", 64, WIDTH_MAX as i64).optional(),
                 int("fps", "Frames per second", 1, 30).default("2"),
                 BITRATE,
                 VIDEO_OUT,
@@ -190,7 +196,6 @@ fn finish_movie(input: &Path, movie: &Movie, audio: &Temp, path: &Path) -> Resul
 
 fn video_volume(args: &Args) -> Result<Output> {
     let input = args.path("input")?;
-    let gain = args.f64("volume_db")?;
     let movie = open_movie(&input)?;
     if !has_video(&movie) {
         return Err(unsupported(
@@ -205,6 +210,20 @@ fn video_volume(args: &Args) -> Result<Output> {
     if same_file(&input, &path) {
         return Err(invalid("`output` must not be the input"));
     }
+    let gain = if args.str("mode")? == "normalize" {
+        let measured = super::edit::measure(&mut Source::open(&input)?, true)?;
+        let lufs = measured
+            .loudness
+            .filter(|lufs| lufs.is_finite() && measured.peak > 0.0)
+            .ok_or_else(|| {
+                unsupported("the sound is too quiet or short to measure its loudness")
+            })?;
+        let wanted = args.f64("target_lufs")? - lufs;
+        let headroom = -1.5 - 20.0 * measured.peak.log10();
+        wanted.min(headroom)
+    } else {
+        args.f64("volume_db")?
+    };
     let mut source = Source::open(&input)?;
     let temp = Temp::near(&path);
     let mut writer = Writer::create(&temp.0, spec(args)?, source.rate, source.channels)?;
@@ -218,7 +237,8 @@ fn video_volume(args: &Args) -> Result<Output> {
     Ok(Output::written(
         &[path],
         json!({
-            "volume_db": gain,
+            "mode": args.str("mode")?,
+            "volume_db": (gain * 100.0).round() / 100.0,
             "audio_codec": "AAC",
             "peak_dbfs": peak_db(summary.peak),
             "re_encoded": "audio",
@@ -260,10 +280,13 @@ fn conform(
 }
 
 struct Feed {
+    path: PathBuf,
     source: Source,
     chain: Chain,
     queue: VecDeque<f32>,
     ended: bool,
+    repeat: bool,
+    target: (usize, u32, f32),
 }
 
 impl Feed {
@@ -275,7 +298,14 @@ impl Feed {
             } else {
                 let rest = self.chain.finish()?;
                 self.queue.extend(rest.iter().copied());
-                self.ended = true;
+                if self.repeat && !self.queue.is_empty() {
+                    self.source = Source::open(&self.path)?;
+                    let (channels, rate, gain) = self.target;
+                    self.chain =
+                        conform(self.source.channels, self.source.rate, channels, rate, gain)?;
+                } else {
+                    self.ended = true;
+                }
             }
         }
         Ok(())
@@ -317,11 +347,16 @@ fn video_add_audio(args: &Args) -> Result<Output> {
     let length = video_seconds(&movie);
     let total = (length * f64::from(rate)).round() as usize * channels;
     let mut feed = Feed {
+        path: audio.clone(),
         chain: conform(added.channels, added.rate, channels, rate, added_gain)?,
         source: added,
         queue: VecDeque::new(),
         ended: false,
+        repeat: args.bool("loop"),
+        target: (channels, rate, added_gain),
     };
+    let fade = (args.f64("fade_out")? * f64::from(rate)).round() as usize * channels;
+    let fade_from = total.saturating_sub(fade);
     let temp = Temp::near(&path);
     let mut writer = Writer::create(&temp.0, spec(args)?, rate, channels)?;
     let mut written = 0usize;
@@ -334,6 +369,7 @@ fn video_add_audio(args: &Args) -> Result<Output> {
             let count = mine.len().min(total - written);
             block.clear();
             feed.take(count, &mut block)?;
+            fade_tail(&mut block, written, fade_from, fade, channels);
             for (sum, sample) in block.iter_mut().zip(&mine[..count]) {
                 *sum += sample;
             }
@@ -350,6 +386,7 @@ fn video_add_audio(args: &Args) -> Result<Output> {
             let count = step.min(total - written).min(feed.queue.len());
             block.clear();
             block.extend(feed.queue.drain(..count));
+            fade_tail(&mut block, written, fade_from, fade, channels);
             writer.write(&block)?;
             written += count;
         }
@@ -366,12 +403,27 @@ fn video_add_audio(args: &Args) -> Result<Output> {
         &[path],
         json!({
             "mode": if mixing { "mix" } else { "replace" },
+            "looped": args.bool("loop"),
             "duration": seconds(length),
             "audio_seconds": seconds(summary.frames as f64 / f64::from(summary.rate)),
             "peak_dbfs": peak_db(summary.peak),
             "re_encoded": "audio",
         }),
     ))
+}
+
+fn fade_tail(block: &mut [f32], start: usize, from: usize, length: usize, channels: usize) {
+    if length == 0 {
+        return;
+    }
+    for (offset, sample) in block.iter_mut().enumerate() {
+        let at = start + offset;
+        if at >= from {
+            let frame = (at - from) / channels;
+            let frames = (length / channels).max(1);
+            *sample *= 1.0 - (frame as f32 / frames as f32).min(1.0);
+        }
+    }
 }
 
 pub(super) fn planes(image: &RgbImage) -> Picture {
@@ -435,6 +487,28 @@ fn fitted(image: RgbImage, limit: usize) -> RgbImage {
     image::imageops::resize(&image, w, h, image::imageops::FilterType::Lanczos3)
 }
 
+fn letterboxed(image: &RgbImage, width: usize, height: usize) -> RgbImage {
+    let (width, height) = (
+        (width / 2 * 2).max(2) as u32,
+        (height / 2 * 2).max(2) as u32,
+    );
+    let scale = (f64::from(width) / f64::from(image.width()))
+        .min(f64::from(height) / f64::from(image.height()));
+    let (w, h) = (
+        ((f64::from(image.width()) * scale).round() as u32).clamp(1, width),
+        ((f64::from(image.height()) * scale).round() as u32).clamp(1, height),
+    );
+    let picture = image::imageops::resize(image, w, h, image::imageops::FilterType::Lanczos3);
+    let mut canvas = RgbImage::new(width, height);
+    image::imageops::overlay(
+        &mut canvas,
+        &picture,
+        i64::from((width - w) / 2),
+        i64::from((height - h) / 2),
+    );
+    canvas
+}
+
 fn audio_to_video(args: &Args) -> Result<Output> {
     let input = args.path("input")?;
     let picture_path = args.path("image")?;
@@ -443,10 +517,11 @@ fn audio_to_video(args: &Args) -> Result<Output> {
     if same_file(&input, &path) || same_file(&picture_path, &path) {
         return Err(invalid("`output` must not be one of the inputs"));
     }
-    let image = fitted(
-        crate::tools::image::load(&picture_path)?.to_rgb8(),
-        args.usize("width")?,
-    );
+    let picture_image = crate::tools::image::load(&picture_path)?.to_rgb8();
+    let image = match args.opt_int("height") {
+        Some(height) => letterboxed(&picture_image, args.usize("width")?, height as usize),
+        None => fitted(picture_image, args.usize("width")?),
+    };
     let mut source = Source::open(&input)?;
     let temp = Temp::near(&path);
     let mut writer = Writer::create(&temp.0, spec(args)?, source.rate, source.channels)?;
