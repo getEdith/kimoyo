@@ -28,7 +28,7 @@ jobs:
         run: scripts/test-repos.sh https://kimoyo.pulkit.page
       - name: Docker Hub and GHCR
         run: |
-          for image in pulkitxm/kimoyo ghcr.io/pulkitxm/kimoyo; do
+          for image in pulkitxm/kimoyo ghcr.io/getedith/kimoyo; do
             docker run --rm "$image" --version
             test "$(echo Hello World | docker run --rm -i "$image" kebab-case)" = hello-world
           done
