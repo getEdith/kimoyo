@@ -101,10 +101,10 @@ pub fn tools() -> Vec<Tool> {
 
 static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
-struct Temp(PathBuf);
+pub(super) struct Temp(pub PathBuf);
 
 impl Temp {
-    fn near(target: &Path) -> Self {
+    pub(super) fn near(target: &Path) -> Self {
         let folder = target
             .parent()
             .filter(|parent| !parent.as_os_str().is_empty())
@@ -120,7 +120,7 @@ impl Drop for Temp {
     }
 }
 
-fn spec(args: &Args) -> Result<Spec> {
+pub(super) fn spec(args: &Args) -> Result<Spec> {
     Ok(Spec {
         container: Container::Lossy(Codec::M4a),
         depth: Depth::I16,
@@ -132,7 +132,7 @@ fn next_id(movie: &Movie) -> u32 {
     movie.tracks.iter().map(|track| track.id).max().unwrap_or(0) + 1
 }
 
-fn aac_track(m4a: &Path, source: usize, id: u32, timescale: u32) -> Result<OutTrack> {
+pub(super) fn aac_track(m4a: &Path, source: usize, id: u32, timescale: u32) -> Result<OutTrack> {
     let movie = mp4::read(m4a)?;
     let track = movie
         .tracks

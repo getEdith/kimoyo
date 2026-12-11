@@ -311,4 +311,14 @@ fn video_codec_tools_reject_undecodable_input_with_exit_code_three() {
     }
     let (code, _, err) = run(&["video-crop", text(&fake), "--aspect", "1:1"]);
     assert_eq!(code, 3, "{err}");
+    for args in [
+        vec!["video-reverse", text(&fake)],
+        vec!["video-fps", text(&fake), "--fps", "12"],
+        vec!["video-watermark", text(&fake), "--text", "x"],
+        vec!["video-loop", text(&wave)],
+        vec!["video-split", text(&wave)],
+    ] {
+        let (code, _, err) = run(&args);
+        assert_eq!(code, 3, "{}: {err}", args[0]);
+    }
 }

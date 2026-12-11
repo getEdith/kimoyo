@@ -9227,6 +9227,35 @@
       "number"
     ]
   },
+  "video-fps": {
+    "duration": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "fps": [
+      "number"
+    ],
+    "frames": [
+      "number"
+    ],
+    "height": [
+      "number"
+    ],
+    "source_fps": [
+      "number"
+    ],
+    "source_frames": [
+      "number"
+    ],
+    "width": [
+      "number"
+    ]
+  },
   "video-frames": {
     "elapsed_ms": [
       "number"
@@ -9359,6 +9388,32 @@
     ],
     "video_kbps": [
       "number"
+    ],
+    "width": [
+      "number"
+    ]
+  },
+  "video-reverse": {
+    "audio": [
+      "string"
+    ],
+    "duration": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "frames": [
+      "number"
+    ],
+    "height": [
+      "number"
+    ],
+    "reversed": [
+      "boolean"
     ],
     "width": [
       "number"
@@ -9525,6 +9580,62 @@
       "string"
     ],
     "volume_db": [
+      "number"
+    ]
+  },
+  "video-watermark": {
+    "audio": [
+      "string"
+    ],
+    "container": [
+      "string"
+    ],
+    "duration": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "fps": [
+      "number"
+    ],
+    "frames": [
+      "number"
+    ],
+    "height": [
+      "number"
+    ],
+    "input_bytes": [
+      "number"
+    ],
+    "mark_height": [
+      "number"
+    ],
+    "mark_width": [
+      "number"
+    ],
+    "output_bytes": [
+      "number"
+    ],
+    "re_encoded": [
+      "boolean"
+    ],
+    "source": [
+      "string"
+    ],
+    "video_codec": [
+      "string"
+    ],
+    "video_kbps": [
+      "number"
+    ],
+    "watermark": [
+      "string"
+    ],
+    "width": [
       "number"
     ]
   },

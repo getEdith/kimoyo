@@ -15,7 +15,7 @@ mod keying;
 mod meta;
 mod pixel;
 mod psd;
-mod text_draw;
+pub(crate) mod text_draw;
 mod vector;
 
 #[cfg(test)]
