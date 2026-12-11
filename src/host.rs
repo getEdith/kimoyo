@@ -73,6 +73,14 @@ const ACCEPTS: &[(&str, &[&str])] = &[
     ("mute-video", VIDEO),
     ("text-to-pdf", &["txt", "md"]),
     ("jq", &["json"]),
+    ("signature-extractor", IMAGE),
+    (
+        "code-to-image",
+        &[
+            "txt", "md", "js", "ts", "py", "rs", "swift", "go", "rb", "java", "c", "cpp", "json",
+            "html", "css", "sh",
+        ],
+    ),
     ("har-summary", &["har", "json"]),
     ("contact-sheet", IMAGE),
     ("exif-viewer", IMAGE),
@@ -117,9 +125,9 @@ fn input(tool: &Tool) -> Option<Input> {
         .or_else(|| text_input(tool).map(Input::Text))
 }
 
-fn tokens(tool: &Tool) -> Vec<&'static str> {
+fn tokens(name: &str) -> Vec<&'static str> {
     let mut exts: Vec<&'static str> = Vec::new();
-    for token in tool.name.split('-') {
+    for token in name.split('-') {
         for ext in formats(token).unwrap_or_default() {
             if !exts.contains(ext) {
                 exts.push(ext);
@@ -144,7 +152,11 @@ pub fn accepts(tool: &Tool) -> Vec<&'static str> {
                     return exts.to_vec();
                 }
             }
-            let exts = tokens(tool);
+            let source = tool
+                .name
+                .split_once("-to-")
+                .map_or(tool.name, |(source, _)| source);
+            let exts = tokens(source);
             return if exts.is_empty() {
                 vec!["txt", "md"]
             } else {
@@ -170,7 +182,7 @@ pub fn accepts(tool: &Tool) -> Vec<&'static str> {
         }
         _ => {}
     }
-    let mut exts = tokens(tool);
+    let mut exts = tokens(tool.name);
     if exts.is_empty() && matches!(tool.category, Category::Design | Category::Social) {
         exts.extend_from_slice(IMAGE);
     }
@@ -463,6 +475,10 @@ mod tests {
         assert!(accepts(tool("extract-audio")).contains(&"mkv"));
         assert!(accepts(tool("csv-to-json")).contains(&"csv"));
         assert_eq!(accepts(tool("uuid")), Vec::<&str>::new());
+        assert!(accepts(tool("signature-extractor")).contains(&"png"));
+        assert!(!accepts(tool("code-to-image")).contains(&"png"));
+        assert_eq!(accepts(tool("html-table-to-csv")), vec!["html", "htm"]);
+        assert_eq!(accepts(tool("sql-insert-to-csv")), vec!["sql"]);
     }
 
     #[test]
