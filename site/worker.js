@@ -1,4 +1,4 @@
-const repositories = "https://pulkitxm.github.io/kimoyo";
+const repositories = "https://getedith.github.io/kimoyo";
 
 export default {
   async fetch(request, env) {
