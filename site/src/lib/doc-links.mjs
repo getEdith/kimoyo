@@ -1,4 +1,4 @@
-const repoBlob = "https://github.com/pulkitxm/kimoyo/blob/main";
+const repoBlob = "https://github.com/getEdith/kimoyo/blob/main";
 const origin = "https://repo.invalid";
 
 function isReference(fileURL) {

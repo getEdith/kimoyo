@@ -16,7 +16,7 @@ use sha2::{Digest as _, Sha256};
 use download::Downloader;
 use method::{Host, Method};
 
-const REPO: &str = "pulkitxm/kimoyo";
+const REPO: &str = "getEdith/kimoyo";
 const LATEST_URL: &str = "https://registry.npmjs.org/kimoyo/latest";
 const METADATA_LIMIT: u64 = 1024 * 1024;
 const CHECKSUM_LIMIT: u64 = 64 * 1024;

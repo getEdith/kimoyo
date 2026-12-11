@@ -8,13 +8,13 @@
     <owners>pulkitxm</owners>
     <projectUrl>https://kimoyo.pulkit.page</projectUrl>
     <iconUrl>https://kimoyo.pulkit.page/android-chrome-512x512.png</iconUrl>
-    <licenseUrl>https://github.com/pulkitxm/kimoyo/blob/v@VERSION@/LICENSE</licenseUrl>
+    <licenseUrl>https://github.com/getEdith/kimoyo/blob/v@VERSION@/LICENSE</licenseUrl>
     <requireLicenseAcceptance>false</requireLicenseAcceptance>
-    <projectSourceUrl>https://github.com/pulkitxm/kimoyo</projectSourceUrl>
+    <projectSourceUrl>https://github.com/getEdith/kimoyo</projectSourceUrl>
     <docsUrl>https://kimoyo.pulkit.page/docs</docsUrl>
-    <bugTrackerUrl>https://github.com/pulkitxm/kimoyo/issues</bugTrackerUrl>
-    <packageSourceUrl>https://github.com/pulkitxm/kimoyo/tree/main/packaging/chocolatey</packageSourceUrl>
-    <releaseNotes>https://github.com/pulkitxm/kimoyo/releases/tag/v@VERSION@</releaseNotes>
+    <bugTrackerUrl>https://github.com/getEdith/kimoyo/issues</bugTrackerUrl>
+    <packageSourceUrl>https://github.com/getEdith/kimoyo/tree/main/packaging/chocolatey</packageSourceUrl>
+    <releaseNotes>https://github.com/getEdith/kimoyo/releases/tag/v@VERSION@</releaseNotes>
     <tags>kimoyo cli mcp image pdf audio video json csv developer-tools portable</tags>
     <summary>Hundreds of file, image, PDF, audio, data and developer tools in one small binary, with a built-in MCP server</summary>
     <description>Kimoyo resizes and converts images, merges and encrypts PDFs, trims audio and video, converts data formats, signs JWTs, generates QR codes and invoices, and a few hundred more tasks, all locally in one native binary. Its built-in MCP server lets AI agents use every tool. Nothing is uploaded and nothing else needs to be installed.</description>

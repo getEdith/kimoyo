@@ -104,4 +104,4 @@ The limits of this approach are real: a format is supported only when a mature p
 - No `unwrap`, `expect` or `panic!` outside tests; errors carry context.
 - Only pure-Rust crates, so the binary stays self-contained.
 
-[AGENTS.md](https://github.com/pulkitxm/kimoyo/blob/main/AGENTS.md) in the repository walks through adding a tool step by step.
+[AGENTS.md](https://github.com/getEdith/kimoyo/blob/main/AGENTS.md) in the repository walks through adding a tool step by step.

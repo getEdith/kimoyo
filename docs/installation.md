@@ -21,8 +21,8 @@ Kimoyo is a single native binary, about 19 MB, with every tool and the MCP serve
 | Any, with Python | `uvx kimoyo`, `uv tool install kimoyo` or `pipx install kimoyo` |
 | Any, with Rust | `cargo binstall kimoyo` or `cargo install kimoyo --locked` |
 | Any, with Docker | `docker run --rm -v "$PWD:/work" pulkitxm/kimoyo --help` |
-| Any, with Nix | `nix profile install github:pulkitxm/kimoyo` |
-| Any, with mise | `mise use -g github:pulkitxm/kimoyo` |
+| Any, with Nix | `nix profile install github:getEdith/kimoyo` |
+| Any, with mise | `mise use -g github:getEdith/kimoyo` |
 
 ## Supported platforms
 
@@ -275,7 +275,7 @@ This builds the `kimoyo` crate from crates.io. It needs Rust 1.100.1 or later, t
 ### From the latest source
 
 ```bash
-cargo install --git https://github.com/pulkitxm/kimoyo --locked
+cargo install --git https://github.com/getEdith/kimoyo --locked
 ```
 
 Cargo puts the binary in `~/.cargo/bin`, which `rustup` normally adds to your `PATH`.
@@ -294,8 +294,8 @@ The image holds only the static binary on a distroless base. Files it writes bel
 ## Nix
 
 ```bash
-nix profile install github:pulkitxm/kimoyo
-nix run github:pulkitxm/kimoyo -- image-resize photo.jpg --width 1200
+nix profile install github:getEdith/kimoyo
+nix run github:getEdith/kimoyo -- image-resize photo.jpg --width 1200
 ```
 
 The flake in the repository builds Kimoyo from source with the Rust toolchain from nixpkgs, for Linux and macOS on x86_64 and arm64.
@@ -305,21 +305,21 @@ The flake in the repository builds Kimoyo from source with the Rust toolchain fr
 Tools that install binaries straight from GitHub releases work with Kimoyo without any extra setup:
 
 ```bash
-mise use -g github:pulkitxm/kimoyo
-eget pulkitxm/kimoyo --asset ^.xz --asset ^.zip --to ~/.local/bin
-ubi --project pulkitxm/kimoyo --in ~/.local/bin
+mise use -g github:getEdith/kimoyo
+eget getEdith/kimoyo --asset ^.xz --asset ^.zip --to ~/.local/bin
+ubi --project getEdith/kimoyo --in ~/.local/bin
 ```
 
-Each one picks the asset for your OS and CPU from the latest release. The `--asset` filters tell eget to take the plain binary rather than ask which of it and its compressed copy you want. `mise` waits a day before it offers a new release by default; name a version, such as `github:pulkitxm/kimoyo@0.2.0`, to take it sooner.
+Each one picks the asset for your OS and CPU from the latest release. The `--asset` filters tell eget to take the plain binary rather than ask which of it and its compressed copy you want. `mise` waits a day before it offers a new release by default; name a version, such as `github:getEdith/kimoyo@0.2.0`, to take it sooner.
 
 ## Prebuilt binaries
 
-Every [GitHub release](https://github.com/pulkitxm/kimoyo/releases) carries the five binaries from the [platform table](#supported-platforms), the `.deb`, `.rpm`, `.apk` and `.pkg.tar.zst` packages, the Homebrew formula, the Scoop and WinGet manifests and a `SHA256SUMS` file that covers all of them. The binaries are plain executables. Each one also comes compressed, as `<asset>.tar.xz` on macOS and Linux and `kimoyo-windows-x86_64.zip` on Windows, at about a third of the size; `kimoyo update` downloads those.
+Every [GitHub release](https://github.com/getEdith/kimoyo/releases) carries the five binaries from the [platform table](#supported-platforms), the `.deb`, `.rpm`, `.apk` and `.pkg.tar.zst` packages, the Homebrew formula, the Scoop and WinGet manifests and a `SHA256SUMS` file that covers all of them. The binaries are plain executables. Each one also comes compressed, as `<asset>.tar.xz` on macOS and Linux and `kimoyo-windows-x86_64.zip` on Windows, at about a third of the size; `kimoyo update` downloads those.
 
 ```bash
 asset=kimoyo-linux-x86_64
-curl -fsSLO "https://github.com/pulkitxm/kimoyo/releases/latest/download/$asset"
-curl -fsSLO https://github.com/pulkitxm/kimoyo/releases/latest/download/SHA256SUMS
+curl -fsSLO "https://github.com/getEdith/kimoyo/releases/latest/download/$asset"
+curl -fsSLO https://github.com/getEdith/kimoyo/releases/latest/download/SHA256SUMS
 grep " $asset\$" SHA256SUMS | sha256sum -c -
 chmod +x "$asset"
 mkdir -p ~/.local/bin
@@ -439,7 +439,7 @@ kimoyo update
 | yarn | Runs `yarn global add kimoyo@latest` |
 | deno | Runs `deno install --global --allow-all --force --name kimoyo npm:kimoyo@latest` |
 | Homebrew | Runs `brew upgrade kimoyo` |
-| mise | Runs `mise upgrade github:pulkitxm/kimoyo` |
+| mise | Runs `mise upgrade github:getEdith/kimoyo` |
 | cargo-binstall | Runs `cargo binstall --no-confirm --disable-strategies compile kimoyo`, which downloads the release binary |
 | Cargo | Runs `cargo install kimoyo --locked`, which rebuilds from source |
 | Shell installer, PowerShell installer, eget, ubi or prebuilt binary | Downloads the release asset for your platform, checks it against the release's `SHA256SUMS`, and replaces the binary in place |
@@ -514,7 +514,7 @@ Remove the binary with the command for your install method:
 | pipx | `pipx uninstall kimoyo` |
 | Cargo, cargo-binstall | `cargo uninstall kimoyo` |
 | Docker | `docker rmi pulkitxm/kimoyo` |
-| mise | `mise uninstall github:pulkitxm/kimoyo` and remove it from your mise config |
+| mise | `mise uninstall github:getEdith/kimoyo` and remove it from your mise config |
 | eget, ubi, prebuilt binary | Delete the file, and on Windows remove its folder from your user `PATH` |
 
 The npm route also removes the platform package. `npx` and the other runners keep a cache that their own cache commands clear (for example `npm cache clean --force`).

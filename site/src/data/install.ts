@@ -64,8 +64,8 @@ export const installGroups: InstallGroup[] = [
     id: "more",
     options: [
       { id: "docker", install: 'docker run --rm -v "$PWD:/work" pulkitxm/kimoyo --help', runner: { command: "docker", args: ["run", "--rm", "-i", "pulkitxm/kimoyo", "mcp"] } },
-      { id: "nix", install: "nix profile install github:pulkitxm/kimoyo" },
-      { id: "mise", install: "mise use -g github:pulkitxm/kimoyo" },
+      { id: "nix", install: "nix profile install github:getEdith/kimoyo" },
+      { id: "mise", install: "mise use -g github:getEdith/kimoyo" },
     ],
   },
 ];

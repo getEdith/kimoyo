@@ -7,7 +7,7 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
-gh release download "v${version}" --repo pulkitxm/kimoyo --dir "$work/assets" --pattern 'kimoyo-*'
+gh release download "v${version}" --repo getEdith/kimoyo --dir "$work/assets" --pattern 'kimoyo-*'
 
 publish() {
   local name
@@ -39,7 +39,7 @@ while read -r npm_name asset os cpu exe; do
   "name": "$npm_name",
   "version": "$version",
   "description": "The kimoyo binary for $os $cpu",
-  "repository": { "type": "git", "url": "git+https://github.com/pulkitxm/kimoyo.git" },
+  "repository": { "type": "git", "url": "git+https://github.com/getEdith/kimoyo.git" },
   "homepage": "https://kimoyo.pulkit.page",
   "license": "MIT",
   "os": ["$os"],

@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-repo="pulkitxm/kimoyo"
+repo="getEdith/kimoyo"
 dir="${KIMOYO_INSTALL_DIR:-$HOME/.local/bin}"
 
 case "$(uname -s)" in
