@@ -282,7 +282,7 @@ Cargo puts the binary in `~/.cargo/bin`, which `rustup` normally adds to your `P
 
 ## Docker
 
-A multi-architecture image (linux/amd64 and linux/arm64) is published to Docker Hub as `pulkitxm/kimoyo` and to the GitHub Container Registry as `ghcr.io/pulkitxm/kimoyo` with every release, tagged with the version and `latest`. Mount the folder you want to work on at `/work`, the image's working directory:
+A multi-architecture image (linux/amd64 and linux/arm64) is published to Docker Hub as `pulkitxm/kimoyo` and to the GitHub Container Registry as `ghcr.io/getedith/kimoyo` with every release, tagged with the version and `latest`. Mount the folder you want to work on at `/work`, the image's working directory:
 
 ```bash
 docker run --rm -v "$PWD:/work" pulkitxm/kimoyo image-resize photo.jpg --width 1200

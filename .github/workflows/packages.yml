@@ -159,7 +159,7 @@ jobs:
           DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
           VERSION: ${{ steps.stage.outputs.version }}
         run: |
-          tags="ghcr.io/pulkitxm/kimoyo:$VERSION,ghcr.io/pulkitxm/kimoyo:latest"
+          tags="ghcr.io/getedith/kimoyo:$VERSION,ghcr.io/getedith/kimoyo:latest"
           if [ -n "$DOCKERHUB_TOKEN" ]; then
             printf '%s' "$DOCKERHUB_TOKEN" | docker login docker.io --username pulkitxm --password-stdin
             tags="$tags,docker.io/pulkitxm/kimoyo:$VERSION,docker.io/pulkitxm/kimoyo:latest"
