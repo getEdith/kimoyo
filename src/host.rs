@@ -62,6 +62,8 @@ const FORMATS: &[(&str, &[&str])] = &[
     ("env", &["env"]),
     ("ini", &["ini"]),
     ("plist", &["plist"]),
+    ("cbor", &["cbor"]),
+    ("msgpack", &["msgpack", "mp"]),
     ("font", &["ttf", "otf", "woff", "woff2"]),
     ("pem", &["pem", "crt", "cer", "key"]),
     ("cert", &["pem", "crt", "cer", "der"]),
@@ -479,6 +481,7 @@ mod tests {
         assert!(!accepts(tool("code-to-image")).contains(&"png"));
         assert_eq!(accepts(tool("html-table-to-csv")), vec!["html", "htm"]);
         assert_eq!(accepts(tool("sql-insert-to-csv")), vec!["sql"]);
+        assert_eq!(accepts(tool("cbor-to-json")), vec!["cbor"]);
     }
 
     #[test]
