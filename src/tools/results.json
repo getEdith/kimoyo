@@ -705,6 +705,29 @@
       "number"
     ]
   },
+  "audio-to-video": {
+    "duration": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "fps": [
+      "number"
+    ],
+    "frames": [
+      "number"
+    ],
+    "height": [
+      "number"
+    ],
+    "width": [
+      "number"
+    ]
+  },
   "audio-trimmer": {
     "channels": [
       "number"
@@ -9005,6 +9028,29 @@
       "number"
     ]
   },
+  "video-add-audio": {
+    "audio_seconds": [
+      "number"
+    ],
+    "duration": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "mode": [
+      "string"
+    ],
+    "peak_dbfs": [
+      "number"
+    ],
+    "re_encoded": [
+      "string"
+    ]
+  },
   "video-compress": {
     "audio": [
       "string"
@@ -9460,6 +9506,26 @@
     ],
     "warnings": [
       "array"
+    ]
+  },
+  "video-volume": {
+    "audio_codec": [
+      "string"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "peak_dbfs": [
+      "number"
+    ],
+    "re_encoded": [
+      "string"
+    ],
+    "volume_db": [
+      "number"
     ]
   },
   "viewport-calculator": {

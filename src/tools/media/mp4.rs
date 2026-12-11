@@ -1010,6 +1010,19 @@ pub fn set_mdhd_timescale(node: &mut Node, timescale: u32) {
     }
 }
 
+pub fn set_track_id(trak: &mut Node, id: u32) {
+    if let Some(tkhd) = trak.child_mut(*b"tkhd") {
+        let at = if tkhd.payload.first() == Some(&1) {
+            20
+        } else {
+            12
+        };
+        if let Some(slot) = tkhd.payload.get_mut(at..at + 4) {
+            slot.copy_from_slice(&id.to_be_bytes());
+        }
+    }
+}
+
 pub fn matrix_offset(tkhd: &Node) -> usize {
     let version = tkhd.payload.first().copied().unwrap_or(0);
     if version == 1 {

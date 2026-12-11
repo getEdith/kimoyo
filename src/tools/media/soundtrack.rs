@@ -1,0 +1,554 @@
+use std::collections::VecDeque;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use anyhow::{Context, Result};
+use image::RgbImage;
+use rusty_h264_common::YuvPlanes;
+use rusty_h264_encoder::{Encoder, EncoderConfig, Preset};
+use serde_json::json;
+
+use super::common::{invalid, same_file, seconds, unsupported};
+use super::decode::Source;
+use super::dsp::{Chain, Channels, Gain, Mapping, Resample, Stage, db_to_gain};
+use super::encode::{Container, Depth, Spec, Writer};
+use super::h264::{Picture, annexb_nals, avcc_record, video_trak};
+use super::lossy::Codec;
+use super::mp4::{self, GENERATED, Layout, Movie, Node, OutTrack, Sample, Track};
+use super::video::{
+    VIDEO, VIDEO_EXTS, VIDEO_OUT, input_ext, open_movie, remux, source_ftyp, video_target,
+};
+use crate::output::Output;
+use crate::registry::{Category, Tool, alias, example};
+use crate::spec::{Args, Param, choice, file, float, int};
+use crate::{aliases, examples, params};
+
+const BITRATE: Param =
+    int("bitrate", "AAC bitrate in kbps for the new audio", 32, 320).default("160");
+const WIDTH_MAX: usize = 3840;
+
+pub fn tools() -> Vec<Tool> {
+    vec![
+        Tool::new(
+            "video-volume",
+            Category::Media,
+            "Make a video's sound louder or quieter; the picture is copied and the audio re-encoded to AAC",
+            params![
+                VIDEO,
+                float("volume_db", "Gain in dB; negative is quieter, positive is louder", -60.0, 30.0),
+                BITRATE,
+                VIDEO_OUT,
+            ],
+            video_volume,
+        )
+        .examples(examples![
+            example("Turn the sound down", r##"{"input":"{video}","volume_db":-6,"output":"{out}/quiet.mov"}"##).expect("volume_db: -6"),
+        ])
+        .writes()
+        .aliases(aliases![
+            alias("video-louder", "Make a video's sound louder").preset(&[("volume_db", "6")]),
+            alias("video-quieter", "Make a video's sound quieter").preset(&[("volume_db", "-6")]),
+        ]),
+        Tool::new(
+            "video-add-audio",
+            Category::Media,
+            "Put an audio file on a video, replacing its sound or mixed with it; the picture is copied",
+            params![
+                VIDEO,
+                file("audio", "Audio file to add"),
+                choice("mode", "replace drops the video's own sound; mix plays both together", &["replace", "mix"]).default("replace"),
+                float("audio_volume_db", "Gain for the added audio in dB", -60.0, 30.0).default("0"),
+                float("video_volume_db", "Gain for the video's own sound in dB (mix mode)", -60.0, 30.0).default("0"),
+                BITRATE,
+                VIDEO_OUT,
+            ],
+            video_add_audio,
+        )
+        .examples(examples![
+            example("Replace the soundtrack", r##"{"input":"{h264}","audio":"{wav}","output":"{out}/scored.mp4"}"##).expect("mode: replace"),
+        ])
+        .writes()
+        .aliases(aliases![
+            alias("add-music-to-video", "Put music on a video"),
+            alias("replace-video-audio", "Swap a video's soundtrack").preset(&[("mode", "replace")]),
+            alias("mix-audio-into-video", "Mix music under a video's own sound").preset(&[("mode", "mix")]),
+        ]),
+        Tool::new(
+            "audio-to-video",
+            Category::Media,
+            "Turn an audio file and a still image into an MP4 video",
+            params![
+                file("input", "Audio file").pos(),
+                file("image", "Picture to show for the whole video"),
+                int("width", "Largest video width in pixels; the picture keeps its shape", 64, WIDTH_MAX as i64).default("1280"),
+                int("fps", "Frames per second", 1, 30).default("2"),
+                BITRATE,
+                VIDEO_OUT,
+            ],
+            audio_to_video,
+        )
+        .examples(examples![
+            example("Make a video from a song and a cover", r##"{"input":"{wav}","image":"{image}","output":"{out}/song.mp4"}"##).expect("fps: 2"),
+        ])
+        .writes()
+        .aliases(aliases![
+            alias("audio-to-mp4", "Make an MP4 from audio and a picture"),
+            alias("podcast-to-video", "Turn an episode into a video with cover art"),
+        ]),
+    ]
+}
+
+static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+struct Temp(PathBuf);
+
+impl Temp {
+    fn near(target: &Path) -> Self {
+        let folder = target
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+            .map_or_else(|| PathBuf::from("."), Path::to_path_buf);
+        let index = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
+        Self(folder.join(format!(".kimoyo-audio-{}-{index}.m4a", std::process::id())))
+    }
+}
+
+impl Drop for Temp {
+    fn drop(&mut self) {
+        drop(fs::remove_file(&self.0));
+    }
+}
+
+fn spec(args: &Args) -> Result<Spec> {
+    Ok(Spec {
+        container: Container::Lossy(Codec::M4a),
+        depth: Depth::I16,
+        kbps: Some(args.uint("bitrate")?),
+    })
+}
+
+fn next_id(movie: &Movie) -> u32 {
+    movie.tracks.iter().map(|track| track.id).max().unwrap_or(0) + 1
+}
+
+fn aac_track(m4a: &Path, source: usize, id: u32, timescale: u32) -> Result<OutTrack> {
+    let movie = mp4::read(m4a)?;
+    let track = movie
+        .tracks
+        .iter()
+        .find(|track| track.is_audio())
+        .context("the encoded audio has no track")?;
+    let mut out = OutTrack::from_track(track);
+    for sample in &mut out.samples {
+        sample.offset = mp4::from_source(source, sample.offset);
+    }
+    for (duration, _) in &mut out.edits {
+        *duration = mp4::scale(*duration, movie.timescale, timescale);
+    }
+    mp4::set_track_id(&mut out.node, id);
+    Ok(out)
+}
+
+fn picture_tracks(movie: &Movie) -> Vec<OutTrack> {
+    movie
+        .tracks
+        .iter()
+        .filter(|track| !track.is_audio() && !track.samples.is_empty())
+        .map(OutTrack::from_track)
+        .collect()
+}
+
+fn video_seconds(movie: &Movie) -> f64 {
+    movie
+        .tracks
+        .iter()
+        .filter(|track| track.is_video() && !track.samples.is_empty())
+        .map(|track| track.presented_seconds(movie.timescale))
+        .fold(0.0, f64::max)
+}
+
+fn has_video(movie: &Movie) -> bool {
+    movie
+        .tracks
+        .iter()
+        .any(|track| track.is_video() && !track.samples.is_empty())
+}
+
+fn finish_movie(input: &Path, movie: &Movie, audio: &Temp, path: &Path) -> Result<()> {
+    let mut tracks = picture_tracks(movie);
+    tracks.push(aac_track(&audio.0, 1, next_id(movie), movie.timescale)?);
+    remux(
+        &[input, &audio.0],
+        path,
+        movie,
+        source_ftyp(movie),
+        &tracks,
+        &[],
+    )
+}
+
+fn video_volume(args: &Args) -> Result<Output> {
+    let input = args.path("input")?;
+    let gain = args.f64("volume_db")?;
+    let movie = open_movie(&input)?;
+    if !has_video(&movie) {
+        return Err(unsupported(
+            "the file has no video track; use audio-volume for audio",
+        ));
+    }
+    if !movie.tracks.iter().any(Track::is_audio) {
+        return Err(unsupported("the video has no audio track"));
+    }
+    let ext = input_ext(&input);
+    let path = video_target(args, &input, "volume", &ext, &VIDEO_EXTS)?;
+    if same_file(&input, &path) {
+        return Err(invalid("`output` must not be the input"));
+    }
+    let mut source = Source::open(&input)?;
+    let temp = Temp::near(&path);
+    let mut writer = Writer::create(&temp.0, spec(args)?, source.rate, source.channels)?;
+    let mut chain = Chain::new(vec![Box::new(Gain(db_to_gain(gain) as f32))]);
+    while let Some(block) = source.next_block()? {
+        writer.write(chain.push(block)?)?;
+    }
+    writer.write(chain.finish()?)?;
+    let summary = writer.finish()?;
+    finish_movie(&input, &movie, &temp, &path)?;
+    Ok(Output::written(
+        &[path],
+        json!({
+            "volume_db": gain,
+            "audio_codec": "AAC",
+            "peak_dbfs": peak_db(summary.peak),
+            "re_encoded": "audio",
+        }),
+    ))
+}
+
+fn peak_db(peak: f32) -> f64 {
+    if peak <= 0.0 {
+        return -120.0;
+    }
+    (20.0 * f64::from(peak).log10() * 10.0).round() / 10.0
+}
+
+fn conform(
+    from_channels: usize,
+    from_rate: u32,
+    channels: usize,
+    rate: u32,
+    gain: f32,
+) -> Result<Chain> {
+    let mut stages: Vec<Box<dyn Stage>> = Vec::new();
+    if from_channels != channels {
+        let mapping = if from_channels > channels {
+            Mapping::Mix
+        } else {
+            Mapping::Duplicate
+        };
+        stages.push(Box::new(Channels::new(from_channels, channels, mapping)));
+    }
+    if from_rate != rate {
+        stages.push(Box::new(Resample::new(
+            channels,
+            f64::from(rate) / f64::from(from_rate),
+        )?));
+    }
+    stages.push(Box::new(Gain(gain)));
+    Ok(Chain::new(stages))
+}
+
+struct Feed {
+    source: Source,
+    chain: Chain,
+    queue: VecDeque<f32>,
+    ended: bool,
+}
+
+impl Feed {
+    fn fill(&mut self, wanted: usize) -> Result<()> {
+        while self.queue.len() < wanted && !self.ended {
+            if let Some(block) = self.source.next_block()? {
+                let processed = self.chain.push(block)?;
+                self.queue.extend(processed.iter().copied());
+            } else {
+                let rest = self.chain.finish()?;
+                self.queue.extend(rest.iter().copied());
+                self.ended = true;
+            }
+        }
+        Ok(())
+    }
+
+    fn take(&mut self, count: usize, out: &mut Vec<f32>) -> Result<()> {
+        self.fill(count)?;
+        let available = count.min(self.queue.len());
+        out.extend(self.queue.drain(..available));
+        out.resize(out.len() + count - available, 0.0);
+        Ok(())
+    }
+}
+
+fn video_add_audio(args: &Args) -> Result<Output> {
+    let input = args.path("input")?;
+    let audio = args.path("audio")?;
+    let movie = open_movie(&input)?;
+    if !has_video(&movie) {
+        return Err(unsupported("the input has no video track"));
+    }
+    let ext = input_ext(&input);
+    let path = video_target(args, &input, "with-audio", &ext, &VIDEO_EXTS)?;
+    if same_file(&input, &path) || same_file(&audio, &path) {
+        return Err(invalid("`output` must not be one of the inputs"));
+    }
+    let added_gain = db_to_gain(args.f64("audio_volume_db")?) as f32;
+    let own_gain = db_to_gain(args.f64("video_volume_db")?) as f32;
+    let mixing = args.str("mode")? == "mix" && movie.tracks.iter().any(Track::is_audio);
+    let added = Source::open(&audio)?;
+    let own = if mixing {
+        Some(Source::open(&input)?)
+    } else {
+        None
+    };
+    let (rate, channels) = own
+        .as_ref()
+        .map_or((added.rate, added.channels), |own| (own.rate, own.channels));
+    let length = video_seconds(&movie);
+    let total = (length * f64::from(rate)).round() as usize * channels;
+    let mut feed = Feed {
+        chain: conform(added.channels, added.rate, channels, rate, added_gain)?,
+        source: added,
+        queue: VecDeque::new(),
+        ended: false,
+    };
+    let temp = Temp::near(&path);
+    let mut writer = Writer::create(&temp.0, spec(args)?, rate, channels)?;
+    let mut written = 0usize;
+    let mut block = Vec::new();
+    if let Some(mut own) = own {
+        let mut own_chain = Chain::new(vec![Box::new(Gain(own_gain))]);
+        while written < total {
+            let Some(raw) = own.next_block()? else { break };
+            let mine = own_chain.push(raw)?.to_vec();
+            let count = mine.len().min(total - written);
+            block.clear();
+            feed.take(count, &mut block)?;
+            for (sum, sample) in block.iter_mut().zip(&mine[..count]) {
+                *sum += sample;
+            }
+            writer.write(&block)?;
+            written += count;
+        }
+    } else {
+        let step = 4096 * channels;
+        while written < total {
+            feed.fill(step)?;
+            if feed.queue.is_empty() {
+                break;
+            }
+            let count = step.min(total - written).min(feed.queue.len());
+            block.clear();
+            block.extend(feed.queue.drain(..count));
+            writer.write(&block)?;
+            written += count;
+        }
+    }
+    let summary = writer.finish()?;
+    if summary.frames == 0 {
+        return Err(unsupported(format!(
+            "{} has no sound to add",
+            audio.display()
+        )));
+    }
+    finish_movie(&input, &movie, &temp, &path)?;
+    Ok(Output::written(
+        &[path],
+        json!({
+            "mode": if mixing { "mix" } else { "replace" },
+            "duration": seconds(length),
+            "audio_seconds": seconds(summary.frames as f64 / f64::from(summary.rate)),
+            "peak_dbfs": peak_db(summary.peak),
+            "re_encoded": "audio",
+        }),
+    ))
+}
+
+pub(super) fn planes(image: &RgbImage) -> Picture {
+    let (width, height) = (image.width() as usize, image.height() as usize);
+    let mut y = vec![0u8; width * height];
+    let (chroma_w, chroma_h) = (width.div_ceil(2), height.div_ceil(2));
+    let mut u = vec![0u8; chroma_w * chroma_h];
+    let mut v = vec![0u8; chroma_w * chroma_h];
+    let luma = |r: f32, g: f32, b: f32| 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    for row in 0..height {
+        for column in 0..width {
+            let [r, g, b] = image.get_pixel(column as u32, row as u32).0;
+            let value = luma(f32::from(r), f32::from(g), f32::from(b));
+            y[row * width + column] =
+                (16.0 + value * 219.0 / 255.0).round().clamp(16.0, 235.0) as u8;
+        }
+    }
+    for row in 0..chroma_h {
+        for column in 0..chroma_w {
+            let mut sum = [0.0f32; 3];
+            let mut count = 0.0;
+            for dy in 0..2 {
+                for dx in 0..2 {
+                    let (x, y_at) = (column * 2 + dx, row * 2 + dy);
+                    if x < width && y_at < height {
+                        let [r, g, b] = image.get_pixel(x as u32, y_at as u32).0;
+                        sum[0] += f32::from(r);
+                        sum[1] += f32::from(g);
+                        sum[2] += f32::from(b);
+                        count += 1.0;
+                    }
+                }
+            }
+            let (r, g, b) = (sum[0] / count, sum[1] / count, sum[2] / count);
+            let value = luma(r, g, b);
+            let cb = (b - value) / 1.8556;
+            let cr = (r - value) / 1.5748;
+            u[row * chroma_w + column] =
+                (128.0 + cb * 224.0 / 255.0).round().clamp(16.0, 240.0) as u8;
+            v[row * chroma_w + column] =
+                (128.0 + cr * 224.0 / 255.0).round().clamp(16.0, 240.0) as u8;
+        }
+    }
+    Picture {
+        width,
+        height,
+        y,
+        u,
+        v,
+    }
+}
+
+fn fitted(image: RgbImage, limit: usize) -> RgbImage {
+    let (width, height) = (image.width() as usize, image.height() as usize);
+    let scale = (limit as f64 / width as f64).min(1.0);
+    let even = |value: f64| ((value.round() as usize).max(2) / 2 * 2) as u32;
+    let (w, h) = (even(width as f64 * scale), even(height as f64 * scale));
+    if (w as usize, h as usize) == (width, height) {
+        return image;
+    }
+    image::imageops::resize(&image, w, h, image::imageops::FilterType::Lanczos3)
+}
+
+fn audio_to_video(args: &Args) -> Result<Output> {
+    let input = args.path("input")?;
+    let picture_path = args.path("image")?;
+    let fps = args.uint("fps")?;
+    let path = video_target(args, &input, "video", "mp4", &["mp4"])?;
+    if same_file(&input, &path) || same_file(&picture_path, &path) {
+        return Err(invalid("`output` must not be one of the inputs"));
+    }
+    let image = fitted(
+        crate::tools::image::load(&picture_path)?.to_rgb8(),
+        args.usize("width")?,
+    );
+    let mut source = Source::open(&input)?;
+    let temp = Temp::near(&path);
+    let mut writer = Writer::create(&temp.0, spec(args)?, source.rate, source.channels)?;
+    while let Some(block) = source.next_block()? {
+        writer.write(block)?;
+    }
+    let summary = writer.finish()?;
+    if summary.frames == 0 {
+        return Err(unsupported(format!("{} has no sound", input.display())));
+    }
+    let length = summary.frames as f64 / f64::from(summary.rate);
+    let frames = (length * f64::from(fps)).ceil().max(1.0) as usize;
+    let picture = planes(&image);
+    let (width, height) = (picture.width, picture.height);
+    let mut config = EncoderConfig::new(width, height);
+    config.qp = 22;
+    config.bframes = 0;
+    config.mbtree = false;
+    config.preset = Preset::Fast;
+    config.framerate = f64::from(fps) as _;
+    config.gop_size = (fps * 10) as _;
+    let mut encoder = Encoder::new(config).context("failed to start the H.264 encoder")?;
+    let planes = YuvPlanes::new(
+        width,
+        height,
+        &picture.y,
+        &picture.u,
+        &picture.v,
+        width,
+        width.div_ceil(2),
+    )
+    .context("the picture has an unusable size")?;
+    let timescale = 600 * fps;
+    let tick = 600;
+    let tracker = crate::progress::Tracker::new(frames as u64, "frames");
+    let mut data = Vec::new();
+    let mut samples = Vec::with_capacity(frames);
+    let (mut sps, mut pps) = (Vec::new(), Vec::new());
+    for _ in 0..frames {
+        let unit = encoder
+            .encode_planes(&planes)
+            .context("the H.264 encoder failed")?;
+        let mut size = 0u32;
+        let mut sync = false;
+        for nal in annexb_nals(&unit) {
+            match nal.first().map(|byte| byte & 0x1f) {
+                Some(7) if sps.is_empty() => sps = nal.to_vec(),
+                Some(8) if pps.is_empty() => pps = nal.to_vec(),
+                Some(kind @ (1 | 5)) => {
+                    sync |= kind == 5;
+                    data.extend_from_slice(&(nal.len() as u32).to_be_bytes());
+                    data.extend_from_slice(nal);
+                    size += 4 + nal.len() as u32;
+                }
+                _ => {}
+            }
+        }
+        samples.push(Sample {
+            offset: GENERATED,
+            size,
+            duration: tick,
+            cts: 0,
+            sync,
+        });
+        tracker.advance(1)?;
+    }
+    let video = OutTrack {
+        node: video_trak(
+            1,
+            timescale,
+            width,
+            height,
+            avcc_record(&sps, &pps)?,
+            None,
+            false,
+        ),
+        samples,
+        timescale,
+        pcm_frame: None,
+        edits: vec![((length * 1000.0).round() as u64, 0)],
+        ctts_signed: false,
+    };
+    let audio = aac_track(&temp.0, 0, 2, 1000)?;
+    let layout = Layout {
+        ftyp: mp4::ftyp_box(*b"isom", &[b"isom", b"iso2", b"avc1", b"mp41"]),
+        moov: Node::parent(*b"moov", vec![super::lossy::mvhd(1000, 3)]),
+        timescale: 1000,
+        duration: None,
+    };
+    mp4::write(&[&temp.0], &path, &layout, &[video, audio], &[&data, &[]])?;
+    Ok(Output::written(
+        &[path],
+        json!({
+            "duration": seconds(length),
+            "width": width,
+            "height": height,
+            "fps": fps,
+            "frames": frames,
+        }),
+    ))
+}
+
+#[cfg(test)]
+#[path = "soundtrack_tests.rs"]
+mod tests;
