@@ -114,7 +114,7 @@ impl Package {
             Self::Yum => "sudo yum update kimoyo",
             Self::Apk => "apk upgrade kimoyo",
             Self::Pacman => {
-                "curl -fsSLO https://github.com/pulkitxm/kimoyo/releases/latest/download/kimoyo-$(uname -m).pkg.tar.zst && sudo pacman -U ./kimoyo-$(uname -m).pkg.tar.zst"
+                "curl -fsSLO https://github.com/getEdith/kimoyo/releases/latest/download/kimoyo-$(uname -m).pkg.tar.zst && sudo pacman -U ./kimoyo-$(uname -m).pkg.tar.zst"
             }
         }
     }
@@ -361,6 +361,8 @@ pub fn detect(executable: &Path, host: &Host) -> Method {
                 "github-pulkitxm-kimoyo" => Some("github:pulkitxm/kimoyo"),
                 "ubi-pulkitxm-kimoyo" => Some("ubi:pulkitxm/kimoyo"),
                 "aqua-pulkitxm-kimoyo" => Some("aqua:pulkitxm/kimoyo"),
+                "github-getedith-kimoyo" => Some("github:getEdith/kimoyo"),
+                "ubi-getedith-kimoyo" => Some("ubi:getEdith/kimoyo"),
                 _ => None,
             })
             .flatten()
@@ -778,6 +780,10 @@ mod tests {
             Method::Mise("ubi:pulkitxm/kimoyo")
         );
         assert_eq!(
+            method("/Users/pat/.local/share/mise/installs/github-getedith-kimoyo/0.5.0/kimoyo"),
+            Method::Mise("github:getEdith/kimoyo")
+        );
+        assert_eq!(
             method("/nix/store/0c5x7l7f9w6s2r3k1-kimoyo-0.2.0/bin/kimoyo"),
             Method::Nix
         );
@@ -936,7 +942,7 @@ mod tests {
             Method::Cargo,
             Method::Binstall,
             Method::Homebrew,
-            Method::Mise("github:pulkitxm/kimoyo"),
+            Method::Mise("github:getEdith/kimoyo"),
             Method::Pipx,
             Method::UvTool,
         ] {

@@ -227,7 +227,7 @@ Kimoyo reads and writes only the formats its built-in Rust code handles. [Suppor
 
 ## Report a bug
 
-Open an issue at [github.com/pulkitxm/kimoyo/issues](https://github.com/pulkitxm/kimoyo/issues) with:
+Open an issue at [github.com/getEdith/kimoyo/issues](https://github.com/getEdith/kimoyo/issues) with:
 
 - The output of `kimoyo --version` and your OS and CPU.
 - How you installed it (Homebrew, npm, bun, pnpm, yarn, deno, shell or PowerShell installer, Scoop, a Linux package, Cargo, Docker or a release binary).

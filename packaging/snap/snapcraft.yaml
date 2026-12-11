@@ -10,9 +10,9 @@ description: |
   Its built-in MCP server lets AI agents use every tool.
 license: MIT
 website: https://kimoyo.pulkit.page
-source-code: https://github.com/pulkitxm/kimoyo
-issues: https://github.com/pulkitxm/kimoyo/issues
-contact: https://github.com/pulkitxm/kimoyo/issues
+source-code: https://github.com/getEdith/kimoyo
+issues: https://github.com/getEdith/kimoyo/issues
+contact: https://github.com/getEdith/kimoyo/issues
 grade: stable
 confinement: strict
 

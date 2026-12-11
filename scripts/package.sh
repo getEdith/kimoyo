@@ -4,7 +4,7 @@ set -euo pipefail
 tag="${1:?usage: scripts/package.sh <tag> <out-dir>}"
 out="${2:?usage: scripts/package.sh <tag> <out-dir>}"
 version="${tag#v}"
-repo="${KIMOYO_REPO:-pulkitxm/kimoyo}"
+repo="${KIMOYO_REPO:-getEdith/kimoyo}"
 root="$(cd "$(dirname "$0")/.." && pwd)"
 mkdir -p "$out"
 out="$(cd "$out" && pwd)"

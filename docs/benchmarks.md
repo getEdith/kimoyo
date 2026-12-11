@@ -1,6 +1,6 @@
 # Benchmarks
 
-Kimoyo is meant to feel instant: a native binary that starts in milliseconds and does its work in-process, without booting an interpreter or spawning helper programs. This page explains what is measured and how to reproduce it. The current numbers are on the [benchmarks page](https://kimoyo.pulkit.page/benchmarks/), rendered from [`site/src/data/benchmarks.json`](https://github.com/pulkitxm/kimoyo/blob/main/site/src/data/benchmarks.json).
+Kimoyo is meant to feel instant: a native binary that starts in milliseconds and does its work in-process, without booting an interpreter or spawning helper programs. This page explains what is measured and how to reproduce it. The current numbers are on the [benchmarks page](https://kimoyo.pulkit.page/benchmarks/), rendered from [`site/src/data/benchmarks.json`](https://github.com/getEdith/kimoyo/blob/main/site/src/data/benchmarks.json).
 
 ## What is measured
 
@@ -37,7 +37,7 @@ To time a single command by hand:
 Build the release binary:
 
 ```bash
-git clone https://github.com/pulkitxm/kimoyo
+git clone https://github.com/getEdith/kimoyo
 cd kimoyo
 cargo build --release
 ls -l target/release/kimoyo

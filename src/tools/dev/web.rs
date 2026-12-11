@@ -159,7 +159,7 @@ pub fn tools() -> Vec<Tool> {
         )
         .examples(examples![
             example("Blob with a line range", r##"{"url":"https://github.com/rust-lang/rust/blob/master/src/main.rs#L10-L20"}"##).expect("raw        https://raw.githubusercontent.com/rust-lang/rust/master/src/main.rs"),
-            example("SSH clone address", r##"{"url":"git@github.com:pulkitxm/kimoyo.git"}"##).expect("Repo:   kimoyo"),
+            example("SSH clone address", r##"{"url":"git@github.com:getEdith/kimoyo.git"}"##).expect("Repo:   kimoyo"),
             example("Pull request", r##"{"url":"https://github.com/o/r/pull/42"}"##).expect("diff       https://github.com/o/r/pull/42.diff"),
         ])
         .aliases(aliases![

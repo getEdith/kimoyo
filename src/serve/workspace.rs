@@ -15,7 +15,7 @@ pub enum Workspace {
 }
 
 impl Workspace {
-    const fn slug(self) -> &'static str {
+    pub const fn slug(self) -> &'static str {
         match self {
             Self::PdfEditor => "editor",
             Self::Pdf => "pdf",

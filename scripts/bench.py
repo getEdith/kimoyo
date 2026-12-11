@@ -155,7 +155,7 @@ def mcp_latency(kimoyo):
 def release_sizes(version):
     try:
         raw = subprocess.run(
-            ["gh", "release", "view", f"v{version}", "--repo", "pulkitxm/kimoyo", "--json", "assets"],
+            ["gh", "release", "view", f"v{version}", "--repo", "getEdith/kimoyo", "--json", "assets"],
             capture_output=True, text=True, check=True,
         ).stdout
     except (OSError, subprocess.CalledProcessError):

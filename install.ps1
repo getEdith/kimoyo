@@ -3,7 +3,7 @@
   $ProgressPreference = 'SilentlyContinue'
   [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
-  $repo = 'pulkitxm/kimoyo'
+  $repo = 'getEdith/kimoyo'
   $asset = 'kimoyo-windows-x86_64.zip'
   $dir = if ($env:KIMOYO_INSTALL_DIR) { $env:KIMOYO_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA 'Programs\kimoyo' }
 

@@ -20,8 +20,8 @@ nothing is uploaded. [kimoyo.pulkit.page](https://kimoyo.pulkit.page)
 | Python | `uvx kimoyo`, `uv tool install kimoyo` or `pipx install kimoyo` |
 | Rust | `cargo binstall kimoyo` or `cargo install kimoyo --locked` |
 | Docker | `docker run --rm -v "$PWD:/work" pulkitxm/kimoyo --help` |
-| Nix | `nix profile install github:pulkitxm/kimoyo` |
-| mise | `mise use -g github:pulkitxm/kimoyo` |
+| Nix | `nix profile install github:getEdith/kimoyo` |
+| mise | `mise use -g github:getEdith/kimoyo` |
 
 <details>
 <summary>Debian, Ubuntu, Fedora, RHEL, openSUSE and Alpine repositories</summary>
@@ -61,7 +61,7 @@ apk add kimoyo
 
 `kimoyo update` updates through whichever route you used. Binaries for macOS,
 Linux (static) and Windows are on every
-[release](https://github.com/pulkitxm/kimoyo/releases).
+[release](https://github.com/getEdith/kimoyo/releases).
 [Installation](docs/installation.md) covers every route in depth.
 
 ## Use

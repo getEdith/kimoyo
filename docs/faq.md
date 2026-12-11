@@ -84,8 +84,8 @@ Yes. The Linux binaries are static, so they run in minimal images such as Alpine
 
 ## What is the license?
 
-MIT. The embedded Geist fonts are licensed under the SIL Open Font License; the license text is in [assets/fonts/OFL.txt](https://github.com/pulkitxm/kimoyo/blob/main/assets/fonts/OFL.txt).
+MIT. The embedded Geist fonts are licensed under the SIL Open Font License; the license text is in [assets/fonts/OFL.txt](https://github.com/getEdith/kimoyo/blob/main/assets/fonts/OFL.txt).
 
 ## How do I request a tool or contribute one?
 
-Open an issue at [github.com/pulkitxm/kimoyo/issues](https://github.com/pulkitxm/kimoyo/issues) describing what the tool should do, with an example input and the output you expect. To add it yourself, [AGENTS.md](https://github.com/pulkitxm/kimoyo/blob/main/AGENTS.md) explains how a tool is declared once in the registry and becomes a CLI command, an MCP tool and a reference entry, along with the house rules and the checks to run. [Architecture](architecture.md) describes the code layout.
+Open an issue at [github.com/getEdith/kimoyo/issues](https://github.com/getEdith/kimoyo/issues) describing what the tool should do, with an example input and the output you expect. To add it yourself, [AGENTS.md](https://github.com/getEdith/kimoyo/blob/main/AGENTS.md) explains how a tool is declared once in the registry and becomes a CLI command, an MCP tool and a reference entry, along with the house rules and the checks to run. [Architecture](architecture.md) describes the code layout.

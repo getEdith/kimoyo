@@ -4,11 +4,11 @@ PackageVersion: "@VERSION@"
 PackageLocale: en-US
 Publisher: Pulkit
 PublisherUrl: https://github.com/pulkitxm
-PublisherSupportUrl: https://github.com/pulkitxm/kimoyo/issues
+PublisherSupportUrl: https://github.com/getEdith/kimoyo/issues
 PackageName: Kimoyo
 PackageUrl: https://kimoyo.pulkit.page
 License: MIT
-LicenseUrl: https://github.com/pulkitxm/kimoyo/blob/v@VERSION@/LICENSE
+LicenseUrl: https://github.com/getEdith/kimoyo/blob/v@VERSION@/LICENSE
 ShortDescription: Hundreds of file, image, PDF, audio, data and developer tools in one small binary, with a built-in MCP server
 Description: >-
   Kimoyo resizes and converts images, merges and encrypts PDFs, trims audio and
@@ -21,6 +21,6 @@ Tags:
   - mcp
   - pdf
   - tools
-ReleaseNotesUrl: https://github.com/pulkitxm/kimoyo/releases/tag/v@VERSION@
+ReleaseNotesUrl: https://github.com/getEdith/kimoyo/releases/tag/v@VERSION@
 ManifestType: defaultLocale
 ManifestVersion: 1.12.0

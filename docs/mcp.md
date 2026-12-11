@@ -36,7 +36,7 @@ Running it again changes nothing when the entry is already right, and other serv
 The repository is also a Claude Code plugin marketplace. The plugin registers the `kimoyo` MCP server and adds a short skill that tells Claude when to reach for Kimoyo instead of writing a script:
 
 ```bash
-claude plugin marketplace add pulkitxm/kimoyo
+claude plugin marketplace add getEdith/kimoyo
 claude plugin install kimoyo@kimoyo
 ```
 

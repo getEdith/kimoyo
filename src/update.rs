@@ -16,7 +16,7 @@ use sha2::{Digest as _, Sha256};
 use download::Downloader;
 use method::{Host, Method};
 
-const REPO: &str = "pulkitxm/kimoyo";
+const REPO: &str = "getEdith/kimoyo";
 const LATEST_URL: &str = "https://registry.npmjs.org/kimoyo/latest";
 const METADATA_LIMIT: u64 = 1024 * 1024;
 const CHECKSUM_LIMIT: u64 = 64 * 1024;
@@ -33,11 +33,29 @@ pub fn command() -> clap::Command {
         )
 }
 
+const MANAGED_MARKER: &str = "kimoyo.managed";
+
+fn managed_by(executable: &std::path::Path) -> Option<String> {
+    let marker = executable.with_file_name(MANAGED_MARKER);
+    let text = std::fs::read_to_string(marker).ok()?;
+    let name = text.trim();
+    Some(if name.is_empty() {
+        "another app".to_owned()
+    } else {
+        name.chars().take(80).collect()
+    })
+}
+
 pub fn run(matches: &ArgMatches, json: bool) -> Result<()> {
     let executable = std::env::current_exe()
         .context("failed to locate the running kimoyo executable")?
         .canonicalize()
         .context("failed to resolve the running kimoyo executable")?;
+    if let Some(manager) = managed_by(&executable) {
+        return Err(crate::spec::invalid(format!(
+            "this copy of kimoyo is managed by {manager}, which keeps it up to date"
+        )));
+    }
     let method = method::detect(&executable, &Host::probe(&executable));
     let current = parse_version(env!("CARGO_PKG_VERSION"))?;
     let downloader = Downloader::detect();
@@ -431,6 +449,15 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
+
+    #[test]
+    fn a_managed_copy_names_its_manager() {
+        let dir = tempfile::tempdir().unwrap();
+        let executable = dir.path().join("kimoyo");
+        assert_eq!(managed_by(&executable), None);
+        std::fs::write(dir.path().join(MANAGED_MARKER), "Edith Studio\n").unwrap();
+        assert_eq!(managed_by(&executable).as_deref(), Some("Edith Studio"));
+    }
 
     #[test]
     fn registry_versions_parse_into_stable_releases() {

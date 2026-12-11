@@ -960,6 +960,8 @@ mod tests {
                         "list"
                             | "search"
                             | "describe"
+                            | "run"
+                            | "catalog"
                             | "mcp"
                             | "serve"
                             | "completions"

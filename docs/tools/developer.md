@@ -812,7 +812,7 @@ kimoyo github-url-parse 'https://github.com/rust-lang/rust/blob/master/src/main.
 SSH clone address:
 
 ```bash
-kimoyo github-url-parse git@github.com:pulkitxm/kimoyo.git
+kimoyo github-url-parse git@github.com:getEdith/kimoyo.git
 ```
 
 Pull request:

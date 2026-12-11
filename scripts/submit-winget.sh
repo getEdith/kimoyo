@@ -3,7 +3,7 @@ set -euo pipefail
 
 tag="${1:?usage: scripts/submit-winget.sh <tag> [--dry-run]}"
 mode="${2:-}"
-source_repo=pulkitxm/kimoyo
+source_repo=getEdith/kimoyo
 fork=pulkitxm/winget-pkgs
 upstream=microsoft/winget-pkgs
 id=Pulkitxm.Kimoyo

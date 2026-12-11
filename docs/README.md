@@ -33,4 +33,4 @@ kimoyo mcp install
 - [Limitations](limitations.md): what Kimoyo does not do yet, and why.
 - [FAQ](faq.md) and [Troubleshooting](troubleshooting.md).
 
-Kimoyo is MIT licensed. The source, issues and releases live at [github.com/pulkitxm/kimoyo](https://github.com/pulkitxm/kimoyo).
+Kimoyo is MIT licensed. The source, issues and releases live at [github.com/getEdith/kimoyo](https://github.com/getEdith/kimoyo).

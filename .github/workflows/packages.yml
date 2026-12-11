@@ -174,7 +174,7 @@ jobs:
           push: true
           tags: ${{ steps.hub.outputs.tags }}
           labels: |
-            org.opencontainers.image.source=https://github.com/pulkitxm/kimoyo
+            org.opencontainers.image.source=https://github.com/getEdith/kimoyo
             org.opencontainers.image.description=Hundreds of file, image, PDF, audio, data and developer tools with a built-in MCP server
             org.opencontainers.image.licenses=MIT
             org.opencontainers.image.version=${{ steps.stage.outputs.version }}

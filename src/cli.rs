@@ -11,7 +11,7 @@ use serde_json::{Map, Value, json};
 use crate::output::Output;
 use crate::registry::{self, Alias, Category, Found, Tool};
 use crate::spec::{self, Invalid, Kind, Param};
-use crate::{docs, mcp, serve, update};
+use crate::{docs, host, mcp, serve, update};
 
 const ABOUT: &str = "Hundreds of file, image, PDF, audio, data and developer tools in one binary";
 
@@ -137,6 +137,8 @@ fn base() -> Command {
                 .about("Show a tool's parameters and JSON schema")
                 .arg(Arg::new("tool").required(true)),
         )
+        .subcommand(host::run_command())
+        .subcommand(host::catalog_command())
         .subcommand(mcp::command())
         .subcommand(serve::command())
         .subcommand(
@@ -190,8 +192,8 @@ fn root() -> Command {
     command
 }
 
-const BUILTINS: [&str; 8] = [
-    "list", "search", "describe", "mcp", "serve", "update", "docs", CHILD,
+const BUILTINS: [&str; 10] = [
+    "list", "search", "describe", "run", "catalog", "mcp", "serve", "update", "docs", CHILD,
 ];
 
 fn root_for(args: &[OsString]) -> Command {
@@ -627,6 +629,7 @@ fn dispatch(matches: &ArgMatches) -> Result<()> {
             sub.get_one::<String>("tool").map_or("", String::as_str),
             json,
         ),
+        "catalog" => print(&serde_json::to_string(&host::catalog())?),
         "mcp" => mcp::run(sub, json),
         "serve" => serve::run(sub, json),
         "completions" => {
@@ -677,6 +680,15 @@ pub fn main() -> ExitCode {
             return ExitCode::from(u8::try_from(code).unwrap_or(2));
         }
     };
+    if let Some(("run", sub)) = matches.subcommand() {
+        return match host::run(sub) {
+            Ok(code) => ExitCode::from(code),
+            Err(error) => {
+                drop(writeln!(io::stderr().lock(), "error: {error:#}"));
+                ExitCode::FAILURE
+            }
+        };
+    }
     match dispatch(&matches) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {

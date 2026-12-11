@@ -20,9 +20,9 @@ use crate::spec::{self, Kind, Param};
 mod editors;
 mod http;
 mod job;
-mod page;
-mod shapes;
-mod workspace;
+pub(crate) mod page;
+pub(crate) mod shapes;
+pub(crate) mod workspace;
 
 use http::{Body, Request, Response};
 
@@ -619,7 +619,7 @@ fn form(found: &Found) -> Vec<Value> {
         .collect()
 }
 
-fn field(param: &Param) -> Value {
+pub(crate) fn field(param: &Param) -> Value {
     let mut value = json!({
         "name": param.name,
         "help": param.help,

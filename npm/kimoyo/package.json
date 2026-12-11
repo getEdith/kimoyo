@@ -17,9 +17,9 @@
   "homepage": "https://kimoyo.pulkit.page",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/pulkitxm/kimoyo.git"
+    "url": "git+https://github.com/getEdith/kimoyo.git"
   },
-  "bugs": "https://github.com/pulkitxm/kimoyo/issues",
+  "bugs": "https://github.com/getEdith/kimoyo/issues",
   "license": "MIT",
   "bin": {
     "kimoyo": "bin/kimoyo"

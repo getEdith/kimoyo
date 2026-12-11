@@ -120,5 +120,5 @@ jobs:
       - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877
       - name: nix profile install
         run: |
-          nix profile install github:pulkitxm/kimoyo
+          nix profile install github:getEdith/kimoyo
           kimoyo --version
