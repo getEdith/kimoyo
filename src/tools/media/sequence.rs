@@ -108,7 +108,7 @@ fn video_loop(args: &Args) -> Result<Output> {
     let pictures = Scratch::near(&path, &ext);
     let joined = join(&inputs, &movies, &pictures.0)?;
     let sound = Temp::near(&path);
-    repeated_sound(&input, count, &sound)?;
+    repeated_sound(&input, count, length(&movie), &sound)?;
     let looped = open_movie(&pictures.0)?;
     let mut tracks = picture_tracks(&looped);
     tracks.push(aac_track(&sound.0, 1, next_id(&looped), looped.timescale)?);
@@ -148,19 +148,30 @@ impl Drop for Scratch {
     }
 }
 
-fn repeated_sound(input: &std::path::Path, count: usize, sound: &Temp) -> Result<()> {
+fn repeated_sound(input: &std::path::Path, count: usize, seconds: f64, sound: &Temp) -> Result<()> {
     let first = Source::open(input)?;
     let spec = Spec {
         container: Container::Lossy(Codec::M4a),
         depth: Depth::I16,
         kbps: Some(192),
     };
-    let mut writer = Writer::create(&sound.0, spec, first.rate, first.channels)?;
+    let (rate, channels) = (first.rate, first.channels);
+    let mut writer = Writer::create(&sound.0, spec, rate, channels)?;
     drop(first);
+    let per_copy = (seconds * f64::from(rate)).round() as usize * channels;
     for _ in 0..count {
         let mut source = Source::open(input)?;
-        while let Some(block) = source.next_block()? {
-            writer.write(block)?;
+        let mut written = 0usize;
+        while written < per_copy {
+            let Some(block) = source.next_block()? else {
+                break;
+            };
+            let take = block.len().min(per_copy - written);
+            writer.write(&block[..take])?;
+            written += take;
+        }
+        if written < per_copy {
+            writer.write(&vec![0.0; per_copy - written])?;
         }
     }
     writer.finish()?;

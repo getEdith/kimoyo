@@ -374,9 +374,17 @@ fn video_add_audio(args: &Args) -> Result<Output> {
     let mut block = Vec::new();
     if let Some(mut own) = own {
         let mut own_chain = Chain::new(vec![Box::new(Gain(own_gain))]);
+        let mut own_ended = false;
         while written < total {
-            let Some(raw) = own.next_block()? else { break };
-            let mine = own_chain.push(raw)?.to_vec();
+            let mine = if own_ended {
+                None
+            } else if let Some(raw) = own.next_block()? {
+                Some(own_chain.push(raw)?.to_vec())
+            } else {
+                own_ended = true;
+                None
+            };
+            let mine = mine.unwrap_or_else(|| vec![0.0; (4096 * channels).min(total - written)]);
             let count = mine.len().min(total - written);
             block.clear();
             feed.take(count, &mut block)?;
@@ -633,4 +641,4 @@ fn audio_to_video(args: &Args) -> Result<Output> {
 
 #[cfg(test)]
 #[path = "soundtrack_tests.rs"]
-mod tests;
+pub(crate) mod tests;

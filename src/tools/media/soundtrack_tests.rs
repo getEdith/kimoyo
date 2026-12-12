@@ -348,3 +348,46 @@ fn normalizing_sound_too_quiet_to_measure_keeps_its_level() {
     );
     assert_eq!(out.data["volume_db"].as_f64(), Some(0.0), "{}", out.data);
 }
+
+pub(crate) fn short_sound_clip(dir: &Path, seconds: f64) -> PathBuf {
+    use super::super::video::{open_movie, remux, source_ftyp};
+    use super::{aac_track, next_id, picture_tracks};
+    let clip = video(dir);
+    let sound = dir.join("short-sound.m4a");
+    aac_tone(&sound, seconds, 0.5);
+    let movie = open_movie(&clip).unwrap();
+    let mut tracks = picture_tracks(&movie);
+    tracks.push(aac_track(&sound, 1, next_id(&movie), movie.timescale).unwrap());
+    let path = dir.join("short-sound.mp4");
+    remux(
+        &[&clip, &sound],
+        &path,
+        &movie,
+        source_ftyp(&movie),
+        &tracks,
+        &[],
+    )
+    .unwrap();
+    path
+}
+
+#[test]
+fn mixed_music_keeps_playing_after_the_video_sound_ends() {
+    let dir = tempfile::tempdir().unwrap();
+    let clip = short_sound_clip(dir.path(), 1.0);
+    let music = dir.path().join("music.wav");
+    tone(&music, 330.0, 5.0, 0.3);
+    let out = ok(
+        "video-add-audio",
+        json!({ "input": clip, "audio": music, "mode": "mix", "output": dir.path().join("mix.mp4") }),
+    );
+    assert_eq!(out.data["mode"], "mix");
+    let decoded = samples_of(&out.files[0]);
+    let length = decoded.samples.len() as f64 / decoded.rate / decoded.channels as f64;
+    assert!((length - 2.56).abs() < 0.06, "{length}");
+    assert!(
+        decoded.window(2.0, 2.5) > 0.15,
+        "{}",
+        decoded.window(2.0, 2.5)
+    );
+}

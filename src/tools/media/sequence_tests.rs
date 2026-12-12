@@ -231,3 +231,34 @@ fn at_mode_cuts_at_the_given_times() {
     .unwrap_err();
     assert_eq!(ErrorKind::of(&error), ErrorKind::Invalid);
 }
+
+#[test]
+fn each_looped_copy_keeps_its_silence_after_a_short_soundtrack() {
+    let dir = tempfile::tempdir().unwrap();
+    let clip = super::super::soundtrack::tests::short_sound_clip(dir.path(), 1.0);
+    let out = ok(
+        "video-loop",
+        json!({ "input": clip, "count": 2, "output": dir.path().join("twice.mp4") }),
+    );
+    let mut source = super::super::decode::Source::open(&out.files[0]).unwrap();
+    let mut samples = Vec::new();
+    while let Some(block) = source.next_block().unwrap() {
+        samples.extend_from_slice(block);
+    }
+    let rate = f64::from(source.rate);
+    let channels = source.channels;
+    let length = samples.len() as f64 / rate / channels as f64;
+    assert!((length - 5.12).abs() < 0.06, "{length}");
+    let loudness = |from: f64, to: f64| {
+        let frame = |at: f64| ((at * rate) as usize * channels).min(samples.len());
+        let slice = &samples[frame(from)..frame(to)];
+        (slice
+            .iter()
+            .map(|value| f64::from(*value).powi(2))
+            .sum::<f64>()
+            / slice.len() as f64)
+            .sqrt()
+    };
+    assert!(loudness(1.3, 2.4) < 0.01, "{}", loudness(1.3, 2.4));
+    assert!(loudness(2.7, 3.3) > 0.2, "{}", loudness(2.7, 3.3));
+}
