@@ -134,7 +134,7 @@ pub(super) fn spec(args: &Args) -> Result<Spec> {
     })
 }
 
-fn next_id(movie: &Movie) -> u32 {
+pub(super) fn next_id(movie: &Movie) -> u32 {
     movie.tracks.iter().map(|track| track.id).max().unwrap_or(0) + 1
 }
 
@@ -156,7 +156,7 @@ pub(super) fn aac_track(m4a: &Path, source: usize, id: u32, timescale: u32) -> R
     Ok(out)
 }
 
-fn picture_tracks(movie: &Movie) -> Vec<OutTrack> {
+pub(super) fn picture_tracks(movie: &Movie) -> Vec<OutTrack> {
     movie
         .tracks
         .iter()
@@ -203,7 +203,7 @@ fn video_volume(args: &Args) -> Result<Output> {
         ));
     }
     if !movie.tracks.iter().any(Track::is_audio) {
-        return Err(unsupported("the video has no audio track"));
+        return Err(unsupported("This video has no sound."));
     }
     let ext = input_ext(&input);
     let path = video_target(args, &input, "volume", &ext, &VIDEO_EXTS)?;
@@ -211,16 +211,17 @@ fn video_volume(args: &Args) -> Result<Output> {
         return Err(invalid("`output` must not be the input"));
     }
     let gain = if args.str("mode")? == "normalize" {
+        let target = args.f64("target_lufs")?;
         let measured = super::edit::measure(&mut Source::open(&input)?, true)?;
-        let lufs = measured
+        let headroom = if measured.peak > 0.0 {
+            -1.5 - 20.0 * measured.peak.log10()
+        } else {
+            0.0
+        };
+        measured
             .loudness
             .filter(|lufs| lufs.is_finite() && measured.peak > 0.0)
-            .ok_or_else(|| {
-                unsupported("the sound is too quiet or short to measure its loudness")
-            })?;
-        let wanted = args.f64("target_lufs")? - lufs;
-        let headroom = -1.5 - 20.0 * measured.peak.log10();
-        wanted.min(headroom)
+            .map_or(0.0_f64.min(headroom), |lufs| (target - lufs).min(headroom))
     } else {
         args.f64("volume_db")?
     };
@@ -287,6 +288,8 @@ struct Feed {
     ended: bool,
     repeat: bool,
     target: (usize, u32, f32),
+    produced: bool,
+    delivered: usize,
 }
 
 impl Feed {
@@ -294,11 +297,14 @@ impl Feed {
         while self.queue.len() < wanted && !self.ended {
             if let Some(block) = self.source.next_block()? {
                 let processed = self.chain.push(block)?;
+                self.produced |= !processed.is_empty();
                 self.queue.extend(processed.iter().copied());
             } else {
                 let rest = self.chain.finish()?;
+                self.produced |= !rest.is_empty();
                 self.queue.extend(rest.iter().copied());
-                if self.repeat && !self.queue.is_empty() {
+                if self.repeat && self.produced {
+                    self.produced = false;
                     self.source = Source::open(&self.path)?;
                     let (channels, rate, gain) = self.target;
                     self.chain =
@@ -314,6 +320,7 @@ impl Feed {
     fn take(&mut self, count: usize, out: &mut Vec<f32>) -> Result<()> {
         self.fill(count)?;
         let available = count.min(self.queue.len());
+        self.delivered += available;
         out.extend(self.queue.drain(..available));
         out.resize(out.len() + count - available, 0.0);
         Ok(())
@@ -325,7 +332,9 @@ fn video_add_audio(args: &Args) -> Result<Output> {
     let audio = args.path("audio")?;
     let movie = open_movie(&input)?;
     if !has_video(&movie) {
-        return Err(unsupported("the input has no video track"));
+        return Err(unsupported(
+            "This file has no picture; video-add-audio needs a video.",
+        ));
     }
     let ext = input_ext(&input);
     let path = video_target(args, &input, "with-audio", &ext, &VIDEO_EXTS)?;
@@ -354,6 +363,8 @@ fn video_add_audio(args: &Args) -> Result<Output> {
         ended: false,
         repeat: args.bool("loop"),
         target: (channels, rate, added_gain),
+        produced: false,
+        delivered: 0,
     };
     let fade = (args.f64("fade_out")? * f64::from(rate)).round() as usize * channels;
     let fade_from = total.saturating_sub(fade);
@@ -379,20 +390,16 @@ fn video_add_audio(args: &Args) -> Result<Output> {
     } else {
         let step = 4096 * channels;
         while written < total {
-            feed.fill(step)?;
-            if feed.queue.is_empty() {
-                break;
-            }
-            let count = step.min(total - written).min(feed.queue.len());
+            let count = step.min(total - written);
             block.clear();
-            block.extend(feed.queue.drain(..count));
+            feed.take(count, &mut block)?;
             fade_tail(&mut block, written, fade_from, fade, channels);
             writer.write(&block)?;
             written += count;
         }
     }
     let summary = writer.finish()?;
-    if summary.frames == 0 {
+    if feed.delivered == 0 {
         return Err(unsupported(format!(
             "{} has no sound to add",
             audio.display()
