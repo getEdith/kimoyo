@@ -9,7 +9,7 @@ use serde_json::{Map, Value, json};
 
 use crate::progress::{self, Notify, Reporter};
 use crate::registry::{self, Category, Found, Tool};
-use crate::serve::{page, workspace};
+use crate::serve::{page, shapes, workspace};
 use crate::spec::{self, Kind, Param};
 
 pub const PROTOCOL: u32 = 1;
@@ -194,9 +194,43 @@ pub fn accepts(tool: &Tool) -> Vec<&'static str> {
     exts
 }
 
-fn shape(tool: &Tool, param: &Param) -> Option<&'static str> {
+fn input_entry(input: shapes::Input) -> Value {
+    use crate::serve::shapes::Input;
+    match input {
+        Input::Text => json!({ "kind": "text" }),
+        Input::Long => json!({ "kind": "long" }),
+        Input::Number { min, max, decimals } => {
+            json!({ "kind": "number", "min": min, "max": max, "decimals": decimals })
+        }
+        Input::Choice(options) => json!({ "kind": "choice", "options": options }),
+        Input::Bool => json!({ "kind": "bool" }),
+        Input::Color => json!({ "kind": "color" }),
+        Input::Date => json!({ "kind": "date" }),
+        Input::Page => json!({ "kind": "page" }),
+        Input::File => json!({ "kind": "file" }),
+    }
+}
+
+fn item_entry(item: &shapes::Item) -> Value {
+    let mut value = input_entry(item.input);
+    if let Some(object) = value.as_object_mut() {
+        drop(object.insert("name".to_owned(), json!(item.name)));
+        drop(object.insert("label".to_owned(), json!(item.label)));
+        drop(object.insert("main".to_owned(), json!(item.main)));
+    }
+    value
+}
+
+fn items_entry(items: &[shapes::Item]) -> Value {
+    Value::Array(items.iter().map(item_entry).collect())
+}
+
+fn add_shape(object: &mut Map<String, Value>, tool: &Tool, param: &Param) {
     use crate::serve::shapes::Shape;
-    Some(match crate::serve::shapes::shape(tool.name, param.name)? {
+    let Some(shape) = shapes::shape(tool.name, param.name) else {
+        return;
+    };
+    let slug = match shape {
         Shape::Tags => "tags",
         Shape::Options(_) => "options",
         Shape::Colors { .. } => "colors",
@@ -204,9 +238,43 @@ fn shape(tool: &Tool, param: &Param) -> Option<&'static str> {
         Shape::Pairs { .. } => "pairs",
         Shape::FormFields => "form-fields",
         Shape::Files => "files",
-        Shape::Record(_) => "record",
-        Shape::Rows { .. } => "rows",
-    })
+        Shape::Record(items) => {
+            drop(object.insert("fields".to_owned(), items_entry(items)));
+            "record"
+        }
+        Shape::Rows {
+            key,
+            template,
+            canvas,
+            variants,
+        } => {
+            let variants: Vec<Value> = variants
+                .iter()
+                .map(|variant| {
+                    json!({
+                        "value": variant.value,
+                        "label": variant.label,
+                        "mark": variant.mark.slug(),
+                        "fields": items_entry(variant.fields),
+                    })
+                })
+                .collect();
+            drop(object.insert(
+                "rows".to_owned(),
+                json!({
+                    "key": key,
+                    "template": template,
+                    "canvas": canvas.slug(),
+                    "variants": variants,
+                }),
+            ));
+            "rows"
+        }
+    };
+    drop(object.insert("shape".to_owned(), json!(slug)));
+    if let Some(help) = shapes::help(tool.name, param.name) {
+        drop(object.insert("help".to_owned(), json!(help)));
+    }
 }
 
 fn param_entry(tool: &Tool, param: &Param, input: Option<&Param>) -> Value {
@@ -221,9 +289,7 @@ fn param_entry(tool: &Tool, param: &Param, input: Option<&Param>) -> Value {
         if param.accepts_file() {
             drop(object.insert("file_alternative".to_owned(), json!(param.file_key())));
         }
-        if let Some(shape) = shape(tool, param) {
-            drop(object.insert("shape".to_owned(), json!(shape)));
-        }
+        add_shape(object, tool, param);
     }
     value
 }

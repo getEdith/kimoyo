@@ -162,3 +162,49 @@ fn catalog_lists_every_tool_with_parameters() {
             .any(|param| param["name"] == "width" && param["kind"] == "int")
     );
 }
+
+#[test]
+fn catalog_describes_record_and_row_fields() {
+    let output = kimoyo().arg("catalog").output().unwrap();
+    let catalog: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let document = catalog["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|tool| tool["name"] == "business-document")
+        .unwrap();
+    let param = |name: &str| {
+        document["params"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|param| param["name"] == name)
+            .unwrap()
+            .clone()
+    };
+    let seller = param("seller");
+    assert_eq!(seller["shape"], "record");
+    assert_eq!(seller["help"], "You, the business issuing the document.");
+    let fields = seller["fields"].as_array().unwrap();
+    assert_eq!(fields[0]["name"], "name");
+    assert_eq!(fields[0]["main"], true);
+    assert!(
+        fields
+            .iter()
+            .any(|field| field["name"] == "address" && field["kind"] == "long")
+    );
+    let items = param("items");
+    assert_eq!(items["shape"], "rows");
+    assert_eq!(items["rows"]["canvas"], "none");
+    let variants = items["rows"]["variants"].as_array().unwrap();
+    assert_eq!(variants.len(), 1);
+    let quantity = variants[0]["fields"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|field| field["name"] == "quantity")
+        .unwrap();
+    assert_eq!(quantity["kind"], "number");
+    assert_eq!(quantity["decimals"], true);
+    assert_eq!(quantity["main"], true);
+}
