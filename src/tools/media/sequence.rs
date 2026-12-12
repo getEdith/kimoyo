@@ -6,7 +6,11 @@ use serde_json::{Value, json};
 
 use super::arrange::part_folder;
 use super::common::{SECONDS_MAX, invalid, same_file, seconds, unsupported};
+use super::decode::Source;
+use super::encode::{Container, Depth, Spec, Writer};
+use super::lossy::Codec;
 use super::mp4::{Movie, Track};
+use super::soundtrack::{Temp, aac_track, next_id, picture_tracks};
 use super::video::{
     VIDEO, VIDEO_EXTS, VIDEO_OUT, concat_tracks, cut, input_ext, join, open_movie, remux,
     source_ftyp, video_target,
@@ -89,16 +93,78 @@ fn video_loop(args: &Args) -> Result<Output> {
     let movies = (0..count)
         .map(|_| open_movie(&input))
         .collect::<Result<Vec<_>>>()?;
-    let joined = join(&inputs, &movies, &path)?;
+    if !movie.tracks.iter().any(Track::is_audio) {
+        let joined = join(&inputs, &movies, &path)?;
+        return Ok(Output::written(
+            &[path],
+            json!({
+                "loops": count,
+                "duration": joined.duration,
+                "tracks": joined.tracks,
+                "re_encoded": false,
+            }),
+        ));
+    }
+    let pictures = Scratch::near(&path, &ext);
+    let joined = join(&inputs, &movies, &pictures.0)?;
+    let sound = Temp::near(&path);
+    repeated_sound(&input, count, &sound)?;
+    let looped = open_movie(&pictures.0)?;
+    let mut tracks = picture_tracks(&looped);
+    tracks.push(aac_track(&sound.0, 1, next_id(&looped), looped.timescale)?);
+    remux(
+        &[&pictures.0, &sound.0],
+        &path,
+        &looped,
+        source_ftyp(&looped),
+        &tracks,
+        &[],
+    )?;
     Ok(Output::written(
         &[path],
         json!({
             "loops": count,
             "duration": joined.duration,
-            "tracks": joined.tracks,
-            "re_encoded": false,
+            "tracks": tracks.len(),
+            "re_encoded": "audio",
         }),
     ))
+}
+
+struct Scratch(PathBuf);
+
+impl Scratch {
+    fn near(target: &std::path::Path, ext: &str) -> Self {
+        static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let index = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let name = format!(".kimoyo-loop-{}-{index}.{ext}", std::process::id());
+        Self(target.with_file_name(name))
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        drop(fs::remove_file(&self.0));
+    }
+}
+
+fn repeated_sound(input: &std::path::Path, count: usize, sound: &Temp) -> Result<()> {
+    let first = Source::open(input)?;
+    let spec = Spec {
+        container: Container::Lossy(Codec::M4a),
+        depth: Depth::I16,
+        kbps: Some(192),
+    };
+    let mut writer = Writer::create(&sound.0, spec, first.rate, first.channels)?;
+    drop(first);
+    for _ in 0..count {
+        let mut source = Source::open(input)?;
+        while let Some(block) = source.next_block()? {
+            writer.write(block)?;
+        }
+    }
+    writer.finish()?;
+    Ok(())
 }
 
 fn length(movie: &Movie) -> f64 {

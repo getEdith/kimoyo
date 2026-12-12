@@ -251,7 +251,7 @@ fn target(args: &Args, input: &Path, suffix: &str) -> Result<std::path::PathBuf>
     Ok(path)
 }
 
-fn reversed_audio(input: &Path, args: &Args, temp: &Temp) -> Result<bool> {
+fn reversed_audio(input: &Path, args: &Args, temp: &Temp, length: f64) -> Result<bool> {
     let Ok(mut source) = Source::open(input) else {
         return Ok(false);
     };
@@ -271,6 +271,7 @@ fn reversed_audio(input: &Path, args: &Args, temp: &Temp) -> Result<bool> {
         }
         out.flush()?;
     }
+    let frames = frames.min((length * f64::from(source.rate)).round() as u64);
     if frames == 0 {
         return Ok(false);
     }
@@ -349,7 +350,8 @@ fn video_reverse(args: &Args) -> Result<Output> {
     let written = write_movie(&clip, &segments, size, Vec::new(), &video_only, false)?;
     drop(parts);
     let audio_temp = Temp::near(&path);
-    let with_audio = args.str("audio")? == "reverse" && reversed_audio(&input, args, &audio_temp)?;
+    let with_audio = args.str("audio")? == "reverse"
+        && reversed_audio(&input, args, &audio_temp, written.duration)?;
     let movie = mp4::read(&video_only)?;
     let mut tracks: Vec<OutTrack> = movie.tracks.iter().map(OutTrack::from_track).collect();
     if with_audio {

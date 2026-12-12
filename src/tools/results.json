@@ -9343,7 +9343,8 @@
       "number"
     ],
     "re_encoded": [
-      "boolean"
+      "boolean",
+      "string"
     ],
     "tracks": [
       "number"

@@ -171,3 +171,155 @@ fn watermark_needs_exactly_one_mark() {
     .unwrap_err();
     assert_eq!(ErrorKind::of(&both), ErrorKind::Invalid);
 }
+
+fn phone(dir: &Path) -> PathBuf {
+    let clip = video(dir);
+    let rotate = super::super::video::tools()
+        .into_iter()
+        .find(|tool| tool.name == "video-rotate")
+        .unwrap();
+    let path = dir.join("phone.mp4");
+    let map = json!({ "input": clip, "rotate": "90", "output": path })
+        .as_object()
+        .cloned()
+        .unwrap();
+    (rotate.run)(&validate(rotate.params, map).unwrap()).unwrap();
+    path
+}
+
+fn video_rotation(path: &Path) -> i64 {
+    let movie = super::super::video::open_movie(path).unwrap();
+    movie
+        .tracks
+        .iter()
+        .find(|track| track.is_video())
+        .unwrap()
+        .rotation()
+}
+
+#[test]
+fn reencoding_a_phone_clip_bakes_in_its_rotation() {
+    let dir = tempfile::tempdir().unwrap();
+    let phone = phone(dir.path());
+    assert_eq!(video_rotation(&phone), 90);
+    let upright = pictures(&phone);
+    let (width, height) = (upright[0].width, upright[0].height);
+    assert!(height > width, "{width}x{height}");
+    let runs = [
+        (
+            "video-fps",
+            json!({ "input": phone, "fps": 12, "output": dir.path().join("fps.mp4") }),
+        ),
+        (
+            "video-reverse",
+            json!({ "input": phone, "output": dir.path().join("back.mp4") }),
+        ),
+        (
+            "video-watermark",
+            json!({ "input": phone, "text": "mark", "output": dir.path().join("mark.mp4") }),
+        ),
+    ];
+    for (name, args) in runs {
+        let out = ok(name, args);
+        assert_eq!(video_rotation(&out.files[0]), 0, "{name}");
+        let frames = pictures(&out.files[0]);
+        assert_eq!(
+            (frames[0].width, frames[0].height),
+            (width & !1, height & !1),
+            "{name}"
+        );
+        let expected = if name == "video-reverse" {
+            upright.last().unwrap()
+        } else {
+            &upright[0]
+        };
+        let score = psnr(&frames[0].clone().scaled(width, height).unwrap(), expected);
+        assert!(score > 25.0, "{name}: {score}");
+    }
+}
+
+fn sound(path: &Path, seconds: f64, loud: (f64, f64)) {
+    use super::super::decode::Source;
+    use super::super::encode::{Container, Depth, Spec, Writer};
+    use super::super::lossy::Codec;
+    let rate = 48_000u32;
+    let wav = path.with_extension("wav");
+    let spec = hound::WavSpec {
+        channels: 1,
+        sample_rate: rate,
+        bits_per_sample: 16,
+        sample_format: hound::SampleFormat::Int,
+    };
+    let mut writer = hound::WavWriter::create(&wav, spec).unwrap();
+    for index in 0..(seconds * f64::from(rate)) as usize {
+        let at = index as f64 / f64::from(rate);
+        let value = if at >= loud.0 && at < loud.1 {
+            (std::f64::consts::TAU * 440.0 * at).sin() * 0.5
+        } else {
+            0.0
+        };
+        writer.write_sample((value * 32_767.0) as i16).unwrap();
+    }
+    writer.finalize().unwrap();
+    let mut source = Source::open(&wav).unwrap();
+    let spec = Spec {
+        container: Container::Lossy(Codec::M4a),
+        depth: Depth::I16,
+        kbps: Some(128),
+    };
+    let mut encoder = Writer::create(path, spec, source.rate, source.channels).unwrap();
+    while let Some(block) = source.next_block().unwrap() {
+        encoder.write(block).unwrap();
+    }
+    encoder.finish().unwrap();
+}
+
+#[test]
+fn reversing_keeps_the_sound_under_the_picture_and_mirrors_it() {
+    use super::super::decode::Source;
+    use super::super::soundtrack::{aac_track, next_id, picture_tracks};
+    use super::super::video::{open_movie, remux, source_ftyp};
+    let dir = tempfile::tempdir().unwrap();
+    let clip = video(dir.path());
+    let music = dir.path().join("long.m4a");
+    sound(&music, 4.0, (2.0, 2.3));
+    let movie = open_movie(&clip).unwrap();
+    let mut tracks = picture_tracks(&movie);
+    tracks.push(aac_track(&music, 1, next_id(&movie), movie.timescale).unwrap());
+    let long = dir.path().join("long.mp4");
+    remux(
+        &[&clip, &music],
+        &long,
+        &movie,
+        source_ftyp(&movie),
+        &tracks,
+        &[],
+    )
+    .unwrap();
+    let out = ok(
+        "video-reverse",
+        json!({ "input": long, "output": dir.path().join("back.mp4") }),
+    );
+    assert_eq!(out.data["audio"], "reversed");
+    let mut source = Source::open(&out.files[0]).unwrap();
+    let mut samples = Vec::new();
+    while let Some(block) = source.next_block().unwrap() {
+        samples.extend_from_slice(block);
+    }
+    let rate = f64::from(source.rate);
+    let channels = source.channels;
+    let length = samples.len() as f64 / rate / channels as f64;
+    assert!((length - 2.56).abs() < 0.06, "{length}");
+    let window = |from: f64, to: f64| {
+        let frame = |at: f64| ((at * rate) as usize * channels).min(samples.len());
+        let slice = &samples[frame(from)..frame(to)];
+        (slice
+            .iter()
+            .map(|value| f64::from(*value).powi(2))
+            .sum::<f64>()
+            / slice.len() as f64)
+            .sqrt()
+    };
+    assert!(window(0.32, 0.5) > 0.2, "{}", window(0.32, 0.5));
+    assert!(window(0.7, 2.4) < 0.01, "{}", window(0.7, 2.4));
+}

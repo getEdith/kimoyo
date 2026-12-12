@@ -40,9 +40,104 @@ fn loops_repeat_every_track() {
     assert!((seconds(&out.files[0]) - 9.0).abs() < 0.05, "{}", out.data);
     let source = open_movie(&clip).unwrap();
     let looped = open_movie(&out.files[0]).unwrap();
-    for (before, after) in source.tracks.iter().zip(&looped.tracks) {
-        assert_eq!(after.samples.len(), before.samples.len() * 3);
+    let picture = |movie: &super::super::mp4::Movie| {
+        movie
+            .tracks
+            .iter()
+            .find(|track| track.is_video())
+            .unwrap()
+            .samples
+            .len()
+    };
+    assert_eq!(picture(&looped), picture(&source) * 3);
+    let sound = |movie: &super::super::mp4::Movie| {
+        movie
+            .tracks
+            .iter()
+            .find(|track| track.is_audio())
+            .unwrap()
+            .presented_seconds(movie.timescale)
+    };
+    assert!(
+        (sound(&looped) - sound(&source) * 3.0).abs() < 0.03,
+        "{}",
+        sound(&looped)
+    );
+}
+
+#[test]
+fn looped_aac_sound_is_exactly_count_times_the_source() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("clip.mp4");
+    super::super::h264_fixture(&input);
+    let blip = dir.path().join("blip.wav");
+    let rate = 48_000u32;
+    let spec = hound::WavSpec {
+        channels: 1,
+        sample_rate: rate,
+        bits_per_sample: 16,
+        sample_format: hound::SampleFormat::Int,
+    };
+    let mut writer = hound::WavWriter::create(&blip, spec).unwrap();
+    for index in 0..(rate as usize * 2) {
+        let at = index as f64 / f64::from(rate);
+        let value = if at < 0.5 {
+            (std::f64::consts::TAU * 440.0 * at).sin() * 0.5
+        } else {
+            0.0
+        };
+        writer.write_sample((value * 32_767.0) as i16).unwrap();
     }
+    writer.finalize().unwrap();
+    let scored_tool = super::super::soundtrack::tools()
+        .into_iter()
+        .find(|tool| tool.name == "video-add-audio")
+        .unwrap();
+    let scored_path = dir.path().join("scored.mp4");
+    let map = json!({ "input": input, "audio": blip, "output": scored_path })
+        .as_object()
+        .cloned()
+        .unwrap();
+    (scored_tool.run)(&validate(scored_tool.params, map).unwrap()).unwrap();
+    let decoded = |path: &Path| {
+        let mut source = super::super::decode::Source::open(path).unwrap();
+        let mut samples = Vec::new();
+        while let Some(block) = source.next_block().unwrap() {
+            samples.extend_from_slice(block);
+        }
+        (samples, f64::from(source.rate), source.channels)
+    };
+    let (once, once_rate, once_channels) = decoded(&scored_path);
+    let single = once.len() as f64 / once_rate / once_channels as f64;
+    let out = ok(
+        "video-loop",
+        json!({ "input": scored_path, "count": 2, "output": dir.path().join("twice.mp4") }),
+    );
+    assert_eq!(out.data["re_encoded"], "audio");
+    let (twice, twice_rate, channels) = decoded(&out.files[0]);
+    let length = twice.len() as f64 / twice_rate / channels as f64;
+    assert!((length - single * 2.0).abs() < 0.03, "{length} vs {single}");
+    let loudness = |from: f64, to: f64| {
+        let frame = |at: f64| ((at * twice_rate) as usize * channels).min(twice.len());
+        let slice = &twice[frame(from)..frame(to)];
+        (slice
+            .iter()
+            .map(|value| f64::from(*value).powi(2))
+            .sum::<f64>()
+            / slice.len() as f64)
+            .sqrt()
+    };
+    let second = single;
+    assert!(
+        loudness(second + 0.1, second + 0.4) > 0.2,
+        "{}",
+        loudness(second + 0.1, second + 0.4)
+    );
+    assert!(
+        loudness(second - 0.4, second - 0.1) < 0.01,
+        "{}",
+        loudness(second - 0.4, second - 0.1)
+    );
 }
 
 #[test]
