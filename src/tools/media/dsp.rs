@@ -554,6 +554,7 @@ pub struct Silence {
     run: Vec<f32>,
     run_frames: u64,
     long: bool,
+    edge: bool,
     tail: VecDeque<f32>,
     started: bool,
     pub removed: u64,
@@ -578,6 +579,7 @@ impl Silence {
             run: Vec::new(),
             run_frames: 0,
             long: false,
+            edge: false,
             tail: VecDeque::new(),
             started: false,
             removed: 0,
@@ -605,7 +607,8 @@ impl Silence {
                 drop(self.tail.drain(..excess));
             } else {
                 self.run.extend_from_slice(block);
-                if self.run_frames >= self.min_frames {
+                if self.run_frames >= self.min_frames || !self.started {
+                    self.edge = self.run_frames < self.min_frames;
                     self.long = true;
                     if self.started {
                         let head = (self.pad * channels).min(self.run.len());
@@ -638,7 +641,13 @@ impl Silence {
                 (self.tail.len() as u64) / channels
             };
             self.removed += self.run_frames.saturating_sub(head + tail);
-            self.cuts += 1;
+            if !(self.edge && self.run_frames < self.min_frames) {
+                self.cuts += 1;
+            }
+        } else if end {
+            let head = (self.pad * self.channels).min(self.run.len());
+            out.extend_from_slice(&self.run[..head]);
+            self.removed += self.run_frames.saturating_sub(head as u64 / channels);
         } else {
             out.extend_from_slice(&self.run);
         }
@@ -646,6 +655,7 @@ impl Silence {
         self.tail.clear();
         self.run_frames = 0;
         self.long = false;
+        self.edge = false;
     }
 }
 

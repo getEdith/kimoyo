@@ -279,6 +279,40 @@ fn removes_silence() {
 }
 
 #[test]
+fn short_silent_edges_are_trimmed_like_long_pauses() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("talk.wav");
+    let rate = 48_000u32;
+    let gap = |seconds: f64| vec![0.0; (seconds * f64::from(rate)).round() as usize];
+    let mut samples = gap(0.5);
+    samples.extend(sine(rate, 300.0, 1.0, 0.5));
+    samples.extend(gap(0.4));
+    samples.extend(sine(rate, 300.0, 1.0, 0.5));
+    samples.extend(gap(2.0));
+    samples.extend(sine(rate, 300.0, 1.0, 0.5));
+    samples.extend(gap(0.6));
+    write_wav(&path, rate, 1, 16, &samples);
+    let all = ok(
+        "remove-silence",
+        json!({ "input": path, "min_silence": 0.8, "output": dir.path().join("all.wav") }),
+    );
+    let (_, _, result) = read(&path_of(&all));
+    let seconds = result.len() as f64 / f64::from(rate);
+    assert!((seconds - 3.8).abs() < 0.03, "{seconds}");
+    assert_eq!(all.data["pauses_removed"], json!(1));
+    let lead = (0.15 * f64::from(rate)) as usize;
+    assert!(peak(&result[lead..lead * 2]) > 0.4);
+    let ends = ok(
+        "remove-silence",
+        json!({ "input": path, "min_silence": 60, "padding": 0, "output": dir.path().join("ends.wav") }),
+    );
+    let (_, _, trimmed) = read(&path_of(&ends));
+    let seconds = trimmed.len() as f64 / f64::from(rate);
+    assert!((seconds - 5.4).abs() < 0.03, "{seconds}");
+    assert_eq!(ends.data["pauses_removed"], json!(0));
+}
+
+#[test]
 fn maps_channels() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("stereo.wav");
