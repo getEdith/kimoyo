@@ -223,6 +223,7 @@ pub(super) struct Geometry {
     pub fade: Option<(f64, f64, f64)>,
     pub tone: Option<Tone>,
     pub captions: Option<super::captions::Captions>,
+    pub denoise: Option<std::sync::Arc<super::video_denoise::Tables>>,
     pub width: usize,
     pub height: usize,
     pub overlay: Option<std::sync::Arc<super::overlay::Overlay>>,
@@ -367,7 +368,12 @@ pub(super) fn reencode(
         _ => "none",
     };
     let cap = h264::workers_cap();
-    let jobs = clip.range_jobs(&clip.order, cap, true)?;
+    let lead = if geometry.denoise.is_some() {
+        super::video_denoise::PRIME_FRAMES
+    } else {
+        0
+    };
+    let jobs = clip.range_jobs_with_lead(&clip.order, cap, true, lead)?;
     let workers = clip.workers(jobs.len());
     let parts = Parts::new(&target, jobs.len());
     let encode = Settings {
@@ -418,16 +424,25 @@ pub(super) fn reencode(
     };
     let fade = geometry.fade;
     let captions = geometry.captions.clone();
+    let denoise = geometry.denoise.clone();
     let (pts, start) = (&clip.pts, clip.first_pts());
     let segments = clip.run(&jobs, workers, &|index, frames: &mut Frames<'_>| {
-        if fade.is_none() && captions.is_none() {
+        if fade.is_none() && captions.is_none() && denoise.is_none() {
             return encode_segment(frames, &encode, parts.path(index)?, &shape);
+        }
+        let mut denoiser = denoise.clone().map(super::video_denoise::Denoiser::new);
+        if let Some(denoiser) = denoiser.as_mut() {
+            let lead = jobs.get(index).map_or(0, |job| job.lead);
+            super::video_denoise::prime(denoiser, lead, frames, &shape)?;
         }
         h264::encode_pictures(
             &mut || match frames.next()? {
                 Some((sample, picture)) => {
                     let time = pts.get(sample).map_or(0.0, |pts| pts - start);
                     let mut picture = shape(picture)?;
+                    if let Some(denoiser) = denoiser.as_mut() {
+                        picture = denoiser.apply(picture);
+                    }
                     if let Some(fades) = fade {
                         picture = faded(picture, fade_gain(fades, time));
                     }
@@ -571,6 +586,7 @@ fn video_adjust(args: &Args) -> Result<Output> {
         fade: None,
         tone: Some(tone),
         captions: None,
+        denoise: None,
         width: clip.width,
         height: clip.height,
         overlay: None,
@@ -608,6 +624,7 @@ fn video_fade(args: &Args) -> Result<Output> {
         fade: Some(fades),
         tone: None,
         captions: None,
+        denoise: None,
         width: clip.width,
         height: clip.height,
         overlay: None,
@@ -709,6 +726,7 @@ fn video_crop(args: &Args) -> Result<Output> {
         fade: None,
         tone: None,
         captions: None,
+        denoise: None,
         width,
         height,
         overlay: None,
@@ -821,6 +839,7 @@ fn video_resize(args: &Args) -> Result<Output> {
         fade: None,
         tone: None,
         captions: None,
+        denoise: None,
         width,
         height,
         overlay: None,
@@ -857,6 +876,7 @@ fn video_compress(args: &Args) -> Result<Output> {
         fade: None,
         tone: None,
         captions: None,
+        denoise: None,
         width,
         height,
         overlay: None,
@@ -950,6 +970,7 @@ fn video_converter(args: &Args) -> Result<Output> {
                 fade: None,
                 tone: None,
                 captions: None,
+                denoise: None,
                 width: (clip.width & !1).max(2),
                 height: (clip.height & !1).max(2),
                 overlay: None,
