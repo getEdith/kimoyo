@@ -100,7 +100,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "video-fade",
             Category::Media,
-            "Fade a video's picture in from black and out to black, with the sound fading along, and re-encode it as H.264",
+            "Fade a video's picture in from black and out to black, fade its sound in and out at the sound's own ends, and re-encode it as H.264",
             params![
                 VIDEO,
                 float("fade_in", "Seconds of fade in from black at the start", 0.0, 3_600.0).default("1"),
@@ -419,7 +419,7 @@ fn faded(mut picture: Picture, gain: f64) -> Picture {
 
 fn fade_sound(input: &Path, video: &Path, fades: (f64, f64, f64)) -> Result<()> {
     use super::decode::Source;
-    use super::dsp::{Chain, Curve, Fade, Stage, Trim};
+    use super::dsp::{Chain, Curve, Fade, Stage};
     use super::encode::{Container, Depth, Spec, Writer};
     use super::soundtrack::{Temp, finish_movie};
     let mut source = Source::open(input)?;
@@ -432,15 +432,12 @@ fn fade_sound(input: &Path, video: &Path, fades: (f64, f64, f64)) -> Result<()> 
         kbps: Some(192),
     };
     let mut writer = Writer::create(&audio.0, spec, rate, channels)?;
-    let stages: Vec<Box<dyn Stage>> = vec![
-        Box::new(Trim::new(channels, 0, Some(frames(fades.2)))),
-        Box::new(Fade::new(
-            channels,
-            frames(fades.0),
-            frames(fades.1),
-            Curve::Linear,
-        )),
-    ];
+    let stages: Vec<Box<dyn Stage>> = vec![Box::new(Fade::new(
+        channels,
+        frames(fades.0),
+        frames(fades.1),
+        Curve::Linear,
+    ))];
     let mut chain = Chain::new(stages);
     while let Some(block) = source.next_block()? {
         writer.write(chain.push(block)?)?;
