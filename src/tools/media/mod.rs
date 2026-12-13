@@ -26,6 +26,7 @@ mod h264;
 #[cfg(test)]
 mod h264_tests;
 mod ima4;
+mod leveler;
 mod lossy;
 mod loudness;
 mod mkv;
