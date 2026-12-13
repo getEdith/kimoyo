@@ -2,7 +2,6 @@ use std::fs::{self, File};
 use std::io::{BufReader, BufWriter, Read as _, Seek as _, SeekFrom, Write as _};
 
 use anyhow::{Context, Result};
-use ebur128::{EbuR128, Mode};
 use serde_json::{Value, json};
 
 use super::common::{
@@ -15,9 +14,10 @@ use super::dsp::{
     db_to_gain,
 };
 use super::encode::{Spec, Writer, db, round};
+use super::loudness::{Limiter, Loudness, Meter};
 use crate::output::Output;
 use crate::registry::{Category, Tool, alias, example};
-use crate::spec::{Args, Param, choice, files, float, int};
+use crate::spec::{Args, Param, choice, files, flag, float, int};
 use crate::{aliases, examples, params};
 
 const FADE_IN: Param = float("fade_in", "Fade-in length in seconds", 0.0, 60.0).default("0");
@@ -113,7 +113,9 @@ pub fn tools() -> Vec<Tool> {
                 choice("mode", "Normalize the sample peak or the EBU R128 integrated loudness", &["peak", "loudness"]).default("peak"),
                 float("target_db", "Peak target in dBFS (peak mode)", -60.0, 0.0).default("-1"),
                 float("target_lufs", "Loudness target in LUFS (loudness mode)", -60.0, -5.0).default("-14"),
-                float("ceiling_db", "Highest allowed peak in dBFS in loudness mode; the gain is reduced to respect it", -20.0, 0.0).default("-1"),
+                float("ceiling_db", "Highest allowed peak in loudness mode, in dBFS (or dBTP with peak: true); the gain is reduced to respect it unless `limit` is set", -20.0, 0.0).default("-1"),
+                choice("peak", "What the ceiling measures: the sample peak, or the true peak between samples (4x oversampled, as EBU R128 does)", &["sample", "true"]).default("sample"),
+                flag("limit", "Keep the loudness target and run a true-peak limiter at the ceiling instead of lowering the gain"),
                 FORMAT,
                 BITS,
                 BITRATE,
@@ -124,6 +126,7 @@ pub fn tools() -> Vec<Tool> {
         .examples(examples![
             example("Peak to -1 dBFS", r##"{"input":"{wav}","output":"{out}/normalized.wav"}"##).expect("peak_dbfs: -1"),
             example("Loudness to -16 LUFS", r##"{"input":"{wav}","mode":"loudness","target_lufs":-16,"output":"{out}/podcast.wav"}"##).expect("mode: loudness"),
+            example("Hold -9 LUFS under a -9 dBTP limiter", r##"{"input":"{wav}","mode":"loudness","target_lufs":-9,"ceiling_db":-9,"peak":"true","limit":true,"bits":24,"output":"{out}/master.wav"}"##).expect("limiter: true"),
         ])
         .writes()
         .aliases(aliases![
@@ -438,14 +441,13 @@ fn audio_volume(args: &Args) -> Result<Output> {
 pub(super) struct Measure {
     pub peak: f64,
     pub loudness: Option<f64>,
+    pub true_peak: Option<f64>,
+    pub range: Option<f64>,
 }
 
 pub(super) fn measure(source: &mut Source, loudness: bool) -> Result<Measure> {
     let mut meter = if loudness {
-        Some(
-            EbuR128::new(source.channels as u32, source.rate, Mode::I)
-                .map_err(|error| anyhow::anyhow!("cannot measure loudness: {error}"))?,
-        )
+        Some(Meter::new(source.channels, source.rate)?)
     } else {
         None
     };
@@ -455,37 +457,98 @@ pub(super) fn measure(source: &mut Source, loudness: bool) -> Result<Measure> {
             peak = peak.max(sample.abs());
         }
         if let Some(meter) = meter.as_mut() {
-            meter
-                .add_frames_f32(block)
-                .map_err(|error| anyhow::anyhow!("cannot measure loudness: {error}"))?;
+            meter.add(block)?;
         }
     }
-    let loudness = match meter {
-        Some(meter) => Some(
-            meter
-                .loudness_global()
-                .map_err(|error| anyhow::anyhow!("cannot measure loudness: {error}"))?,
-        ),
-        None => None,
-    };
+    let measured = meter.map(|meter| meter.finish());
     Ok(Measure {
         peak: f64::from(peak),
-        loudness,
+        loudness: measured.as_ref().and_then(|measured| measured.integrated),
+        true_peak: measured.as_ref().map(|measured| measured.true_peak),
+        range: measured.as_ref().and_then(|measured| measured.range),
     })
+}
+
+fn limited_pass(input: &std::path::Path, gain_db: f64, ceiling: f64) -> Result<(Loudness, f64)> {
+    let mut source = Source::open(input)?;
+    let mut meter = Meter::new(source.channels, source.rate)?;
+    let mut gain = Gain(db_to_gain(gain_db) as f32);
+    let mut limiter = Limiter::new(source.channels, source.rate, ceiling);
+    let mut gained = Vec::new();
+    let mut out = Vec::new();
+    while let Some(block) = source.next_block()? {
+        gained.clear();
+        out.clear();
+        gain.push(block, &mut gained)?;
+        limiter.push(&gained, &mut out)?;
+        meter.add(&out)?;
+    }
+    out.clear();
+    limiter.finish(&mut out)?;
+    meter.add(&out)?;
+    Ok((meter.finish(), limiter.lowest_gain()))
+}
+
+struct Limited {
+    gain_db: f64,
+    ceiling: f64,
+    result: Loudness,
+    reduction_db: f64,
+}
+
+fn fit_with_limiter(
+    input: &std::path::Path,
+    target: f64,
+    start_gain: f64,
+    ceiling_db: f64,
+) -> Result<Limited> {
+    let mut gain_db = start_gain;
+    let mut ceiling = db_to_gain(ceiling_db - 0.1);
+    let mut best: Option<Limited> = None;
+    for _ in 0..6 {
+        let (result, lowest) = limited_pass(input, gain_db, ceiling)?;
+        let integrated = result.integrated.ok_or_else(|| {
+            anyhow::anyhow!("the audio is too quiet or short to measure its loudness")
+        })?;
+        let peak_db = db(result.true_peak);
+        let pass = Limited {
+            gain_db,
+            ceiling,
+            result,
+            reduction_db: db(lowest),
+        };
+        let fits = (target - integrated).abs() <= 0.05 && peak_db <= ceiling_db;
+        best = Some(pass);
+        if fits {
+            break;
+        }
+        if peak_db > ceiling_db {
+            ceiling *= db_to_gain(ceiling_db - peak_db - 0.02);
+        }
+        gain_db += target - integrated;
+    }
+    best.ok_or_else(|| anyhow::anyhow!("the limiter did not run"))
 }
 
 fn normalize_audio(args: &Args) -> Result<Output> {
     let input = args.path("input")?;
     let mode = args.str("mode")?;
+    let true_peak = args.str("peak")? == "true";
+    let limit = args.bool("limit");
     let mut source = Source::open(&input)?;
-    let measured = measure(&mut source, mode == "loudness")?;
+    let measured = measure(&mut source, mode == "loudness" || true_peak)?;
     if measured.peak <= 0.0 {
         return Err(anyhow::anyhow!(
             "the audio is completely silent, so there is nothing to normalize"
         ));
     }
-    let peak_db = db(measured.peak);
+    let peak_db = db(if true_peak {
+        measured.true_peak.unwrap_or(measured.peak)
+    } else {
+        measured.peak
+    });
     let mut limited = false;
+    let mut limiter = None;
     let gain_db = if mode == "loudness" {
         let lufs = measured
             .loudness
@@ -493,33 +556,74 @@ fn normalize_audio(args: &Args) -> Result<Output> {
             .ok_or_else(|| {
                 anyhow::anyhow!("the audio is too quiet or short to measure its loudness")
             })?;
-        let wanted = args.f64("target_lufs")? - lufs;
+        let target = args.f64("target_lufs")?;
+        let wanted = target - lufs;
         let ceiling = args.f64("ceiling_db")?;
-        if peak_db + wanted > ceiling {
+        if peak_db + wanted <= ceiling {
+            wanted
+        } else if limit {
+            let fitted = fit_with_limiter(&input, target, wanted, ceiling)?;
+            let gain = fitted.gain_db;
+            limiter = Some(fitted);
+            gain
+        } else {
             limited = true;
             ceiling - peak_db
-        } else {
-            wanted
         }
     } else {
         args.f64("target_db")? - peak_db
     };
+    let ceiling = limiter.as_ref().map(|fitted| fitted.ceiling);
     let result = transform(args, "normalized", |source| {
-        Ok(Plan::same(
-            source,
-            vec![Box::new(Gain(db_to_gain(gain_db) as f32))],
-        ))
+        let mut stages: Vec<Box<dyn Stage>> = vec![Box::new(Gain(db_to_gain(gain_db) as f32))];
+        if let Some(ceiling) = ceiling {
+            stages.push(Box::new(Limiter::new(
+                source.channels,
+                source.rate,
+                ceiling,
+            )));
+        }
+        Ok(Plan::same(source, stages))
     })?;
     empty_check(&result.summary)?;
     let mut extra = json!({
         "mode": mode,
-        "measured_peak_dbfs": round(peak_db, 2),
+        "peak": if true_peak { "true" } else { "sample" },
+        "measured_peak_dbfs": round(db(measured.peak), 2),
         "gain_db": round(gain_db, 2),
     });
-    if let (Some(map), Some(lufs)) = (extra.as_object_mut(), measured.loudness) {
-        drop(map.insert("measured_lufs".to_owned(), round(lufs, 2)));
-        drop(map.insert("result_lufs".to_owned(), round(lufs + gain_db, 2)));
-        drop(map.insert("limited_by_ceiling".to_owned(), json!(limited)));
+    if let Some(map) = extra.as_object_mut() {
+        let mut put = |key: &str, value: Value| drop(map.insert(key.to_owned(), value));
+        if let Some(peak) = measured.true_peak {
+            put("measured_true_peak_dbtp", round(db(peak), 2));
+        }
+        if let Some(range) = measured.range {
+            put("measured_range_lu", round(range, 2));
+        }
+        if let Some(lufs) = measured.loudness {
+            put("measured_lufs", round(lufs, 2));
+            put("limited_by_ceiling", json!(limited));
+            put("limiter", json!(limiter.is_some()));
+            if let Some(fitted) = &limiter {
+                put(
+                    "result_lufs",
+                    fitted
+                        .result
+                        .integrated
+                        .map_or(Value::Null, |lufs| round(lufs, 2)),
+                );
+                put(
+                    "result_true_peak_dbtp",
+                    round(db(fitted.result.true_peak), 2),
+                );
+                put("limiter_reduction_db", round(-fitted.reduction_db, 2));
+            } else {
+                put("result_lufs", round(lufs + gain_db, 2));
+                if let Some(peak) = measured.true_peak {
+                    put("result_true_peak_dbtp", round(db(peak) + gain_db, 2));
+                }
+            }
+        }
     }
     Ok(written(&result.summary, extra))
 }

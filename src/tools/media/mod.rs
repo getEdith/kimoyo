@@ -27,6 +27,7 @@ mod h264;
 mod h264_tests;
 mod ima4;
 mod lossy;
+mod loudness;
 mod mkv;
 mod mp4;
 mod mux;
