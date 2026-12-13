@@ -9230,6 +9230,59 @@
       "number"
     ]
   },
+  "video-fade": {
+    "audio": [
+      "string"
+    ],
+    "container": [
+      "string"
+    ],
+    "duration": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "fade_in": [
+      "number"
+    ],
+    "fade_out": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "fps": [
+      "number"
+    ],
+    "frames": [
+      "number"
+    ],
+    "height": [
+      "number"
+    ],
+    "input_bytes": [
+      "number"
+    ],
+    "output_bytes": [
+      "number"
+    ],
+    "re_encoded": [
+      "boolean"
+    ],
+    "source": [
+      "string"
+    ],
+    "video_codec": [
+      "string"
+    ],
+    "video_kbps": [
+      "number"
+    ],
+    "width": [
+      "number"
+    ]
+  },
   "video-fps": {
     "duration": [
       "number"

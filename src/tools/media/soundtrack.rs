@@ -181,7 +181,7 @@ fn has_video(movie: &Movie) -> bool {
         .any(|track| track.is_video() && !track.samples.is_empty())
 }
 
-fn finish_movie(input: &Path, movie: &Movie, audio: &Temp, path: &Path) -> Result<()> {
+pub(super) fn finish_movie(input: &Path, movie: &Movie, audio: &Temp, path: &Path) -> Result<()> {
     let mut tracks = picture_tracks(movie);
     tracks.push(aac_track(&audio.0, 1, next_id(movie), movie.timescale)?);
     remux(

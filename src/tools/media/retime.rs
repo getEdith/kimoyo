@@ -196,6 +196,8 @@ fn video_watermark(args: &Args) -> Result<Output> {
     let opacity = args.f64("opacity")? as f32;
     let geometry = Geometry {
         crop: None,
+        pad: None,
+        fade: None,
         width: frame.0,
         height: frame.1,
         overlay: Some(Arc::new(Overlay::new(&mark, x, y, opacity))),

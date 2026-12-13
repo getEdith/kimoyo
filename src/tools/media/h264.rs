@@ -165,6 +165,19 @@ pub struct Picture {
     pub v: Vec<u8>,
 }
 
+fn paste_plane(canvas: &mut [u8], stride: usize, source: &[u8], width: usize, at: (usize, usize)) {
+    if width == 0 {
+        return;
+    }
+    let room = stride.saturating_sub(at.0).min(width);
+    for (row, line) in source.chunks(width).enumerate() {
+        let start = (at.1 + row) * stride + at.0;
+        if let Some(target) = canvas.get_mut(start..start + room) {
+            target.copy_from_slice(&line[..room]);
+        }
+    }
+}
+
 fn resize_plane(data: Vec<u8>, size: (usize, usize), target: (usize, usize)) -> Result<Vec<u8>> {
     if size == target {
         return Ok(data);
@@ -313,6 +326,38 @@ impl Picture {
                 chroma_height,
             ),
         }
+    }
+
+    pub fn padded(self, width: usize, height: usize) -> Self {
+        let (x, y) = (
+            (width.saturating_sub(self.width) / 2) & !1,
+            (height.saturating_sub(self.height) / 2) & !1,
+        );
+        let (chroma_width, chroma_height) = (width.div_ceil(2), height.div_ceil(2));
+        let (source_chroma, _) = self.chroma();
+        let mut canvas = Self {
+            width,
+            height,
+            y: vec![16; width * height],
+            u: vec![128; chroma_width * chroma_height],
+            v: vec![128; chroma_width * chroma_height],
+        };
+        paste_plane(&mut canvas.y, width, &self.y, self.width, (x, y));
+        paste_plane(
+            &mut canvas.u,
+            chroma_width,
+            &self.u,
+            source_chroma,
+            (x / 2, y / 2),
+        );
+        paste_plane(
+            &mut canvas.v,
+            chroma_width,
+            &self.v,
+            source_chroma,
+            (x / 2, y / 2),
+        );
+        canvas
     }
 
     pub fn scaled(self, width: usize, height: usize) -> Result<Self> {

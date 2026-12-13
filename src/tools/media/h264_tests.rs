@@ -312,6 +312,26 @@ fn reencoding_tools_write_decodable_mp4() {
             (192, 108),
         ),
         ("video-compress", json!({ "bitrate": 150 }), (192, 108)),
+        (
+            "video-resize",
+            json!({ "aspect": "1:1", "fit": "pad" }),
+            (192, 192),
+        ),
+        (
+            "video-resize",
+            json!({ "width": 100, "height": 100, "fit": "pad" }),
+            (100, 100),
+        ),
+        (
+            "video-resize",
+            json!({ "aspect": "1:1", "fit": "cover" }),
+            (108, 108),
+        ),
+        (
+            "video-fade",
+            json!({ "fade_in": 0.5, "fade_out": 0.5 }),
+            (192, 108),
+        ),
         ("video-converter", json!({ "format": "mov" }), (192, 108)),
     ];
     for (position, (tool, extra, size)) in cases.into_iter().enumerate() {
@@ -353,6 +373,70 @@ fn resized_frames_keep_the_picture() {
         let quality = psnr(&picture.y, &pattern(position).y);
         assert!(quality > 32.0, "frame {position}: {quality:.1} dB");
     }
+}
+
+#[test]
+fn padded_frames_keep_the_picture_between_black_bars() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = fixture_in(dir.path());
+    let target = dir.path().join("square.mp4");
+    ok(
+        "video-resize",
+        json!({ "input": input, "aspect": "1:1", "fit": "pad", "quality": "best", "output": target }),
+    );
+    for (position, (_, picture)) in decode_all(&target).iter().enumerate() {
+        let bar = &picture.y[..192 * 40];
+        assert!(
+            bar.iter().all(|value| value.abs_diff(16) <= 2),
+            "frame {position}"
+        );
+        let middle = &picture.y[192 * 42..192 * 150];
+        let original = &pattern(position).y[..192 * 108];
+        let quality = psnr(middle, original);
+        assert!(quality > 30.0, "frame {position}: {quality:.1} dB");
+    }
+}
+
+#[test]
+fn faded_videos_start_and_end_dark_with_the_sound() {
+    let dir = tempfile::tempdir().unwrap();
+    let (input, _) = with_pcm(dir.path());
+    let target = dir.path().join("faded.mov");
+    let output = ok(
+        "video-fade",
+        json!({ "input": input, "fade_in": 0.6, "fade_out": 0.6, "quality": "best", "output": target }),
+    );
+    assert_eq!(output.data["audio"], json!("faded"));
+    let decoded = decode_all(&target);
+    assert_eq!(decoded.len(), FRAMES);
+    let mean = |picture: &Picture| {
+        picture.y.iter().map(|value| f64::from(*value)).sum::<f64>() / picture.y.len() as f64
+    };
+    assert!(mean(&decoded[0].1) < 20.0, "{}", mean(&decoded[0].1));
+    assert!(
+        mean(&decoded[FRAMES - 1].1) < 30.0,
+        "{}",
+        mean(&decoded[FRAMES - 1].1)
+    );
+    let middle = FRAMES / 2;
+    let quality = psnr(&decoded[middle].1.y, &pattern(middle).y);
+    assert!(quality > 30.0, "{quality:.1} dB");
+    let clip = Clip::open(&target).unwrap();
+    let sound = clip
+        .movie
+        .tracks
+        .iter()
+        .find(|track| track.is_audio())
+        .expect("the faded video keeps its sound");
+    assert_eq!(&sound.codec, b"mp4a");
+    let seconds = sound
+        .samples
+        .iter()
+        .map(|sample| f64::from(sample.duration))
+        .sum::<f64>()
+        / f64::from(sound.timescale);
+    let priming = 1_024.0 / f64::from(sound.timescale);
+    assert!((seconds - priming - 2.56).abs() < 0.05, "{seconds}");
 }
 
 #[test]
