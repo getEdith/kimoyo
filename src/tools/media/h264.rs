@@ -538,6 +538,7 @@ pub struct Job {
     pub first: usize,
     pub last: usize,
     pub emit: Vec<usize>,
+    pub lead: usize,
 }
 
 pub struct Frames<'a> {
@@ -1215,6 +1216,7 @@ impl Clip {
             first,
             last: high,
             emit,
+            lead: 0,
         }))
     }
 
@@ -1248,6 +1250,16 @@ impl Clip {
     }
 
     pub fn range_jobs(&self, frames: &[usize], parts: usize, anywhere: bool) -> Result<Vec<Job>> {
+        self.range_jobs_with_lead(frames, parts, anywhere, 0)
+    }
+
+    pub fn range_jobs_with_lead(
+        &self,
+        frames: &[usize],
+        parts: usize,
+        anywhere: bool,
+        lead: usize,
+    ) -> Result<Vec<Job>> {
         let mut file = self.reader()?;
         let count = frames.len();
         let parts = parts.clamp(1, count.max(1));
@@ -1285,7 +1297,11 @@ impl Clip {
         cuts.push(count);
         let mut jobs = Vec::new();
         for pair in cuts.windows(2) {
-            jobs.extend(self.job(&mut file, frames[pair[0]..pair[1]].to_vec())?);
+            let start = pair[0].saturating_sub(lead);
+            if let Some(mut job) = self.job(&mut file, frames[start..pair[1]].to_vec())? {
+                job.lead = pair[0] - start;
+                jobs.push(job);
+            }
         }
         Ok(jobs)
     }

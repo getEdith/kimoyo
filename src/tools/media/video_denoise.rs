@@ -5,13 +5,14 @@ use serde_json::json;
 
 use super::common::invalid;
 use super::frames::VIDEO;
-use super::h264::{Clip, Picture};
+use super::h264::{Clip, Frames, Picture};
 use super::reencode::{AUDIO, Geometry, OUT, QUALITY, SPEED, container, qp_of, reencode};
 use crate::output::Output;
 use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, float};
 use crate::{aliases, examples, params};
 
+pub(super) const PRIME_FRAMES: usize = 8;
 const SHIFT: i32 = 4;
 const SPAN: i32 = 256 << (8 - SHIFT);
 
@@ -210,6 +211,21 @@ impl Denoiser {
         );
         picture
     }
+}
+
+pub(super) fn prime(
+    denoiser: &mut Denoiser,
+    lead: usize,
+    frames: &mut Frames<'_>,
+    shape: &dyn Fn(Picture) -> Result<Picture>,
+) -> Result<()> {
+    for _ in 0..lead {
+        match frames.next()? {
+            Some((_, picture)) => drop(denoiser.apply(shape(picture)?)),
+            None => break,
+        }
+    }
+    Ok(())
 }
 
 fn video_denoise(args: &Args) -> Result<Output> {

@@ -1,5 +1,6 @@
 use super::super::h264::Picture;
-use super::{Denoiser, Plane, Strength, Tables, lowpass, table};
+use super::super::h264::{Clip, Frames};
+use super::{Denoiser, PRIME_FRAMES, Plane, Strength, Tables, lowpass, prime, table};
 
 struct Noise(u64);
 
@@ -133,4 +134,102 @@ fn defaults_follow_the_luma_spatial_strength() {
         ),
         (3.0, 6.0, 4.5)
     );
+}
+
+fn grainy(mut picture: Picture) -> Picture {
+    let seed = picture
+        .y
+        .iter()
+        .enumerate()
+        .fold(1u64, |hash, (index, &value)| {
+            hash.wrapping_mul(31)
+                .wrapping_add(u64::from(value) ^ index as u64)
+        });
+    let mut noise = Noise(seed | 1);
+    for value in picture
+        .y
+        .iter_mut()
+        .chain(picture.u.iter_mut())
+        .chain(picture.v.iter_mut())
+    {
+        *value = (f64::from(*value) + noise.next() * 8.0)
+            .round()
+            .clamp(0.0, 255.0) as u8;
+    }
+    picture
+}
+
+fn denoise_in_ranges(path: &std::path::Path, parts: usize, lead: usize) -> Vec<(usize, Picture)> {
+    let clip = Clip::open(path).unwrap();
+    let jobs = clip
+        .range_jobs_with_lead(&clip.order, parts, false, lead)
+        .unwrap();
+    assert_eq!(jobs.len(), parts);
+    let tables = Tables::new(Strength::derive(8.0, Some(6.0), Some(12.0), Some(9.0)));
+    let parts = clip
+        .run(&jobs, 2, &|index, frames: &mut Frames<'_>| {
+            let mut denoiser = Denoiser::new(tables.clone());
+            prime(&mut denoiser, jobs[index].lead, frames, &|picture| {
+                Ok(grainy(picture))
+            })?;
+            let mut out = Vec::new();
+            while let Some((sample, picture)) = frames.next()? {
+                out.push((sample, denoiser.apply(grainy(picture))));
+            }
+            Ok(out)
+        })
+        .unwrap();
+    parts.into_iter().flatten().collect()
+}
+
+fn worst_difference(a: &[(usize, Picture)], b: &[(usize, Picture)]) -> (u8, f64) {
+    let (mut worst, mut boundary) = (0u8, 0.0f64);
+    for (position, ((sample_a, left), (sample_b, right))) in a.iter().zip(b).enumerate() {
+        assert_eq!(sample_a, sample_b);
+        let pixels = left.y.iter().chain(&left.u).chain(&left.v);
+        let others = right.y.iter().chain(&right.u).chain(&right.v);
+        let (mut sum, mut count) = (0u64, 0u64);
+        for (x, y) in pixels.zip(others) {
+            worst = worst.max(x.abs_diff(*y));
+            sum += u64::from(x.abs_diff(*y));
+            count += 1;
+        }
+        if position % 16 == 0 {
+            boundary = boundary.max(sum as f64 / count as f64);
+        }
+    }
+    (worst, boundary)
+}
+
+#[test]
+fn primed_ranges_match_a_single_range_at_every_boundary() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("clip.mp4");
+    super::super::h264_fixture(&path);
+    let whole = denoise_in_ranges(&path, 1, PRIME_FRAMES);
+    let primed = denoise_in_ranges(&path, 4, PRIME_FRAMES);
+    let cold = denoise_in_ranges(&path, 4, 0);
+    assert_eq!(whole.len(), 64);
+    assert_eq!(primed.len(), 64);
+    let (primed_worst, primed_boundary) = worst_difference(&whole, &primed);
+    let (cold_worst, cold_boundary) = worst_difference(&whole, &cold);
+    assert!(primed_worst <= 1, "primed ranges differ by {primed_worst}");
+    assert!(cold_worst > 1 && cold_boundary > primed_boundary * 10.0);
+}
+
+#[test]
+fn lead_frames_come_before_each_cut() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("clip.mp4");
+    super::super::h264_fixture(&path);
+    let clip = Clip::open(&path).unwrap();
+    let jobs = clip
+        .range_jobs_with_lead(&clip.order, 4, false, PRIME_FRAMES)
+        .unwrap();
+    let leads: Vec<usize> = jobs.iter().map(|job| job.lead).collect();
+    assert_eq!(leads, [0, PRIME_FRAMES, PRIME_FRAMES, PRIME_FRAMES]);
+    for (part, job) in jobs.iter().enumerate().skip(1) {
+        assert_eq!(job.emit.len(), 16 + PRIME_FRAMES);
+        assert_eq!(job.emit[PRIME_FRAMES], clip.order[part * 16]);
+    }
 }

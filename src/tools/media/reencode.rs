@@ -368,7 +368,12 @@ pub(super) fn reencode(
         _ => "none",
     };
     let cap = h264::workers_cap();
-    let jobs = clip.range_jobs(&clip.order, cap, true)?;
+    let lead = if geometry.denoise.is_some() {
+        super::video_denoise::PRIME_FRAMES
+    } else {
+        0
+    };
+    let jobs = clip.range_jobs_with_lead(&clip.order, cap, true, lead)?;
     let workers = clip.workers(jobs.len());
     let parts = Parts::new(&target, jobs.len());
     let encode = Settings {
@@ -426,6 +431,10 @@ pub(super) fn reencode(
             return encode_segment(frames, &encode, parts.path(index)?, &shape);
         }
         let mut denoiser = denoise.clone().map(super::video_denoise::Denoiser::new);
+        if let Some(denoiser) = denoiser.as_mut() {
+            let lead = jobs.get(index).map_or(0, |job| job.lead);
+            super::video_denoise::prime(denoiser, lead, frames, &shape)?;
+        }
         h264::encode_pictures(
             &mut || match frames.next()? {
                 Some((sample, picture)) => {
