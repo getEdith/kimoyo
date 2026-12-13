@@ -13,7 +13,7 @@ use super::common::{invalid, same_file, seconds, unsupported};
 use super::decode::Source;
 use super::dsp::{Chain, Channels, Gain, Mapping, Resample, Stage, db_to_gain};
 use super::encode::{Container, Depth, Spec, Writer};
-use super::h264::{Picture, annexb_nals, avcc_record, video_trak};
+use super::h264::{Picture, annexb_nals, avcc_record, bt709_colr, video_trak};
 use super::lossy::Codec;
 use super::mp4::{self, GENERATED, Layout, Movie, Node, OutTrack, Sample, Track};
 use super::video::{
@@ -610,7 +610,7 @@ fn audio_to_video(args: &Args) -> Result<Output> {
             width,
             height,
             avcc_record(&sps, &pps)?,
-            None,
+            bt709_colr(),
             false,
         ),
         samples,

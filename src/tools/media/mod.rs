@@ -30,6 +30,7 @@ mod overlay;
 mod reencode;
 mod retime;
 mod sequence;
+mod slideshow;
 mod soundtrack;
 mod synth;
 mod tags;
@@ -54,6 +55,7 @@ pub fn tools() -> Vec<Tool> {
     tools.extend(reencode::tools());
     tools.extend(retime::tools());
     tools.extend(sequence::tools());
+    tools.extend(slideshow::tools());
     tools.extend(soundtrack::tools());
     tools.extend(tags::tools());
     tools.extend(video::tools());
