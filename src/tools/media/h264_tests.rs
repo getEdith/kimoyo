@@ -478,6 +478,27 @@ fn faded_videos_start_and_end_dark_with_the_sound() {
 }
 
 #[test]
+fn color_curves_match_ffmpeg_eq() {
+    use super::reencode::Tone;
+    let lift = Tone::new(0.05, 1.1, 1.2, 1.0).unwrap();
+    assert_eq!(lift.luma.unwrap()[128], 140);
+    assert_eq!(lift.chroma.unwrap()[200], 213);
+    assert_eq!(lift.chroma.unwrap()[128], 127);
+    let darker = Tone::new(-0.2, 1.0, 1.0, 1.0).unwrap();
+    assert_eq!(darker.luma.unwrap()[128], 73);
+    assert!(darker.chroma.is_none());
+    let gamma = Tone::new(0.0, 1.0, 1.0, 0.5).unwrap();
+    assert_eq!(gamma.luma.unwrap()[128], 64);
+    assert_eq!(gamma.luma.unwrap()[235], 217);
+    let curve = Tone::new(-0.2, 0.7, 1.0, 1.8).unwrap().luma.unwrap();
+    assert_eq!(
+        (curve[64], curve[128], curve[200], curve[255]),
+        (80, 131, 173, 201)
+    );
+    assert!(Tone::new(0.0, 1.0, 1.0, 1.0).is_none());
+}
+
+#[test]
 fn rotated_videos_come_out_upright() {
     let dir = tempfile::tempdir().unwrap();
     let input = fixture_in(dir.path());
