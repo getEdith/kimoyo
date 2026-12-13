@@ -198,7 +198,7 @@ fn video_watermark(args: &Args) -> Result<Output> {
         crop: None,
         pad: None,
         fade: None,
-        grade: None,
+        tone: None,
         captions: None,
         width: frame.0,
         height: frame.1,

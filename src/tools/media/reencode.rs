@@ -221,7 +221,7 @@ pub(super) struct Geometry {
     pub crop: Option<(usize, usize, usize, usize)>,
     pub pad: Option<Pad>,
     pub fade: Option<(f64, f64, f64)>,
-    pub grade: Option<super::grade::Grade>,
+    pub tone: Option<super::grade::Grade>,
     pub captions: Option<super::captions::Captions>,
     pub width: usize,
     pub height: usize,
@@ -325,7 +325,7 @@ pub(super) fn reencode(
     let pad = geometry.pad;
     let (width, height) = (geometry.width, geometry.height);
     let overlay = geometry.overlay.clone();
-    let grade = geometry.grade.clone();
+    let grade = geometry.tone.clone();
     let shape = move |picture: Picture| -> Result<Picture> {
         let picture = match crop {
             Some((x, y, w, h)) => picture.crop(x, y, w, h),
@@ -509,7 +509,7 @@ fn video_adjust(args: &Args) -> Result<Output> {
         crop: None,
         pad: None,
         fade: None,
-        grade: Some(grade),
+        tone: Some(grade),
         captions: None,
         width: clip.width,
         height: clip.height,
@@ -546,7 +546,7 @@ fn video_fade(args: &Args) -> Result<Output> {
         crop: None,
         pad: None,
         fade: Some(fades),
-        grade: None,
+        tone: None,
         captions: None,
         width: clip.width,
         height: clip.height,
@@ -647,7 +647,7 @@ fn video_crop(args: &Args) -> Result<Output> {
         crop: Some((x, y, width, height)),
         pad: None,
         fade: None,
-        grade: None,
+        tone: None,
         captions: None,
         width,
         height,
@@ -759,7 +759,7 @@ fn video_resize(args: &Args) -> Result<Output> {
         crop,
         pad,
         fade: None,
-        grade: None,
+        tone: None,
         captions: None,
         width,
         height,
@@ -795,7 +795,7 @@ fn video_compress(args: &Args) -> Result<Output> {
         crop: None,
         pad: None,
         fade: None,
-        grade: None,
+        tone: None,
         captions: None,
         width,
         height,
@@ -888,7 +888,7 @@ fn video_converter(args: &Args) -> Result<Output> {
                 crop: None,
                 pad: None,
                 fade: None,
-                grade: None,
+                tone: None,
                 captions: None,
                 width: (clip.width & !1).max(2),
                 height: (clip.height & !1).max(2),
