@@ -322,3 +322,132 @@ fn video_codec_tools_reject_undecodable_input_with_exit_code_three() {
         assert_eq!(code, 3, "{}: {err}", args[0]);
     }
 }
+
+fn stepped_wav(path: &Path, levels: &[(f64, f64)]) {
+    let spec = hound::WavSpec {
+        channels: 2,
+        sample_rate: 48_000,
+        bits_per_sample: 32,
+        sample_format: hound::SampleFormat::Float,
+    };
+    let mut writer = hound::WavWriter::create(path, spec).unwrap();
+    let mut index = 0usize;
+    for &(seconds, amplitude) in levels {
+        for _ in 0..(seconds * 48_000.0) as usize {
+            let value = (amplitude
+                * (std::f64::consts::TAU * 997.0 * index as f64 / 48_000.0).sin())
+                as f32;
+            writer.write_sample(value).unwrap();
+            writer.write_sample(value).unwrap();
+            index += 1;
+        }
+    }
+    writer.finalize().unwrap();
+}
+
+fn loudness(path: &Path) -> (f64, f64, Vec<f32>) {
+    let mut reader = hound::WavReader::open(path).unwrap();
+    let spec = reader.spec();
+    let samples: Vec<f32> = match spec.sample_format {
+        hound::SampleFormat::Float => reader.samples::<f32>().map(Result::unwrap).collect(),
+        hound::SampleFormat::Int => {
+            let full = f64::from(1u32 << (spec.bits_per_sample - 1));
+            reader
+                .samples::<i32>()
+                .map(|sample| (f64::from(sample.unwrap()) / full) as f32)
+                .collect()
+        }
+    };
+    let mut meter = ebur128::EbuR128::new(
+        u32::from(spec.channels),
+        spec.sample_rate,
+        ebur128::Mode::I | ebur128::Mode::TRUE_PEAK,
+    )
+    .unwrap();
+    meter.add_frames_f32(&samples).unwrap();
+    let peak = (0..u32::from(spec.channels))
+        .map(|channel| meter.true_peak(channel).unwrap())
+        .fold(0f64, f64::max);
+    (
+        meter.loudness_global().unwrap(),
+        20.0 * peak.log10(),
+        samples,
+    )
+}
+
+fn rms_db(samples: &[f32]) -> f64 {
+    let sum: f64 = samples.iter().map(|&s| f64::from(s) * f64::from(s)).sum();
+    10.0 * (sum / samples.len() as f64).log10()
+}
+
+#[test]
+fn dynamic_normalize_evens_out_the_loudness_under_the_ceiling() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("speech.wav");
+    stepped_wav(&input, &[(12.0, 0.02), (12.0, 0.5), (12.0, 0.02)]);
+    let output = dir.path().join("even.wav");
+    let result = json(&[
+        "normalize-audio",
+        text(&input),
+        "--mode",
+        "dynamic",
+        "--target-lufs",
+        "-16",
+        "--ceiling-db",
+        "-1.5",
+        "--range-lu",
+        "11",
+        "--bits",
+        "24",
+        "-o",
+        text(&output),
+    ]);
+    assert_eq!(result["mode"], "dynamic");
+    assert_eq!(result["faded_in"], false);
+    let (integrated, peak, samples) = loudness(&output);
+    assert!((integrated + 16.0).abs() < 1.5, "{integrated}");
+    assert!(peak <= -1.4, "{peak}");
+    let quiet = rms_db(&samples[2 * 48_000 * 4..2 * 48_000 * 8]);
+    let loud = rms_db(&samples[2 * 48_000 * 16..2 * 48_000 * 20]);
+    assert!(
+        loud - quiet < 20.0 * (0.5f64 / 0.02).log10() - 10.0,
+        "{quiet} {loud}"
+    );
+
+    let encoded = dir.path().join("even.m4a");
+    let result = json(&[
+        "normalize-audio",
+        text(&input),
+        "--mode",
+        "dynamic",
+        "--target-lufs",
+        "-16",
+        "--ceiling-db",
+        "-1.5",
+        "--bitrate",
+        "192",
+        "--output",
+        text(&encoded),
+    ]);
+    assert_eq!(result["files"][0]["path"], text(&encoded));
+    assert!(encoded.metadata().unwrap().len() > 100_000);
+}
+
+#[test]
+fn dynamic_normalize_refuses_silence() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("silent.wav");
+    stepped_wav(&input, &[(3.0, 0.0)]);
+    let output = dir.path().join("out.wav");
+    let (code, _, err) = run(&[
+        "normalize-audio",
+        text(&input),
+        "--mode",
+        "dynamic",
+        "-o",
+        text(&output),
+    ]);
+    assert_ne!(code, 0);
+    assert!(err.contains("silent"), "{err}");
+    assert!(!output.exists());
+}

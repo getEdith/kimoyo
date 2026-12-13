@@ -98,8 +98,18 @@ pub struct Limiter {
 
 impl Limiter {
     pub fn new(channels: usize, rate: u32, ceiling: f64) -> Self {
-        let attack = (f64::from(rate) * 0.005).round().max(1.0) as usize;
-        let release = 1.0 - (-1.0 / (f64::from(rate) * 0.1)).exp();
+        Self::with_timing(channels, rate, ceiling, 0.005, 0.1)
+    }
+
+    pub fn with_timing(
+        channels: usize,
+        rate: u32,
+        ceiling: f64,
+        attack_seconds: f64,
+        release_seconds: f64,
+    ) -> Self {
+        let attack = (f64::from(rate) * attack_seconds).round().max(1.0) as usize;
+        let release = 1.0 - (-1.0 / (f64::from(rate) * release_seconds)).exp();
         let mut limiter = Self {
             channels,
             ceiling,
