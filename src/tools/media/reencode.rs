@@ -76,7 +76,8 @@ pub fn tools() -> Vec<Tool> {
                 int("width", "Target width in pixels", 16, 7_680).optional(),
                 int("height", "Target height in pixels", 16, 7_680).optional(),
                 float("scale", "Scale by this percentage instead", 1.0, 400.0).optional(),
-                choice("fit", "With both width and height: contain fits inside, cover fills and crops, stretch ignores the aspect ratio", &["contain", "cover", "stretch"]).default("contain"),
+                choice("aspect", "Exact shape for social posts; the other side follows the source or `width`/`height`", &["1:1", "9:16", "4:5", "16:9", "4:3", "3:4"]).optional(),
+                choice("fit", "With both width and height or an aspect: contain fits inside, pad fits inside on black bars at the exact size, blur fits inside on a blurred, dimmed copy of the picture, cover fills and crops, stretch ignores the aspect ratio", &["contain", "pad", "blur", "cover", "stretch"]).default("contain"),
                 QUALITY,
                 SPEED,
                 AUDIO,
@@ -87,12 +88,37 @@ pub fn tools() -> Vec<Tool> {
         .examples(examples![
             example("Half size", r##"{"input":"{h264}","scale":50,"output":"{out}/half.mp4"}"##).expect("width: 96"),
             example("Fit inside 128x128", r##"{"input":"{h264}","width":128,"height":128,"output":"{out}/fit.mp4"}"##).expect("height: 72"),
+            example("Square with black bars", r##"{"input":"{h264}","aspect":"1:1","fit":"pad","output":"{out}/square.mp4"}"##).expect("width: 192"),
         ])
         .writes()
         .aliases(aliases![
             alias("resize-video", "Change the resolution of a video"),
             alias("video-scaler", "Scale a video up or down"),
             alias("video-to-720p", "Scale a video to 720 pixels tall").preset(&[("height", "720")]),
+            alias("resize-for-social", "Fit a video to an exact social shape on a blurred backdrop").preset(&[("aspect", "9:16"), ("fit", "blur")]),
+        ]),
+        Tool::new(
+            "video-fade",
+            Category::Media,
+            "Fade a video's picture in from black and out to black, fade its sound in and out at the sound's own ends, and re-encode it as H.264",
+            params![
+                VIDEO,
+                float("fade_in", "Seconds of fade in from black at the start", 0.0, 3_600.0).default("1"),
+                float("fade_out", "Seconds of fade out to black at the end", 0.0, 3_600.0).default("1"),
+                QUALITY,
+                SPEED,
+                AUDIO,
+                OUT,
+            ],
+            video_fade,
+        )
+        .examples(examples![
+            example("Fade in and out", r##"{"input":"{h264}","fade_in":0.5,"fade_out":0.5,"output":"{out}/faded.mp4"}"##).expect("fade_in: 0.5"),
+        ])
+        .writes()
+        .aliases(aliases![
+            alias("fade-video", "Fade a video in from black and out to black"),
+            alias("video-fade-in-out", "Add fades to the start and end of a video"),
         ]),
         Tool::new(
             "video-compress",
@@ -167,9 +193,17 @@ pub(super) fn even(value: f64) -> usize {
 
 pub(super) struct Geometry {
     pub crop: Option<(usize, usize, usize, usize)>,
+    pub pad: Option<Pad>,
+    pub fade: Option<(f64, f64, f64)>,
     pub width: usize,
     pub height: usize,
     pub overlay: Option<std::sync::Arc<super::overlay::Overlay>>,
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct Pad {
+    pub inner: (usize, usize),
+    pub backdrop: Option<(usize, usize, usize, usize)>,
 }
 
 fn check_size(width: usize, height: usize) -> Result<()> {
@@ -260,6 +294,7 @@ pub(super) fn reencode(
     };
     let color = clip.color;
     let crop = geometry.crop;
+    let pad = geometry.pad;
     let (width, height) = (geometry.width, geometry.height);
     let overlay = geometry.overlay.clone();
     let shape = move |picture: Picture| -> Result<Picture> {
@@ -267,15 +302,54 @@ pub(super) fn reencode(
             Some((x, y, w, h)) => picture.crop(x, y, w, h),
             None => picture,
         };
-        let mut picture = picture.limited(color).scaled(width, height)?;
+        let picture = picture.limited(color);
+        let mut picture = match pad {
+            Some(Pad {
+                inner,
+                backdrop: None,
+            }) => picture.scaled(inner.0, inner.1)?.padded(width, height),
+            Some(Pad {
+                inner,
+                backdrop: Some((x, y, w, h)),
+            }) => {
+                let back = picture
+                    .crop(x, y, w, h)
+                    .scaled(width, height)?
+                    .blurred(20, 5)
+                    .brightened(-0.08 * 255.0);
+                picture.scaled(inner.0, inner.1)?.placed_on(back)
+            }
+            None => picture.scaled(width, height)?,
+        };
         if let Some(overlay) = &overlay {
             overlay.apply(&mut picture);
         }
         Ok(picture)
     };
-    let segments = clip.run(&jobs, workers, &|index, frames: &mut Frames<'_>| {
-        encode_segment(frames, &encode, parts.path(index)?, &shape)
-    })?;
+    let fade = geometry.fade;
+    let (pts, start) = (&clip.pts, clip.first_pts());
+    let segments = clip.run(
+        &jobs,
+        workers,
+        &|index, frames: &mut Frames<'_>| match fade {
+            None => encode_segment(frames, &encode, parts.path(index)?, &shape),
+            Some(fades) => h264::encode_pictures(
+                &mut || match frames.next()? {
+                    Some((sample, picture)) => {
+                        let time = pts.get(sample).map_or(0.0, |pts| pts - start);
+                        Ok(Some((
+                            sample,
+                            faded(shape(picture)?, fade_gain(fades, time)),
+                        )))
+                    }
+                    None => Ok(None),
+                },
+                &encode,
+                parts.path(index)?,
+                &Ok,
+            ),
+        },
+    )?;
     if let Some(parent) = target
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
@@ -314,6 +388,119 @@ pub(super) fn reencode(
             "re_encoded": true,
         }),
     ))
+}
+
+fn fade_gain((fade_in, fade_out, length): (f64, f64, f64), time: f64) -> f64 {
+    let rise = if fade_in > 0.0 {
+        (time / fade_in).clamp(0.0, 1.0)
+    } else {
+        1.0
+    };
+    let fall = if fade_out > 0.0 {
+        ((length - time) / fade_out).clamp(0.0, 1.0)
+    } else {
+        1.0
+    };
+    rise.min(fall)
+}
+
+fn faded(mut picture: Picture, gain: f64) -> Picture {
+    if gain >= 1.0 {
+        return picture;
+    }
+    for value in &mut picture.y {
+        *value = (16.0 + (f64::from(*value) - 16.0).max(0.0) * gain).round() as u8;
+    }
+    for value in picture.u.iter_mut().chain(picture.v.iter_mut()) {
+        *value = (128.0 + (f64::from(*value) - 128.0) * gain).round() as u8;
+    }
+    picture
+}
+
+fn fade_sound(input: &Path, video: &Path, fades: (f64, f64, f64)) -> Result<()> {
+    use super::decode::Source;
+    use super::dsp::{Chain, Curve, Fade, Stage};
+    use super::encode::{Container, Depth, Spec, Writer};
+    use super::soundtrack::{Temp, finish_movie};
+    let mut source = Source::open(input)?;
+    let (rate, channels) = (source.rate, source.channels);
+    let frames = |seconds: f64| (seconds * f64::from(rate)).round() as u64;
+    let audio = Temp::near(video);
+    let spec = Spec {
+        container: Container::Lossy(super::lossy::Codec::M4a),
+        depth: Depth::I16,
+        kbps: Some(192),
+    };
+    let mut writer = Writer::create(&audio.0, spec, rate, channels)?;
+    let stages: Vec<Box<dyn Stage>> = vec![Box::new(Fade::new(
+        channels,
+        frames(fades.0),
+        frames(fades.1),
+        Curve::Linear,
+    ))];
+    let mut chain = Chain::new(stages);
+    while let Some(block) = source.next_block()? {
+        writer.write(chain.push(block)?)?;
+    }
+    writer.write(chain.finish()?)?;
+    drop(writer.finish()?);
+    let movie = super::video::open_movie(video)?;
+    let ext = video
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .unwrap_or("mp4");
+    let staged = video.with_file_name(format!(".kimoyo-fade-{}.{ext}", std::process::id()));
+    let result = finish_movie(video, &movie, &audio, &staged)
+        .and_then(|()| fs::rename(&staged, video).context("failed to replace the faded video"));
+    if result.is_err() {
+        drop(fs::remove_file(&staged));
+    }
+    result
+}
+
+fn video_fade(args: &Args) -> Result<Output> {
+    let input = args.path("input")?;
+    let clip = Clip::open(&input)?;
+    let length = clip.duration();
+    let (fade_in, fade_out) = (args.f64("fade_in")?, args.f64("fade_out")?);
+    if fade_in <= 0.0 && fade_out <= 0.0 {
+        return Err(invalid("give `fade_in`, `fade_out` or both"));
+    }
+    if fade_in + fade_out > length + 1e-6 {
+        return Err(invalid(format!(
+            "the fades last {:.2} s but the video is {length:.2} s",
+            fade_in + fade_out
+        )));
+    }
+    let fades = (fade_in, fade_out, length);
+    let geometry = Geometry {
+        crop: None,
+        pad: None,
+        fade: Some(fades),
+        width: clip.width,
+        height: clip.height,
+        overlay: None,
+    };
+    let format = container(args, &clip, None)?;
+    let qp = qp_of(args.str("quality")?);
+    let (path, mut extra) = reencode(args, &clip, &geometry, "faded", (qp, 0), &format)?;
+    let sound =
+        args.str("audio")? == "keep" && clip.movie.tracks.iter().any(super::mp4::Track::is_audio);
+    if sound {
+        if let Err(error) = fade_sound(&input, &path, fades) {
+            drop(fs::remove_file(&path));
+            return Err(error);
+        }
+    }
+    if let Some(map) = extra.as_object_mut() {
+        drop(map.insert("fade_in".to_owned(), json!(fade_in)));
+        drop(map.insert("fade_out".to_owned(), json!(fade_out)));
+        drop(map.insert(
+            "audio".to_owned(),
+            json!(if sound { "faded" } else { "none" }),
+        ));
+    }
+    Ok(Output::written(&[path], extra))
 }
 
 pub(super) fn finish(result: Result<(PathBuf, Value)>) -> Result<Output> {
@@ -387,6 +574,8 @@ fn video_crop(args: &Args) -> Result<Output> {
     let (width, height) = ((width & !1).max(2), (height & !1).max(2));
     let geometry = Geometry {
         crop: Some((x, y, width, height)),
+        pad: None,
+        fade: None,
         width,
         height,
         overlay: None,
@@ -413,13 +602,64 @@ fn video_resize(args: &Args) -> Result<Output> {
         return Err(invalid("give `width`/`height` or `scale`, not both"));
     }
     let mut crop = None;
-    let (width, height) = if let Some(scale) = args.opt_f64("scale") {
+    let mut pad = None;
+    let fit = args.str("fit")?;
+    let shaped = match args.opt_str("aspect") {
+        Some(aspect) => {
+            if args.has("scale") || (args.has("width") && args.has("height")) {
+                return Err(invalid(
+                    "give `aspect` with at most one of `width` or `height`",
+                ));
+            }
+            if fit == "stretch" {
+                return Err(invalid(
+                    "`aspect` keeps the picture undistorted; use `pad` or `cover`",
+                ));
+            }
+            let (a, b) = aspect_ratio(aspect);
+            let (tw, th) = match (args.opt_int("width"), args.opt_int("height")) {
+                (Some(tw), _) => (tw as f64, tw as f64 * b / a),
+                (_, Some(th)) => (th as f64 * a / b, th as f64),
+                _ if (w / h > a / b) == (fit == "cover") => (h * a / b, h),
+                _ => (w, w * b / a),
+            };
+            Some((tw, th))
+        }
+        None => match (args.opt_int("width"), args.opt_int("height")) {
+            (Some(tw), Some(th)) if !args.has("scale") => Some((tw as f64, th as f64)),
+            _ => None,
+        },
+    };
+    let (width, height) = if let Some((tw, th)) =
+        shaped.filter(|_| ["pad", "blur"].contains(&fit) || args.has("aspect"))
+    {
+        let (cw, ch) = (even(tw), even(th));
+        let ratio = (tw / w).max(th / h);
+        let (sw, sh) = (
+            (((tw / ratio).min(w) / 2.0).floor() as usize * 2).max(2),
+            (((th / ratio).min(h) / 2.0).floor() as usize * 2).max(2),
+        );
+        let cover = ((clip.width - sw) / 2, (clip.height - sh) / 2, sw, sh);
+        if fit == "cover" {
+            crop = Some(cover);
+        } else {
+            let ratio = (tw / w).min(th / h);
+            let inner = (even(w * ratio).min(cw), even(h * ratio).min(ch));
+            if inner != (cw, ch) {
+                pad = Some(Pad {
+                    inner,
+                    backdrop: (fit == "blur").then_some(cover),
+                });
+            }
+        }
+        (cw, ch)
+    } else if let Some(scale) = args.opt_f64("scale") {
         (even(w * scale / 100.0), even(h * scale / 100.0))
     } else {
         match (args.opt_int("width"), args.opt_int("height")) {
             (Some(tw), Some(th)) => {
                 let (tw, th) = (tw as f64, th as f64);
-                match args.str("fit")? {
+                match fit {
                     "stretch" => (even(tw), even(th)),
                     "cover" => {
                         let ratio = (tw / w).max(th / h);
@@ -444,6 +684,8 @@ fn video_resize(args: &Args) -> Result<Output> {
     };
     let geometry = Geometry {
         crop,
+        pad,
+        fade: None,
         width,
         height,
         overlay: None,
@@ -476,6 +718,8 @@ fn video_compress(args: &Args) -> Result<Output> {
     };
     let geometry = Geometry {
         crop: None,
+        pad: None,
+        fade: None,
         width,
         height,
         overlay: None,
@@ -565,6 +809,8 @@ fn video_converter(args: &Args) -> Result<Output> {
         "mp4" | "mov" | "m4v" => {
             let geometry = Geometry {
                 crop: None,
+                pad: None,
+                fade: None,
                 width: (clip.width & !1).max(2),
                 height: (clip.height & !1).max(2),
                 overlay: None,
