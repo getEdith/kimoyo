@@ -10,6 +10,7 @@ mod common;
 mod copy;
 mod decode;
 mod demux;
+mod denoise;
 mod detect;
 mod dsp;
 mod edit;
@@ -46,6 +47,7 @@ pub fn tools() -> Vec<Tool> {
     let mut tools = Vec::new();
     tools.extend(analyze::tools());
     tools.extend(arrange::tools());
+    tools.extend(denoise::tools());
     tools.extend(detect::tools());
     tools.extend(edit::tools());
     tools.extend(filter::tools());
