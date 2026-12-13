@@ -5371,17 +5371,11 @@
     ]
   },
   "normalize-audio": {
-    "ceiling_dbtp": [
-      "number"
-    ],
     "channels": [
       "number"
     ],
     "duration": [
       "number"
-    ],
-    "dynamic": [
-      "boolean"
     ],
     "elapsed_ms": [
       "number"
@@ -5428,9 +5422,6 @@
     "peak_dbfs": [
       "number"
     ],
-    "range_lu": [
-      "number"
-    ],
     "result_lufs": [
       "number"
     ],
@@ -5438,9 +5429,6 @@
       "number"
     ],
     "sample_rate": [
-      "number"
-    ],
-    "target_lufs": [
       "number"
     ]
   },
