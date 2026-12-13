@@ -9568,6 +9568,47 @@
       "boolean"
     ]
   },
+  "video-stabilize": {
+    "audio": [
+      "string"
+    ],
+    "duration": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "fps": [
+      "number"
+    ],
+    "frames": [
+      "number"
+    ],
+    "height": [
+      "number"
+    ],
+    "largest_correction": [
+      "number"
+    ],
+    "range": [
+      "number"
+    ],
+    "re_encoded": [
+      "boolean"
+    ],
+    "strength": [
+      "string"
+    ],
+    "unmeasured_frames": [
+      "number"
+    ],
+    "width": [
+      "number"
+    ]
+  },
   "video-thumbnails": {
     "columns": [
       "number"
