@@ -14,6 +14,7 @@ mod demux;
 mod denoise;
 mod detect;
 mod dsp;
+mod dynamic;
 mod edit;
 mod encode;
 mod filter;
