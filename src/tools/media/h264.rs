@@ -165,6 +165,43 @@ pub struct Picture {
     pub v: Vec<u8>,
 }
 
+fn box_blur(plane: &mut [u8], (width, height): (usize, usize), radius: usize, passes: usize) {
+    let radius = radius.min(width.min(height) / 2);
+    if radius == 0 || width == 0 || height == 0 {
+        return;
+    }
+    let mut line = Vec::new();
+    for _ in 0..passes {
+        for row in 0..height {
+            line.clear();
+            line.extend_from_slice(&plane[row * width..(row + 1) * width]);
+            blur_line(&line, radius, |index, value| {
+                plane[row * width + index] = value;
+            });
+        }
+        for column in 0..width {
+            line.clear();
+            line.extend((0..height).map(|row| plane[row * width + column]));
+            blur_line(&line, radius, |index, value| {
+                plane[index * width + column] = value;
+            });
+        }
+    }
+}
+
+fn blur_line(line: &[u8], radius: usize, mut write: impl FnMut(usize, u8)) {
+    let last = line.len() - 1;
+    let at = |index: isize| u32::from(line[index.clamp(0, last as isize) as usize]);
+    let span = 2 * radius as u32 + 1;
+    let radius = radius as isize;
+    let mut sum: u32 = (-radius..=radius).map(at).sum();
+    for index in 0..line.len() {
+        write(index, ((sum + span / 2) / span) as u8);
+        let position = index as isize;
+        sum = sum + at(position + radius + 1) - at(position - radius);
+    }
+}
+
 fn paste_plane(canvas: &mut [u8], stride: usize, source: &[u8], width: usize, at: (usize, usize)) {
     if width == 0 {
         return;
@@ -329,20 +366,25 @@ impl Picture {
     }
 
     pub fn padded(self, width: usize, height: usize) -> Self {
-        let (x, y) = (
-            (width.saturating_sub(self.width) / 2) & !1,
-            (height.saturating_sub(self.height) / 2) & !1,
-        );
         let (chroma_width, chroma_height) = (width.div_ceil(2), height.div_ceil(2));
-        let (source_chroma, _) = self.chroma();
-        let mut canvas = Self {
+        let canvas = Self {
             width,
             height,
             y: vec![16; width * height],
             u: vec![128; chroma_width * chroma_height],
             v: vec![128; chroma_width * chroma_height],
         };
-        paste_plane(&mut canvas.y, width, &self.y, self.width, (x, y));
+        self.placed_on(canvas)
+    }
+
+    pub fn placed_on(self, mut canvas: Self) -> Self {
+        let (x, y) = (
+            (canvas.width.saturating_sub(self.width) / 2) & !1,
+            (canvas.height.saturating_sub(self.height) / 2) & !1,
+        );
+        let (chroma_width, _) = canvas.chroma();
+        let (source_chroma, _) = self.chroma();
+        paste_plane(&mut canvas.y, canvas.width, &self.y, self.width, (x, y));
         paste_plane(
             &mut canvas.u,
             chroma_width,
@@ -358,6 +400,21 @@ impl Picture {
             (x / 2, y / 2),
         );
         canvas
+    }
+
+    pub fn blurred(mut self, radius: usize, passes: usize) -> Self {
+        let (chroma_width, chroma_height) = self.chroma();
+        box_blur(&mut self.y, (self.width, self.height), radius, passes);
+        box_blur(&mut self.u, (chroma_width, chroma_height), radius, passes);
+        box_blur(&mut self.v, (chroma_width, chroma_height), radius, passes);
+        self
+    }
+
+    pub fn brightened(mut self, offset: f64) -> Self {
+        for value in &mut self.y {
+            *value = (f64::from(*value) + offset).round().clamp(0.0, 255.0) as u8;
+        }
+        self
     }
 
     pub fn scaled(self, width: usize, height: usize) -> Result<Self> {

@@ -398,6 +398,44 @@ fn padded_frames_keep_the_picture_between_black_bars() {
 }
 
 #[test]
+fn blurred_backdrops_fill_the_bars_with_the_picture() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = fixture_in(dir.path());
+    let blurred = dir.path().join("social.mp4");
+    let covered = dir.path().join("cover.mp4");
+    let output = ok(
+        "video-resize",
+        json!({ "input": input, "aspect": "9:16", "fit": "blur", "width": 108, "output": blurred }),
+    );
+    assert_eq!(
+        (output.data["width"].clone(), output.data["height"].clone()),
+        (json!(108), json!(192))
+    );
+    ok(
+        "video-resize",
+        json!({ "input": input, "aspect": "9:16", "fit": "cover", "width": 108, "output": covered }),
+    );
+    let edge = |picture: &Picture| {
+        picture.y[..108 * 60]
+            .chunks(108)
+            .flat_map(|row| row.windows(2).map(|pair| pair[0].abs_diff(pair[1])))
+            .max()
+            .unwrap_or(0)
+    };
+    let sharp = decode_all(&covered);
+    let mut softened = false;
+    for (position, (_, picture)) in decode_all(&blurred).iter().enumerate() {
+        let bar = &picture.y[..108 * 60];
+        let mean = bar.iter().map(|value| f64::from(*value)).sum::<f64>() / bar.len() as f64;
+        assert!(mean > 40.0, "frame {position}: {mean:.1}");
+        let (soft, crisp) = (edge(picture), edge(&sharp[position].1));
+        assert!(soft <= crisp + 1, "frame {position}: {soft} vs {crisp}");
+        softened |= soft * 2 < crisp;
+    }
+    assert!(softened);
+}
+
+#[test]
 fn faded_videos_start_and_end_dark_with_the_sound() {
     let dir = tempfile::tempdir().unwrap();
     let (input, _) = with_pcm(dir.path());

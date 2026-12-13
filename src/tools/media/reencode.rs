@@ -77,7 +77,7 @@ pub fn tools() -> Vec<Tool> {
                 int("height", "Target height in pixels", 16, 7_680).optional(),
                 float("scale", "Scale by this percentage instead", 1.0, 400.0).optional(),
                 choice("aspect", "Exact shape for social posts; the other side follows the source or `width`/`height`", &["1:1", "9:16", "4:5", "16:9", "4:3", "3:4"]).optional(),
-                choice("fit", "With both width and height or an aspect: contain fits inside, pad fits inside on black bars at the exact size, cover fills and crops, stretch ignores the aspect ratio", &["contain", "pad", "cover", "stretch"]).default("contain"),
+                choice("fit", "With both width and height or an aspect: contain fits inside, pad fits inside on black bars at the exact size, blur fits inside on a blurred, dimmed copy of the picture, cover fills and crops, stretch ignores the aspect ratio", &["contain", "pad", "blur", "cover", "stretch"]).default("contain"),
                 QUALITY,
                 SPEED,
                 AUDIO,
@@ -95,7 +95,7 @@ pub fn tools() -> Vec<Tool> {
             alias("resize-video", "Change the resolution of a video"),
             alias("video-scaler", "Scale a video up or down"),
             alias("video-to-720p", "Scale a video to 720 pixels tall").preset(&[("height", "720")]),
-            alias("resize-for-social", "Fit a video to an exact social shape with black bars").preset(&[("aspect", "9:16"), ("fit", "pad")]),
+            alias("resize-for-social", "Fit a video to an exact social shape on a blurred backdrop").preset(&[("aspect", "9:16"), ("fit", "blur")]),
         ]),
         Tool::new(
             "video-fade",
@@ -193,11 +193,17 @@ pub(super) fn even(value: f64) -> usize {
 
 pub(super) struct Geometry {
     pub crop: Option<(usize, usize, usize, usize)>,
-    pub pad: Option<(usize, usize)>,
+    pub pad: Option<Pad>,
     pub fade: Option<(f64, f64, f64)>,
     pub width: usize,
     pub height: usize,
     pub overlay: Option<std::sync::Arc<super::overlay::Overlay>>,
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct Pad {
+    pub inner: (usize, usize),
+    pub backdrop: Option<(usize, usize, usize, usize)>,
 }
 
 fn check_size(width: usize, height: usize) -> Result<()> {
@@ -298,7 +304,21 @@ pub(super) fn reencode(
         };
         let picture = picture.limited(color);
         let mut picture = match pad {
-            Some((inner_w, inner_h)) => picture.scaled(inner_w, inner_h)?.padded(width, height),
+            Some(Pad {
+                inner,
+                backdrop: None,
+            }) => picture.scaled(inner.0, inner.1)?.padded(width, height),
+            Some(Pad {
+                inner,
+                backdrop: Some((x, y, w, h)),
+            }) => {
+                let back = picture
+                    .crop(x, y, w, h)
+                    .scaled(width, height)?
+                    .blurred(20, 5)
+                    .brightened(-0.08 * 255.0);
+                picture.scaled(inner.0, inner.1)?.placed_on(back)
+            }
             None => picture.scaled(width, height)?,
         };
         if let Some(overlay) = &overlay {
@@ -613,53 +633,58 @@ fn video_resize(args: &Args) -> Result<Output> {
             _ => None,
         },
     };
-    let (width, height) =
-        if let Some((tw, th)) = shaped.filter(|_| fit == "pad" || args.has("aspect")) {
-            let (cw, ch) = (even(tw), even(th));
-            if fit == "cover" {
-                let ratio = (tw / w).max(th / h);
-                let (sw, sh) = (
-                    (((tw / ratio).min(w) / 2.0).floor() as usize * 2).max(2),
-                    (((th / ratio).min(h) / 2.0).floor() as usize * 2).max(2),
-                );
-                crop = Some(((clip.width - sw) / 2, (clip.height - sh) / 2, sw, sh));
-            } else {
-                let ratio = (tw / w).min(th / h);
-                let inner = (even(w * ratio).min(cw), even(h * ratio).min(ch));
-                if inner != (cw, ch) {
-                    pad = Some(inner);
-                }
-            }
-            (cw, ch)
-        } else if let Some(scale) = args.opt_f64("scale") {
-            (even(w * scale / 100.0), even(h * scale / 100.0))
+    let (width, height) = if let Some((tw, th)) =
+        shaped.filter(|_| ["pad", "blur"].contains(&fit) || args.has("aspect"))
+    {
+        let (cw, ch) = (even(tw), even(th));
+        let ratio = (tw / w).max(th / h);
+        let (sw, sh) = (
+            (((tw / ratio).min(w) / 2.0).floor() as usize * 2).max(2),
+            (((th / ratio).min(h) / 2.0).floor() as usize * 2).max(2),
+        );
+        let cover = ((clip.width - sw) / 2, (clip.height - sh) / 2, sw, sh);
+        if fit == "cover" {
+            crop = Some(cover);
         } else {
-            match (args.opt_int("width"), args.opt_int("height")) {
-                (Some(tw), Some(th)) => {
-                    let (tw, th) = (tw as f64, th as f64);
-                    match fit {
-                        "stretch" => (even(tw), even(th)),
-                        "cover" => {
-                            let ratio = (tw / w).max(th / h);
-                            let (cw, ch) = ((tw / ratio).min(w), (th / ratio).min(h));
-                            let (cw, ch) = (
-                                ((cw / 2.0).floor() as usize * 2).max(2),
-                                ((ch / 2.0).floor() as usize * 2).max(2),
-                            );
-                            crop = Some(((clip.width - cw) / 2, (clip.height - ch) / 2, cw, ch));
-                            (even(tw), even(th))
-                        }
-                        _ => {
-                            let ratio = (tw / w).min(th / h);
-                            (even(w * ratio), even(h * ratio))
-                        }
+            let ratio = (tw / w).min(th / h);
+            let inner = (even(w * ratio).min(cw), even(h * ratio).min(ch));
+            if inner != (cw, ch) {
+                pad = Some(Pad {
+                    inner,
+                    backdrop: (fit == "blur").then_some(cover),
+                });
+            }
+        }
+        (cw, ch)
+    } else if let Some(scale) = args.opt_f64("scale") {
+        (even(w * scale / 100.0), even(h * scale / 100.0))
+    } else {
+        match (args.opt_int("width"), args.opt_int("height")) {
+            (Some(tw), Some(th)) => {
+                let (tw, th) = (tw as f64, th as f64);
+                match fit {
+                    "stretch" => (even(tw), even(th)),
+                    "cover" => {
+                        let ratio = (tw / w).max(th / h);
+                        let (cw, ch) = ((tw / ratio).min(w), (th / ratio).min(h));
+                        let (cw, ch) = (
+                            ((cw / 2.0).floor() as usize * 2).max(2),
+                            ((ch / 2.0).floor() as usize * 2).max(2),
+                        );
+                        crop = Some(((clip.width - cw) / 2, (clip.height - ch) / 2, cw, ch));
+                        (even(tw), even(th))
+                    }
+                    _ => {
+                        let ratio = (tw / w).min(th / h);
+                        (even(w * ratio), even(h * ratio))
                     }
                 }
-                (Some(tw), None) => (even(tw as f64), even(h * tw as f64 / w)),
-                (None, Some(th)) => (even(w * th as f64 / h), even(th as f64)),
-                (None, None) => return Err(invalid("give `width`, `height` or `scale`")),
             }
-        };
+            (Some(tw), None) => (even(tw as f64), even(h * tw as f64 / w)),
+            (None, Some(th)) => (even(w * th as f64 / h), even(th as f64)),
+            (None, None) => return Err(invalid("give `width`, `height` or `scale`")),
+        }
+    };
     let geometry = Geometry {
         crop,
         pad,
