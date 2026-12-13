@@ -13,6 +13,7 @@ use super::dsp::{
     Chain, Channels, Curve, Fade, Gain, Mapping, Resample, Silence, Stage, Stretch, Trim,
     db_to_gain,
 };
+use super::dynamic;
 use super::encode::{Spec, Writer, db, round};
 use super::loudness::{Limiter, Loudness, Meter};
 use crate::output::Output;
@@ -110,12 +111,13 @@ pub fn tools() -> Vec<Tool> {
             "Set the level so the loudest peak or the integrated loudness (LUFS) hits a target",
             params![
                 INPUT,
-                choice("mode", "Normalize the sample peak or the EBU R128 integrated loudness", &["peak", "loudness"]).default("peak"),
+                choice("mode", "Normalize the sample peak, the EBU R128 integrated loudness with one gain, or the loudness over time like FFmpeg's single-pass loudnorm (dynamic)", &["peak", "loudness", "dynamic"]).default("peak"),
                 float("target_db", "Peak target in dBFS (peak mode)", -60.0, 0.0).default("-1"),
                 float("target_lufs", "Loudness target in LUFS (loudness mode)", -60.0, -5.0).default("-14"),
                 float("ceiling_db", "Highest allowed peak in loudness mode, in dBFS (or dBTP with peak: true); the gain is reduced to respect it unless `limit` is set", -20.0, 0.0).default("-1"),
                 choice("peak", "What the ceiling measures: the sample peak, or the true peak between samples (4x oversampled, as EBU R128 does)", &["sample", "true"]).default("sample"),
                 flag("limit", "Keep the loudness target and run a true-peak limiter at the ceiling instead of lowering the gain"),
+                float("range_lu", "Loudness range kept in dynamic mode, in LU; louder or quieter stretches are pulled back into it", 1.0, 50.0).default("11"),
                 FORMAT,
                 BITS,
                 BITRATE,
@@ -126,6 +128,7 @@ pub fn tools() -> Vec<Tool> {
         .examples(examples![
             example("Peak to -1 dBFS", r##"{"input":"{wav}","output":"{out}/normalized.wav"}"##).expect("peak_dbfs: -1"),
             example("Loudness to -16 LUFS", r##"{"input":"{wav}","mode":"loudness","target_lufs":-16,"output":"{out}/podcast.wav"}"##).expect("mode: loudness"),
+            example("Even out a recording to -16 LUFS like loudnorm", r##"{"input":"{wav}","mode":"dynamic","target_lufs":-16,"ceiling_db":-1.5,"output":"{out}/even.wav"}"##).expect("mode: dynamic"),
             example("Hold -9 LUFS under a -9 dBTP limiter", r##"{"input":"{wav}","mode":"loudness","target_lufs":-9,"ceiling_db":-9,"peak":"true","limit":true,"bits":24,"output":"{out}/master.wav"}"##).expect("limiter: true"),
         ])
         .writes()
@@ -530,9 +533,55 @@ fn fit_with_limiter(
     best.ok_or_else(|| anyhow::anyhow!("the limiter did not run"))
 }
 
+fn normalize_dynamic(args: &Args) -> Result<Output> {
+    let input = args.path("input")?;
+    let target = args.f64("target_lufs")?;
+    let range = args.f64("range_lu")?;
+    let ceiling_db = args.f64("ceiling_db")?;
+    let lossy = Spec::from_args(args, None, false)?
+        .container
+        .lossy()
+        .is_some();
+    let headroom = if lossy { 0.6 } else { 0.1 };
+    let (plan, measured) = dynamic::plan(&mut Source::open(&input)?, target, range)?;
+    let dynamic = matches!(plan, dynamic::Plan::Dynamic(_));
+    let mut plan = Some(plan);
+    let result = transform(args, "normalized", |source| {
+        let plan = plan
+            .take()
+            .ok_or_else(|| anyhow::anyhow!("the loudness plan was already used"))?;
+        Ok(Plan::same(
+            source,
+            vec![
+                Box::new(dynamic::DynamicGain::new(plan, source.channels)),
+                Box::new(Limiter::new(
+                    source.channels,
+                    source.rate,
+                    db_to_gain(ceiling_db - headroom),
+                )),
+            ],
+        ))
+    })?;
+    empty_check(&result.summary)?;
+    Ok(written(
+        &result.summary,
+        json!({
+            "mode": "dynamic",
+            "dynamic": dynamic,
+            "target_lufs": target,
+            "range_lu": range,
+            "ceiling_dbtp": ceiling_db,
+            "measured_lufs": measured.map_or(Value::Null, |lufs| round(lufs, 2)),
+        }),
+    ))
+}
+
 fn normalize_audio(args: &Args) -> Result<Output> {
     let input = args.path("input")?;
     let mode = args.str("mode")?;
+    if mode == "dynamic" {
+        return normalize_dynamic(args);
+    }
     let true_peak = args.str("peak")? == "true";
     let limit = args.bool("limit");
     let mut source = Source::open(&input)?;
