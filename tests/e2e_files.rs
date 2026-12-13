@@ -286,7 +286,11 @@ fn security_generators() {
         " | ",
     ]);
     assert_eq!(
-        data["passphrases"][0].as_str().unwrap().split(" | ").count(),
+        data["passphrases"][0]
+            .as_str()
+            .unwrap()
+            .split(" | ")
+            .count(),
         4
     );
     let data = json(&["random-hex", "--bytes", "8"]);
