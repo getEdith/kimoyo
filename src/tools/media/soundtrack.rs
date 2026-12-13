@@ -4,24 +4,24 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use anyhow::{Context, Result};
-use image::RgbImage;
-use rusty_h264_common::YuvPlanes;
-use rusty_h264_encoder::{Encoder, EncoderConfig, Preset};
+use image::{Rgb, RgbImage};
 use serde_json::json;
 
 use super::common::{invalid, same_file, seconds, unsupported};
 use super::decode::Source;
 use super::dsp::{Chain, Channels, Gain, Mapping, Resample, Stage, db_to_gain};
 use super::encode::{Container, Depth, Spec, Writer};
-use super::h264::{Picture, annexb_nals, avcc_record, video_trak};
+use super::frame_encoder::{FrameEncoder, write_mp4};
+use super::h264::Picture;
 use super::lossy::Codec;
-use super::mp4::{self, GENERATED, Layout, Movie, Node, OutTrack, Sample, Track};
+use super::mp4::{self, Movie, OutTrack, Track};
 use super::video::{
     VIDEO, VIDEO_EXTS, VIDEO_OUT, input_ext, open_movie, remux, source_ftyp, video_target,
 };
+use super::waveform::{Style, Wave, Waveform};
 use crate::output::Output;
 use crate::registry::{Category, Tool, alias, example};
-use crate::spec::{Args, Param, choice, file, flag, float, int};
+use crate::spec::{Args, Param, choice, file, flag, float, int, short};
 use crate::{aliases, examples, params};
 
 const BITRATE: Param =
@@ -82,13 +82,16 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "audio-to-video",
             Category::Media,
-            "Turn an audio file and a still image into an MP4 video",
+            "Turn an audio file into an MP4 video with a still picture or a moving waveform",
             params![
                 file("input", "Audio file").pos(),
-                file("image", "Picture to show for the whole video"),
-                int("width", "Largest video width in pixels; the picture keeps its shape", 64, WIDTH_MAX as i64).default("1280"),
-                int("height", "Video height in pixels; with it the picture is fitted inside width x height with black bars", 64, WIDTH_MAX as i64).optional(),
-                int("fps", "Frames per second", 1, 30).default("2"),
+                file("image", "Picture to show for the whole video; without it the video shows a moving waveform").optional(),
+                int("width", "Video width in pixels; a picture keeps its shape within it", 64, WIDTH_MAX as i64).default("1280"),
+                int("height", "Video height in pixels; a picture is fitted inside width x height with black bars, and a waveform video defaults to 16:9", 64, WIDTH_MAX as i64).optional(),
+                int("fps", "Frames per second; defaults to 2 with a picture and 25 for a waveform", 1, 60).optional(),
+                choice("wave", "bars draws a centred bar per column like FFmpeg's showwaves cline mode; line draws the sound as a line", &["bars", "line"]).default("bars"),
+                short("color", "Waveform color, any CSS color").len(3, 40).default("#D97757"),
+                short("background", "Color behind the waveform, any CSS color").len(3, 40).default("#111114"),
                 BITRATE,
                 VIDEO_OUT,
             ],
@@ -96,11 +99,13 @@ pub fn tools() -> Vec<Tool> {
         )
         .examples(examples![
             example("Make a video from a song and a cover", r##"{"input":"{wav}","image":"{image}","output":"{out}/song.mp4"}"##).expect("fps: 2"),
+            example("A moving waveform for a podcast clip", r##"{"input":"{wav}","width":1280,"height":720,"color":"#D97757","output":"{out}/wave.mp4"}"##).expect("style: waveform"),
         ])
         .writes()
         .aliases(aliases![
             alias("audio-to-mp4", "Make an MP4 from audio and a picture"),
             alias("podcast-to-video", "Turn an episode into a video with cover art"),
+            alias("audio-waveform-video", "Turn audio into a video of its moving waveform"),
         ]),
     ]
 }
@@ -526,107 +531,95 @@ fn letterboxed(image: &RgbImage, width: usize, height: usize) -> RgbImage {
 
 fn audio_to_video(args: &Args) -> Result<Output> {
     let input = args.path("input")?;
-    let picture_path = args.path("image")?;
-    let fps = args.uint("fps")?;
+    let picture_path = args.opt_path("image");
     let path = video_target(args, &input, "video", "mp4", &["mp4"])?;
-    if same_file(&input, &path) || same_file(&picture_path, &path) {
+    if same_file(&input, &path)
+        || picture_path
+            .as_ref()
+            .is_some_and(|picture| same_file(picture, &path))
+    {
         return Err(invalid("`output` must not be one of the inputs"));
     }
-    let picture_image = crate::tools::image::load(&picture_path)?.to_rgb8();
-    let image = match args.opt_int("height") {
-        Some(height) => letterboxed(&picture_image, args.usize("width")?, height as usize),
-        None => fitted(picture_image, args.usize("width")?),
+    let fps = match args.opt_int("fps") {
+        Some(fps) => fps as u32,
+        None if picture_path.is_some() => 2,
+        None => 25,
+    };
+    let still = match &picture_path {
+        Some(picture_path) => {
+            let picture_image = crate::tools::image::load(picture_path)?.to_rgb8();
+            let image = match args.opt_int("height") {
+                Some(height) => letterboxed(&picture_image, args.usize("width")?, height as usize),
+                None => fitted(picture_image, args.usize("width")?),
+            };
+            Some(planes(&image))
+        }
+        None => None,
+    };
+    let (width, height) = if let Some(picture) = &still {
+        (picture.width, picture.height)
+    } else {
+        let width = args.usize("width")? / 2 * 2;
+        let height = args
+            .opt_int("height")
+            .map_or(width * 9 / 16, |height| height as usize);
+        (width, (height / 2 * 2).max(2))
     };
     let mut source = Source::open(&input)?;
     let temp = Temp::near(&path);
     let mut writer = Writer::create(&temp.0, spec(args)?, source.rate, source.channels)?;
+    let mut encoder = FrameEncoder::new(width, height, fps)?;
+    let mut wave = if still.is_some() {
+        None
+    } else {
+        let parse = |key: &str| -> Result<Rgb<u8>> {
+            let color = crate::tools::image::parse_color(args.str(key)?)?;
+            Ok(Rgb([color[0], color[1], color[2]]))
+        };
+        let style = Style {
+            wave: if args.str("wave")? == "line" {
+                Wave::Line
+            } else {
+                Wave::Bars
+            },
+            color: parse("color")?,
+            background: parse("background")?,
+        };
+        Some(Waveform::new(
+            width,
+            height,
+            source.rate,
+            fps,
+            source.channels,
+            style,
+        ))
+    };
     while let Some(block) = source.next_block()? {
         writer.write(block)?;
+        if let Some(wave) = &mut wave {
+            wave.feed(block, &mut encoder)?;
+        }
     }
     let summary = writer.finish()?;
     if summary.frames == 0 {
         return Err(unsupported(format!("{} has no sound", input.display())));
     }
     let length = summary.frames as f64 / f64::from(summary.rate);
-    let frames = (length * f64::from(fps)).ceil().max(1.0) as usize;
-    let picture = planes(&image);
-    let (width, height) = (picture.width, picture.height);
-    let mut config = EncoderConfig::new(width, height);
-    config.qp = 22;
-    config.bframes = 0;
-    config.mbtree = false;
-    config.preset = Preset::Fast;
-    config.framerate = f64::from(fps) as _;
-    config.gop_size = (fps * 10) as _;
-    let mut encoder = Encoder::new(config).context("failed to start the H.264 encoder")?;
-    let planes = YuvPlanes::new(
-        width,
-        height,
-        &picture.y,
-        &picture.u,
-        &picture.v,
-        width,
-        width.div_ceil(2),
-    )
-    .context("the picture has an unusable size")?;
-    let timescale = 600 * fps;
-    let tick = 600;
-    let tracker = crate::progress::Tracker::new(frames as u64, "frames");
-    let mut data = Vec::new();
-    let mut samples = Vec::with_capacity(frames);
-    let (mut sps, mut pps) = (Vec::new(), Vec::new());
-    for _ in 0..frames {
-        let unit = encoder
-            .encode_planes(&planes)
-            .context("the H.264 encoder failed")?;
-        let mut size = 0u32;
-        let mut sync = false;
-        for nal in annexb_nals(&unit) {
-            match nal.first().map(|byte| byte & 0x1f) {
-                Some(7) if sps.is_empty() => sps = nal.to_vec(),
-                Some(8) if pps.is_empty() => pps = nal.to_vec(),
-                Some(kind @ (1 | 5)) => {
-                    sync |= kind == 5;
-                    data.extend_from_slice(&(nal.len() as u32).to_be_bytes());
-                    data.extend_from_slice(nal);
-                    size += 4 + nal.len() as u32;
-                }
-                _ => {}
+    match (&mut wave, &still) {
+        (Some(wave), _) => wave.finish(summary.frames, &mut encoder)?,
+        (None, Some(picture)) => {
+            let frames = (length * f64::from(fps)).ceil().max(1.0) as usize;
+            let tracker = crate::progress::Tracker::new(frames as u64, "frames");
+            for _ in 0..frames {
+                encoder.push(picture)?;
+                tracker.advance(1)?;
             }
         }
-        samples.push(Sample {
-            offset: GENERATED,
-            size,
-            duration: tick,
-            cts: 0,
-            sync,
-        });
-        tracker.advance(1)?;
+        (None, None) => {}
     }
-    let video = OutTrack {
-        node: video_trak(
-            1,
-            timescale,
-            width,
-            height,
-            avcc_record(&sps, &pps)?,
-            None,
-            false,
-        ),
-        samples,
-        timescale,
-        pcm_frame: None,
-        edits: vec![((length * 1000.0).round() as u64, 0)],
-        ctts_signed: false,
-    };
-    let audio = aac_track(&temp.0, 0, 2, 1000)?;
-    let layout = Layout {
-        ftyp: mp4::ftyp_box(*b"isom", &[b"isom", b"iso2", b"avc1", b"mp41"]),
-        moov: Node::parent(*b"moov", vec![super::lossy::mvhd(1000, 3)]),
-        timescale: 1000,
-        duration: None,
-    };
-    mp4::write(&[&temp.0], &path, &layout, &[video, audio], &[&data, &[]])?;
+    let frames = encoder.frames();
+    let (video, data) = encoder.finish(length)?;
+    write_mp4(&path, video, &data, Some(&temp.0))?;
     Ok(Output::written(
         &[path],
         json!({
@@ -635,6 +628,7 @@ fn audio_to_video(args: &Args) -> Result<Output> {
             "height": height,
             "fps": fps,
             "frames": frames,
+            "style": if wave.is_some() { "waveform" } else { "cover" },
         }),
     ))
 }
