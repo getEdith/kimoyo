@@ -40,6 +40,7 @@ mod tags;
 #[cfg(test)]
 mod tests;
 pub(crate) mod video;
+mod video_denoise;
 mod waveform;
 
 use crate::registry::Tool;
@@ -58,6 +59,7 @@ pub fn tools() -> Vec<Tool> {
     tools.extend(frames::tools());
     tools.extend(generate::tools());
     tools.extend(reencode::tools());
+    tools.extend(video_denoise::tools());
     tools.extend(retime::tools());
     tools.extend(sequence::tools());
     tools.extend(slideshow::tools());

@@ -201,6 +201,7 @@ fn burn(args: &Args, input: &Path, cues: &[Cue]) -> Result<Output> {
         fade: None,
         tone: None,
         captions: Some(Arc::new(timeline)),
+        denoise: None,
         width: clip.width,
         height: clip.height,
         overlay: None,
