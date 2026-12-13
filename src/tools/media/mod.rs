@@ -23,6 +23,7 @@ mod format_tests;
 mod frame_encoder;
 mod frames;
 mod generate;
+mod grade;
 mod h264;
 #[cfg(test)]
 mod h264_tests;

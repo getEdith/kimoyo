@@ -199,7 +199,7 @@ fn burn(args: &Args, input: &Path, cues: &[Cue]) -> Result<Output> {
         crop: None,
         pad: None,
         fade: None,
-        tone: None,
+        grade: None,
         captions: Some(Arc::new(timeline)),
         width: clip.width,
         height: clip.height,
