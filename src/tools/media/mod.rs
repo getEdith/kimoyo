@@ -28,6 +28,7 @@ mod ima4;
 mod lossy;
 mod mkv;
 mod mp4;
+mod mux;
 mod overlay;
 mod reencode;
 mod retime;
@@ -59,6 +60,7 @@ pub fn tools() -> Vec<Tool> {
     tools.extend(generate::tools());
     tools.extend(reencode::tools());
     tools.extend(retime::tools());
+    tools.extend(mux::tools());
     tools.extend(sequence::tools());
     tools.extend(slideshow::tools());
     tools.extend(soundtrack::tools());

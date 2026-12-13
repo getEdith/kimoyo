@@ -1153,7 +1153,40 @@ fn build_stbl(
         if wide { *b"co64" } else { *b"stco" },
         version_box(0, &table),
     ));
+    children.extend(sample_groups(old, track.samples.len()));
     Node::parent(*b"stbl", children)
+}
+
+fn sample_groups(old: &Node, samples: usize) -> Vec<Node> {
+    let groups: Vec<&Node> = old
+        .children
+        .iter()
+        .filter(|child| &child.kind == b"sbgp")
+        .collect();
+    if groups.is_empty()
+        || groups
+            .iter()
+            .any(|sbgp| grouped_samples(sbgp) != Some(samples as u64))
+    {
+        return Vec::new();
+    }
+    old.children
+        .iter()
+        .filter(|child| &child.kind == b"sgpd" || &child.kind == b"sbgp")
+        .cloned()
+        .collect()
+}
+
+fn grouped_samples(sbgp: &Node) -> Option<u64> {
+    let body = &sbgp.payload;
+    let start = if body.first() == Some(&1) { 12 } else { 8 };
+    let count = u32::from_be_bytes(body.get(start..start + 4)?.try_into().ok()?) as usize;
+    let mut total = 0u64;
+    for entry in 0..count {
+        let at = start + 4 + entry * 8;
+        total += u64::from(u32::from_be_bytes(body.get(at..at + 4)?.try_into().ok()?));
+    }
+    Some(total)
 }
 
 fn build_trak(

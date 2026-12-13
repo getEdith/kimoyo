@@ -9485,6 +9485,44 @@
       "number"
     ]
   },
+  "video-mux": {
+    "audio_codec": [
+      "string"
+    ],
+    "audio_packets": [
+      "number"
+    ],
+    "audio_seconds": [
+      "number"
+    ],
+    "container": [
+      "string"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "output_bytes": [
+      "number"
+    ],
+    "re_encoded": [
+      "boolean"
+    ],
+    "timescale": [
+      "number"
+    ],
+    "video_codec": [
+      "string"
+    ],
+    "video_packets": [
+      "number"
+    ],
+    "video_seconds": [
+      "number"
+    ]
+  },
   "video-resize": {
     "audio": [
       "string"
