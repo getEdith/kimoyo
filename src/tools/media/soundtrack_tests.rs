@@ -391,3 +391,148 @@ fn mixed_music_keeps_playing_after_the_video_sound_ends() {
         decoded.window(2.0, 2.5)
     );
 }
+
+fn frame_at(path: &Path, wanted: usize) -> super::super::h264::Picture {
+    let clip = Clip::open(path).unwrap();
+    super::super::frames::decode_frames(&clip, &clip.order, &|_, frames| {
+        let mut found = None;
+        let mut index = 0;
+        while let Some((_, picture)) = frames.next()? {
+            if index == wanted {
+                found = Some(picture.clone());
+            }
+            index += 1;
+        }
+        Ok(found)
+    })
+    .unwrap()
+    .into_iter()
+    .flatten()
+    .next()
+    .unwrap()
+}
+
+fn mono_tone(path: &Path, rate: u32, seconds: f64, amplitude: f64) {
+    let spec = hound::WavSpec {
+        channels: 1,
+        sample_rate: rate,
+        bits_per_sample: 16,
+        sample_format: hound::SampleFormat::Int,
+    };
+    let mut writer = hound::WavWriter::create(path, spec).unwrap();
+    for index in 0..(seconds * f64::from(rate)) as usize {
+        let value =
+            (std::f64::consts::TAU * 440.0 * index as f64 / f64::from(rate)).sin() * amplitude;
+        writer.write_sample((value * 32_767.0) as i16).unwrap();
+    }
+    writer.finalize().unwrap();
+}
+
+#[test]
+fn a_waveform_video_covers_the_whole_soundtrack_at_studios_sizes() {
+    let dir = tempfile::tempdir().unwrap();
+    let voice = dir.path().join("voice.wav");
+    mono_tone(&voice, 22_050, 2.3, 0.4);
+    let out = ok(
+        "audio-to-video",
+        json!({ "input": voice, "output": dir.path().join("wave.mp4") }),
+    );
+    assert_eq!(out.data["style"], json!("waveform"));
+    assert_eq!(out.data["fps"], json!(25));
+    let clip = Clip::open(&out.files[0]).unwrap();
+    assert_eq!((clip.width, clip.height), (1280, 720));
+    assert_eq!(clip.order.len(), 58);
+    assert!((clip.duration() - 2.3).abs() < 0.08, "{}", clip.duration());
+    let (seconds, _) = audio_of(&out.files[0]);
+    assert!((seconds - 2.3).abs() < 0.05, "{seconds}");
+    for (width, height) in [(1080, 1080), (1080, 1920)] {
+        let out = ok(
+            "audio-to-video",
+            json!({ "input": voice, "width": width, "height": height, "output": dir.path().join(format!("{width}x{height}.mp4")) }),
+        );
+        let clip = Clip::open(&out.files[0]).unwrap();
+        assert_eq!((clip.width, clip.height), (width, height));
+        assert!(
+            (clip.duration() - 2.3).abs() < 0.08,
+            "{width}x{height}: {}",
+            clip.duration()
+        );
+    }
+}
+
+#[test]
+fn waveform_bars_follow_showwaves_cline_in_the_chosen_color() {
+    let dir = tempfile::tempdir().unwrap();
+    let quiet = dir.path().join("quiet.wav");
+    mono_tone(&quiet, 48_000, 1.0, 0.125);
+    let out = ok(
+        "audio-to-video",
+        json!({ "input": quiet, "color": "#D97757", "output": dir.path().join("bars.mp4") }),
+    );
+    let picture = frame_at(&out.files[0], 10);
+    let (width, height) = (picture.width, picture.height);
+    let luma = |x: usize, y: usize| picture.y[y * width + x];
+    let background = luma(4, 4);
+    assert!(
+        (background as i32 - 32).abs() <= 3,
+        "#111114 behind the wave: {background}"
+    );
+    assert_eq!(
+        luma(640, 150),
+        background,
+        "the band is the same background"
+    );
+    let lit: Vec<usize> = (0..height)
+        .filter(|&y| (0..width).any(|x| (luma(x, y) as i32 - background as i32).abs() > 12))
+        .collect();
+    let (top, bottom) = (lit[0], lit[lit.len() - 1]);
+    assert!(
+        (bottom - top + 1).abs_diff(45) <= 4,
+        "a 0.125 tone spans about 45 of 360 rows: {top}..{bottom}"
+    );
+    assert!(
+        top.midpoint(bottom).abs_diff(height / 2) <= 1,
+        "centred: {top}..{bottom}"
+    );
+    let chroma_w = width.div_ceil(2);
+    let (u, v) = (
+        picture.u[(height / 4) * chroma_w + 320],
+        picture.v[(height / 4) * chroma_w + 320],
+    );
+    assert!(
+        v > 150 && u < 120,
+        "the bars are the orange accent, not teal: u {u} v {v}"
+    );
+}
+
+#[test]
+fn silence_draws_no_wave_and_line_mode_draws_a_thin_line() {
+    let dir = tempfile::tempdir().unwrap();
+    let silent = dir.path().join("silent.wav");
+    mono_tone(&silent, 44_100, 0.6, 0.0);
+    let out = ok(
+        "audio-to-video",
+        json!({ "input": silent, "width": 640, "output": dir.path().join("silent.mp4") }),
+    );
+    let picture = frame_at(&out.files[0], 5);
+    let background = picture.y[0];
+    assert!(
+        picture
+            .y
+            .iter()
+            .all(|value| (*value as i32 - background as i32).abs() <= 2),
+        "silence leaves only the background"
+    );
+    let tone = dir.path().join("tone.wav");
+    mono_tone(&tone, 44_100, 0.6, 0.5);
+    let out = ok(
+        "audio-to-video",
+        json!({ "input": tone, "width": 640, "wave": "line", "color": "white", "output": dir.path().join("line.mp4") }),
+    );
+    let picture = frame_at(&out.files[0], 5);
+    let bright = picture.y.iter().filter(|value| **value > 200).count();
+    assert!(
+        bright > 640 && bright < 640 * 40,
+        "a line, not a filled band: {bright}"
+    );
+}

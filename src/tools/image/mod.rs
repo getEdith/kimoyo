@@ -28,7 +28,8 @@ mod property_tests;
 mod tests;
 
 pub use common::{
-    Encoding, Format, READABLE, decode_bytes, decoder_for, encode, load, parallel, sniff,
+    Encoding, Format, READABLE, decode_bytes, decoder_for, encode, load, parallel, parse_color,
+    sniff,
 };
 
 pub const INPUT: Param = file("input", "Image file").pos();

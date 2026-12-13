@@ -18,6 +18,7 @@ mod encode;
 mod filter;
 #[cfg(test)]
 mod format_tests;
+mod frame_encoder;
 mod frames;
 mod generate;
 mod h264;
@@ -31,12 +32,15 @@ mod overlay;
 mod reencode;
 mod retime;
 mod sequence;
+mod slideshow;
 mod soundtrack;
+mod stabilize;
 mod synth;
 mod tags;
 #[cfg(test)]
 mod tests;
 pub(crate) mod video;
+mod waveform;
 
 use crate::registry::Tool;
 
@@ -56,7 +60,9 @@ pub fn tools() -> Vec<Tool> {
     tools.extend(reencode::tools());
     tools.extend(retime::tools());
     tools.extend(sequence::tools());
+    tools.extend(slideshow::tools());
     tools.extend(soundtrack::tools());
+    tools.extend(stabilize::tools());
     tools.extend(tags::tools());
     tools.extend(video::tools());
     tools
