@@ -372,6 +372,9 @@
     "loudness_lufs": [
       "number"
     ],
+    "loudness_range_lu": [
+      "number"
+    ],
     "peak_dbfs": [
       "number"
     ],
@@ -386,6 +389,9 @@
     ],
     "tags": [
       "object"
+    ],
+    "true_peak_dbtp": [
+      "number"
     ]
   },
   "audio-joiner": {
@@ -5354,19 +5360,37 @@
     "limited_by_ceiling": [
       "boolean"
     ],
+    "limiter": [
+      "boolean"
+    ],
+    "limiter_reduction_db": [
+      "number"
+    ],
     "measured_lufs": [
       "number"
     ],
     "measured_peak_dbfs": [
       "number"
     ],
+    "measured_range_lu": [
+      "number"
+    ],
+    "measured_true_peak_dbtp": [
+      "number"
+    ],
     "mode": [
+      "string"
+    ],
+    "peak": [
       "string"
     ],
     "peak_dbfs": [
       "number"
     ],
     "result_lufs": [
+      "number"
+    ],
+    "result_true_peak_dbtp": [
       "number"
     ],
     "sample_rate": [

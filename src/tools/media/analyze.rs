@@ -3,8 +3,7 @@ use std::fs::{self, File};
 use std::io::BufWriter;
 use std::path::Path;
 
-use anyhow::{Context, Result, anyhow};
-use ebur128::{EbuR128, Mode};
+use anyhow::{Context, Result};
 use rustfft::FftPlanner;
 use rustfft::num_complex::Complex;
 use serde_json::{Map, Value, json};
@@ -12,6 +11,7 @@ use serde_json::{Map, Value, json};
 use super::common::{INPUT, check_output_ext, invalid, same_file, seconds};
 use super::decode::Source;
 use super::encode::{db, round};
+use super::loudness::Meter;
 use crate::output::{self, Output};
 use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, float, int, out, short};
@@ -22,7 +22,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "audio-inspector",
             Category::Media,
-            "Show an audio file's format, codec, duration, sample rate, channels, bit depth, bitrate, peak, RMS, loudness and tags",
+            "Show an audio file's format, codec, duration, sample rate, channels, bit depth, bitrate, peak, true peak, RMS, loudness, loudness range and tags",
             params![INPUT],
             audio_inspector,
         )
@@ -105,9 +105,7 @@ fn audio_inspector(args: &Args) -> Result<Output> {
         tags = source.tags();
     }
     let channels = source.channels;
-    let mut meter = EbuR128::new(channels as u32, source.rate, Mode::I)
-        .map_err(|error| anyhow!("cannot measure loudness: {error}"))
-        .ok();
+    let mut meter = Meter::new(channels, source.rate).ok();
     let mut peaks = vec![0f32; channels];
     let mut squares = 0f64;
     let mut frames = 0u64;
@@ -125,7 +123,7 @@ fn audio_inspector(args: &Args) -> Result<Output> {
             }
         }
         if let Some(active) = meter.as_mut() {
-            if active.add_frames_f32(block).is_err() {
+            if active.add(block).is_err() {
                 meter = None;
             }
         }
@@ -139,7 +137,8 @@ fn audio_inspector(args: &Args) -> Result<Output> {
     } else {
         (squares / samples as f64).sqrt()
     };
-    let loudness = meter.and_then(|meter| meter.loudness_global().ok());
+    let measured = meter.map(|meter| meter.finish());
+    let loudness = measured.as_ref().and_then(|measured| measured.integrated);
     let bitrate = if duration > 0.0 {
         Some(size as f64 * 8.0 / duration / 1000.0)
     } else {
@@ -168,6 +167,20 @@ fn audio_inspector(args: &Args) -> Result<Output> {
     put(
         "loudness_lufs",
         loudness.map_or(Value::Null, |lufs| round(lufs, 2)),
+    );
+    put(
+        "true_peak_dbtp",
+        measured
+            .as_ref()
+            .filter(|measured| measured.true_peak > 0.0)
+            .map_or(Value::Null, |measured| round(db(measured.true_peak), 2)),
+    );
+    put(
+        "loudness_range_lu",
+        measured
+            .as_ref()
+            .and_then(|measured| measured.range)
+            .map_or(Value::Null, |range| round(range, 2)),
     );
     put(
         "channel_peaks_dbfs",
