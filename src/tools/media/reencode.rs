@@ -98,6 +98,32 @@ pub fn tools() -> Vec<Tool> {
             alias("resize-for-social", "Fit a video to an exact social shape on a blurred backdrop").preset(&[("aspect", "9:16"), ("fit", "blur")]),
         ]),
         Tool::new(
+            "video-adjust",
+            Category::Media,
+            "Change a video's brightness, contrast, saturation and gamma with FFmpeg eq's exact curves, and re-encode it as H.264",
+            params![
+                VIDEO,
+                float("brightness", "Added to the picture, from -1 (black) to 1 (white)", -1.0, 1.0).default("0"),
+                float("contrast", "Contrast around mid gray; 1 keeps it", 0.0, 4.0).default("1"),
+                float("saturation", "Color intensity; 0 is gray, 1 keeps it", 0.0, 3.0).default("1"),
+                float("gamma", "Gamma; above 1 brightens the shadows", 0.1, 10.0).default("1"),
+                QUALITY,
+                SPEED,
+                AUDIO,
+                OUT,
+            ],
+            video_adjust,
+        )
+        .examples(examples![
+            example("Brighter and more vivid", r##"{"input":"{h264}","brightness":0.05,"contrast":1.1,"saturation":1.2,"output":"{out}/adjusted.mp4"}"##).expect("width: 192"),
+        ])
+        .writes()
+        .aliases(aliases![
+            alias("adjust-video-colors", "Change brightness, contrast, saturation and gamma"),
+            alias("video-color-correction", "Grade the colors of a video"),
+            alias("video-grayscale", "Turn a video black and white").preset(&[("saturation", "0")]),
+        ]),
+        Tool::new(
             "video-fade",
             Category::Media,
             "Fade a video's picture in from black and out to black, fade its sound in and out at the sound's own ends, and re-encode it as H.264",
@@ -195,9 +221,68 @@ pub(super) struct Geometry {
     pub crop: Option<(usize, usize, usize, usize)>,
     pub pad: Option<Pad>,
     pub fade: Option<(f64, f64, f64)>,
+    pub tone: Option<Tone>,
     pub width: usize,
     pub height: usize,
     pub overlay: Option<std::sync::Arc<super::overlay::Overlay>>,
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct Tone {
+    pub luma: Option<[u8; 256]>,
+    pub chroma: Option<[u8; 256]>,
+}
+
+impl Tone {
+    pub(super) fn new(brightness: f64, contrast: f64, saturation: f64, gamma: f64) -> Option<Self> {
+        let (brightness, contrast, gamma) = (brightness as f32, contrast as f32, gamma as f32);
+        let luma = if brightness == 0.0 && contrast == 1.0 && gamma == 1.0 {
+            None
+        } else if gamma == 1.0 {
+            Some(linear_lut(brightness, contrast))
+        } else {
+            let mut lut = [0; 256];
+            for (index, slot) in lut.iter_mut().enumerate() {
+                let value = f64::from(contrast) * (index as f64 / 255.0 - 0.5)
+                    + 0.5
+                    + f64::from(brightness);
+                *slot = if value <= 0.0 {
+                    0
+                } else {
+                    (256.0 * value.powf(1.0 / f64::from(gamma)))
+                        .floor()
+                        .clamp(0.0, 255.0) as u8
+                };
+            }
+            Some(lut)
+        };
+        let saturation = saturation as f32;
+        let chroma = (saturation != 1.0).then(|| linear_lut(0.0, saturation));
+        (luma.is_some() || chroma.is_some()).then_some(Self { luma, chroma })
+    }
+
+    fn apply(&self, picture: &mut Picture) {
+        if let Some(lut) = &self.luma {
+            for value in &mut picture.y {
+                *value = lut[usize::from(*value)];
+            }
+        }
+        if let Some(lut) = &self.chroma {
+            for value in picture.u.iter_mut().chain(picture.v.iter_mut()) {
+                *value = lut[usize::from(*value)];
+            }
+        }
+    }
+}
+
+fn linear_lut(brightness: f32, contrast: f32) -> [u8; 256] {
+    let gain = (contrast * 256.0 * 16.0) as i32;
+    let offset = (((100.0 * f64::from(brightness) + 100.0) as i32) * 511) / 200 - 128 - gain / 32;
+    let mut lut = [0; 256];
+    for (index, slot) in lut.iter_mut().enumerate() {
+        *slot = (((index as i32 * gain) >> 12) + offset).clamp(0, 255) as u8;
+    }
+    lut
 }
 
 #[derive(Clone, Copy)]
@@ -297,12 +382,16 @@ pub(super) fn reencode(
     let pad = geometry.pad;
     let (width, height) = (geometry.width, geometry.height);
     let overlay = geometry.overlay.clone();
+    let tone = geometry.tone;
     let shape = move |picture: Picture| -> Result<Picture> {
         let picture = match crop {
             Some((x, y, w, h)) => picture.crop(x, y, w, h),
             None => picture,
         };
-        let picture = picture.limited(color);
+        let mut picture = picture.limited(color);
+        if let Some(tone) = &tone {
+            tone.apply(&mut picture);
+        }
         let mut picture = match pad {
             Some(Pad {
                 inner,
@@ -458,6 +547,39 @@ fn fade_sound(input: &Path, video: &Path, fades: (f64, f64, f64)) -> Result<()> 
     result
 }
 
+fn video_adjust(args: &Args) -> Result<Output> {
+    let input = args.path("input")?;
+    let clip = Clip::open(&input)?;
+    let values = [
+        args.f64("brightness")?,
+        args.f64("contrast")?,
+        args.f64("saturation")?,
+        args.f64("gamma")?,
+    ];
+    let Some(tone) = Tone::new(values[0], values[1], values[2], values[3]) else {
+        return Err(invalid("these settings leave the picture unchanged"));
+    };
+    let geometry = Geometry {
+        crop: None,
+        pad: None,
+        fade: None,
+        tone: Some(tone),
+        width: clip.width,
+        height: clip.height,
+        overlay: None,
+    };
+    let format = container(args, &clip, None)?;
+    let qp = qp_of(args.str("quality")?);
+    finish(reencode(
+        args,
+        &clip,
+        &geometry,
+        "adjusted",
+        (qp, 0),
+        &format,
+    ))
+}
+
 fn video_fade(args: &Args) -> Result<Output> {
     let input = args.path("input")?;
     let clip = Clip::open(&input)?;
@@ -477,6 +599,7 @@ fn video_fade(args: &Args) -> Result<Output> {
         crop: None,
         pad: None,
         fade: Some(fades),
+        tone: None,
         width: clip.width,
         height: clip.height,
         overlay: None,
@@ -576,6 +699,7 @@ fn video_crop(args: &Args) -> Result<Output> {
         crop: Some((x, y, width, height)),
         pad: None,
         fade: None,
+        tone: None,
         width,
         height,
         overlay: None,
@@ -686,6 +810,7 @@ fn video_resize(args: &Args) -> Result<Output> {
         crop,
         pad,
         fade: None,
+        tone: None,
         width,
         height,
         overlay: None,
@@ -720,6 +845,7 @@ fn video_compress(args: &Args) -> Result<Output> {
         crop: None,
         pad: None,
         fade: None,
+        tone: None,
         width,
         height,
         overlay: None,
@@ -811,6 +937,7 @@ fn video_converter(args: &Args) -> Result<Output> {
                 crop: None,
                 pad: None,
                 fade: None,
+                tone: None,
                 width: (clip.width & !1).max(2),
                 height: (clip.height & !1).max(2),
                 overlay: None,
