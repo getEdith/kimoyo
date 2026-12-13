@@ -20,6 +20,7 @@ const MINIMUM_WINDOW_SECONDS: f32 = 1.5;
 const SUBWINDOWS: usize = 8;
 const MINIMUM_BIAS: f32 = 2.4;
 const OVERSUBTRACTION: f32 = 1.4;
+const FIXED_FLOOR_OFFSET_DB: f32 = -2.5;
 const NEIGHBOURHOOD: usize = 24;
 const PROFILE_EVERY: usize = 8;
 
@@ -32,7 +33,7 @@ pub fn tools() -> Vec<Tool> {
             params![
                 INPUT,
                 float("reduction_db", "How far to lower the noise, in dB; speech and music above the noise floor are kept", 1.0, 60.0).default("20"),
-                float("noise_floor_db", "Treat the noise as white noise at this level in dBFS instead of measuring it from the quiet parts", -100.0, -10.0).optional(),
+                float("noise_floor_db", "Assume a fixed noise floor at this level in dBFS instead of measuring it from the quiet parts; levels follow FFmpeg afftdn's nf", -100.0, -10.0).optional(),
                 float("highpass_hz", "Also cut rumble below this frequency in Hz; 0 keeps the low end", 0.0, 1000.0).default("0"),
                 FORMAT,
                 BITS,
@@ -117,6 +118,7 @@ pub struct SpectralDenoise {
     neighbours: Vec<f32>,
     floor_gain: f32,
     fixed_noise: Option<f32>,
+    oversubtraction: f32,
     subwindow_frames: usize,
     frames: usize,
     skip: usize,
@@ -142,7 +144,13 @@ impl SpectralDenoise {
         let frames_per_second = rate as f32 / hop as f32;
         let subwindow_frames =
             ((MINIMUM_WINDOW_SECONDS * frames_per_second) / SUBWINDOWS as f32).ceil() as usize;
-        let fixed_noise = noise_floor_db.map(|db| 10f32.powf(db / 10.0) * size as f32 / 2.0);
+        let fixed_noise = noise_floor_db
+            .map(|db| 10f32.powf((db + FIXED_FLOOR_OFFSET_DB) / 10.0) * size as f32 / 2.0);
+        let oversubtraction = if fixed_noise.is_some() {
+            1.0
+        } else {
+            OVERSUBTRACTION
+        };
         let state = (0..channels)
             .map(|_| Channel {
                 input: vec![0.0; size - hop],
@@ -167,6 +175,7 @@ impl SpectralDenoise {
             neighbours: Vec::with_capacity(2 * NEIGHBOURHOOD + 1),
             floor_gain: 10f32.powf(-reduction_db / 20.0),
             fixed_noise,
+            oversubtraction,
             subwindow_frames: subwindow_frames.max(1),
             frames: 0,
             skip: size - hop,
@@ -228,7 +237,7 @@ impl SpectralDenoise {
             }
             for bin in 0..if warm { 0 } else { bins } {
                 let power = channel.spectrum[bin].norm_sqr();
-                let noise = channel.noise[bin].max(f32::MIN_POSITIVE) * OVERSUBTRACTION;
+                let noise = channel.noise[bin].max(f32::MIN_POSITIVE) * self.oversubtraction;
                 let posterior = power / noise;
                 let prior = if first {
                     (posterior - 1.0).max(0.0)

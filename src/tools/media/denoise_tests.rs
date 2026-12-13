@@ -159,3 +159,20 @@ fn the_noise_drops_from_the_first_second() {
     let drop = rms_db(&input[start..end]) - rms_db(&out[start..end]);
     assert!(drop > 12.0, "first second dropped {drop}");
 }
+
+#[test]
+fn a_fixed_floor_cuts_noise_below_it_fully_and_noise_above_it_lightly() {
+    for (level, least, most) in [(-35.0, 11.0, 12.5), (-15.0, 0.5, 3.0)] {
+        let input = white(4.0, level, 17);
+        let out = run(
+            &mut SpectralDenoise::new(1, RATE, 12.0, Some(-25.0)),
+            &input,
+            4096,
+        );
+        let drop = rms_db(settled(&input)) - rms_db(settled(&out));
+        assert!(
+            (least..most).contains(&drop),
+            "noise at {level} dBFS dropped {drop}"
+        );
+    }
+}
