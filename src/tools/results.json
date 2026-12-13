@@ -724,6 +724,9 @@
     "height": [
       "number"
     ],
+    "style": [
+      "string"
+    ],
     "width": [
       "number"
     ]
@@ -4157,6 +4160,38 @@
       "array"
     ],
     "pages": [
+      "number"
+    ]
+  },
+  "images-to-video": {
+    "crossfade": [
+      "number"
+    ],
+    "duration": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "fps": [
+      "number"
+    ],
+    "frames": [
+      "number"
+    ],
+    "height": [
+      "number"
+    ],
+    "music": [
+      "boolean"
+    ],
+    "pictures": [
+      "number"
+    ],
+    "width": [
       "number"
     ]
   },
@@ -9580,18 +9615,9 @@
       "boolean"
     ]
   },
-  "video-subtitles": {
+  "video-stabilize": {
     "audio": [
       "string"
-    ],
-    "codec": [
-      "string"
-    ],
-    "container": [
-      "string"
-    ],
-    "cues": [
-      "number"
     ],
     "duration": [
       "number"
@@ -9611,25 +9637,19 @@
     "height": [
       "number"
     ],
-    "input_bytes": [
+    "largest_correction": [
       "number"
     ],
-    "mode": [
-      "string"
-    ],
-    "output_bytes": [
+    "range": [
       "number"
     ],
     "re_encoded": [
       "boolean"
     ],
-    "source": [
+    "strength": [
       "string"
     ],
-    "video_codec": [
-      "string"
-    ],
-    "video_kbps": [
+    "unmeasured_frames": [
       "number"
     ],
     "width": [

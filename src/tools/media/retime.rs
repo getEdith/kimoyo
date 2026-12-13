@@ -199,7 +199,6 @@ fn video_watermark(args: &Args) -> Result<Output> {
         pad: None,
         fade: None,
         tone: None,
-        captions: None,
         width: frame.0,
         height: frame.1,
         overlay: Some(Arc::new(Overlay::new(&mark, x, y, opacity))),
