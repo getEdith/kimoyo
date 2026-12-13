@@ -5371,6 +5371,9 @@
     ]
   },
   "normalize-audio": {
+    "ceiling_dbtp": [
+      "number"
+    ],
     "channels": [
       "number"
     ],
@@ -5379,6 +5382,9 @@
     ],
     "elapsed_ms": [
       "number"
+    ],
+    "faded_in": [
+      "boolean"
     ],
     "files": [
       "array"
@@ -5390,6 +5396,12 @@
       "number"
     ],
     "gain_db": [
+      "number"
+    ],
+    "gain_max_db": [
+      "number"
+    ],
+    "gain_min_db": [
       "number"
     ],
     "limited_by_ceiling": [
@@ -5422,6 +5434,9 @@
     "peak_dbfs": [
       "number"
     ],
+    "range_lu": [
+      "number"
+    ],
     "result_lufs": [
       "number"
     ],
@@ -5429,6 +5444,9 @@
       "number"
     ],
     "sample_rate": [
+      "number"
+    ],
+    "target_lufs": [
       "number"
     ]
   },
