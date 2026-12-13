@@ -1,0 +1,134 @@
+use std::path::Path;
+
+use anyhow::{Context, Result};
+use rusty_h264_common::YuvPlanes;
+use rusty_h264_encoder::{Encoder, EncoderConfig, Preset};
+
+use super::h264::{Picture, annexb_nals, avcc_record, bt709_colr, video_trak};
+use super::mp4::{self, GENERATED, Layout, Node, OutTrack, Sample};
+use super::soundtrack::aac_track;
+
+const TICK: u32 = 600;
+
+pub(super) struct FrameEncoder {
+    encoder: Encoder,
+    width: usize,
+    height: usize,
+    fps: u32,
+    data: Vec<u8>,
+    samples: Vec<Sample>,
+    sps: Vec<u8>,
+    pps: Vec<u8>,
+}
+
+impl FrameEncoder {
+    pub(super) fn new(width: usize, height: usize, fps: u32) -> Result<Self> {
+        let mut config = EncoderConfig::new(width, height);
+        config.qp = 22;
+        config.bframes = 0;
+        config.mbtree = false;
+        config.preset = Preset::Fast;
+        config.framerate = f64::from(fps) as _;
+        config.gop_size = (fps * 10) as _;
+        Ok(Self {
+            encoder: Encoder::new(config).context("failed to start the H.264 encoder")?,
+            width,
+            height,
+            fps,
+            data: Vec::new(),
+            samples: Vec::new(),
+            sps: Vec::new(),
+            pps: Vec::new(),
+        })
+    }
+
+    pub(super) fn frames(&self) -> usize {
+        self.samples.len()
+    }
+
+    pub(super) fn push(&mut self, picture: &Picture) -> Result<()> {
+        let planes = YuvPlanes::new(
+            self.width,
+            self.height,
+            &picture.y,
+            &picture.u,
+            &picture.v,
+            self.width,
+            self.width.div_ceil(2),
+        )
+        .context("the frame has an unusable size")?;
+        let unit = self
+            .encoder
+            .encode_planes(&planes)
+            .context("the H.264 encoder failed")?;
+        let mut size = 0u32;
+        let mut sync = false;
+        for nal in annexb_nals(&unit) {
+            match nal.first().map(|byte| byte & 0x1f) {
+                Some(7) if self.sps.is_empty() => self.sps = nal.to_vec(),
+                Some(8) if self.pps.is_empty() => self.pps = nal.to_vec(),
+                Some(kind @ (1 | 5)) => {
+                    sync |= kind == 5;
+                    self.data
+                        .extend_from_slice(&(nal.len() as u32).to_be_bytes());
+                    self.data.extend_from_slice(nal);
+                    size += 4 + nal.len() as u32;
+                }
+                _ => {}
+            }
+        }
+        self.samples.push(Sample {
+            offset: GENERATED,
+            size,
+            duration: TICK,
+            cts: 0,
+            sync,
+        });
+        Ok(())
+    }
+
+    pub(super) fn finish(self, seconds: f64) -> Result<(OutTrack, Vec<u8>)> {
+        let timescale = TICK * self.fps;
+        let track = OutTrack {
+            node: video_trak(
+                1,
+                timescale,
+                self.width,
+                self.height,
+                avcc_record(&self.sps, &self.pps)?,
+                bt709_colr(),
+                false,
+            ),
+            samples: self.samples,
+            timescale,
+            pcm_frame: None,
+            edits: vec![((seconds * 1000.0).round() as u64, 0)],
+            ctts_signed: false,
+        };
+        Ok((track, self.data))
+    }
+}
+
+pub(super) fn write_mp4(
+    path: &Path,
+    video: OutTrack,
+    data: &[u8],
+    audio: Option<&Path>,
+) -> Result<()> {
+    let layout = Layout {
+        ftyp: mp4::ftyp_box(*b"isom", &[b"isom", b"iso2", b"avc1", b"mp41"]),
+        moov: Node::parent(*b"moov", vec![super::lossy::mvhd(1000, 3)]),
+        timescale: 1000,
+        duration: None,
+    };
+    match audio {
+        Some(audio) => {
+            let sound = aac_track(audio, 0, 2, 1000)?;
+            mp4::write(&[audio], path, &layout, &[video, sound], &[data, &[]])?;
+        }
+        None => {
+            mp4::write(&[], path, &layout, &[video], &[data])?;
+        }
+    }
+    Ok(())
+}

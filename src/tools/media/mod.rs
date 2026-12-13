@@ -17,6 +17,7 @@ mod encode;
 mod filter;
 #[cfg(test)]
 mod format_tests;
+mod frame_encoder;
 mod frames;
 mod generate;
 mod h264;
@@ -37,6 +38,7 @@ mod tags;
 #[cfg(test)]
 mod tests;
 pub(crate) mod video;
+mod waveform;
 
 use crate::registry::Tool;
 

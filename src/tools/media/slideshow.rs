@@ -2,17 +2,15 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 use image::{Rgb, RgbImage};
-use rusty_h264_common::YuvPlanes;
-use rusty_h264_encoder::{Encoder, EncoderConfig, Preset};
 use serde_json::json;
 
 use super::common::{invalid, same_file, seconds};
 use super::decode::Source;
 use super::dsp::{Chain, Channels, Mapping, Resample};
 use super::encode::Writer;
-use super::h264::{Picture, annexb_nals, avcc_record, bt709_colr, video_trak};
-use super::mp4::{self, GENERATED, Layout, Node, OutTrack, Sample};
-use super::soundtrack::{Temp, aac_track, planes, spec};
+use super::frame_encoder::{FrameEncoder, write_mp4};
+use super::h264::Picture;
+use super::soundtrack::{Temp, planes, spec};
 use super::video::{VIDEO_OUT, video_target};
 use crate::output::Output;
 use crate::registry::{Category, Tool, alias, example};
@@ -283,20 +281,8 @@ fn images_to_video(args: &Args) -> Result<Output> {
         cache: Vec::new(),
     };
     let (w, h) = (width as usize, height as usize);
-    let mut config = EncoderConfig::new(w, h);
-    config.qp = 22;
-    config.bframes = 0;
-    config.mbtree = false;
-    config.preset = Preset::Fast;
-    config.framerate = f64::from(fps) as _;
-    config.gop_size = (fps * 10) as _;
-    let mut encoder = Encoder::new(config).context("failed to start the H.264 encoder")?;
-    let timescale = 600 * fps;
-    let tick = 600;
+    let mut encoder = FrameEncoder::new(w, h, fps)?;
     let tracker = crate::progress::Tracker::new(frames as u64, "frames");
-    let mut data = Vec::new();
-    let mut samples = Vec::with_capacity(frames);
-    let (mut sps, mut pps) = (Vec::new(), Vec::new());
     let mut mixed = Picture {
         width: w,
         height: h,
@@ -306,78 +292,22 @@ fn images_to_video(args: &Args) -> Result<Output> {
     };
     for index in 0..frames {
         let shown = plan.at(index as f64 / f64::from(fps));
-        let picture = if slides.frame(shown, &mut mixed)? {
-            &mixed
+        if slides.frame(shown, &mut mixed)? {
+            encoder.push(&mixed)?;
         } else {
-            slides.get(shown.0)?
-        };
-        let planes = YuvPlanes::new(w, h, &picture.y, &picture.u, &picture.v, w, w.div_ceil(2))
-            .context("the slide has an unusable size")?;
-        let unit = encoder
-            .encode_planes(&planes)
-            .context("the H.264 encoder failed")?;
-        let mut size = 0u32;
-        let mut sync = false;
-        for nal in annexb_nals(&unit) {
-            match nal.first().map(|byte| byte & 0x1f) {
-                Some(7) if sps.is_empty() => sps = nal.to_vec(),
-                Some(8) if pps.is_empty() => pps = nal.to_vec(),
-                Some(kind @ (1 | 5)) => {
-                    sync |= kind == 5;
-                    data.extend_from_slice(&(nal.len() as u32).to_be_bytes());
-                    data.extend_from_slice(nal);
-                    size += 4 + nal.len() as u32;
-                }
-                _ => {}
-            }
+            let picture = slides.get(shown.0)?;
+            encoder.push(picture)?;
         }
-        samples.push(Sample {
-            offset: GENERATED,
-            size,
-            duration: tick,
-            cts: 0,
-            sync,
-        });
         tracker.advance(1)?;
     }
     let length = frames as f64 / f64::from(fps);
-    let video = OutTrack {
-        node: video_trak(
-            1,
-            timescale,
-            w,
-            h,
-            avcc_record(&sps, &pps)?,
-            bt709_colr(),
-            false,
-        ),
-        samples,
-        timescale,
-        pcm_frame: None,
-        edits: vec![((length * 1000.0).round() as u64, 0)],
-        ctts_signed: false,
-    };
-    let layout = Layout {
-        ftyp: mp4::ftyp_box(*b"isom", &[b"isom", b"iso2", b"avc1", b"mp41"]),
-        moov: Node::parent(*b"moov", vec![super::lossy::mvhd(1000, 3)]),
-        timescale: 1000,
-        duration: None,
-    };
-    match &music {
-        Some(temp) => {
-            let audio_track = aac_track(&temp.0, 0, 2, 1000)?;
-            mp4::write(
-                &[&temp.0],
-                &path,
-                &layout,
-                &[video, audio_track],
-                &[&data, &[]],
-            )?;
-        }
-        None => {
-            mp4::write(&[], &path, &layout, &[video], &[&data])?;
-        }
-    }
+    let (video, data) = encoder.finish(length)?;
+    write_mp4(
+        &path,
+        video,
+        &data,
+        music.as_ref().map(|temp| temp.0.as_path()),
+    )?;
     Ok(Output::written(
         &[path],
         json!({

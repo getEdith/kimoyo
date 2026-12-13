@@ -724,6 +724,9 @@
     "height": [
       "number"
     ],
+    "style": [
+      "string"
+    ],
     "width": [
       "number"
     ]
@@ -4157,6 +4160,38 @@
       "array"
     ],
     "pages": [
+      "number"
+    ]
+  },
+  "images-to-video": {
+    "crossfade": [
+      "number"
+    ],
+    "duration": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "fps": [
+      "number"
+    ],
+    "frames": [
+      "number"
+    ],
+    "height": [
+      "number"
+    ],
+    "music": [
+      "boolean"
+    ],
+    "pictures": [
+      "number"
+    ],
+    "width": [
       "number"
     ]
   },
