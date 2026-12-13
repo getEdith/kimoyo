@@ -262,6 +262,41 @@
       "number"
     ]
   },
+  "audio-denoise": {
+    "channels": [
+      "number"
+    ],
+    "duration": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "frames": [
+      "number"
+    ],
+    "highpass_hz": [
+      "number"
+    ],
+    "noise_floor": [
+      "string"
+    ],
+    "peak_dbfs": [
+      "number"
+    ],
+    "reduction_db": [
+      "number"
+    ],
+    "sample_rate": [
+      "number"
+    ]
+  },
   "audio-fade": {
     "channels": [
       "number"
