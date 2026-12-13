@@ -1,6 +1,8 @@
 use super::super::h264::Picture;
 use super::super::h264::{Clip, Frames};
-use super::{Denoiser, PRIME_FRAMES, Plane, Strength, Tables, lowpass, prime, table};
+use super::{
+    Denoiser, FRACTION, ONE, PRIME_FRAMES, Plane, Strength, Tables, lowpass, prime, table,
+};
 
 struct Noise(u64);
 
@@ -31,8 +33,8 @@ fn deviation(pixels: &[u8], center: f64) -> f64 {
 #[test]
 fn zero_strength_leaves_pixels_alone() {
     let zero = table(0.0);
-    for current in [0, 1000, 32_000, 65_280] {
-        for previous in [0, 5000, 65_280] {
+    for current in [0, 1000, 8_000, 255 << FRACTION] {
+        for previous in [0, 5000, 255 << FRACTION] {
             assert_eq!(lowpass(previous, current, &zero), current);
         }
     }
@@ -42,15 +44,15 @@ fn zero_strength_leaves_pixels_alone() {
 fn a_difference_equal_to_the_strength_keeps_a_quarter_of_it() {
     let strength = 8.0;
     let lut = table(strength);
-    let current = 100 << 8;
-    let previous = current + (8 << 8);
-    let moved = f64::from(lowpass(previous, current, &lut) - current) / 256.0;
+    let current = 100 << FRACTION;
+    let previous = current + (8 << FRACTION);
+    let moved = f64::from(lowpass(previous, current, &lut) - current) / f64::from(ONE);
     assert!((moved - 2.0).abs() < 0.1, "moved {moved} of 8");
-    let far = lowpass(current + (120 << 8), current, &lut) - current;
+    let far = lowpass(current + (120 << FRACTION), current, &lut) - current;
     assert!(
-        far.abs() < 256,
+        far.abs() < ONE,
         "a strong edge moved {}",
-        f64::from(far) / 256.0
+        f64::from(far) / f64::from(ONE)
     );
 }
 

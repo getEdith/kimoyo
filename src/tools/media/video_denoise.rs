@@ -12,9 +12,11 @@ use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, float};
 use crate::{aliases, examples, params};
 
-pub(super) const PRIME_FRAMES: usize = 8;
-const SHIFT: i32 = 4;
-const SPAN: i32 = 256 << (8 - SHIFT);
+pub(super) const PRIME_FRAMES: usize = 12;
+const FRACTION: u32 = 6;
+const ONE: i32 = 1 << FRACTION;
+const STEP: u32 = 2;
+const REACH: i32 = (255 << FRACTION) >> STEP;
 
 pub fn tools() -> Vec<Tool> {
     vec![
@@ -100,25 +102,24 @@ impl Tables {
 }
 
 fn table(strength: f64) -> Vec<i32> {
-    let size = (2 * SPAN + 1) as usize;
+    let size = (2 * REACH + 1) as usize;
     if strength <= 0.0 {
         return vec![0; size];
     }
-    let distance = strength.min(252.0) / 255.0;
-    let gamma = 0.25f64.ln() / (1.0 - distance - 0.00001).ln();
     (0..size)
-        .map(|index| {
-            let difference = f64::from((index as i32 - SPAN) << SHIFT) / 256.0;
-            let similarity = (1.0 - difference.abs() / 255.0).max(0.0);
-            (similarity.powf(gamma) * difference * 256.0).round() as i32
+        .map(|slot| {
+            let step = (slot as i32 - REACH) << STEP;
+            let ratio = f64::from(step) / f64::from(ONE) / strength;
+            let weight = 1.0 / (1.0 + 3.0 * ratio * ratio);
+            (weight * f64::from(step)).round() as i32
         })
         .collect()
 }
 
 #[inline]
 fn lowpass(previous: i32, current: i32, table: &[i32]) -> i32 {
-    let index = ((previous - current) >> SHIFT) + SPAN;
-    current + table[index.clamp(0, 2 * SPAN) as usize]
+    let slot = ((previous - current) >> STEP) + REACH;
+    current + table[slot.clamp(0, 2 * REACH) as usize]
 }
 
 #[derive(Default)]
@@ -148,9 +149,9 @@ impl Plane {
             let start = row * width;
             let pixels = &mut pixels[start..start + width];
             let history = &mut self.frame[start..start + width];
-            let mut left = i32::from(pixels[0]) << 8;
+            let mut left = i32::from(pixels[0]) << FRACTION;
             for column in 0..width {
-                let current = i32::from(pixels[column]) << 8;
+                let current = i32::from(pixels[column]) << FRACTION;
                 left = lowpass(left, current, spatial);
                 let vertical = if row == 0 {
                     left
@@ -164,7 +165,7 @@ impl Plane {
                     lowpass(history[column], vertical, temporal)
                 };
                 history[column] = output;
-                pixels[column] = ((output + 128) >> 8).clamp(0, 255) as u8;
+                pixels[column] = ((output + ONE / 2) >> FRACTION).clamp(0, 255) as u8;
             }
         }
     }
