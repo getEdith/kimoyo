@@ -18,6 +18,7 @@ pub const PLACEHOLDERS: &[(&str, &str)] = &[
     ("wav2", "intro.wav"),
     ("video", "clip.mov"),
     ("h264", "clip.mp4"),
+    ("srt", "captions.srt"),
     ("csv", "data.csv"),
     ("json", "data.json"),
     ("yaml", "config.yaml"),
