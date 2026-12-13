@@ -3,6 +3,7 @@ mod analyze;
 mod arrange;
 mod avi;
 mod avi_movie;
+mod captions;
 #[cfg(test)]
 mod codec_tests;
 mod codecs;
@@ -49,6 +50,7 @@ pub(crate) use h264_tests::fixture as h264_fixture;
 pub fn tools() -> Vec<Tool> {
     let mut tools = Vec::new();
     tools.extend(analyze::tools());
+    tools.extend(captions::tools());
     tools.extend(arrange::tools());
     tools.extend(detect::tools());
     tools.extend(edit::tools());

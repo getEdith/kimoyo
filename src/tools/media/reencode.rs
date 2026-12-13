@@ -34,7 +34,7 @@ pub(super) const AUDIO: Param = choice(
     &["keep", "drop"],
 )
 .default("keep");
-const OUT: Param = out("Output video (.mp4 or .mov), or a folder");
+pub(super) const OUT: Param = out("Output video (.mp4 or .mov), or a folder");
 
 pub fn tools() -> Vec<Tool> {
     vec![
@@ -222,6 +222,7 @@ pub(super) struct Geometry {
     pub pad: Option<Pad>,
     pub fade: Option<(f64, f64, f64)>,
     pub tone: Option<Tone>,
+    pub captions: Option<super::captions::Captions>,
     pub width: usize,
     pub height: usize,
     pub overlay: Option<std::sync::Arc<super::overlay::Overlay>>,
@@ -416,29 +417,34 @@ pub(super) fn reencode(
         Ok(picture)
     };
     let fade = geometry.fade;
+    let captions = geometry.captions.clone();
     let (pts, start) = (&clip.pts, clip.first_pts());
-    let segments = clip.run(
-        &jobs,
-        workers,
-        &|index, frames: &mut Frames<'_>| match fade {
-            None => encode_segment(frames, &encode, parts.path(index)?, &shape),
-            Some(fades) => h264::encode_pictures(
-                &mut || match frames.next()? {
-                    Some((sample, picture)) => {
-                        let time = pts.get(sample).map_or(0.0, |pts| pts - start);
-                        Ok(Some((
-                            sample,
-                            faded(shape(picture)?, fade_gain(fades, time)),
-                        )))
+    let segments = clip.run(&jobs, workers, &|index, frames: &mut Frames<'_>| {
+        if fade.is_none() && captions.is_none() {
+            return encode_segment(frames, &encode, parts.path(index)?, &shape);
+        }
+        h264::encode_pictures(
+            &mut || match frames.next()? {
+                Some((sample, picture)) => {
+                    let time = pts.get(sample).map_or(0.0, |pts| pts - start);
+                    let mut picture = shape(picture)?;
+                    if let Some(fades) = fade {
+                        picture = faded(picture, fade_gain(fades, time));
                     }
-                    None => Ok(None),
-                },
-                &encode,
-                parts.path(index)?,
-                &Ok,
-            ),
-        },
-    )?;
+                    if let Some(captions) = &captions {
+                        for overlay in super::captions::active(captions, time) {
+                            overlay.apply(&mut picture);
+                        }
+                    }
+                    Ok(Some((sample, picture)))
+                }
+                None => Ok(None),
+            },
+            &encode,
+            parts.path(index)?,
+            &Ok,
+        )
+    })?;
     if let Some(parent) = target
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
@@ -564,6 +570,7 @@ fn video_adjust(args: &Args) -> Result<Output> {
         pad: None,
         fade: None,
         tone: Some(tone),
+        captions: None,
         width: clip.width,
         height: clip.height,
         overlay: None,
@@ -600,6 +607,7 @@ fn video_fade(args: &Args) -> Result<Output> {
         pad: None,
         fade: Some(fades),
         tone: None,
+        captions: None,
         width: clip.width,
         height: clip.height,
         overlay: None,
@@ -700,6 +708,7 @@ fn video_crop(args: &Args) -> Result<Output> {
         pad: None,
         fade: None,
         tone: None,
+        captions: None,
         width,
         height,
         overlay: None,
@@ -811,6 +820,7 @@ fn video_resize(args: &Args) -> Result<Output> {
         pad,
         fade: None,
         tone: None,
+        captions: None,
         width,
         height,
         overlay: None,
@@ -846,6 +856,7 @@ fn video_compress(args: &Args) -> Result<Output> {
         pad: None,
         fade: None,
         tone: None,
+        captions: None,
         width,
         height,
         overlay: None,
@@ -938,6 +949,7 @@ fn video_converter(args: &Args) -> Result<Output> {
                 pad: None,
                 fade: None,
                 tone: None,
+                captions: None,
                 width: (clip.width & !1).max(2),
                 height: (clip.height & !1).max(2),
                 overlay: None,
