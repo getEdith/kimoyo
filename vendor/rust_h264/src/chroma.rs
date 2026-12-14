@@ -133,8 +133,15 @@ impl<P: Pixel> SliceContext<'_, P> {
         (qp_c, scale, zigzag)
     }
 
-    fn scale_chroma_dc(&self, dc: &mut [i32; 8], qp_c: i32, scale_dc: u8) {
-        if self.chroma_422() {
+    fn scale_chroma_dc(&self, dc: &mut [i32; 8], qp_c: i32, scale_dc: u8, bypass: bool) {
+        if bypass {
+            if self.chroma_422() {
+                let levels = *dc;
+                for (d, i) in dc.iter_mut().zip([0, 2, 1, 5, 3, 6, 4, 7]) {
+                    *d = levels[i];
+                }
+            }
+        } else if self.chroma_422() {
             chroma_dc_422(dc, qp_c, scale_dc);
         } else {
             let mut dc4 = [dc[0], dc[1], dc[2], dc[3]];
@@ -144,6 +151,7 @@ impl<P: Pixel> SliceContext<'_, P> {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn add_chroma_block(
         &mut self,
         plane: usize,
@@ -152,11 +160,19 @@ impl<P: Pixel> SliceContext<'_, P> {
         dc: i32,
         has_ac: bool,
         mb_x: usize,
+        bypass: Option<&mut [i32; 128]>,
     ) {
+        block[0] = dc;
+        if let Some(rmb) = bypass {
+            let (by, bx) = ((blk / 2) * 4, (blk % 2) * 4);
+            for r in 0..4 {
+                rmb[(by + r) * 8 + bx..][..4].copy_from_slice(&block[r * 4..r * 4 + 4]);
+            }
+            return;
+        }
         if dc == 0 && !has_ac {
             return;
         }
-        block[0] = dc;
         inverse_dct_4x4(&mut block);
         let dst = if plane == 0 {
             &mut self.frame.u
@@ -166,6 +182,28 @@ impl<P: Pixel> SliceContext<'_, P> {
         let (by, bx) = ((blk / 2) * 4, (blk % 2) * 4);
         let o = self.lc_offset + by * self.lc_stride + mb_x / 2 + bx;
         crate::residual::add_residual::<P>(dst, o, self.lc_stride, &block, 4, (4, 4));
+    }
+
+    fn add_chroma_bypass(
+        &mut self,
+        plane: usize,
+        mb_idx: usize,
+        mb_x: usize,
+        intra: bool,
+        rmb: &mut [i32; 128],
+    ) {
+        let h = 16 >> self.chroma_shift_y();
+        let mode = self.mb_chroma_pred[mb_idx];
+        if intra && (mode == 1 || mode == 2) {
+            crate::residual::bypass_dpcm(rmb, 8, 8, h, mode == 1);
+        }
+        let (o, stride) = (self.lc_offset + mb_x / 2, self.lc_stride);
+        let dst = if plane == 0 {
+            &mut self.frame.u
+        } else {
+            &mut self.frame.v
+        };
+        crate::residual::add_residual::<P>(dst, o, stride, rmb, 8, (8, h));
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -182,6 +220,7 @@ impl<P: Pixel> SliceContext<'_, P> {
         if cbp_chroma == 0 {
             return Ok(());
         }
+        let bypass = sp.bypass(qp_y, P::QP_BD_OFFSET);
         let (blocks, rows, dc_nc) = if self.chroma_422() {
             (8, 4, -2)
         } else {
@@ -193,7 +232,8 @@ impl<P: Pixel> SliceContext<'_, P> {
         }
         for (plane, dc) in dc.iter_mut().enumerate() {
             let (qp_c, scale, zigzag) = self.chroma_params(plane, qp_y, intra, mb_idx, sp);
-            self.scale_chroma_dc(dc, qp_c, scale[0]);
+            self.scale_chroma_dc(dc, qp_c, scale[0], bypass);
+            let mut rmb = [0i32; 128];
             for (blk, &dc) in dc.iter().enumerate().take(blocks) {
                 let mut block = [0i32; 16];
                 let mut has_ac = false;
@@ -223,11 +263,24 @@ impl<P: Pixel> SliceContext<'_, P> {
                             let (r, c) = zigzag[i + 1];
                             block[r * 4 + c] = v;
                         }
-                        dequant_4x4_ac_raster(&mut block, qp_c, &scale);
+                        if !bypass {
+                            dequant_4x4_ac_raster(&mut block, qp_c, &scale);
+                        }
                         has_ac = true;
                     }
                 }
-                self.add_chroma_block(plane, blk, block, dc, has_ac, mb_x);
+                self.add_chroma_block(
+                    plane,
+                    blk,
+                    block,
+                    dc,
+                    has_ac,
+                    mb_x,
+                    bypass.then_some(&mut rmb),
+                );
+            }
+            if bypass {
+                self.add_chroma_bypass(plane, mb_idx, mb_x, intra, &mut rmb);
             }
         }
         Ok(())
@@ -248,6 +301,7 @@ impl<P: Pixel> SliceContext<'_, P> {
         if cbp_chroma == 0 {
             return;
         }
+        let bypass = sp.bypass(qp_y, P::QP_BD_OFFSET);
         let field = self.is_field_coded(mb_idx);
         let (blocks, rows) = if self.chroma_422() { (8, 4) } else { (4, 2) };
         let mut dc = [[0i32; 8]; 2];
@@ -269,7 +323,8 @@ impl<P: Pixel> SliceContext<'_, P> {
         }
         for (plane, dc) in dc.iter_mut().enumerate() {
             let (qp_c, scale, zigzag) = self.chroma_params(plane, qp_y, intra, mb_idx, sp);
-            self.scale_chroma_dc(dc, qp_c, scale[0]);
+            self.scale_chroma_dc(dc, qp_c, scale[0], bypass);
+            let mut rmb = [0i32; 128];
             for (blk, &dc) in dc.iter().enumerate().take(blocks) {
                 let mut block = [0i32; 16];
                 let mut has_ac = false;
@@ -303,11 +358,24 @@ impl<P: Pixel> SliceContext<'_, P> {
                             let (r, c) = zigzag[p + 1];
                             block[r * 4 + c] = v;
                         }
-                        dequant_4x4_ac_raster(&mut block, qp_c, &scale);
+                        if !bypass {
+                            dequant_4x4_ac_raster(&mut block, qp_c, &scale);
+                        }
                         has_ac = true;
                     }
                 }
-                self.add_chroma_block(plane, blk, block, dc, has_ac, mb_x);
+                self.add_chroma_block(
+                    plane,
+                    blk,
+                    block,
+                    dc,
+                    has_ac,
+                    mb_x,
+                    bypass.then_some(&mut rmb),
+                );
+            }
+            if bypass {
+                self.add_chroma_bypass(plane, mb_idx, mb_x, intra, &mut rmb);
             }
         }
     }

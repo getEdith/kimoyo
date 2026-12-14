@@ -272,11 +272,6 @@ pub(crate) fn check_supported(sps: &Sps) -> Result<(), DecodeError> {
             "different luma and chroma bit depths",
         ));
     }
-    if sps.qpprime_y_zero_transform_bypass_flag {
-        return Err(DecodeError::Unsupported(
-            "lossless (transform bypass) coding",
-        ));
-    }
     Ok(())
 }
 

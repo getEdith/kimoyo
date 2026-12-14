@@ -1309,6 +1309,7 @@ impl<P: Pixel> SliceContext<'_, P> {
         };
 
         if !sp.chroma_444 {
+            self.mb_chroma_pred[mb_idx] = intra_chroma_pred_mode;
             self.write_chroma_intra_pred(
                 mb_x,
                 intra_chroma_pred_mode,
