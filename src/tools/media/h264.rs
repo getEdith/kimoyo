@@ -22,7 +22,13 @@ use super::mp4::{self, Layout, Movie, Node, OutTrack, Sample, Track};
 pub const SIDE_MAX: usize = 8192;
 const PIXELS_MAX: usize = 8192 * 4352;
 const SAMPLE_MAX: u32 = 64 << 20;
-const MEMORY_BUDGET: usize = 2 << 30;
+const MEMORY_BUDGET: usize = 1600 << 20;
+const DECODE_FRAMES: usize = 17;
+const DECODE_FRAMES_PER_REFERENCE: usize = 5;
+const PROBED_REFERENCES: usize = 4;
+const ENCODE_FRAMES: usize = 18;
+const SEGMENTS_PER_WORKER: usize = 3;
+const SEGMENT_SECONDS: f64 = 4.0;
 const SUPPORTED: &str =
     "Baseline, Main, High, High 10, High 4:2:2 and High 4:4:4, including lossless";
 
@@ -611,7 +617,7 @@ pub struct Clip {
     pub track: usize,
     stream: Stream,
     coded: (usize, usize),
-    depth: usize,
+    decode_bytes: usize,
     profile: String,
     pub signal: Signal,
     pub pts: Vec<f64>,
@@ -657,6 +663,29 @@ fn check_stream(info: &SpsInfo) -> Result<()> {
     check_size(info.width as usize, info.height as usize)
 }
 
+fn yuv_bytes((width, height): (usize, usize)) -> usize {
+    width * height * 3 / 2
+}
+
+fn decode_bytes(frame: usize, references: usize) -> usize {
+    frame * (DECODE_FRAMES + DECODE_FRAMES_PER_REFERENCE * references.min(16))
+}
+
+fn h264_frame_bytes(info: &SpsInfo) -> usize {
+    let half_planes = match info.chroma_format {
+        0 => 2,
+        1 => 3,
+        2 => 4,
+        _ => 6,
+    };
+    let sample = if info.bit_depth_luma.max(info.bit_depth_chroma) > 8 {
+        2
+    } else {
+        1
+    };
+    info.coded_width as usize * info.coded_height as usize * half_planes / 2 * sample
+}
+
 fn check_size(width: usize, height: usize) -> Result<()> {
     if width == 0 || height == 0 {
         return Err(unsupported("the video reports a zero picture size"));
@@ -676,7 +705,7 @@ fn unsupported(message: impl Into<String>) -> anyhow::Error {
 struct Opened {
     stream: Stream,
     coded: (usize, usize),
-    depth: usize,
+    decode_bytes: usize,
     profile: String,
     signal: Signal,
     color: Color,
@@ -790,7 +819,7 @@ fn open_h264(path: &Path, video: &Track) -> Result<Opened> {
     };
     Ok(Opened {
         coded,
-        depth: info.coded_width as usize * info.coded_height as usize,
+        decode_bytes: decode_bytes(h264_frame_bytes(&info), info.reference_frames as usize),
         profile: format!("H.264 {}", profile_name(info.profile)),
         signal: Signal {
             primaries: info.primaries,
@@ -922,7 +951,10 @@ fn probe(path: &Path, video: &Track, stream: Stream) -> Result<Opened> {
     };
     Ok(Opened {
         coded: (width, height),
-        depth: width.next_multiple_of(64) * height.next_multiple_of(64),
+        decode_bytes: decode_bytes(
+            yuv_bytes((width.next_multiple_of(64), height.next_multiple_of(64))),
+            PROBED_REFERENCES,
+        ),
         profile,
         color: Color::new(signal.matrix, full, height),
         signal,
@@ -1190,7 +1222,7 @@ impl Clip {
             path: path.to_path_buf(),
             stream: opened.stream,
             coded: opened.coded,
-            depth: opened.depth,
+            decode_bytes: opened.decode_bytes,
             profile: opened.profile,
             signal: opened.signal,
             color: opened.color,
@@ -1443,10 +1475,24 @@ impl Clip {
         Ok(jobs)
     }
 
-    pub fn workers(&self, jobs: usize) -> usize {
-        let frame = self.depth * 4;
-        let by_memory = (MEMORY_BUDGET / (frame * 40).max(1)).max(1);
+    pub fn workers(&self, jobs: usize, output: (usize, usize)) -> usize {
+        let per_worker = self.decode_bytes + yuv_bytes(output) * ENCODE_FRAMES;
+        let by_memory = (MEMORY_BUDGET / per_worker.max(1)).max(1);
         workers_cap().min(by_memory).min(jobs).max(1)
+    }
+
+    pub fn segments(&self, lead: usize, output: (usize, usize)) -> Result<(Vec<Job>, usize)> {
+        let workers = self.workers(usize::MAX, output);
+        let shortest = (self.fps() * SEGMENT_SECONDS).ceil().max(1.0) as usize;
+        let parts = (self.order.len() / shortest)
+            .min(workers * SEGMENTS_PER_WORKER)
+            .max(workers);
+        let mut jobs = self.range_jobs_with_lead(&self.order, parts, false, lead)?;
+        if jobs.len() < workers {
+            jobs = self.range_jobs_with_lead(&self.order, workers, true, lead)?;
+        }
+        let workers = workers.min(jobs.len()).max(1);
+        Ok((jobs, workers))
     }
 
     fn damaged(&self, error: &str, index: Option<usize>) -> anyhow::Error {

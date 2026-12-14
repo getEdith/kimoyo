@@ -309,14 +309,12 @@ pub(super) fn reencode(
         (false, _) if clip.movie.tracks.iter().any(super::mp4::Track::is_audio) => "removed",
         _ => "none",
     };
-    let cap = h264::workers_cap();
     let lead = if geometry.denoise.is_some() {
         super::video_denoise::PRIME_FRAMES
     } else {
         0
     };
-    let jobs = clip.range_jobs_with_lead(&clip.order, cap, true, lead)?;
-    let workers = clip.workers(jobs.len());
+    let (jobs, workers) = clip.segments(lead, (geometry.width, geometry.height))?;
     let parts = Parts::new(&target, jobs.len());
     let encode = Settings {
         width: geometry.width,

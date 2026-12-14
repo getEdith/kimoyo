@@ -320,7 +320,7 @@ fn video_reverse(args: &Args) -> Result<Output> {
         )));
     }
     let workers = clip
-        .workers(jobs.len())
+        .workers(jobs.len(), size)
         .min((2 * JOB_BUDGET / (largest * frame_bytes).max(1)).max(1));
     let video_only = path.with_extension("kimoyo-video.mp4");
     let video_temp = Temp(video_only.clone());
@@ -411,8 +411,7 @@ fn video_fps(args: &Args) -> Result<Output> {
         wanted.entry(clip.order[position]).or_default().push(slot);
     }
     let size = frame_size(&clip);
-    let jobs = clip.range_jobs(&clip.order, h264::workers_cap(), true)?;
-    let workers = clip.workers(jobs.len());
+    let (jobs, workers) = clip.segments(0, size)?;
     let parts = Parts::new(&path, jobs.len());
     let encode = settings(args, &clip, size, rate)?;
     let color = clip.color;
