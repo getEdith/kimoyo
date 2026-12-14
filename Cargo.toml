@@ -39,6 +39,7 @@ ab_glyph = { version = "0.2", default-features = false, features = ["std"] }
 aes-gcm = { version = "0.11", default-features = false, features = ["aes"] }
 alac-encoder = { version = "0.3", default-features = false }
 anyhow = "1.0"
+ape-decoder = { version = "0.3", default-features = false }
 argon2 = { version = "0.6", default-features = false, features = ["alloc", "password-hash"] }
 av1oxide = { version = "0.6", default-features = false, features = ["std"] }
 av1oxide-image = "0.2"
@@ -64,6 +65,7 @@ diceware_wordlists = "1.2"
 ebur128 = { version = "0.1", default-features = false }
 ed25519-dalek = { version = "3.0", default-features = false, features = ["pem"] }
 fake = { version = "4.4", default-features = false }
+filmcraft-ac3 = { version = "0.9", default-features = false }
 filmcraft-prores = { version = "0.9", default-features = false }
 filmcraft-vp9 = { version = "0.9", default-features = false }
 flacenc = { version = "0.5", default-features = false }
@@ -144,6 +146,8 @@ num-prime = { version = "0.7", default-features = false }
 num-rational = "0.4"
 num-traits = "0.2"
 opus-pure = { version = "0.2.6", default-features = false }
+oxideav-dts = { version = "0.0.4", default-features = false }
+oxideav-tta = { version = "0.0.5", default-features = false }
 oxivorbis = { version = "0.1", default-features = false }
 p256 = { version = "0.14", default-features = false, features = ["arithmetic", "pem"] }
 pkcs8 = { version = "0.11", default-features = false, features = ["pem"] }

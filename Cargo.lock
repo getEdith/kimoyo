@@ -157,6 +157,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
 
 [[package]]
+name = "ape-decoder"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "95097ef8efebf7b1e1d638b77935cfce25576163614427b464efe256bb8b2ec1"
+dependencies = [
+ "crc32fast",
+ "md-5 0.10.6",
+]
+
+[[package]]
 name = "approx"
 version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1394,6 +1404,15 @@ checksum = "e1255e7a9f1902190d4c10a75f2f7f495d3d3ce13e9ba26e6c48683a0f4dbed7"
 dependencies = [
  "cfg-if",
  "libc",
+]
+
+[[package]]
+name = "filmcraft-ac3"
+version = "0.9.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6d17e68e57e0039be2264551c24f22b622079e43c4ec6d736626348220e98b79"
+dependencies = [
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -2710,6 +2729,7 @@ dependencies = [
  "aes-gcm",
  "alac-encoder",
  "anyhow",
+ "ape-decoder",
  "argon2",
  "av1oxide",
  "av1oxide-image",
@@ -2735,6 +2755,7 @@ dependencies = [
  "ebur128",
  "ed25519-dalek",
  "fake",
+ "filmcraft-ac3",
  "filmcraft-prores",
  "filmcraft-vp9",
  "flacenc",
@@ -2780,6 +2801,8 @@ dependencies = [
  "num-rational",
  "num-traits",
  "opus-pure",
+ "oxideav-dts",
+ "oxideav-tta",
  "oxivorbis",
  "p256",
  "pkcs8",
@@ -3468,6 +3491,18 @@ checksum = "9940e65afd456f5d960fb31337ddc19f3ab0d29683527145bde9b68d6a1cf17f"
 dependencies = [
  "ttf-parser",
 ]
+
+[[package]]
+name = "oxideav-dts"
+version = "0.0.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a8999514e21da3afc9b9a858eb80718a71227605c4a45fce5001ca086c277f06"
+
+[[package]]
+name = "oxideav-tta"
+version = "0.0.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "53f1ad1471184da0d286d749d99d3b96fdbe8db54aba5193ff9faab3f8c2bb9a"
 
 [[package]]
 name = "oxivorbis"

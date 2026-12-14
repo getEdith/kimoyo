@@ -29,6 +29,8 @@ use symphonia::core::meta::{MetadataOptions, MetadataRevision, RawValue};
 use symphonia::core::packet::Packet;
 use symphonia::core::units::{Duration, Timestamp};
 
+use super::ape::ApeFrames;
+use super::elementary::{self, Frames};
 use super::{avi, mp4};
 use crate::progress::Tracker;
 use crate::spec::unsupported;
@@ -38,10 +40,12 @@ static CODECS: LazyLock<CodecRegistry> = LazyLock::new(|| {
     symphonia::default::register_enabled_codecs(&mut registry);
     registry.register_audio_decoder::<symphonia_opus::OpusDecoder>();
     registry.register_audio_decoder::<super::ima4::Ima4Decoder>();
+    registry.register_audio_decoder::<super::ac3::Ac3Decoder>();
+    registry.register_audio_decoder::<super::dts::DtsDecoder>();
     registry
 });
 
-const WAVPACK_LIMIT: u64 = 1 << 30;
+const MEMORY_LIMIT: u64 = 1 << 30;
 const MEMORY_BLOCK: usize = 4096;
 
 struct MemoryPcm {
@@ -81,6 +85,8 @@ impl Mp4Packets {
 enum Demuxer {
     Symphonia(Box<dyn FormatReader>),
     Mp4(Box<Mp4Packets>),
+    Frames(Box<Frames>),
+    Ape(Box<ApeFrames>),
     Memory(MemoryPcm),
 }
 
@@ -343,8 +349,23 @@ fn open_avi(path: &Path) -> Result<Opened> {
             }
             (Vec::new(), "aac")
         }
-        0x2000 => return Err(named("AC-3")),
-        0x2001 => return Err(named("DTS")),
+        0x2000 | 0x2001 => {
+            let file =
+                File::open(path).with_context(|| format!("failed to open {}", path.display()))?;
+            let source = avi::Segments::new(file, Vec::new(), &audio.parts);
+            let kind = if audio.format_tag == 0x2000 {
+                elementary::Kind::Ac3
+            } else {
+                elementary::Kind::Dts
+            };
+            return frames_opened(Frames::new(Box::new(source), kind), "AVI").ok_or_else(|| {
+                named(if kind == elementary::Kind::Ac3 {
+                    "AC-3"
+                } else {
+                    "DTS"
+                })
+            });
+        }
         0x0160..=0x0163 => return Err(named("WMA")),
         0x674F..=0x6771 => return Err(named("Vorbis")),
         _ => (
@@ -355,6 +376,25 @@ fn open_avi(path: &Path) -> Result<Opened> {
     let file = File::open(path).with_context(|| format!("failed to open {}", path.display()))?;
     let source = avi::Segments::new(file, header, &audio.parts);
     probe(path, Box::new(source), ext, Some("AVI"))
+}
+
+fn frames_opened(mut frames: Frames, container: &str) -> Option<Opened> {
+    let stream = frames.first().ok()??;
+    let mut params = AudioCodecParameters::new();
+    params.for_codec(stream.codec).with_sample_rate(stream.rate);
+    Some(Opened {
+        format: Demuxer::Frames(Box::new(frames)),
+        params,
+        track_id: 0,
+        frames_hint: None,
+        container: container.to_owned(),
+    })
+}
+
+fn open_elementary(path: &Path, kind: elementary::Kind, label: &str) -> Result<Opened> {
+    let file = File::open(path).with_context(|| format!("failed to open {}", path.display()))?;
+    frames_opened(Frames::new(Box::new(BufReader::new(file)), kind), label)
+        .ok_or_else(|| invalid(path, format!("the {label} stream is damaged")))
 }
 
 fn open_mp4(path: &Path) -> Result<Opened> {
@@ -541,17 +581,7 @@ fn wavpack_blocks(bytes: &[u8]) -> &[u8] {
 }
 
 fn open_wavpack(path: &Path) -> Result<Source> {
-    let size = std::fs::metadata(path)
-        .with_context(|| format!("failed to open {}", path.display()))?
-        .len();
-    if size > WAVPACK_LIMIT {
-        return Err(invalid(
-            path,
-            "WavPack files larger than 1 GB are not supported",
-        ));
-    }
-    let bytes =
-        std::fs::read(path).with_context(|| format!("failed to read {}", path.display()))?;
+    let bytes = read_limited(path, "WavPack")?;
     let stream = wavicle::decode_stream(wavpack_blocks(&bytes))
         .map_err(|error| wavpack_error(path, &error))?;
     let channels = stream.channels as usize;
@@ -573,29 +603,108 @@ fn open_wavpack(path: &Path) -> Result<Source> {
             .collect()
     };
     let frames = (samples.len() / channels) as u64;
-    Ok(Source {
-        format: Demuxer::Memory(MemoryPcm {
+    Ok(Source::pcm(
+        Demuxer::Memory(MemoryPcm {
             samples,
             position: 0,
         }),
-        decoder: None,
-        track_id: 0,
-        rate: stream.sample_rate,
-        channels,
-        frames_hint: Some(frames),
-        container: "WavPack".to_owned(),
-        codec: "WavPack".to_owned(),
-        bits: Some(stream.bits_per_sample),
-        float: stream.is_float,
-        primed: false,
-        buffer: Vec::new(),
-        raw: Vec::new(),
-        skipped_packets: 0,
-        skip: 0,
-        remaining: None,
-        tracker: Tracker::new(frames, "frames"),
-        trim_packets: false,
-    })
+        Some(frames),
+        (stream.sample_rate, channels),
+        "WavPack",
+        Some(stream.bits_per_sample),
+        stream.is_float,
+    ))
+}
+
+fn read_limited(path: &Path, label: &str) -> Result<Vec<u8>> {
+    let size = std::fs::metadata(path)
+        .with_context(|| format!("failed to open {}", path.display()))?
+        .len();
+    if size > MEMORY_LIMIT {
+        return Err(invalid(
+            path,
+            format!("{label} files larger than 1 GB are not supported"),
+        ));
+    }
+    std::fs::read(path).with_context(|| format!("failed to read {}", path.display()))
+}
+
+fn open_tta(path: &Path) -> Result<Source> {
+    let bytes = read_limited(path, "TTA")?;
+    let (info, pcm) = oxideav_tta::decode(&bytes)
+        .map_err(|error| invalid(path, format!("the TTA file cannot be decoded: {error}")))?;
+    let channels = usize::from(info.channels);
+    if channels == 0 || info.sample_rate == 0 {
+        return Err(invalid(path, "the TTA file is damaged"));
+    }
+    let bits = u32::from(info.bits_per_sample);
+    let scale = 1.0 / f64::from(1u32 << bits.clamp(1, 32).saturating_sub(1));
+    let samples: Vec<f32> = pcm
+        .iter()
+        .map(|&sample| (f64::from(sample) * scale) as f32)
+        .collect();
+    let frames = (samples.len() / channels) as u64;
+    Ok(Source::pcm(
+        Demuxer::Memory(MemoryPcm {
+            samples,
+            position: 0,
+        }),
+        Some(frames),
+        (info.sample_rate, channels),
+        "TTA",
+        Some(bits),
+        false,
+    ))
+}
+
+fn open_ape(path: &Path) -> Result<Source> {
+    let frames = ApeFrames::open(path)?;
+    if frames.channels == 0 || frames.rate == 0 {
+        return Err(invalid(path, "the Monkey's Audio file is damaged"));
+    }
+    let hint = Some(frames.frames);
+    let format = (frames.rate, frames.channels);
+    let bits = Some(frames.bits);
+    Ok(Source::pcm(
+        Demuxer::Ape(Box::new(frames)),
+        hint,
+        format,
+        "Monkey's Audio",
+        bits,
+        false,
+    ))
+}
+
+impl Source {
+    fn pcm(
+        format: Demuxer,
+        frames_hint: Option<u64>,
+        (rate, channels): (u32, usize),
+        label: &str,
+        bits: Option<u32>,
+        float: bool,
+    ) -> Self {
+        Self {
+            format,
+            decoder: None,
+            track_id: 0,
+            rate,
+            channels,
+            frames_hint,
+            container: label.to_owned(),
+            codec: label.to_owned(),
+            bits,
+            float,
+            primed: false,
+            buffer: Vec::new(),
+            raw: Vec::new(),
+            skipped_packets: 0,
+            skip: 0,
+            remaining: None,
+            tracker: Tracker::new(frames_hint.unwrap_or(0), "frames"),
+            trim_packets: false,
+        }
+    }
 }
 
 pub struct Packets {
@@ -612,6 +721,12 @@ impl Packets {
     pub fn open(path: &Path) -> Result<Self> {
         if sniff(path) == Some("WavPack") {
             return Err(invalid(path, "WavPack audio cannot be copied"));
+        }
+        if let Some((_, stream)) = elementary::sniff(path) {
+            return Err(invalid(
+                path,
+                format!("{} audio cannot be copied", stream.label),
+            ));
         }
         let opened = if avi::is_avi(path) {
             open_avi(path)?
@@ -677,10 +792,15 @@ impl Packets {
 
 impl Source {
     pub fn open(path: &Path) -> Result<Self> {
-        if sniff(path) == Some("WavPack") {
-            return open_wavpack(path);
+        match sniff(path) {
+            Some("WavPack") => return open_wavpack(path),
+            Some("TTA") => return open_tta(path),
+            Some("Monkey's Audio (APE)") => return open_ape(path),
+            _ => {}
         }
-        let opened = match if avi::is_avi(path) {
+        let opened = match if let Some((kind, stream)) = elementary::sniff(path) {
+            open_elementary(path, kind, stream.label)
+        } else if avi::is_avi(path) {
             open_avi(path)
         } else {
             open_symphonia(path)
@@ -704,6 +824,9 @@ impl Source {
                 .is_some_and(|head| head.starts_with(b"OpusHead"))
         {
             params.extra_data = None;
+        }
+        if [CODEC_ID_AC3, CODEC_ID_EAC3, CODEC_ID_DCA].contains(&params.codec) {
+            params.channels = None;
         }
         let decoder = CODECS
             .make_audio_decoder(&params, &AudioDecoderOptions::default())
@@ -771,7 +894,7 @@ impl Source {
         let is_mp4 = match &source.format {
             Demuxer::Symphonia(format) => format.format_info().short_name == "isomp4",
             Demuxer::Mp4(_) => true,
-            Demuxer::Memory(_) => false,
+            Demuxer::Frames(_) | Demuxer::Ape(_) | Demuxer::Memory(_) => false,
         };
         if is_mp4 {
             if let Some((timescale, edit)) = mp4::audio_edit(path) {
@@ -836,6 +959,8 @@ impl Source {
             let next = match &mut self.format {
                 Demuxer::Symphonia(format) => format.next_packet(),
                 Demuxer::Mp4(packets) => Ok(packets.next(self.track_id)?),
+                Demuxer::Frames(frames) => Ok(frames.next(self.track_id)?),
+                Demuxer::Ape(frames) => return frames.next(&mut self.buffer),
                 Demuxer::Memory(memory) => {
                     let start = memory.position;
                     let end = (start + MEMORY_BLOCK * self.channels).min(memory.samples.len());
