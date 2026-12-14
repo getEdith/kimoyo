@@ -74,7 +74,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV video |
+| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/AVI video |
 | `min_bpm` | number, 30 to 300 | no | `70` | Slowest tempo to consider |
 | `max_bpm` | number, 30 to 300 | no | `180` | Fastest tempo to consider |
 | `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
@@ -119,7 +119,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV video |
+| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/AVI video |
 | `mode` | one of: mono, left, right, stereo, swap | yes |  | mono mixes all channels, left/right keep one channel as mono, stereo makes dual-mono stereo, swap exchanges left and right |
 | `format` | one of: wav, flac, aiff, alac, mp3, aac, m4a, opus, ogg | no |  | Output format: wav, flac, aiff or alac (Apple Lossless in M4A), mp3, aac/m4a (AAC in M4A), opus or ogg (Vorbis); defaults to the output file's extension, otherwise WAV |
 | `bits` | one of: auto, 16, 24, 32f | no | `auto` | Sample format; auto keeps the source depth where it can (16-bit for lossy sources) |
@@ -191,7 +191,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV video |
+| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/AVI video |
 | `format` | one of: wav, flac, aiff, alac, mp3, aac, m4a, opus, ogg | no |  | Output format: wav, flac, aiff or alac (Apple Lossless in M4A), mp3, aac/m4a (AAC in M4A), opus or ogg (Vorbis); defaults to the output file's extension, otherwise WAV |
 | `bits` | one of: auto, 16, 24, 32f | no | `auto` | Sample format; auto keeps the source depth where it can (16-bit for lossy sources) |
 | `bitrate` | integer, 8 to 512 | no |  | Bitrate in kbps for mp3, aac/m4a, opus and ogg output; defaults to 192 for MP3, 160 for AAC and Vorbis, 128 for Opus (stereo; half for mono) |
@@ -236,7 +236,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV video |
+| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/AVI video |
 | `fade_in` | number, 0 to 60 | no | `0` | Fade-in length in seconds |
 | `fade_out` | number, 0 to 60 | no | `0` | Fade-out length in seconds |
 | `curve` | one of: linear, equal-power, exponential, logarithmic | no | `linear` | Fade shape |
@@ -289,7 +289,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV video |
+| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/AVI video |
 | `mode` | one of: lowpass, highpass, bandpass, notch, peak, lowshelf, highshelf | yes |  | Filter type; peak and the shelves boost or cut by `gain_db` |
 | `frequency` | number, 10 to 96000 | no | `1000` | Cutoff or center frequency in Hz; below half the sample rate |
 | `q` | number, 0.1 to 20 | no | `0.707` | Resonance (Q); 0.707 is flat, higher is narrower |
@@ -334,7 +334,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV video |
+| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/AVI video |
 | `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -420,7 +420,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV video |
+| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/AVI video |
 | `times` | integer, 2 to 1000 | no |  | How many times to play it in total |
 | `duration` | number, 0.01 to 86400 | no |  | Fill this many seconds instead, cutting the last repeat |
 | `gap` | number, 0 to 60 | no | `0` | Silence between repeats in seconds |
@@ -524,7 +524,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV video |
+| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/AVI video |
 | `semitones` | number, -24 to 24 | yes |  | Pitch shift in semitones; 12 is one octave up |
 | `format` | one of: wav, flac, aiff, alac, mp3, aac, m4a, opus, ogg | no |  | Output format: wav, flac, aiff or alac (Apple Lossless in M4A), mp3, aac/m4a (AAC in M4A), opus or ogg (Vorbis); defaults to the output file's extension, otherwise WAV |
 | `bits` | one of: auto, 16, 24, 32f | no | `auto` | Sample format; auto keeps the source depth where it can (16-bit for lossy sources) |
@@ -565,7 +565,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV video |
+| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/AVI video |
 | `threshold_db` | number, -90 to -10 | no | `-45` | Level below which audio counts as silence, in dBFS |
 | `min_silence` | number, 0.05 to 60 | no | `0.5` | Shortest pause that counts, in seconds |
 | `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
@@ -603,7 +603,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV video |
+| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/AVI video |
 | `width` | integer, 100 to 8000 | no | `1200` | Image width in pixels |
 | `height` | integer, 64 to 4000 | no | `512` | Image height in pixels |
 | `fft_size` | one of: 512, 1024, 2048, 4096, 8192 | no | `4096` | FFT window size in samples; larger sizes resolve frequencies more finely |
@@ -650,7 +650,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV video |
+| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/AVI video |
 | `speed` | number, 0.25 to 4 | yes |  | Speed factor; 2 is twice as fast and an octave higher |
 | `format` | one of: wav, flac, aiff, alac, mp3, aac, m4a, opus, ogg | no |  | Output format: wav, flac, aiff or alac (Apple Lossless in M4A), mp3, aac/m4a (AAC in M4A), opus or ogg (Vorbis); defaults to the output file's extension, otherwise WAV |
 | `bits` | one of: auto, 16, 24, 32f | no | `auto` | Sample format; auto keeps the source depth where it can (16-bit for lossy sources) |
@@ -699,7 +699,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV video |
+| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/AVI video |
 | `mode` | one of: time, silence | no | `time` | time cuts every `segment` seconds; silence cuts at each pause and drops it |
 | `segment` | number, 0.1 to 86400 | no | `60` | Length of each part in seconds (time mode) |
 | `threshold_db` | number, -90 to -10 | no | `-45` | Level below which audio counts as silence, in dBFS |
@@ -801,7 +801,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV video |
+| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/AVI video |
 | `tempo` | number, 0.25 to 4 | yes |  | Tempo factor; 1.5 is 50% faster, 0.75 is 25% slower |
 | `format` | one of: wav, flac, aiff, alac, mp3, aac, m4a, opus, ogg | no |  | Output format: wav, flac, aiff or alac (Apple Lossless in M4A), mp3, aac/m4a (AAC in M4A), opus or ogg (Vorbis); defaults to the output file's extension, otherwise WAV |
 | `bits` | one of: auto, 16, 24, 32f | no | `auto` | Sample format; auto keeps the source depth where it can (16-bit for lossy sources) |
@@ -845,7 +845,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV video |
+| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/AVI video |
 | `start` | number, 0 to 86400 | no | `0` | Start time in seconds |
 | `end` | number, 0.001 to 86400 | no |  | End time in seconds; defaults to the end of the file |
 | `duration` | number, 0.001 to 86400 | no |  | Length to keep in seconds, instead of `end` |
@@ -893,7 +893,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV video |
+| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/AVI video |
 | `gain_db` | number, -60 to 40 | yes |  | Gain in decibels; negative values make it quieter |
 | `fade_in` | number, 0 to 60 | no | `0` | Fade-in length in seconds |
 | `fade_out` | number, 0 to 60 | no | `0` | Fade-out length in seconds |
@@ -944,7 +944,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV video |
+| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/AVI video |
 | `format` | one of: png, svg | no |  | Image format; defaults to the output file's extension, otherwise PNG |
 | `width` | integer, 100 to 10000 | no | `1800` | Image width in pixels |
 | `height` | integer, 40 to 4000 | no | `280` | Image height in pixels |
@@ -1302,7 +1302,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV video |
+| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/AVI video |
 | `mode` | one of: peak, loudness | no | `peak` | Normalize the sample peak or the EBU R128 integrated loudness |
 | `target_db` | number, -60 to 0 | no | `-1` | Peak target in dBFS (peak mode) |
 | `target_lufs` | number, -60 to -5 | no | `-14` | Loudness target in LUFS (loudness mode) |
@@ -1347,7 +1347,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV video |
+| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/AVI video |
 | `threshold_db` | number, -90 to -10 | no | `-45` | Level below which audio counts as silence, in dBFS |
 | `min_silence` | number, 0.05 to 60 | no | `0.5` | Only remove pauses at least this long, in seconds |
 | `padding` | number, 0 to 2 | no | `0.1` | Silence kept on each side of a cut, in seconds |
@@ -1385,7 +1385,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV video |
+| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/AVI video |
 | `format` | one of: wav, flac, aiff, alac, mp3, aac, m4a, opus, ogg | no |  | Output format: wav, flac, aiff or alac (Apple Lossless in M4A), mp3, aac/m4a (AAC in M4A), opus or ogg (Vorbis); defaults to the output file's extension, otherwise WAV |
 | `bits` | one of: auto, 16, 24, 32f | no | `auto` | Sample format; auto keeps the source depth where it can (16-bit for lossy sources) |
 | `bitrate` | integer, 8 to 512 | no |  | Bitrate in kbps for mp3, aac/m4a, opus and ogg output; defaults to 192 for MP3, 160 for AAC and Vorbis, 128 for Opus (stereo; half for mono) |
