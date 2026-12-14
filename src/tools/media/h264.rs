@@ -1654,6 +1654,9 @@ pub fn encode_segment(
     encode_pictures(&mut || frames.next(), settings, part, shape)
 }
 
+const GOP_SECONDS: f64 = 10.0;
+pub(super) const INTRA_PENALTY: f64 = 400.0;
+
 pub fn encoded_size(width: usize, height: usize) -> (usize, usize) {
     ((width & !1).max(2), (height & !1).max(2))
 }
@@ -1670,10 +1673,13 @@ pub fn encode_pictures(
     config.qp = settings.qp;
     config.bitrate = settings.bitrate;
     config.framerate = settings.fps as f32;
-    config.gop_size = (settings.fps * 2.0).round().clamp(1.0, 600.0) as u32;
+    config.gop_size = (settings.fps * GOP_SECONDS).round().clamp(1.0, 600.0) as u32;
     config.min_keyint = config.min_keyint.min(config.gop_size);
     config.bframes = 0;
     config.mbtree = false;
+    config.tune_rd_skip = true;
+    config.tune_rd_skip_min_free = Some(0);
+    config.tune_intra_penalty = INTRA_PENALTY;
     let mut encoder = Encoder::new(config)
         .map_err(|error| anyhow!("the H.264 encoder rejected the settings: {error}"))?;
     if let Some(parent) = part
