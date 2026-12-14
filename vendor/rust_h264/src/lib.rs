@@ -34,6 +34,7 @@ mod neighbor;
 mod once;
 mod picture_sync;
 mod pixel;
+mod plane;
 #[allow(dead_code)]
 mod pps;
 

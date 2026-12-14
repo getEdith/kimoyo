@@ -524,3 +524,20 @@ pub fn dequant_4x4_full(block: &mut [i32; 16], qp: i32, scale: &[u8; 16]) {
         }
     }
 }
+
+pub(crate) fn bypass_dpcm(res: &mut [i32], stride: usize, w: usize, h: usize, horizontal: bool) {
+    if horizontal {
+        for r in 0..h {
+            let row = &mut res[r * stride..r * stride + w];
+            for c in 1..w {
+                row[c] += row[c - 1];
+            }
+        }
+    } else {
+        for r in 1..h {
+            for c in 0..w {
+                res[r * stride + c] += res[(r - 1) * stride + c];
+            }
+        }
+    }
+}

@@ -350,53 +350,38 @@ pub fn init_cabac_states(slice_qp: i32, is_i_slice: bool, cabac_init_idc: u32) -
 use crate::cabac_tables::{CABAC_CONTEXT_INIT_I, CABAC_CONTEXT_INIT_PB};
 
 #[rustfmt::skip]
-const SIGNIFICANT_COEFF_FLAG_OFFSET: [usize; 6] = [
-    105,
-    105+15,
-    105+29,
-    105+44,
-    105+47,
-    402,
+const SIGNIFICANT_COEFF_FLAG_OFFSET: [usize; 14] = [
+    105, 105 + 15, 105 + 29, 105 + 44, 105 + 47, 402,
+    484, 484 + 15, 484 + 29, 660,
+    528, 528 + 15, 528 + 29, 718,
 ];
 
 #[rustfmt::skip]
-const SIGNIFICANT_COEFF_FLAG_FIELD_OFFSET: [usize; 6] = [
-    277,
-    277+15,
-    277+29,
-    277+44,
-    277+47,
-    436,
+const SIGNIFICANT_COEFF_FLAG_FIELD_OFFSET: [usize; 14] = [
+    277, 277 + 15, 277 + 29, 277 + 44, 277 + 47, 436,
+    776, 776 + 15, 776 + 29, 675,
+    820, 820 + 15, 820 + 29, 733,
 ];
 
 #[rustfmt::skip]
-const LAST_COEFF_FLAG_OFFSET: [usize; 6] = [
-    166,
-    166+15,
-    166+29,
-    166+44,
-    166+47,
-    417,
+const LAST_COEFF_FLAG_OFFSET: [usize; 14] = [
+    166, 166 + 15, 166 + 29, 166 + 44, 166 + 47, 417,
+    572, 572 + 15, 572 + 29, 690,
+    616, 616 + 15, 616 + 29, 748,
 ];
 
 #[rustfmt::skip]
-const LAST_COEFF_FLAG_FIELD_OFFSET: [usize; 6] = [
-    338,
-    338+15,
-    338+29,
-    338+44,
-    338+47,
-    451,
+const LAST_COEFF_FLAG_FIELD_OFFSET: [usize; 14] = [
+    338, 338 + 15, 338 + 29, 338 + 44, 338 + 47, 451,
+    864, 864 + 15, 864 + 29, 699,
+    908, 908 + 15, 908 + 29, 757,
 ];
 
 #[rustfmt::skip]
-const COEFF_ABS_LEVEL_M1_OFFSET: [usize; 6] = [
-    227,
-    227+10,
-    227+20,
-    227+30,
-    227+39,
-    426,
+const COEFF_ABS_LEVEL_M1_OFFSET: [usize; 14] = [
+    227, 227 + 10, 227 + 20, 227 + 30, 227 + 39, 426,
+    952, 952 + 10, 952 + 20, 708,
+    982, 982 + 10, 982 + 20, 766,
 ];
 
 #[rustfmt::skip]
@@ -478,11 +463,11 @@ impl CabacReader<'_> {
         };
         let abs_base = COEFF_ABS_LEVEL_M1_OFFSET[cat];
         let (sig_inc, last_inc) = match (cat, max_coeff) {
-            (5, _) if field_coded => (
+            (5 | 9 | 13, _) if field_coded => (
                 &SIGNIFICANT_COEFF_FLAG_OFFSET_8X8_FIELD,
                 &LAST_COEFF_FLAG_OFFSET_8X8,
             ),
-            (5, _) => (
+            (5 | 9 | 13, _) => (
                 &SIGNIFICANT_COEFF_FLAG_OFFSET_8X8,
                 &LAST_COEFF_FLAG_OFFSET_8X8,
             ),
@@ -872,7 +857,9 @@ impl CabacReader<'_> {
         left_nz: bool,
         top_nz: bool,
     ) -> bool {
-        const CBF_BASE: [usize; 6] = [85, 89, 93, 97, 101, 1012];
+        const CBF_BASE: [usize; 14] = [
+            85, 89, 93, 97, 101, 1012, 460, 464, 468, 1016, 472, 476, 480, 1020,
+        ];
         let ctx = CBF_BASE[cat] + left_nz as usize + 2 * top_nz as usize;
         self.get_cabac(&mut state[ctx]) != 0
     }

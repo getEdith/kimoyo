@@ -23,7 +23,7 @@ pub struct Pps {
     pub pic_scaling_matrix_present_flag: bool,
     pub second_chroma_qp_index_offset: i32,
     pub scaling_list_4x4: [[u8; 16]; 6],
-    pub scaling_list_8x8: [[u8; 64]; 2],
+    pub scaling_list_8x8: [[u8; 64]; 6],
 }
 
 pub fn parse_pps(rbsp: &[u8], sps: Option<&Sps>) -> Result<Pps, &'static str> {
@@ -73,13 +73,22 @@ pub fn parse_pps(rbsp: &[u8], sps: Option<&Sps>) -> Result<Pps, &'static str> {
     let mut scaling_list_4x4 = sps
         .map(|s| s.scaling_list_4x4)
         .unwrap_or([crate::sps::FLAT_SCALING_4X4; 6]);
-    let mut scaling_list_8x8 = sps.map(|s| s.scaling_list_8x8).unwrap_or([[16u8; 64]; 2]);
+    let mut scaling_list_8x8 = sps.map(|s| s.scaling_list_8x8).unwrap_or([[16u8; 64]; 6]);
 
     if r.more_rbsp_data() {
         transform_8x8_mode_flag = r.read_bit()? != 0;
         pic_scaling_matrix_present_flag = r.read_bit()? != 0;
         if pic_scaling_matrix_present_flag {
-            let count = 6 + if transform_8x8_mode_flag { 2 } else { 0 };
+            let lists_8x8 = if sps.is_some_and(|s| s.chroma_format_idc == 3) {
+                6
+            } else {
+                2
+            };
+            let count = 6 + if transform_8x8_mode_flag {
+                lists_8x8
+            } else {
+                0
+            };
             let sps_lists = sps
                 .filter(|s| s.seq_scaling_matrix_present_flag)
                 .map(|s| (s.scaling_list_4x4, s.scaling_list_8x8));

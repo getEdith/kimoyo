@@ -4,16 +4,10 @@ use crate::cabac::CabacReader;
 use crate::deblock::{MbInfo, MbType};
 use crate::error::DecodeError;
 use crate::mv_pred::{predict_mv, predict_mv_sub, ref_pic_safe, MbaffCtx};
-use crate::neighbor::{
-    cabac_amvd, cabac_neighbor_nz_luma, cabac_neighbor_ref, dequant_4x4_ac_raster,
-    predict_i4x4_mode,
-};
+use crate::neighbor::{cabac_amvd, cabac_neighbor_ref, predict_i4x4_mode};
 use crate::pixel::Pixel;
-use crate::residual::{
-    dequant_4x4_full, dequant_8x8, dequant_luma_dc_i16x16, inverse_dct_4x4, inverse_dct_8x8,
-    inverse_hadamard_4x4, BLOCK_INDEX_TO_OFFSET, OFFSET_TO_BLOCK, ZIGZAG_4X4, ZIGZAG_4X4_FIELD,
-    ZIGZAG_8X8_CABAC, ZIGZAG_8X8_CABAC_FIELD,
-};
+use crate::plane::IntraAvail;
+use crate::residual::{BLOCK_INDEX_TO_OFFSET, OFFSET_TO_BLOCK};
 use crate::slice_context::{SliceContext, SliceParams};
 
 pub(crate) enum CabacMbResult {
@@ -81,15 +75,6 @@ impl<P: Pixel> SliceContext<'_, P> {
             self.set_mb_layout(mb_idx, mb_x, mb_y);
         }
 
-        let zigzag_tables = |field_scan: bool| {
-            if field_scan {
-                (&ZIGZAG_4X4_FIELD, &ZIGZAG_8X8_CABAC_FIELD)
-            } else {
-                (&ZIGZAG_4X4, &ZIGZAG_8X8_CABAC)
-            }
-        };
-        let (zigzag_4x4, zigzag_8x8_cabac) = zigzag_tables(self.is_field_scan(mb_idx));
-
         if sp.is_p_slice || sp.is_b_slice {
             let skip_ctx = |ctx: &Self, idx: usize| {
                 let left = ctx.left_mb(idx).is_none_or(|l| ctx.mb_skip[l]);
@@ -124,7 +109,6 @@ impl<P: Pixel> SliceContext<'_, P> {
                 }
             }
             self.set_mb_layout(mb_idx, mb_x, mb_y);
-            let (zigzag_4x4, zigzag_8x8_cabac) = zigzag_tables(self.is_field_scan(mb_idx));
 
             if is_skip {
                 self.mb_skip[mb_idx] = true;
@@ -175,7 +159,6 @@ impl<P: Pixel> SliceContext<'_, P> {
                     .above_mb(mb_idx)
                     .is_some_and(|above| self.is_intra_neighbor_avail(above, sp));
                 let left_halves = self.left_intra_avail(mb_idx, sp);
-                let left_mb_avail = left_halves[0] && left_halves[1];
                 let above_left_mb_avail = self.intra_corner_avail(mb_idx, -1, -1, sp);
                 let above_right_mb_avail = self.intra_corner_avail(mb_idx, 16, -1, sp);
 
@@ -239,7 +222,7 @@ impl<P: Pixel> SliceContext<'_, P> {
                     } else {
                         0
                     };
-                    let intra_chroma_pred_mode = if sp.monochrome {
+                    let intra_chroma_pred_mode = if !sp.chroma_coded() {
                         0
                     } else {
                         cr.decode_chroma_pred_mode(st, left_cm, top_cm)
@@ -249,7 +232,7 @@ impl<P: Pixel> SliceContext<'_, P> {
                     let (left_cbp, top_cbp, left_cbp_c, top_cbp_c) =
                         self.cabac_cbp_context(mb_idx, false);
                     let cbp_luma = cr.decode_cbp_luma(st, left_cbp, top_cbp);
-                    let cbp_chroma = if sp.monochrome {
+                    let cbp_chroma = if !sp.chroma_coded() {
                         0
                     } else {
                         cr.decode_cbp_chroma(st, left_cbp_c, top_cbp_c)
@@ -266,133 +249,35 @@ impl<P: Pixel> SliceContext<'_, P> {
                     };
                     self.prev_mb_qp = qp_y;
 
-                    if use_8x8_intra_pb {
-                        let mut luma_residual = [0i32; 256];
-                        for i8x8 in 0..4 {
-                            if cbp_luma & (1 << i8x8) != 0 {
-                                let (coeffs, tc) = cr.decode_residual_cabac_field(
-                                    st,
-                                    5,
-                                    64,
-                                    self.is_field_coded(mb_idx),
-                                );
-                                let tc_per = tc.div_ceil(4);
-                                for sub in 0..4 {
-                                    self.nc_luma[mb_idx * 16 + i8x8 * 4 + sub] = tc_per;
-                                }
-                                let mut block_8x8 = [0i32; 64];
-                                for &(pos, val) in coeffs {
-                                    block_8x8[zigzag_8x8_cabac[pos]] = val;
-                                }
-                                dequant_8x8(
-                                    &mut block_8x8,
-                                    qp_y + P::QP_BD_OFFSET,
-                                    &sp.scaling_list_8x8[0],
-                                );
-                                inverse_dct_8x8(&mut block_8x8);
-                                let row_off = (i8x8 / 2) * 8;
-                                let col_off = (i8x8 % 2) * 8;
-                                for r in 0..8 {
-                                    for c in 0..8 {
-                                        luma_residual[(row_off + r) * 16 + col_off + c] =
-                                            block_8x8[r * 8 + c];
-                                    }
-                                }
-                            }
-                        }
-                        for i8x8 in 0..4 {
-                            self.reconstruct_luma_8x8_block(
-                                i8x8,
-                                mb_x,
-                                pred_modes[i8x8 * 4],
-                                &luma_residual,
-                                above_mb_avail,
-                                left_halves,
-                                above_left_mb_avail,
-                                above_right_mb_avail,
-                            );
-                        }
-                    } else {
-                        for blk in 0..16 {
-                            let (blk_row, blk_col) = BLOCK_INDEX_TO_OFFSET[blk];
-                            let px = mb_x + blk_col;
-                            let py = mb_y + blk_row;
-                            let mut block_coeffs = [0i32; 16];
-                            if cbp_luma & (1 << (blk / 4)) != 0 {
-                                let left_nz = cabac_neighbor_nz_luma(
-                                    self.nc_luma,
-                                    mb_idx,
-                                    self.mb_width as usize,
-                                    blk,
-                                    true,
-                                    true,
-                                    self.mb_slice_id,
-                                    self.this_slice_id,
-                                    self.mbaff,
-                                    self.mb_field_decoding,
-                                );
-                                let top_nz = cabac_neighbor_nz_luma(
-                                    self.nc_luma,
-                                    mb_idx,
-                                    self.mb_width as usize,
-                                    blk,
-                                    false,
-                                    true,
-                                    self.mb_slice_id,
-                                    self.this_slice_id,
-                                    self.mbaff,
-                                    self.mb_field_decoding,
-                                );
-                                if cr.decode_coded_block_flag(st, 2, left_nz, top_nz) {
-                                    let (coeffs, tc) = cr.decode_residual_cabac_field(
-                                        st,
-                                        2,
-                                        16,
-                                        self.is_field_coded(mb_idx),
-                                    );
-                                    self.nc_luma[mb_idx * 16 + blk] = tc;
-                                    for &(pos, val) in coeffs {
-                                        let (r, c) = zigzag_4x4[pos];
-                                        block_coeffs[r * 4 + c] = val;
-                                    }
-                                    dequant_4x4_full(
-                                        &mut block_coeffs,
-                                        qp_y + P::QP_BD_OFFSET,
-                                        &sp.scaling_list_4x4[0],
-                                    );
-                                }
-                            }
-                            inverse_dct_4x4(&mut block_coeffs);
-
-                            self.reconstruct_luma_4x4_block(
-                                px,
-                                py,
-                                mb_x,
-                                mb_y,
-                                blk,
-                                pred_modes[blk],
-                                &block_coeffs,
-                                above_mb_avail,
-                                left_halves,
-                                above_left_mb_avail,
-                                above_right_mb_avail,
-                            );
-                        }
+                    let avail = IntraAvail {
+                        above: above_mb_avail,
+                        left: left_halves,
+                        above_left: above_left_mb_avail,
+                        above_right: above_right_mb_avail,
+                    };
+                    self.cabac_intra_nxn(
+                        cr,
+                        st,
+                        (mb_idx, mb_x, mb_y),
+                        cbp_luma,
+                        use_8x8_intra_pb,
+                        &pred_modes,
+                        qp_y,
+                        avail,
+                        sp,
+                    );
+                    if !sp.chroma_444 {
+                        self.write_chroma_intra_pred(
+                            mb_x,
+                            intra_chroma_pred_mode,
+                            above_mb_avail,
+                            left_halves,
+                            above_left_mb_avail,
+                        );
+                        self.decode_chroma_residual_cabac(
+                            cr, st, mb_idx, mb_x, cbp_chroma, qp_y, true, sp,
+                        );
                     }
-
-                    let _chroma_width = (self.width / 2) as usize;
-                    let _chroma_mb_x = mb_x / 2;
-                    let _chroma_mb_y = mb_y / 2;
-                    self.write_chroma_intra_pred(
-                        mb_x,
-                        intra_chroma_pred_mode,
-                        above_mb_avail,
-                        left_halves,
-                        above_left_mb_avail,
-                    );
-                    self.decode_chroma_residual_cabac(
-                        cr, st, mb_idx, mb_x, cbp_chroma, qp_y, true, sp,
-                    );
                     self.mb_info[mb_idx] = MbInfo {
                         mb_type: MbType::Intra,
                         qp_y,
@@ -414,7 +299,7 @@ impl<P: Pixel> SliceContext<'_, P> {
                     } else {
                         0
                     };
-                    let intra_chroma_pred_mode = if sp.monochrome {
+                    let intra_chroma_pred_mode = if !sp.chroma_coded() {
                         0
                     } else {
                         cr.decode_chroma_pred_mode(st, left_cm, top_cm)
@@ -426,132 +311,34 @@ impl<P: Pixel> SliceContext<'_, P> {
                     let qp_y = self.next_qp(delta);
                     self.prev_mb_qp = qp_y;
 
-                    let mut luma_dc = [0i32; 16];
-                    let dc_left_nz = if let Some(left) = self.left_mb(mb_idx) {
-                        (self.mb_cbp[left] >> 8) & 1 != 0
-                    } else {
-                        true
+                    let avail = IntraAvail {
+                        above: above_mb_avail,
+                        left: left_halves,
+                        above_left: above_left_mb_avail,
+                        above_right: above_right_mb_avail,
                     };
-                    let dc_top_nz = if let Some(above) = self.above_mb(mb_idx) {
-                        (self.mb_cbp[above] >> 8) & 1 != 0
-                    } else {
-                        true
-                    };
-                    if cr.decode_coded_block_flag(st, 0, dc_left_nz, dc_top_nz) {
-                        let (coeffs, _) =
-                            cr.decode_residual_cabac_field(st, 0, 16, self.is_field_coded(mb_idx));
-                        for &(p, v) in coeffs {
-                            luma_dc[p] = v;
-                        }
-                        self.mb_cbp[mb_idx] |= 0x100;
-                    }
-
-                    let mut luma_ac = [[0i32; 15]; 16];
-                    if cbp_luma != 0 {
-                        for blk in 0..16 {
-                            let left_nz = cabac_neighbor_nz_luma(
-                                self.nc_luma,
-                                mb_idx,
-                                self.mb_width as usize,
-                                blk,
-                                true,
-                                true,
-                                self.mb_slice_id,
-                                self.this_slice_id,
-                                self.mbaff,
-                                self.mb_field_decoding,
-                            );
-                            let top_nz = cabac_neighbor_nz_luma(
-                                self.nc_luma,
-                                mb_idx,
-                                self.mb_width as usize,
-                                blk,
-                                false,
-                                true,
-                                self.mb_slice_id,
-                                self.this_slice_id,
-                                self.mbaff,
-                                self.mb_field_decoding,
-                            );
-                            if cr.decode_coded_block_flag(st, 1, left_nz, top_nz) {
-                                let (coeffs, tc) = cr.decode_residual_cabac_field(
-                                    st,
-                                    1,
-                                    15,
-                                    self.is_field_coded(mb_idx),
-                                );
-                                self.nc_luma[mb_idx * 16 + blk] = tc;
-                                for &(p, v) in coeffs {
-                                    luma_ac[blk][p] = v;
-                                }
-                            }
-                        }
-                    }
-
-                    let mut luma_dc_raster = [0i32; 16];
-                    for i in 0..16 {
-                        let (r, c) = zigzag_4x4[i];
-                        luma_dc_raster[r * 4 + c] = luma_dc[i];
-                    }
-                    inverse_hadamard_4x4(&mut luma_dc_raster);
-                    dequant_luma_dc_i16x16(
-                        &mut luma_dc_raster,
-                        qp_y + P::QP_BD_OFFSET,
-                        sp.scaling_list_4x4[0][0],
-                    );
-
-                    const DC_RASTER_TO_BLOCK_P: [usize; 16] =
-                        [0, 1, 4, 5, 2, 3, 6, 7, 8, 9, 12, 13, 10, 11, 14, 15];
-                    let mut luma_residual = [0i32; 256];
-                    for blk in 0..16 {
-                        let (blk_row, blk_col) = BLOCK_INDEX_TO_OFFSET[blk];
-                        let mut block_raster = [0i32; 16];
-                        let dc_idx = DC_RASTER_TO_BLOCK_P.iter().position(|&b| b == blk).unwrap();
-                        block_raster[0] = luma_dc_raster[dc_idx];
-
-                        if cbp_luma != 0 {
-                            for scan_idx in 0..15 {
-                                let (r, c) = zigzag_4x4[scan_idx + 1];
-                                block_raster[r * 4 + c] = luma_ac[blk][scan_idx];
-                            }
-                            dequant_4x4_ac_raster(
-                                &mut block_raster,
-                                qp_y + P::QP_BD_OFFSET,
-                                &sp.scaling_list_4x4[0],
-                            );
-                        }
-                        inverse_dct_4x4(&mut block_raster);
-
-                        for r in 0..4 {
-                            for c in 0..4 {
-                                luma_residual[(blk_row + r) * 16 + blk_col + c] =
-                                    block_raster[r * 4 + c];
-                            }
-                        }
-                    }
-
-                    self.reconstruct_luma_16x16(
-                        mb_x,
+                    self.cabac_intra_16x16(
+                        cr,
+                        st,
+                        (mb_idx, mb_x),
+                        cbp_luma,
                         i16_pred,
-                        &luma_residual,
-                        above_mb_avail,
-                        left_mb_avail,
-                        above_left_mb_avail,
+                        qp_y,
+                        avail,
+                        sp,
                     );
-
-                    let _chroma_width = (self.width / 2) as usize;
-                    let _chroma_mb_x = mb_x / 2;
-                    let _chroma_mb_y = mb_y / 2;
-                    self.write_chroma_intra_pred(
-                        mb_x,
-                        intra_chroma_pred_mode,
-                        above_mb_avail,
-                        left_halves,
-                        above_left_mb_avail,
-                    );
-                    self.decode_chroma_residual_cabac(
-                        cr, st, mb_idx, mb_x, cbp_chroma, qp_y, true, sp,
-                    );
+                    if !sp.chroma_444 {
+                        self.write_chroma_intra_pred(
+                            mb_x,
+                            intra_chroma_pred_mode,
+                            above_mb_avail,
+                            left_halves,
+                            above_left_mb_avail,
+                        );
+                        self.decode_chroma_residual_cabac(
+                            cr, st, mb_idx, mb_x, cbp_chroma, qp_y, true, sp,
+                        );
+                    }
                     self.mb_cbp[mb_idx] |= (cbp_luma as u16) | ((cbp_chroma as u16) << 4);
 
                     self.mb_info[mb_idx] = MbInfo {
@@ -580,13 +367,7 @@ impl<P: Pixel> SliceContext<'_, P> {
                         sp.monochrome,
                     )?;
                     let off = bit / 8;
-                    for blk in 0..16 {
-                        self.nc_luma[mb_idx * 16 + blk] = 16;
-                    }
-                    for blk in 0..8 {
-                        self.nc_cb[mb_idx * 8 + blk] = 16;
-                        self.nc_cr[mb_idx * 8 + blk] = 16;
-                    }
+                    self.mark_pcm_nc(mb_idx);
                     cr.reinit(pcm_pos + off);
                     self.last_qp_delta_nonzero = false;
                     self.is_i16x16[mb_idx] = true;
@@ -934,7 +715,7 @@ impl<P: Pixel> SliceContext<'_, P> {
                 let (left_cbp, top_cbp, left_cbp_c, top_cbp_c) =
                     self.cabac_cbp_context(mb_idx, false);
                 let cbp_luma = cr.decode_cbp_luma(st, left_cbp, top_cbp);
-                let cbp_chroma = if sp.monochrome {
+                let cbp_chroma = if !sp.chroma_coded() {
                     0
                 } else {
                     cr.decode_cbp_chroma(st, left_cbp_c, top_cbp_c)
@@ -975,110 +756,21 @@ impl<P: Pixel> SliceContext<'_, P> {
                     self.prev_mb_qp
                 };
                 self.prev_mb_qp = qp_y;
-                if cbp_luma != 0 {
-                    let mut luma_residual = [0i32; 256];
-                    if use_8x8_inter {
-                        let scale_8x8 = &sp.scaling_list_8x8[1];
-                        for i8x8 in 0..4 {
-                            if cbp_luma & (1 << i8x8) == 0 {
-                                continue;
-                            }
-                            let (coeffs, tc) = cr.decode_residual_cabac_field(
-                                st,
-                                5,
-                                64,
-                                self.is_field_coded(mb_idx),
-                            );
-                            let tc_per = tc.div_ceil(4);
-                            for sub in 0..4 {
-                                self.nc_luma[mb_idx * 16 + i8x8 * 4 + sub] = tc_per;
-                            }
-                            let mut block_8x8 = [0i32; 64];
-                            for &(pos, val) in coeffs {
-                                block_8x8[zigzag_8x8_cabac[pos]] = val;
-                            }
-                            dequant_8x8(&mut block_8x8, qp_y + P::QP_BD_OFFSET, scale_8x8);
-                            inverse_dct_8x8(&mut block_8x8);
-                            let row_off = (i8x8 / 2) * 8;
-                            let col_off = (i8x8 % 2) * 8;
-                            for r in 0..8 {
-                                for c in 0..8 {
-                                    luma_residual[(row_off + r) * 16 + col_off + c] =
-                                        block_8x8[r * 8 + c];
-                                }
-                            }
-                        }
-                    } else {
-                        for blk in 0..16 {
-                            if cbp_luma & (1 << (blk / 4)) != 0 {
-                                let left_nz = cabac_neighbor_nz_luma(
-                                    self.nc_luma,
-                                    mb_idx,
-                                    self.mb_width as usize,
-                                    blk,
-                                    true,
-                                    false,
-                                    self.mb_slice_id,
-                                    self.this_slice_id,
-                                    self.mbaff,
-                                    self.mb_field_decoding,
-                                );
-                                let top_nz = cabac_neighbor_nz_luma(
-                                    self.nc_luma,
-                                    mb_idx,
-                                    self.mb_width as usize,
-                                    blk,
-                                    false,
-                                    false,
-                                    self.mb_slice_id,
-                                    self.this_slice_id,
-                                    self.mbaff,
-                                    self.mb_field_decoding,
-                                );
-                                let cbf = cr.decode_coded_block_flag(st, 2, left_nz, top_nz);
-                                if cbf {
-                                    let (coeffs, tc) = cr.decode_residual_cabac_field(
-                                        st,
-                                        2,
-                                        16,
-                                        self.is_field_coded(mb_idx),
-                                    );
-                                    self.nc_luma[mb_idx * 16 + blk] = tc;
-                                    let mut block_coeffs = [0i32; 16];
-                                    for &(pos, val) in coeffs {
-                                        let (r, c) = zigzag_4x4[pos];
-                                        block_coeffs[r * 4 + c] = val;
-                                    }
-                                    dequant_4x4_full(
-                                        &mut block_coeffs,
-                                        qp_y + P::QP_BD_OFFSET,
-                                        &sp.scaling_list_4x4[3],
-                                    );
-                                    inverse_dct_4x4(&mut block_coeffs);
-                                    let (blk_row, blk_col) = BLOCK_INDEX_TO_OFFSET[blk];
-                                    for r in 0..4 {
-                                        for c in 0..4 {
-                                            luma_residual[(blk_row + r) * 16 + blk_col + c] =
-                                                block_coeffs[r * 4 + c];
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    crate::residual::add_residual::<P>(
-                        &mut self.frame.y,
-                        self.ly_offset + mb_x,
-                        self.ly_stride,
-                        &luma_residual,
-                        16,
-                        (16, 16),
+                self.cabac_inter_residual(
+                    cr,
+                    st,
+                    (mb_idx, mb_x),
+                    cbp_luma,
+                    use_8x8_inter,
+                    qp_y,
+                    sp,
+                );
+
+                if !sp.chroma_444 {
+                    self.decode_chroma_residual_cabac(
+                        cr, st, mb_idx, mb_x, cbp_chroma, qp_y, false, sp,
                     );
                 }
-
-                self.decode_chroma_residual_cabac(
-                    cr, st, mb_idx, mb_x, cbp_chroma, qp_y, false, sp,
-                );
 
                 self.mb_info[mb_idx] = MbInfo {
                     mb_type: MbType::Inter,
@@ -2209,7 +1901,7 @@ impl<P: Pixel> SliceContext<'_, P> {
                 let (left_cbp, top_cbp, left_cbp_c, top_cbp_c) =
                     self.cabac_cbp_context(mb_idx, false);
                 let cbp_luma = cr.decode_cbp_luma(st, left_cbp, top_cbp);
-                let cbp_chroma = if sp.monochrome {
+                let cbp_chroma = if !sp.chroma_coded() {
                     0
                 } else {
                     cr.decode_cbp_chroma(st, left_cbp_c, top_cbp_c)
@@ -2247,109 +1939,21 @@ impl<P: Pixel> SliceContext<'_, P> {
                 };
                 self.prev_mb_qp = qp_y;
 
-                if cbp_luma != 0 {
-                    let mut luma_residual = [0i32; 256];
-                    if use_8x8_b_inter {
-                        let scale_8x8 = &sp.scaling_list_8x8[1];
-                        for i8x8 in 0..4 {
-                            if cbp_luma & (1 << i8x8) == 0 {
-                                continue;
-                            }
-                            let (coeffs, tc) = cr.decode_residual_cabac_field(
-                                st,
-                                5,
-                                64,
-                                self.is_field_coded(mb_idx),
-                            );
-                            let tc_per = tc.div_ceil(4);
-                            for sub in 0..4 {
-                                self.nc_luma[mb_idx * 16 + i8x8 * 4 + sub] = tc_per;
-                            }
-                            let mut block_8x8 = [0i32; 64];
-                            for &(pos, val) in coeffs {
-                                block_8x8[zigzag_8x8_cabac[pos]] = val;
-                            }
-                            dequant_8x8(&mut block_8x8, qp_y + P::QP_BD_OFFSET, scale_8x8);
-                            inverse_dct_8x8(&mut block_8x8);
-                            let row_off = (i8x8 / 2) * 8;
-                            let col_off = (i8x8 % 2) * 8;
-                            for r in 0..8 {
-                                for c in 0..8 {
-                                    luma_residual[(row_off + r) * 16 + col_off + c] =
-                                        block_8x8[r * 8 + c];
-                                }
-                            }
-                        }
-                    } else {
-                        for blk in 0..16 {
-                            if cbp_luma & (1 << (blk / 4)) != 0 {
-                                let left_nz = cabac_neighbor_nz_luma(
-                                    self.nc_luma,
-                                    mb_idx,
-                                    self.mb_width as usize,
-                                    blk,
-                                    true,
-                                    false,
-                                    self.mb_slice_id,
-                                    self.this_slice_id,
-                                    self.mbaff,
-                                    self.mb_field_decoding,
-                                );
-                                let top_nz = cabac_neighbor_nz_luma(
-                                    self.nc_luma,
-                                    mb_idx,
-                                    self.mb_width as usize,
-                                    blk,
-                                    false,
-                                    false,
-                                    self.mb_slice_id,
-                                    self.this_slice_id,
-                                    self.mbaff,
-                                    self.mb_field_decoding,
-                                );
-                                if cr.decode_coded_block_flag(st, 2, left_nz, top_nz) {
-                                    let (coeffs, tc) = cr.decode_residual_cabac_field(
-                                        st,
-                                        2,
-                                        16,
-                                        self.is_field_coded(mb_idx),
-                                    );
-                                    self.nc_luma[mb_idx * 16 + blk] = tc;
-                                    let mut block_coeffs = [0i32; 16];
-                                    for &(pos, val) in coeffs {
-                                        let (r, c) = zigzag_4x4[pos];
-                                        block_coeffs[r * 4 + c] = val;
-                                    }
-                                    dequant_4x4_full(
-                                        &mut block_coeffs,
-                                        qp_y + P::QP_BD_OFFSET,
-                                        &sp.scaling_list_4x4[3],
-                                    );
-                                    inverse_dct_4x4(&mut block_coeffs);
-                                    let (blk_row, blk_col) = BLOCK_INDEX_TO_OFFSET[blk];
-                                    for r in 0..4 {
-                                        for c in 0..4 {
-                                            luma_residual[(blk_row + r) * 16 + blk_col + c] =
-                                                block_coeffs[r * 4 + c];
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    crate::residual::add_residual::<P>(
-                        &mut self.frame.y,
-                        self.ly_offset + mb_x,
-                        self.ly_stride,
-                        &luma_residual,
-                        16,
-                        (16, 16),
+                self.cabac_inter_residual(
+                    cr,
+                    st,
+                    (mb_idx, mb_x),
+                    cbp_luma,
+                    use_8x8_b_inter,
+                    qp_y,
+                    sp,
+                );
+
+                if !sp.chroma_444 {
+                    self.decode_chroma_residual_cabac(
+                        cr, st, mb_idx, mb_x, cbp_chroma, qp_y, false, sp,
                     );
                 }
-
-                self.decode_chroma_residual_cabac(
-                    cr, st, mb_idx, mb_x, cbp_chroma, qp_y, false, sp,
-                );
 
                 self.mb_info[mb_idx] = MbInfo {
                     mb_type: MbType::Inter,
@@ -2374,7 +1978,6 @@ impl<P: Pixel> SliceContext<'_, P> {
 
         let above_mb_avail_i = self.above_mb(mb_idx).is_some();
         let left_halves = self.left_intra_avail(mb_idx, sp);
-        let left_mb_avail_i = left_halves[0] && left_halves[1];
         let above_left_mb_avail_i = self.intra_corner_avail(mb_idx, -1, -1, sp);
 
         if mb_type == 25 {
@@ -2398,13 +2001,7 @@ impl<P: Pixel> SliceContext<'_, P> {
                 sp.monochrome,
             )?;
             let off = bit / 8;
-            for blk in 0..16 {
-                self.nc_luma[mb_idx * 16 + blk] = 16;
-            }
-            for blk in 0..8 {
-                self.nc_cb[mb_idx * 8 + blk] = 16;
-                self.nc_cr[mb_idx * 8 + blk] = 16;
-            }
+            self.mark_pcm_nc(mb_idx);
             cr.reinit(pcm_pos + off);
             self.last_qp_delta_nonzero = false;
             self.is_i16x16[mb_idx] = true;
@@ -2473,7 +2070,7 @@ impl<P: Pixel> SliceContext<'_, P> {
             } else {
                 0
             };
-            let intra_chroma_pred_mode = if sp.monochrome {
+            let intra_chroma_pred_mode = if !sp.chroma_coded() {
                 0
             } else {
                 cr.decode_chroma_pred_mode(st, left_cm, top_cm)
@@ -2482,7 +2079,7 @@ impl<P: Pixel> SliceContext<'_, P> {
 
             let (left_cbp, top_cbp, left_cbp_c, top_cbp_c) = self.cabac_cbp_context(mb_idx, true);
             let cbp_luma = cr.decode_cbp_luma(st, left_cbp, top_cbp);
-            let cbp_chroma = if sp.monochrome {
+            let cbp_chroma = if !sp.chroma_coded() {
                 0
             } else {
                 cr.decode_cbp_chroma(st, left_cbp_c, top_cbp_c)
@@ -2500,134 +2097,33 @@ impl<P: Pixel> SliceContext<'_, P> {
             let above_mb_avail = above_mb_avail_i;
             let above_left_mb_avail = above_left_mb_avail_i;
             let above_right_mb_avail = self.intra_corner_avail(mb_idx, 16, -1, sp);
-            if use_8x8_intra {
-                let mut luma_residual = [0i32; 256];
-                for i8x8 in 0..4 {
-                    if cbp_luma & (1 << i8x8) == 0 {
-                        for sub in 0..4 {
-                            self.nc_luma[mb_idx * 16 + i8x8 * 4 + sub] = 0;
-                        }
-                        continue;
-                    }
-                    let (coeffs, tc) =
-                        cr.decode_residual_cabac_field(st, 5, 64, self.is_field_coded(mb_idx));
-                    let tc_per = tc.div_ceil(4);
-                    for sub in 0..4 {
-                        self.nc_luma[mb_idx * 16 + i8x8 * 4 + sub] = tc_per;
-                    }
-                    let mut block_8x8 = [0i32; 64];
-                    for &(pos, val) in coeffs {
-                        block_8x8[zigzag_8x8_cabac[pos]] = val;
-                    }
-                    dequant_8x8(
-                        &mut block_8x8,
-                        qp_y + P::QP_BD_OFFSET,
-                        &sp.scaling_list_8x8[0],
-                    );
-                    inverse_dct_8x8(&mut block_8x8);
-                    let row_off = (i8x8 / 2) * 8;
-                    let col_off = (i8x8 % 2) * 8;
-                    for r in 0..8 {
-                        for c in 0..8 {
-                            luma_residual[(row_off + r) * 16 + col_off + c] = block_8x8[r * 8 + c];
-                        }
-                    }
-                }
-                for i8x8 in 0..4 {
-                    self.reconstruct_luma_8x8_block(
-                        i8x8,
-                        mb_x,
-                        pred_modes[i8x8 * 4],
-                        &luma_residual,
-                        above_mb_avail,
-                        left_halves,
-                        above_left_mb_avail,
-                        above_right_mb_avail,
-                    );
-                }
-            } else {
-                for blk in 0..16 {
-                    let (blk_row, blk_col) = BLOCK_INDEX_TO_OFFSET[blk];
-                    let px = mb_x + blk_col;
-                    let py = mb_y + blk_row;
-
-                    let mut block_coeffs = [0i32; 16];
-                    if cbp_luma & (1 << (blk / 4)) != 0 {
-                        let left_nz_blk = cabac_neighbor_nz_luma(
-                            self.nc_luma,
-                            mb_idx,
-                            self.mb_width as usize,
-                            blk,
-                            true,
-                            true,
-                            self.mb_slice_id,
-                            self.this_slice_id,
-                            self.mbaff,
-                            self.mb_field_decoding,
-                        );
-                        let top_nz_blk = cabac_neighbor_nz_luma(
-                            self.nc_luma,
-                            mb_idx,
-                            self.mb_width as usize,
-                            blk,
-                            false,
-                            true,
-                            self.mb_slice_id,
-                            self.this_slice_id,
-                            self.mbaff,
-                            self.mb_field_decoding,
-                        );
-
-                        let cbf = cr.decode_coded_block_flag(st, 2, left_nz_blk, top_nz_blk);
-                        if cbf {
-                            let (coeffs, tc) = cr.decode_residual_cabac_field(
-                                st,
-                                2,
-                                16,
-                                self.is_field_coded(mb_idx),
-                            );
-                            self.nc_luma[mb_idx * 16 + blk] = tc;
-                            for &(pos, val) in coeffs {
-                                let (r, c) = zigzag_4x4[pos];
-                                block_coeffs[r * 4 + c] = val;
-                            }
-                            dequant_4x4_full(
-                                &mut block_coeffs,
-                                qp_y + P::QP_BD_OFFSET,
-                                &sp.scaling_list_4x4[0],
-                            );
-                        }
-                    }
-                    inverse_dct_4x4(&mut block_coeffs);
-
-                    self.reconstruct_luma_4x4_block(
-                        px,
-                        py,
-                        mb_x,
-                        mb_y,
-                        blk,
-                        pred_modes[blk],
-                        &block_coeffs,
-                        above_mb_avail,
-                        left_halves,
-                        above_left_mb_avail,
-                        above_right_mb_avail,
-                    );
-                }
-            }
-
-            let _chroma_width = (self.width / 2) as usize;
-            let _chroma_mb_x = mb_x / 2;
-            let _chroma_mb_y = mb_y / 2;
-
-            self.write_chroma_intra_pred(
-                mb_x,
-                intra_chroma_pred_mode,
-                above_mb_avail,
-                left_halves,
-                above_left_mb_avail,
+            let avail = IntraAvail {
+                above: above_mb_avail,
+                left: left_halves,
+                above_left: above_left_mb_avail,
+                above_right: above_right_mb_avail,
+            };
+            self.cabac_intra_nxn(
+                cr,
+                st,
+                (mb_idx, mb_x, mb_y),
+                cbp_luma,
+                use_8x8_intra,
+                &pred_modes,
+                qp_y,
+                avail,
+                sp,
             );
-            self.decode_chroma_residual_cabac(cr, st, mb_idx, mb_x, cbp_chroma, qp_y, true, sp);
+            if !sp.chroma_444 {
+                self.write_chroma_intra_pred(
+                    mb_x,
+                    intra_chroma_pred_mode,
+                    above_mb_avail,
+                    left_halves,
+                    above_left_mb_avail,
+                );
+                self.decode_chroma_residual_cabac(cr, st, mb_idx, mb_x, cbp_chroma, qp_y, true, sp);
+            }
 
             self.mb_info[mb_idx] = MbInfo {
                 mb_type: MbType::Intra,
@@ -2651,7 +2147,7 @@ impl<P: Pixel> SliceContext<'_, P> {
             } else {
                 0
             };
-            let intra_chroma_pred_mode = if sp.monochrome {
+            let intra_chroma_pred_mode = if !sp.chroma_coded() {
                 0
             } else {
                 cr.decode_chroma_pred_mode(st, left_cm, top_cm)
@@ -2661,127 +2157,32 @@ impl<P: Pixel> SliceContext<'_, P> {
             self.last_qp_delta_nonzero = delta != 0;
             let qp_y = self.next_qp(delta);
             self.prev_mb_qp = qp_y;
-            let mut luma_dc = [0i32; 16];
-            let dc_left_nz = if let Some(left) = self.left_mb(mb_idx) {
-                (self.mb_cbp[left] >> 8) & 1 != 0
-            } else {
-                true
+            let avail = IntraAvail {
+                above: above_mb_avail_i,
+                left: left_halves,
+                above_left: above_left_mb_avail_i,
+                above_right: false,
             };
-            let dc_top_nz = if let Some(above) = self.above_mb(mb_idx) {
-                (self.mb_cbp[above] >> 8) & 1 != 0
-            } else {
-                true
-            };
-            if cr.decode_coded_block_flag(st, 0, dc_left_nz, dc_top_nz) {
-                let (coeffs, _tc) =
-                    cr.decode_residual_cabac_field(st, 0, 16, self.is_field_coded(mb_idx));
-                for &(pos, val) in coeffs {
-                    luma_dc[pos] = val;
-                }
-                self.mb_cbp[mb_idx] |= 0x100;
-            }
-
-            let mut luma_ac_scan = [[0i32; 15]; 16];
-            if cbp_luma != 0 {
-                for blk in 0..16 {
-                    let left_nz = cabac_neighbor_nz_luma(
-                        self.nc_luma,
-                        mb_idx,
-                        self.mb_width as usize,
-                        blk,
-                        true,
-                        true,
-                        self.mb_slice_id,
-                        self.this_slice_id,
-                        self.mbaff,
-                        self.mb_field_decoding,
-                    );
-                    let top_nz = cabac_neighbor_nz_luma(
-                        self.nc_luma,
-                        mb_idx,
-                        self.mb_width as usize,
-                        blk,
-                        false,
-                        true,
-                        self.mb_slice_id,
-                        self.this_slice_id,
-                        self.mbaff,
-                        self.mb_field_decoding,
-                    );
-                    if cr.decode_coded_block_flag(st, 1, left_nz, top_nz) {
-                        let (coeffs, tc) =
-                            cr.decode_residual_cabac_field(st, 1, 15, self.is_field_coded(mb_idx));
-                        self.nc_luma[mb_idx * 16 + blk] = tc;
-                        for &(pos, val) in coeffs {
-                            luma_ac_scan[blk][pos] = val;
-                        }
-                    }
-                }
-            }
-
-            let mut luma_dc_raster = [0i32; 16];
-            for i in 0..16 {
-                let (r, c) = zigzag_4x4[i];
-                luma_dc_raster[r * 4 + c] = luma_dc[i];
-            }
-            inverse_hadamard_4x4(&mut luma_dc_raster);
-            dequant_luma_dc_i16x16(
-                &mut luma_dc_raster,
-                qp_y + P::QP_BD_OFFSET,
-                sp.scaling_list_4x4[0][0],
-            );
-
-            const DC_RASTER_TO_BLOCK: [usize; 16] =
-                [0, 1, 4, 5, 2, 3, 6, 7, 8, 9, 12, 13, 10, 11, 14, 15];
-
-            let mut luma_residual = [0i32; 256];
-            for blk in 0..16 {
-                let (blk_row, blk_col) = BLOCK_INDEX_TO_OFFSET[blk];
-                let mut block_raster = [0i32; 16];
-                let dc_idx = DC_RASTER_TO_BLOCK.iter().position(|&b| b == blk).unwrap();
-                block_raster[0] = luma_dc_raster[dc_idx];
-
-                if cbp_luma != 0 {
-                    for scan_idx in 0..15 {
-                        let (r, c) = zigzag_4x4[scan_idx + 1];
-                        block_raster[r * 4 + c] = luma_ac_scan[blk][scan_idx];
-                    }
-                    dequant_4x4_ac_raster(
-                        &mut block_raster,
-                        qp_y + P::QP_BD_OFFSET,
-                        &sp.scaling_list_4x4[0],
-                    );
-                }
-
-                inverse_dct_4x4(&mut block_raster);
-
-                for r in 0..4 {
-                    for c in 0..4 {
-                        luma_residual[(blk_row + r) * 16 + blk_col + c] = block_raster[r * 4 + c];
-                    }
-                }
-            }
-
-            self.reconstruct_luma_16x16(
-                mb_x,
+            self.cabac_intra_16x16(
+                cr,
+                st,
+                (mb_idx, mb_x),
+                cbp_luma,
                 intra16x16_pred_mode,
-                &luma_residual,
-                above_mb_avail_i,
-                left_mb_avail_i,
-                above_left_mb_avail_i,
+                qp_y,
+                avail,
+                sp,
             );
-
-            let _chroma_width = (self.width / 2) as usize;
-            let _chroma_mb_x = mb_x / 2;
-            let _chroma_mb_y = mb_y / 2;
-            self.write_chroma_intra_pred(
-                mb_x,
-                intra_chroma_pred_mode,
-                above_mb_avail_i,
-                left_halves,
-                above_left_mb_avail_i,
-            );
-            self.decode_chroma_residual_cabac(cr, st, mb_idx, mb_x, cbp_chroma, qp_y, true, sp);
+            if !sp.chroma_444 {
+                self.write_chroma_intra_pred(
+                    mb_x,
+                    intra_chroma_pred_mode,
+                    above_mb_avail_i,
+                    left_halves,
+                    above_left_mb_avail_i,
+                );
+                self.decode_chroma_residual_cabac(cr, st, mb_idx, mb_x, cbp_chroma, qp_y, true, sp);
+            }
 
             self.mb_info[mb_idx] = MbInfo {
                 mb_type: MbType::Intra,
@@ -2810,13 +2211,7 @@ impl<P: Pixel> SliceContext<'_, P> {
                 sp.monochrome,
             )?;
             let off = bit / 8;
-            for blk in 0..16 {
-                self.nc_luma[mb_idx * 16 + blk] = 16;
-            }
-            for blk in 0..8 {
-                self.nc_cb[mb_idx * 8 + blk] = 16;
-                self.nc_cr[mb_idx * 8 + blk] = 16;
-            }
+            self.mark_pcm_nc(mb_idx);
             cr.reinit(pcm_pos + off);
             self.last_qp_delta_nonzero = false;
             self.is_i16x16[mb_idx] = true;

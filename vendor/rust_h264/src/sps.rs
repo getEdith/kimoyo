@@ -47,7 +47,7 @@ pub(crate) fn default_scaling_list(i: usize) -> [u8; 64] {
     match i {
         0..=2 => list[..16].copy_from_slice(&DEFAULT_SCALING_4X4_INTRA),
         3..=5 => list[..16].copy_from_slice(&DEFAULT_SCALING_4X4_INTER),
-        6 => list = DEFAULT_SCALING_8X8_INTRA,
+        6 | 8 | 10 => list = DEFAULT_SCALING_8X8_INTRA,
         _ => list = DEFAULT_SCALING_8X8_INTER,
     }
     list
@@ -58,7 +58,7 @@ pub(crate) fn parse_scaling_matrices(
     count: usize,
     fallback_first: impl Fn(usize) -> [u8; 64],
     lists_4x4: &mut [[u8; 16]; 6],
-    lists_8x8: &mut [[u8; 64]; 2],
+    lists_8x8: &mut [[u8; 64]; 6],
 ) -> Result<(), &'static str> {
     for i in 0..count {
         let present = r.read_bit()? != 0;
@@ -77,16 +77,20 @@ pub(crate) fn parse_scaling_matrices(
             prev[..16].copy_from_slice(&lists_4x4[i - 1]);
             prev
         } else {
-            lists_8x8[(i - 6) % 2]
+            lists_8x8[i - 8]
         };
         if i < 6 {
             lists_4x4[i].copy_from_slice(&list[..16]);
-        } else if i < 8 {
+        } else {
             lists_8x8[i - 6] = list;
         }
     }
-    for i in count.max(6)..8 {
-        lists_8x8[i - 6] = fallback_first(i);
+    for i in count.max(6)..12 {
+        lists_8x8[i - 6] = if i < 8 {
+            fallback_first(i)
+        } else {
+            lists_8x8[i - 8]
+        };
     }
     Ok(())
 }
@@ -112,7 +116,7 @@ pub struct Sps {
     pub qpprime_y_zero_transform_bypass_flag: bool,
     pub seq_scaling_matrix_present_flag: bool,
     pub scaling_list_4x4: [[u8; 16]; 6],
-    pub scaling_list_8x8: [[u8; 64]; 2],
+    pub scaling_list_8x8: [[u8; 64]; 6],
 
     pub log2_max_frame_num_minus4: u32,
     pub pic_order_cnt_type: u32,
@@ -266,7 +270,7 @@ pub fn parse_sps(rbsp: &[u8]) -> Result<Sps, &'static str> {
     let mut qpprime_y_zero_transform_bypass_flag = false;
     let mut seq_scaling_matrix_present_flag = false;
     let mut scaling_list_4x4 = [FLAT_SCALING_4X4; 6];
-    let mut scaling_list_8x8 = [[16u8; 64]; 2];
+    let mut scaling_list_8x8 = [[16u8; 64]; 6];
 
     if is_high_profile(profile_idc) {
         chroma_format_idc = r.read_ue()?;

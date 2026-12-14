@@ -125,6 +125,7 @@ fn block_in_bounds(
 
 #[allow(clippy::too_many_arguments)]
 pub fn luma_mc_stride(
+    plane: usize,
     ref_pic: &DecodedPicture,
     x: i32,
     y: i32,
@@ -156,7 +157,7 @@ pub fn luma_mc_stride(
     let last_row = (y_int + bh + 4).clamp(0, (pic_h - 1).max(0)) as usize;
     ref_pic.wait_luma(ref_y_offset + (last_row + 1) * ref_stride);
     let view = LumaView {
-        y: ref_pic.luma(),
+        y: ref_pic.sample_plane(plane),
         width: ref_pic.width,
         height: ref_pic.height,
     };
@@ -203,7 +204,7 @@ pub fn luma_mc_stride(
         );
     } else if ref_y_offset > 0 || stride != ref_pic.width as usize {
         ref_pic.wait_complete();
-        let full = ref_pic.luma();
+        let full = ref_pic.sample_plane(plane);
         let field_h = pic_h as usize;
         let field_w = pic_w as usize;
         let mut field_buf = vec![0u8; field_w * field_h];
@@ -558,6 +559,7 @@ pub fn weighted_bi_implicit(pred_l0: &[u8], pred_l1: &[u8], output: &mut [u8], w
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn luma_mc_px<P: Pixel>(
+    plane: usize,
     ref_pic: &DecodedPicture,
     x: i32,
     y: i32,
@@ -586,7 +588,7 @@ pub(crate) fn luma_mc_px<P: Pixel>(
     };
     let last_row = (yi + block_h as i32 + 3).clamp(0, (pic_h - 1).max(0)) as usize;
     ref_pic.wait_luma((ref_y_offset + (last_row + 1) * ref_stride) * P::BYTES);
-    let plane = ref_pic.luma();
+    let plane = ref_pic.sample_plane(plane);
     let (ww, wh) = (block_w + 5, block_h + 5);
     let mut win = [0i32; WN * WN];
     let (x0, y0) = (xi - 2, yi - 2);

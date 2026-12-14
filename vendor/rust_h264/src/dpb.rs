@@ -58,7 +58,7 @@ pub(crate) struct PictureMeta {
     pub(crate) mb_width: u32,
     pub(crate) is_intra: bool,
     pub(crate) structure: PictureStructure,
-    pub(crate) chroma_422: bool,
+    pub(crate) chroma_format: crate::decoder::ChromaFormat,
     pub(crate) sample_bytes: u8,
 }
 
@@ -71,7 +71,7 @@ pub struct DecodedPicture {
     pub mb_width: u32,
     pub is_intra: bool,
     pub structure: PictureStructure,
-    pub(crate) chroma_422: bool,
+    pub(crate) chroma_format: crate::decoder::ChromaFormat,
     pub(crate) sample_bytes: u8,
     planes: [SharedPlane; 3],
     progress: RowProgress,
@@ -108,7 +108,7 @@ impl DecodedPicture {
             mb_width: meta.mb_width,
             is_intra: meta.is_intra,
             structure: meta.structure,
-            chroma_422: meta.chroma_422,
+            chroma_format: meta.chroma_format,
             sample_bytes: meta.sample_bytes,
             planes,
             progress,
@@ -147,7 +147,7 @@ impl DecodedPicture {
             field_poc: [poc, poc],
             mb_width: self.mb_width,
             is_intra: self.is_intra,
-            chroma_422: self.chroma_422,
+            chroma_format: self.chroma_format,
             sample_bytes: self.sample_bytes,
             structure: if bottom {
                 PictureStructure::BottomField
@@ -159,8 +159,8 @@ impl DecodedPicture {
         let mut view = DecodedPicture::new_complete(
             meta,
             lines(self.luma(), w),
-            lines(self.chroma(0), w / 2),
-            lines(self.chroma(1), w / 2),
+            lines(self.chroma(0), self.chroma_row_bytes()),
+            lines(self.chroma(1), self.chroma_row_bytes()),
             Motion::unavailable(total_mbs),
         );
         view.view_source = Some(ViewSource::FieldOf(self.clone()));
@@ -191,7 +191,7 @@ impl DecodedPicture {
             field_poc: [top.pic_order_cnt, bottom.pic_order_cnt],
             mb_width: top.mb_width,
             is_intra: top.is_intra && bottom.is_intra,
-            chroma_422: top.chroma_422,
+            chroma_format: top.chroma_format,
             sample_bytes: top.sample_bytes,
             structure: PictureStructure::Frame,
         };
@@ -199,8 +199,8 @@ impl DecodedPicture {
         let mut view = DecodedPicture::new_complete(
             meta,
             interleave(top.luma(), bottom.luma(), w),
-            interleave(top.chroma(0), bottom.chroma(0), w / 2),
-            interleave(top.chroma(1), bottom.chroma(1), w / 2),
+            interleave(top.chroma(0), bottom.chroma(0), top.chroma_row_bytes()),
+            interleave(top.chroma(1), bottom.chroma(1), top.chroma_row_bytes()),
             Motion::unavailable(total_mbs),
         );
         view.view_source = Some(ViewSource::Pair([top.clone(), bottom.clone()]));
@@ -231,11 +231,7 @@ impl DecodedPicture {
     #[cfg_attr(not(feature = "std"), allow(dead_code))]
     pub(crate) fn new_in_progress(meta: PictureMeta) -> (Arc<Self>, PictureWriter) {
         let luma_len = meta.width as usize * meta.height as usize * meta.sample_bytes as usize;
-        let chroma_len = if meta.chroma_422 {
-            luma_len / 2
-        } else {
-            luma_len / 4
-        };
+        let chroma_len = luma_len >> (meta.chroma_format.shift_x() + meta.chroma_format.shift_y());
         let rows = Self::mb_rows(meta.width, meta.sample_bytes, luma_len);
         let pic = Arc::new(Self::with_planes(
             meta,
@@ -263,7 +259,7 @@ impl DecodedPicture {
         let (w, h) = if p == 0 {
             (self.row_bytes(), 16)
         } else {
-            (self.row_bytes() / 2, self.chroma_mb_rows())
+            (self.chroma_row_bytes(), self.chroma_mb_rows())
         };
         (rows as usize * h * w).min(len)
     }
@@ -277,6 +273,11 @@ impl DecodedPicture {
     #[inline]
     pub(crate) fn luma(&self) -> &[u8] {
         self.plane(0)
+    }
+
+    #[inline]
+    pub(crate) fn sample_plane(&self, p: usize) -> &[u8] {
+        self.plane(p)
     }
 
     #[inline]
@@ -301,7 +302,7 @@ impl DecodedPicture {
 
     #[inline]
     pub(crate) fn wait_chroma(&self, end: usize) {
-        self.wait_plane_bytes(self.row_bytes() / 2, self.chroma_mb_rows(), end);
+        self.wait_plane_bytes(self.chroma_row_bytes(), self.chroma_mb_rows(), end);
     }
 
     #[inline]
@@ -310,12 +311,13 @@ impl DecodedPicture {
     }
 
     #[inline]
+    pub(crate) fn chroma_row_bytes(&self) -> usize {
+        self.row_bytes() >> self.chroma_format.shift_x()
+    }
+
+    #[inline]
     pub(crate) fn chroma_mb_rows(&self) -> usize {
-        if self.chroma_422 {
-            16
-        } else {
-            8
-        }
+        16 >> self.chroma_format.shift_y()
     }
 
     #[inline]
@@ -494,7 +496,7 @@ impl Dpb {
                 mb_width: latest.mb_width,
                 is_intra: true,
                 structure: PictureStructure::Frame,
-                chroma_422: latest.chroma_422,
+                chroma_format: latest.chroma_format,
                 sample_bytes: latest.sample_bytes,
             };
             let total_mbs = latest.mb_width as usize * (latest.height as usize / 16);

@@ -189,7 +189,7 @@ impl ThreadedDecoder {
             } else {
                 PictureStructure::Frame
             },
-            chroma_422: first.sps.chroma_format_idc == 2,
+            chroma_format: crate::decoder::ChromaFormat::from_idc(first.sps.chroma_format_idc),
             sample_bytes: if first.sps.bit_depth_luma_minus8 > 0 {
                 2
             } else {

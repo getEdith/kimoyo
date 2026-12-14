@@ -26,7 +26,8 @@ pub(crate) trait Pixel:
     fn put_pred_residual_row(plane: &mut [u8], i: usize, pred: &[Self], res: &[i32]);
 
     #[allow(clippy::too_many_arguments)]
-    fn luma_mc(
+    fn sample_mc(
+        plane: usize,
         ref_pic: &DecodedPicture,
         x: i32,
         y: i32,
@@ -38,6 +39,34 @@ pub(crate) trait Pixel:
         ref_stride: usize,
         ref_y_offset: usize,
     );
+    #[allow(clippy::too_many_arguments)]
+    #[inline(always)]
+    fn luma_mc(
+        ref_pic: &DecodedPicture,
+        x: i32,
+        y: i32,
+        dx: i32,
+        dy: i32,
+        block_w: usize,
+        block_h: usize,
+        output: &mut [Self],
+        ref_stride: usize,
+        ref_y_offset: usize,
+    ) {
+        Self::sample_mc(
+            0,
+            ref_pic,
+            x,
+            y,
+            dx,
+            dy,
+            block_w,
+            block_h,
+            output,
+            ref_stride,
+            ref_y_offset,
+        );
+    }
     #[allow(clippy::too_many_arguments)]
     fn chroma_mc(
         ref_plane: ChromaRef<'_>,
@@ -125,7 +154,8 @@ impl Pixel for u8 {
         }
     }
     #[inline(always)]
-    fn luma_mc(
+    fn sample_mc(
+        plane: usize,
         ref_pic: &DecodedPicture,
         x: i32,
         y: i32,
@@ -138,6 +168,7 @@ impl Pixel for u8 {
         ref_y_offset: usize,
     ) {
         inter_pred::luma_mc_stride(
+            plane,
             ref_pic,
             x,
             y,
@@ -267,7 +298,8 @@ impl Pixel for u16 {
             Self::store(plane, i + k, Self::clip(a as i32 + v));
         }
     }
-    fn luma_mc(
+    fn sample_mc(
+        plane: usize,
         ref_pic: &DecodedPicture,
         x: i32,
         y: i32,
@@ -280,6 +312,7 @@ impl Pixel for u16 {
         ref_y_offset: usize,
     ) {
         inter_pred::luma_mc_px(
+            plane,
             ref_pic,
             x,
             y,

@@ -384,6 +384,55 @@ fn mbaff_luma_neighbor_at(
 }
 
 #[allow(clippy::too_many_arguments)]
+#[inline]
+pub(crate) fn luma_neighbor_blk(
+    mb_idx: usize,
+    mb_width: usize,
+    blk: usize,
+    is_left: bool,
+    mb_slice_id: &[u16],
+    cur_slice_id: u16,
+    mbaff: bool,
+    mb_field_decoding: &[bool],
+) -> Option<(usize, usize)> {
+    #[rustfmt::skip]
+    const LEFT: [i8; 16] = [-6, 0, -8, 2, 1, 4, 3, 6, -14, 8, -16, 10, 9, 12, 11, 14];
+    #[rustfmt::skip]
+    const TOP: [i8; 16] = [-11, -12, 0, 1, -15, -16, 4, 5, 2, 3, 8, 9, 6, 7, 12, 13];
+
+    let neighbor = if is_left { LEFT[blk] } else { TOP[blk] };
+
+    if neighbor >= 0 {
+        return Some((mb_idx, neighbor as usize));
+    }
+    if mbaff {
+        return mbaff_luma_neighbor_blk(
+            mb_idx,
+            mb_width,
+            mb_field_decoding,
+            blk,
+            is_left,
+            mb_slice_id,
+            cur_slice_id,
+        );
+    }
+    let neighbor_blk = (-(neighbor + 1)) as usize;
+    let neighbor_mb = if is_left {
+        if mb_idx.checked_rem(mb_width) == Some(0) {
+            return None;
+        }
+        mb_idx - 1
+    } else {
+        if mb_idx < mb_width {
+            return None;
+        }
+        mb_idx - mb_width
+    };
+    (mb_slice_id[neighbor_mb] == cur_slice_id).then_some((neighbor_mb, neighbor_blk))
+}
+
+#[allow(clippy::too_many_arguments)]
+#[inline]
 pub(crate) fn cabac_neighbor_nz_luma(
     nc_luma: &[u8],
     mb_idx: usize,
@@ -394,70 +443,19 @@ pub(crate) fn cabac_neighbor_nz_luma(
     mb_slice_id: &[u16],
     cur_slice_id: u16,
     mbaff: bool,
-    _mb_field_decoding: &[bool],
+    mb_field_decoding: &[bool],
 ) -> bool {
-    #[rustfmt::skip]
-    const LEFT: [i8; 16] = [-6, 0, -8, 2, 1, 4, 3, 6, -14, 8, -16, 10, 9, 12, 11, 14];
-    #[rustfmt::skip]
-    const TOP: [i8; 16] = [-11, -12, 0, 1, -15, -16, 4, 5, 2, 3, 8, 9, 6, 7, 12, 13];
-
-    let neighbor = if is_left { LEFT[blk] } else { TOP[blk] };
-
-    if neighbor >= 0 {
-        nc_luma[mb_idx * 16 + neighbor as usize] > 0
-    } else if mbaff {
-        match mbaff_luma_neighbor_blk(
-            mb_idx,
-            mb_width,
-            _mb_field_decoding,
-            blk,
-            is_left,
-            mb_slice_id,
-            cur_slice_id,
-        ) {
-            Some((mb_n, blk_n)) => nc_luma[mb_n * 16 + blk_n] > 0,
-            None => is_intra,
-        }
-    } else {
-        let neighbor_blk = (-(neighbor + 1)) as usize;
-        let neighbor_mb = if is_left {
-            let has_left = if !mbaff {
-                mb_idx.checked_rem(mb_width) != Some(0)
-            } else {
-                !(mb_idx / 2).is_multiple_of(mb_width)
-            };
-            if !has_left {
-                return is_intra;
-            }
-            if !mbaff {
-                mb_idx - 1
-            } else {
-                (mb_idx / 2 - 1) * 2 + (mb_idx % 2)
-            }
-        } else {
-            let has_above = if !mbaff {
-                mb_idx >= mb_width
-            } else if _mb_field_decoding[mb_idx / 2] {
-                (mb_idx / 2) >= mb_width
-            } else {
-                !mb_idx.is_multiple_of(2) || (mb_idx / 2) >= mb_width
-            };
-            if !has_above {
-                return is_intra;
-            }
-            if !mbaff {
-                mb_idx - mb_width
-            } else if !mb_idx.is_multiple_of(2) && !_mb_field_decoding[mb_idx / 2] {
-                mb_idx - 1
-            } else {
-                ((mb_idx / 2) - mb_width) * 2 + 1
-            }
-        };
-        if mb_slice_id[neighbor_mb] != cur_slice_id {
-            return is_intra;
-        }
-        nc_luma[neighbor_mb * 16 + neighbor_blk] > 0
-    }
+    luma_neighbor_blk(
+        mb_idx,
+        mb_width,
+        blk,
+        is_left,
+        mb_slice_id,
+        cur_slice_id,
+        mbaff,
+        mb_field_decoding,
+    )
+    .map_or(is_intra, |(mb_n, blk_n)| nc_luma[mb_n * 16 + blk_n] > 0)
 }
 
 #[allow(clippy::too_many_arguments)]

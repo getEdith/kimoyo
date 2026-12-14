@@ -14,11 +14,13 @@ pub(crate) struct SliceParams<'a> {
     pub direct_8x8_inference_flag: bool,
     pub transform_8x8_mode_flag: bool,
     pub scaling_list_4x4: &'a [[u8; 16]; 6],
-    pub scaling_list_8x8: &'a [[u8; 64]; 2],
+    pub scaling_list_8x8: &'a [[u8; 64]; 6],
     pub constrained_intra_pred_flag: bool,
     pub chroma_qp_index_offset: i32,
     pub second_chroma_qp_index_offset: i32,
     pub monochrome: bool,
+    pub chroma_444: bool,
+    pub transform_bypass: bool,
     pub ref_pic_list: &'a [Arc<DecodedPicture>],
     pub ref_pic_list_l0: &'a [Arc<DecodedPicture>],
     pub ref_pic_list_l1: &'a [Arc<DecodedPicture>],
@@ -32,6 +34,18 @@ pub(crate) struct SliceParams<'a> {
     pub is_i_slice: bool,
     pub cabac_init_idc: u32,
 }
+impl SliceParams<'_> {
+    #[inline]
+    pub(crate) fn chroma_coded(&self) -> bool {
+        !self.monochrome && !self.chroma_444
+    }
+
+    #[inline]
+    pub(crate) fn bypass(&self, qp_y: i32, qp_bd_offset: i32) -> bool {
+        self.transform_bypass && qp_y + qp_bd_offset == 0
+    }
+}
+
 use crate::dpb::{DecodedPicture, PictureStructure};
 use crate::intra_pred::{
     predict_chroma, predict_intra_16x16, predict_intra_4x4, predict_intra_8x8,
@@ -152,10 +166,14 @@ impl<P: Pixel> SliceContext<'_, P> {
                 }
             }
         }
-        let (cx, ch) = (mb_x / 2, 16 >> self.chroma_shift_y());
+        let (cx, cw, ch) = (
+            mb_x >> self.chroma_shift_x(),
+            16 >> self.chroma_shift_x(),
+            16 >> self.chroma_shift_y(),
+        );
         for plane in 0..2 {
             for r in 0..ch {
-                for c in 0..8 {
+                for c in 0..cw {
                     let v = if monochrome {
                         P::MID
                     } else {
@@ -176,6 +194,13 @@ impl<P: Pixel> SliceContext<'_, P> {
         Ok(())
     }
 
+    pub(crate) fn mark_pcm_nc(&mut self, mb_idx: usize) {
+        let chroma = if self.chroma_444() { 16 } else { 8 };
+        self.nc_luma[mb_idx * 16..][..16].fill(16);
+        self.nc_cb[mb_idx * chroma..][..chroma].fill(16);
+        self.nc_cr[mb_idx * chroma..][..chroma].fill(16);
+    }
+
     #[inline]
     pub(crate) fn next_qp(&self, delta: i32) -> i32 {
         let o = P::QP_BD_OFFSET;
@@ -192,6 +217,34 @@ impl<P: Pixel> SliceContext<'_, P> {
                 "mb_qp_delta out of range",
             )),
         }
+    }
+
+    #[inline]
+    pub(crate) fn sample_plane(&self, plane: usize) -> &[u8] {
+        match plane {
+            0 => &self.frame.y,
+            1 => &self.frame.u,
+            _ => &self.frame.v,
+        }
+    }
+
+    #[inline]
+    pub(crate) fn sample_plane_mut(&mut self, plane: usize) -> &mut [u8] {
+        match plane {
+            0 => &mut self.frame.y,
+            1 => &mut self.frame.u,
+            _ => &mut self.frame.v,
+        }
+    }
+
+    #[inline]
+    pub(crate) fn chroma_444(&self) -> bool {
+        self.frame.chroma_format == crate::decoder::ChromaFormat::Yuv444
+    }
+
+    #[inline]
+    pub(crate) fn chroma_shift_x(&self) -> usize {
+        self.frame.chroma_format.shift_x() as usize
     }
 
     #[inline]
@@ -219,7 +272,7 @@ impl<P: Pixel> SliceContext<'_, P> {
 
     pub(crate) fn set_mb_layout(&mut self, mb_idx: usize, mb_x: usize, mb_y: usize) {
         let w = self.stride;
-        let cw = (self.width / 2) as usize;
+        let cw = (self.width as usize) >> self.chroma_shift_x();
         let sy = self.chroma_shift_y();
         if self.mbaff && self.mb_field_decoding[mb_idx / 2] {
             let pair_row = (mb_idx / 2) / self.mb_width as usize;
@@ -255,7 +308,7 @@ impl<P: Pixel> SliceContext<'_, P> {
             let ref_is_bottom = is_bottom ^ (ref_idx % 2 != 0);
             let ref_y_off = if ref_is_bottom { ref_width } else { 0 };
             let mc_cy = (pair_row * 16) >> self.chroma_shift_y();
-            let cw = ref_width / 2;
+            let cw = ref_width >> self.chroma_shift_x();
             let c_ref_stride = cw * 2;
             let c_ref_off = if ref_is_bottom { cw } else { 0 };
             (mc_y, ref_stride, ref_y_off, mc_cy, c_ref_stride, c_ref_off)
@@ -265,7 +318,7 @@ impl<P: Pixel> SliceContext<'_, P> {
                 ref_width,
                 0,
                 mb_y >> self.chroma_shift_y(),
-                ref_width / 2,
+                ref_width >> self.chroma_shift_x(),
                 0,
             )
         }
@@ -1027,6 +1080,7 @@ impl<P: Pixel> SliceContext<'_, P> {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn reconstruct_luma_8x8_block(
         &mut self,
+        plane: usize,
         i8x8: usize,
         mb_x: usize,
         pred_mode: u8,
@@ -1046,7 +1100,7 @@ impl<P: Pixel> SliceContext<'_, P> {
             let mut buf = [P::default(); 16];
             let above_row = above_base - self.ly_stride;
             for (i, b) in buf.iter_mut().enumerate().take(8) {
-                *b = P::load(&self.frame.y, above_row + px + i);
+                *b = P::load(self.sample_plane(plane), above_row + px + i);
             }
             let has_tr = if row_off == 0 {
                 if px + 8 < (mb_x + 16).min(self.stride) {
@@ -1062,7 +1116,7 @@ impl<P: Pixel> SliceContext<'_, P> {
             if has_tr {
                 for i in 0..8 {
                     let col = (px + 8 + i).min(self.stride - 1);
-                    buf[8 + i] = P::load(&self.frame.y, above_row + col);
+                    buf[8 + i] = P::load(self.sample_plane(plane), above_row + col);
                 }
             } else {
                 let last = buf[7];
@@ -1078,7 +1132,7 @@ impl<P: Pixel> SliceContext<'_, P> {
             let mut buf = [P::default(); 8];
             for (i, b) in buf.iter_mut().enumerate() {
                 *b = P::load(
-                    &self.frame.y,
+                    self.sample_plane(plane),
                     self.ly_offset + (row_off + i) * self.ly_stride + px - 1,
                 );
             }
@@ -1094,7 +1148,10 @@ impl<P: Pixel> SliceContext<'_, P> {
                 || (row_off == 0 && col_off > 0 && above_mb_avail)
                 || (row_off == 0 && col_off == 0 && above_left_mb_avail));
         let above_left_val = if al_avail {
-            Some(P::load(&self.frame.y, above_base - self.ly_stride + px - 1))
+            Some(P::load(
+                self.sample_plane(plane),
+                above_base - self.ly_stride + px - 1,
+            ))
         } else {
             None
         };
@@ -1111,10 +1168,14 @@ impl<P: Pixel> SliceContext<'_, P> {
             has_topright,
             &mut pred,
         );
-        crate::residual::put_pred_residual(
-            &mut self.frame.y,
+        let (off, stride) = (
             self.ly_offset + row_off * self.ly_stride + px,
             self.ly_stride,
+        );
+        crate::residual::put_pred_residual(
+            self.sample_plane_mut(plane),
+            off,
+            stride,
             &pred,
             8,
             &luma_residual[row_off * 16 + col_off..],
@@ -1126,13 +1187,15 @@ impl<P: Pixel> SliceContext<'_, P> {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn reconstruct_luma_4x4_block(
         &mut self,
+        plane: usize,
         px: usize,
         py: usize,
         mb_x: usize,
         mb_y: usize,
         blk: usize,
         pred_mode: u8,
-        block_coeffs: &[i32; 16],
+        res: &[i32],
+        res_stride: usize,
         above_mb_avail: bool,
         left_mb_avail: [bool; 2],
         above_left_mb_avail: bool,
@@ -1147,7 +1210,7 @@ impl<P: Pixel> SliceContext<'_, P> {
             let mut buf = [P::default(); 8];
             let above_row = above_base - self.ly_stride;
             for (i, b) in buf.iter_mut().enumerate().take(4) {
-                *b = P::load(&self.frame.y, above_row + px + i);
+                *b = P::load(self.sample_plane(plane), above_row + px + i);
             }
             let topright_avail = if local_row == 0 {
                 if px + 4 < (mb_x + 16).min(self.stride) {
@@ -1163,7 +1226,7 @@ impl<P: Pixel> SliceContext<'_, P> {
             if topright_avail {
                 for (i, b) in buf.iter_mut().enumerate().skip(4) {
                     let col = (px + i).min(self.stride - 1);
-                    *b = P::load(&self.frame.y, above_row + col);
+                    *b = P::load(self.sample_plane(plane), above_row + col);
                 }
             } else {
                 let last = buf[3];
@@ -1179,7 +1242,7 @@ impl<P: Pixel> SliceContext<'_, P> {
             let mut buf = [P::default(); 4];
             for (i, b) in buf.iter_mut().enumerate() {
                 *b = P::load(
-                    &self.frame.y,
+                    self.sample_plane(plane),
                     self.ly_offset + (local_row + i) * self.ly_stride + px - 1,
                 );
             }
@@ -1195,7 +1258,10 @@ impl<P: Pixel> SliceContext<'_, P> {
                 || (local_row == 0 && local_col > 0 && above_mb_avail)
                 || (local_row == 0 && local_col == 0 && above_left_mb_avail));
         let above_left_val = if al_avail {
-            Some(P::load(&self.frame.y, above_base - self.ly_stride + px - 1))
+            Some(P::load(
+                self.sample_plane(plane),
+                above_base - self.ly_stride + px - 1,
+            ))
         } else {
             None
         };
@@ -1208,14 +1274,18 @@ impl<P: Pixel> SliceContext<'_, P> {
             above_left_val,
             &mut pred,
         );
-        crate::residual::put_pred_residual(
-            &mut self.frame.y,
+        let (off, stride) = (
             self.ly_offset + local_row * self.ly_stride + px,
             self.ly_stride,
+        );
+        crate::residual::put_pred_residual(
+            self.sample_plane_mut(plane),
+            off,
+            stride,
             &pred,
             4,
-            block_coeffs,
-            4,
+            res,
+            res_stride,
             (4, 4),
         );
     }
@@ -1223,6 +1293,7 @@ impl<P: Pixel> SliceContext<'_, P> {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn reconstruct_luma_16x16(
         &mut self,
+        plane: usize,
         mb_x: usize,
         pred_mode: u8,
         luma_residual: &[i32; 256],
@@ -1232,20 +1303,23 @@ impl<P: Pixel> SliceContext<'_, P> {
     ) {
         let above: Option<[P; 16]> = (self.ly_offset >= self.ly_stride && above_avail).then(|| {
             core::array::from_fn(|x| {
-                P::load(&self.frame.y, self.ly_offset - self.ly_stride + mb_x + x)
+                P::load(
+                    self.sample_plane(plane),
+                    self.ly_offset - self.ly_stride + mb_x + x,
+                )
             })
         });
         let left: Option<[P; 16]> = (mb_x > 0 && left_avail).then(|| {
             core::array::from_fn(|y| {
                 P::load(
-                    &self.frame.y,
+                    self.sample_plane(plane),
                     self.ly_offset + y * self.ly_stride + mb_x - 1,
                 )
             })
         });
         let above_left = if mb_x > 0 && self.ly_offset >= self.ly_stride && above_left_avail {
             Some(P::load(
-                &self.frame.y,
+                self.sample_plane(plane),
                 self.ly_offset - self.ly_stride + mb_x - 1,
             ))
         } else {
@@ -1259,10 +1333,11 @@ impl<P: Pixel> SliceContext<'_, P> {
             above_left,
             &mut luma_pred,
         );
+        let (off, stride) = (self.ly_offset + mb_x, self.ly_stride);
         crate::residual::put_pred_residual(
-            &mut self.frame.y,
-            self.ly_offset + mb_x,
-            self.ly_stride,
+            self.sample_plane_mut(plane),
+            off,
+            stride,
             &luma_pred,
             16,
             luma_residual,

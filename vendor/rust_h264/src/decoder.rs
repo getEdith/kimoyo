@@ -22,22 +22,24 @@ pub enum ChromaFormat {
     #[default]
     Yuv420,
     Yuv422,
+    Yuv444,
 }
 
 impl ChromaFormat {
     pub(crate) fn from_idc(chroma_format_idc: u32) -> Self {
-        if chroma_format_idc == 2 {
-            ChromaFormat::Yuv422
-        } else {
-            ChromaFormat::Yuv420
+        match chroma_format_idc {
+            2 => ChromaFormat::Yuv422,
+            3 => ChromaFormat::Yuv444,
+            _ => ChromaFormat::Yuv420,
         }
     }
 
+    pub(crate) fn shift_x(self) -> u32 {
+        u32::from(self != ChromaFormat::Yuv444)
+    }
+
     pub(crate) fn shift_y(self) -> u32 {
-        match self {
-            ChromaFormat::Yuv420 => 1,
-            ChromaFormat::Yuv422 => 0,
-        }
+        u32::from(self == ChromaFormat::Yuv420)
     }
 }
 
@@ -71,7 +73,7 @@ impl Frame {
     }
 
     pub fn chroma_width(&self) -> u32 {
-        self.width / 2
+        self.width >> self.chroma_format.shift_x()
     }
 
     pub fn chroma_height(&self) -> u32 {
@@ -683,8 +685,14 @@ fn run_slice_px<P: Pixel>(
         pending.take().unwrap()
     } else {
         let chroma_format = ChromaFormat::from_idc(sps.chroma_format_idc);
-        let chroma_len =
-            ((coded_width / 2) * (coded_height >> chroma_format.shift_y())) as usize * P::BYTES;
+        let chroma_len = ((coded_width >> chroma_format.shift_x())
+            * (coded_height >> chroma_format.shift_y())) as usize
+            * P::BYTES;
+        let chroma_blocks = if chroma_format == ChromaFormat::Yuv444 {
+            16
+        } else {
+            8
+        };
         PictureState {
             frame: Frame {
                 width,
@@ -702,8 +710,8 @@ fn run_slice_px<P: Pixel>(
             nal_unit_type: plan.nal_unit_type,
             nal_ref_idc: plan.nal_ref_idc,
             nc_luma: vec![0u8; total_mbs * 16],
-            nc_cb: vec![0u8; total_mbs * 8],
-            nc_cr: vec![0u8; total_mbs * 8],
+            nc_cb: vec![0u8; total_mbs * chroma_blocks],
+            nc_cr: vec![0u8; total_mbs * chroma_blocks],
             mv_store_l0: vec![[0i16; 2]; total_mbs * 16],
             mv_store_l1: vec![[0i16; 2]; total_mbs * 16],
             ref_idx_store_l0: vec![-1i8; total_mbs * 16],
@@ -837,7 +845,7 @@ fn run_slice_px<P: Pixel>(
     let mbaff = header.mbaff_frame_flag;
     let mut mb_ly_stride = stride;
     let mut mb_ly_offset = 0usize;
-    let mut mb_lc_stride = (coded_width / 2) as usize;
+    let mut mb_lc_stride = (coded_width >> frame.chroma_format.shift_x()) as usize;
     let mut mb_lc_offset = 0usize;
 
     macro_rules! make_ctx {
@@ -901,6 +909,8 @@ fn run_slice_px<P: Pixel>(
         chroma_qp_index_offset: pps.chroma_qp_index_offset,
         second_chroma_qp_index_offset: pps.second_chroma_qp_index_offset,
         monochrome: sps.chroma_format_idc == 0,
+        chroma_444: sps.chroma_format_idc == 3,
+        transform_bypass: sps.qpprime_y_zero_transform_bypass_flag,
         ref_pic_list,
         ref_pic_list_l0: _ref_pic_list_l0,
         ref_pic_list_l1: _ref_pic_list_l1,
@@ -1183,7 +1193,7 @@ pub(crate) fn picture_meta(ps: &PictureState) -> PictureMeta {
         } else {
             crate::dpb::PictureStructure::Frame
         },
-        chroma_422: ps.frame.chroma_format == ChromaFormat::Yuv422,
+        chroma_format: ps.frame.chroma_format,
         sample_bytes: if ps.frame.bit_depth > 8 { 2 } else { 1 },
     }
 }
@@ -1445,11 +1455,14 @@ pub(crate) fn finish_output(
         {
             return None;
         }
-        let sy = ps.frame.chroma_format.shift_y();
-        let chroma_coded_w = coded_w / 2;
-        let chroma_w = display_w / 2;
+        let (sx, sy) = (
+            ps.frame.chroma_format.shift_x(),
+            ps.frame.chroma_format.shift_y(),
+        );
+        let chroma_coded_w = coded_w >> sx;
+        let chroma_w = display_w >> sx;
         let chroma_h = display_h >> sy;
-        let (cx0, cy0) = (x0 / 2, y0 >> sy);
+        let (cx0, cy0) = (x0 >> sx, y0 >> sy);
 
         if x0 == 0 && y0 == 0 && coded_w == display_w {
             ps.frame.y.truncate(display_w * display_h * bps);
@@ -1482,9 +1495,9 @@ pub(crate) fn finish_output(
             let mut y = vec![0u8; w * full_h];
             let chroma_format = field_frame.chroma_format;
             let sy = chroma_format.shift_y();
-            let mut u = vec![0u8; (w / 2) * (full_h >> sy)];
-            let mut v = vec![0u8; (w / 2) * (full_h >> sy)];
-            let cw = w / 2;
+            let cw = w >> chroma_format.shift_x();
+            let mut u = vec![0u8; cw * (full_h >> sy)];
+            let mut v = vec![0u8; cw * (full_h >> sy)];
 
             let ch = field_h >> sy;
             let field_ok = |f: &Frame| {
