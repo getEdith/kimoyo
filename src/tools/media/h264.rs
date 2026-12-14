@@ -21,7 +21,8 @@ pub const SIDE_MAX: usize = 8192;
 const PIXELS_MAX: usize = 8192 * 4352;
 const SAMPLE_MAX: u32 = 64 << 20;
 const MEMORY_BUDGET: usize = 2 << 30;
-const SUPPORTED: &str = "Baseline, Main, High, High 10 and High 4:2:2";
+const SUPPORTED: &str =
+    "Baseline, Main, High, High 10, High 4:2:2 and High 4:4:4, including lossless";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Orient {
@@ -255,6 +256,36 @@ impl Picture {
     fn from_frame(frame: Frame) -> Result<Self> {
         let width = frame.width as usize;
         let height = frame.height as usize;
+        if frame.chroma_format == ChromaFormat::Yuv444 {
+            fn plane(
+                data: &[u8],
+                wide: bool,
+                width: usize,
+                height: usize,
+            ) -> super::codecs::Plane<'_> {
+                super::codecs::Plane {
+                    samples: if wide {
+                        super::codecs::Samples::LittleEndian(data)
+                    } else {
+                        super::codecs::Samples::Bytes(data)
+                    },
+                    width,
+                    height,
+                    stride: width,
+                }
+            }
+            let wide = frame.bit_depth > 8;
+            return Ok(super::codecs::picture(
+                width,
+                height,
+                u32::from(frame.bit_depth),
+                &plane(&frame.y, wide, width, height),
+                Some((
+                    &plane(&frame.u, wide, width, height),
+                    &plane(&frame.v, wide, width, height),
+                )),
+            ));
+        }
         let (chroma_width, chroma_height) = (width.div_ceil(2), height.div_ceil(2));
         let decoded_chroma = (
             frame.chroma_width() as usize,
@@ -596,15 +627,9 @@ fn profile_name(profile: u8) -> String {
 }
 
 fn check_stream(info: &SpsInfo) -> Result<()> {
-    if !matches!(info.profile, 66 | 77 | 100 | 110 | 122) {
+    if !matches!(info.profile, 44 | 66 | 77 | 100 | 110 | 122 | 244) {
         return Err(unsupported(format!(
             "the video uses the H.264 {} profile, which no pure-Rust decoder Kimoyo includes can decode; H.264 {SUPPORTED} are supported",
-            profile_name(info.profile)
-        )));
-    }
-    if info.chroma_format > 2 {
-        return Err(unsupported(format!(
-            "the video uses H.264 4:4:4 chroma ({} profile), which no pure-Rust decoder Kimoyo includes can decode; H.264 {SUPPORTED} are supported",
             profile_name(info.profile)
         )));
     }
