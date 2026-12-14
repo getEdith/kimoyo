@@ -127,6 +127,7 @@ enum Stream {
     },
     Hevc(super::codecs::HevcConfig),
     Av1,
+    Vp8,
     Vp9,
     ProRes([u8; 4]),
     Mjpeg,
@@ -136,12 +137,13 @@ enum Engine {
     H264(Box<OrderedDecoder<usize>>, usize),
     Hevc(Box<super::codecs::Hevc>),
     Av1(Box<super::codecs::Av1>),
+    Vp8(Box<super::codecs::Vp8>),
     Vp9(Box<super::codecs::Vp9>),
     ProRes,
     Mjpeg,
 }
 
-pub const DECODABLE: &str = "H.264, HEVC (H.265), AV1, VP9, Apple ProRes and Motion JPEG";
+pub const DECODABLE: &str = "H.264, HEVC (H.265), AV1, VP8, VP9, Apple ProRes and Motion JPEG";
 
 pub fn decodable(codec: [u8; 4]) -> bool {
     matches!(
@@ -876,6 +878,15 @@ fn probe(path: &Path, video: &Track, stream: Stream) -> Result<Opened> {
                 format!("AV1 {name}"),
             )
         }
+        (Stream::Vp8, _) => (
+            Signal {
+                primaries: 2,
+                transfer: 2,
+                matrix: 6,
+            },
+            false,
+            "VP8".to_owned(),
+        ),
         (Stream::Vp9, _) => {
             read_sample(&mut file, &video.samples[0], &mut bytes)?;
             let info = filmcraft_vp9::keyframe_info(&bytes);
@@ -949,7 +960,6 @@ fn convert(ready: Vec<(Frame, usize)>, out: &mut Vec<(Picture, usize)>) -> Resul
 
 fn undecodable_reason(codec: [u8; 4]) -> &'static str {
     match &codec {
-        b"vp08" => "; no VP8 decoder is included",
         b"mp4v" => "; no MPEG-4 Part 2 (Xvid, DivX) decoder is included",
         _ => "",
     }
@@ -960,6 +970,7 @@ fn stream_name(stream: &Stream) -> &'static str {
         Stream::H264 { .. } => "H.264",
         Stream::Hevc(_) => "HEVC",
         Stream::Av1 => "AV1",
+        Stream::Vp8 => "VP8",
         Stream::Vp9 => "VP9",
         Stream::ProRes(_) => "ProRes",
         Stream::Mjpeg => "Motion JPEG",
@@ -1009,6 +1020,7 @@ fn engine(stream: &Stream) -> Result<Engine> {
                 anyhow!("the AV1 decoder could not start: {error}")
             })?))
         }
+        Stream::Vp8 => Engine::Vp8(Box::new(super::codecs::Vp8::new())),
         Stream::Vp9 => Engine::Vp9(Box::new(super::codecs::Vp9::new())),
         Stream::ProRes(_) => Engine::ProRes,
         Stream::Mjpeg => Engine::Mjpeg,
@@ -1043,6 +1055,10 @@ fn feed(
             Ok(out) => (out, None),
             Err(error) => (Vec::new(), Some(error.to_string())),
         },
+        Engine::Vp8(decoder) => match decoder.feed(bytes, index) {
+            Ok(out) => (out, None),
+            Err(error) => (Vec::new(), Some(error.to_string())),
+        },
         Engine::Vp9(decoder) => match decoder.feed(bytes, index) {
             Ok(out) => (out, None),
             Err(error) => (Vec::new(), Some(error.to_string())),
@@ -1070,7 +1086,7 @@ fn finish(engine: &mut Engine) -> Result<Vec<(Picture, usize)>> {
             .flush()
             .map_err(|error| unsupported(format!("the AV1 video could not be decoded: {error}"))),
         Engine::Vp9(decoder) => Ok(decoder.flush()),
-        Engine::ProRes | Engine::Mjpeg => Ok(Vec::new()),
+        Engine::Vp8(_) | Engine::ProRes | Engine::Mjpeg => Ok(Vec::new()),
     }
 }
 
@@ -1175,6 +1191,7 @@ impl Clip {
                 probe(path, video, Stream::Hevc(config))?
             }
             b"av01" => probe(path, video, Stream::Av1)?,
+            b"vp08" => probe(path, video, Stream::Vp8)?,
             b"vp09" => probe(path, video, Stream::Vp9)?,
             codec @ (b"apco" | b"apcs" | b"apcn" | b"apch" | b"ap4h" | b"ap4x") => {
                 probe(path, video, Stream::ProRes(*codec))?
@@ -1286,6 +1303,11 @@ impl Clip {
                     .is_some_and(rust_h265::NalUnitType::is_irap)
             }
             Stream::Av1 | Stream::ProRes(_) | Stream::Mjpeg => true,
+            Stream::Vp8 => {
+                let mut bytes = Vec::new();
+                read_sample(file, &sample, &mut bytes)?;
+                filmcraft_vp8::is_keyframe(&bytes)
+            }
             Stream::Vp9 => {
                 let mut bytes = Vec::new();
                 read_sample(file, &sample, &mut bytes)?;

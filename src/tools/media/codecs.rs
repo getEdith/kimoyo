@@ -367,6 +367,37 @@ impl Av1 {
     }
 }
 
+pub struct Vp8 {
+    decoder: filmcraft_vp8::Decoder,
+}
+
+impl Vp8 {
+    pub fn new() -> Self {
+        Self {
+            decoder: filmcraft_vp8::Decoder::new(),
+        }
+    }
+
+    pub fn feed(&mut self, sample: &[u8], index: usize) -> Result<Decoded, filmcraft_vp8::Error> {
+        let shown = self.decoder.decode(sample, index as i64)?;
+        Ok(shown
+            .map(|frame| {
+                (
+                    Picture {
+                        width: frame.width as usize,
+                        height: frame.height as usize,
+                        y: frame.y,
+                        u: frame.u,
+                        v: frame.v,
+                    },
+                    index,
+                )
+            })
+            .into_iter()
+            .collect())
+    }
+}
+
 pub struct Vp9 {
     decoder: filmcraft_vp9::Decoder,
 }
