@@ -444,9 +444,7 @@ fn video_stabilize(args: &Args) -> Result<Output> {
     }
     let position = &position;
     let color = clip.color;
-    let cap = h264::workers_cap();
-    let jobs = clip.range_jobs(&clip.order, cap, true)?;
-    let workers = clip.workers(jobs.len());
+    let (jobs, workers) = clip.segments(0, (clip.width, clip.height))?;
     let analyses = clip.run(&jobs, workers, &|_, frames: &mut Frames<'_>| {
         let mut analysis = Analysis {
             first: None,

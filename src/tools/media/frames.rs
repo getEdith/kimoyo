@@ -277,7 +277,7 @@ pub fn decode_frames<R: Send>(
         }
         jobs = split;
     }
-    clip.run(&jobs, clip.workers(jobs.len()), work)
+    clip.run(&jobs, clip.workers(jobs.len(), (0, 0)), work)
 }
 
 fn video_frames(args: &Args) -> Result<Output> {
