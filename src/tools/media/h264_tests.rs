@@ -248,6 +248,21 @@ fn fixture_in(dir: &Path) -> PathBuf {
 }
 
 #[test]
+fn lossless_444_streams_decode_to_the_exact_source_pictures() {
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let clip = Clip::open(&fixtures.join("tiny-h264-444.mp4")).unwrap();
+    assert_eq!(clip.profile(), "H.264 High 4:4:4 Predictive");
+    let lossless = decode_all(&fixtures.join("tiny-h264-444.mp4"));
+    let source = decode_all(&fixtures.join("tiny-h264.mp4"));
+    assert_eq!(lossless.len(), 4);
+    for ((index, picture), (_, expected)) in lossless.iter().zip(&source) {
+        assert_eq!(picture.y, expected.y, "frame {index} luma");
+        assert_eq!(picture.u, expected.u, "frame {index} cb");
+        assert_eq!(picture.v, expected.v, "frame {index} cr");
+    }
+}
+
+#[test]
 fn fixture_round_trips_through_the_decoder() {
     let dir = tempfile::tempdir().unwrap();
     let path = fixture_in(dir.path());
@@ -678,16 +693,16 @@ fn unsupported_streams_are_refused_up_front() {
     );
     assert!(message.contains("avcC"), "{message}");
     let (data, samples, mut avcc) = encoded();
-    avcc[1] = 244;
+    avcc[1] = 118;
     let sps_at = 8;
-    avcc[sps_at + 1] = 244;
-    let odd = dir.path().join("444.mp4");
+    avcc[sps_at + 1] = 118;
+    let odd = dir.path().join("mvc.mp4");
     write(&odd, avcc, &data, samples, None, false);
     let message = invalid_message(
         "video-thumbnails",
         json!({ "input": odd, "output": dir.path().join("t.jpg") }),
     );
-    assert!(message.contains("High 4:4:4 Predictive"), "{message}");
+    assert!(message.contains("Multiview High"), "{message}");
     let text = dir.path().join("notes.mp4");
     std::fs::write(&text, b"plain text").unwrap();
     invalid_message("video-compress", json!({ "input": text }));

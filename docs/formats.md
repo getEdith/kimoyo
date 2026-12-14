@@ -151,7 +151,7 @@ Not supported: decoding WMA, AC-3, DTS, hybrid WavPack and the other formats in 
 
 ## Video
 
-Video tools read MP4, MOV, M4V, 3GP, fragmented MP4 (fMP4, DASH, CMAF), MKV, WebM and AVI. Tools that decode frames handle H.264 (Baseline, Main, High, High 10, High 4:2:2), HEVC (Main, Main 10, 4:2:0 and 4:4:4), AV1, VP9 (profiles 0 to 3) and Apple ProRes (422 Proxy to 4444 XQ). Output video is always H.264 in MP4 or MOV.
+Video tools read MP4, MOV, M4V, 3GP, fragmented MP4 (fMP4, DASH, CMAF), MKV, WebM and AVI. Tools that decode frames handle H.264 (Baseline, Main, High, High 10, High 4:2:2 and High 4:4:4, including lossless), HEVC (Main, Main 10, 4:2:0 and 4:4:4), AV1, VP9 (profiles 0 to 3) and Apple ProRes (422 Proxy to 4444 XQ). Output video is always H.264 in MP4 or MOV.
 
 | Tool | Input | Output |
 | --- | --- | --- |
@@ -165,7 +165,7 @@ Video tools read MP4, MOV, M4V, 3GP, fragmented MP4 (fMP4, DASH, CMAF), MKV, Web
 
 The lossless tools copy MKV and WebM tracks into MP4 when MP4 can hold them: H.264, HEVC, AV1, MPEG-4 Part 2, AAC, Opus, FLAC, MP3 and 16-bit PCM. VP9, VP8, Vorbis, AC-3 and every AVI track are refused with a message that says to re-encode instead.
 
-Not supported: decoding MPEG-4 Part 2 (Xvid, DivX), VP8, H.264 High 4:4:4 and Motion JPEG, writing any codec other than H.264, and writing MKV, WebM or AVI. Files with no `moov` index (a recording that was cut off) are refused as unsupported input.
+Not supported: decoding MPEG-4 Part 2 (Xvid, DivX), VP8 and Motion JPEG, writing any codec other than H.264, and writing MKV, WebM or AVI. Files with no `moov` index (a recording that was cut off) are refused as unsupported input.
 
 ## Data
 
