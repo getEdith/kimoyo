@@ -120,11 +120,7 @@ pub struct Signal {
 }
 
 enum Stream {
-    H264 {
-        avcc: Vec<u8>,
-        length_size: usize,
-        info: SpsInfo,
-    },
+    H264 { avcc: Vec<u8>, length_size: usize },
     Hevc(super::codecs::HevcConfig),
     Av1,
     Vp9,
@@ -802,11 +798,7 @@ fn open_h264(path: &Path, video: &Track) -> Result<Opened> {
             matrix: info.matrix,
         },
         color: Color::new(info.matrix, info.full_range, coded.1),
-        stream: Stream::H264 {
-            avcc,
-            length_size,
-            info,
-        },
+        stream: Stream::H264 { avcc, length_size },
     })
 }
 
@@ -968,16 +960,8 @@ fn stream_name(stream: &Stream) -> &'static str {
 
 fn engine(stream: &Stream) -> Result<Engine> {
     Ok(match stream {
-        Stream::H264 {
-            avcc,
-            info,
-            length_size,
-        } => {
-            let depth = info
-                .max_reorder_frames
-                .map_or(16, |frames| frames as usize + 2)
-                .clamp(2, 16);
-            let mut decoder: OrderedDecoder<usize> = OrderedDecoder::with_max_depth(depth);
+        Stream::H264 { avcc, length_size } => {
+            let mut decoder: OrderedDecoder<usize> = OrderedDecoder::with_max_depth(1);
             let config = if avcc.is_empty() {
                 None
             } else {

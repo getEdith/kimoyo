@@ -247,7 +247,6 @@ pub struct SpsInfo {
     pub transfer: u8,
     pub matrix: u8,
     pub chroma_location: u32,
-    pub max_reorder_frames: Option<u32>,
 }
 
 pub fn parse_sps_info(nal: &NalUnit<'_>) -> Result<SpsInfo, DecodeError> {
@@ -287,6 +286,5 @@ pub fn parse_sps_info(nal: &NalUnit<'_>) -> Result<SpsInfo, DecodeError> {
         transfer: sps.transfer_characteristics,
         matrix: sps.matrix_coefficients,
         chroma_location: sps.chroma_sample_loc_type_top_field,
-        max_reorder_frames: sps.max_num_reorder_frames,
     })
 }
