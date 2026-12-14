@@ -96,3 +96,17 @@ plugin manifest and `docs/tools/catalog.json`, commits `Release vX.Y.Z` to
 `release:major` for a bigger bump. A version already set in `Cargo.toml` that
 has no tag yet is released as is. Rebuild an existing tag with the workflow's
 manual run.
+
+The Release workflow does not push the Homebrew formula or the Scoop
+manifest. `pulkitxm/homebrew-tap` and `pulkitxm/scoop-bucket` each run an
+hourly `update.yml` that copies `kimoyo.rb` or `kimoyo.json` from the latest
+release, but GitHub often delays those scheduled runs by many hours. After
+every release, run both by hand:
+
+```sh
+pukbot workflow dispatch --repo pulkitxm/homebrew-tap --ref main update.yml --watch
+pukbot workflow dispatch --repo pulkitxm/scoop-bucket --ref main update.yml --watch
+```
+
+Then check that `Formula/kimoyo.rb` in the tap and `bucket/kimoyo.json` in the
+bucket name the new version.
