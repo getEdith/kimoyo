@@ -1,5 +1,7 @@
+mod ac3;
 mod alac;
 mod analyze;
+mod ape;
 mod arrange;
 mod avi;
 mod avi_movie;
@@ -14,7 +16,9 @@ mod demux;
 mod denoise;
 mod detect;
 mod dsp;
+mod dts;
 mod edit;
+mod elementary;
 mod encode;
 mod filter;
 #[cfg(test)]
@@ -35,6 +39,7 @@ mod mkv;
 mod mp4;
 mod mux;
 mod overlay;
+mod planar;
 mod reencode;
 mod retime;
 mod sequence;

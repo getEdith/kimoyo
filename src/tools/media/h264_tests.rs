@@ -889,3 +889,61 @@ fn odd_sized_sources_reencode_to_even_upright_pictures() {
         }
     }
 }
+
+#[test]
+fn in_band_h264_with_size_changes_reencodes_to_the_dominant_size() {
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let dir = tempfile::tempdir().unwrap();
+    let cases = [
+        ("video-compress", json!({})),
+        ("video-resize", json!({ "width": 64 })),
+        ("video-reverse", json!({})),
+        ("video-fps", json!({ "fps": 10 })),
+    ];
+    let sources = [
+        ("chrome-h264.webm", (128, 72), 40, 1.6, 20),
+        ("annexb-h264.avi", (96, 72), 20, 0.8, 0),
+    ];
+    for (source, size, frames, seconds, sample) in sources {
+        let input = fixtures.join(source);
+        let clip = Clip::open(&input).unwrap();
+        assert_eq!((clip.width, clip.height), size, "{source}");
+        assert_eq!(clip.order.len(), frames, "{source}");
+        assert!((clip.duration() - seconds).abs() < 0.05, "{source}");
+        let decoded = decode_all(&input);
+        assert_eq!(decoded.len(), frames, "{source}");
+        assert!(
+            decoded
+                .iter()
+                .all(|(_, picture)| (picture.width, picture.height) == size),
+            "{source}"
+        );
+        assert!(red_corner(&decoded[sample].1), "{source}");
+        for (position, (tool, extra)) in cases.iter().enumerate() {
+            let mut args = extra.as_object().cloned().unwrap();
+            args.insert("input".to_owned(), json!(input));
+            let target = dir.path().join(format!("{position}-{source}.mp4"));
+            args.insert("output".to_owned(), json!(target));
+            ok(tool, Value::Object(args));
+            let clip = Clip::open(&target).unwrap();
+            assert!(
+                (clip.duration() - seconds).abs() < 0.08,
+                "{source} {tool}: {}",
+                clip.duration()
+            );
+            if *tool != "video-resize" {
+                assert_eq!((clip.width, clip.height), size, "{source} {tool}");
+            }
+        }
+    }
+    let first = &decode_all(&fixtures.join("chrome-h264.webm"))[0].1;
+    let luma = |x: usize, y: usize| first.y[y * first.width + x];
+    assert!(luma(4, 36) < 24, "the narrower first frame is pillarboxed");
+    assert!(red_corner_at(first, 16), "and keeps its aspect ratio");
+}
+
+fn red_corner_at(picture: &Picture, x: usize) -> bool {
+    let chroma = picture.width.div_ceil(2);
+    let column = x / 2 + 2;
+    picture.v[2 * chroma + column] > 180
+}

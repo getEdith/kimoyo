@@ -38,6 +38,8 @@ function round(value) {
   return Math.round(value * 10) / 10;
 }
 
+const WAVEFORM_BYTES = 256 * 1024 * 1024;
+
 function clock(seconds) {
   if (!Number.isFinite(seconds)) return "0:00.0";
   const minutes = Math.floor(seconds / 60);
@@ -1423,6 +1425,7 @@ function setupMediaWorkspace() {
   const decode = async (file, mine) => {
     peaks = null;
     drawWave();
+    if (file.size > WAVEFORM_BYTES) return;
     try {
       const AudioContextClass = window.AudioContext || window.webkitAudioContext;
       const context = new AudioContextClass();
@@ -1447,10 +1450,22 @@ function setupMediaWorkspace() {
     player = make(isVideo ? "video" : "audio", { src: url, controls: !isVideo, preload: "metadata", playsInline: true });
     screen.className = `screen${isVideo ? "" : " audio"}`;
     screen.replaceChildren(player);
-    player.addEventListener("loadedmetadata", () => {
+    const settle = () => {
       length = player.duration;
       drawSelection();
+      drawMarkers();
       status(`<b>${clock(length)}</b> long${isVideo && player.videoWidth ? ` · ${player.videoWidth} × ${player.videoHeight}` : ""}`);
+    };
+    player.addEventListener("loadedmetadata", () => {
+      if (Number.isFinite(player.duration)) return settle();
+      const found = () => {
+        if (!Number.isFinite(player.duration)) return;
+        player.removeEventListener("durationchange", found);
+        player.currentTime = 0;
+        settle();
+      };
+      player.addEventListener("durationchange", found);
+      player.currentTime = Number.MAX_SAFE_INTEGER;
     });
     player.addEventListener("timeupdate", () => {
       playhead.style.left = `${fraction(player.currentTime) * 100}%`;

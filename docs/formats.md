@@ -123,7 +123,11 @@ Decoding covers these codecs and containers. Every audio tool reads them, and ea
 | Vorbis | `.ogg`, `.webm`, `.mkv` | yes |
 | Opus | `.opus`, `.ogg`, `.webm`, `.mkv`, `.mp4`, `.caf` (iMessage audio messages) | yes |
 | WavPack (lossless, mono or stereo) | `.wv` | yes |
-| Hybrid (lossy) or multichannel WavPack, WMA, AC-3, DTS, Monkey's Audio, TTA, Musepack | `.wv`, `.wma`, `.ac3`, `.ape` and others | no, refused with an error that names the format |
+| AC-3 (Dolby Digital) and E-AC-3 (Dolby Digital Plus, up to 5.1) | `.ac3`, `.eac3`, `.ec3`, the audio track of `.mkv`, `.mp4`, `.mov` and `.avi` | yes |
+| DTS (Coherent Acoustics core, up to 5.1) | `.dts`, the audio track of `.mkv` and `.avi` | yes |
+| Monkey's Audio | `.ape` | yes |
+| TTA (True Audio) | `.tta` | yes |
+| Hybrid (lossy) or multichannel WavPack, WMA, Musepack | `.wv`, `.wma`, `.mpc` | no, refused with an error that names the format |
 
 Audio is trimmed to its exact length when the file records the encoder delay and padding in a CAF packet table or an M4A `iTunSMPB` tag, as files from Apple's encoders (for example `afconvert` and iTunes) do.
 
@@ -147,7 +151,7 @@ The output format comes from `--format` (`wav`, `flac`, `aiff`, `alac`, `mp3`, `
 
 [`audio-tags`](tools/media.md#audio-tags) reads and writes title, artist, album, album artist, genre, comment, year, track and cover art as ID3v2 (MP3, WAV, AIFF), MP4 ilst (M4A), Vorbis comments (FLAC, Ogg, Opus) and APE (WavPack).
 
-Not supported: decoding WMA, AC-3, DTS, hybrid WavPack and the other formats in the last row of the decoding table. MP3 holds at most 2 channels, AAC at most 6, and Opus and ALAC at most 8. FLAC and AIFF cannot hold 32-bit float samples, and ALAC output is 16-bit only. Writing CAF is not supported.
+Not supported: decoding WMA, Musepack, hybrid WavPack and the other formats in the last row of the decoding table. MP3 holds at most 2 channels, AAC at most 6, and Opus and ALAC at most 8. FLAC and AIFF cannot hold 32-bit float samples, and ALAC output is 16-bit only. Writing CAF is not supported.
 
 ## Video
 

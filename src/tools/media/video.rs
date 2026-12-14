@@ -1022,8 +1022,8 @@ fn extract_audio(args: &Args) -> Result<Output> {
             return Ok(output);
         }
     } else if let Some(kind) = copy_as.filter(|_| start == 0.0 && end.is_none()) {
-        let packets = Packets::open(&input)?;
-        if stream_copy::copyable(&packets, kind) {
+        let packets = Packets::open(&input).ok();
+        if let Some(packets) = packets.filter(|packets| stream_copy::copyable(packets, kind)) {
             check_output_ext(
                 args,
                 &[

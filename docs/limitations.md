@@ -15,17 +15,20 @@ Kimoyo reads MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM and AVI, and decodes 
 - `video-speed` with the default `--audio keep` decodes, time-stretches and writes the soundtrack as 16-bit PCM in a `.mov` file, so the file grows. `--audio drop` removes the soundtrack instead.
 - The lossless tools (`video-trim`, `mute-video`, `video-rotate`, `video-speed`, `video-concat`) always write MP4 or MOV. MKV and WebM tracks that MP4 cannot hold (VP9, VP8, Vorbis, AC-3) and every AVI track are refused; re-encode with `video-converter` when the video codec is decodable.
 - MKV tracks that use header compression or encryption (`ContentEncodings`) cannot be copied.
-- In AVI files, `extract-audio` reads MP3, PCM, ADPCM and ADTS AAC soundtracks only.
-- H.264 inside AVI is stored as a raw byte stream without an `avcC` configuration and is not decoded; `video-inspector` still reads it.
+- In AVI files, `extract-audio` reads MP3, PCM, ADPCM, ADTS AAC, AC-3 and DTS soundtracks only.
+- A video that changes size mid-stream, such as a browser screen recording of a resized window, is re-encoded at the size most of its frames use. Frames of another size are scaled to fit and centred on black bars, keeping their aspect ratio.
 - MP4 files that store sample sizes in compact `stz2` tables, and files with no `moov` index, such as a recording that was cut off, are refused.
 - There are no subtitle tools, and frame rate changes or burned-in text need re-encoding through tools that do not exist yet.
 
 ## Audio
 
-Decoding uses Symphonia with a pure-Rust Opus decoder, wavicle for WavPack and a small AVI reader, and covers WAV, MP3 (and MP1/MP2), AAC and M4A, ALAC, FLAC, Ogg Vorbis, Opus, lossless WavPack, AIFF, CAF and ADPCM, in WAV, AIFF, CAF, Ogg, MP4, MKV/WebM and AVI containers.
+Decoding uses Symphonia with pure-Rust decoders for Opus, AC-3 and E-AC-3, DTS, WavPack, Monkey's Audio and TTA, and a small AVI reader. It covers WAV, MP3 (and MP1/MP2), AAC and M4A, ALAC, FLAC, Ogg Vorbis, Opus, AC-3, E-AC-3, DTS, lossless WavPack, Monkey's Audio, TTA, AIFF, CAF and ADPCM, in WAV, AIFF, CAF, Ogg, MP4, MKV/WebM and AVI containers and as raw `.ac3`, `.eac3` and `.dts` streams.
 
-- WMA, AC-3, DTS, Monkey's Audio, TTA, Musepack, hybrid (lossy) WavPack and WavPack with more than two channels are not decoded. The error names the format, for example "MKV with AC-3 audio is not supported".
-- WavPack files are decoded in memory, up to 1 GB.
+- WMA, Musepack, hybrid (lossy) WavPack and WavPack with more than two channels are not decoded. The error names the format, for example "WMA (ASF) files are not supported". There is no public WMA specification to build a clean decoder from.
+- E-AC-3 decodes its 5.1 program: the extra channels of a 7.1 stream (a dependent substream) are dropped, and streams that use the adaptive hybrid transform or enhanced coupling are refused. Dolby Atmos (E-AC-3 JOC, TrueHD) plays as its 5.1 base.
+- DTS decodes the core stream up to 5.1: DTS-HD and DTS:X extensions (extra channels, 96 kHz, Master Audio lossless) are ignored, so a DTS-HD Master Audio track plays as its lossy core. DTS is not read from MP4.
+- AC-3 and DTS decoders use their own dither and rounding, so the output differs from other decoders by a small amount (typically 60 to 95 dB below the signal), as it does between any two AC-3 decoders.
+- WavPack and TTA files are decoded in memory, up to 1 GB.
 - Opus inside MKV or WebM can end with up to 20 ms of encoder padding, because the end trim is stored in a block element the demuxer does not read.
 - Lossy encoders are pure Rust ports or reimplementations: MP3 is constant bitrate only, AAC is AAC-LC only (no HE-AAC), and Vorbis uses a nominal bitrate rather than a quality level. Lossy output is re-encoded from the decoded audio, so converting between lossy formats adds a second generation of loss; use `extract-audio` to copy a matching stream instead.
 - AAC copied from MKV, WebM or AVI into M4A keeps the encoder priming (about 23 ms of silence at the start) when the source does not state it, and raw ADTS `.aac` output has no length information, so players may show a slightly longer duration.
