@@ -57,7 +57,7 @@ pub fn inverse(coefficients: &[i32; 64]) -> [i32; 64] {
 
 pub fn to_pixels(coefficients: &[i32; 64], target: &mut [u8], stride: usize) {
     let samples = inverse(coefficients);
-    for (row, chunk) in samples.chunks_exact(8).enumerate() {
+    for (row, chunk) in samples.as_chunks::<8>().0.iter().enumerate() {
         let start = row * stride;
         for (pixel, value) in target[start..start + 8].iter_mut().zip(chunk) {
             *pixel = (value + 128).clamp(0, 255) as u8;

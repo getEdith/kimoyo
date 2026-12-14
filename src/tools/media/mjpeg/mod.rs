@@ -370,7 +370,6 @@ pub fn decode(data: &[u8]) -> Result<Image> {
         position += 2;
         match marker {
             0xD9 => break,
-            0xD0..=0xD7 | 0x01 => {}
             0xC0 | 0xC1 => decoder.start_frame(segment(data, position)?)?,
             0xC2 => return Err(unsupported("progressive coding")),
             0xC3 => return Err(unsupported("lossless coding")),
@@ -401,6 +400,14 @@ pub fn decode(data: &[u8]) -> Result<Image> {
         .ok_or_else(|| anyhow!("the Motion JPEG frame has no image"))?;
     if !scanned {
         bail!("the Motion JPEG frame has no image data");
+    }
+    let rest = data.get(position..).unwrap_or_default();
+    let next = rest
+        .iter()
+        .position(|&byte| byte != 0)
+        .unwrap_or(rest.len());
+    if rest[next..].starts_with(&[0xFF, 0xD8]) {
+        return Err(unsupported("two interlaced fields per frame"));
     }
     Ok(Image {
         width: frame.width,
