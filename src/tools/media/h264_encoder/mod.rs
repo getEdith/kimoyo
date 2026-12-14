@@ -304,6 +304,7 @@ pub struct Encoder {
     refs: Vec<RefFrame>,
 
     rc: Option<RateControl>,
+    crf: Option<rc::CrfControl>,
 
     pending_qpo: Option<Vec<i32>>,
 
@@ -515,6 +516,10 @@ impl Encoder {
         }
         let sps = Sps::from_config(&cfg);
         let pps = Pps::from_config(&cfg);
+        let crf = cfg
+            .crf
+            .filter(|_| cfg.bitrate == 0)
+            .map(rc::CrfControl::new);
         let rc = (cfg.bitrate > 0).then(|| RateControl::new(cfg.bitrate, cfg.framerate, cfg.qp));
         let (cfg_w, cfg_h) = (cfg.width, cfg.height);
         let sps_nal = sps.to_nal();
@@ -528,6 +533,7 @@ impl Encoder {
             gop_index: 0,
             refs: Vec::new(),
             rc,
+            crf,
             pending_qpo: None,
             pending_aq_probe: None,
             la_queue: Vec::new(),
@@ -780,11 +786,14 @@ impl Encoder {
         } else {
             0.0
         };
-        let qp = match &self.rc {
-            Some(rc) => rc.pick_qp(is_idr, complexity),
+        let qp = match (&self.rc, &self.crf) {
+            (Some(rc), _) => rc.pick_qp(is_idr, complexity),
+            (None, Some(crf)) => crf.pick_qp(is_idr, self.cfg.i_qp_offset),
 
-            None if is_idr => (self.cfg.qp as i32 + self.cfg.i_qp_offset).clamp(0, 51) as u8,
-            None => self.cfg.qp,
+            (None, None) if is_idr => {
+                (self.cfg.qp as i32 + self.cfg.i_qp_offset).clamp(0, 51) as u8
+            }
+            (None, None) => self.cfg.qp,
         };
 
         let mut w = core::mem::take(&mut self.bw);
@@ -861,6 +870,14 @@ impl Encoder {
 
         if let Some(rc) = &mut self.rc {
             rc.update(is_idr, slice_bytes.len() * 8, qp, complexity);
+        }
+        if let Some(crf) = &mut self.crf {
+            crf.update(
+                is_idr,
+                slice_bytes.len() * 8,
+                qp,
+                frame.width * frame.height,
+            );
         }
         {
             let _g = rusty_h264_common::prof::scope(rusty_h264_common::prof::Stage::EncNal);
