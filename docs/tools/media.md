@@ -1475,7 +1475,7 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP9 or ProRes) in MP4, MOV, M4V, 3GP, MKV, WebM or AVI |
-| `quality` | one of: best, high, medium, low | no | `medium` | Target size: best keeps about 85% of the original video bitrate, high 70%, medium 50%, low 30% |
+| `quality` | one of: best, high, medium, low | no | `medium` | Picture quality: best, high, medium or low. Each level keeps a constant look and spends fewer bits on simple or static footage, such as screen recordings |
 | `bitrate` | integer, 100 to 100000 | no |  | Target video bitrate in kbit/s, instead of a quality level |
 | `max_resolution` | one of: original, 2160, 1440, 1080, 720, 480, 360 | no | `original` | Scale down so the shorter side is at most this many pixels |
 | `speed` | one of: fast, balanced, quality | no | `balanced` | Encoder effort: fast, balanced, or quality (slowest, smallest files) |
