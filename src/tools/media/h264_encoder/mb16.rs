@@ -255,6 +255,23 @@ fn sub8_rd_on() -> bool {
     })
 }
 
+const RD_SKIP_HEADER_BITS: f64 = 2.0;
+const RD_SKIP_LEVEL_SHIFT: i32 = 1;
+
+fn skip_shifts_level(sy: &[u8], stride: usize, mb_x: usize, mb_y: usize, pred: &[u8; 256]) -> bool {
+    (0..4).any(|quarter| {
+        let (qx, qy) = ((quarter % 2) * 8, (quarter / 2) * 8);
+        let mut sum = 0i32;
+        for dy in 0..8 {
+            let row = (mb_y * 16 + qy + dy) * stride + mb_x * 16 + qx;
+            for dx in 0..8 {
+                sum += i32::from(sy[row + dx]) - i32::from(pred[(qy + dy) * 16 + qx + dx]);
+            }
+        }
+        sum.abs() >= RD_SKIP_LEVEL_SHIFT * 64
+    })
+}
+
 fn plan_rate_bits(plan: &InterPlan, sub_types: [u8; 4]) -> f64 {
     #[inline(always)]
     fn add_levels<const N: usize>(r: &mut f64, b: &[i32; N]) {
@@ -9411,6 +9428,48 @@ pub(crate) fn encode_slice_data_cabac_p(
                         }
                         did_skip = true;
                     }
+                }
+            }
+
+            if !did_skip
+                && num_refs > 0
+                && fe.rd_skip
+                && fe.rd_skip_fast_t <= 0.0
+                && (fe.rd_skip_min_free == 0
+                    || (greedy_seen >= greedy_learn
+                        && greedy_free * 100 >= greedy_seen * fe.rd_skip_min_free as usize))
+            {
+                let mv_skip = fe.skip_mv(mb_x, mb_y);
+                let skip_y = fe.skip_predict_luma(refs, mb_x, mb_y, mv_skip);
+                let skip_cp = fe.skip_predict_chroma(refs, mb_x, mb_y, mv_skip);
+                let ssd_skip = fe.pred_ssd(&sy, &su, &sv, mb_x, mb_y, &skip_y, &skip_cp);
+                let j_coded = match inter.as_ref() {
+                    Some((mode, parts)) => {
+                        let subs = if *mode == 3 { inter_subs } else { [0u8; 4] };
+                        let mut snap = enc_scratch::take_snap_a();
+                        fe.save_mb_into(mb_x, mb_y, &mut snap);
+                        let plan = fe.plan_inter_mb(
+                            refs, &sy, &su, &sv, mb_x, mb_y, *mode, parts, None, subs,
+                        );
+                        let j = fe.mb_ssd(&sy, &su, &sv, mb_x, mb_y) as f64
+                            + lambda * (plan_rate_bits(&plan, subs) + RD_SKIP_HEADER_BITS);
+                        fe.load_mb(mb_x, mb_y, &snap);
+                        enc_scratch::put_snap_a(snap);
+                        j
+                    }
+                    None => {
+                        let (ssd, bits) = fe.trial_intra(&sy, &su, &sv, mb_x, mb_y, true);
+                        ssd as f64 + lambda * bits as f64
+                    }
+                };
+                if ssd_skip as f64 + lambda <= j_coded
+                    && !skip_shifts_level(&sy, fe.cw, mb_x, mb_y, &skip_y)
+                {
+                    fe.commit_skip(mb_x, mb_y, mv_skip, &skip_y, &skip_cp);
+                    if !fe.fast {
+                        fe.mb_was_skip[mb_idx] = true;
+                    }
+                    did_skip = true;
                 }
             }
 
