@@ -8,7 +8,7 @@ use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
 
 use super::h264_decoder::decoder::{ChromaFormat, Frame, OrderedDecoder};
 use super::h264_decoder::nal::{
-    NalUnitType, SpsInfo, parse_avcc, parse_avcc_config, parse_sps_info,
+    NalUnit, NalUnitType, SpsInfo, parse_annex_b, parse_avcc, parse_avcc_config, parse_sps_info,
 };
 use anyhow::{Context, Result, anyhow};
 use image::imageops::{self, FilterType};
@@ -450,6 +450,20 @@ impl Picture {
         self
     }
 
+    pub fn fitted(self, width: usize, height: usize) -> Result<Self> {
+        if (width, height) == (self.width, self.height) {
+            return Ok(self);
+        }
+        let scale = (width as f64 / self.width as f64).min(height as f64 / self.height as f64);
+        let inner = |side: usize, limit: usize| {
+            (((side as f64 * scale).round() as usize) & !1).clamp(2, limit)
+        };
+        let (inner_width, inner_height) = (inner(self.width, width), inner(self.height, height));
+        Ok(self
+            .scaled(inner_width, inner_height)?
+            .padded(width, height))
+    }
+
     pub fn scaled(self, width: usize, height: usize) -> Result<Self> {
         if (width, height) == (self.width, self.height) {
             return Ok(self);
@@ -669,30 +683,98 @@ struct Opened {
     color: Color,
 }
 
+const ANNEX_B: usize = 0;
+const PARAMETER_PEEK: u32 = 1024;
+
+fn h264_nals(data: &[u8], length_size: usize) -> Vec<NalUnit<'_>> {
+    if length_size == ANNEX_B {
+        parse_annex_b(data)
+    } else {
+        parse_avcc(data, length_size)
+    }
+}
+
+fn has_sps(nals: &[NalUnit<'_>]) -> bool {
+    nals.iter().any(|nal| nal.nal_unit_type == NalUnitType::Sps)
+}
+
+fn in_band_framing(first: &[u8]) -> Option<usize> {
+    if first.starts_with(&[0, 0, 1]) || first.starts_with(&[0, 0, 0, 1]) {
+        return has_sps(&parse_annex_b(first)).then_some(ANNEX_B);
+    }
+    [4, 2, 1]
+        .into_iter()
+        .find(|&size| has_sps(&parse_avcc(first, size)))
+}
+
+fn sps_size(data: &[u8], length_size: usize) -> Option<(usize, usize)> {
+    h264_nals(data, length_size)
+        .iter()
+        .find(|nal| nal.nal_unit_type == NalUnitType::Sps)
+        .and_then(|nal| parse_sps_info(nal).ok())
+        .map(|info| (info.width as usize, info.height as usize))
+}
+
+fn dominant_size(
+    file: &mut BufReader<File>,
+    video: &Track,
+    length_size: usize,
+    first: (usize, usize),
+) -> Result<(usize, usize)> {
+    let mut frames: HashMap<(usize, usize), usize> = HashMap::new();
+    let mut current = first;
+    let mut head = Vec::new();
+    for sample in &video.samples {
+        if sample.sync {
+            let peek = sample.size.min(PARAMETER_PEEK) as usize;
+            head.resize(peek, 0);
+            file.seek(SeekFrom::Start(sample.offset))?;
+            file.read_exact(&mut head).map_err(|_| {
+                invalid("the video is truncated: a frame runs past the end of the file")
+            })?;
+            if let Some(size) = sps_size(&head, length_size) {
+                check_size(size.0, size.1)?;
+                current = size;
+            }
+        }
+        *frames.entry(current).or_default() += 1;
+    }
+    Ok(frames
+        .into_iter()
+        .max_by_key(|&((width, height), count)| (count, width * height))
+        .map_or(first, |(size, _)| size))
+}
+
 fn open_h264(path: &Path, video: &Track) -> Result<Opened> {
-    let avcc = sample_entry(video)
+    let mut file = BufReader::new(File::open(path)?);
+    let mut first = Vec::new();
+    read_sample(&mut file, &video.samples[0], &mut first)?;
+    let stored = sample_entry(video)
         .and_then(|entry| entry.get(78..))
         .and_then(|children| child_box(children, *b"avcC"))
-        .map(<[u8]>::to_vec)
-        .ok_or_else(|| {
+        .map(<[u8]>::to_vec);
+    let (avcc, length_size, mut info) = if let Some(avcc) = stored {
+        let config = parse_avcc_config(&avcc)
+            .map_err(|error| unsupported(format!("the H.264 configuration is damaged: {error}")))?;
+        let info = config
+            .sps_nals
+            .first()
+            .map(parse_sps_info)
+            .transpose()
+            .map_err(|error| unsupported(format!("the H.264 parameters are damaged: {error}")))?;
+        let length_size = config.length_size;
+        (avcc, length_size, info)
+    } else {
+        let length_size = in_band_framing(&first).ok_or_else(|| {
             unsupported(
-                "the H.264 track has no decoder configuration (avcC); the file is damaged, or it stores H.264 as a raw byte stream (as AVI files do), which Kimoyo cannot decode",
+                "the H.264 track has no decoder configuration (avcC) and its first frame carries no sequence parameter set; the file is damaged",
             )
         })?;
-    let config = parse_avcc_config(&avcc)
-        .map_err(|error| unsupported(format!("the H.264 configuration is damaged: {error}")))?;
-    let length_size = config.length_size;
-    let mut info = config
-        .sps_nals
-        .first()
-        .map(parse_sps_info)
-        .transpose()
-        .map_err(|error| unsupported(format!("the H.264 parameters are damaged: {error}")))?;
+        (Vec::new(), length_size, None)
+    };
+    let in_band = has_sps(&h264_nals(&first, length_size));
     if info.is_none() {
-        let mut file = BufReader::new(File::open(path)?);
-        let mut bytes = Vec::new();
-        read_sample(&mut file, &video.samples[0], &mut bytes)?;
-        info = parse_avcc(&bytes, length_size)
+        info = h264_nals(&first, length_size)
             .iter()
             .find(|nal| nal.nal_unit_type == NalUnitType::Sps)
             .map(parse_sps_info)
@@ -701,8 +783,14 @@ fn open_h264(path: &Path, video: &Track) -> Result<Opened> {
     }
     let info = info.ok_or_else(|| unsupported("the H.264 track has no sequence parameter set"))?;
     check_stream(&info)?;
+    let first_size = (info.width as usize, info.height as usize);
+    let coded = if in_band {
+        dominant_size(&mut file, video, length_size, first_size)?
+    } else {
+        first_size
+    };
     Ok(Opened {
-        coded: (info.width as usize, info.height as usize),
+        coded,
         depth: info.coded_width as usize * info.coded_height as usize,
         profile: format!("H.264 {}", profile_name(info.profile)),
         signal: Signal {
@@ -710,7 +798,7 @@ fn open_h264(path: &Path, video: &Track) -> Result<Opened> {
             transfer: info.transfer,
             matrix: info.matrix,
         },
-        color: Color::new(info.matrix, info.full_range, info.height as usize),
+        color: Color::new(info.matrix, info.full_range, coded.1),
         stream: Stream::H264 {
             avcc,
             length_size,
@@ -877,10 +965,17 @@ fn engine(stream: &Stream) -> Result<Engine> {
                 .map_or(16, |frames| frames as usize + 2)
                 .clamp(2, 16);
             let mut decoder: OrderedDecoder<usize> = OrderedDecoder::with_max_depth(depth);
-            let config = parse_avcc_config(avcc).map_err(|error| {
-                unsupported(format!("the H.264 configuration is damaged: {error}"))
-            })?;
-            for nal in config.sps_nals.iter().chain(&config.pps_nals) {
+            let config = if avcc.is_empty() {
+                None
+            } else {
+                Some(parse_avcc_config(avcc).map_err(|error| {
+                    unsupported(format!("the H.264 configuration is damaged: {error}"))
+                })?)
+            };
+            for nal in config
+                .iter()
+                .flat_map(|config| config.sps_nals.iter().chain(&config.pps_nals))
+            {
                 drop(
                     decoder
                         .decode_nal_with_meta(nal, usize::MAX)
@@ -914,7 +1009,7 @@ fn feed(
     match engine {
         Engine::H264(decoder, length_size) => {
             let mut out = Vec::new();
-            for nal in parse_avcc(bytes, *length_size) {
+            for nal in h264_nals(bytes, *length_size) {
                 match decoder.decode_nal_with_meta(&nal, index) {
                     Ok(ready) => {
                         if let Err(error) = convert(ready, &mut out) {
@@ -1185,6 +1280,18 @@ impl Clip {
     }
 
     fn h264_idr(file: &mut BufReader<File>, sample: &Sample, length_size: usize) -> Result<bool> {
+        if length_size == ANNEX_B {
+            let mut bytes = Vec::new();
+            read_sample(file, sample, &mut bytes)?;
+            return Ok(parse_annex_b(&bytes)
+                .iter()
+                .find_map(|nal| match nal.nal_unit_type {
+                    NalUnitType::SliceIdr => Some(true),
+                    NalUnitType::Slice => Some(false),
+                    _ => None,
+                })
+                .unwrap_or(false));
+        }
         let mut position = sample.offset;
         let end = sample.offset + u64::from(sample.size);
         let mut head = [0u8; 5];
@@ -1388,12 +1495,7 @@ impl Clip {
         tx: &SyncSender<Result<(usize, Picture)>>,
     ) -> Result<bool> {
         for (picture, index) in ready {
-            if (picture.width, picture.height) != self.coded {
-                return Err(unsupported(format!(
-                    "the video changes size mid-stream ({}x{} to {}x{}), which is not supported",
-                    self.coded.0, self.coded.1, picture.width, picture.height
-                )));
-            }
+            let picture = picture.fitted(self.coded.0, self.coded.1)?;
             for (index, picture) in queue.push(index, picture) {
                 if tx.send(Ok((index, picture.oriented(self.orient)))).is_err() {
                     return Ok(false);
