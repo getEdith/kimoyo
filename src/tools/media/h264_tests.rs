@@ -836,6 +836,39 @@ fn red_corner(picture: &Picture) -> bool {
 }
 
 #[test]
+fn motion_jpeg_decodes_the_same_from_avi_mov_and_mkv() {
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let expected = std::fs::read(fixtures.join("tiny-mjpeg-luma.raw")).unwrap();
+    let mut first = None;
+    for name in ["tiny-mjpeg.avi", "tiny-mjpeg.mov", "tiny-mjpeg.mkv"] {
+        let path = fixtures.join(name);
+        let clip = Clip::open(&path).unwrap();
+        assert_eq!(clip.profile(), "Motion JPEG", "{name}");
+        assert_eq!((clip.width, clip.height), (65, 49), "{name}");
+        let frames = decode_all(&path);
+        assert_eq!(frames.len(), 3, "{name}");
+        assert_eq!(frames[0].1.y.len(), expected.len(), "{name}");
+        assert!(
+            frames[0]
+                .1
+                .y
+                .iter()
+                .zip(&expected)
+                .all(|(decoded, reference)| decoded.abs_diff(*reference) <= 1),
+            "{name} luma is more than 1 away from the reference"
+        );
+        let pictures: Vec<_> = frames
+            .iter()
+            .map(|(_, picture)| (picture.y.clone(), picture.u.clone(), picture.v.clone()))
+            .collect();
+        match &first {
+            Some(first) => assert_eq!(first, &pictures, "{name}"),
+            None => first = Some(pictures),
+        }
+    }
+}
+
+#[test]
 fn odd_sized_sources_reencode_to_even_upright_pictures() {
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
     let dir = tempfile::tempdir().unwrap();

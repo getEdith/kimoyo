@@ -497,3 +497,31 @@ pub fn prores_name(codec: [u8; 4]) -> &'static str {
         _ => "ProRes 422",
     }
 }
+
+fn mjpeg_plane(plane: &super::mjpeg::Plane) -> Plane<'_> {
+    Plane {
+        samples: Samples::Bytes(&plane.data),
+        width: plane.width,
+        height: plane.height,
+        stride: plane.stride,
+    }
+}
+
+pub fn mjpeg(sample: &[u8], index: usize) -> Result<(Picture, usize)> {
+    let image = super::mjpeg::decode(sample)?;
+    let planes: Vec<Plane<'_>> = image.planes.iter().map(mjpeg_plane).collect();
+    let chroma = match planes.as_slice() {
+        [_] => None,
+        [_, u, v] => Some((u, v)),
+        _ => {
+            return Err(anyhow!(
+                "the Motion JPEG video has {} color components; Kimoyo decodes grayscale and YCbCr",
+                planes.len()
+            ));
+        }
+    };
+    Ok((
+        picture(image.width, image.height, 8, &planes[0], chroma),
+        index,
+    ))
+}
