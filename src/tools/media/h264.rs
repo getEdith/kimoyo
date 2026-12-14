@@ -1550,13 +1550,18 @@ pub fn encode_segment(
     encode_pictures(&mut || frames.next(), settings, part, shape)
 }
 
+pub fn encoded_size(width: usize, height: usize) -> (usize, usize) {
+    ((width & !1).max(2), (height & !1).max(2))
+}
+
 pub fn encode_pictures(
     next: &mut dyn FnMut() -> Result<Option<(usize, Picture)>>,
     settings: &Settings,
     part: &Path,
     shape: &(dyn Fn(Picture) -> Result<Picture> + Sync),
 ) -> Result<Segment> {
-    let mut config = EncoderConfig::new(settings.width, settings.height);
+    let (width, height) = encoded_size(settings.width, settings.height);
+    let mut config = EncoderConfig::new(width, height);
     config.preset = settings.preset;
     config.qp = settings.qp;
     config.bitrate = settings.bitrate;
@@ -1585,15 +1590,15 @@ pub fn encode_pictures(
         pps: Vec::new(),
     };
     while let Some((index, picture)) = next()? {
-        let picture = shape(picture)?;
+        let picture = shape(picture)?.scaled(width, height)?;
         let planes = YuvPlanes::new(
-            settings.width,
-            settings.height,
+            width,
+            height,
             &picture.y,
             &picture.u,
             &picture.v,
-            settings.width,
-            settings.width / 2,
+            width,
+            width / 2,
         )
         .ok_or_else(|| anyhow!("internal error: a frame does not match the encoder size"))?;
         let unit = encoder
@@ -1815,6 +1820,8 @@ pub fn audio_tracks(clip: &Clip, mov: bool) -> Result<Vec<OutTrack>> {
 }
 
 pub struct Written {
+    pub width: usize,
+    pub height: usize,
     pub frames: usize,
     pub duration: f64,
     pub bytes: u64,
@@ -1842,6 +1849,7 @@ pub fn write_timed(
     mov: bool,
     timing: &dyn Fn(usize) -> (f64, f64),
 ) -> Result<Written> {
+    let size = encoded_size(size.0, size.1);
     let first = segments
         .iter()
         .find(|segment| !segment.sps.is_empty())
@@ -1960,6 +1968,8 @@ pub fn write_timed(
     sources.extend(segments.iter().map(|segment| segment.part.as_path()));
     let bytes = mp4::write(&sources, target, &layout, &tracks, &[])?;
     Ok(Written {
+        width: size.0,
+        height: size.1,
         frames: tracks[0].samples.len(),
         duration: media as f64 / f64::from(timescale),
         bytes,

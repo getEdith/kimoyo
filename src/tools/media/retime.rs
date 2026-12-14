@@ -379,8 +379,8 @@ fn video_reverse(args: &Args) -> Result<Output> {
         json!({
             "frames": written.frames,
             "duration": (written.duration * 1000.0).round() / 1000.0,
-            "width": size.0,
-            "height": size.1,
+            "width": written.width,
+            "height": written.height,
             "audio": if with_audio { "reversed" } else { "none" },
             "reversed": true,
         }),
@@ -456,8 +456,8 @@ fn video_fps(args: &Args) -> Result<Output> {
             "frames": written.frames,
             "source_frames": clip.order.len(),
             "duration": (written.duration * 1000.0).round() / 1000.0,
-            "width": size.0,
-            "height": size.1,
+            "width": written.width,
+            "height": written.height,
         }),
     ))
 }

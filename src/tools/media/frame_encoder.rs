@@ -4,7 +4,7 @@ use anyhow::{Context, Result};
 use rusty_h264_common::YuvPlanes;
 use rusty_h264_encoder::{Encoder, EncoderConfig, Preset};
 
-use super::h264::{Picture, annexb_nals, avcc_record, bt709_colr, video_trak};
+use super::h264::{Picture, annexb_nals, avcc_record, bt709_colr, encoded_size, video_trak};
 use super::mp4::{self, GENERATED, Layout, Node, OutTrack, Sample};
 use super::soundtrack::aac_track;
 
@@ -23,6 +23,7 @@ pub(super) struct FrameEncoder {
 
 impl FrameEncoder {
     pub(super) fn new(width: usize, height: usize, fps: u32) -> Result<Self> {
+        let (width, height) = encoded_size(width, height);
         let mut config = EncoderConfig::new(width, height);
         config.qp = 22;
         config.bframes = 0;
@@ -47,6 +48,13 @@ impl FrameEncoder {
     }
 
     pub(super) fn push(&mut self, picture: &Picture) -> Result<()> {
+        let resized;
+        let picture = if (picture.width, picture.height) == (self.width, self.height) {
+            picture
+        } else {
+            resized = picture.clone().scaled(self.width, self.height)?;
+            &resized
+        };
         let planes = YuvPlanes::new(
             self.width,
             self.height,

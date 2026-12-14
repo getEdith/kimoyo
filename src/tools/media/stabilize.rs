@@ -563,8 +563,8 @@ fn video_stabilize(args: &Args) -> Result<Output> {
     Ok(Output::written(
         &[target],
         json!({
-            "width": width,
-            "height": height,
+            "width": written.width,
+            "height": written.height,
             "frames": written.frames,
             "duration": (written.duration * 1000.0).round() / 1000.0,
             "fps": (clip.fps() * 1000.0).round() / 1000.0,
