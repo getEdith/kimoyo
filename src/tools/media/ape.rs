@@ -18,7 +18,7 @@ pub struct ApeFrames {
 
 fn describe(error: &ApeError) -> String {
     match error {
-        ApeError::Io(error) => format!("it could not be read: {error}"),
+        ApeError::Io(_) => "the Monkey's Audio file is damaged or cut short".to_owned(),
         ApeError::InvalidFormat(reason) => format!("the Monkey's Audio file is damaged: {reason}"),
         ApeError::UnsupportedVersion(version) => {
             format!("Monkey's Audio version {version} is not supported")
