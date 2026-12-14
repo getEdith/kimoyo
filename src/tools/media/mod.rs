@@ -29,6 +29,7 @@ mod generate;
 mod grade;
 mod h264;
 mod h264_decoder;
+mod h264_encoder;
 #[cfg(test)]
 mod h264_tests;
 mod ima4;

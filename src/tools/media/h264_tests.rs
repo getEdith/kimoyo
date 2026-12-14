@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
+use super::h264_encoder::{Encoder, EncoderConfig, Preset};
 use rusty_h264_common::YuvPlanes;
-use rusty_h264_encoder::{Encoder, EncoderConfig, Preset};
 use serde_json::{Map, Value, json};
 
 use super::frames::{clock, parse_time};

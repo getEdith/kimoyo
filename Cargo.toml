@@ -174,8 +174,8 @@ rustls-rustcrypto = { version = "0.1.0-pre.0", default-features = false, feature
   "std",
   "tls12",
 ] }
-rusty_h264-common = { version = "0.17", default-features = false, features = ["std"] }
-rusty_h264-encoder = { version = "0.17", default-features = false, features = ["asm", "std"] }
+rusty_h264-accel = "0.17.4"
+rusty_h264-common = { version = "0.17", default-features = false, features = ["asm", "std"] }
 rusty_mp3 = { version = "1.2", default-features = false }
 ruzstd = { version = "0.9", default-features = false, features = ["hash", "std"] }
 serde = "1.0"
