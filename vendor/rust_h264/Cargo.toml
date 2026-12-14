@@ -1,0 +1,13 @@
+[package]
+name = "rust_h264"
+version = "0.6.1"
+edition = "2021"
+rust-version = "1.89"
+description = "Pure Rust H.264/AVC video decoder, vendored into Kimoyo with 4:4:4 and lossless decoding"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/roticv/rust_h264"
+publish = false
+
+[features]
+default = ["std"]
+std = []
