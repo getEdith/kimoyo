@@ -68,7 +68,7 @@ Hundreds of tool schemas would fill an agent's context window before it did any 
 
 ## Can it re-encode, resize or extract frames from video?
 
-Yes. Kimoyo reads MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM and AVI, decodes H.264, HEVC, AV1, VP9 and ProRes, and writes H.264. It extracts frames and thumbnails, makes GIFs, resizes, crops, compresses and converts, and still trims, mutes, rotates and changes speed without re-encoding. Decoding is software only, so it is slower than ffmpeg. MPEG-4 Part 2 (Xvid, DivX) and VP8 are not decoded. See [Limitations](limitations.md#video).
+Yes. Kimoyo reads MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM and AVI, decodes H.264, HEVC, AV1, VP8, VP9, ProRes and Motion JPEG, and writes H.264. It extracts frames and thumbnails, makes GIFs, resizes, crops, compresses and converts, and still trims, mutes, rotates and changes speed without re-encoding. Decoding is software only, so it is slower than ffmpeg. MPEG-4 Part 2 (Xvid, DivX) is not decoded. See [Limitations](limitations.md#video).
 
 ## Can it write MP3 or AAC?
 

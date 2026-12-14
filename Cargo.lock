@@ -1432,6 +1432,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "filmcraft-vp8"
+version = "0.9.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "24060c4863c8266f8bc524aa2d11d47e2e75e2f8f9da30d4b6c58bbf37d261de"
+dependencies = [
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "filmcraft-vp9"
 version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2757,6 +2766,7 @@ dependencies = [
  "fake",
  "filmcraft-ac3",
  "filmcraft-prores",
+ "filmcraft-vp8",
  "filmcraft-vp9",
  "flacenc",
  "flate2",

@@ -173,6 +173,15 @@ fn matroska_is_rewrapped_into_mp4_when_its_codecs_fit() {
         json!({ "input": text(&fixture("tiny-vp9.webm")), "start": 0.5, "output": text(&dir.path().join("x.mp4")) }),
     );
     assert!(refused.contains("V_VP9"), "{refused}");
+    let refused = unsupported(
+        "video-trim",
+        json!({ "input": text(&fixture("tiny-vp8.webm")), "start": 0.5, "output": text(&dir.path().join("y.mp4")) }),
+    );
+    assert!(refused.contains("V_VP8"), "{refused}");
+    assert!(
+        refused.contains("re-encode it with video-converter"),
+        "{refused}"
+    );
 }
 
 #[test]

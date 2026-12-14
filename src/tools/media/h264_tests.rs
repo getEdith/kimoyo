@@ -836,6 +836,32 @@ fn red_corner(picture: &Picture) -> bool {
 }
 
 #[test]
+fn vp8_decodes_exactly_like_the_reference_from_webm_mkv_and_avi() {
+    use sha2::{Digest, Sha256};
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    for name in ["tiny-vp8.webm", "tiny-vp8.mkv", "tiny-vp8.avi"] {
+        let path = fixtures.join(name);
+        let clip = Clip::open(&path).unwrap();
+        assert_eq!(clip.profile(), "VP8", "{name}");
+        assert_eq!((clip.width, clip.height), (65, 49), "{name}");
+        let frames = decode_all(&path);
+        assert_eq!(frames.len(), 24, "{name}");
+        let mut hash = Sha256::new();
+        for (_, picture) in &frames {
+            hash.update(&picture.y);
+            hash.update(&picture.u);
+            hash.update(&picture.v);
+        }
+        let expected: [u8; 32] = [
+            0xc9, 0x75, 0x0d, 0x0c, 0x54, 0x31, 0xb4, 0x7e, 0x94, 0x85, 0x2a, 0x37, 0x3f, 0xfb,
+            0xa9, 0x59, 0x02, 0x48, 0xab, 0xd5, 0x27, 0xc5, 0xa1, 0x0a, 0xa1, 0x1c, 0xf9, 0xda,
+            0x5d, 0xab, 0xf8, 0xc3,
+        ];
+        assert_eq!(hash.finalize().as_slice(), expected, "{name}");
+    }
+}
+
+#[test]
 fn motion_jpeg_decodes_the_same_from_avi_mov_and_mkv() {
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
     let expected = std::fs::read(fixtures.join("tiny-mjpeg-luma.raw")).unwrap();

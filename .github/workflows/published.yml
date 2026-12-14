@@ -99,6 +99,11 @@ jobs:
       - name: winget install
         shell: pwsh
         run: |
+          winget show --id Pulkitxm.Kimoyo --exact --accept-source-agreements --disable-interactivity | Out-Null
+          if ($LASTEXITCODE -ne 0) {
+            echo "::notice::Pulkitxm.Kimoyo is not in the WinGet catalogue yet; skipping the install check"
+            exit 0
+          }
           winget install --id Pulkitxm.Kimoyo --exact --accept-source-agreements --accept-package-agreements --disable-interactivity
           if ($LASTEXITCODE -ne 0) { exit 1 }
           & "$env:LOCALAPPDATA\\Microsoft\\WinGet\\Links\\kimoyo.exe" --version

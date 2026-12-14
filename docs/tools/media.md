@@ -1,13 +1,14 @@
 # Audio and video
 
-42 tools.
+58 tools.
 
 - [`audio-bpm`](#audio-bpm): Estimate the tempo of music in beats per minute
 - [`audio-channels`](#audio-channels): Mix to mono, duplicate to stereo, swap left and right, or extract one channel
 - [`audio-converter`](#audio-converter): Convert audio or a video's soundtrack between WAV, FLAC, AIFF, MP3, AAC (M4A), Opus and Ogg Vorbis, with a bitrate for lossy output, optionally resampled or remixed to mono or stereo; to trim, fade or copy a video's soundtrack without re-encoding, use extract-audio
+- [`audio-denoise`](#audio-denoise): Reduce steady background noise like hiss, hum and fan noise with a spectral noise gate that learns the noise floor
 - [`audio-fade`](#audio-fade): Add a fade-in and/or fade-out to an audio file
 - [`audio-filter`](#audio-filter): Filter or equalize audio: low-pass, high-pass, band-pass, notch, peaking and shelving EQ
-- [`audio-inspector`](#audio-inspector): Show an audio file's format, codec, duration, sample rate, channels, bit depth, bitrate, peak, RMS, loudness and tags
+- [`audio-inspector`](#audio-inspector): Show an audio file's format, codec, duration, sample rate, channels, bit depth, bitrate, peak, true peak, RMS, loudness, loudness range and tags
 - [`audio-joiner`](#audio-joiner): Join several audio files into one, with gaps or crossfades, resampling to a common rate
 - [`audio-loop`](#audio-loop): Repeat audio a number of times or until it fills a length, with optional gaps
 - [`audio-mix`](#audio-mix): Mix several audio files on top of each other, with a gain and start time for each
@@ -18,6 +19,7 @@
 - [`audio-split`](#audio-split): Split audio into parts of a fixed length, or at every pause
 - [`audio-tags`](#audio-tags): Read, write or clear the tags of MP3 (ID3v2), M4A/AAC (iTunes), FLAC, Ogg Vorbis, Opus, WAV, AIFF and WavPack files: title, artist, album, year, track, genre, comment and cover art
 - [`audio-tempo`](#audio-tempo): Change the tempo of audio while keeping its pitch (WSOLA time-stretch)
+- [`audio-to-video`](#audio-to-video): Turn an audio file into an MP4 video with a still picture or a moving waveform
 - [`audio-trimmer`](#audio-trimmer): Cut a section out of an audio file by start and end time, with optional fades
 - [`audio-volume`](#audio-volume): Make audio louder or quieter by a gain in dB, with optional fades
 - [`audio-waveform`](#audio-waveform): Render a waveform image (PNG or SVG) of an audio file
@@ -25,25 +27,39 @@
 - [`dtmf-generator`](#dtmf-generator): Generate telephone keypad (DTMF) tones for a number; a comma is a half-second pause
 - [`extract-audio`](#extract-audio): Extract the audio from an MP4, MOV, MKV, WebM or AVI video as WAV, FLAC, AIFF, MP3, AAC (M4A), Opus or Ogg Vorbis, copying the original stream when it already has that codec
 - [`frequency-sweep`](#frequency-sweep): Generate a sine sweep gliding between two frequencies, to test speakers and hearing
+- [`images-to-video`](#images-to-video): Make a slideshow MP4 from pictures, with crossfades and optional music
 - [`metronome`](#metronome): Generate an accurate metronome click track with accented downbeats, 30 to 260 BPM
 - [`mute-video`](#mute-video): Remove the audio from a video (MP4, MOV, MKV, WebM, AVI) losslessly into MP4 or MOV, without re-encoding
 - [`noise-generator`](#noise-generator): Generate white, pink or brown noise for focus, sleep or acoustic testing
-- [`normalize-audio`](#normalize-audio): Set the level so the loudest peak or the integrated loudness (LUFS) hits a target
+- [`normalize-audio`](#normalize-audio): Set the level so the loudest peak or the integrated loudness (LUFS) hits a target, or even out the loudness over time
 - [`remove-silence`](#remove-silence): Cut long pauses and silent starts and ends out of audio
 - [`reverse-audio`](#reverse-audio): Reverse audio so it plays backwards
 - [`tone-generator`](#tone-generator): Generate a sine, square, sawtooth or triangle tone at any frequency
-- [`video-compress`](#video-compress): Shrink a video (H.264, HEVC, AV1, VP9 or ProRes) by re-encoding it at a lower quality or bitrate, optionally at a smaller size
+- [`video-add-audio`](#video-add-audio): Put an audio file on a video, replacing its sound or mixed with it; the picture is copied
+- [`video-adjust`](#video-adjust): Change a video's brightness, contrast, saturation and gamma, and re-encode it as H.264
+- [`video-compress`](#video-compress): Shrink a video (H.264, HEVC, AV1, VP8, VP9, ProRes or Motion JPEG) by re-encoding it at a lower quality or bitrate, optionally at a smaller size
 - [`video-concat`](#video-concat): Join videos end to end losslessly into MP4 or MOV; every file must share the same codecs and encoding settings
-- [`video-converter`](#video-converter): Convert a video (H.264, HEVC, AV1, VP9 or ProRes in MP4, MOV, MKV, WebM or AVI) to H.264 MP4 or MOV (copying the audio losslessly), or to an animated GIF or WebP
-- [`video-crop`](#video-crop): Crop a video (H.264, HEVC, AV1, VP9 or ProRes) to a rectangle or an aspect ratio (1:1, 9:16, 4:5, 16:9) and re-encode it as H.264 MP4
-- [`video-frames`](#video-frames): Save frames of a video (H.264, HEVC, AV1, VP9 or ProRes) as PNG, JPEG or WebP images: every N seconds, at given times, or every Nth frame
+- [`video-converter`](#video-converter): Convert a video (H.264, HEVC, AV1, VP8, VP9, ProRes or Motion JPEG in MP4, MOV, MKV, WebM or AVI) to H.264 MP4 or MOV (copying the audio losslessly), or to an animated GIF or WebP
+- [`video-crop`](#video-crop): Crop a video (H.264, HEVC, AV1, VP8, VP9, ProRes or Motion JPEG) to a rectangle or an aspect ratio (1:1, 9:16, 4:5, 16:9) and re-encode it as H.264 MP4
+- [`video-denoise`](#video-denoise): Clean up grain and sensor noise in a video with a spatial and temporal denoiser that keeps edges, and re-encode it as H.264
+- [`video-fade`](#video-fade): Fade a video's picture in from black and out to black, fade its sound in and out at the sound's own ends, and re-encode it as H.264
+- [`video-fps`](#video-fps): Change a video's frame rate by repeating or dropping frames, keeping its length and sound
+- [`video-frames`](#video-frames): Save frames of a video (H.264, HEVC, AV1, VP8, VP9, ProRes or Motion JPEG) as PNG, JPEG or WebP images: every N seconds, at given times, or every Nth frame
 - [`video-inspector`](#video-inspector): Show a video's (MP4, MOV, MKV, WebM, AVI) duration, tracks, codecs, resolution, frame rate, bitrate, rotation and creation time
-- [`video-resize`](#video-resize): Scale a video (H.264, HEVC, AV1, VP9 or ProRes) to a new width, height or percentage and re-encode it as H.264 MP4
+- [`video-loop`](#video-loop): Repeat a video several times end to end, losslessly into MP4 or MOV
+- [`video-mux`](#video-mux): Put one file's picture and another file's sound together without re-encoding either: every packet, its timing, the encoder delay and the end padding are copied as they are
+- [`video-resize`](#video-resize): Scale a video (H.264, HEVC, AV1, VP8, VP9, ProRes or Motion JPEG) to a new width, height or percentage and re-encode it as H.264 MP4
+- [`video-reverse`](#video-reverse): Play a video backwards, re-encoded to H.264 MP4, with its sound reversed too
 - [`video-rotate`](#video-rotate): Rotate or mirror a video losslessly by setting its display matrix (MP4 or MOV output)
 - [`video-speed`](#video-speed): Speed up or slow down a video by rescaling its timestamps (MP4 or MOV output); the audio is time-stretched with its pitch kept
-- [`video-thumbnails`](#video-thumbnails): Make a contact sheet: a grid of evenly spaced frames from a video (H.264, HEVC, AV1, VP9 or ProRes), with their times
-- [`video-to-gif`](#video-to-gif): Turn a clip of a video (H.264, HEVC, AV1, VP9 or ProRes) into an animated GIF with an optimized palette, dithering and frame differencing
+- [`video-split`](#video-split): Split a video into parts of a fixed length or a set number of parts, losslessly into MP4 or MOV
+- [`video-stabilize`](#video-stabilize): Smooth out shaky handheld video: measures the camera's motion, smooths its path and moves each frame back onto it, like FFmpeg's deshake and vidstab
+- [`video-subtitles`](#video-subtitles): Burn SRT or WebVTT captions into a video's picture, or add them as a soft mov\_text subtitle track
+- [`video-thumbnails`](#video-thumbnails): Make a contact sheet: a grid of evenly spaced frames from a video (H.264, HEVC, AV1, VP8, VP9, ProRes or Motion JPEG), with their times
+- [`video-to-gif`](#video-to-gif): Turn a clip of a video (H.264, HEVC, AV1, VP8, VP9, ProRes or Motion JPEG) into an animated GIF with an optimized palette, dithering and frame differencing
 - [`video-trim`](#video-trim): Cut a clip out of a video (MP4, MOV, MKV, WebM, AVI) losslessly into MP4 or MOV, without re-encoding
+- [`video-volume`](#video-volume): Make a video's sound louder or quieter; the picture is copied and the audio re-encoded to AAC
+- [`video-watermark`](#video-watermark): Burn a text or image watermark into every frame of a video
 
 ## audio-bpm
 
@@ -204,6 +220,50 @@ Writes files.
 
 Aliases: `audio-to-wav`, `mp3-to-wav`, `m4a-to-wav`, `ogg-to-wav`, `flac-to-wav`, `aiff-to-wav`, `wav-to-flac`, `audio-to-flac`, `opus-to-wav`, `convert-to-mp3`, `audio-to-mp3`, `wav-to-mp3`, `flac-to-mp3`, `m4a-to-mp3`, `ogg-to-mp3`, `audio-to-aac`, `audio-to-m4a`, `audio-to-alac`, `flac-to-alac`, `caf-to-wav`, `wav-to-m4a`, `mp3-to-m4a`, `audio-to-opus`, `wav-to-opus`, `audio-to-ogg`, `wav-to-ogg`, `compress-audio`, `audio-resampler`.
 
+## audio-denoise
+
+Reduce steady background noise like hiss, hum and fan noise with a spectral noise gate that learns the noise floor
+
+Lower hiss by 20 dB:
+
+```bash
+kimoyo audio-denoise voice.wav -o out/clean.wav
+```
+
+Strong cleanup with a rumble cut:
+
+```bash
+kimoyo audio-denoise intro.wav --reduction-db 30 --highpass-hz 80 -o out/clean.flac
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "audio-denoise",
+  "arguments": {
+    "input": "voice.wav",
+    "output": "out/clean.wav"
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/AVI video |
+| `reduction_db` | number, 1 to 60 | no | `20` | How far to lower the noise, in dB; speech and music above the noise floor are kept |
+| `noise_floor_db` | number, -100 to -10 | no |  | Assume a fixed noise floor at this level in dBFS instead of measuring it from the quiet parts; levels follow FFmpeg afftdn's nf |
+| `highpass_hz` | number, 0 to 1000 | no | `0` | Also cut rumble below this frequency in Hz; 0 keeps the low end |
+| `format` | one of: wav, flac, aiff, alac, mp3, aac, m4a, opus, ogg | no |  | Output format: wav, flac, aiff or alac (Apple Lossless in M4A), mp3, aac/m4a (AAC in M4A), opus or ogg (Vorbis); defaults to the output file's extension, otherwise WAV |
+| `bits` | one of: auto, 16, 24, 32f | no | `auto` | Sample format; auto keeps the source depth where it can (16-bit for lossy sources) |
+| `bitrate` | integer, 8 to 512 | no |  | Bitrate in kbps for mp3, aac/m4a, opus and ogg output; defaults to 192 for MP3, 160 for AAC and Vorbis, 128 for Opus (stereo; half for mono) |
+| `output` | output path | no |  | Output audio file (.wav, .flac, .aiff, .mp3, .m4a, .aac, .opus or .ogg), or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
+
+Writes files.
+
+Aliases: `reduce-audio-noise`, `remove-background-noise`, `noise-reduction`, `denoise-audio`.
+
 ## audio-fade
 
 Add a fade-in and/or fade-out to an audio file
@@ -307,7 +367,7 @@ Aliases: `low-pass-filter`, `high-pass-filter`, `band-pass-filter`, `notch-filte
 
 ## audio-inspector
 
-Show an audio file's format, codec, duration, sample rate, channels, bit depth, bitrate, peak, RMS, loudness and tags
+Show an audio file's format, codec, duration, sample rate, channels, bit depth, bitrate, peak, true peak, RMS, loudness, loudness range and tags
 
 Inspect a WAV file:
 
@@ -813,6 +873,53 @@ Writes files.
 
 Aliases: `change-tempo`, `time-stretch`.
 
+## audio-to-video
+
+Turn an audio file into an MP4 video with a still picture or a moving waveform
+
+Make a video from a song and a cover:
+
+```bash
+kimoyo audio-to-video voice.wav --image photo.png -o out/song.mp4
+```
+
+A moving waveform for a podcast clip:
+
+```bash
+kimoyo audio-to-video voice.wav --width 1280 --height 720 --color '#D97757' -o out/wave.mp4
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "audio-to-video",
+  "arguments": {
+    "input": "voice.wav",
+    "image": "photo.png",
+    "output": "out/song.mp4"
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `input` | path to an existing file | yes |  | Audio file |
+| `image` | path to an existing file | no |  | Picture to show for the whole video; without it the video shows a moving waveform |
+| `width` | integer, 64 to 3840 | no | `1280` | Video width in pixels; a picture keeps its shape within it |
+| `height` | integer, 64 to 3840 | no |  | Video height in pixels; a picture is fitted inside width x height with black bars, and a waveform video defaults to 16:9 |
+| `fps` | integer, 1 to 60 | no |  | Frames per second; defaults to 2 with a picture and 25 for a waveform |
+| `wave` | one of: bars, line | no | `bars` | bars draws a centred bar per column like FFmpeg's showwaves cline mode; line draws the sound as a line |
+| `color` | text, 3 to 40 characters | no | `#D97757` | Waveform color, any CSS color |
+| `background` | text, 3 to 40 characters | no | `#111114` | Color behind the waveform, any CSS color |
+| `bitrate` | integer, 32 to 320 | no | `160` | AAC bitrate in kbps for the new audio |
+| `output` | output path | no |  | Output video file, or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
+
+Writes files.
+
+Aliases: `audio-to-mp4`, `podcast-to-video`, `audio-waveform-video`.
+
 ## audio-trimmer
 
 Cut a section out of an audio file by start and end time, with optional fades
@@ -1144,6 +1251,54 @@ Writes files.
 
 Aliases: `sine-sweep`, `chirp-generator`.
 
+## images-to-video
+
+Make a slideshow MP4 from pictures, with crossfades and optional music
+
+Three photos with crossfades:
+
+```bash
+kimoyo images-to-video photo.png photo.png photo.png --seconds 1.5 --width 1280 --height 720 -o out/slideshow.mp4
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "images-to-video",
+  "arguments": {
+    "input": [
+      "photo.png",
+      "photo.png",
+      "photo.png"
+    ],
+    "seconds": 1.5,
+    "width": 1280,
+    "height": 720,
+    "output": "out/slideshow.mp4"
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `input` | 1 to 1000 paths to existing files | yes |  | Pictures, shown in this order |
+| `seconds` | number, 0.5 to 60 | no | `3` | How long each picture stays on screen, in seconds |
+| `crossfade` | number, 0 to 10 | no |  | Crossfade length in seconds; 0 cuts straight between pictures. Defaults to a third of each picture's time, at most 1 second |
+| `width` | integer, 64 to 3840 | no | `1920` | Video width in pixels |
+| `height` | integer, 64 to 3840 | no | `1080` | Video height in pixels |
+| `fit` | one of: fit, fill | no | `fit` | fit shows each whole picture on the background; fill crops it to fill the frame |
+| `background` | text, 1 to 32 characters | no | `#000000` | Color behind fitted pictures, as a name or hex code |
+| `audio` | path to an existing file | no |  | Music to play under the pictures; padded or trimmed to fit and faded out at the end |
+| `fps` | integer, 1 to 60 | no | `30` | Frames per second |
+| `bitrate` | integer, 32 to 320 | no | `192` | AAC bitrate in kbps for the music |
+| `output` | output path | no |  | Output video file, or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
+
+Writes files.
+
+Aliases: `slideshow`, `photos-to-video`.
+
 ## metronome
 
 Generate an accurate metronome click track with accented downbeats, 30 to 260 BPM
@@ -1274,7 +1429,7 @@ Aliases: `white-noise`, `pink-noise`, `brown-noise`.
 
 ## normalize-audio
 
-Set the level so the loudest peak or the integrated loudness (LUFS) hits a target
+Set the level so the loudest peak or the integrated loudness (LUFS) hits a target, or even out the loudness over time
 
 Peak to -1 dBFS:
 
@@ -1286,6 +1441,18 @@ Loudness to -16 LUFS:
 
 ```bash
 kimoyo normalize-audio voice.wav --mode loudness --target-lufs -16 -o out/podcast.wav
+```
+
+Even out a recording at -16 LUFS:
+
+```bash
+kimoyo normalize-audio voice.wav --mode dynamic --target-lufs -16 --range-lu 11 --ceiling-db -1.5 -o out/even.wav
+```
+
+Hold -9 LUFS under a -9 dBTP limiter:
+
+```bash
+kimoyo normalize-audio voice.wav --mode loudness --target-lufs -9 --ceiling-db -9 --peak true --limit --bits 24 -o out/master.wav
 ```
 
 Over MCP (`run_tool`):
@@ -1303,10 +1470,13 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/AVI video |
-| `mode` | one of: peak, loudness | no | `peak` | Normalize the sample peak or the EBU R128 integrated loudness |
+| `mode` | one of: peak, loudness, dynamic | no | `peak` | Normalize the sample peak, the EBU R128 integrated loudness with one gain, or the loudness over time with a gain that follows the program (dynamic) |
 | `target_db` | number, -60 to 0 | no | `-1` | Peak target in dBFS (peak mode) |
-| `target_lufs` | number, -60 to -5 | no | `-14` | Loudness target in LUFS (loudness mode) |
-| `ceiling_db` | number, -20 to 0 | no | `-1` | Highest allowed peak in dBFS in loudness mode; the gain is reduced to respect it |
+| `target_lufs` | number, -60 to -5 | no | `-14` | Loudness target in LUFS (loudness and dynamic modes) |
+| `range_lu` | number, 1 to 50 | no | `11` | Loudness range kept in dynamic mode, in LU: stretches louder or quieter than half of it around the target are pulled back |
+| `ceiling_db` | number, -20 to 0 | no | `-1` | Highest allowed peak in loudness mode, in dBFS (or dBTP with peak: true); the gain is reduced to respect it unless `limit` is set |
+| `peak` | one of: sample, true | no | `sample` | What the ceiling measures: the sample peak, or the true peak between samples (4x oversampled, as EBU R128 does) |
+| `limit` | boolean | no | `false` | Keep the loudness target and run a true-peak limiter at the ceiling instead of lowering the gain |
 | `format` | one of: wav, flac, aiff, alac, mp3, aac, m4a, opus, ogg | no |  | Output format: wav, flac, aiff or alac (Apple Lossless in M4A), mp3, aac/m4a (AAC in M4A), opus or ogg (Vorbis); defaults to the output file's extension, otherwise WAV |
 | `bits` | one of: auto, 16, 24, 32f | no | `auto` | Sample format; auto keeps the source depth where it can (16-bit for lossy sources) |
 | `bitrate` | integer, 8 to 512 | no |  | Bitrate in kbps for mp3, aac/m4a, opus and ogg output; defaults to 192 for MP3, 160 for AAC and Vorbis, 128 for Opus (stereo; half for mono) |
@@ -1444,9 +1614,91 @@ Writes files.
 
 Aliases: `sine-wave-generator`, `square-wave-generator`, `sawtooth-wave-generator`, `triangle-wave-generator`, `test-tone`.
 
+## video-add-audio
+
+Put an audio file on a video, replacing its sound or mixed with it; the picture is copied
+
+Replace the soundtrack:
+
+```bash
+kimoyo video-add-audio clip.mp4 --audio voice.wav -o out/scored.mp4
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "video-add-audio",
+  "arguments": {
+    "input": "clip.mp4",
+    "audio": "voice.wav",
+    "output": "out/scored.mp4"
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM or AVI |
+| `audio` | path to an existing file | yes |  | Audio file to add |
+| `mode` | one of: replace, mix | no | `replace` | replace drops the video's own sound; mix plays both together |
+| `audio_volume_db` | number, -60 to 30 | no | `0` | Gain for the added audio in dB |
+| `video_volume_db` | number, -60 to 30 | no | `0` | Gain for the video's own sound in dB (mix mode) |
+| `loop` | boolean | no | `false` | Repeat the added audio until the video ends |
+| `fade_out` | number, 0 to 60 | no | `0` | Fade the added audio out over this many seconds at the end |
+| `bitrate` | integer, 32 to 320 | no | `160` | AAC bitrate in kbps for the new audio |
+| `output` | output path | no |  | Output video file, or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
+
+Writes files.
+
+Aliases: `add-music-to-video`, `replace-video-audio`, `mix-audio-into-video`.
+
+## video-adjust
+
+Change a video's brightness, contrast, saturation and gamma, and re-encode it as H.264
+
+Brighter and more vivid:
+
+```bash
+kimoyo video-adjust clip.mp4 --brightness 0.05 --contrast 1.1 --saturation 1.2 -o out/adjusted.mp4
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "video-adjust",
+  "arguments": {
+    "input": "clip.mp4",
+    "brightness": 0.05,
+    "contrast": 1.1,
+    "saturation": 1.2,
+    "output": "out/adjusted.mp4"
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, ProRes or Motion JPEG) in MP4, MOV, M4V, 3GP, MKV, WebM or AVI |
+| `brightness` | number, -1 to 1 | no | `0` | Added to the picture, from -1 (black) to 1 (white) |
+| `contrast` | number, 0 to 4 | no | `1` | Contrast around mid gray; 1 keeps it |
+| `saturation` | number, 0 to 3 | no | `1` | Color intensity; 0 is gray, 1 keeps it |
+| `gamma` | number, 0.1 to 10 | no | `1` | Gamma; above 1 brightens the shadows |
+| `quality` | one of: best, high, medium, low | no | `high` | Picture quality; higher keeps more detail and makes larger files |
+| `speed` | one of: fast, balanced, quality | no | `balanced` | Encoder effort: fast, balanced, or quality (slowest, smallest files) |
+| `audio` | one of: keep, drop | no | `keep` | keep copies the soundtrack without re-encoding; drop removes it |
+| `output` | output path | no |  | Output video (.mp4 or .mov), or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
+
+Writes files.
+
+Aliases: `adjust-video-colors`, `video-color-correction`, `video-grayscale`.
+
 ## video-compress
 
-Shrink a video (H.264, HEVC, AV1, VP9 or ProRes) by re-encoding it at a lower quality or bitrate, optionally at a smaller size
+Shrink a video (H.264, HEVC, AV1, VP8, VP9, ProRes or Motion JPEG) by re-encoding it at a lower quality or bitrate, optionally at a smaller size
 
 Smaller at medium quality:
 
@@ -1474,7 +1726,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP9 or ProRes) in MP4, MOV, M4V, 3GP, MKV, WebM or AVI |
+| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, ProRes or Motion JPEG) in MP4, MOV, M4V, 3GP, MKV, WebM or AVI |
 | `quality` | one of: best, high, medium, low | no | `medium` | Target size: best keeps about 85% of the original video bitrate, high 70%, medium 50%, low 30% |
 | `bitrate` | integer, 100 to 100000 | no |  | Target video bitrate in kbit/s, instead of a quality level |
 | `max_resolution` | one of: original, 2160, 1440, 1080, 720, 480, 360 | no | `original` | Scale down so the shorter side is at most this many pixels |
@@ -1524,7 +1776,7 @@ Aliases: `video-joiner`, `merge-videos`, `mp4-joiner`.
 
 ## video-converter
 
-Convert a video (H.264, HEVC, AV1, VP9 or ProRes in MP4, MOV, MKV, WebM or AVI) to H.264 MP4 or MOV (copying the audio losslessly), or to an animated GIF or WebP
+Convert a video (H.264, HEVC, AV1, VP8, VP9, ProRes or Motion JPEG in MP4, MOV, MKV, WebM or AVI) to H.264 MP4 or MOV (copying the audio losslessly), or to an animated GIF or WebP
 
 Re-encode to MP4:
 
@@ -1558,7 +1810,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP9 or ProRes) in MP4, MOV, M4V, 3GP, MKV, WebM or AVI |
+| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, ProRes or Motion JPEG) in MP4, MOV, M4V, 3GP, MKV, WebM or AVI |
 | `format` | one of: mp4, mov, gif, webp | no |  | Output format (default: from the output name, else mp4) |
 | `quality` | one of: best, high, medium, low | no | `high` | Picture quality; higher keeps more detail and makes larger files |
 | `speed` | one of: fast, balanced, quality | no | `balanced` | Encoder effort: fast, balanced, or quality (slowest, smallest files) |
@@ -1574,7 +1826,7 @@ Aliases: `mov-to-mp4`, `mp4-to-mov`, `video-to-webp`, `convert-video`, `video-to
 
 ## video-crop
 
-Crop a video (H.264, HEVC, AV1, VP9 or ProRes) to a rectangle or an aspect ratio (1:1, 9:16, 4:5, 16:9) and re-encode it as H.264 MP4
+Crop a video (H.264, HEVC, AV1, VP8, VP9, ProRes or Motion JPEG) to a rectangle or an aspect ratio (1:1, 9:16, 4:5, 16:9) and re-encode it as H.264 MP4
 
 Square crop from the center:
 
@@ -1603,7 +1855,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP9 or ProRes) in MP4, MOV, M4V, 3GP, MKV, WebM or AVI |
+| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, ProRes or Motion JPEG) in MP4, MOV, M4V, 3GP, MKV, WebM or AVI |
 | `aspect` | one of: 1:1, 9:16, 4:5, 16:9, 4:3, 3:4 | no |  | Crop to this aspect ratio, keeping as much of the picture as possible |
 | `position` | one of: center, top, bottom, left, right | no | `center` | Which part to keep when cropping to an aspect ratio |
 | `x` | integer, 0 to 8192 | no |  | Left edge of the crop rectangle in pixels (default: centered) |
@@ -1620,9 +1872,130 @@ Writes files.
 
 Aliases: `crop-video`, `video-to-square`, `video-to-vertical`.
 
+## video-denoise
+
+Clean up grain and sensor noise in a video with a spatial and temporal denoiser that keeps edges, and re-encode it as H.264
+
+Moderate cleanup:
+
+```bash
+kimoyo video-denoise clip.mp4 -o out/clean.mp4
+```
+
+Strong cleanup for low light:
+
+```bash
+kimoyo video-denoise clip.mp4 --luma-spatial 8 --chroma-spatial 6 --luma-temporal 12 --chroma-temporal 9 -o out/clean-strong.mp4
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "video-denoise",
+  "arguments": {
+    "input": "clip.mp4",
+    "output": "out/clean.mp4"
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, ProRes or Motion JPEG) in MP4, MOV, M4V, 3GP, MKV, WebM or AVI |
+| `luma_spatial` | number, 0 to 100 | no | `4` | Spatial smoothing of brightness; 4 is moderate, 8 is strong |
+| `chroma_spatial` | number, 0 to 100 | no |  | Spatial smoothing of color; defaults to three quarters of `luma_spatial` |
+| `luma_temporal` | number, 0 to 100 | no |  | Smoothing of brightness across frames; defaults to 1.5 times `luma_spatial` |
+| `chroma_temporal` | number, 0 to 100 | no |  | Smoothing of color across frames; defaults to `luma_temporal` scaled like the color |
+| `quality` | one of: best, high, medium, low | no | `high` | Picture quality; higher keeps more detail and makes larger files |
+| `speed` | one of: fast, balanced, quality | no | `balanced` | Encoder effort: fast, balanced, or quality (slowest, smallest files) |
+| `audio` | one of: keep, drop | no | `keep` | keep copies the soundtrack without re-encoding; drop removes it |
+| `output` | output path | no |  | Output video (.mp4 or .mov), or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
+
+Writes files.
+
+Aliases: `reduce-video-noise`, `denoise-video`, `remove-video-grain`.
+
+## video-fade
+
+Fade a video's picture in from black and out to black, fade its sound in and out at the sound's own ends, and re-encode it as H.264
+
+Fade in and out:
+
+```bash
+kimoyo video-fade clip.mp4 --fade-in 0.5 --fade-out 0.5 -o out/faded.mp4
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "video-fade",
+  "arguments": {
+    "input": "clip.mp4",
+    "fade_in": 0.5,
+    "fade_out": 0.5,
+    "output": "out/faded.mp4"
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, ProRes or Motion JPEG) in MP4, MOV, M4V, 3GP, MKV, WebM or AVI |
+| `fade_in` | number, 0 to 3600 | no | `1` | Seconds of fade in from black at the start |
+| `fade_out` | number, 0 to 3600 | no | `1` | Seconds of fade out to black at the end |
+| `quality` | one of: best, high, medium, low | no | `high` | Picture quality; higher keeps more detail and makes larger files |
+| `speed` | one of: fast, balanced, quality | no | `balanced` | Encoder effort: fast, balanced, or quality (slowest, smallest files) |
+| `audio` | one of: keep, drop | no | `keep` | keep copies the soundtrack without re-encoding; drop removes it |
+| `output` | output path | no |  | Output video (.mp4 or .mov), or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
+
+Writes files.
+
+Aliases: `fade-video`, `video-fade-in-out`.
+
+## video-fps
+
+Change a video's frame rate by repeating or dropping frames, keeping its length and sound
+
+Bring a clip to 12 fps:
+
+```bash
+kimoyo video-fps clip.mp4 --fps 12 -o out/12fps.mp4
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "video-fps",
+  "arguments": {
+    "input": "clip.mp4",
+    "fps": 12,
+    "output": "out/12fps.mp4"
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM or AVI |
+| `fps` | number, 1 to 120 | yes |  | New frame rate |
+| `quality` | one of: best, high, medium, low | no | `high` | Picture quality; higher keeps more detail and makes larger files |
+| `speed` | one of: fast, balanced, quality | no | `balanced` | Encoder effort: fast, balanced, or quality (slowest, smallest files) |
+| `audio` | one of: keep, drop | no | `keep` | keep copies the soundtrack without re-encoding; drop removes it |
+| `output` | output path | no |  | Output video file, or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
+
+Writes files.
+
+Aliases: `change-frame-rate`, `video-frame-rate`.
+
 ## video-frames
 
-Save frames of a video (H.264, HEVC, AV1, VP9 or ProRes) as PNG, JPEG or WebP images: every N seconds, at given times, or every Nth frame
+Save frames of a video (H.264, HEVC, AV1, VP8, VP9, ProRes or Motion JPEG) as PNG, JPEG or WebP images: every N seconds, at given times, or every Nth frame
 
 One frame per second:
 
@@ -1656,7 +2029,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP9 or ProRes) in MP4, MOV, M4V, 3GP, MKV, WebM or AVI |
+| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, ProRes or Motion JPEG) in MP4, MOV, M4V, 3GP, MKV, WebM or AVI |
 | `every` | number, 0.04 to 3600 | no |  | Save one frame every this many seconds (the default is every second) |
 | `at` | list of 1 to 1000 strings | no |  | Times to capture, in seconds or as m:ss or h:mm:ss, for example 1.5 or 0:12 |
 | `every_frame` | integer, 1 to 100000 | no |  | Save every Nth frame instead; 1 saves every frame |
@@ -1702,9 +2075,78 @@ Over MCP (`run_tool`):
 
 Aliases: `video-info`, `video-metadata`, `mp4-inspector`.
 
+## video-loop
+
+Repeat a video several times end to end, losslessly into MP4 or MOV
+
+Play a clip three times:
+
+```bash
+kimoyo video-loop clip.mov --count 3 -o out/loop.mov
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "video-loop",
+  "arguments": {
+    "input": "clip.mov",
+    "count": 3,
+    "output": "out/loop.mov"
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM or AVI |
+| `count` | integer, 2 to 100 | no | `2` | How many times the video plays in total |
+| `output` | output path | no |  | Output video file, or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
+
+Writes files.
+
+Aliases: `loop-video`, `repeat-video`.
+
+## video-mux
+
+Put one file's picture and another file's sound together without re-encoding either: every packet, its timing, the encoder delay and the end padding are copied as they are
+
+Give a video another file's soundtrack:
+
+```bash
+kimoyo video-mux clip.mp4 --audio clip.mov -o out/muxed.mov
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "video-mux",
+  "arguments": {
+    "input": "clip.mp4",
+    "audio": "clip.mov",
+    "output": "out/muxed.mov"
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM or AVI |
+| `audio` | path to an existing file | yes |  | File whose first sound track is copied |
+| `timescale` | integer, 1 to 10000000 | no |  | Movie timescale in ticks per second; defaults to 1000, like FFmpeg |
+| `output` | output path | no |  | Output video (.mp4, .mov or .m4v), or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
+
+Writes files.
+
+Aliases: `mux-video-audio`, `copy-audio-into-video`.
+
 ## video-resize
 
-Scale a video (H.264, HEVC, AV1, VP9 or ProRes) to a new width, height or percentage and re-encode it as H.264 MP4
+Scale a video (H.264, HEVC, AV1, VP8, VP9, ProRes or Motion JPEG) to a new width, height or percentage and re-encode it as H.264 MP4
 
 Half size:
 
@@ -1716,6 +2158,12 @@ Fit inside 128x128:
 
 ```bash
 kimoyo video-resize clip.mp4 --width 128 --height 128 -o out/fit.mp4
+```
+
+Square with black bars:
+
+```bash
+kimoyo video-resize clip.mp4 --aspect 1:1 --fit pad -o out/square.mp4
 ```
 
 Over MCP (`run_tool`):
@@ -1733,11 +2181,12 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP9 or ProRes) in MP4, MOV, M4V, 3GP, MKV, WebM or AVI |
+| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, ProRes or Motion JPEG) in MP4, MOV, M4V, 3GP, MKV, WebM or AVI |
 | `width` | integer, 16 to 7680 | no |  | Target width in pixels |
 | `height` | integer, 16 to 7680 | no |  | Target height in pixels |
 | `scale` | number, 1 to 400 | no |  | Scale by this percentage instead |
-| `fit` | one of: contain, cover, stretch | no | `contain` | With both width and height: contain fits inside, cover fills and crops, stretch ignores the aspect ratio |
+| `aspect` | one of: 1:1, 9:16, 4:5, 16:9, 4:3, 3:4 | no |  | Exact shape for social posts; the other side follows the source or `width`/`height` |
+| `fit` | one of: contain, pad, blur, cover, stretch | no | `contain` | With both width and height or an aspect: contain fits inside, pad fits inside on black bars at the exact size, blur fits inside on a blurred, dimmed copy of the picture, cover fills and crops, stretch ignores the aspect ratio |
 | `quality` | one of: best, high, medium, low | no | `high` | Picture quality; higher keeps more detail and makes larger files |
 | `speed` | one of: fast, balanced, quality | no | `balanced` | Encoder effort: fast, balanced, or quality (slowest, smallest files) |
 | `audio` | one of: keep, drop | no | `keep` | keep copies the soundtrack without re-encoding; drop removes it |
@@ -1746,7 +2195,43 @@ Over MCP (`run_tool`):
 
 Writes files.
 
-Aliases: `resize-video`, `video-scaler`, `video-to-720p`.
+Aliases: `resize-video`, `video-scaler`, `video-to-720p`, `resize-for-social`.
+
+## video-reverse
+
+Play a video backwards, re-encoded to H.264 MP4, with its sound reversed too
+
+Play a clip backwards:
+
+```bash
+kimoyo video-reverse clip.mp4 -o out/backwards.mp4
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "video-reverse",
+  "arguments": {
+    "input": "clip.mp4",
+    "output": "out/backwards.mp4"
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM or AVI |
+| `audio` | one of: reverse, drop | no | `reverse` | reverse plays the sound backwards as well; drop removes it |
+| `quality` | one of: best, high, medium, low | no | `high` | Picture quality; higher keeps more detail and makes larger files |
+| `speed` | one of: fast, balanced, quality | no | `balanced` | Encoder effort: fast, balanced, or quality (slowest, smallest files) |
+| `bitrate` | integer, 32 to 320 | no | `160` | AAC bitrate in kbps for re-encoded audio |
+| `output` | output path | no |  | Output video file, or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
+
+Writes files.
+
+Aliases: `reverse-video`, `rewind-video`.
 
 ## video-rotate
 
@@ -1832,9 +2317,139 @@ Writes files.
 
 Aliases: `change-video-speed`, `speed-up-video`, `slow-motion-video`.
 
+## video-split
+
+Split a video into parts of a fixed length or a set number of parts, losslessly into MP4 or MOV
+
+Cut into one-second parts:
+
+```bash
+kimoyo video-split clip.mov --segment 1 -o out/parts
+```
+
+Cut into two equal parts:
+
+```bash
+kimoyo video-split clip.mov --mode parts --parts 2 -o out/halves
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "video-split",
+  "arguments": {
+    "input": "clip.mov",
+    "segment": 1,
+    "output": "out/parts"
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM or AVI |
+| `mode` | one of: time, parts, at | no | `time` | time cuts every `segment` seconds; parts cuts into `parts` equal pieces; at cuts at each of `times` |
+| `segment` | number, 0.1 to 86400 | no | `60` | Length of each part in seconds (time mode) |
+| `parts` | integer, 2 to 1000 | no | `2` | Number of equal parts (parts mode) |
+| `times` | list of 1 to 10000 strings | no |  | Times to cut at, in seconds or m:ss (at mode) |
+| `boundaries` | one of: keyframe, exact | no | `keyframe` | keyframe starts every part on a keyframe so parts share no frames; exact cuts at the exact times and hides the frames before each start |
+| `output` | output path | no |  | Folder for the parts (default: a new folder beside the input) |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
+
+Writes files.
+
+Aliases: `split-video`, `video-splitter`.
+
+## video-stabilize
+
+Smooth out shaky handheld video: measures the camera's motion, smooths its path and moves each frame back onto it, like FFmpeg's deshake and vidstab
+
+Steady a handheld clip:
+
+```bash
+kimoyo video-stabilize clip.mp4 --speed fast -o out/steady.mp4
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "video-stabilize",
+  "arguments": {
+    "input": "clip.mp4",
+    "speed": "fast",
+    "output": "out/steady.mp4"
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, ProRes or Motion JPEG) in MP4, MOV, M4V, 3GP, MKV, WebM or AVI |
+| `strength` | one of: normal, strong | no | `normal` | normal smooths the camera path over about a second; strong over about two and allows bigger corrections |
+| `range` | integer, 4 to 512 | no |  | Largest correction in pixels; defaults to 32, or 64 when strong |
+| `quality` | one of: best, high, medium, low | no | `high` | Picture quality; higher keeps more detail and makes larger files |
+| `speed` | one of: fast, balanced, quality | no | `balanced` | Encoder effort: fast, balanced, or quality (slowest, smallest files) |
+| `audio` | one of: keep, drop | no | `keep` | keep copies the soundtrack without re-encoding; drop removes it |
+| `output` | output path | no |  | Output video (.mp4 or .mov), or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
+
+Writes files.
+
+Aliases: `deshake`, `stabilize-video`.
+
+## video-subtitles
+
+Burn SRT or WebVTT captions into a video's picture, or add them as a soft mov\_text subtitle track
+
+Burn captions:
+
+```bash
+kimoyo video-subtitles clip.mp4 --subtitles captions.srt -o out/captioned.mp4
+```
+
+Add a subtitle track:
+
+```bash
+kimoyo video-subtitles clip.mp4 --subtitles captions.srt --mode track -o out/subtitled.mp4
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "video-subtitles",
+  "arguments": {
+    "input": "clip.mp4",
+    "subtitles": "captions.srt",
+    "output": "out/captioned.mp4"
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM or AVI |
+| `subtitles` | path to an existing file | yes |  | SRT or WebVTT captions file |
+| `mode` | one of: burn, track | no | `burn` | burn draws the captions into the picture; track adds a subtitle track players can switch on |
+| `size` | number, 1 to 20 | no | `5.5` | Burned text height as a percentage of the video height |
+| `color` | text, 1 to 2000 characters | no | `#FFFFFF` | Burned text color |
+| `box` | boolean | no | `false` | Draw a dark box behind burned captions |
+| `position` | one of: bottom, top | no | `bottom` | Where burned captions sit |
+| `quality` | one of: best, high, medium, low | no | `high` | Picture quality; higher keeps more detail and makes larger files |
+| `speed` | one of: fast, balanced, quality | no | `balanced` | Encoder effort: fast, balanced, or quality (slowest, smallest files) |
+| `audio` | one of: keep, drop | no | `keep` | keep copies the soundtrack without re-encoding; drop removes it |
+| `output` | output path | no |  | Output video (.mp4 or .mov), or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
+
+Writes files.
+
+Aliases: `burn-subtitles`, `add-subtitle-track`.
+
 ## video-thumbnails
 
-Make a contact sheet: a grid of evenly spaced frames from a video (H.264, HEVC, AV1, VP9 or ProRes), with their times
+Make a contact sheet: a grid of evenly spaced frames from a video (H.264, HEVC, AV1, VP8, VP9, ProRes or Motion JPEG), with their times
 
 Four by four sheet:
 
@@ -1862,7 +2477,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP9 or ProRes) in MP4, MOV, M4V, 3GP, MKV, WebM or AVI |
+| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, ProRes or Motion JPEG) in MP4, MOV, M4V, 3GP, MKV, WebM or AVI |
 | `columns` | integer, 1 to 12 | no | `4` | Thumbnails per row |
 | `rows` | integer, 1 to 12 | no | `4` | Rows of thumbnails |
 | `tile_width` | integer, 32 to 1920 | no | `320` | Width of each thumbnail in pixels |
@@ -1880,7 +2495,7 @@ Aliases: `video-contact-sheet`, `video-thumbnail`, `video-storyboard`.
 
 ## video-to-gif
 
-Turn a clip of a video (H.264, HEVC, AV1, VP9 or ProRes) into an animated GIF with an optimized palette, dithering and frame differencing
+Turn a clip of a video (H.264, HEVC, AV1, VP8, VP9, ProRes or Motion JPEG) into an animated GIF with an optimized palette, dithering and frame differencing
 
 Whole clip as a GIF:
 
@@ -1909,7 +2524,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP9 or ProRes) in MP4, MOV, M4V, 3GP, MKV, WebM or AVI |
+| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, ProRes or Motion JPEG) in MP4, MOV, M4V, 3GP, MKV, WebM or AVI |
 | `start` | number, 0 to 86400 | no | `0` | Start time in seconds |
 | `end` | number, 0.001 to 86400 | no |  | End time in seconds; defaults to the end |
 | `duration` | number, 0.04 to 86400 | no |  | Length in seconds, instead of `end` |
@@ -1969,3 +2584,83 @@ Over MCP (`run_tool`):
 Writes files.
 
 Aliases: `trim-video`, `video-cutter`, `mp4-cutter`.
+
+## video-volume
+
+Make a video's sound louder or quieter; the picture is copied and the audio re-encoded to AAC
+
+Turn the sound down:
+
+```bash
+kimoyo video-volume clip.mov --volume-db -6 -o out/quiet.mov
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "video-volume",
+  "arguments": {
+    "input": "clip.mov",
+    "volume_db": -6,
+    "output": "out/quiet.mov"
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM or AVI |
+| `mode` | one of: adjust, normalize | no | `adjust` | adjust changes the sound by `volume_db`; normalize evens it out to `target_lufs` |
+| `volume_db` | number, -60 to 30 | no | `0` | Gain in dB; negative is quieter, positive is louder (adjust mode) |
+| `target_lufs` | number, -40 to -5 | no | `-16` | Loudness to reach in LUFS (normalize mode) |
+| `bitrate` | integer, 32 to 320 | no | `160` | AAC bitrate in kbps for the new audio |
+| `output` | output path | no |  | Output video file, or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
+
+Writes files.
+
+Aliases: `video-louder`, `normalize-video-audio`, `video-quieter`.
+
+## video-watermark
+
+Burn a text or image watermark into every frame of a video
+
+Stamp a label in the corner:
+
+```bash
+kimoyo video-watermark clip.mp4 --text Kimoyo -o out/marked.mp4
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "video-watermark",
+  "arguments": {
+    "input": "clip.mp4",
+    "text": "Kimoyo",
+    "output": "out/marked.mp4"
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM or AVI |
+| `text` | text, 1 to 2000 characters | no |  | Watermark text |
+| `image` | path to an existing file | no |  | Watermark image, such as a logo with transparency |
+| `position` | one of: bottom-right, bottom-left, top-right, top-left, center | no | `bottom-right` | Where the watermark sits |
+| `size` | number, 1 to 100 | no |  | Size in percent: text height of the frame height (default 5), or image width of the frame width (default 20) |
+| `opacity` | number, 0.05 to 1 | no | `0.8` | Opacity from 0 to 1 |
+| `color` | text, 1 to 2000 characters | no | `#FFFFFF` | Text color |
+| `weight` | one of: bold, regular | no | `bold` | Text weight |
+| `quality` | one of: best, high, medium, low | no | `high` | Picture quality; higher keeps more detail and makes larger files |
+| `speed` | one of: fast, balanced, quality | no | `balanced` | Encoder effort: fast, balanced, or quality (slowest, smallest files) |
+| `audio` | one of: keep, drop | no | `keep` | keep copies the soundtrack without re-encoding; drop removes it |
+| `output` | output path | no |  | Output video file, or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
+
+Writes files.
+
+Aliases: `watermark-video`, `video-logo`.
