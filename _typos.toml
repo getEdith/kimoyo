@@ -2,7 +2,7 @@
 extend-exclude = [
   "Cargo.lock",
   "target/",
-  "vendor/",
+  "src/tools/media/h264_decoder/",
   "assets/fonts/",
   "site/node_modules/",
   "site/dist/",

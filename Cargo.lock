@@ -2798,7 +2798,6 @@ dependencies = [
  "rsa",
  "rubato",
  "rust-stemmers",
- "rust_h264",
  "rust_h265",
  "rustfft",
  "rustix",
@@ -4339,10 +4338,6 @@ dependencies = [
  "serde",
  "serde_derive",
 ]
-
-[[package]]
-name = "rust_h264"
-version = "0.6.1"
 
 [[package]]
 name = "rust_h265"

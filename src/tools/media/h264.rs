@@ -6,11 +6,13 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
 
+use super::h264_decoder::decoder::{ChromaFormat, Frame, OrderedDecoder};
+use super::h264_decoder::nal::{
+    NalUnitType, SpsInfo, parse_avcc, parse_avcc_config, parse_sps_info,
+};
 use anyhow::{Context, Result, anyhow};
 use image::imageops::{self, FilterType};
 use image::{GrayImage, RgbImage};
-use rust_h264::decoder::{ChromaFormat, Frame, OrderedDecoder};
-use rust_h264::nal::{NalUnitType, SpsInfo, parse_avcc, parse_avcc_config, parse_sps_info};
 use rusty_h264_common::YuvPlanes;
 use rusty_h264_encoder::{Encoder, EncoderConfig, Preset};
 
