@@ -39,6 +39,11 @@ jobs:
           if ! git ls-remote --exit-code --tags origin "refs/tags/v$current" > /dev/null; then
             next="$current"
           else
+            tagged="$(git ls-remote --tags origin "refs/tags/v$current" "refs/tags/v$current^{}" | awk '{ commit = $1 } END { print commit }')"
+            if [ "$tagged" = "$(git rev-parse HEAD)" ]; then
+              echo "::notice::main has no commits since v$current; nothing to release"
+              exit 0
+            fi
             labels="$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq '[.[].labels[].name] | join(" ")')"
             IFS=. read -r major minor patch <<< "$current"
             case " $labels " in
@@ -70,6 +75,7 @@ jobs:
   build:
     name: Build ${{ matrix.asset }}
     needs: version
+    if: needs.version.outputs.tag != ''
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
