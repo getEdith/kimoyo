@@ -1387,6 +1387,38 @@ impl Clip {
         self.range_jobs_with_lead(frames, parts, anywhere, 0)
     }
 
+    pub fn segment_starts(&self, keyint: usize) -> Result<Vec<usize>> {
+        let count = self.order.len();
+        let keyint = keyint.max(1);
+        let mut file = self.reader()?;
+        let mut starts = vec![0usize];
+        let mut last = 0usize;
+        while last + keyint + keyint / 2 < count {
+            let target = last + keyint;
+            let mut chosen = None;
+            for distance in 0..=keyint / 2 {
+                for position in [target.checked_sub(distance), Some(target + distance)]
+                    .into_iter()
+                    .flatten()
+                {
+                    if chosen.is_none()
+                        && position > last
+                        && position < count
+                        && self.is_idr(&mut file, self.order[position])?
+                    {
+                        chosen = Some(position);
+                    }
+                }
+                if chosen.is_some() {
+                    break;
+                }
+            }
+            last = chosen.unwrap_or(target);
+            starts.push(last);
+        }
+        Ok(starts)
+    }
+
     pub fn range_jobs_with_lead(
         &self,
         frames: &[usize],
@@ -1654,7 +1686,7 @@ pub fn encode_segment(
     encode_pictures(&mut || frames.next(), settings, part, shape)
 }
 
-const GOP_SECONDS: f64 = 10.0;
+pub const GOP_SECONDS: f64 = 10.0;
 pub(super) const INTRA_PENALTY: f64 = 400.0;
 
 pub fn encoded_size(width: usize, height: usize) -> (usize, usize) {

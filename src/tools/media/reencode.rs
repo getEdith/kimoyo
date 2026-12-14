@@ -315,7 +315,9 @@ pub(super) fn reencode(
     } else {
         0
     };
-    let jobs = clip.range_jobs_with_lead(&clip.order, cap, true, lead)?;
+    let keyint = (clip.fps() * h264::GOP_SECONDS).round() as usize;
+    let parts = clip.segment_starts(keyint)?.len().min(cap);
+    let jobs = clip.range_jobs_with_lead(&clip.order, parts, true, lead)?;
     let workers = clip.workers(jobs.len());
     let parts = Parts::new(&target, jobs.len());
     let encode = Settings {
