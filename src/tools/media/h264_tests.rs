@@ -835,6 +835,76 @@ fn red_corner(picture: &Picture) -> bool {
     mean(1, 1) > 180 && mean(chroma - 4, rows - 4) < 150
 }
 
+fn assert_close_to_reference(name: &str, luma: &[u8], reference: &[u8]) {
+    assert_eq!(luma.len(), reference.len(), "{name}");
+    let largest = luma
+        .iter()
+        .zip(reference)
+        .map(|(decoded, expected)| decoded.abs_diff(*expected))
+        .max()
+        .unwrap_or(0);
+    let squared: f64 = luma
+        .iter()
+        .zip(reference)
+        .map(|(decoded, expected)| f64::from(decoded.abs_diff(*expected)).powi(2))
+        .sum::<f64>()
+        / luma.len() as f64;
+    let psnr = 10.0 * (255.0 * 255.0 / squared.max(1e-9)).log10();
+    assert!(
+        largest <= 3 && psnr >= 45.0,
+        "{name}: max {largest}, {psnr:.1} dB"
+    );
+}
+
+#[test]
+fn mpeg1_and_mpeg2_decode_in_display_order_from_every_container() {
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let cases = [
+        ("tiny-mpeg2.mkv", "tiny-mpeg2-luma.raw", "MPEG-2 Video"),
+        ("tiny-mpeg2.mov", "tiny-mpeg2-luma.raw", "MPEG-2 Video"),
+        ("tiny-mpeg2.mp4", "tiny-mpeg2-luma.raw", "MPEG-2 Video"),
+        ("tiny-mpeg2.avi", "tiny-mpeg2-luma.raw", "MPEG-2 Video"),
+        ("tiny-mpeg1.avi", "tiny-mpeg1-luma.raw", "MPEG-1 Video"),
+    ];
+    for (name, reference, profile) in cases {
+        let path = fixtures.join(name);
+        let reference = std::fs::read(fixtures.join(reference)).unwrap();
+        let clip = Clip::open(&path).unwrap();
+        assert!(
+            clip.profile().starts_with(profile),
+            "{name}: {}",
+            clip.profile()
+        );
+        assert_eq!((clip.width, clip.height), (96, 64), "{name}");
+        let frames = decode_all(&path);
+        assert_eq!(frames.len(), 18, "{name}");
+        for (position, (_, picture)) in frames.iter().enumerate() {
+            let expected = &reference[position * 96 * 64..(position + 1) * 96 * 64];
+            assert_close_to_reference(&format!("{name} frame {position}"), &picture.y, expected);
+        }
+        for (position, &index) in clip.order.iter().enumerate() {
+            let jobs = clip.sparse_jobs(&[index]).unwrap();
+            let parts = clip
+                .run(&jobs, 1, &|_, frames: &mut Frames<'_>| {
+                    let mut out = Vec::new();
+                    while let Some(item) = frames.next()? {
+                        out.push(item);
+                    }
+                    Ok(out)
+                })
+                .unwrap();
+            let alone: Vec<_> = parts.into_iter().flatten().collect();
+            assert_eq!(alone.len(), 1, "{name} frame {position} alone");
+            let expected = &reference[position * 96 * 64..(position + 1) * 96 * 64];
+            assert_close_to_reference(
+                &format!("{name} frame {position} alone"),
+                &alone[0].1.y,
+                expected,
+            );
+        }
+    }
+}
+
 #[test]
 fn vp8_decodes_exactly_like_the_reference_from_webm_mkv_and_avi() {
     use sha2::{Digest, Sha256};
