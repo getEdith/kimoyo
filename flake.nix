@@ -55,7 +55,6 @@
               ./Cargo.toml
               ./Cargo.lock
               ./src
-              ./vendor
               ./assets
               ./docs/formats.md
               ./docs/limitations.md

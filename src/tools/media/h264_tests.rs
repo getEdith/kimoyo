@@ -819,3 +819,73 @@ fn times_parse_and_print() {
     assert_eq!(clock(65.0), "1:05");
     assert_eq!(clock(3_723.0), "1:02:03");
 }
+
+fn red_corner(picture: &Picture) -> bool {
+    let chroma = picture.width.div_ceil(2);
+    let rows = picture.height.div_ceil(2);
+    let mean = |x0: usize, y0: usize| {
+        let mut sum = 0u32;
+        for y in y0..y0 + 3 {
+            for x in x0..x0 + 3 {
+                sum += u32::from(picture.v[y * chroma + x]);
+            }
+        }
+        sum / 9
+    };
+    mean(1, 1) > 180 && mean(chroma - 4, rows - 4) < 150
+}
+
+#[test]
+fn odd_sized_sources_reencode_to_even_upright_pictures() {
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let dir = tempfile::tempdir().unwrap();
+    let captions = dir.path().join("captions.srt");
+    std::fs::write(&captions, "1\n00:00:00,100 --> 00:00:00,700\nHi\n").unwrap();
+    let cases = [
+        ("video-compress", json!({}), 20, 0.8),
+        ("video-resize", json!({ "width": 61 }), 20, 0.8),
+        (
+            "video-fade",
+            json!({ "fade_in": 0, "fade_out": 0.2 }),
+            20,
+            0.8,
+        ),
+        ("video-adjust", json!({ "contrast": 1.1 }), 20, 0.8),
+        ("video-subtitles", json!({ "subtitles": captions }), 20, 0.8),
+        ("video-watermark", json!({ "text": "hi" }), 20, 0.8),
+        ("video-stabilize", json!({}), 20, 0.8),
+        ("video-denoise", json!({}), 20, 0.8),
+        ("video-reverse", json!({}), 20, 0.8),
+        ("video-fps", json!({ "fps": 10 }), 8, 0.8),
+    ];
+    for source in ["odd-h264-444.mp4", "odd-prores-422.mov"] {
+        let input = fixtures.join(source);
+        let clip = Clip::open(&input).unwrap();
+        assert_eq!((clip.width, clip.height), (97, 55), "{source}");
+        for (position, (tool, extra, frames, seconds)) in cases.iter().enumerate() {
+            let mut args = extra.as_object().cloned().unwrap();
+            args.insert("input".to_owned(), json!(input));
+            let target = dir.path().join(format!("{position}-{source}.mp4"));
+            args.insert("output".to_owned(), json!(target));
+            let output = ok(tool, Value::Object(args));
+            let clip = Clip::open(&target).unwrap();
+            let (width, height) = (clip.width, clip.height);
+            assert!(
+                width % 2 == 0 && height % 2 == 0,
+                "{source} {tool}: {width}x{height}"
+            );
+            if let Some(reported) = output.data["width"].as_u64() {
+                assert_eq!(reported, width as u64, "{source} {tool}");
+                assert_eq!(output.data["height"], json!(height), "{source} {tool}");
+            }
+            assert_eq!(clip.order.len(), *frames, "{source} {tool}");
+            assert!(
+                (clip.duration() - seconds).abs() < 0.05,
+                "{source} {tool}: {}",
+                clip.duration()
+            );
+            let decoded = decode_all(&target);
+            assert!(red_corner(&decoded[0].1), "{source} {tool}");
+        }
+    }
+}
