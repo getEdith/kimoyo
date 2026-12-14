@@ -35,6 +35,7 @@ mod ima4;
 mod leveler;
 mod lossy;
 mod loudness;
+mod media_reader;
 mod mjpeg;
 mod mkv;
 mod mp4;

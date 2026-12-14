@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::fs::{self, File};
-use std::io::{BufReader, BufWriter, Read as _, Seek as _, SeekFrom, Write as _};
+use std::io::{BufWriter, Read as _, Seek as _, SeekFrom, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -10,6 +10,7 @@ use super::h264_decoder::decoder::{ChromaFormat, Frame, OrderedDecoder};
 use super::h264_decoder::nal::{
     NalUnit, NalUnitType, SpsInfo, parse_annex_b, parse_avcc, parse_avcc_config, parse_sps_info,
 };
+use super::media_reader::MediaReader;
 use anyhow::{Context, Result, anyhow};
 use image::imageops::{self, FilterType};
 use image::{GrayImage, RgbImage};
@@ -750,7 +751,7 @@ fn sps_size(data: &[u8], length_size: usize) -> Option<(usize, usize)> {
 }
 
 fn dominant_size(
-    file: &mut BufReader<File>,
+    file: &mut MediaReader,
     video: &Track,
     length_size: usize,
     first: (usize, usize),
@@ -780,7 +781,7 @@ fn dominant_size(
 }
 
 fn open_h264(path: &Path, video: &Track) -> Result<Opened> {
-    let mut file = BufReader::new(File::open(path)?);
+    let mut file = MediaReader::open(path)?;
     let mut first = Vec::new();
     read_sample(&mut file, &video.samples[0], &mut first)?;
     let stored = sample_entry(video)
@@ -838,7 +839,7 @@ fn open_h264(path: &Path, video: &Track) -> Result<Opened> {
 }
 
 fn probe(path: &Path, video: &Track, stream: Stream) -> Result<Opened> {
-    let mut file = BufReader::new(File::open(path)?);
+    let mut file = MediaReader::open(path)?;
     let mut bytes = Vec::new();
     let mut engine = engine(&stream)?;
     let mut first = None;
@@ -1163,7 +1164,7 @@ fn child_box(mut data: &[u8], kind: [u8; 4]) -> Option<&[u8]> {
     None
 }
 
-fn read_sample(file: &mut BufReader<File>, sample: &Sample, bytes: &mut Vec<u8>) -> Result<()> {
+fn read_sample(file: &mut MediaReader, sample: &Sample, bytes: &mut Vec<u8>) -> Result<()> {
     if sample.size > SAMPLE_MAX {
         return Err(invalid(format!(
             "a video frame claims {} bytes; the file is damaged",
@@ -1207,7 +1208,7 @@ pub fn is_mpeg12(codec: [u8; 4]) -> bool {
 }
 
 fn first_sample(path: &Path, video: &Track) -> Result<Vec<u8>> {
-    let mut file = BufReader::new(File::open(path)?);
+    let mut file = MediaReader::open(path)?;
     let mut bytes = Vec::new();
     if let Some(sample) = video.samples.first() {
         read_sample(&mut file, sample, &mut bytes)?;
@@ -1229,7 +1230,7 @@ fn open_mpeg2(path: &Path, video: &Track) -> Result<Opened> {
 const MPEG2_HEADER_PEEK: u64 = 4096;
 
 fn mpeg2_display_times(path: &Path, video: &Track, pts: &mut [f64]) -> Result<()> {
-    let mut file = BufReader::new(File::open(path)?);
+    let mut file = MediaReader::open(path)?;
     let mut head = Vec::new();
     let mut display = Vec::with_capacity(video.samples.len());
     let (mut base, mut next, mut previous) = (0usize, 0usize, None::<u16>);
@@ -1433,7 +1434,7 @@ impl Clip {
         f64::from(track.samples[index].duration) / f64::from(track.timescale)
     }
 
-    fn is_idr(&self, file: &mut BufReader<File>, index: usize) -> Result<bool> {
+    fn is_idr(&self, file: &mut MediaReader, index: usize) -> Result<bool> {
         let sample = self.video().samples[index];
         if !sample.sync {
             return Ok(false);
@@ -1474,7 +1475,7 @@ impl Clip {
         Ok(found)
     }
 
-    fn h264_idr(file: &mut BufReader<File>, sample: &Sample, length_size: usize) -> Result<bool> {
+    fn h264_idr(file: &mut MediaReader, sample: &Sample, length_size: usize) -> Result<bool> {
         if length_size == ANNEX_B {
             let mut bytes = Vec::new();
             read_sample(file, sample, &mut bytes)?;
@@ -1509,7 +1510,7 @@ impl Clip {
         Ok(false)
     }
 
-    fn rasl(&self, file: &mut BufReader<File>, index: usize) -> Result<bool> {
+    fn rasl(&self, file: &mut MediaReader, index: usize) -> Result<bool> {
         match &self.stream {
             Stream::Hevc(config) => {
                 let mut bytes = Vec::new();
@@ -1522,7 +1523,7 @@ impl Clip {
         }
     }
 
-    fn mpeg2_leading(&self, file: &mut BufReader<File>, index: usize) -> Result<bool> {
+    fn mpeg2_leading(&self, file: &mut MediaReader, index: usize) -> Result<bool> {
         let samples = &self.video().samples;
         let mut bytes = Vec::new();
         read_sample(file, &samples[index], &mut bytes)?;
@@ -1542,7 +1543,7 @@ impl Clip {
         Ok(false)
     }
 
-    fn entry_point(&self, file: &mut BufReader<File>, index: usize) -> Result<usize> {
+    fn entry_point(&self, file: &mut MediaReader, index: usize) -> Result<usize> {
         let mut skip = self.rasl(file, index)?;
         for candidate in (0..=index).rev() {
             if self.is_idr(file, candidate)? {
@@ -1556,7 +1557,7 @@ impl Clip {
         Ok(0)
     }
 
-    fn job(&self, file: &mut BufReader<File>, emit: Vec<usize>) -> Result<Option<Job>> {
+    fn job(&self, file: &mut MediaReader, emit: Vec<usize>) -> Result<Option<Job>> {
         let Some(&high) = emit.iter().max() else {
             return Ok(None);
         };
@@ -1572,10 +1573,9 @@ impl Clip {
         }))
     }
 
-    fn reader(&self) -> Result<BufReader<File>> {
-        Ok(BufReader::new(File::open(&self.path).with_context(
-            || format!("failed to open {}", self.path.display()),
-        )?))
+    fn reader(&self) -> Result<MediaReader> {
+        MediaReader::open(&self.path)
+            .with_context(|| format!("failed to open {}", self.path.display()))
     }
 
     pub fn sparse_jobs(&self, wanted: &[usize]) -> Result<Vec<Job>> {
