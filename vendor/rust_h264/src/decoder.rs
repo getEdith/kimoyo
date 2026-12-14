@@ -261,7 +261,10 @@ impl Decoder {
 pub(crate) fn check_supported(sps: &Sps) -> Result<(), DecodeError> {
     match sps.chroma_format_idc {
         0..=2 => {}
-        3 => return Err(DecodeError::Unsupported("4:4:4 chroma")),
+        3 if sps.separate_colour_plane_flag => {
+            return Err(DecodeError::Unsupported("separate colour planes"))
+        }
+        3 => {}
         _ => return Err(DecodeError::InvalidSyntax("chroma_format_idc out of range")),
     }
     if !matches!(sps.bit_depth_luma_minus8, 0 | 2) {

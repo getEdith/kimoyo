@@ -227,6 +227,7 @@ fn filter_frame_inner_px<P: Pixel>(
     let stride_y = mb_width * 16;
     let stride_c = mb_width * 8;
     let c422 = frame.chroma_format == crate::decoder::ChromaFormat::Yuv422;
+    let c444 = frame.chroma_format == crate::decoder::ChromaFormat::Yuv444;
     let sy = frame.chroma_format.shift_y() as usize;
 
     for mb_idx in mbs.start..mbs.end.min(mb_info.len()) {
@@ -322,7 +323,23 @@ fn filter_frame_inner_px<P: Pixel>(
                 true,
             );
 
-            if edge % 2 == 0 {
+            if c444 {
+                for (plane, (c_index_a, c_alpha, c_beta)) in
+                    [(&mut frame.u, cb), (&mut frame.v, cr)]
+                {
+                    let lp = LineParams::new::<P>(16, c_index_a, |i| seg_bs[i / 4]);
+                    filter_v_lines::<P>(
+                        plane,
+                        stride_y,
+                        edge_x,
+                        mb_y,
+                        16,
+                        &lp,
+                        (c_alpha, c_beta),
+                        true,
+                    );
+                }
+            } else if edge % 2 == 0 {
                 let c_edge_x = mb_col * 8 + (edge / 2) * 4;
                 let rows = 16 >> sy;
                 for (plane, (c_index_a, c_alpha, c_beta)) in
@@ -420,7 +437,15 @@ fn filter_frame_inner_px<P: Pixel>(
                 filter_h_lines::<P>(&mut frame.y, off, stride_y, 16, &lp, (alpha, beta), true);
             }
 
-            if c422 || edge % 2 == 0 {
+            if c444 {
+                let off = edge_y * stride_y + mb_x;
+                for (plane, (c_index_a, c_alpha, c_beta)) in
+                    [(&mut frame.u, cb), (&mut frame.v, cr)]
+                {
+                    let lp = LineParams::new::<P>(16, c_index_a, |i| seg_bs[i / 4]);
+                    filter_h_lines::<P>(plane, off, stride_y, 16, &lp, (c_alpha, c_beta), true);
+                }
+            } else if c422 || edge % 2 == 0 {
                 let c_edge_y = (mb_y >> sy) + (edge >> sy) * 4;
                 let off = c_edge_y * stride_c + mb_x / 2;
                 for (plane, (c_index_a, c_alpha, c_beta)) in
@@ -471,9 +496,9 @@ struct MbGeom {
 }
 
 impl MbGeom {
-    fn mbaff(mb_idx: usize, mb_width: usize, field: bool, sy: usize) -> Self {
-        let (stride_y, stride_c) = (mb_width * 16, mb_width * 8);
-        let ch = 16 >> sy;
+    fn mbaff(mb_idx: usize, mb_width: usize, field: bool, (sx, sy): (usize, usize)) -> Self {
+        let (stride_y, stride_c) = (mb_width * 16, (mb_width * 16) >> sx);
+        let (cw, ch) = (16 >> sx, 16 >> sy);
         let pair = mb_idx / 2;
         let (col, prow, bottom) = (pair % mb_width, pair / mb_width, mb_idx % 2);
         if field {
@@ -481,7 +506,7 @@ impl MbGeom {
                 x0: bottom * stride_y + col * 16,
                 y0: prow * 16,
                 ls: 2 * stride_y,
-                cx0: bottom * stride_c + col * 8,
+                cx0: bottom * stride_c + col * cw,
                 cy0: prow * ch,
                 cls: 2 * stride_c,
             }
@@ -490,7 +515,7 @@ impl MbGeom {
                 x0: col * 16,
                 y0: prow * 32 + 16 * bottom,
                 ls: stride_y,
-                cx0: col * 8,
+                cx0: col * cw,
                 cy0: prow * 2 * ch + ch * bottom,
                 cls: stride_c,
             }
@@ -557,7 +582,27 @@ fn filter_v_edge<P: Pixel>(frame: &mut Frame, g: MbGeom, ex: usize, bs: [i32; 4]
             );
         }
     }
-    if ex.is_multiple_of(8) {
+    if frame.chroma_format == crate::decoder::ChromaFormat::Yuv444 {
+        for (plane, (c_index_a, c_alpha, c_beta)) in
+            [(&mut frame.u, qp.chroma[0]), (&mut frame.v, qp.chroma[1])]
+        {
+            for (seg, &b) in bs.iter().enumerate() {
+                if b != 0 {
+                    filter_edge_v::<P>(
+                        plane,
+                        g.cls,
+                        g.cx0 + ex,
+                        g.cy0 + seg * 4,
+                        4,
+                        b,
+                        c_alpha,
+                        c_beta,
+                        tc0_for::<P>(c_index_a, b),
+                    );
+                }
+            }
+        }
+    } else if ex.is_multiple_of(8) {
         let sy = frame.chroma_format.shift_y() as usize;
         for (plane, (c_index_a, c_alpha, c_beta)) in
             [(&mut frame.u, qp.chroma[0]), (&mut frame.v, qp.chroma[1])]
@@ -609,7 +654,30 @@ fn filter_h_edge<P: Pixel>(
             );
         }
     }
-    if sy == 0 || ey.is_multiple_of(8) {
+    if frame.chroma_format == crate::decoder::ChromaFormat::Yuv444 {
+        if !luma {
+            return;
+        }
+        for (plane, (c_index_a, c_alpha, c_beta)) in
+            [(&mut frame.u, qp.chroma[0]), (&mut frame.v, qp.chroma[1])]
+        {
+            for (seg, &b) in bs.iter().enumerate() {
+                if b != 0 {
+                    filter_edge_h::<P>(
+                        plane,
+                        g.cls,
+                        g.cx0 + seg * 4,
+                        g.cy0 + ey,
+                        4,
+                        b,
+                        c_alpha,
+                        c_beta,
+                        tc0_for::<P>(c_index_a, b),
+                    );
+                }
+            }
+        }
+    } else if sy == 0 || ey.is_multiple_of(8) {
         for (plane, (c_index_a, c_alpha, c_beta)) in
             [(&mut frame.u, qp.chroma[0]), (&mut frame.v, qp.chroma[1])]
         {
@@ -676,7 +744,8 @@ fn filter_mb_mbaff<P: Pixel>(
         return;
     };
     let sy = frame.chroma_format.shift_y() as usize;
-    let g = MbGeom::mbaff(m, mb_width, field, sy);
+    let sx = frame.chroma_format.shift_x() as usize;
+    let g = MbGeom::mbaff(m, mb_width, field, (sx, sy));
     let q = &mb_info[m];
     let slice_id = mb_slice_id.get(m).copied().unwrap_or(0);
     let slice = slices
@@ -879,6 +948,31 @@ fn filter_mixed_left_edge<P: Pixel>(
             beta,
             tc0_for::<P>(index_a, b),
         );
+    }
+    if frame.chroma_format == crate::decoder::ChromaFormat::Yuv444 {
+        for (c, plane) in [&mut frame.u, &mut frame.v].into_iter().enumerate() {
+            for r in 0..16 {
+                let (i, j) = if field {
+                    (r >> 1, r >> 3)
+                } else {
+                    (2 * (r >> 2) + (r & 1), r & 1)
+                };
+                let (c_index_a, c_alpha, c_beta) = qps[j].chroma[c];
+                let b = bs8[i];
+                filter_edge_v::<P>(
+                    plane,
+                    g.cls,
+                    g.cx0,
+                    g.cy0 + r,
+                    1,
+                    b,
+                    c_alpha,
+                    c_beta,
+                    tc0_for::<P>(c_index_a, b),
+                );
+            }
+        }
+        return;
     }
     let c422 = frame.chroma_format == crate::decoder::ChromaFormat::Yuv422;
     for (c, plane) in [&mut frame.u, &mut frame.v].into_iter().enumerate() {

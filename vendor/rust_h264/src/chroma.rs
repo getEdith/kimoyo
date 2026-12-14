@@ -25,12 +25,13 @@ impl<P: Pixel> SliceContext<'_, P> {
         l0: Option<PartMotion<'_>>,
         l1: Option<PartMotion<'_>>,
     ) {
-        let sy = self.chroma_shift_y();
+        let (sx, sy) = (self.chroma_shift_x(), self.chroma_shift_y());
         let c422 = self.chroma_422();
-        let (cw, ch) = (w / 2, h >> sy);
-        let (cx, cy) = (mb_x / 2 + x / 2, y >> sy);
+        let c444 = sx == 0;
+        let (cw, ch) = (w >> sx, h >> sy);
+        let (cx, cy) = ((mb_x + x) >> sx, y >> sy);
         let n = cw * ch;
-        if n == 0 || n > 128 {
+        if n == 0 || n > 256 {
             return;
         }
         if l0.is_none() && l1.is_none() {
@@ -40,8 +41,17 @@ impl<P: Pixel> SliceContext<'_, P> {
             .wctx
             .mb(self.mbaff && self.mb_field_decoding[mb_idx / 2], mb_idx);
         let setup = |(pic, ref_idx, mv): PartMotion<'_>| {
-            let (_, _, _, mc_cy, c_stride, c_off) =
+            let (mc_y, y_stride, y_off, mc_cy, c_stride, c_off) =
                 self.mc_params(mb_idx, mb_y, pic.width as usize, ref_idx);
+            if c444 {
+                return (
+                    y_stride,
+                    y_off,
+                    (mc_y + y as i32) as usize,
+                    mv[0] as i32,
+                    mv[1] as i32,
+                );
+            }
             let mv_y = if c422 {
                 mv[1] as i32 * 2
             } else {
@@ -55,6 +65,22 @@ impl<P: Pixel> SliceContext<'_, P> {
         type McSetup<'r> = (&'r DecodedPicture, (usize, usize, usize, i32, i32));
         let mc =
             |(pic, (c_stride, c_off, y0, mvx, mvy)): McSetup<'_>, plane: usize, out: &mut [P]| {
+                if c444 {
+                    P::sample_mc(
+                        1 + plane,
+                        pic,
+                        cx as i32,
+                        y0 as i32,
+                        mvx,
+                        mvy,
+                        cw,
+                        ch,
+                        out,
+                        c_stride,
+                        c_off,
+                    );
+                    return;
+                }
                 P::chroma_mc(
                     pic.chroma_ref(plane, c_off),
                     c_stride,
@@ -68,12 +94,12 @@ impl<P: Pixel> SliceContext<'_, P> {
                     out,
                 );
             };
-        let mut pred = [P::default(); 128];
+        let mut pred = [P::default(); 256];
         for plane in 0..2 {
             match (m0, m1) {
                 (Some(a), Some(b)) => {
-                    let mut p0 = [P::default(); 128];
-                    let mut p1 = [P::default(); 128];
+                    let mut p0 = [P::default(); 256];
+                    let mut p1 = [P::default(); 256];
                     mc(a, plane, &mut p0[..n]);
                     mc(b, plane, &mut p1[..n]);
                     weights.apply_bi(
