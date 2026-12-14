@@ -129,6 +129,7 @@ enum Stream {
     Av1,
     Vp9,
     ProRes([u8; 4]),
+    Mjpeg,
 }
 
 enum Engine {
@@ -137,9 +138,10 @@ enum Engine {
     Av1(Box<super::codecs::Av1>),
     Vp9(Box<super::codecs::Vp9>),
     ProRes,
+    Mjpeg,
 }
 
-pub const DECODABLE: &str = "H.264, HEVC (H.265), AV1, VP9 and Apple ProRes";
+pub const DECODABLE: &str = "H.264, HEVC (H.265), AV1, VP9, Apple ProRes and Motion JPEG";
 
 pub fn decodable(codec: [u8; 4]) -> bool {
     matches!(
@@ -156,6 +158,7 @@ pub fn decodable(codec: [u8; 4]) -> bool {
             | b"apch"
             | b"ap4h"
             | b"ap4x"
+            | b"jpeg"
     )
 }
 
@@ -818,6 +821,15 @@ fn probe(path: &Path, video: &Track, stream: Stream) -> Result<Opened> {
                 super::codecs::prores_name(*codec).to_owned(),
             )
         }
+        (Stream::Mjpeg, _) => (
+            Signal {
+                primaries: 2,
+                transfer: 2,
+                matrix: 6,
+            },
+            true,
+            "Motion JPEG".to_owned(),
+        ),
         _ => (
             Signal {
                 primaries: 2,
@@ -862,6 +874,7 @@ fn stream_name(stream: &Stream) -> &'static str {
         Stream::Av1 => "AV1",
         Stream::Vp9 => "VP9",
         Stream::ProRes(_) => "ProRes",
+        Stream::Mjpeg => "Motion JPEG",
     }
 }
 
@@ -903,6 +916,7 @@ fn engine(stream: &Stream) -> Result<Engine> {
         }
         Stream::Vp9 => Engine::Vp9(Box::new(super::codecs::Vp9::new())),
         Stream::ProRes(_) => Engine::ProRes,
+        Stream::Mjpeg => Engine::Mjpeg,
     })
 }
 
@@ -942,6 +956,10 @@ fn feed(
             Ok(picture) => (vec![picture], None),
             Err(error) => (Vec::new(), Some(error.to_string())),
         },
+        Engine::Mjpeg => match super::codecs::mjpeg(bytes, index) {
+            Ok(picture) => (vec![picture], None),
+            Err(error) => (Vec::new(), Some(error.to_string())),
+        },
     }
 }
 
@@ -957,7 +975,7 @@ fn finish(engine: &mut Engine) -> Result<Vec<(Picture, usize)>> {
             .flush()
             .map_err(|error| unsupported(format!("the AV1 video could not be decoded: {error}"))),
         Engine::Vp9(decoder) => Ok(decoder.flush()),
-        Engine::ProRes => Ok(Vec::new()),
+        Engine::ProRes | Engine::Mjpeg => Ok(Vec::new()),
     }
 }
 
@@ -1066,6 +1084,7 @@ impl Clip {
             codec @ (b"apco" | b"apcs" | b"apcn" | b"apch" | b"ap4h" | b"ap4x") => {
                 probe(path, video, Stream::ProRes(*codec))?
             }
+            b"jpeg" => probe(path, video, Stream::Mjpeg)?,
             other => {
                 return Err(unsupported(format!(
                     "the video is {} ({}); Kimoyo decodes {DECODABLE} video{}",
@@ -1171,7 +1190,7 @@ impl Clip {
                 super::codecs::hevc_kind(&bytes, config.length_size)
                     .is_some_and(rust_h265::NalUnitType::is_irap)
             }
-            Stream::Av1 | Stream::ProRes(_) => true,
+            Stream::Av1 | Stream::ProRes(_) | Stream::Mjpeg => true,
             Stream::Vp9 => {
                 let mut bytes = Vec::new();
                 read_sample(file, &sample, &mut bytes)?;
