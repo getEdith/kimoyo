@@ -131,6 +131,7 @@ enum Stream {
     Av1,
     Vp8,
     Vp9,
+    Mpeg2(Vec<u8>),
     ProRes([u8; 4]),
     Mjpeg,
 }
@@ -141,11 +142,13 @@ enum Engine {
     Av1(Box<super::codecs::Av1>),
     Vp8(Box<super::codecs::Vp8>),
     Vp9(Box<super::codecs::Vp9>),
+    Mpeg2(Box<super::codecs::Mpeg2>),
     ProRes,
     Mjpeg,
 }
 
-pub const DECODABLE: &str = "H.264, HEVC (H.265), AV1, VP8, VP9, Apple ProRes and Motion JPEG";
+pub const DECODABLE: &str =
+    "H.264, HEVC (H.265), AV1, VP8, VP9, MPEG-1, MPEG-2, Apple ProRes and Motion JPEG";
 
 pub fn decodable(codec: [u8; 4]) -> bool {
     matches!(
@@ -164,7 +167,7 @@ pub fn decodable(codec: [u8; 4]) -> bool {
             | b"ap4h"
             | b"ap4x"
             | b"jpeg"
-    )
+    ) || is_mpeg12(codec)
 }
 
 #[derive(Debug, Clone)]
@@ -900,6 +903,31 @@ fn probe(path: &Path, video: &Track, stream: Stream) -> Result<Opened> {
                 format!("AV1 {name}"),
             )
         }
+        (Stream::Mpeg2(_), _) => {
+            let sequence = match &engine {
+                Engine::Mpeg2(decoder) => decoder.sequence(),
+                _ => None,
+            };
+            let (primaries, transfer, matrix) = sequence.and_then(|info| info.colour).unwrap_or(
+                if sequence.is_some_and(|info| !info.mpeg2) {
+                    (2, 2, 6)
+                } else {
+                    (2, 2, 2)
+                },
+            );
+            (
+                Signal {
+                    primaries,
+                    transfer,
+                    matrix,
+                },
+                false,
+                sequence.map_or_else(
+                    || "MPEG-2 Video".to_owned(),
+                    filmcraft_mpeg2v::SequenceInfo::codec_name,
+                ),
+            )
+        }
         (Stream::Vp8, _) => (
             Signal {
                 primaries: 2,
@@ -997,6 +1025,7 @@ fn stream_name(stream: &Stream) -> &'static str {
         Stream::Av1 => "AV1",
         Stream::Vp8 => "VP8",
         Stream::Vp9 => "VP9",
+        Stream::Mpeg2(_) => "MPEG-1/2",
         Stream::ProRes(_) => "ProRes",
         Stream::Mjpeg => "Motion JPEG",
     }
@@ -1039,6 +1068,7 @@ fn engine(stream: &Stream) -> Result<Engine> {
         }
         Stream::Vp8 => Engine::Vp8(Box::new(super::codecs::Vp8::new())),
         Stream::Vp9 => Engine::Vp9(Box::new(super::codecs::Vp9::new())),
+        Stream::Mpeg2(header) => Engine::Mpeg2(Box::new(super::codecs::Mpeg2::new(header))),
         Stream::ProRes(_) => Engine::ProRes,
         Stream::Mjpeg => Engine::Mjpeg,
     })
@@ -1076,6 +1106,10 @@ fn feed(
             Ok(out) => (out, None),
             Err(error) => (Vec::new(), Some(error.to_string())),
         },
+        Engine::Mpeg2(decoder) => match decoder.feed(bytes, index) {
+            Ok(out) => (out, None),
+            Err(error) => (Vec::new(), Some(error.to_string())),
+        },
         Engine::Vp9(decoder) => match decoder.feed(bytes, index) {
             Ok(out) => (out, None),
             Err(error) => (Vec::new(), Some(error.to_string())),
@@ -1103,6 +1137,7 @@ fn finish(engine: &mut Engine) -> Result<Vec<(Picture, usize)>> {
             .flush()
             .map_err(|error| unsupported(format!("the AV1 video could not be decoded: {error}"))),
         Engine::Vp9(decoder) => Ok(decoder.flush()),
+        Engine::Mpeg2(decoder) => Ok(decoder.flush()),
         Engine::Vp8(_) | Engine::ProRes | Engine::Mjpeg => Ok(Vec::new()),
     }
 }
@@ -1139,6 +1174,96 @@ fn read_sample(file: &mut BufReader<File>, sample: &Sample, bytes: &mut Vec<u8>)
     file.seek(SeekFrom::Start(sample.offset))?;
     file.read_exact(bytes)
         .map_err(|_| invalid("the video is truncated: a frame runs past the end of the file"))
+}
+
+pub fn is_mpeg12(codec: [u8; 4]) -> bool {
+    matches!(
+        &codec,
+        b"mp1v"
+            | b"mp2v"
+            | b"m1v "
+            | b"m2v1"
+            | b"mpg1"
+            | b"mpg2"
+            | b"mpeg"
+            | b"hdv1"
+            | b"hdv2"
+            | b"hdv3"
+            | b"hdv4"
+            | b"hdv5"
+            | b"hdv6"
+            | b"hdv7"
+            | b"hdv8"
+            | b"hdv9"
+            | b"mx3p"
+            | b"mx4p"
+            | b"mx5p"
+            | b"mx3n"
+            | b"mx4n"
+            | b"mx5n"
+    ) || codec.starts_with(b"xd5")
+        || codec.starts_with(b"xdv")
+        || codec.starts_with(b"xdh")
+}
+
+fn first_sample(path: &Path, video: &Track) -> Result<Vec<u8>> {
+    let mut file = BufReader::new(File::open(path)?);
+    let mut bytes = Vec::new();
+    if let Some(sample) = video.samples.first() {
+        read_sample(&mut file, sample, &mut bytes)?;
+    }
+    Ok(bytes)
+}
+
+fn starts_with_mpeg12_sequence(path: &Path, video: &Track) -> bool {
+    first_sample(path, video).is_ok_and(|bytes| bytes.starts_with(&[0, 0, 1, 0xb3]))
+}
+
+fn open_mpeg2(path: &Path, video: &Track) -> Result<Opened> {
+    let header = super::codecs::mpeg2_header(&first_sample(path, video)?).ok_or_else(|| {
+        unsupported("the MPEG-1/2 video does not start with a sequence header; the file is damaged")
+    })?;
+    probe(path, video, Stream::Mpeg2(header))
+}
+
+const MPEG2_HEADER_PEEK: u64 = 4096;
+
+fn mpeg2_display_times(path: &Path, video: &Track, pts: &mut [f64]) -> Result<()> {
+    let mut file = BufReader::new(File::open(path)?);
+    let mut head = Vec::new();
+    let mut display = Vec::with_capacity(video.samples.len());
+    let (mut base, mut next, mut previous) = (0usize, 0usize, None::<u16>);
+    for sample in &video.samples {
+        file.seek(SeekFrom::Start(sample.offset))?;
+        head.clear();
+        (&mut file)
+            .take(u64::from(sample.size).min(MPEG2_HEADER_PEEK))
+            .read_to_end(&mut head)?;
+        let mut unit = filmcraft_mpeg2v::scan_access_unit(&head);
+        if unit.pictures.is_empty() && u64::from(sample.size) > MPEG2_HEADER_PEEK {
+            read_sample(&mut file, sample, &mut head)?;
+            unit = filmcraft_mpeg2v::scan_access_unit(&head);
+        }
+        let Some((picture, _)) = unit.pictures.first() else {
+            return Ok(());
+        };
+        let order = picture.temporal_reference;
+        if unit.gop.is_some() {
+            base = next;
+        } else if previous.is_some_and(|last| order + 512 < last) {
+            base += 1024;
+        }
+        previous = Some(order);
+        let position = base + usize::from(order);
+        next = next.max(position + 1);
+        display.push(position);
+    }
+    let decoded: Vec<f64> = pts.to_vec();
+    let last = decoded.len().saturating_sub(1);
+    for (time, position) in pts.iter_mut().zip(display) {
+        *time = decoded[position.min(last)];
+    }
+    Ok(())
 }
 
 fn presentation(track: &Track, movie_timescale: u32) -> (Vec<f64>, f64, f64) {
@@ -1214,6 +1339,8 @@ impl Clip {
                 probe(path, video, Stream::ProRes(*codec))?
             }
             b"jpeg" => probe(path, video, Stream::Mjpeg)?,
+            codec if is_mpeg12(*codec) => open_mpeg2(path, video)?,
+            b"mp4v" if starts_with_mpeg12_sequence(path, video) => open_mpeg2(path, video)?,
             other => {
                 return Err(unsupported(format!(
                     "the video is {} ({}); Kimoyo decodes {DECODABLE} video{}",
@@ -1226,7 +1353,12 @@ impl Clip {
                 )));
             }
         };
-        let (pts, start, end) = presentation(video, movie.timescale);
+        let (mut pts, start, end) = presentation(video, movie.timescale);
+        if matches!(opened.stream, Stream::Mpeg2(_))
+            && video.samples.iter().all(|sample| sample.cts == 0)
+        {
+            mpeg2_display_times(path, video, &mut pts)?;
+        }
         let mut order: Vec<usize> = (0..pts.len())
             .filter(|&index| pts[index] >= start - 1e-6 && pts[index] < end - 1e-6)
             .collect();
@@ -1325,6 +1457,11 @@ impl Clip {
                 read_sample(file, &sample, &mut bytes)?;
                 filmcraft_vp8::is_keyframe(&bytes)
             }
+            Stream::Mpeg2(_) => {
+                let mut bytes = Vec::new();
+                read_sample(file, &sample, &mut bytes)?;
+                filmcraft_mpeg2v::scan_access_unit(&bytes).is_intra()
+            }
             Stream::Vp9 => {
                 let mut bytes = Vec::new();
                 read_sample(file, &sample, &mut bytes)?;
@@ -1373,13 +1510,36 @@ impl Clip {
     }
 
     fn rasl(&self, file: &mut BufReader<File>, index: usize) -> Result<bool> {
-        let Stream::Hevc(config) = &self.stream else {
-            return Ok(false);
-        };
+        match &self.stream {
+            Stream::Hevc(config) => {
+                let mut bytes = Vec::new();
+                read_sample(file, &self.video().samples[index], &mut bytes)?;
+                Ok(super::codecs::hevc_kind(&bytes, config.length_size)
+                    .is_some_and(super::codecs::hevc_rasl))
+            }
+            Stream::Mpeg2(_) => self.mpeg2_leading(file, index),
+            _ => Ok(false),
+        }
+    }
+
+    fn mpeg2_leading(&self, file: &mut BufReader<File>, index: usize) -> Result<bool> {
+        let samples = &self.video().samples;
         let mut bytes = Vec::new();
-        read_sample(file, &self.video().samples[index], &mut bytes)?;
-        Ok(super::codecs::hevc_kind(&bytes, config.length_size)
-            .is_some_and(super::codecs::hevc_rasl))
+        read_sample(file, &samples[index], &mut bytes)?;
+        if !filmcraft_mpeg2v::scan_access_unit(&bytes).is_disposable() {
+            return Ok(false);
+        }
+        for earlier in (0..index).rev() {
+            read_sample(file, &samples[earlier], &mut bytes)?;
+            let unit = filmcraft_mpeg2v::scan_access_unit(&bytes);
+            if !unit.is_disposable() {
+                return Ok(unit.is_intra()
+                    && !unit
+                        .gop
+                        .is_some_and(|gop| gop.closed_gop || gop.broken_link));
+            }
+        }
+        Ok(false)
     }
 
     fn entry_point(&self, file: &mut BufReader<File>, index: usize) -> Result<usize> {

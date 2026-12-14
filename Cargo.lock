@@ -1422,6 +1422,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "08f8be9fae696d78e233591b4d57871c39f15ac0ac7445168356cda705efa499"
 
 [[package]]
+name = "filmcraft-mpeg2v"
+version = "0.9.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2e014fdc8f78eff0f4280a829b78f04a561f0ea5caf4a9d3506adb4b00c7819e"
+dependencies = [
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "filmcraft-prores"
 version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2765,6 +2774,7 @@ dependencies = [
  "ed25519-dalek",
  "fake",
  "filmcraft-ac3",
+ "filmcraft-mpeg2v",
  "filmcraft-prores",
  "filmcraft-vp8",
  "filmcraft-vp9",

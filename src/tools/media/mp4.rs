@@ -1488,6 +1488,8 @@ pub fn codec_name(codec: Kind) -> &'static str {
         b"vp08" => "VP8",
         b"vp09" => "VP9",
         b"mp4v" => "MPEG-4 Part 2",
+        b"mp1v" | b"m1v " | b"mpg1" => "MPEG-1 Video",
+        kind if super::h264::is_mpeg12(*kind) => "MPEG-2 Video",
         b"apch" | b"apcn" | b"apcs" | b"apco" | b"ap4h" | b"ap4x" => "Apple ProRes",
         b"jpeg" | b"mjpa" | b"mjpb" => "Motion JPEG",
         b"mp4a" => "AAC",

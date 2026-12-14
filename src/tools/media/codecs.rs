@@ -367,6 +367,76 @@ impl Av1 {
     }
 }
 
+pub struct Mpeg2 {
+    decoder: filmcraft_mpeg2v::Decoder,
+}
+
+pub fn mpeg2_header(sample: &[u8]) -> Option<Vec<u8>> {
+    let start = sample.windows(4).position(|code| code == [0, 0, 1, 0xb3])?;
+    let end = sample[start + 4..]
+        .windows(4)
+        .position(|code| code[..3] == [0, 0, 1] && (code[3] == 0xb8 || code[3] == 0))
+        .map_or(sample.len(), |offset| start + 4 + offset);
+    Some(sample[start..end].to_vec())
+}
+
+fn mpeg2_plane(data: &[u8], width: u32, height: u32) -> Plane<'_> {
+    Plane {
+        samples: Samples::Bytes(data),
+        width: width as usize,
+        height: height as usize,
+        stride: width as usize,
+    }
+}
+
+fn mpeg2_picture(frame: &filmcraft_mpeg2v::Picture) -> Picture {
+    let plane = mpeg2_plane;
+    let (chroma_width, chroma_height) = (frame.chroma_width(), frame.chroma_height());
+    picture(
+        frame.width as usize,
+        frame.height as usize,
+        8,
+        &plane(&frame.y, frame.width, frame.height),
+        Some((
+            &plane(&frame.cb, chroma_width, chroma_height),
+            &plane(&frame.cr, chroma_width, chroma_height),
+        )),
+    )
+}
+
+impl Mpeg2 {
+    pub fn new(header: &[u8]) -> Self {
+        let mut decoder = filmcraft_mpeg2v::Decoder::new();
+        if !header.is_empty() {
+            drop(decoder.decode(header, -1));
+        }
+        Self { decoder }
+    }
+
+    pub fn sequence(&self) -> Option<&filmcraft_mpeg2v::SequenceInfo> {
+        self.decoder.sequence()
+    }
+
+    fn convert(pictures: Vec<filmcraft_mpeg2v::Picture>) -> Decoded {
+        pictures
+            .iter()
+            .filter_map(|frame| Some((mpeg2_picture(frame), usize::try_from(frame.pts).ok()?)))
+            .collect()
+    }
+
+    pub fn feed(
+        &mut self,
+        sample: &[u8],
+        index: usize,
+    ) -> Result<Decoded, filmcraft_mpeg2v::Error> {
+        Ok(Self::convert(self.decoder.decode(sample, index as i64)?))
+    }
+
+    pub fn flush(&mut self) -> Decoded {
+        Self::convert(self.decoder.flush())
+    }
+}
+
 pub struct Vp8 {
     decoder: filmcraft_vp8::Decoder,
 }
