@@ -153,6 +153,7 @@ pub fn decodable(codec: [u8; 4]) -> bool {
             | b"hvc1"
             | b"hev1"
             | b"av01"
+            | b"vp08"
             | b"vp09"
             | b"apco"
             | b"apcs"
