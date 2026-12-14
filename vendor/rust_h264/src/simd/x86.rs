@@ -50,6 +50,22 @@ fn detect_level() -> SimdLevel {
 
 #[inline]
 pub(crate) fn level() -> SimdLevel {
+    *LEVEL.get_or_init(detect_level)
+}
+
+#[inline(always)]
+fn widen8(x: __m128i) -> __m128i {
+    unsafe { _mm_unpacklo_epi8(x, _mm_setzero_si128()) }
+}
+
+#[inline(always)]
+fn widen8_hi(x: __m128i) -> __m128i {
+    unsafe { _mm_unpackhi_epi8(x, _mm_setzero_si128()) }
+}
+
+#[inline(always)]
+unsafe fn fir6_acc_w(w: [__m128i; 6]) -> __m128i {
+    let t05 = _mm_add_epi16(w[0], w[5]);
     let t14 = _mm_add_epi16(w[1], w[4]);
     let t23 = _mm_add_epi16(w[2], w[3]);
     let c20 = _mm_set1_epi16(20);
