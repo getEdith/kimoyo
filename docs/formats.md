@@ -155,7 +155,7 @@ Not supported: decoding WMA, Musepack, hybrid WavPack and the other formats in t
 
 ## Video
 
-Video tools read MP4, MOV, M4V, 3GP, fragmented MP4 (fMP4, DASH, CMAF), MKV, WebM, AVI, MPEG transport streams (`.ts`, `.m2ts`, `.mts`, 188- and 192-byte packets) and MPEG program streams (`.mpg`, `.vob`). A transport stream with several programs is read from its first program that has video, together with that program's audio; timestamp jumps and 33-bit wraps are joined into one timeline. Tools that decode frames handle H.264 (Baseline, Main, High, High 10, High 4:2:2 and High 4:4:4, including lossless), HEVC (Main, Main 10, 4:2:0 and 4:4:4), AV1, VP8, VP9 (profiles 0 to 3), MPEG-1 and MPEG-2 (Simple, Main and 4:2:2 profiles, progressive and interlaced, including XDCAM, IMX and HDV in MOV), Apple ProRes (422 Proxy to 4444 XQ) and Motion JPEG (baseline and extended 8-bit JPEG frames, any chroma subsampling, restart intervals, and frames that leave out their Huffman tables). Output video is always H.264 in MP4 or MOV.
+Video tools read MP4, MOV, M4V, 3GP, fragmented MP4 (fMP4, DASH, CMAF), MKV, WebM, AVI, MPEG transport streams (`.ts`, `.m2ts`, `.mts`, 188- and 192-byte packets) and MPEG program streams (`.mpg`, `.vob`). A transport stream with several programs is read from its first program that has video, together with that program's audio; timestamp jumps and 33-bit wraps are joined into one timeline. [`video-remux`](tools/media.md#video-remux) copies H.264 or HEVC from a transport stream into MP4 or MOV without re-encoding, together with its audio. Tools that decode frames handle H.264 (Baseline, Main, High, High 10, High 4:2:2 and High 4:4:4, including lossless), HEVC (Main, Main 10, 4:2:0 and 4:4:4), AV1, VP8, VP9 (profiles 0 to 3), MPEG-1 and MPEG-2 (Simple, Main and 4:2:2 profiles, progressive and interlaced, including XDCAM, IMX and HDV in MOV), Apple ProRes (422 Proxy to 4444 XQ) and Motion JPEG (baseline and extended 8-bit JPEG frames, any chroma subsampling, restart intervals, and frames that leave out their Huffman tables). Output video is always H.264 in MP4 or MOV.
 
 | Tool | Input | Output |
 | --- | --- | --- |
@@ -169,7 +169,7 @@ Video tools read MP4, MOV, M4V, 3GP, fragmented MP4 (fMP4, DASH, CMAF), MKV, Web
 
 The lossless tools copy MKV and WebM tracks into MP4 when MP4 can hold them: H.264, HEVC, AV1, MPEG-4 Part 2, AAC, Opus, FLAC, MP3 and 16-bit PCM. VP9, VP8, Vorbis, AC-3 and every AVI track are refused with a message that says to re-encode instead.
 
-Not supported: copying MPEG-TS or MPEG-PS video into MP4 without re-encoding, decoding MPEG-4 Part 2 (Xvid, DivX), progressive, lossless or 12-bit Motion JPEG and interlaced Motion JPEG that stores two fields per frame, writing any codec other than H.264, and writing MKV, WebM or AVI. Files with no `moov` index (a recording that was cut off) are refused as unsupported input.
+Not supported: copying MPEG-1 or MPEG-2 video into MP4 or MOV without re-encoding, decoding MPEG-4 Part 2 (Xvid, DivX), progressive, lossless or 12-bit Motion JPEG and interlaced Motion JPEG that stores two fields per frame, writing any codec other than H.264, and writing MKV, WebM or AVI. Files with no `moov` index (a recording that was cut off) are refused as unsupported input.
 
 ## Data
 

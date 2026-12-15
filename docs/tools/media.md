@@ -1,6 +1,6 @@
 # Audio and video
 
-58 tools.
+59 tools.
 
 - [`audio-bpm`](#audio-bpm): Estimate the tempo of music in beats per minute
 - [`audio-channels`](#audio-channels): Mix to mono, duplicate to stereo, swap left and right, or extract one channel
@@ -48,6 +48,7 @@
 - [`video-inspector`](#video-inspector): Show a video's (MP4, MOV, MKV, WebM, AVI, MPEG-TS, MPEG-PS) duration, tracks, codecs, resolution, frame rate, bitrate, rotation and creation time
 - [`video-loop`](#video-loop): Repeat a video several times end to end, losslessly into MP4 or MOV
 - [`video-mux`](#video-mux): Put one file's picture and another file's sound together without re-encoding either: every packet, its timing, the encoder delay and the end padding are copied as they are
+- [`video-remux`](#video-remux): Rewrap a video into MP4 or MOV without re-encoding: H.264 or HEVC from MPEG-TS (.ts, .m2ts, .mts), MKV, WebM or another MP4/MOV, with its audio copied
 - [`video-resize`](#video-resize): Scale a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, ProRes or Motion JPEG) to a new width, height or percentage and re-encode it as H.264 MP4
 - [`video-reverse`](#video-reverse): Play a video backwards, re-encoded to H.264 MP4, with its sound reversed too
 - [`video-rotate`](#video-rotate): Rotate or mirror a video losslessly by setting its display matrix (MP4 or MOV output)
@@ -2143,6 +2144,38 @@ Over MCP (`run_tool`):
 Writes files.
 
 Aliases: `mux-video-audio`, `copy-audio-into-video`.
+
+## video-remux
+
+Rewrap a video into MP4 or MOV without re-encoding: H.264 or HEVC from MPEG-TS (.ts, .m2ts, .mts), MKV, WebM or another MP4/MOV, with its audio copied
+
+Rewrap a MOV into MP4:
+
+```bash
+kimoyo video-remux clip.mov -o out/rewrapped.mp4
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "video-remux",
+  "arguments": {
+    "input": "clip.mov",
+    "output": "out/rewrapped.mp4"
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM, AVI, MPEG-TS or MPEG-PS |
+| `output` | output path | no |  | Output video file, or a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
+
+Writes files.
+
+Aliases: `ts-to-mp4`, `m2ts-to-mp4`, `mkv-to-mp4`, `change-video-container`.
 
 ## video-resize
 
