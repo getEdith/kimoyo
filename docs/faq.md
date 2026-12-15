@@ -68,7 +68,18 @@ Hundreds of tool schemas would fill an agent's context window before it did any 
 
 ## Can it re-encode, resize or extract frames from video?
 
-Yes. Kimoyo reads MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM, AVI, MPEG transport streams (`.ts`, `.m2ts`, `.mts`), MPEG program streams (`.mpg`, `.vob`) and raw DV (`.dv`), decodes H.264, HEVC, AV1, VP8, VP9, MPEG-1, MPEG-2, MPEG-4 Part 2 (Xvid, DivX), ProRes, Motion JPEG and DV (DV, DVCPRO and DVCPRO 50), and writes H.264, plus AV1 in WebM and MKV. It extracts frames and thumbnails, makes GIFs, resizes, crops, compresses and converts, and still trims, mutes, rotates, changes speed and rewraps (a `.ts` or `.m2ts` recording into MP4, for example) without re-encoding. Decoding is software only, so it is slower than ffmpeg. See [Limitations](limitations.md#video).
+Yes. Kimoyo reads MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM, AVI, MPEG transport streams (`.ts`, `.m2ts`, `.mts`), MPEG program streams (`.mpg`, `.vob`) and raw DV (`.dv`), decodes
+H.264,
+HEVC,
+AV1,
+VP8,
+VP9,
+MPEG-1,
+MPEG-2,
+MPEG-4 Part 2 (Xvid, DivX),
+ProRes,
+Motion JPEG
+and DV (DV, DVCPRO and DVCPRO 50), and writes H.264, plus AV1 in WebM and MKV. It extracts frames and thumbnails, makes GIFs, resizes, crops, compresses and converts, and still trims, mutes, rotates, changes speed and rewraps (a `.ts` or `.m2ts` recording into MP4, for example) without re-encoding. Decoding is software only, so it is slower than ffmpeg. See [Limitations](limitations.md#video).
 
 ## Can it write MP3 or AAC?
 

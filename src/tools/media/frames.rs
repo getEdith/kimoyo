@@ -13,6 +13,7 @@ use image::codecs::webp::WebPEncoder;
 use image::{ExtendedColorType, ImageEncoder as _, Rgb, RgbImage};
 use serde_json::{Value, json};
 
+use super::codec_table::{containers, decoders};
 use super::common::{SECONDS_MAX, invalid, same_file};
 use super::h264::{Clip, Frames, workers_cap};
 use crate::output::{self, Output};
@@ -22,7 +23,12 @@ use crate::{aliases, examples, params};
 
 pub const VIDEO: Param = file(
     "input",
-    "Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG or DV) in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS, MPEG-PS or raw DV",
+    concat!(
+        "Video (",
+        decoders!(short_names),
+        ") in ",
+        containers!(one_of)
+    ),
 )
 .pos();
 const IMAGE_EXTS: [&str; 4] = ["png", "jpg", "jpeg", "webp"];
@@ -35,7 +41,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "video-frames",
             Category::Media,
-            "Save frames of a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG or DV) as PNG, JPEG or WebP images: every N seconds, at given times, or every Nth frame",
+            concat!("Save frames of a video (", decoders!(short_names), ") as PNG, JPEG or WebP images: every N seconds, at given times, or every Nth frame"),
             params![
                 VIDEO,
                 float("every", "Save one frame every this many seconds (the default is every second)", 0.04, 3_600.0).optional(),
@@ -67,7 +73,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "video-thumbnails",
             Category::Media,
-            "Make a contact sheet: a grid of evenly spaced frames from a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG or DV), with their times",
+            concat!("Make a contact sheet: a grid of evenly spaced frames from a video (", decoders!(short_names), "), with their times"),
             params![
                 VIDEO,
                 int("columns", "Thumbnails per row", 1, 12).default("4"),
@@ -95,7 +101,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "video-to-gif",
             Category::Media,
-            "Turn a clip of a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG or DV) into an animated GIF with an optimized palette, dithering and frame differencing",
+            concat!("Turn a clip of a video (", decoders!(short_names), ") into an animated GIF with an optimized palette, dithering and frame differencing"),
             params![
                 VIDEO,
                 float("start", "Start time in seconds", 0.0, SECONDS_MAX).default("0"),
