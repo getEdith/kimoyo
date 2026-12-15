@@ -2686,6 +2686,33 @@ document.addEventListener("click", async (event) => {
     if (file) openViewer(file);
     return;
   }
+  const save = event.target.closest("[data-save]");
+  if (save) {
+    const file = results[Number(save.dataset.save)];
+    if (!file || save.disabled) return;
+    const label = save.textContent;
+    save.disabled = true;
+    save.textContent = "Saving\u2026";
+    try {
+      const reply = JSON.parse(await (await send("POST", `/save?name=${encodeURIComponent(file.name)}`, file.blob)).text());
+      const show = save.parentElement.querySelector("[data-show]");
+      show.dataset.path = reply.path;
+      show.title = reply.path;
+      show.hidden = false;
+      save.remove();
+      status(null, `Saved ${reply.name} to Downloads`);
+    } catch (failure) {
+      save.disabled = false;
+      save.textContent = label;
+      showError(failure.message);
+    }
+    return;
+  }
+  const show = event.target.closest("[data-show]");
+  if (show) {
+    send("POST", "/reveal", JSON.stringify({ path: show.dataset.path })).catch((failure) => showError(failure.message));
+    return;
+  }
   const reveal = event.target.closest("[data-reveal]");
   if (reveal) {
     const input = reveal.parentElement.querySelector("input");

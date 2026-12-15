@@ -689,9 +689,12 @@ pub fn result(text: &str, data: &Value, files: &[Value]) -> String {
             };
             html.push_str(&format!(
                 "<div class=\"out\">{thumb}<div class=\"meta\"><strong>{}</strong><small>{}</small></div>{button}\
+                 <button type=\"button\" class=\"btn ghost\" data-save=\"{index}\">Save to Downloads</button>\
+                 <button type=\"button\" class=\"btn ghost\" data-show hidden>{}</button>\
                  <a class=\"btn cta\" data-href=\"file:{index}\" download=\"{}\">Download</a></div>",
                 esc(&name),
                 human_bytes(file.get("size").and_then(Value::as_u64).unwrap_or_default()),
+                super::save::REVEAL_LABEL,
                 esc(&name)
             ));
         }
