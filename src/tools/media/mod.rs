@@ -49,6 +49,7 @@ mod mux;
 mod overlay;
 mod planar;
 mod reencode;
+mod remux;
 mod retime;
 mod sequence;
 mod slideshow;
@@ -88,5 +89,6 @@ pub fn tools() -> Vec<Tool> {
     tools.extend(stabilize::tools());
     tools.extend(tags::tools());
     tools.extend(video::tools());
+    tools.extend(remux::tools());
     tools
 }
