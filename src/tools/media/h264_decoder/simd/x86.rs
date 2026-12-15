@@ -8,8 +8,7 @@ use std::sync::OnceLock;
 use super::scalar::{self, hv_sample, v_sample};
 
 pub use super::scalar::{
-    deblock_chroma_lines, deblock_luma_lines, load_edge_lines_v, store_edge_lines_v, weighted_bi,
-    weighted_bi_implicit, weighted_uni,
+    deblock_chroma_lines, deblock_luma_lines, load_edge_lines_v, store_edge_lines_v,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -496,4 +495,155 @@ unsafe fn avx512_avg_bytes(a: &[u8], b: &[u8], out: &mut [u8], n: usize) {
         i += 64;
     }
     sse_avg_tail(a, b, out, i, n);
+}
+
+struct Weights {
+    first: i32,
+    second: i32,
+    round: i32,
+    shift: u32,
+    offset: i32,
+}
+
+impl Weights {
+    fn fits(&self) -> bool {
+        i16::try_from(self.first).is_ok() && i16::try_from(self.second).is_ok() && self.shift < 16
+    }
+}
+
+#[inline(always)]
+unsafe fn weigh8(
+    first: __m128i,
+    second: __m128i,
+    pair: __m128i,
+    round: __m128i,
+    shift: __m128i,
+    offset: __m128i,
+) -> __m128i {
+    let zero = _mm_setzero_si128();
+    let first = _mm_unpacklo_epi8(first, zero);
+    let second = _mm_unpacklo_epi8(second, zero);
+    let low = _mm_madd_epi16(_mm_unpacklo_epi16(first, second), pair);
+    let high = _mm_madd_epi16(_mm_unpackhi_epi16(first, second), pair);
+    let low = _mm_add_epi32(_mm_sra_epi32(_mm_add_epi32(low, round), shift), offset);
+    let high = _mm_add_epi32(_mm_sra_epi32(_mm_add_epi32(high, round), shift), offset);
+    let narrow = _mm_packs_epi32(low, high);
+    _mm_packus_epi16(narrow, narrow)
+}
+
+unsafe fn weigh_rows(
+    first: *const u8,
+    second: *const u8,
+    output: *mut u8,
+    count: usize,
+    weights: &Weights,
+) -> usize {
+    if !weights.fits() || level() < SimdLevel::Sse2 {
+        return 0;
+    }
+    let pair = _mm_set1_epi32(
+        ((weights.second as i16 as u16 as i32) << 16) | (weights.first as i16 as u16 as i32),
+    );
+    let round = _mm_set1_epi32(weights.round);
+    let shift = _mm_cvtsi32_si128(weights.shift as i32);
+    let offset = _mm_set1_epi32(weights.offset);
+    let mut done = 0;
+    while done + 8 <= count {
+        let mixed = weigh8(
+            _mm_loadl_epi64(first.add(done) as *const __m128i),
+            _mm_loadl_epi64(second.add(done) as *const __m128i),
+            pair,
+            round,
+            shift,
+            offset,
+        );
+        _mm_storel_epi64(output.add(done) as *mut __m128i, mixed);
+        done += 8;
+    }
+    done
+}
+
+pub fn weighted_uni(pred: &mut [u8], log2_denom: u32, weight: i32, offset: i32) {
+    let count = pred.len();
+    let weights = Weights {
+        first: weight,
+        second: 0,
+        round: if log2_denom > 0 && log2_denom < 16 {
+            1 << (log2_denom - 1)
+        } else {
+            0
+        },
+        shift: log2_denom,
+        offset,
+    };
+    let base = pred.as_mut_ptr();
+    let done = unsafe { weigh_rows(base, base, base, count, &weights) };
+    scalar::weighted_uni(&mut pred[done..], log2_denom, weight, offset);
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn weighted_bi(
+    pred_l0: &[u8],
+    pred_l1: &[u8],
+    output: &mut [u8],
+    log2_denom: u32,
+    w0: i32,
+    o0: i32,
+    w1: i32,
+    o1: i32,
+) {
+    let count = output.len().min(pred_l0.len()).min(pred_l1.len());
+    let weights = Weights {
+        first: w0,
+        second: w1,
+        round: if log2_denom < 16 { 1 << log2_denom } else { 0 },
+        shift: log2_denom.saturating_add(1),
+        offset: (o0 + o1 + 1) >> 1,
+    };
+    let done = unsafe {
+        weigh_rows(
+            pred_l0.as_ptr(),
+            pred_l1.as_ptr(),
+            output.as_mut_ptr(),
+            count,
+            &weights,
+        )
+    };
+    scalar::weighted_bi(
+        &pred_l0[done..count],
+        &pred_l1[done..count],
+        &mut output[done..count],
+        log2_denom,
+        w0,
+        o0,
+        w1,
+        o1,
+    );
+}
+
+pub fn weighted_bi_implicit(pred_l0: &[u8], pred_l1: &[u8], output: &mut [u8], w0: i32, w1: i32) {
+    let count = output.len().min(pred_l0.len()).min(pred_l1.len());
+    let weights = Weights {
+        first: w0,
+        second: w1,
+        round: 32,
+        shift: 6,
+        offset: 0,
+    };
+    let done = unsafe {
+        weigh_rows(
+            pred_l0.as_ptr(),
+            pred_l1.as_ptr(),
+            output.as_mut_ptr(),
+            count,
+            &weights,
+        )
+    };
+    scalar::weighted_bi_implicit(
+        &pred_l0[done..count],
+        &pred_l1[done..count],
+        &mut output[done..count],
+        w0,
+        w1,
+    );
 }
