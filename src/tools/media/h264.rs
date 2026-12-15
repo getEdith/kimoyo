@@ -314,8 +314,9 @@ impl Picture {
                 })
                 .collect()
         };
+        let chroma_format = frame.chroma_format;
         let (y, u, v) = if shift == 0 {
-            (frame.y.clone(), frame.u.clone(), frame.v.clone())
+            (frame.y, frame.u, frame.v)
         } else {
             let chroma_count = decoded_chroma.0 * decoded_chroma.1;
             (
@@ -324,7 +325,7 @@ impl Picture {
                 narrow(&frame.v, chroma_count),
             )
         };
-        let (u, v) = if frame.chroma_format == ChromaFormat::Yuv422 {
+        let (u, v) = if chroma_format == ChromaFormat::Yuv422 {
             let halve = |plane: &[u8]| -> Vec<u8> {
                 let mut out = Vec::with_capacity(chroma_width * chroma_height);
                 for row in 0..chroma_height {

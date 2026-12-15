@@ -3,7 +3,6 @@ use core::arch::aarch64::*;
 use super::super::inter_pred::{avg, clip_u8, fir6};
 
 use super::scalar::hv_sample;
-pub use super::scalar::{weighted_bi, weighted_bi_implicit, weighted_uni};
 
 #[inline(always)]
 unsafe fn fir6_round_clip(
@@ -546,4 +545,162 @@ pub fn store_edge_lines_v(plane: &mut [u8], base: usize, stride: usize, s: &[[u8
             vst1_u8(plane.as_mut_ptr().add(base + (8 + i) * stride), hi[i]);
         }
     }
+}
+
+struct Weights {
+    first: i32,
+    second: i32,
+    round: i32,
+    shift: u32,
+    offset: i32,
+}
+
+impl Weights {
+    fn fits(&self) -> bool {
+        i16::try_from(self.first).is_ok() && i16::try_from(self.second).is_ok() && self.shift < 16
+    }
+}
+
+#[inline(always)]
+unsafe fn weigh8(
+    first: uint8x8_t,
+    second: uint8x8_t,
+    weights: (int16x4_t, int16x4_t),
+    round: int32x4_t,
+    shift: int32x4_t,
+    offset: int32x4_t,
+) -> uint8x8_t {
+    let first = vreinterpretq_s16_u16(vmovl_u8(first));
+    let second = vreinterpretq_s16_u16(vmovl_u8(second));
+    let low = vmlal_s16(
+        vmlal_s16(round, vget_low_s16(first), weights.0),
+        vget_low_s16(second),
+        weights.1,
+    );
+    let high = vmlal_s16(
+        vmlal_s16(round, vget_high_s16(first), weights.0),
+        vget_high_s16(second),
+        weights.1,
+    );
+    let low = vaddq_s32(vshlq_s32(low, shift), offset);
+    let high = vaddq_s32(vshlq_s32(high, shift), offset);
+    vqmovun_s16(vcombine_s16(vqmovn_s32(low), vqmovn_s32(high)))
+}
+
+unsafe fn weigh_rows(
+    first: *const u8,
+    second: *const u8,
+    output: *mut u8,
+    count: usize,
+    weights: &Weights,
+) -> usize {
+    if !weights.fits() {
+        return 0;
+    }
+    let pair = (
+        vdup_n_s16(weights.first as i16),
+        vdup_n_s16(weights.second as i16),
+    );
+    let round = vdupq_n_s32(weights.round);
+    let shift = vdupq_n_s32(-(weights.shift as i32));
+    let offset = vdupq_n_s32(weights.offset);
+    let mut done = 0;
+    while done + 8 <= count {
+        let mixed = weigh8(
+            vld1_u8(first.add(done)),
+            vld1_u8(second.add(done)),
+            pair,
+            round,
+            shift,
+            offset,
+        );
+        vst1_u8(output.add(done), mixed);
+        done += 8;
+    }
+    done
+}
+
+pub fn weighted_uni(pred: &mut [u8], log2_denom: u32, weight: i32, offset: i32) {
+    let count = pred.len();
+    let weights = Weights {
+        first: weight,
+        second: 0,
+        round: if log2_denom > 0 && log2_denom < 16 {
+            1 << (log2_denom - 1)
+        } else {
+            0
+        },
+        shift: log2_denom,
+        offset,
+    };
+    let base = pred.as_mut_ptr();
+    let done = unsafe { weigh_rows(base, base, base, count, &weights) };
+    super::scalar::weighted_uni(&mut pred[done..], log2_denom, weight, offset);
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn weighted_bi(
+    pred_l0: &[u8],
+    pred_l1: &[u8],
+    output: &mut [u8],
+    log2_denom: u32,
+    w0: i32,
+    o0: i32,
+    w1: i32,
+    o1: i32,
+) {
+    let count = output.len().min(pred_l0.len()).min(pred_l1.len());
+    let weights = Weights {
+        first: w0,
+        second: w1,
+        round: if log2_denom < 16 { 1 << log2_denom } else { 0 },
+        shift: log2_denom.saturating_add(1),
+        offset: (o0 + o1 + 1) >> 1,
+    };
+    let done = unsafe {
+        weigh_rows(
+            pred_l0.as_ptr(),
+            pred_l1.as_ptr(),
+            output.as_mut_ptr(),
+            count,
+            &weights,
+        )
+    };
+    super::scalar::weighted_bi(
+        &pred_l0[done..count],
+        &pred_l1[done..count],
+        &mut output[done..count],
+        log2_denom,
+        w0,
+        o0,
+        w1,
+        o1,
+    );
+}
+
+pub fn weighted_bi_implicit(pred_l0: &[u8], pred_l1: &[u8], output: &mut [u8], w0: i32, w1: i32) {
+    let count = output.len().min(pred_l0.len()).min(pred_l1.len());
+    let weights = Weights {
+        first: w0,
+        second: w1,
+        round: 32,
+        shift: 6,
+        offset: 0,
+    };
+    let done = unsafe {
+        weigh_rows(
+            pred_l0.as_ptr(),
+            pred_l1.as_ptr(),
+            output.as_mut_ptr(),
+            count,
+            &weights,
+        )
+    };
+    super::scalar::weighted_bi_implicit(
+        &pred_l0[done..count],
+        &pred_l1[done..count],
+        &mut output[done..count],
+        w0,
+        w1,
+    );
 }

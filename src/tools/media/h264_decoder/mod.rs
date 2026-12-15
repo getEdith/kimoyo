@@ -44,6 +44,8 @@ mod sei;
 )]
 #[allow(unsafe_op_in_unsafe_fn)]
 mod simd;
+#[cfg(test)]
+mod simd_tests;
 mod slice;
 mod slice_context;
 mod sps;
