@@ -21,6 +21,7 @@ mod editors;
 mod http;
 mod job;
 pub(crate) mod page;
+mod save;
 pub(crate) mod shapes;
 pub(crate) mod workspace;
 
@@ -88,6 +89,7 @@ struct Server {
     port: u16,
     workspace: PathBuf,
     jobs: job::Jobs,
+    saved: save::Saved,
     background: bool,
 }
 
@@ -143,6 +145,7 @@ pub fn run(matches: &ArgMatches, json: bool) -> Result<()> {
         port,
         workspace,
         jobs: job::Jobs::default(),
+        saved: save::Saved::default(),
         background: detached,
     });
     if let Ok(second) = TcpListener::bind((Ipv6Addr::LOCALHOST, port)) {
@@ -540,6 +543,12 @@ fn route(server: &Server, request: &Request, reader: &mut BufReader<TcpStream>) 
         }
         ("POST", "/preview") => {
             job::preview(&server.workspace, request, reader).unwrap_or_else(|error| failure(&error))
+        }
+        ("POST", "/save") => {
+            save::save(&server.saved, request, reader).unwrap_or_else(|error| failure(&error))
+        }
+        ("POST", "/reveal") => {
+            save::reveal(&server.saved, request, reader).unwrap_or_else(|error| failure(&error))
         }
         ("POST", "/pages") => {
             job::pages(&server.workspace, request, reader).unwrap_or_else(|error| failure(&error))
