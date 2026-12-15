@@ -30,6 +30,25 @@ use std::vec;
 #[allow(unused_imports)]
 use std::vec::Vec;
 
+pub(crate) fn knob(name: &str) -> Option<String> {
+    if cfg!(debug_assertions) {
+        std::env::var(name).ok()
+    } else {
+        None
+    }
+}
+
+macro_rules! cached_knob {
+    ($ty:ty, $init:expr) => {{
+        static V: ::std::sync::OnceLock<$ty> = ::std::sync::OnceLock::new();
+        *V.get_or_init(|| $init)
+    }};
+    ($ty:ty, $default:expr, $init:expr) => {{
+        let _ = $default;
+        cached_knob!($ty, $init)
+    }};
+}
+
 pub mod bitacct;
 mod cabac;
 mod config;
@@ -168,7 +187,7 @@ pub fn gate_census_reset() {
 pub fn gate_census_dump_csv() {
     use core::fmt::Write as _;
     use std::io::Write as _;
-    let Ok(path) = std::env::var("RFF_CENSUS_CSV") else {
+    let Some(path) = knob("RFF_CENSUS_CSV") else {
         return;
     };
     let snap = signals::census::snapshot();
@@ -925,7 +944,7 @@ impl Encoder {
         }
 
         let grain_seq = self.cfg.preset != Preset::Fast
-            && rusty_h264_common::knob("RFF_GRAIN_SUBPEL")
+            && crate::tools::media::h264_encoder::knob("RFF_GRAIN_SUBPEL")
                 .map(|v| v != "0")
                 .unwrap_or(true)
             && frames.len() >= 2
@@ -1093,7 +1112,7 @@ impl Encoder {
             aus
         };
         {
-            let n = rusty_h264_common::knob("RUSTY_THREADS")
+            let n = crate::tools::media::h264_encoder::knob("RUSTY_THREADS")
                 .and_then(|v| v.parse().ok())
                 .or_else(|| std::thread::available_parallelism().map(|n| n.get()).ok())
                 .unwrap_or(1)

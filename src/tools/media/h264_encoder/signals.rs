@@ -558,20 +558,20 @@ impl<'a> FrameSignals<'a> {
 }
 
 fn grain_var_max() -> i64 {
-    rusty_h264_common::cached_knob!(i64, {
-        rusty_h264_common::knob("RFF_GRAIN_VARMAX")
+    cached_knob!(i64, {
+        crate::tools::media::h264_encoder::knob("RFF_GRAIN_VARMAX")
             .and_then(|v| v.parse().ok())
             .unwrap_or(200)
     })
 }
 fn grain_floor_min() -> f64 {
-    rusty_h264_common::cached_knob!(f64, env_f64("RFF_GRAIN_FLOORMIN").unwrap_or(5.0))
+    cached_knob!(f64, env_f64("RFF_GRAIN_FLOORMIN").unwrap_or(5.0))
 }
 fn grain_mgain_max() -> f64 {
-    rusty_h264_common::cached_knob!(f64, env_f64("RFF_GRAIN_MGAINMAX").unwrap_or(0.1))
+    cached_knob!(f64, env_f64("RFF_GRAIN_MGAINMAX").unwrap_or(0.1))
 }
 fn env_f64(k: &str) -> Option<f64> {
-    rusty_h264_common::knob(k).and_then(|v| v.parse().ok())
+    crate::tools::media::h264_encoder::knob(k).and_then(|v| v.parse().ok())
 }
 
 pub mod census {
@@ -642,7 +642,8 @@ pub mod census {
             1 => true,
             2 => false,
             _ => {
-                let on = rusty_h264_common::knob("RFF_GATE_CENSUS").is_some_and(|v| v != "0");
+                let on = crate::tools::media::h264_encoder::knob("RFF_GATE_CENSUS")
+                    .is_some_and(|v| v != "0");
                 ON.store(if on { 1 } else { 2 }, Ordering::Relaxed);
                 on
             }
@@ -765,7 +766,7 @@ fn sink() -> &'static Option<std::sync::Mutex<std::fs::File>> {
     static S: rusty_h264_common::once::OnceLock<Option<std::sync::Mutex<std::fs::File>>> =
         rusty_h264_common::once::OnceLock::new();
     S.get_or_init(|| {
-        rusty_h264_common::knob("RFF_SIGNALS_CSV").and_then(|p| {
+        crate::tools::media::h264_encoder::knob("RFF_SIGNALS_CSV").and_then(|p| {
             let mut f = std::fs::File::create(p).ok()?;
             let _ = writeln!(
                 f,

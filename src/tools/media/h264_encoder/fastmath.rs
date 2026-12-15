@@ -4,7 +4,7 @@ use rusty_h264_common::fmath::{F32Ext as _, F64Ext as _};
 use rusty_h264_common::once::OnceLock;
 
 pub(crate) fn polytier_on() -> bool {
-    rusty_h264_common::knob("RFF_POLYTIER")
+    crate::tools::media::h264_encoder::knob("RFF_POLYTIER")
         .map(|v| v != "0")
         .unwrap_or(true)
 }

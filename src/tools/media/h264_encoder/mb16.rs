@@ -58,7 +58,7 @@ mod sub8_regret {
     fn sink() -> &'static Option<Mutex<std::fs::File>> {
         static S: OnceLock<Option<Mutex<std::fs::File>>> = OnceLock::new();
         S.get_or_init(|| {
-            rusty_h264_common::knob("RFF_SUB8_REGRET").and_then(|p| {
+            crate::tools::media::h264_encoder::knob("RFF_SUB8_REGRET").and_then(|p| {
                 let mut f = std::fs::File::create(p).ok()?;
                 let _ = writeln!(f, "reverted,j_split,j_flat,lambda,dj_lambda,split_quads");
                 Some(Mutex::new(f))
@@ -107,7 +107,7 @@ mod sub8_harvest {
     fn sink() -> &'static Option<Mutex<std::fs::File>> {
         static S: OnceLock<Option<Mutex<std::fs::File>>> = OnceLock::new();
         S.get_or_init(|| {
-            rusty_h264_common::knob("RFF_SUB8_HARVEST").and_then(|p| {
+            crate::tools::media::h264_encoder::knob("RFF_SUB8_HARVEST").and_then(|p| {
                 let mut f = std::fs::File::create(p).ok()?;
 
                 let _ = writeln!(f, "j8,jsplit,st,lme,mbvar,j8_lme,mvdiv,rd_kept");
@@ -148,25 +148,25 @@ mod sub8_harvest {
 }
 
 fn intra_rd_on() -> bool {
-    rusty_h264_common::cached_knob!(
+    cached_knob!(
         bool,
-        rusty_h264_common::knob("RFF_INTRA_RD")
+        crate::tools::media::h264_encoder::knob("RFF_INTRA_RD")
             .map(|v| v == "1")
             .unwrap_or(false)
     )
 }
 
 fn chroma_ssd_weight() -> f64 {
-    rusty_h264_common::cached_knob!(f64, {
-        rusty_h264_common::knob("RFF_RD_CHROMA_W")
+    cached_knob!(f64, {
+        crate::tools::media::h264_encoder::knob("RFF_RD_CHROMA_W")
             .and_then(|v| v.parse().ok())
             .unwrap_or(1.0)
     })
 }
 
 fn shape_rd_tex_max() -> i64 {
-    rusty_h264_common::cached_knob!(i64, {
-        rusty_h264_common::knob("RFF_SHAPE_RD_TEXMAX")
+    cached_knob!(i64, {
+        crate::tools::media::h264_encoder::knob("RFF_SHAPE_RD_TEXMAX")
             .and_then(|v| v.parse().ok())
             .unwrap_or(2000)
     })
@@ -175,13 +175,13 @@ fn shape_rd_tex_max() -> i64 {
 fn shape_rd_on() -> Option<bool> {
     static ON: rusty_h264_common::once::OnceLock<Option<bool>> =
         rusty_h264_common::once::OnceLock::new();
-    *ON.get_or_init(|| rusty_h264_common::knob("RFF_SHAPE_RD").map(|v| v == "1"))
+    *ON.get_or_init(|| crate::tools::media::h264_encoder::knob("RFF_SHAPE_RD").map(|v| v == "1"))
 }
 
 fn intra_rd_grain_gate() -> bool {
     static ON: rusty_h264_common::once::OnceLock<bool> = rusty_h264_common::once::OnceLock::new();
     *ON.get_or_init(|| {
-        rusty_h264_common::knob("RFF_INTRA_RD_ALL")
+        crate::tools::media::h264_encoder::knob("RFF_INTRA_RD_ALL")
             .map(|v| v != "1")
             .unwrap_or(true)
     })
@@ -191,10 +191,10 @@ fn sub8_pay_cfg() -> (usize, usize) {
     static C: rusty_h264_common::once::OnceLock<(usize, usize)> =
         rusty_h264_common::once::OnceLock::new();
     *C.get_or_init(|| {
-        let p = rusty_h264_common::knob("RFF_SUB8_MINPAY")
+        let p = crate::tools::media::h264_encoder::knob("RFF_SUB8_MINPAY")
             .and_then(|v| v.parse().ok())
             .unwrap_or(0);
-        let l = rusty_h264_common::knob("RFF_SUB8_LEARN")
+        let l = crate::tools::media::h264_encoder::knob("RFF_SUB8_LEARN")
             .and_then(|v| v.parse().ok())
             .unwrap_or(64);
         (p, l)
@@ -204,7 +204,7 @@ fn sub8_pay_cfg() -> (usize, usize) {
 fn sub8_grain_veto_on() -> bool {
     static ON: rusty_h264_common::once::OnceLock<bool> = rusty_h264_common::once::OnceLock::new();
     *ON.get_or_init(|| {
-        rusty_h264_common::knob("RFF_SUB8_GRAIN")
+        crate::tools::media::h264_encoder::knob("RFF_SUB8_GRAIN")
             .map(|v| v != "0")
             .unwrap_or(true)
     })
@@ -222,7 +222,7 @@ fn apply_screen_t8_veto(
 fn screen_t8_veto_on() -> bool {
     static ON: rusty_h264_common::once::OnceLock<bool> = rusty_h264_common::once::OnceLock::new();
     *ON.get_or_init(|| {
-        rusty_h264_common::knob("RFF_T8_SCREEN")
+        crate::tools::media::h264_encoder::knob("RFF_T8_SCREEN")
             .map(|v| v != "0")
             .unwrap_or(true)
     })
@@ -231,7 +231,7 @@ fn screen_t8_veto_on() -> bool {
 fn i8_margin() -> f64 {
     static M: rusty_h264_common::once::OnceLock<f64> = rusty_h264_common::once::OnceLock::new();
     *M.get_or_init(|| {
-        rusty_h264_common::knob("RFF_I8_MARGIN")
+        crate::tools::media::h264_encoder::knob("RFF_I8_MARGIN")
             .and_then(|v| v.parse().ok())
             .unwrap_or(0.0)
     })
@@ -240,7 +240,7 @@ fn i8_margin() -> f64 {
 fn i8_in_p_on() -> bool {
     static ON: rusty_h264_common::once::OnceLock<bool> = rusty_h264_common::once::OnceLock::new();
     *ON.get_or_init(|| {
-        rusty_h264_common::knob("RFF_I8_IN_P")
+        crate::tools::media::h264_encoder::knob("RFF_I8_IN_P")
             .map(|v| v != "0")
             .unwrap_or(true)
     })
@@ -249,7 +249,7 @@ fn i8_in_p_on() -> bool {
 fn sub8_rd_on() -> bool {
     static ON: rusty_h264_common::once::OnceLock<bool> = rusty_h264_common::once::OnceLock::new();
     *ON.get_or_init(|| {
-        rusty_h264_common::knob("RFF_SUB8_RD")
+        crate::tools::media::h264_encoder::knob("RFF_SUB8_RD")
             .map(|v| v == "1")
             .unwrap_or(false)
     })
@@ -364,7 +364,7 @@ fn plan_rate_bits(plan: &InterPlan, sub_types: [u8; 4]) -> f64 {
 fn sub8x8_split_on() -> bool {
     static ON: rusty_h264_common::once::OnceLock<bool> = rusty_h264_common::once::OnceLock::new();
     *ON.get_or_init(|| {
-        rusty_h264_common::knob("RFF_SUB8X8_SPLIT")
+        crate::tools::media::h264_encoder::knob("RFF_SUB8X8_SPLIT")
             .map(|s| s == "1")
             .unwrap_or(false)
     })
@@ -375,7 +375,7 @@ fn split_t() -> f64 {
     if v != u32::MAX {
         return v as f64;
     }
-    let d: u32 = rusty_h264_common::knob("RFF_SPLIT_T")
+    let d: u32 = crate::tools::media::h264_encoder::knob("RFF_SPLIT_T")
         .and_then(|s| s.parse().ok())
         .unwrap_or(0);
     SPLIT_T.store(d, core::sync::atomic::Ordering::Relaxed);
@@ -400,7 +400,7 @@ mod split_harvest {
     fn sink() -> &'static Option<Mutex<File>> {
         static S: OnceLock<Option<Mutex<File>>> = OnceLock::new();
         S.get_or_init(|| {
-            rusty_h264_common::knob("RFF_SPLIT_HARVEST").and_then(|p| {
+            crate::tools::media::h264_encoder::knob("RFF_SPLIT_HARVEST").and_then(|p| {
                 let mut f = File::create(p).ok()?;
                 let _ = writeln!(f, "c16,best,lambda,gate,won");
                 Some(Mutex::new(f))
@@ -425,7 +425,7 @@ mod split_harvest {
 fn hpel_ref_enabled() -> bool {
     static E: rusty_h264_common::once::OnceLock<bool> = rusty_h264_common::once::OnceLock::new();
     *E.get_or_init(|| {
-        rusty_h264_common::knob("RFF_HPEL_REF")
+        crate::tools::media::h264_encoder::knob("RFF_HPEL_REF")
             .map(|v| v != "0")
             .unwrap_or(true)
     })
@@ -482,7 +482,7 @@ static MV_TRUE_BIASED: rusty_h264_common::once::OnceLock<Vec<u16>> =
     rusty_h264_common::once::OnceLock::new();
 fn build_true_biased() -> Vec<u16> {
     let bias_q4 = rusty_h264_common::fmath::round(
-        rusty_h264_common::knob("RFF_MVCOST_BIAS")
+        crate::tools::media::h264_encoder::knob("RFF_MVCOST_BIAS")
             .and_then(|v| v.parse::<f64>().ok())
             .unwrap_or(1.0)
             * 4.0,
@@ -497,7 +497,7 @@ fn build_true_biased() -> Vec<u16> {
 fn mv_smooth_t() -> f64 {
     static T: rusty_h264_common::once::OnceLock<f64> = rusty_h264_common::once::OnceLock::new();
     *T.get_or_init(|| {
-        rusty_h264_common::knob("RFF_MVCOST_T")
+        crate::tools::media::h264_encoder::knob("RFF_MVCOST_T")
             .and_then(|v| v.parse().ok())
             .unwrap_or(0.10)
     })
@@ -522,7 +522,7 @@ fn mv_smooth_mode() -> u32 {
                 rusty_h264_common::once::OnceLock::new();
 
             *E.get_or_init(|| {
-                rusty_h264_common::knob("RFF_MVCOST")
+                crate::tools::media::h264_encoder::knob("RFF_MVCOST")
                     .and_then(|v| v.parse().ok())
                     .unwrap_or(1)
             })
@@ -537,7 +537,7 @@ fn mv_smooth_mode() -> u32 {
 fn mectx_enabled() -> bool {
     static E: rusty_h264_common::once::OnceLock<bool> = rusty_h264_common::once::OnceLock::new();
     *E.get_or_init(|| {
-        rusty_h264_common::knob("RFF_MECTX")
+        crate::tools::media::h264_encoder::knob("RFF_MECTX")
             .map(|v| v != "0")
             .unwrap_or(true)
     })
@@ -546,7 +546,7 @@ fn mectx_enabled() -> bool {
 fn satd_avg_enabled() -> bool {
     static E: rusty_h264_common::once::OnceLock<bool> = rusty_h264_common::once::OnceLock::new();
     *E.get_or_init(|| {
-        rusty_h264_common::knob("RFF_SATD_AVG")
+        crate::tools::media::h264_encoder::knob("RFF_SATD_AVG")
             .map(|v| v != "0")
             .unwrap_or(true)
     })
@@ -569,7 +569,7 @@ fn me_sadfp_mode() -> u32 {
                 rusty_h264_common::once::OnceLock::new();
 
             *INIT.get_or_init(|| {
-                rusty_h264_common::knob("RFF_ME_SADFP")
+                crate::tools::media::h264_encoder::knob("RFF_ME_SADFP")
                     .and_then(|v| v.parse().ok())
                     .unwrap_or(1)
             })
@@ -581,14 +581,14 @@ fn me_sadfp_mode() -> u32 {
 fn me_sadt() -> f64 {
     static T: rusty_h264_common::once::OnceLock<f64> = rusty_h264_common::once::OnceLock::new();
     *T.get_or_init(|| {
-        rusty_h264_common::knob("RFF_ME_SADT")
+        crate::tools::media::h264_encoder::knob("RFF_ME_SADT")
             .and_then(|s| s.parse().ok())
             .unwrap_or(0.13)
     })
 }
 fn me_sadt_dbg() -> bool {
     static D: rusty_h264_common::once::OnceLock<bool> = rusty_h264_common::once::OnceLock::new();
-    *D.get_or_init(|| rusty_h264_common::knob("RFF_ME_SADT_DBG").is_some())
+    *D.get_or_init(|| crate::tools::media::h264_encoder::knob("RFF_ME_SADT_DBG").is_some())
 }
 
 static SP_FC: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(u32::MAX);
@@ -603,7 +603,7 @@ fn sp_fc_enabled() -> bool {
             static E: rusty_h264_common::once::OnceLock<bool> =
                 rusty_h264_common::once::OnceLock::new();
             *E.get_or_init(|| {
-                rusty_h264_common::knob("RFF_SP_FC")
+                crate::tools::media::h264_encoder::knob("RFF_SP_FC")
                     .map(|v| v != "0")
                     .unwrap_or(false)
             })
@@ -623,7 +623,7 @@ fn me_fc_enabled() -> bool {
             static E: rusty_h264_common::once::OnceLock<bool> =
                 rusty_h264_common::once::OnceLock::new();
             *E.get_or_init(|| {
-                rusty_h264_common::knob("RFF_ME_FC")
+                crate::tools::media::h264_encoder::knob("RFF_ME_FC")
                     .map(|v| v != "0")
                     .unwrap_or(true)
             })
@@ -641,7 +641,7 @@ fn split_mg() -> f64 {
             static E: rusty_h264_common::once::OnceLock<f64> =
                 rusty_h264_common::once::OnceLock::new();
             *E.get_or_init(|| {
-                rusty_h264_common::knob("RFF_SPLIT_MG")
+                crate::tools::media::h264_encoder::knob("RFF_SPLIT_MG")
                     .and_then(|v| v.parse().ok())
                     .unwrap_or(0.0)
             })
@@ -653,7 +653,7 @@ fn split_mg() -> f64 {
 fn me_sad_dcmax() -> f64 {
     static T: rusty_h264_common::once::OnceLock<f64> = rusty_h264_common::once::OnceLock::new();
     *T.get_or_init(|| {
-        rusty_h264_common::knob("RFF_ME_SADDC")
+        crate::tools::media::h264_encoder::knob("RFF_ME_SADDC")
             .and_then(|s| s.parse().ok())
             .unwrap_or(0.6)
     })
@@ -669,7 +669,7 @@ fn sp_maxit() -> u32 {
             static INIT: rusty_h264_common::once::OnceLock<u32> =
                 rusty_h264_common::once::OnceLock::new();
             *INIT.get_or_init(|| {
-                rusty_h264_common::knob("RFF_SP_MAXIT")
+                crate::tools::media::h264_encoder::knob("RFF_SP_MAXIT")
                     .and_then(|v| v.parse().ok())
                     .unwrap_or(0)
             })
@@ -682,7 +682,7 @@ fn me_sadfp_lambda() -> f64 {
     static E: rusty_h264_common::once::OnceLock<f64> = rusty_h264_common::once::OnceLock::new();
 
     *E.get_or_init(|| {
-        rusty_h264_common::knob("RFF_ME_SADL")
+        crate::tools::media::h264_encoder::knob("RFF_ME_SADL")
             .and_then(|v| v.parse().ok())
             .unwrap_or(0.5)
     })
@@ -701,20 +701,22 @@ fn dia_sub_mask() -> u32 {
         return m;
     }
     static INIT: rusty_h264_common::once::OnceLock<u32> = rusty_h264_common::once::OnceLock::new();
-    *INIT.get_or_init(|| match rusty_h264_common::knob("RFF_DIA_SUB") {
-        Some(v) => {
-            let want: Vec<i32> = v.split(',').filter_map(|t| t.trim().parse().ok()).collect();
-            let mut m = 0u32;
-            for (i, r) in DIA_RUNGS.iter().enumerate() {
-                if want.contains(r) {
-                    m |= 1 << i;
+    *INIT.get_or_init(
+        || match crate::tools::media::h264_encoder::knob("RFF_DIA_SUB") {
+            Some(v) => {
+                let want: Vec<i32> = v.split(',').filter_map(|t| t.trim().parse().ok()).collect();
+                let mut m = 0u32;
+                for (i, r) in DIA_RUNGS.iter().enumerate() {
+                    if want.contains(r) {
+                        m |= 1 << i;
+                    }
                 }
+                m
             }
-            m
-        }
 
-        None => 0b10000,
-    })
+            None => 0b10000,
+        },
+    )
 }
 pub static DIA_MASK: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(u32::MAX);
 pub fn set_dia_mask(m: u32) {
@@ -726,19 +728,21 @@ fn dia_mask() -> u32 {
         return m;
     }
     static INIT: rusty_h264_common::once::OnceLock<u32> = rusty_h264_common::once::OnceLock::new();
-    *INIT.get_or_init(|| match rusty_h264_common::knob("RFF_DIA_LADDER") {
-        Some(v) => {
-            let want: Vec<i32> = v.split(',').filter_map(|t| t.trim().parse().ok()).collect();
-            let mut m = 0u32;
-            for (i, r) in DIA_RUNGS.iter().enumerate() {
-                if want.contains(r) {
-                    m |= 1 << i;
+    *INIT.get_or_init(
+        || match crate::tools::media::h264_encoder::knob("RFF_DIA_LADDER") {
+            Some(v) => {
+                let want: Vec<i32> = v.split(',').filter_map(|t| t.trim().parse().ok()).collect();
+                let mut m = 0u32;
+                for (i, r) in DIA_RUNGS.iter().enumerate() {
+                    if want.contains(r) {
+                        m |= 1 << i;
+                    }
                 }
+                if m == 0 { DIA_DEFAULT } else { m }
             }
-            if m == 0 { DIA_DEFAULT } else { m }
-        }
-        None => DIA_DEFAULT,
-    })
+            None => DIA_DEFAULT,
+        },
+    )
 }
 
 pub(crate) static SUBPEL_PAT: core::sync::atomic::AtomicU32 =
@@ -754,16 +758,16 @@ fn sp_dispatch_cfg() -> (u32, i64) {
     }
     static C: OnceLock<(u32, i64)> = OnceLock::new();
     *C.get_or_init(|| {
-        let on = rusty_h264_common::knob("RFF_SUBPEL_DISPATCH")
+        let on = crate::tools::media::h264_encoder::knob("RFF_SUBPEL_DISPATCH")
             .map(|s| s != "0")
             .unwrap_or(false);
         if !on {
             return (0, 0);
         }
-        let k = rusty_h264_common::knob("RFF_SUBPEL_LEARN")
+        let k = crate::tools::media::h264_encoder::knob("RFF_SUBPEL_LEARN")
             .and_then(|s| s.parse().ok())
             .unwrap_or(200);
-        let t = rusty_h264_common::knob("RFF_SUBPEL_T")
+        let t = crate::tools::media::h264_encoder::knob("RFF_SUBPEL_T")
             .and_then(|s| s.parse().ok())
             .unwrap_or(67);
         (k, t)
@@ -781,7 +785,8 @@ fn subpel_pattern_override() -> Option<u32> {
     if v == SUBPEL_PAT_UNSET {
         return None;
     }
-    let e = rusty_h264_common::knob("RFF_SUBPEL_PAT").and_then(|s| s.parse::<u32>().ok());
+    let e = crate::tools::media::h264_encoder::knob("RFF_SUBPEL_PAT")
+        .and_then(|s| s.parse::<u32>().ok());
     match e {
         Some(p) if p >= SUBPEL_PAT_UNSET => Some(p),
         _ => {
@@ -818,7 +823,7 @@ mod subpel_harvest {
     fn sink() -> &'static Option<Mutex<File>> {
         static S: OnceLock<Option<Mutex<File>>> = OnceLock::new();
         S.get_or_init(|| {
-            rusty_h264_common::knob("RFF_SUBPEL_HARVEST").and_then(|p| {
+            crate::tools::media::h264_encoder::knob("RFF_SUBPEL_HARVEST").and_then(|p| {
                 let mut f = File::create(p).ok()?;
                 let _ = writeln!(f, "pre,post,lambda,w,h,evals,to_best,ring1");
                 Some(Mutex::new(f))
@@ -855,7 +860,7 @@ mod subpel_harvest {
 fn bdirect_planes_enabled() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
-        rusty_h264_common::knob("RFF_BDIRECT_PLANES")
+        crate::tools::media::h264_encoder::knob("RFF_BDIRECT_PLANES")
             .map(|s| s != "0")
             .unwrap_or(true)
     })
@@ -864,7 +869,7 @@ fn bdirect_planes_enabled() -> bool {
 fn me_batch_enabled() -> bool {
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| {
-        rusty_h264_common::knob("RFF_ME_BATCH")
+        crate::tools::media::h264_encoder::knob("RFF_ME_BATCH")
             .map(|s| s != "0")
             .unwrap_or(true)
     })
@@ -902,7 +907,7 @@ struct AlignedDct([i16; 256]);
 fn aq_grain_veto_on() -> bool {
     static ON: rusty_h264_common::once::OnceLock<bool> = rusty_h264_common::once::OnceLock::new();
     *ON.get_or_init(|| {
-        rusty_h264_common::knob("RFF_AQ_GRAIN")
+        crate::tools::media::h264_encoder::knob("RFF_AQ_GRAIN")
             .map(|s| s != "0")
             .unwrap_or(true)
     })
@@ -973,13 +978,13 @@ fn aq_qp_map(sig: &FrameSignals, base_qp: u8, strength: f64) -> Vec<u8> {
 #[inline(never)]
 fn me_coh_dbg() -> bool {
     static D: OnceLock<bool> = OnceLock::new();
-    *D.get_or_init(|| rusty_h264_common::knob("RFF_ME_COH_DBG").is_some())
+    *D.get_or_init(|| crate::tools::media::h264_encoder::knob("RFF_ME_COH_DBG").is_some())
 }
 
 fn me_wide_hr_thresh() -> f64 {
     static T: OnceLock<f64> = OnceLock::new();
     *T.get_or_init(|| {
-        rusty_h264_common::knob("RFF_ME_HR")
+        crate::tools::media::h264_encoder::knob("RFF_ME_HR")
             .and_then(|s| s.parse().ok())
             .unwrap_or(16.0)
     })
@@ -987,7 +992,7 @@ fn me_wide_hr_thresh() -> f64 {
 
 fn me_wide_hr_dbg() -> bool {
     static D: OnceLock<bool> = OnceLock::new();
-    *D.get_or_init(|| rusty_h264_common::knob("RFF_ME_HR_DBG").is_some())
+    *D.get_or_init(|| crate::tools::media::h264_encoder::knob("RFF_ME_HR_DBG").is_some())
 }
 
 fn apply_mbtree_qpo(aq_qp: &mut [u8], qpo: &[i32]) {
@@ -1175,11 +1180,15 @@ pub static MVCMP_FRAME: core::sync::atomic::AtomicUsize = core::sync::atomic::At
 
 fn mv_force_on() -> bool {
     static ON: rusty_h264_common::once::OnceLock<bool> = rusty_h264_common::once::OnceLock::new();
-    *ON.get_or_init(|| rusty_h264_common::knob("RFF_MV_FORCE").is_some_and(|v| v != "0"))
+    *ON.get_or_init(|| {
+        crate::tools::media::h264_encoder::knob("RFF_MV_FORCE").is_some_and(|v| v != "0")
+    })
 }
 fn mv_cmp_on() -> bool {
     static ON: rusty_h264_common::once::OnceLock<bool> = rusty_h264_common::once::OnceLock::new();
-    *ON.get_or_init(|| rusty_h264_common::knob("RFF_MV_CMP").is_some_and(|v| v != "0"))
+    *ON.get_or_init(|| {
+        crate::tools::media::h264_encoder::knob("RFF_MV_CMP").is_some_and(|v| v != "0")
+    })
 }
 
 pub static ME_PROBE: [rusty_h264_common::atomic::AtomicU64; 7] = {
@@ -1189,7 +1198,9 @@ pub static ME_PROBE: [rusty_h264_common::atomic::AtomicU64; 7] = {
 
 fn me_oracle_on() -> bool {
     static ON: rusty_h264_common::once::OnceLock<bool> = rusty_h264_common::once::OnceLock::new();
-    *ON.get_or_init(|| rusty_h264_common::knob("RFF_ME_ORACLE").is_some_and(|v| v != "0"))
+    *ON.get_or_init(|| {
+        crate::tools::media::h264_encoder::knob("RFF_ME_ORACLE").is_some_and(|v| v != "0")
+    })
 }
 
 #[inline]
@@ -1384,7 +1395,9 @@ impl Default for MbState {
 
 fn fast_intra_enabled() -> bool {
     static ON: rusty_h264_common::once::OnceLock<bool> = rusty_h264_common::once::OnceLock::new();
-    *ON.get_or_init(|| rusty_h264_common::knob("RUSTY_FAST_INTRA").is_none_or(|v| v != "0"))
+    *ON.get_or_init(|| {
+        crate::tools::media::h264_encoder::knob("RUSTY_FAST_INTRA").is_none_or(|v| v != "0")
+    })
 }
 
 fn coded_source<'a>(
@@ -1578,40 +1591,41 @@ struct CtorEnv {
 fn ctor_env() -> &'static CtorEnv {
     static E: rusty_h264_common::once::OnceLock<CtorEnv> = rusty_h264_common::once::OnceLock::new();
     E.get_or_init(|| CtorEnv {
-        sub8x8: rusty_h264_common::knob("RFF_SUB8X8").map(|s| s == "1"),
-        me_wide: rusty_h264_common::knob("RFF_ME_WIDE").map(|s| s == "1"),
-        me_wide_var: rusty_h264_common::knob("RFF_ME_WIDE_VAR")
+        sub8x8: crate::tools::media::h264_encoder::knob("RFF_SUB8X8").map(|s| s == "1"),
+        me_wide: crate::tools::media::h264_encoder::knob("RFF_ME_WIDE").map(|s| s == "1"),
+        me_wide_var: crate::tools::media::h264_encoder::knob("RFF_ME_WIDE_VAR")
             .and_then(|s| s.parse().ok())
             .unwrap_or(800),
-        me_rescue: rusty_h264_common::knob("RFF_ME_RESCUE")
+        me_rescue: crate::tools::media::h264_encoder::knob("RFF_ME_RESCUE")
             .and_then(|s| s.parse().ok())
             .unwrap_or(3),
-        me_wide_coh: rusty_h264_common::knob("RFF_ME_COH")
+        me_wide_coh: crate::tools::media::h264_encoder::knob("RFF_ME_COH")
             .and_then(|s| s.parse().ok())
             .unwrap_or(4.0),
-        me_range: rusty_h264_common::knob("RFF_ME_RANGE")
+        me_range: crate::tools::media::h264_encoder::knob("RFF_ME_RANGE")
             .and_then(|s| s.parse().ok())
             .unwrap_or(24),
-        me_fast: rusty_h264_common::knob("RFF_ME_FASTMO")
+        me_fast: crate::tools::media::h264_encoder::knob("RFF_ME_FASTMO")
             .map(|s| s != "0")
             .unwrap_or(true),
-        me_learn: rusty_h264_common::knob("RFF_ME_LEARN")
+        me_learn: crate::tools::media::h264_encoder::knob("RFF_ME_LEARN")
             .and_then(|s| s.parse().ok())
             .unwrap_or(40),
-        me_payoff_pct: rusty_h264_common::knob("RFF_ME_PAYOFF")
+        me_payoff_pct: crate::tools::media::h264_encoder::knob("RFF_ME_PAYOFF")
             .and_then(|s| s.parse().ok())
             .unwrap_or(15),
-        defer_subpel: rusty_h264_common::knob("RFF_DEFER_SUBPEL")
+        defer_subpel: crate::tools::media::h264_encoder::knob("RFF_DEFER_SUBPEL")
             .map(|v| v != "0")
             .unwrap_or(false),
-        inter8: rusty_h264_common::knob("RFF_INTER8")
+        inter8: crate::tools::media::h264_encoder::knob("RFF_INTER8")
             .and_then(|s| s.parse().ok())
             .unwrap_or(0),
-        inter8_pen: rusty_h264_common::knob("RFF_INTER8_PEN")
+        inter8_pen: crate::tools::media::h264_encoder::knob("RFF_INTER8_PEN")
             .and_then(|s| s.parse().ok())
             .unwrap_or(8),
-        subpel: rusty_h264_common::knob("RFF_SUBPEL").map(|v| v != "1"),
-        rdskip_minfree: rusty_h264_common::knob("RFF_RDSKIP_MINFREE").and_then(|v| v.parse().ok()),
+        subpel: crate::tools::media::h264_encoder::knob("RFF_SUBPEL").map(|v| v != "1"),
+        rdskip_minfree: crate::tools::media::h264_encoder::knob("RFF_RDSKIP_MINFREE")
+            .and_then(|v| v.parse().ok()),
     })
 }
 
@@ -2971,7 +2985,7 @@ impl FrameEncoder {
                 static P: rusty_h264_common::once::OnceLock<u32> =
                     rusty_h264_common::once::OnceLock::new();
                 *P.get_or_init(|| {
-                    rusty_h264_common::knob("RFF_SUBPEL_SUB")
+                    crate::tools::media::h264_encoder::knob("RFF_SUBPEL_SUB")
                         .and_then(|v| v.parse().ok())
                         .unwrap_or(2)
                 })
@@ -8778,7 +8792,9 @@ fn emit_p_skip_cabac(
 fn lme_q_env() -> Option<f64> {
     static E: rusty_h264_common::once::OnceLock<Option<f64>> =
         rusty_h264_common::once::OnceLock::new();
-    *E.get_or_init(|| rusty_h264_common::knob("RFF_LME_Q").and_then(|v| v.parse().ok()))
+    *E.get_or_init(|| {
+        crate::tools::media::h264_encoder::knob("RFF_LME_Q").and_then(|v| v.parse().ok())
+    })
 }
 
 fn me_lambda_scale(cfg: &EncoderConfig, sig: &FrameSignals, per_mb_tex: bool) -> f64 {
@@ -8823,9 +8839,9 @@ pub(crate) fn encode_slice_data_cabac_p(
     {
         static T: rusty_h264_common::once::OnceLock<Option<f64>> =
             rusty_h264_common::once::OnceLock::new();
-        if let Some(t) =
-            *T.get_or_init(|| rusty_h264_common::knob("RFF_RDSKIP_T").and_then(|v| v.parse().ok()))
-        {
+        if let Some(t) = *T.get_or_init(|| {
+            crate::tools::media::h264_encoder::knob("RFF_RDSKIP_T").and_then(|v| v.parse().ok())
+        }) {
             fe.rd_skip = t > 0.0;
             fe.rd_skip_fast_t = t;
         }
@@ -10022,7 +10038,7 @@ pub mod bstats {
     pub fn on() -> bool {
         static E: rusty_h264_common::once::OnceLock<bool> =
             rusty_h264_common::once::OnceLock::new();
-        *E.get_or_init(|| rusty_h264_common::knob("RFF_BSTATS").is_some())
+        *E.get_or_init(|| crate::tools::media::h264_encoder::knob("RFF_BSTATS").is_some())
     }
     pub fn bump(c: &AtomicU64) {
         if on() {
@@ -10065,10 +10081,13 @@ struct BSliceKnobs {
 fn b_slice_knobs(cfg: &EncoderConfig) -> BSliceKnobs {
     static E: OnceLock<BSliceEnv> = OnceLock::new();
     let e = E.get_or_init(|| BSliceEnv {
-        bskip_t: rusty_h264_common::knob("RFF_BSKIP_T").and_then(|v| v.parse::<f64>().ok()),
-        bskip_busy: rusty_h264_common::knob("RFF_BSKIP_BUSY").and_then(|v| v.parse::<usize>().ok()),
-        bsplit: rusty_h264_common::knob("RFF_BSPLIT").and_then(|v| v.parse::<u32>().ok()),
-        bskip_dirwin: rusty_h264_common::knob("RFF_BSKIP_DIRWIN")
+        bskip_t: crate::tools::media::h264_encoder::knob("RFF_BSKIP_T")
+            .and_then(|v| v.parse::<f64>().ok()),
+        bskip_busy: crate::tools::media::h264_encoder::knob("RFF_BSKIP_BUSY")
+            .and_then(|v| v.parse::<usize>().ok()),
+        bsplit: crate::tools::media::h264_encoder::knob("RFF_BSPLIT")
+            .and_then(|v| v.parse::<u32>().ok()),
+        bskip_dirwin: crate::tools::media::h264_encoder::knob("RFF_BSKIP_DIRWIN")
             .and_then(|v| v.parse::<usize>().ok()),
     });
     BSliceKnobs {
