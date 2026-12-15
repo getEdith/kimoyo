@@ -161,6 +161,7 @@ pulldown-cmark-to-cmark = "23.0"
 qrcode = { version = "0.15", default-features = false, features = ["std"] }
 quick-xml = "0.42"
 rand = "0.9"
+rav1e = { version = "0.8", default-features = false, features = ["threading"] }
 regex = "1.11"
 resvg = { version = "0.50", default-features = false, features = ["raster-images", "text"] }
 rmpv = "1.3"
@@ -258,6 +259,9 @@ zxcvbn = { version = "3.1", default-features = false }
 
 [dev-dependencies]
 wavicle = { version = "0.2", default-features = false, features = ["decode", "encode"] }
+
+[target.'cfg(target_arch = "aarch64")'.dependencies]
+rav1e = { version = "0.8", default-features = false, features = ["asm", "threading"] }
 
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "1", features = ["process"] }

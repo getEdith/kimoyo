@@ -175,22 +175,24 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "video-converter",
             Category::Media,
-            "Convert a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG or DV in MP4, MOV, MKV, WebM, AVI, MPEG-TS, MPEG-PS or raw DV) to H.264 MP4 or MOV (copying the audio losslessly), or to an animated GIF or WebP",
+            "Convert a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG or DV in MP4, MOV, MKV, WebM, AVI, MPEG-TS, MPEG-PS or raw DV) to H.264 MP4 or MOV (copying the audio losslessly), AV1 WebM with Opus sound, H.264 or AV1 MKV, or an animated GIF or WebP",
             params![
                 VIDEO,
-                choice("format", "Output format (default: from the output name, else mp4)", &["mp4", "mov", "gif", "webp"]).optional(),
+                choice("format", "Output format (default: from the output name, else mp4)", &["mp4", "mov", "webm", "mkv", "gif", "webp"]).optional(),
+                choice("codec", "Video codec: auto picks AV1 for WebM and H.264 otherwise; av1 also works for MKV", &["auto", "h264", "av1"]).default("auto"),
                 QUALITY,
                 SPEED,
                 AUDIO,
                 int("width", "Width of GIF or WebP output in pixels", 16, 1_280).default("480"),
                 float("fps", "Frame rate of GIF or WebP output", 1.0, 30.0).default("10"),
-                out("Output file (.mp4, .mov, .gif or .webp), or a folder"),
+                out("Output file (.mp4, .mov, .webm, .mkv, .gif or .webp), or a folder"),
             ],
             video_converter,
         )
         .examples(examples![
             example("Re-encode to MP4", r##"{"input":"{h264}","output":"{out}/converted.mp4"}"##).expect("video_codec: H.264"),
             example("To QuickTime MOV", r##"{"input":"{h264}","format":"mov","speed":"fast","output":"{out}/converted.mov"}"##).expect("container: mov"),
+            example("To AV1 WebM", r##"{"input":"{h264}","format":"webm","speed":"fast","output":"{out}/clip.webm"}"##).expect("video_codec: AV1 Main"),
             example("To animated WebP", r##"{"input":"{h264}","format":"webp","width":96,"fps":5,"output":"{out}/clip.webp"}"##).expect("frames: 13"),
         ])
         .writes()
@@ -200,6 +202,11 @@ pub fn tools() -> Vec<Tool> {
             alias("video-to-webp", "Turn a video into an animated WebP").preset(&[("format", "webp")]),
             alias("convert-video", "Convert a video to another format"),
             alias("video-to-mp4", "Convert a video to H.264 MP4").preset(&[("format", "mp4")]),
+            alias("video-to-webm", "Convert a video to AV1 WebM with Opus sound").preset(&[("format", "webm")]),
+            alias("mp4-to-webm", "Convert an MP4 to AV1 WebM").preset(&[("format", "webm")]),
+            alias("video-to-mkv", "Convert a video to Matroska MKV").preset(&[("format", "mkv")]),
+            alias("mp4-to-mkv", "Convert an MP4 to Matroska MKV").preset(&[("format", "mkv")]),
+            alias("video-to-av1", "Encode a video as AV1 in WebM").preset(&[("format", "webm"), ("codec", "av1")]),
         ]),
     ]
 }
@@ -898,7 +905,9 @@ fn video_converter(args: &Args) -> Result<Output> {
                 }),
             ))
         }
+        "webm" | "mkv" => finish(super::matroska_out::convert(args, &clip, &format)),
         "mp4" | "mov" | "m4v" => {
+            super::matroska_out::video_codec(args, &format)?;
             let geometry = Geometry {
                 crop: None,
                 pad: None,
@@ -921,7 +930,7 @@ fn video_converter(args: &Args) -> Result<Output> {
             ))
         }
         other => Err(invalid(format!(
-            "cannot write .{other} files; use mp4, mov, gif or webp"
+            "cannot write .{other} files; use mp4, mov, webm, mkv, gif or webp"
         ))),
     }
 }

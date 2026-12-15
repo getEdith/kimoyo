@@ -39,7 +39,7 @@
 - [`video-adjust`](#video-adjust): Change a video's brightness, contrast, saturation and gamma, and re-encode it as H.264
 - [`video-compress`](#video-compress): Shrink a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG or DV) by re-encoding it at a lower quality or bitrate, optionally at a smaller size
 - [`video-concat`](#video-concat): Join videos end to end losslessly into MP4 or MOV; every file must share the same codecs and encoding settings
-- [`video-converter`](#video-converter): Convert a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG or DV in MP4, MOV, MKV, WebM, AVI, MPEG-TS, MPEG-PS or raw DV) to H.264 MP4 or MOV (copying the audio losslessly), or to an animated GIF or WebP
+- [`video-converter`](#video-converter): Convert a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG or DV in MP4, MOV, MKV, WebM, AVI, MPEG-TS, MPEG-PS or raw DV) to H.264 MP4 or MOV (copying the audio losslessly), AV1 WebM with Opus sound, H.264 or AV1 MKV, or an animated GIF or WebP
 - [`video-crop`](#video-crop): Crop a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG or DV) to a rectangle or an aspect ratio (1:1, 9:16, 4:5, 16:9) and re-encode it as H.264 MP4
 - [`video-denoise`](#video-denoise): Clean up grain and sensor noise in a video with a spatial and temporal denoiser that keeps edges, and re-encode it as H.264
 - [`video-fade`](#video-fade): Fade a video's picture in from black and out to black, fade its sound in and out at the sound's own ends, and re-encode it as H.264
@@ -1777,7 +1777,7 @@ Aliases: `video-joiner`, `merge-videos`, `mp4-joiner`.
 
 ## video-converter
 
-Convert a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG or DV in MP4, MOV, MKV, WebM, AVI, MPEG-TS, MPEG-PS or raw DV) to H.264 MP4 or MOV (copying the audio losslessly), or to an animated GIF or WebP
+Convert a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG or DV in MP4, MOV, MKV, WebM, AVI, MPEG-TS, MPEG-PS or raw DV) to H.264 MP4 or MOV (copying the audio losslessly), AV1 WebM with Opus sound, H.264 or AV1 MKV, or an animated GIF or WebP
 
 Re-encode to MP4:
 
@@ -1789,6 +1789,12 @@ To QuickTime MOV:
 
 ```bash
 kimoyo video-converter clip.mp4 --format mov --speed fast -o out/converted.mov
+```
+
+To AV1 WebM:
+
+```bash
+kimoyo video-converter clip.mp4 --format webm --speed fast -o out/clip.webm
 ```
 
 To animated WebP:
@@ -1812,18 +1818,19 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG or DV) in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS, MPEG-PS or raw DV |
-| `format` | one of: mp4, mov, gif, webp | no |  | Output format (default: from the output name, else mp4) |
+| `format` | one of: mp4, mov, webm, mkv, gif, webp | no |  | Output format (default: from the output name, else mp4) |
+| `codec` | one of: auto, h264, av1 | no | `auto` | Video codec: auto picks AV1 for WebM and H.264 otherwise; av1 also works for MKV |
 | `quality` | one of: best, high, medium, low | no | `high` | Picture quality; higher keeps more detail and makes larger files |
 | `speed` | one of: fast, balanced, quality | no | `balanced` | Encoder effort: fast, balanced, or quality (slowest, smallest files) |
 | `audio` | one of: keep, drop | no | `keep` | keep copies the soundtrack without re-encoding; drop removes it |
 | `width` | integer, 16 to 1280 | no | `480` | Width of GIF or WebP output in pixels |
 | `fps` | number, 1 to 30 | no | `10` | Frame rate of GIF or WebP output |
-| `output` | output path | no |  | Output file (.mp4, .mov, .gif or .webp), or a folder |
+| `output` | output path | no |  | Output file (.mp4, .mov, .webm, .mkv, .gif or .webp), or a folder |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
-Aliases: `mov-to-mp4`, `mp4-to-mov`, `video-to-webp`, `convert-video`, `video-to-mp4`.
+Aliases: `mov-to-mp4`, `mp4-to-mov`, `video-to-webp`, `convert-video`, `video-to-mp4`, `video-to-webm`, `mp4-to-webm`, `video-to-mkv`, `mp4-to-mkv`, `video-to-av1`.
 
 ## video-crop
 
