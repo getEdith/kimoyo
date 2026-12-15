@@ -13,6 +13,7 @@ VP9,
 MPEG-1,
 MPEG-2,
 MPEG-4 Part 2,
+H.263,
 Apple ProRes,
 Motion JPEG,
 DV,
@@ -20,7 +21,7 @@ uncompressed 4:2:2 (v210, 2vuy),
 FFV1
 and Theora with pure-Rust decoders. It writes H.264 only.
 
-- MPEG-4 Part 2 is decoded in its Simple and Advanced Simple profiles (Xvid, DivX, H.263 short header); the Studio profiles and arbitrary-shaped objects are refused. Motion JPEG is decoded when its frames are baseline or extended 8-bit JPEG; progressive, lossless and 12-bit frames, and interlaced files that store two fields per frame, are refused. DV is decoded at 25 Mb/s 4:1:1 (NTSC DV, DVCPRO), 25 Mb/s 4:2:0 (PAL DV from camcorders) and 50 Mb/s 4:2:2 (DVCPRO 50); DVCPRO HD is refused, and the sound inside DV frames is read only in its 48 kHz 16-bit mode, so other modes show as a track Kimoyo cannot decode. `video-inspector` still reports these tracks.
+- MPEG-4 Part 2 is decoded in its Simple and Advanced Simple profiles (Xvid, DivX, H.263 short header); the Studio profiles and arbitrary-shaped objects are refused. H.263 is decoded in its baseline form, as phones recorded it; H.263+ (version 2, with an extended picture header) is refused. Motion JPEG is decoded when its frames are baseline or extended 8-bit JPEG; progressive, lossless and 12-bit frames, and interlaced files that store two fields per frame, are refused. DV is decoded at 25 Mb/s 4:1:1 (NTSC DV, DVCPRO), 25 Mb/s 4:2:0 (PAL DV from camcorders) and 50 Mb/s 4:2:2 (DVCPRO 50); DVCPRO HD is refused, and the sound inside DV frames is read only in its 48 kHz 16-bit mode, so other modes show as a track Kimoyo cannot decode. `video-inspector` still reports these tracks.
 - H.264 with separate colour planes (4:4:4 coded as three monochrome pictures) is not decoded; regular High 4:4:4 Predictive, including lossless, is. HEVC 4:2:2 and monochrome HEVC are not decoded either.
 - Re-encoded video always has even dimensions, which H.264 4:2:0 requires. A source with an odd width or height (possible with 4:4:4, 4:2:2 and ProRes) is resampled one pixel smaller in that direction. The lossless tools keep the original size.
 - Decoding is software only and runs slower than ffmpeg, especially for HEVC and AV1. A 6-second 720p clip re-encodes in tens of seconds on a busy laptop.
@@ -36,13 +37,14 @@ and Theora with pure-Rust decoders. It writes H.264 only.
 
 ## Audio
 
-Decoding uses Symphonia with pure-Rust decoders for Opus, AC-3 and E-AC-3, DTS, WavPack, Monkey's Audio and TTA, and a small AVI reader. It covers WAV, MP3 (and MP1/MP2), AAC and M4A, ALAC, FLAC, Ogg Vorbis, Opus, AC-3, E-AC-3, DTS, lossless WavPack, Monkey's Audio, TTA, AIFF, CAF and ADPCM, in WAV, AIFF, CAF, Ogg, MP4, MKV/WebM and AVI containers and as raw `.ac3`, `.eac3` and `.dts` streams.
+Decoding uses Symphonia with pure-Rust decoders for Opus, AC-3 and E-AC-3, DTS, WavPack, Monkey's Audio, TTA and AMR-NB, and a small AVI reader. It covers WAV, MP3 (and MP1/MP2), AAC and M4A, ALAC, FLAC, Ogg Vorbis, Opus, AC-3, E-AC-3, DTS, lossless WavPack, Monkey's Audio, TTA, AMR-NB (`.amr` and 3GP), AIFF, CAF and ADPCM, in WAV, AIFF, CAF, Ogg, MP4, MKV/WebM and AVI containers and as raw `.ac3`, `.eac3` and `.dts` streams.
 
 - WMA, Musepack, hybrid (lossy) WavPack and WavPack with more than two channels are not decoded. The error names the format, for example "WMA (ASF) files are not supported". There is no public WMA specification to build a clean decoder from.
 - E-AC-3 decodes its 5.1 program: the extra channels of a 7.1 stream (a dependent substream) are dropped, and streams that use the adaptive hybrid transform or enhanced coupling are refused. Dolby Atmos (E-AC-3 JOC, TrueHD) plays as its 5.1 base.
 - DTS decodes the core stream up to 5.1: DTS-HD and DTS:X extensions (extra channels, 96 kHz, Master Audio lossless) are ignored, so a DTS-HD Master Audio track plays as its lossy core. DTS is not read from MP4.
 - AC-3 and DTS decoders use their own dither and rounding, so the output differs from other decoders by a small amount (typically 60 to 95 dB below the signal), as it does between any two AC-3 decoders.
 - WavPack and TTA files are decoded in memory, up to 1 GB.
+- AMR-WB (wideband AMR, in `.awb` files and 3GP) is refused while patents on it are still in force, and QCELP sound in 3GPP2 (`.3g2`) files is not decoded. Both errors name the format.
 - Opus inside MKV or WebM can end with up to 20 ms of encoder padding, because the end trim is stored in a block element the demuxer does not read.
 - Lossy encoders are pure Rust ports or reimplementations: MP3 is constant bitrate only, AAC is AAC-LC only (no HE-AAC), and Vorbis uses a nominal bitrate rather than a quality level. Lossy output is re-encoded from the decoded audio, so converting between lossy formats adds a second generation of loss; use `extract-audio` to copy a matching stream instead.
 - AAC copied from MKV, WebM or AVI into M4A keeps the encoder priming (about 23 ms of silence at the start) when the source does not state it, and raw ADTS `.aac` output has no length information, so players may show a slightly longer duration.

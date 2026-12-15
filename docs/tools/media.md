@@ -37,27 +37,27 @@
 - [`tone-generator`](#tone-generator): Generate a sine, square, sawtooth or triangle tone at any frequency
 - [`video-add-audio`](#video-add-audio): Put an audio file on a video, replacing its sound or mixed with it; the picture is copied
 - [`video-adjust`](#video-adjust): Change a video's brightness, contrast, saturation and gamma, and re-encode it as H.264
-- [`video-compress`](#video-compress): Shrink a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1 or Theora) by re-encoding it at a lower quality or bitrate, optionally at a smaller size
+- [`video-compress`](#video-compress): Shrink a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263 or Theora) by re-encoding it at a lower quality or bitrate, optionally at a smaller size
 - [`video-concat`](#video-concat): Join videos end to end losslessly into MP4 or MOV; every file must share the same codecs and encoding settings
-- [`video-converter`](#video-converter): Convert a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1 or Theora in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS, MPEG-PS, Ogg or raw DV) to H.264 MP4 or MOV (copying the audio losslessly), AV1 WebM with Opus sound, H.264 or AV1 MKV, or an animated GIF or WebP
-- [`video-crop`](#video-crop): Crop a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1 or Theora) to a rectangle or an aspect ratio (1:1, 9:16, 4:5, 16:9) and re-encode it as H.264 MP4
+- [`video-converter`](#video-converter): Convert a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263 or Theora in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS, MPEG-PS, Ogg or raw DV) to H.264 MP4 or MOV (copying the audio losslessly), AV1 WebM with Opus sound, H.264 or AV1 MKV, or an animated GIF or WebP
+- [`video-crop`](#video-crop): Crop a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263 or Theora) to a rectangle or an aspect ratio (1:1, 9:16, 4:5, 16:9) and re-encode it as H.264 MP4
 - [`video-denoise`](#video-denoise): Clean up grain and sensor noise in a video with a spatial and temporal denoiser that keeps edges, and re-encode it as H.264
 - [`video-fade`](#video-fade): Fade a video's picture in from black and out to black, fade its sound in and out at the sound's own ends, and re-encode it as H.264
 - [`video-fps`](#video-fps): Change a video's frame rate by repeating or dropping frames, keeping its length and sound
-- [`video-frames`](#video-frames): Save frames of a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1 or Theora) as PNG, JPEG or WebP images: every N seconds, at given times, or every Nth frame
+- [`video-frames`](#video-frames): Save frames of a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263 or Theora) as PNG, JPEG or WebP images: every N seconds, at given times, or every Nth frame
 - [`video-inspector`](#video-inspector): Show a video's (MP4, MOV, MKV, WebM, AVI, MPEG-TS, MPEG-PS) duration, tracks, codecs, resolution, frame rate, bitrate, rotation and creation time
 - [`video-loop`](#video-loop): Repeat a video several times end to end, losslessly into MP4 or MOV
 - [`video-mux`](#video-mux): Put one file's picture and another file's sound together without re-encoding either: every packet, its timing, the encoder delay and the end padding are copied as they are
 - [`video-remux`](#video-remux): Rewrap a video into MP4 or MOV without re-encoding: H.264 or HEVC from MPEG-TS (.ts, .m2ts, .mts), MKV, WebM or another MP4/MOV, with its audio copied
-- [`video-resize`](#video-resize): Scale a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1 or Theora) to a new width, height or percentage and re-encode it as H.264 MP4
+- [`video-resize`](#video-resize): Scale a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263 or Theora) to a new width, height or percentage and re-encode it as H.264 MP4
 - [`video-reverse`](#video-reverse): Play a video backwards, re-encoded to H.264 MP4, with its sound reversed too
 - [`video-rotate`](#video-rotate): Rotate or mirror a video losslessly by setting its display matrix (MP4 or MOV output)
 - [`video-speed`](#video-speed): Speed up or slow down a video by rescaling its timestamps (MP4 or MOV output); the audio is time-stretched with its pitch kept
 - [`video-split`](#video-split): Split a video into parts of a fixed length or a set number of parts, losslessly into MP4 or MOV
 - [`video-stabilize`](#video-stabilize): Smooth out shaky handheld video: measures the camera's motion, smooths its path and moves each frame back onto it, like FFmpeg's deshake and vidstab
 - [`video-subtitles`](#video-subtitles): Burn SRT or WebVTT captions into a video's picture, or add them as a soft mov\_text subtitle track
-- [`video-thumbnails`](#video-thumbnails): Make a contact sheet: a grid of evenly spaced frames from a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1 or Theora), with their times
-- [`video-to-gif`](#video-to-gif): Turn a clip of a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1 or Theora) into an animated GIF with an optimized palette, dithering and frame differencing
+- [`video-thumbnails`](#video-thumbnails): Make a contact sheet: a grid of evenly spaced frames from a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263 or Theora), with their times
+- [`video-to-gif`](#video-to-gif): Turn a clip of a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263 or Theora) into an animated GIF with an optimized palette, dithering and frame differencing
 - [`video-trim`](#video-trim): Cut a clip out of a video (MP4, MOV, MKV, WebM, AVI) losslessly into MP4 or MOV, without re-encoding
 - [`video-volume`](#video-volume): Make a video's sound louder or quieter; the picture is copied and the audio re-encoded to AAC
 - [`video-watermark`](#video-watermark): Burn a text or image watermark into every frame of a video
@@ -91,7 +91,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/AVI video |
+| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AMR-NB, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/3GP/AVI video |
 | `min_bpm` | number, 30 to 300 | no | `70` | Slowest tempo to consider |
 | `max_bpm` | number, 30 to 300 | no | `180` | Fastest tempo to consider |
 | `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
@@ -136,7 +136,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/AVI video |
+| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AMR-NB, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/3GP/AVI video |
 | `mode` | one of: mono, left, right, stereo, swap | yes |  | mono mixes all channels, left/right keep one channel as mono, stereo makes dual-mono stereo, swap exchanges left and right |
 | `format` | one of: wav, flac, aiff, alac, mp3, aac, m4a, opus, ogg | no |  | Output format: wav, flac, aiff or alac (Apple Lossless in M4A), mp3, aac/m4a (AAC in M4A), opus or ogg (Vorbis); defaults to the output file's extension, otherwise WAV |
 | `bits` | one of: auto, 16, 24, 32f | no | `auto` | Sample format; auto keeps the source depth where it can (16-bit for lossy sources) |
@@ -208,7 +208,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/AVI video |
+| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AMR-NB, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/3GP/AVI video |
 | `format` | one of: wav, flac, aiff, alac, mp3, aac, m4a, opus, ogg | no |  | Output format: wav, flac, aiff or alac (Apple Lossless in M4A), mp3, aac/m4a (AAC in M4A), opus or ogg (Vorbis); defaults to the output file's extension, otherwise WAV |
 | `bits` | one of: auto, 16, 24, 32f | no | `auto` | Sample format; auto keeps the source depth where it can (16-bit for lossy sources) |
 | `bitrate` | integer, 8 to 512 | no |  | Bitrate in kbps for mp3, aac/m4a, opus and ogg output; defaults to 192 for MP3, 160 for AAC and Vorbis, 128 for Opus (stereo; half for mono) |
@@ -251,7 +251,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/AVI video |
+| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AMR-NB, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/3GP/AVI video |
 | `reduction_db` | number, 1 to 60 | no | `20` | How far to lower the noise, in dB; speech and music above the noise floor are kept |
 | `noise_floor_db` | number, -100 to -10 | no |  | Assume a fixed noise floor at this level in dBFS instead of measuring it from the quiet parts; levels follow FFmpeg afftdn's nf |
 | `highpass_hz` | number, 0 to 1000 | no | `0` | Also cut rumble below this frequency in Hz; 0 keeps the low end |
@@ -297,7 +297,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/AVI video |
+| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AMR-NB, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/3GP/AVI video |
 | `fade_in` | number, 0 to 60 | no | `0` | Fade-in length in seconds |
 | `fade_out` | number, 0 to 60 | no | `0` | Fade-out length in seconds |
 | `curve` | one of: linear, equal-power, exponential, logarithmic | no | `linear` | Fade shape |
@@ -350,7 +350,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/AVI video |
+| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AMR-NB, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/3GP/AVI video |
 | `mode` | one of: lowpass, highpass, bandpass, notch, peak, lowshelf, highshelf | yes |  | Filter type; peak and the shelves boost or cut by `gain_db` |
 | `frequency` | number, 10 to 96000 | no | `1000` | Cutoff or center frequency in Hz; below half the sample rate |
 | `q` | number, 0.1 to 20 | no | `0.707` | Resonance (Q); 0.707 is flat, higher is narrower |
@@ -395,7 +395,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/AVI video |
+| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AMR-NB, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/3GP/AVI video |
 | `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -481,7 +481,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/AVI video |
+| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AMR-NB, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/3GP/AVI video |
 | `times` | integer, 2 to 1000 | no |  | How many times to play it in total |
 | `duration` | number, 0.01 to 86400 | no |  | Fill this many seconds instead, cutting the last repeat |
 | `gap` | number, 0 to 60 | no | `0` | Silence between repeats in seconds |
@@ -585,7 +585,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/AVI video |
+| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AMR-NB, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/3GP/AVI video |
 | `semitones` | number, -24 to 24 | yes |  | Pitch shift in semitones; 12 is one octave up |
 | `format` | one of: wav, flac, aiff, alac, mp3, aac, m4a, opus, ogg | no |  | Output format: wav, flac, aiff or alac (Apple Lossless in M4A), mp3, aac/m4a (AAC in M4A), opus or ogg (Vorbis); defaults to the output file's extension, otherwise WAV |
 | `bits` | one of: auto, 16, 24, 32f | no | `auto` | Sample format; auto keeps the source depth where it can (16-bit for lossy sources) |
@@ -626,7 +626,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/AVI video |
+| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AMR-NB, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/3GP/AVI video |
 | `threshold_db` | number, -90 to -10 | no | `-45` | Level below which audio counts as silence, in dBFS |
 | `min_silence` | number, 0.05 to 60 | no | `0.5` | Shortest pause that counts, in seconds |
 | `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
@@ -664,7 +664,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/AVI video |
+| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AMR-NB, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/3GP/AVI video |
 | `width` | integer, 100 to 8000 | no | `1200` | Image width in pixels |
 | `height` | integer, 64 to 4000 | no | `512` | Image height in pixels |
 | `fft_size` | one of: 512, 1024, 2048, 4096, 8192 | no | `4096` | FFT window size in samples; larger sizes resolve frequencies more finely |
@@ -711,7 +711,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/AVI video |
+| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AMR-NB, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/3GP/AVI video |
 | `speed` | number, 0.25 to 4 | yes |  | Speed factor; 2 is twice as fast and an octave higher |
 | `format` | one of: wav, flac, aiff, alac, mp3, aac, m4a, opus, ogg | no |  | Output format: wav, flac, aiff or alac (Apple Lossless in M4A), mp3, aac/m4a (AAC in M4A), opus or ogg (Vorbis); defaults to the output file's extension, otherwise WAV |
 | `bits` | one of: auto, 16, 24, 32f | no | `auto` | Sample format; auto keeps the source depth where it can (16-bit for lossy sources) |
@@ -760,7 +760,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/AVI video |
+| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AMR-NB, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/3GP/AVI video |
 | `mode` | one of: time, silence | no | `time` | time cuts every `segment` seconds; silence cuts at each pause and drops it |
 | `segment` | number, 0.1 to 86400 | no | `60` | Length of each part in seconds (time mode) |
 | `threshold_db` | number, -90 to -10 | no | `-45` | Level below which audio counts as silence, in dBFS |
@@ -862,7 +862,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/AVI video |
+| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AMR-NB, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/3GP/AVI video |
 | `tempo` | number, 0.25 to 4 | yes |  | Tempo factor; 1.5 is 50% faster, 0.75 is 25% slower |
 | `format` | one of: wav, flac, aiff, alac, mp3, aac, m4a, opus, ogg | no |  | Output format: wav, flac, aiff or alac (Apple Lossless in M4A), mp3, aac/m4a (AAC in M4A), opus or ogg (Vorbis); defaults to the output file's extension, otherwise WAV |
 | `bits` | one of: auto, 16, 24, 32f | no | `auto` | Sample format; auto keeps the source depth where it can (16-bit for lossy sources) |
@@ -953,7 +953,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/AVI video |
+| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AMR-NB, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/3GP/AVI video |
 | `start` | number, 0 to 86400 | no | `0` | Start time in seconds |
 | `end` | number, 0.001 to 86400 | no |  | End time in seconds; defaults to the end of the file |
 | `duration` | number, 0.001 to 86400 | no |  | Length to keep in seconds, instead of `end` |
@@ -1001,7 +1001,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/AVI video |
+| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AMR-NB, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/3GP/AVI video |
 | `gain_db` | number, -60 to 40 | yes |  | Gain in decibels; negative values make it quieter |
 | `fade_in` | number, 0 to 60 | no | `0` | Fade-in length in seconds |
 | `fade_out` | number, 0 to 60 | no | `0` | Fade-out length in seconds |
@@ -1052,7 +1052,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/AVI video |
+| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AMR-NB, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/3GP/AVI video |
 | `format` | one of: png, svg | no |  | Image format; defaults to the output file's extension, otherwise PNG |
 | `width` | integer, 100 to 10000 | no | `1800` | Image width in pixels |
 | `height` | integer, 40 to 4000 | no | `280` | Image height in pixels |
@@ -1470,7 +1470,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/AVI video |
+| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AMR-NB, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/3GP/AVI video |
 | `mode` | one of: peak, loudness, dynamic | no | `peak` | Normalize the sample peak, the EBU R128 integrated loudness with one gain, or the loudness over time with a gain that follows the program (dynamic) |
 | `target_db` | number, -60 to 0 | no | `-1` | Peak target in dBFS (peak mode) |
 | `target_lufs` | number, -60 to -5 | no | `-14` | Loudness target in LUFS (loudness and dynamic modes) |
@@ -1518,7 +1518,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/AVI video |
+| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AMR-NB, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/3GP/AVI video |
 | `threshold_db` | number, -90 to -10 | no | `-45` | Level below which audio counts as silence, in dBFS |
 | `min_silence` | number, 0.05 to 60 | no | `0.5` | Only remove pauses at least this long, in seconds |
 | `padding` | number, 0 to 2 | no | `0.1` | Silence kept on each side of a cut, in seconds |
@@ -1556,7 +1556,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/AVI video |
+| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AMR-NB, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/3GP/AVI video |
 | `format` | one of: wav, flac, aiff, alac, mp3, aac, m4a, opus, ogg | no |  | Output format: wav, flac, aiff or alac (Apple Lossless in M4A), mp3, aac/m4a (AAC in M4A), opus or ogg (Vorbis); defaults to the output file's extension, otherwise WAV |
 | `bits` | one of: auto, 16, 24, 32f | no | `auto` | Sample format; auto keeps the source depth where it can (16-bit for lossy sources) |
 | `bitrate` | integer, 8 to 512 | no |  | Bitrate in kbps for mp3, aac/m4a, opus and ogg output; defaults to 192 for MP3, 160 for AAC and Vorbis, 128 for Opus (stereo; half for mono) |
@@ -1682,7 +1682,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1 or Theora) in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS, MPEG-PS, Ogg or raw DV |
+| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263 or Theora) in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS, MPEG-PS, Ogg or raw DV |
 | `brightness` | number, -1 to 1 | no | `0` | Added to the picture, from -1 (black) to 1 (white) |
 | `contrast` | number, 0 to 4 | no | `1` | Contrast around mid gray; 1 keeps it |
 | `saturation` | number, 0 to 3 | no | `1` | Color intensity; 0 is gray, 1 keeps it |
@@ -1699,7 +1699,7 @@ Aliases: `adjust-video-colors`, `video-color-correction`, `video-grayscale`.
 
 ## video-compress
 
-Shrink a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1 or Theora) by re-encoding it at a lower quality or bitrate, optionally at a smaller size
+Shrink a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263 or Theora) by re-encoding it at a lower quality or bitrate, optionally at a smaller size
 
 Smaller at medium quality:
 
@@ -1727,7 +1727,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1 or Theora) in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS, MPEG-PS, Ogg or raw DV |
+| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263 or Theora) in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS, MPEG-PS, Ogg or raw DV |
 | `quality` | one of: best, high, medium, low | no | `medium` | Picture quality: best, high, medium or low. Each level keeps a constant look and spends fewer bits on simple or static footage, such as screen recordings |
 | `bitrate` | integer, 100 to 100000 | no |  | Target video bitrate in kbit/s, instead of a quality level |
 | `max_resolution` | one of: original, 2160, 1440, 1080, 720, 480, 360 | no | `original` | Scale down so the shorter side is at most this many pixels |
@@ -1777,7 +1777,7 @@ Aliases: `video-joiner`, `merge-videos`, `mp4-joiner`.
 
 ## video-converter
 
-Convert a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1 or Theora in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS, MPEG-PS, Ogg or raw DV) to H.264 MP4 or MOV (copying the audio losslessly), AV1 WebM with Opus sound, H.264 or AV1 MKV, or an animated GIF or WebP
+Convert a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263 or Theora in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS, MPEG-PS, Ogg or raw DV) to H.264 MP4 or MOV (copying the audio losslessly), AV1 WebM with Opus sound, H.264 or AV1 MKV, or an animated GIF or WebP
 
 Re-encode to MP4:
 
@@ -1817,7 +1817,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1 or Theora) in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS, MPEG-PS, Ogg or raw DV |
+| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263 or Theora) in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS, MPEG-PS, Ogg or raw DV |
 | `format` | one of: mp4, mov, webm, mkv, gif, webp | no |  | Output format (default: from the output name, else mp4) |
 | `codec` | one of: auto, h264, av1 | no | `auto` | Video codec: auto picks AV1 for WebM and H.264 otherwise; av1 also works for MKV |
 | `quality` | one of: best, high, medium, low | no | `high` | Picture quality; higher keeps more detail and makes larger files |
@@ -1834,7 +1834,7 @@ Aliases: `mov-to-mp4`, `mp4-to-mov`, `video-to-webp`, `convert-video`, `video-to
 
 ## video-crop
 
-Crop a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1 or Theora) to a rectangle or an aspect ratio (1:1, 9:16, 4:5, 16:9) and re-encode it as H.264 MP4
+Crop a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263 or Theora) to a rectangle or an aspect ratio (1:1, 9:16, 4:5, 16:9) and re-encode it as H.264 MP4
 
 Square crop from the center:
 
@@ -1863,7 +1863,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1 or Theora) in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS, MPEG-PS, Ogg or raw DV |
+| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263 or Theora) in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS, MPEG-PS, Ogg or raw DV |
 | `aspect` | one of: 1:1, 9:16, 4:5, 16:9, 4:3, 3:4 | no |  | Crop to this aspect ratio, keeping as much of the picture as possible |
 | `position` | one of: center, top, bottom, left, right | no | `center` | Which part to keep when cropping to an aspect ratio |
 | `x` | integer, 0 to 8192 | no |  | Left edge of the crop rectangle in pixels (default: centered) |
@@ -1910,7 +1910,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1 or Theora) in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS, MPEG-PS, Ogg or raw DV |
+| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263 or Theora) in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS, MPEG-PS, Ogg or raw DV |
 | `luma_spatial` | number, 0 to 100 | no | `4` | Spatial smoothing of brightness; 4 is moderate, 8 is strong |
 | `chroma_spatial` | number, 0 to 100 | no |  | Spatial smoothing of color; defaults to three quarters of `luma_spatial` |
 | `luma_temporal` | number, 0 to 100 | no |  | Smoothing of brightness across frames; defaults to 1.5 times `luma_spatial` |
@@ -1951,7 +1951,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1 or Theora) in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS, MPEG-PS, Ogg or raw DV |
+| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263 or Theora) in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS, MPEG-PS, Ogg or raw DV |
 | `fade_in` | number, 0 to 3600 | no | `1` | Seconds of fade in from black at the start |
 | `fade_out` | number, 0 to 3600 | no | `1` | Seconds of fade out to black at the end |
 | `quality` | one of: best, high, medium, low | no | `high` | Picture quality; higher keeps more detail and makes larger files |
@@ -2003,7 +2003,7 @@ Aliases: `change-frame-rate`, `video-frame-rate`.
 
 ## video-frames
 
-Save frames of a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1 or Theora) as PNG, JPEG or WebP images: every N seconds, at given times, or every Nth frame
+Save frames of a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263 or Theora) as PNG, JPEG or WebP images: every N seconds, at given times, or every Nth frame
 
 One frame per second:
 
@@ -2037,7 +2037,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1 or Theora) in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS, MPEG-PS, Ogg or raw DV |
+| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263 or Theora) in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS, MPEG-PS, Ogg or raw DV |
 | `every` | number, 0.04 to 3600 | no |  | Save one frame every this many seconds (the default is every second) |
 | `at` | list of 1 to 1000 strings | no |  | Times to capture, in seconds or as m:ss or h:mm:ss, for example 1.5 or 0:12 |
 | `every_frame` | integer, 1 to 100000 | no |  | Save every Nth frame instead; 1 saves every frame |
@@ -2186,7 +2186,7 @@ Aliases: `ts-to-mp4`, `m2ts-to-mp4`, `mkv-to-mp4`, `change-video-container`.
 
 ## video-resize
 
-Scale a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1 or Theora) to a new width, height or percentage and re-encode it as H.264 MP4
+Scale a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263 or Theora) to a new width, height or percentage and re-encode it as H.264 MP4
 
 Half size:
 
@@ -2221,7 +2221,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1 or Theora) in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS, MPEG-PS, Ogg or raw DV |
+| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263 or Theora) in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS, MPEG-PS, Ogg or raw DV |
 | `width` | integer, 16 to 7680 | no |  | Target width in pixels |
 | `height` | integer, 16 to 7680 | no |  | Target height in pixels |
 | `scale` | number, 1 to 400 | no |  | Scale by this percentage instead |
@@ -2426,7 +2426,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1 or Theora) in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS, MPEG-PS, Ogg or raw DV |
+| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263 or Theora) in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS, MPEG-PS, Ogg or raw DV |
 | `strength` | one of: normal, strong | no | `normal` | normal smooths the camera path over about a second; strong over about two and allows bigger corrections |
 | `range` | integer, 4 to 512 | no |  | Largest correction in pixels; defaults to 32, or 64 when strong |
 | `quality` | one of: best, high, medium, low | no | `high` | Picture quality; higher keeps more detail and makes larger files |
@@ -2489,7 +2489,7 @@ Aliases: `burn-subtitles`, `add-subtitle-track`.
 
 ## video-thumbnails
 
-Make a contact sheet: a grid of evenly spaced frames from a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1 or Theora), with their times
+Make a contact sheet: a grid of evenly spaced frames from a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263 or Theora), with their times
 
 Four by four sheet:
 
@@ -2517,7 +2517,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1 or Theora) in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS, MPEG-PS, Ogg or raw DV |
+| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263 or Theora) in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS, MPEG-PS, Ogg or raw DV |
 | `columns` | integer, 1 to 12 | no | `4` | Thumbnails per row |
 | `rows` | integer, 1 to 12 | no | `4` | Rows of thumbnails |
 | `tile_width` | integer, 32 to 1920 | no | `320` | Width of each thumbnail in pixels |
@@ -2535,7 +2535,7 @@ Aliases: `video-contact-sheet`, `video-thumbnail`, `video-storyboard`.
 
 ## video-to-gif
 
-Turn a clip of a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1 or Theora) into an animated GIF with an optimized palette, dithering and frame differencing
+Turn a clip of a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263 or Theora) into an animated GIF with an optimized palette, dithering and frame differencing
 
 Whole clip as a GIF:
 
@@ -2564,7 +2564,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1 or Theora) in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS, MPEG-PS, Ogg or raw DV |
+| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263 or Theora) in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS, MPEG-PS, Ogg or raw DV |
 | `start` | number, 0 to 86400 | no | `0` | Start time in seconds |
 | `end` | number, 0.001 to 86400 | no |  | End time in seconds; defaults to the end |
 | `duration` | number, 0.04 to 86400 | no |  | Length in seconds, instead of `end` |

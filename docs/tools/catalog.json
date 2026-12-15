@@ -1684,7 +1684,7 @@
     {
       "name": "video-compress",
       "category": "media",
-      "summary": "Shrink a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1 or Theora) by re-encoding it at a lower quality or bitrate, optionally at a smaller size",
+      "summary": "Shrink a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263 or Theora) by re-encoding it at a lower quality or bitrate, optionally at a smaller size",
       "writesFiles": true,
       "terminal": false,
       "device": false,
@@ -1713,7 +1713,7 @@
     {
       "name": "video-converter",
       "category": "media",
-      "summary": "Convert a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1 or Theora in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS, MPEG-PS, Ogg or raw DV) to H.264 MP4 or MOV (copying the audio losslessly), AV1 WebM with Opus sound, H.264 or AV1 MKV, or an animated GIF or WebP",
+      "summary": "Convert a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263 or Theora in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS, MPEG-PS, Ogg or raw DV) to H.264 MP4 or MOV (copying the audio losslessly), AV1 WebM with Opus sound, H.264 or AV1 MKV, or an animated GIF or WebP",
       "writesFiles": true,
       "terminal": false,
       "device": false,
@@ -1734,7 +1734,7 @@
     {
       "name": "video-crop",
       "category": "media",
-      "summary": "Crop a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1 or Theora) to a rectangle or an aspect ratio (1:1, 9:16, 4:5, 16:9) and re-encode it as H.264 MP4",
+      "summary": "Crop a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263 or Theora) to a rectangle or an aspect ratio (1:1, 9:16, 4:5, 16:9) and re-encode it as H.264 MP4",
       "writesFiles": true,
       "terminal": false,
       "device": false,
@@ -1788,7 +1788,7 @@
     {
       "name": "video-frames",
       "category": "media",
-      "summary": "Save frames of a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1 or Theora) as PNG, JPEG or WebP images: every N seconds, at given times, or every Nth frame",
+      "summary": "Save frames of a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263 or Theora) as PNG, JPEG or WebP images: every N seconds, at given times, or every Nth frame",
       "writesFiles": true,
       "terminal": false,
       "device": false,
@@ -1859,7 +1859,7 @@
     {
       "name": "video-resize",
       "category": "media",
-      "summary": "Scale a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1 or Theora) to a new width, height or percentage and re-encode it as H.264 MP4",
+      "summary": "Scale a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263 or Theora) to a new width, height or percentage and re-encode it as H.264 MP4",
       "writesFiles": true,
       "terminal": false,
       "device": false,
@@ -1954,7 +1954,7 @@
     {
       "name": "video-thumbnails",
       "category": "media",
-      "summary": "Make a contact sheet: a grid of evenly spaced frames from a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1 or Theora), with their times",
+      "summary": "Make a contact sheet: a grid of evenly spaced frames from a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263 or Theora), with their times",
       "writesFiles": true,
       "terminal": false,
       "device": false,
@@ -1968,7 +1968,7 @@
     {
       "name": "video-to-gif",
       "category": "media",
-      "summary": "Turn a clip of a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1 or Theora) into an animated GIF with an optimized palette, dithering and frame differencing",
+      "summary": "Turn a clip of a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263 or Theora) into an animated GIF with an optimized palette, dithering and frame differencing",
       "writesFiles": true,
       "terminal": false,
       "device": false,

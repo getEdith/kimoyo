@@ -127,7 +127,8 @@ Decoding covers these codecs and containers. Every audio tool reads them, and ea
 | DTS (Coherent Acoustics core, up to 5.1) | `.dts`, the audio track of `.mkv` and `.avi` | yes |
 | Monkey's Audio | `.ape` | yes |
 | TTA (True Audio) | `.tta` | yes |
-| Hybrid (lossy) or multichannel WavPack, WMA, Musepack | `.wv`, `.wma`, `.mpc` | no, refused with an error that names the format |
+| AMR-NB (narrowband AMR, all eight bit rates) | `.amr`, the audio track of `.3gp`, `.3g2` and `.mp4` | yes |
+| Hybrid (lossy) or multichannel WavPack, WMA, Musepack, AMR-WB, QCELP | `.wv`, `.wma`, `.mpc`, `.awb`, the audio track of `.3gp` and `.3g2` | no, refused with an error that names the format |
 
 Audio is trimmed to its exact length when the file records the encoder delay and padding in a CAF packet table or an M4A `iTunSMPB` tag, as files from Apple's encoders (for example `afconvert` and iTunes) do.
 
@@ -163,6 +164,7 @@ VP8,
 VP9 (profiles 0 to 3),
 MPEG-1 and MPEG-2 (Simple, Main and 4:2:2 profiles, progressive and interlaced, including XDCAM, IMX and HDV in MOV),
 MPEG-4 Part 2 (Simple and Advanced Simple profiles: Xvid, DivX and H.263 short header, including DivX packed B-frames in AVI),
+H.263 (baseline, as phones recorded it in 3GP, and in MP4, MOV, AVI and MKV),
 Apple ProRes (422 Proxy to 4444 XQ),
 Motion JPEG (baseline and extended 8-bit JPEG frames, any chroma subsampling, restart intervals, and frames that leave out their Huffman tables),
 DV (NTSC DV and DVCPRO at 25 Mb/s 4:1:1, PAL DV at 4:2:0 as camcorders record it, DVCPRO 50 at 4:2:2, in MOV, AVI type 1 and type 2, MKV and raw `.dv`, together with the 48 kHz 16-bit sound stored inside the DV frames),
