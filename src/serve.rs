@@ -30,6 +30,8 @@ const DEFAULT_PORT: u16 = 5466;
 const HOST: &str = "kimoyo.localhost";
 const LOCAL_NAMES: [&str; 4] = [HOST, "localhost", "127.0.0.1", "[::1]"];
 const JSON_MAX: u64 = 64 * 1024 * 1024;
+const WORKSPACE_PREFIX: &str = "kimoyo-serve-";
+const DRAIN_MAX: u64 = 64 * 1024 * 1024;
 
 const STYLE: &str = include_str!("serve/ui/app.css");
 const SCRIPT: &str = include_str!("serve/ui/app.js");
@@ -58,7 +60,7 @@ pub fn command() -> Command {
                 .long("background")
                 .short('b')
                 .action(ArgAction::SetTrue)
-                .help("Keep serving in the background and return to the prompt; closing the terminal does not stop it"),
+                .help("Keep serving in the background and return to the prompt, without opening a browser; closing the terminal does not stop it"),
         )
         .arg(
             Arg::new("status")
@@ -85,6 +87,8 @@ pub fn command() -> Command {
 struct Server {
     port: u16,
     workspace: PathBuf,
+    jobs: job::Jobs,
+    background: bool,
 }
 
 pub fn run(matches: &ArgMatches, json: bool) -> Result<()> {
@@ -98,9 +102,10 @@ pub fn run(matches: &ArgMatches, json: bool) -> Result<()> {
         return stop(port, json);
     }
     if matches.get_flag("background") {
-        return background(requested, open, json);
+        return background(requested, json);
     }
-    if matches.get_flag("detached") {
+    let detached = matches.get_flag("detached");
+    if detached {
         leave_terminal()?;
     }
     let listener = match TcpListener::bind((Ipv4Addr::LOCALHOST, port)) {
@@ -124,7 +129,7 @@ pub fn run(matches: &ArgMatches, json: bool) -> Result<()> {
         Err(error) => return Err(error).context(format!("failed to listen on port {port}")),
     };
     let port = listener.local_addr()?.port();
-    let workspace = std::env::temp_dir().join(format!("kimoyo-serve-{port}"));
+    let workspace = std::env::temp_dir().join(format!("{WORKSPACE_PREFIX}{port}"));
     match fs::remove_dir_all(&workspace) {
         Err(error) if error.kind() != io::ErrorKind::NotFound => {
             return Err(error).context(format!("failed to clear {}", workspace.display()));
@@ -134,7 +139,12 @@ pub fn run(matches: &ArgMatches, json: bool) -> Result<()> {
     fs::create_dir_all(&workspace)
         .with_context(|| format!("failed to create {}", workspace.display()))?;
     crate::cli::ISOLATE.store(true, Ordering::Relaxed);
-    let server = Arc::new(Server { port, workspace });
+    let server = Arc::new(Server {
+        port,
+        workspace,
+        jobs: job::Jobs::default(),
+        background: detached,
+    });
     if let Ok(second) = TcpListener::bind((Ipv6Addr::LOCALHOST, port)) {
         let server = Arc::clone(&server);
         drop(thread::spawn(move || accept(&server, &second)));
@@ -148,7 +158,7 @@ pub fn run(matches: &ArgMatches, json: bool) -> Result<()> {
     Ok(())
 }
 
-fn address(port: u16) -> String {
+pub fn address(port: u16) -> String {
     format!("http://{HOST}:{port}")
 }
 
@@ -243,21 +253,83 @@ fn stop(port: u16, json: bool) -> Result<()> {
             &format!("Kimoyo is not running on port {port}"),
         );
     }
+    halt(port)?;
+    print_line(
+        json,
+        &json!({ "stopped": true, "port": port }),
+        &format!("Stopped Kimoyo on port {port}"),
+    )
+}
+
+pub fn halt(port: u16) -> Result<()> {
     let (code, _) = local_request(port, "POST", "/api/shutdown")?;
     if code != 200 {
         anyhow::bail!("Kimoyo on port {port} refused to stop (HTTP {code})");
     }
-    for _ in 0..50 {
+    for _ in 0..100 {
         if health(port).is_none() {
-            return print_line(
-                json,
-                &json!({ "stopped": true, "port": port }),
-                &format!("Stopped Kimoyo on port {port}"),
-            );
+            return Ok(());
         }
         thread::sleep(Duration::from_millis(100));
     }
     anyhow::bail!("Kimoyo on port {port} did not stop in time")
+}
+
+pub struct Session {
+    pub port: u16,
+    pub version: String,
+    pub background: bool,
+}
+
+pub fn sessions() -> Vec<Session> {
+    let Ok(entries) = fs::read_dir(std::env::temp_dir()) else {
+        return Vec::new();
+    };
+    let mut ports: Vec<u16> = entries
+        .flatten()
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
+        .filter_map(|entry| {
+            entry
+                .file_name()
+                .to_str()?
+                .strip_prefix(WORKSPACE_PREFIX)?
+                .parse()
+                .ok()
+        })
+        .collect();
+    ports.sort_unstable();
+    ports.dedup();
+    ports
+        .into_iter()
+        .filter_map(|port| {
+            let info = health(port)?;
+            Some(Session {
+                port,
+                version: info.get("version")?.as_str()?.to_owned(),
+                background: info
+                    .get("background")
+                    .and_then(Value::as_bool)
+                    .unwrap_or_else(|| {
+                        info.get("pid")
+                            .and_then(Value::as_u64)
+                            .is_some_and(leads_session)
+                    }),
+            })
+        })
+        .collect()
+}
+
+#[cfg(unix)]
+fn leads_session(pid: u64) -> bool {
+    i32::try_from(pid)
+        .ok()
+        .and_then(rustix::process::Pid::from_raw)
+        .is_some_and(|pid| rustix::process::getsid(Some(pid)).is_ok_and(|session| session == pid))
+}
+
+#[cfg(not(unix))]
+const fn leads_session(_pid: u64) -> bool {
+    false
 }
 
 #[cfg(unix)]
@@ -280,16 +352,12 @@ fn detach(command: &mut std::process::Command) {
 #[cfg(not(windows))]
 fn detach(_command: &mut std::process::Command) {}
 
-fn background(requested: Option<u16>, open: bool, json: bool) -> Result<()> {
+fn background(requested: Option<u16>, json: bool) -> Result<()> {
     use std::process::{Command as Process, Stdio};
     let mut port = requested.unwrap_or(DEFAULT_PORT);
     if health(port).is_some() {
         let url = address(port);
-        announce(&url, json, true)?;
-        if open {
-            open_browser(&url);
-        }
-        return Ok(());
+        return announce(&url, json, true);
     }
     match TcpListener::bind((Ipv4Addr::LOCALHOST, port)) {
         Ok(listener) => drop(listener),
@@ -337,9 +405,6 @@ fn background(requested: Option<u16>, open: bool, json: bool) -> Result<()> {
                     "Kimoyo is running in the background at {url}\nStop it with `kimoyo serve --stop{hint}`, check it with `kimoyo serve --status{hint}`."
                 ),
             )?;
-            if open {
-                open_browser(&url);
-            }
             return Ok(());
         }
         if let Some(exit) = child.try_wait()? {
@@ -402,10 +467,13 @@ fn handle(server: &Server, stream: TcpStream) {
         Err(error) => (Response::error(400, &format!("{error:#}")), false),
     };
     drop(http::write_response(&mut writer, response));
+    drop(writer.shutdown(std::net::Shutdown::Write));
+    drop(writer.set_read_timeout(Some(Duration::from_secs(2))));
+    drop(io::copy(
+        &mut (&mut reader).take(DRAIN_MAX),
+        &mut io::sink(),
+    ));
     if shutdown {
-        drop(writer.shutdown(std::net::Shutdown::Write));
-        drop(writer.set_read_timeout(Some(Duration::from_secs(2))));
-        drop(io::copy(&mut reader, &mut io::sink()));
         drop(fs::remove_dir_all(&server.workspace));
         std::process::exit(0);
     }
@@ -454,7 +522,12 @@ fn route(server: &Server, request: &Request, reader: &mut BufReader<TcpStream>) 
         }
         ("GET", "/api/health") => Response::json(
             200,
-            &json!({ "name": "kimoyo", "version": env!("CARGO_PKG_VERSION"), "pid": std::process::id() }),
+            &json!({
+                "name": "kimoyo",
+                "version": env!("CARGO_PKG_VERSION"),
+                "pid": std::process::id(),
+                "background": server.background,
+            }),
         ),
         ("POST", "/api/shutdown") => Response::json(200, &json!({ "stopping": true })),
         ("GET", "/api/tools") => Response::json(200, &catalog()),
@@ -474,11 +547,12 @@ fn route(server: &Server, request: &Request, reader: &mut BufReader<TcpStream>) 
         ("POST", _) if path.starts_with("/run/") => {
             let name = path.trim_start_matches("/run/");
             match find(name) {
-                Some(found) => job::run(&found, &server.workspace, request, reader)
+                Some(found) => job::run(&found, &server.workspace, &server.jobs, request, reader)
                     .unwrap_or_else(|error| failure(&error)),
                 None => Response::error(404, &format!("no tool named `{name}`")),
             }
         }
+        (_, _) if path.starts_with("/jobs/") => jobs(server, method, &path["/jobs/".len()..]),
         ("GET", _) if !path.starts_with("/api/") && path[1..].find('/').is_none() => {
             let name = &path[1..];
             if let Some(found) = find(name) {
@@ -668,16 +742,53 @@ fn read_json(request: &Request, reader: &mut BufReader<TcpStream>) -> Result<Map
     }
 }
 
-fn failure(error: &anyhow::Error) -> Response {
+fn failure_body(error: &anyhow::Error) -> (u16, Value) {
     let kind = spec::ErrorKind::of(error);
     let status = match kind {
         spec::ErrorKind::Invalid | spec::ErrorKind::Unsupported => 422,
         spec::ErrorKind::Cancelled | spec::ErrorKind::Failed => 500,
     };
-    Response::json(
+    (
         status,
-        &json!({ "error": format!("{error:#}"), "kind": kind.label() }),
+        json!({ "error": format!("{error:#}"), "kind": kind.label() }),
     )
+}
+
+fn failure(error: &anyhow::Error) -> Response {
+    let (status, body) = failure_body(error);
+    Response::json(status, &body)
+}
+
+fn jobs(server: &Server, method: &str, rest: &str) -> Response {
+    let mut parts = rest.split('/');
+    let id = parts.next().unwrap_or_default();
+    let tail: Vec<&str> = parts.collect();
+    if method == "DELETE" && tail.is_empty() {
+        let cancelled = server.jobs.cancel(id);
+        return Response::json(200, &json!({ "removed": cancelled }));
+    }
+    if method != "GET" {
+        return Response::error(405, "method not allowed");
+    }
+    let Some(job) = server.jobs.get(id) else {
+        return Response::error(
+            404,
+            "no such job; it may have finished long ago or the server restarted",
+        );
+    };
+    match tail.as_slice() {
+        [] => Response::json(200, &job.status()),
+        ["result"] => {
+            job.wait();
+            job.response()
+        }
+        ["inputs", index] => index
+            .parse()
+            .ok()
+            .and_then(|index| job.input(index))
+            .unwrap_or_else(|| Response::error(404, "no such input")),
+        _ => Response::error(404, "no such endpoint"),
+    }
 }
 
 fn execute(name: &str, request: &Request, reader: &mut BufReader<TcpStream>) -> Response {

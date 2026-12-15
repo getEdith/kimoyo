@@ -66,8 +66,10 @@ pub fn run(matches: &ArgMatches, json: bool) -> Result<()> {
         latest: release.version.to_string(),
         method: &method,
         path: &executable,
+        servers: Vec::new(),
     };
     if release.version <= current {
+        report.servers = refresh_servers(&executable, &current);
         return report.emit(json);
     }
     report.status = Status::Available;
@@ -83,6 +85,7 @@ pub fn run(matches: &ArgMatches, json: bool) -> Result<()> {
         Method::Standalone => {
             install_release(downloader, &executable, &release)?;
             report.status = Status::Updated;
+            report.servers = refresh_servers(&executable, &release.version);
             report.emit(json)
         }
         printed if printed.manual().is_some() => {
@@ -104,7 +107,9 @@ pub fn run(matches: &ArgMatches, json: bool) -> Result<()> {
                 ));
             }
             run_manager(&argv, json)?;
-            if let Some(installed) = installed_version(&managed.installed_executable(&executable)) {
+            let fresh = managed.installed_executable(&executable);
+            let mut newest = release.version.clone();
+            if let Some(installed) = installed_version(&fresh) {
                 ensure!(
                     installed > current,
                     "`{}` finished, but kimoyo is still {installed}; {} may not be published for {} yet",
@@ -120,8 +125,10 @@ pub fn run(matches: &ArgMatches, json: bool) -> Result<()> {
                     ));
                 }
                 report.latest = installed.to_string();
+                newest = installed;
             }
             report.status = Status::Updated;
+            report.servers = refresh_servers(&fresh, &newest);
             report.emit(json)
         }
     }
@@ -140,6 +147,74 @@ struct Report<'a> {
     latest: String,
     method: &'a Method,
     path: &'a Path,
+    servers: Vec<Restart>,
+}
+
+struct Restart {
+    port: u16,
+    background: bool,
+    failure: Option<String>,
+}
+
+fn refresh_servers(executable: &Path, newest: &Version) -> Vec<Restart> {
+    crate::serve::sessions()
+        .into_iter()
+        .filter(|session| parse_version(&session.version).is_ok_and(|running| running < *newest))
+        .map(|session| {
+            let outcome = crate::serve::halt(session.port).and_then(|()| {
+                if session.background {
+                    relaunch(executable, session.port)
+                } else {
+                    Ok(())
+                }
+            });
+            Restart {
+                port: session.port,
+                background: session.background,
+                failure: outcome.err().map(|error| format!("{error:#}")),
+            }
+        })
+        .collect()
+}
+
+fn relaunch(executable: &Path, port: u16) -> Result<()> {
+    let output = Command::new(executable)
+        .args(["serve", "--background", "--port", &port.to_string()])
+        .stdin(Stdio::null())
+        .output()
+        .with_context(|| format!("failed to start {}", executable.display()))?;
+    let reason = String::from_utf8_lossy(&output.stderr);
+    ensure!(
+        output.status.success(),
+        "the updated kimoyo did not start serving again: {}",
+        reason.trim()
+    );
+    Ok(())
+}
+
+impl Restart {
+    fn data(&self) -> Value {
+        json!({
+            "port": self.port,
+            "url": crate::serve::address(self.port),
+            "background": self.background,
+            "restarted": self.background && self.failure.is_none(),
+            "error": self.failure,
+        })
+    }
+
+    fn text(&self) -> String {
+        let url = crate::serve::address(self.port);
+        match (&self.failure, self.background) {
+            (Some(failure), _) => format!("Could not restart Kimoyo at {url}: {failure}"),
+            (None, true) => {
+                format!("Restarted Kimoyo in the background at {url} on the new version")
+            }
+            (None, false) => format!(
+                "Stopped Kimoyo at {url}, which ran the old version; start it again with `kimoyo serve`"
+            ),
+        }
+    }
 }
 
 impl Report<'_> {
@@ -147,7 +222,10 @@ impl Report<'_> {
         let text = if json {
             serde_json::to_string_pretty(&self.data())?
         } else {
-            self.text()
+            std::iter::once(self.text())
+                .chain(self.servers.iter().map(Restart::text))
+                .collect::<Vec<_>>()
+                .join("\n")
         };
         let mut stdout = io::stdout().lock();
         writeln!(stdout, "{text}").context("failed to write to standard output")
@@ -165,6 +243,7 @@ impl Report<'_> {
             "method": self.method.slug(),
             "command": self.command(),
             "path": self.path.display().to_string(),
+            "servers": self.servers.iter().map(Restart::data).collect::<Vec<_>>(),
         })
     }
 
@@ -561,6 +640,7 @@ mod tests {
             latest: "0.3.0".to_owned(),
             method: &npm,
             path: &path,
+            servers: Vec::new(),
         };
         assert_eq!(
             report.text(),

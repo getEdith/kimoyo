@@ -467,6 +467,8 @@ changed 2 packages in 623ms
 Updated kimoyo from 0.2.0 to 0.3.0 with npm
 ```
 
+A web app from `kimoyo serve` that still runs an older version is stopped once the update is in place, and one started with `kimoyo serve -b` comes back on the new version at the same address. One running in a terminal is only stopped; start it again with `kimoyo serve`. With `--json`, the `servers` list names each one.
+
 `kimoyo update --check` only reports whether a newer release exists and the command that would install it. With `--json`, both forms print one object:
 
 ```json
@@ -476,7 +478,8 @@ Updated kimoyo from 0.2.0 to 0.3.0 with npm
   "latest_version": "0.3.0",
   "method": "npm",
   "command": "npm install --global kimoyo@latest",
-  "path": "/opt/homebrew/lib/node_modules/kimoyo/node_modules/kimoyo-darwin-arm64/bin/kimoyo"
+  "path": "/opt/homebrew/lib/node_modules/kimoyo/node_modules/kimoyo-darwin-arm64/bin/kimoyo",
+  "servers": []
 }
 ```
 
