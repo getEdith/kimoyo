@@ -903,6 +903,30 @@ fn mjpeg_plane(plane: &super::mjpeg::Plane) -> Plane<'_> {
     }
 }
 
+pub fn dv(sample: &[u8], index: usize) -> Result<(Picture, usize)> {
+    let image = super::dv::decode(sample)?;
+    let planes: Vec<Plane<'_>> = image
+        .planes
+        .iter()
+        .map(|plane| Plane {
+            samples: Samples::Bytes(&plane.data),
+            width: plane.width,
+            height: plane.height,
+            stride: plane.width,
+        })
+        .collect();
+    Ok((
+        picture(
+            image.width,
+            image.height,
+            8,
+            &planes[0],
+            Some((&planes[1], &planes[2])),
+        ),
+        index,
+    ))
+}
+
 pub fn mjpeg(sample: &[u8], index: usize) -> Result<(Picture, usize)> {
     let image = super::mjpeg::decode(sample)?;
     let planes: Vec<Plane<'_>> = image.planes.iter().map(mjpeg_plane).collect();

@@ -18,6 +18,7 @@ mod detect;
 mod dsp;
 mod dts;
 mod dv;
+mod dv_movie;
 mod edit;
 mod elementary;
 mod encode;

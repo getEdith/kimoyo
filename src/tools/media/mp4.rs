@@ -1505,6 +1505,8 @@ pub fn codec_name(codec: Kind) -> &'static str {
         kind if super::h264::is_mpeg12(*kind) => "MPEG-2 Video",
         b"apch" | b"apcn" | b"apcs" | b"apco" | b"ap4h" | b"ap4x" => "Apple ProRes",
         b"jpeg" | b"mjpa" | b"mjpb" => "Motion JPEG",
+        kind if super::h264::is_dv(*kind) => "DV",
+        b"dvh1" | b"dvh2" | b"dvh3" | b"dvh5" | b"dvh6" | b"dvhp" | b"dvhq" => "DVCPRO HD",
         b"mp4a" => "AAC",
         b"alac" => "Apple Lossless",
         b"ac-3" => "Dolby Digital (AC-3)",

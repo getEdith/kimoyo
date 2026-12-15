@@ -476,4 +476,3 @@ pub fn decode(frame: &[u8]) -> Result<Image> {
         planes,
     })
 }
-
