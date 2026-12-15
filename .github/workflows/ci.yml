@@ -99,6 +99,42 @@ jobs:
           name: dev-${{ runner.os }}
           path: target/${{ matrix.target }}/debug/${{ matrix.file }}
 
+  size-budget:
+    name: Release size (x86_64-unknown-linux-musl)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: changes
+        name: Detect build changes
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ -z "$BASE" ] || git diff --name-only "$BASE" HEAD | grep -qE '^(src/|Cargo\.(toml|lock)$|\.cargo/|build\.rs$|rust-toolchain|packaging/size-budget\.tsv$|scripts/size-budget\.sh$|\.github/workflows/ci\.yml$)'; then
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "build=false" >> "$GITHUB_OUTPUT"
+            echo "No source, dependency or build changes, so the release size is unchanged." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - if: steps.changes.outputs.build == 'true'
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          targets: x86_64-unknown-linux-musl
+      - if: steps.changes.outputs.build == 'true'
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - if: steps.changes.outputs.build == 'true'
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          key: release-x86_64-unknown-linux-musl
+      - if: steps.changes.outputs.build == 'true'
+        run: cargo build --release --locked --target x86_64-unknown-linux-musl
+      - if: steps.changes.outputs.build == 'true'
+        name: Check the size budget
+        shell: bash
+        run: scripts/size-budget.sh x86_64-unknown-linux-musl target/x86_64-unknown-linux-musl/release/kimoyo | tee -a "$GITHUB_STEP_SUMMARY"
+
   site:
     name: Site build
     needs: dev-binary
