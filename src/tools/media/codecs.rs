@@ -1216,6 +1216,148 @@ impl Ffv1 {
     }
 }
 
+pub struct Theora {
+    decoder: oxideav_theora::FrameDecoder,
+    picture: (usize, usize, usize, usize),
+    shift: (u32, u32),
+    coded_height: usize,
+    last: Option<Picture>,
+    layout: &'static str,
+}
+
+pub type TheoraPlanes = [(Vec<u8>, usize, usize); 3];
+
+impl Theora {
+    pub fn new(config: &[u8]) -> Result<Self> {
+        let headers = super::ogg_movie::xiph_unlaced(config)
+            .filter(|headers| headers.len() == 3)
+            .ok_or_else(|| anyhow!("the Theora headers are missing or damaged"))?;
+        let ident = oxideav_theora::decode_identification_header(&headers[0])
+            .map_err(|error| anyhow!("the Theora identification header is damaged: {error}"))?;
+        let setup = oxideav_theora::decode_setup_header(&headers[2])
+            .map_err(|error| anyhow!("the Theora setup header is damaged: {error}"))?;
+        let (shift, layout) = match ident.pf {
+            oxideav_theora::PixelFormat::Yuv420 => ((1, 1), "4:2:0"),
+            oxideav_theora::PixelFormat::Yuv422 => ((1, 0), "4:2:2"),
+            oxideav_theora::PixelFormat::Yuv444 => ((0, 0), "4:4:4"),
+        };
+        let coded_height = ident.coded_height() as usize;
+        let (width, height) = (ident.picw as usize, ident.pich as usize);
+        let top = coded_height
+            .checked_sub(height + usize::from(ident.picy))
+            .ok_or_else(|| anyhow!("the Theora picture region lies outside the frame"))?;
+        let picture = (usize::from(ident.picx), top, width, height);
+        let decoder = oxideav_theora::FrameDecoder::new(ident, setup)
+            .map_err(|error| anyhow!("the Theora decoder could not start: {error}"))?;
+        Ok(Self {
+            decoder,
+            picture,
+            shift,
+            coded_height,
+            last: None,
+            layout,
+        })
+    }
+
+    pub fn layout(&self) -> &'static str {
+        self.layout
+    }
+
+    pub fn planes(&mut self, sample: &[u8]) -> Result<TheoraPlanes, String> {
+        let decoded = self
+            .decoder
+            .decode_frame(sample)
+            .map_err(|error| error.to_string())?;
+        let frame = &decoded.frame;
+        let (x, top, width, height) = self.picture;
+        let (sx, sy) = self.shift;
+        let crop = |data: &[u8],
+                    stride: usize,
+                    rows: usize,
+                    x: usize,
+                    top: usize,
+                    width: usize,
+                    height: usize| {
+            let mut out = Vec::with_capacity(width * height);
+            for row in top..top + height {
+                let stored = rows - 1 - row;
+                let start = stored * stride + x;
+                out.extend_from_slice(data.get(start..start + width).unwrap_or(&[]));
+            }
+            out
+        };
+        let luma = crop(
+            &frame.samples_y,
+            frame.dims_y.width as usize,
+            self.coded_height,
+            x,
+            top,
+            width,
+            height,
+        );
+        let (cx, ctop) = (x >> sx, top >> sy);
+        let (cw, ch) = (width.div_ceil(1 << sx), height.div_ceil(1 << sy));
+        let chroma_rows = frame.dims_cb.height as usize;
+        let cb = crop(
+            &frame.samples_cb,
+            frame.dims_cb.width as usize,
+            chroma_rows,
+            cx,
+            ctop,
+            cw,
+            ch,
+        );
+        let cr = crop(
+            &frame.samples_cr,
+            frame.dims_cr.width as usize,
+            chroma_rows,
+            cx,
+            ctop,
+            cw,
+            ch,
+        );
+        if luma.len() != width * height || cb.len() != cw * ch || cr.len() != cw * ch {
+            return Err("the decoded Theora frame is smaller than its picture region".to_owned());
+        }
+        Ok([(luma, width, height), (cb, cw, ch), (cr, cw, ch)])
+    }
+
+    pub fn feed(&mut self, sample: &[u8], index: usize) -> Result<Decoded, String> {
+        if sample.is_empty() {
+            return Ok(self
+                .last
+                .clone()
+                .map(|picture| (picture, index))
+                .into_iter()
+                .collect());
+        }
+        let [luma, cb, cr] = self.planes(sample)?;
+        let plane = byte_plane;
+        let built = picture(
+            luma.1,
+            luma.2,
+            8,
+            &plane(&luma),
+            Some((&plane(&cb), &plane(&cr))),
+        );
+        self.last = Some(built.clone());
+        Ok(vec![(built, index)])
+    }
+}
+
+fn byte_plane((data, width, height): &(Vec<u8>, usize, usize)) -> Plane<'_> {
+    Plane {
+        samples: Samples::Bytes(data),
+        width: *width,
+        height: *height,
+        stride: *width,
+    }
+}
+
+pub fn theora_keyframe(sample: &[u8]) -> bool {
+    sample.first().is_some_and(|byte| byte & 0xc0 == 0)
+}
+
 fn ffv1_error(error: &oxideav_core::Error) -> String {
     error.to_string().replace("oxideav-ffv1: ", "")
 }

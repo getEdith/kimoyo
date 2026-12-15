@@ -69,6 +69,7 @@ filmcraft-ac3 = { version = "0.9", default-features = false }
 filmcraft-mpeg2v = { version = "0.9", default-features = false }
 oxideav-mpeg4video = "=0.1.12"
 oxideav-ffv1 = "=0.0.11"
+oxideav-theora = "=0.0.13"
 oxideav-core = "=0.1.44"
 filmcraft-prores = { version = "0.9", default-features = false }
 filmcraft-vp8 = { version = "0.9", default-features = false }

@@ -539,6 +539,7 @@ fn entry(info: &TrackInfo) -> (Entry, bool) {
             (video(codec, config), false)
         }
         (1, "V_FFV1") => (video(*b"FFV1", private.map(|data| (*b"glbl", data))), false),
+        (1, "V_THEORA") => (video(*b"theo", private.map(|data| (*b"glbl", data))), false),
         (1, other) => (video(pseudo(other), None), false),
         (2, id) if id.starts_with("A_AAC") => {
             let ok = private.is_some();

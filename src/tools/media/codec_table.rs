@@ -23,6 +23,7 @@ macro_rules! decoders {
             "DV", "DV", |codec| $crate::tools::media::h264::is_dv(codec);
             "uncompressed 4:2:2", "uncompressed 4:2:2 (v210, 2vuy)", |codec| $crate::tools::media::h264::is_uncompressed(codec);
             "FFV1", "FFV1", |codec| &codec == b"FFV1";
+            "Theora", "Theora", |codec| &codec == b"theo";
         }
     };
 }
@@ -40,6 +41,7 @@ macro_rules! containers {
             "AVI",
             "MPEG-TS",
             "MPEG-PS",
+            "Ogg",
             "raw DV",
         }
     };
