@@ -486,9 +486,10 @@ fn mpeg_stream(path: &Path) -> Option<bool> {
 }
 
 fn raw_dv(path: &Path) -> bool {
-    let mut head = Vec::with_capacity(160);
+    let wanted = super::dv_movie::SNIFF_BYTES;
+    let mut head = Vec::with_capacity(wanted);
     File::open(path)
-        .and_then(|file| file.take(160).read_to_end(&mut head))
+        .and_then(|file| file.take(wanted as u64).read_to_end(&mut head))
         .is_ok_and(|_| super::dv_movie::is_dv(&head))
 }
 
