@@ -31,6 +31,7 @@ const HOST: &str = "kimoyo.localhost";
 const LOCAL_NAMES: [&str; 4] = [HOST, "localhost", "127.0.0.1", "[::1]"];
 const JSON_MAX: u64 = 64 * 1024 * 1024;
 const WORKSPACE_PREFIX: &str = "kimoyo-serve-";
+const DRAIN_MAX: u64 = 64 * 1024 * 1024;
 
 const STYLE: &str = include_str!("serve/ui/app.css");
 const SCRIPT: &str = include_str!("serve/ui/app.js");
@@ -466,10 +467,13 @@ fn handle(server: &Server, stream: TcpStream) {
         Err(error) => (Response::error(400, &format!("{error:#}")), false),
     };
     drop(http::write_response(&mut writer, response));
+    drop(writer.shutdown(std::net::Shutdown::Write));
+    drop(writer.set_read_timeout(Some(Duration::from_secs(2))));
+    drop(io::copy(
+        &mut (&mut reader).take(DRAIN_MAX),
+        &mut io::sink(),
+    ));
     if shutdown {
-        drop(writer.shutdown(std::net::Shutdown::Write));
-        drop(writer.set_read_timeout(Some(Duration::from_secs(2))));
-        drop(io::copy(&mut reader, &mut io::sink()));
         drop(fs::remove_dir_all(&server.workspace));
         std::process::exit(0);
     }
