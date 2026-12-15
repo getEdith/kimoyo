@@ -26,6 +26,7 @@ const LANGUAGE: u32 = 0x22_B59C;
 const VIDEO: u32 = 0xE0;
 const PIXEL_WIDTH: u32 = 0xB0;
 const PIXEL_HEIGHT: u32 = 0xBA;
+const COLOUR_SPACE: u32 = 0x2E_B524;
 const AUDIO: u32 = 0xE1;
 const SAMPLING_FREQUENCY: u32 = 0xB5;
 const CHANNELS: u32 = 0x9F;
@@ -199,6 +200,7 @@ struct TrackInfo {
     language: Option<String>,
     width: u64,
     height: u64,
+    colour_space: Option<[u8; 4]>,
     rate: f64,
     channels: u64,
     bits: u64,
@@ -235,6 +237,7 @@ fn parse_track(data: &[u8]) -> TrackInfo {
                     match id {
                         PIXEL_WIDTH => info.width = uint(body),
                         PIXEL_HEIGHT => info.height = uint(body),
+                        COLOUR_SPACE => info.colour_space = <[u8; 4]>::try_from(body).ok(),
                         _ => {}
                     }
                 }
@@ -519,6 +522,12 @@ fn entry(info: &TrackInfo) -> (Entry, bool) {
         (1, "V_MPEG2") => (video(*b"mp2v", None), false),
         (1, "V_MPEG1") => (video(*b"mp1v", None), false),
         (1, "V_MJPEG") => (video(*b"jpeg", None), false),
+        (1, "V_UNCOMPRESSED") => {
+            let codec = info
+                .colour_space
+                .map_or_else(|| pseudo("V_UNCOMPRESSED"), super::avi_movie::fourcc_codec);
+            (video(codec, None), false)
+        }
         (1, "V_MS/VFW/FOURCC") => {
             let codec = private
                 .as_deref()

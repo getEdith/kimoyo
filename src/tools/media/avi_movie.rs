@@ -153,6 +153,8 @@ pub(super) fn fourcc_codec(tag: [u8; 4]) -> [u8; 4] {
         b"VP90" => *b"vp09",
         b"DVSD" | b"DV25" | b"DV50" | b"CDVC" | b"DVCS" | b"DVSL" => *b"dvsd",
         b"DVHD" | b"DVH1" => *b"dvh1",
+        b"V210" => *b"v210",
+        b"UYVY" | b"2VUY" | b"HDYC" => *b"2vuy",
         _ => upper.map(|byte| byte.to_ascii_lowercase()),
     }
 }

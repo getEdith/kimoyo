@@ -1506,6 +1506,8 @@ pub fn codec_name(codec: Kind) -> &'static str {
         b"apch" | b"apcn" | b"apcs" | b"apco" | b"ap4h" | b"ap4x" => "Apple ProRes",
         b"jpeg" | b"mjpa" | b"mjpb" => "Motion JPEG",
         kind if super::h264::is_dv(*kind) => "DV",
+        b"v210" => "Uncompressed 10-bit 4:2:2",
+        b"2vuy" => "Uncompressed 8-bit 4:2:2",
         b"dvh1" | b"dvh2" | b"dvh3" | b"dvh5" | b"dvh6" | b"dvhp" | b"dvhq" => "DVCPRO HD",
         b"mp4a" => "AAC",
         b"alac" => "Apple Lossless",

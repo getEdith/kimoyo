@@ -1,6 +1,6 @@
 use std::collections::VecDeque;
 
-use anyhow::{Result, anyhow};
+use anyhow::{Result, anyhow, bail};
 use rust_h265::{NalUnit, NalUnitType, PixelData, parse_annex_b, parse_hvcc, parse_nal};
 
 use super::h264::Picture;
@@ -901,6 +901,71 @@ fn mjpeg_plane(plane: &super::mjpeg::Plane) -> Plane<'_> {
         height: plane.height,
         stride: plane.stride,
     }
+}
+
+pub fn uncompressed_row_bytes(codec: [u8; 4], width: usize) -> usize {
+    if &codec == b"v210" {
+        width.div_ceil(48) * 128
+    } else {
+        width * 2
+    }
+}
+
+pub fn unpack_uncompressed(
+    codec: [u8; 4],
+    sample: &[u8],
+    (width, height): (usize, usize),
+) -> Result<[Vec<u16>; 3]> {
+    let row_bytes = uncompressed_row_bytes(codec, width);
+    if width == 0 || width % 2 != 0 || sample.len() < row_bytes * height {
+        bail!(
+            "the frame holds {} bytes, but a {width}x{height} picture needs {}",
+            sample.len(),
+            row_bytes * height
+        );
+    }
+    let chroma_width = width / 2;
+    let mut y = vec![0u16; width * height];
+    let mut cb = vec![0u16; chroma_width * height];
+    let mut cr = vec![0u16; chroma_width * height];
+    for (row, line) in sample.chunks_exact(row_bytes).take(height).enumerate() {
+        let (luma, blue, red) = (
+            &mut y[row * width..(row + 1) * width],
+            &mut cb[row * chroma_width..(row + 1) * chroma_width],
+            &mut cr[row * chroma_width..(row + 1) * chroma_width],
+        );
+        let components: Box<dyn Iterator<Item = u16>> = if &codec == b"v210" {
+            Box::new(line.as_chunks::<4>().0.iter().flat_map(|word| {
+                let word = u32::from_le_bytes(*word);
+                [0, 10, 20].map(|shift| ((word >> shift) & 0x3ff) as u16)
+            }))
+        } else {
+            Box::new(line.iter().map(|byte| u16::from(*byte)))
+        };
+        for (position, value) in components.take(width * 2).enumerate() {
+            match position % 4 {
+                0 => blue[position / 4] = value,
+                2 => red[position / 4] = value,
+                _ => luma[position / 2] = value,
+            }
+        }
+    }
+    Ok([y, cb, cr])
+}
+
+pub fn uncompressed(
+    codec: [u8; 4],
+    sample: &[u8],
+    (width, height): (usize, usize),
+    index: usize,
+) -> Result<(Picture, usize)> {
+    let [y, cb, cr] = unpack_uncompressed(codec, sample, (width, height))?;
+    let chroma_width = width / 2;
+    let depth = if &codec == b"v210" { 10 } else { 8 };
+    let luma = wide_plane(&y, width, height);
+    let u = wide_plane(&cb, chroma_width, height);
+    let v = wide_plane(&cr, chroma_width, height);
+    Ok((picture(width, height, depth, &luma, Some((&u, &v))), index))
 }
 
 pub fn dv(sample: &[u8], index: usize) -> Result<(Picture, usize)> {
