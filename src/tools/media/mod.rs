@@ -60,6 +60,7 @@ mod mpeg_movie;
 mod mpegps;
 mod mpegts;
 mod mux;
+mod ogg_movie;
 mod overlay;
 mod planar;
 mod reencode;

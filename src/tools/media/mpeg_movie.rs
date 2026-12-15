@@ -34,6 +34,10 @@ pub enum Source {
         frames: Arc<[super::dv::audio::Frame]>,
         length: u64,
     },
+    Ogg {
+        pieces: Arc<[Piece]>,
+        length: u64,
+    },
 }
 
 impl Source {
@@ -51,7 +55,7 @@ impl Source {
                 units.clone(),
                 *length,
             )?),
-            Self::Ps { pieces, length } => {
+            Self::Ps { pieces, length } | Self::Ogg { pieces, length } => {
                 Box::new(mpegps::View::open(path, pieces.clone(), *length)?)
             }
             Self::Dv {
@@ -73,7 +77,7 @@ impl Source {
                 .iter()
                 .map(|unit| (unit.vpos, unit.times.pts))
                 .collect(),
-            Self::Ps { pieces, .. } => pieces
+            Self::Ps { pieces, .. } | Self::Ogg { pieces, .. } => pieces
                 .iter()
                 .map(|piece| (piece.vpos, piece.times.pts))
                 .collect(),
@@ -87,14 +91,17 @@ impl Source {
     fn random_access(&self) -> Vec<bool> {
         match self {
             Self::Ts { units, .. } => units.iter().map(|unit| unit.random_access).collect(),
-            Self::Ps { pieces, .. } => vec![false; pieces.len()],
+            Self::Ps { pieces, .. } | Self::Ogg { pieces, .. } => vec![false; pieces.len()],
             Self::Dv { frames, .. } => vec![true; frames.len()],
         }
     }
 
     fn length(&self) -> u64 {
         match self {
-            Self::Ts { length, .. } | Self::Ps { length, .. } | Self::Dv { length, .. } => *length,
+            Self::Ts { length, .. }
+            | Self::Ps { length, .. }
+            | Self::Dv { length, .. }
+            | Self::Ogg { length, .. } => *length,
         }
     }
 }

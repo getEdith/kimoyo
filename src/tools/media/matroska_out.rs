@@ -161,7 +161,7 @@ fn ogg_packets(data: &[u8]) -> Result<Vec<Vec<u8>>> {
     Ok(packets)
 }
 
-fn opus_samples(packet: &[u8]) -> u64 {
+pub(super) fn opus_samples(packet: &[u8]) -> u64 {
     let Some(&toc) = packet.first() else {
         return 0;
     };
