@@ -90,8 +90,9 @@ kimoyo serve --stop     # stops the background server
 
 Every tool opens in an editor that fits it: a PDF editor with pages and
 thumbnails, an image canvas, an audio and video timeline, and live input and
-output for text and data. It only listens on this computer, keeps nothing
-between runs, and every tool is also a JSON endpoint (see `/api`).
+output for text and data. Long runs show their progress and a time estimate,
+can be cancelled, and pick up again after a page reload. It only listens on
+this computer, and every tool is also a JSON endpoint (see `/api`).
 
 ## Benchmarks
 

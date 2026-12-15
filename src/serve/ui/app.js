@@ -75,10 +75,10 @@ function framedHead(blob) {
   });
 }
 
-function post(url, body, onProgress) {
+function send(method, url, body, onProgress) {
   return new Promise((resolve, reject) => {
     const request = new XMLHttpRequest();
-    request.open("POST", url);
+    request.open(method, url);
     request.setRequestHeader("X-Kimoyo", "1");
     request.responseType = "blob";
     if (onProgress) {
@@ -92,13 +92,50 @@ function post(url, body, onProgress) {
         resolve(request.response);
         return;
       }
-      let message = `Request failed (${request.status})`;
-      try { message = JSON.parse(await request.response.text()).error || message; } catch { message = `Request failed (${request.status})`; }
-      reject(new Error(message));
+      const failure = new Error(`Request failed (${request.status})`);
+      failure.status = request.status;
+      try {
+        const reply = JSON.parse(await request.response.text());
+        if (reply.error) failure.message = reply.error;
+        failure.kind = reply.kind;
+      } catch {
+        failure.kind = undefined;
+      }
+      reject(failure);
     };
     request.onerror = () => reject(new Error("The server could not be reached"));
     request.send(body);
   });
+}
+
+function post(url, body, onProgress) {
+  return send("POST", url, body, onProgress);
+}
+
+function forget(key) {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    return;
+  }
+}
+
+function span(ms) {
+  if (ms < 1000) return `${Math.round(ms)} ms`;
+  if (ms < 10000) return `${(ms / 1000).toFixed(1)} s`;
+  const seconds = Math.max(0, Math.round(ms / 1000));
+  if (seconds < 60) return `${seconds} s`;
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  const rest = String(seconds % 60).padStart(2, "0");
+  return hours ? `${hours}:${String(minutes).padStart(2, "0")}:${rest}` : `${minutes}:${rest}`;
+}
+
+function remaining(ms) {
+  const minutes = Math.round(ms / 60000);
+  if (ms < 60000) return "under a minute left";
+  if (minutes < 90) return `about ${minutes} min left`;
+  return `about ${Math.round(minutes / 6) / 10} h left`;
 }
 
 function bundle(manifest, files) {
@@ -2297,7 +2334,125 @@ if (form) {
   const liveState = form.querySelector("[data-live-state]");
   const switcher = form.querySelector(".view-switch");
   const live = form.hasAttribute("data-live");
+  const cancel = form.querySelector("[data-cancel]");
+  const jobKey = `kimoyo-job:${form.dataset.tool}`;
   let running = 0;
+  let activeJob = null;
+
+  const busy = (on) => {
+    if (on) {
+      run.style.minWidth = `${run.offsetWidth}px`;
+      run.dataset.label = run.dataset.label || run.textContent;
+      run.disabled = true;
+      run.classList.add("busy");
+      return;
+    }
+    run.disabled = false;
+    run.classList.remove("busy", "measured");
+    run.style.removeProperty("--done");
+    if (run.dataset.label) run.textContent = run.dataset.label;
+    run.style.minWidth = "";
+    if (cancel) cancel.hidden = true;
+  };
+
+  const showProgress = (info) => {
+    if (info.state !== "running") return;
+    const share = info.total ? Math.min(info.done / info.total, 1) : null;
+    const parts = [];
+    if (share != null) {
+      const percent = `${Math.floor(share * 100)}%`;
+      run.classList.add("measured");
+      run.style.setProperty("--done", `${share * 100}%`);
+      run.textContent = percent;
+      parts.push(percent);
+    }
+    if (info.message) parts.push(info.message.replace(/\d+/g, (digits) => Number(digits).toLocaleString()));
+    if (!parts.length) parts.push("Working on it\u2026");
+    const left = share && share > 0.01 && info.elapsed_ms > 3000 ? remaining(info.elapsed_ms * (1 - share) / share) : null;
+    parts.push(left || span(info.elapsed_ms));
+    status(null, parts.join(" \u00b7 "));
+    if (cancel) cancel.hidden = false;
+  };
+
+  const watch = (id) => {
+    let stopped = false;
+    let timer = null;
+    const tick = async () => {
+      if (stopped) return;
+      const response = await fetch(`/jobs/${id}`, { cache: "no-store" }).catch(() => null);
+      const info = response && response.ok ? await response.json().catch(() => null) : null;
+      if (info && !stopped) showProgress(info);
+      if (!stopped) timer = setTimeout(tick, 700);
+    };
+    return {
+      start() {
+        if (timer == null && !stopped) tick();
+      },
+      stop() {
+        stopped = true;
+        clearTimeout(timer);
+      },
+    };
+  };
+
+  const settle = (id) => {
+    forget(jobKey);
+    activeJob = null;
+    fetch(`/jobs/${id}`, { method: "DELETE", headers: { "X-Kimoyo": "1" } }).catch(() => null);
+  };
+
+  if (cancel) {
+    cancel.addEventListener("click", () => {
+      if (!activeJob) return;
+      cancel.hidden = true;
+      status(null, "Cancelling\u2026");
+      fetch(`/jobs/${activeJob}`, { method: "DELETE", headers: { "X-Kimoyo": "1" } }).catch(() => null);
+    });
+  }
+
+  const present = async (blob, quiet) => {
+    const unpacked = await unpack(blob);
+    release();
+    results = unpacked.files;
+    resultFile = results[0] || null;
+    const html = unpacked.html;
+    if (output) {
+      output.innerHTML = html;
+      hydrate(output);
+      const first = results[0];
+      if (first && (first.kind === "image" || first.preview)) output.prepend(make("img", { className: "live-preview", src: first.kind === "image" ? first.url : first.preview, alt: "" }));
+    } else {
+      sideResult.innerHTML = html;
+      hydrate(sideResult);
+      sideOutput.hidden = false;
+      if (!quiet) sideOutput.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }
+    if (results.length === 1) {
+      download.hidden = false;
+      download.href = results[0].url;
+      download.download = results[0].name;
+      download.textContent = `Download ${extension(results[0].name).toUpperCase()}`;
+    } else download.hidden = true;
+    if (stageApi && stageApi.showResult && resultFile) {
+      const shown = await stageApi.showResult(resultFile);
+      if (shown && switcher) {
+        switcher.hidden = false;
+        showResultView(true);
+      }
+    }
+  };
+
+  const failed = (failure, quiet) => {
+    if (failure.kind === "Cancelled") {
+      status(null, "Cancelled");
+      return;
+    }
+    if (quiet && output) {
+      output.innerHTML = "";
+      output.append(make("p", { className: "placeholder", textContent: failure.message }));
+    } else showError(failure.message);
+    status(null, "Something went wrong");
+  };
 
   const execute = async (quiet) => {
     const mine = ++running;
@@ -2316,11 +2471,7 @@ if (form) {
       if (!quiet) showError(failure.message);
       return;
     }
-    if (!quiet) {
-      run.style.minWidth = `${run.offsetWidth}px`;
-      run.disabled = true;
-      run.classList.add("busy");
-    }
+    if (!quiet) busy(true);
     if (liveState) {
       liveState.textContent = "Working";
       liveState.classList.add("busy");
@@ -2328,50 +2479,32 @@ if (form) {
     if (output) output.classList.add("stale");
     const total = request.files.reduce((sum, { file }) => sum + file.size, 0);
     const started = performance.now();
+    const id = quiet || live ? null : crypto.randomUUID();
+    const watcher = id ? watch(id) : null;
+    if (id) {
+      activeJob = id;
+      remember(jobKey, id);
+    }
     try {
-      const blob = await post(`/run/${encodeURIComponent(form.dataset.tool)}`, bundle(request.manifest, request.files), (share) => {
-        if (!quiet && total > 1024 * 1024 && share < 1) status(null, `Sending files, ${Math.round(share * 100)}%`);
-        else if (!quiet) status(null, "Working on it…");
-      });
-      if (mine !== running) return;
-      const unpacked = await unpack(blob);
-      release();
-      results = unpacked.files;
-      resultFile = results[0] || null;
-      const html = unpacked.html;
-      if (output) {
-        output.innerHTML = html;
-        hydrate(output);
-        const first = results[0];
-        if (first && (first.kind === "image" || first.preview)) output.prepend(make("img", { className: "live-preview", src: first.kind === "image" ? first.url : first.preview, alt: "" }));
-      } else {
-        sideResult.innerHTML = html;
-        hydrate(sideResult);
-        sideOutput.hidden = false;
-        if (!quiet) sideOutput.scrollIntoView({ block: "nearest", behavior: "smooth" });
-      }
-      if (results.length === 1) {
-        download.hidden = false;
-        download.href = results[0].url;
-        download.download = results[0].name;
-        download.textContent = `Download ${extension(results[0].name).toUpperCase()}`;
-      } else download.hidden = true;
-      if (stageApi && stageApi.showResult && resultFile) {
-        const shown = await stageApi.showResult(resultFile);
-        if (shown && switcher) {
-          switcher.hidden = false;
-          showResultView(true);
+      const url = `/run/${encodeURIComponent(form.dataset.tool)}${id ? `?job=${id}` : ""}`;
+      const blob = await post(url, bundle(request.manifest, request.files), (share) => {
+        if (quiet) return;
+        if (total > 1024 * 1024 && share < 1) status(null, `Sending files, ${Math.round(share * 100)}%`);
+        else {
+          status(null, "Working on it\u2026");
+          if (watcher) watcher.start();
         }
-      }
-      status(null, `Done in ${Math.round(performance.now() - started)} ms`);
-    } catch (failure) {
+      });
+      if (watcher) watcher.stop();
       if (mine !== running) return;
-      if (quiet && output) {
-        output.innerHTML = "";
-        output.append(make("p", { className: "placeholder", textContent: failure.message }));
-      } else showError(failure.message);
-      status(null, "Something went wrong");
+      await present(blob, quiet);
+      status(null, `Done in ${span(performance.now() - started)}`);
+    } catch (failure) {
+      if (watcher) watcher.stop();
+      if (mine !== running) return;
+      failed(failure, quiet);
     } finally {
+      if (id) settle(id);
       if (mine === running) {
         if (output) output.classList.remove("stale");
         if (liveState) {
@@ -2379,20 +2512,89 @@ if (form) {
           liveState.classList.remove("busy");
         }
       }
-      run.disabled = false;
-      run.classList.remove("busy");
-      run.style.minWidth = "";
+      busy(false);
     }
   };
 
+  const restoreForm = (args) => {
+    for (const [name, value] of Object.entries(args || {})) {
+      const node = field(name);
+      if (!node || editors.has(node) || value === null || typeof value === "object") continue;
+      const kind = node.dataset.kind;
+      if (kind === "file" || kind === "files") continue;
+      if (kind === "bool") node.checked = Boolean(value);
+      else if (kind === "choice" && !node.matches("select")) {
+        const option = [...node.querySelectorAll("input")].find((input) => input.value === String(value));
+        if (option) option.checked = true;
+      } else node.value = String(value);
+      node.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  };
+
+  const restoreInputs = async (id, inputs) => {
+    const grouped = new Map();
+    await Promise.all(inputs.map(async (input, index) => {
+      const picker = pickerNamed(input.field);
+      if (!picker || picker.count()) return;
+      const response = await fetch(`/jobs/${id}/inputs/${index}`, { cache: "no-store" });
+      if (!response.ok) return;
+      const file = new File([await response.blob()], input.name, { type: input.type });
+      if (!grouped.has(picker)) grouped.set(picker, []);
+      grouped.get(picker)[index] = file;
+    }));
+    for (const [picker, files] of grouped) picker.add(files.filter(Boolean));
+  };
+
+  const reattach = async () => {
+    const id = remember(jobKey);
+    if (!id || live) return;
+    let info;
+    try {
+      const response = await fetch(`/jobs/${id}`, { cache: "no-store" });
+      if (!response.ok) {
+        forget(jobKey);
+        return;
+      }
+      info = await response.json();
+    } catch {
+      return;
+    }
+    const mine = ++running;
+    activeJob = id;
+    busy(true);
+    restoreForm(info.form);
+    const names = info.inputs.map((input) => input.name).join(", ");
+    status(names ? `Restored the run on <b>${names.replace(/[<>&]/g, "")}</b>` : null, "Working on it\u2026");
+    showProgress(info);
+    restoreInputs(id, info.inputs).catch(() => null);
+    const watcher = watch(id);
+    watcher.start();
+    try {
+      const blob = await send("GET", `/jobs/${id}/result`);
+      watcher.stop();
+      if (mine !== running) return;
+      const final = await fetch(`/jobs/${id}`, { cache: "no-store" }).then((response) => (response.ok ? response.json() : null)).catch(() => null);
+      await present(blob, false);
+      status(null, final ? `Done in ${span(final.elapsed_ms)}` : "Done");
+    } catch (failure) {
+      watcher.stop();
+      if (mine !== running) return;
+      failed(failure, false);
+    } finally {
+      settle(id);
+      busy(false);
+    }
+  };
+  reattach();
+
   form.addEventListener("submit", (event) => {
     event.preventDefault();
-    execute(false);
+    if (!run.disabled) execute(false);
   });
   addEventListener("keydown", (event) => {
     if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
       event.preventDefault();
-      execute(false);
+      if (!run.disabled) execute(false);
     }
   });
   if (switcher) {

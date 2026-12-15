@@ -562,7 +562,7 @@ pub fn render(found: &Found) -> String {
          <button type=\"submit\" class=\"btn cta\" data-run>{verb}</button></div></header>\
          {toolstrip}<p class=\"error-bar\" role=\"alert\" data-error hidden></p>\
          <div class=\"app-body{solo}\">{stage}<aside class=\"side\" aria-label=\"Settings\">{side}</aside></div>\
-         <footer class=\"status\"><span data-status-left>{status}</span><span class=\"grow\"></span><span data-status-right>Runs on this computer, nothing is uploaded</span></footer>\
+         <footer class=\"status\"><span data-status-left>{status}</span><span class=\"grow\"></span><span data-status-right>Runs on this computer, nothing is uploaded</span><button type=\"button\" class=\"status-cancel\" data-cancel hidden>Cancel</button></footer>\
          {templates}\
          <template id=\"file-row\"><li draggable=\"true\"><span class=\"grip\" aria-hidden=\"true\">\u{2807}</span><span class=\"ext\"></span><button type=\"button\" class=\"name\" disabled></button>\
          <span class=\"size\"></span><button type=\"button\" class=\"x\" aria-label=\"Remove\">\u{d7}</button></li></template>\
