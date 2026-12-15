@@ -83,7 +83,7 @@ arguments.
 
 ```bash
 kimoyo serve            # opens http://kimoyo.localhost:5466 in your browser
-kimoyo serve -b         # keeps serving in the background, even after the terminal closes
+kimoyo serve -b         # serves in the background without opening a browser, even after the terminal closes
 kimoyo serve --status   # shows whether it is running, and where
 kimoyo serve --stop     # stops the background server
 ```

@@ -59,7 +59,7 @@ pub fn command() -> Command {
                 .long("background")
                 .short('b')
                 .action(ArgAction::SetTrue)
-                .help("Keep serving in the background and return to the prompt; closing the terminal does not stop it"),
+                .help("Keep serving in the background and return to the prompt, without opening a browser; closing the terminal does not stop it"),
         )
         .arg(
             Arg::new("status")
@@ -101,7 +101,7 @@ pub fn run(matches: &ArgMatches, json: bool) -> Result<()> {
         return stop(port, json);
     }
     if matches.get_flag("background") {
-        return background(requested, open, json);
+        return background(requested, json);
     }
     let detached = matches.get_flag("detached");
     if detached {
@@ -351,16 +351,12 @@ fn detach(command: &mut std::process::Command) {
 #[cfg(not(windows))]
 fn detach(_command: &mut std::process::Command) {}
 
-fn background(requested: Option<u16>, open: bool, json: bool) -> Result<()> {
+fn background(requested: Option<u16>, json: bool) -> Result<()> {
     use std::process::{Command as Process, Stdio};
     let mut port = requested.unwrap_or(DEFAULT_PORT);
     if health(port).is_some() {
         let url = address(port);
-        announce(&url, json, true)?;
-        if open {
-            open_browser(&url);
-        }
-        return Ok(());
+        return announce(&url, json, true);
     }
     match TcpListener::bind((Ipv4Addr::LOCALHOST, port)) {
         Ok(listener) => drop(listener),
@@ -408,9 +404,6 @@ fn background(requested: Option<u16>, open: bool, json: bool) -> Result<()> {
                     "Kimoyo is running in the background at {url}\nStop it with `kimoyo serve --stop{hint}`, check it with `kimoyo serve --status{hint}`."
                 ),
             )?;
-            if open {
-                open_browser(&url);
-            }
             return Ok(());
         }
         if let Some(exit) = child.try_wait()? {

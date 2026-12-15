@@ -179,13 +179,7 @@ fn refresh_servers(executable: &Path, newest: &Version) -> Vec<Restart> {
 
 fn relaunch(executable: &Path, port: u16) -> Result<()> {
     let output = Command::new(executable)
-        .args([
-            "serve",
-            "--background",
-            "--no-open",
-            "--port",
-            &port.to_string(),
-        ])
+        .args(["serve", "--background", "--port", &port.to_string()])
         .stdin(Stdio::null())
         .output()
         .with_context(|| format!("failed to start {}", executable.display()))?;

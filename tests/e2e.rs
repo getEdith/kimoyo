@@ -485,7 +485,7 @@ fn serve_runs_in_the_background_and_stops() {
     let dir = tempfile::tempdir().unwrap();
     let captured = dir.path().join("serve.out");
     let status = kimoyo()
-        .args(["--json", "serve", "-b", "--no-open", "--port", &port])
+        .args(["--json", "serve", "-b", "--port", &port])
         .stdin(Stdio::null())
         .stdout(std::fs::File::create(&captured).unwrap())
         .stderr(Stdio::null())
@@ -557,7 +557,7 @@ fn serve_keeps_a_job_until_the_page_collects_it() {
         .port()
         .to_string();
     let status = kimoyo()
-        .args(["serve", "-b", "--no-open", "--port", &port])
+        .args(["serve", "-b", "--port", &port])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
