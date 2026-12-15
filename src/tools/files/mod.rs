@@ -208,6 +208,7 @@ pub fn mode_of(meta: &fs::Metadata) -> u32 {
     }
 }
 
+#[cfg_attr(not(unix), expect(clippy::unnecessary_wraps))]
 pub fn apply_mode(path: &Path, mode: u32) -> Result<()> {
     #[cfg(unix)]
     {

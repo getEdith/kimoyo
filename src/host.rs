@@ -1,5 +1,5 @@
 use std::io::{self, IsTerminal as _, Read as _, Write as _};
-use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 
@@ -423,7 +423,24 @@ fn arguments(matches: &ArgMatches) -> Result<Map<String, Value>> {
     }
 }
 
+#[cfg(unix)]
 fn watch_signals(cancel: &Arc<AtomicBool>) {
+    use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
+    use signal_hook::flag;
+    let status = i32::from(spec::ErrorKind::Cancelled.exit_code());
+    for signal in [SIGINT, SIGTERM, SIGHUP] {
+        drop(flag::register_conditional_shutdown(
+            signal,
+            status,
+            Arc::clone(cancel),
+        ));
+        drop(flag::register(signal, Arc::clone(cancel)));
+    }
+}
+
+#[cfg(not(unix))]
+fn watch_signals(cancel: &Arc<AtomicBool>) {
+    use std::sync::atomic::AtomicU8;
     let cancel = Arc::clone(cancel);
     let signals = AtomicU8::new(0);
     drop(ctrlc::set_handler(move || {

@@ -59,7 +59,6 @@ croner = { version = "5.0", default-features = false, features = ["std", "jiff"]
 crossterm = { version = "0.29", default-features = false, features = ["events", "windows"] }
 csscolorparser = "0.9"
 csv = "1.4"
-ctrlc = { version = "3.4", features = ["termination"] }
 data-encoding = "2.11"
 diceware_wordlists = "1.2"
 dirs = "7.0"
@@ -266,8 +265,10 @@ rav1e = { version = "0.8", default-features = false, features = ["asm", "threadi
 
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "1", features = ["process"] }
+signal-hook = { version = "0.3", default-features = false }
 
 [target.'cfg(windows)'.dependencies]
+ctrlc = { version = "3.4", features = ["termination"] }
 self-replace = "1.5"
 
 [lints.rust]

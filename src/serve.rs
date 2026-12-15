@@ -342,6 +342,7 @@ fn leave_terminal() -> Result<()> {
 }
 
 #[cfg(not(unix))]
+#[expect(clippy::unnecessary_wraps)]
 fn leave_terminal() -> Result<()> {
     Ok(())
 }
