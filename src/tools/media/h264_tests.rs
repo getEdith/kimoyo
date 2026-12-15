@@ -1076,3 +1076,49 @@ fn red_corner_at(picture: &Picture, x: usize) -> bool {
     let column = x / 2 + 2;
     picture.v[2 * chroma + column] > 180
 }
+
+#[test]
+fn memory_budget_shrinks_to_three_quarters_of_free_memory() {
+    let full = super::h264::memory_budget(None);
+    assert_eq!(super::h264::memory_budget(Some(u64::MAX)), full);
+    assert_eq!(super::h264::memory_budget(Some(1 << 30)), 768 << 20);
+    assert!(super::h264::memory_budget(Some(4 << 30)) <= full);
+}
+
+#[test]
+fn retire_never_drops_the_last_worker() {
+    let active = std::sync::atomic::AtomicUsize::new(3);
+    assert!(super::h264::retire(&active));
+    assert!(super::h264::retire(&active));
+    assert!(!super::h264::retire(&active));
+    assert_eq!(active.load(std::sync::atomic::Ordering::SeqCst), 1);
+}
+
+#[test]
+fn workers_retire_under_low_memory_and_the_last_one_finishes_every_job() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = fixture_in(dir.path());
+    let clip = Clip::open(&path).unwrap();
+    let jobs = clip.range_jobs(&clip.order, 4, false).unwrap();
+    assert_eq!(jobs.len(), 4);
+    let threads = std::sync::Mutex::new(std::collections::HashSet::new());
+    let low = || Some(100 << 20);
+    let parts = clip
+        .run_with(
+            &jobs,
+            4,
+            &|_, frames: &mut Frames<'_>| {
+                threads.lock().unwrap().insert(std::thread::current().id());
+                let mut out = Vec::new();
+                while let Some((index, _)) = frames.next()? {
+                    out.push(index);
+                }
+                Ok(out)
+            },
+            &low,
+        )
+        .unwrap();
+    assert_eq!(threads.lock().unwrap().len(), 1);
+    let decoded: Vec<usize> = parts.into_iter().flatten().collect();
+    assert_eq!(decoded, (0..FRAMES).collect::<Vec<_>>());
+}

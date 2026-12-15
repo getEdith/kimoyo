@@ -29,6 +29,7 @@ const DECODE_FRAMES_PER_REFERENCE: usize = 5;
 const PROBED_REFERENCES: usize = 4;
 const ENCODE_FRAMES: usize = 18;
 const SEGMENTS_PER_WORKER: usize = 3;
+const LOW_MEMORY: u64 = 768 << 20;
 const SUPPORTED: &str =
     "Baseline, Main, High, High 10, High 4:2:2 and High 4:4:4, including lossless";
 
@@ -1436,6 +1437,31 @@ fn presentation(track: &Track, movie_timescale: u32) -> (Vec<f64>, f64, f64) {
     (pts, empty, end)
 }
 
+fn available_memory() -> Option<u64> {
+    use sysinfo::{MemoryRefreshKind, RefreshKind, System};
+    let system = System::new_with_specifics(
+        RefreshKind::nothing().with_memory(MemoryRefreshKind::nothing().with_ram()),
+    );
+    system
+        .ok()
+        .map(|system| system.available_memory())
+        .filter(|bytes| *bytes > 0)
+}
+
+pub(super) fn memory_budget(available: Option<u64>) -> usize {
+    available.map_or(MEMORY_BUDGET, |bytes| {
+        MEMORY_BUDGET.min(usize::try_from(bytes / 4 * 3).unwrap_or(usize::MAX))
+    })
+}
+
+pub(super) fn retire(active: &AtomicUsize) -> bool {
+    active
+        .try_update(Ordering::SeqCst, Ordering::SeqCst, |count| {
+            (count > 1).then(|| count - 1)
+        })
+        .is_ok()
+}
+
 pub fn workers_cap() -> usize {
     let limit = std::env::var("KIMOYO_THREADS")
         .ok()
@@ -1890,7 +1916,7 @@ impl Clip {
 
     pub fn workers(&self, jobs: usize, output: (usize, usize)) -> usize {
         let per_worker = self.decode_bytes + yuv_bytes(output) * ENCODE_FRAMES;
-        let by_memory = (MEMORY_BUDGET / per_worker.max(1)).max(1);
+        let by_memory = (memory_budget(available_memory()) / per_worker.max(1)).max(1);
         workers_cap().min(by_memory).min(jobs).max(1)
     }
 
@@ -1975,6 +2001,16 @@ impl Clip {
         workers: usize,
         work: &(dyn Fn(usize, &mut Frames<'_>) -> Result<R> + Sync),
     ) -> Result<Vec<R>> {
+        self.run_with(jobs, workers, work, &available_memory)
+    }
+
+    pub(super) fn run_with<R: Send>(
+        &self,
+        jobs: &[Job],
+        workers: usize,
+        work: &(dyn Fn(usize, &mut Frames<'_>) -> Result<R> + Sync),
+        memory: &(dyn Fn() -> Option<u64> + Sync),
+    ) -> Result<Vec<R>> {
         let next = AtomicUsize::new(0);
         let total: usize = jobs.iter().map(|job| job.emit.len()).sum();
         let tracker = crate::progress::Tracker::new(total as u64, "frames");
@@ -1982,10 +2018,16 @@ impl Clip {
         let results: Mutex<Vec<(usize, R)>> = Mutex::new(Vec::new());
         let failure: Mutex<Option<anyhow::Error>> = Mutex::new(None);
         let failed = || failure.lock().map_or(true, |slot| slot.is_some());
+        let spawned = workers.clamp(1, jobs.len().max(1));
+        let active = AtomicUsize::new(spawned);
+        let pressed = || memory().is_some_and(|bytes| bytes < LOW_MEMORY);
         std::thread::scope(|scope| {
-            for _ in 0..workers.clamp(1, jobs.len().max(1)) {
+            for _ in 0..spawned {
                 scope.spawn(|| {
                     while !failed() {
+                        if active.load(Ordering::SeqCst) > 1 && pressed() && retire(&active) {
+                            break;
+                        }
                         let index = next.fetch_add(1, Ordering::Relaxed);
                         let Some(job) = jobs.get(index) else {
                             break;
