@@ -151,7 +151,7 @@ enum Engine {
     Dv,
 }
 
-pub const DECODABLE: &str = "H.264, HEVC (H.265), AV1, VP8, VP9, MPEG-1, MPEG-2, MPEG-4 Part 2 (Xvid, DivX), Apple ProRes, Motion JPEG and DV";
+pub const DECODABLE: &str = super::codec_table::DECODED;
 
 pub fn is_dv(codec: [u8; 4]) -> bool {
     matches!(
@@ -161,25 +161,7 @@ pub fn is_dv(codec: [u8; 4]) -> bool {
 }
 
 pub fn decodable(codec: [u8; 4]) -> bool {
-    matches!(
-        &codec,
-        b"avc1"
-            | b"avc3"
-            | b"hvc1"
-            | b"hev1"
-            | b"av01"
-            | b"vp08"
-            | b"vp09"
-            | b"apco"
-            | b"apcs"
-            | b"apcn"
-            | b"apch"
-            | b"ap4h"
-            | b"ap4x"
-            | b"jpeg"
-            | b"mp4v"
-    ) || is_mpeg12(codec)
-        || is_dv(codec)
+    super::codec_table::decoder_of(codec).is_some()
 }
 
 #[derive(Debug, Clone)]

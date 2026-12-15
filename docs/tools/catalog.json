@@ -1713,7 +1713,7 @@
     {
       "name": "video-converter",
       "category": "media",
-      "summary": "Convert a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG or DV in MP4, MOV, MKV, WebM, AVI, MPEG-TS, MPEG-PS or raw DV) to H.264 MP4 or MOV (copying the audio losslessly), AV1 WebM with Opus sound, H.264 or AV1 MKV, or an animated GIF or WebP",
+      "summary": "Convert a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG or DV in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS, MPEG-PS or raw DV) to H.264 MP4 or MOV (copying the audio losslessly), AV1 WebM with Opus sound, H.264 or AV1 MKV, or an animated GIF or WebP",
       "writesFiles": true,
       "terminal": false,
       "device": false,
