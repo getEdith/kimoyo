@@ -1,5 +1,6 @@
 mod ac3;
 mod alac;
+mod amr;
 mod analyze;
 mod ape;
 mod arrange;
