@@ -2188,6 +2188,57 @@ pub fn write_movie(
     })
 }
 
+fn out_track_id(track: &OutTrack) -> Option<u32> {
+    let tkhd = track.node.child(*b"tkhd")?;
+    let at = if tkhd.payload.first() == Some(&1) {
+        20
+    } else {
+        12
+    };
+    let bytes = tkhd.payload.get(at..at + 4)?;
+    Some(u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
+}
+
+fn spool_scattered(
+    clip: &Clip,
+    tracks: &mut [OutTrack],
+    first_source: usize,
+    target: &Path,
+) -> Result<Vec<super::soundtrack::Temp>> {
+    let mut spools = Vec::new();
+    for out in tracks.iter_mut() {
+        let Some(id) = out_track_id(out) else {
+            continue;
+        };
+        let Some(source) = clip
+            .movie
+            .tracks
+            .iter()
+            .find(|track| track.id == id && track.is_audio() && track.scattered.is_some())
+        else {
+            continue;
+        };
+        let spool = super::soundtrack::Temp::near(target);
+        let mut reader = MediaReader::for_track(&clip.path, source)?;
+        let mut writer = BufWriter::new(
+            File::create(&spool.0)
+                .with_context(|| format!("failed to create {}", spool.0.display()))?,
+        );
+        let index = first_source + spools.len();
+        let mut bytes = Vec::new();
+        let mut at = 0u64;
+        for sample in &mut out.samples {
+            read_sample(&mut reader, sample, &mut bytes)?;
+            writer.write_all(&bytes)?;
+            sample.offset = mp4::from_source(index, at);
+            at += u64::from(sample.size);
+        }
+        writer.flush()?;
+        spools.push(spool);
+    }
+    Ok(spools)
+}
+
 pub fn write_timed(
     clip: &Clip,
     segments: &[Segment],
@@ -2312,8 +2363,10 @@ pub fn write_timed(
         timescale: movie_scale,
         duration: None,
     };
+    let spools = spool_scattered(clip, &mut tracks, 1 + segments.len(), target)?;
     let mut sources: Vec<&Path> = vec![clip.path.as_path()];
     sources.extend(segments.iter().map(|segment| segment.part.as_path()));
+    sources.extend(spools.iter().map(|spool| spool.0.as_path()));
     let bytes = mp4::write(&sources, target, &layout, &tracks, &[])?;
     Ok(Written {
         width: size.0,
