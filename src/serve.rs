@@ -30,6 +30,7 @@ const DEFAULT_PORT: u16 = 5466;
 const HOST: &str = "kimoyo.localhost";
 const LOCAL_NAMES: [&str; 4] = [HOST, "localhost", "127.0.0.1", "[::1]"];
 const JSON_MAX: u64 = 64 * 1024 * 1024;
+const WORKSPACE_PREFIX: &str = "kimoyo-serve-";
 
 const STYLE: &str = include_str!("serve/ui/app.css");
 const SCRIPT: &str = include_str!("serve/ui/app.js");
@@ -86,6 +87,7 @@ struct Server {
     port: u16,
     workspace: PathBuf,
     jobs: job::Jobs,
+    background: bool,
 }
 
 pub fn run(matches: &ArgMatches, json: bool) -> Result<()> {
@@ -101,7 +103,8 @@ pub fn run(matches: &ArgMatches, json: bool) -> Result<()> {
     if matches.get_flag("background") {
         return background(requested, open, json);
     }
-    if matches.get_flag("detached") {
+    let detached = matches.get_flag("detached");
+    if detached {
         leave_terminal()?;
     }
     let listener = match TcpListener::bind((Ipv4Addr::LOCALHOST, port)) {
@@ -125,7 +128,7 @@ pub fn run(matches: &ArgMatches, json: bool) -> Result<()> {
         Err(error) => return Err(error).context(format!("failed to listen on port {port}")),
     };
     let port = listener.local_addr()?.port();
-    let workspace = std::env::temp_dir().join(format!("kimoyo-serve-{port}"));
+    let workspace = std::env::temp_dir().join(format!("{WORKSPACE_PREFIX}{port}"));
     match fs::remove_dir_all(&workspace) {
         Err(error) if error.kind() != io::ErrorKind::NotFound => {
             return Err(error).context(format!("failed to clear {}", workspace.display()));
@@ -139,6 +142,7 @@ pub fn run(matches: &ArgMatches, json: bool) -> Result<()> {
         port,
         workspace,
         jobs: job::Jobs::default(),
+        background: detached,
     });
     if let Ok(second) = TcpListener::bind((Ipv6Addr::LOCALHOST, port)) {
         let server = Arc::clone(&server);
@@ -153,7 +157,7 @@ pub fn run(matches: &ArgMatches, json: bool) -> Result<()> {
     Ok(())
 }
 
-fn address(port: u16) -> String {
+pub fn address(port: u16) -> String {
     format!("http://{HOST}:{port}")
 }
 
@@ -248,21 +252,83 @@ fn stop(port: u16, json: bool) -> Result<()> {
             &format!("Kimoyo is not running on port {port}"),
         );
     }
+    halt(port)?;
+    print_line(
+        json,
+        &json!({ "stopped": true, "port": port }),
+        &format!("Stopped Kimoyo on port {port}"),
+    )
+}
+
+pub fn halt(port: u16) -> Result<()> {
     let (code, _) = local_request(port, "POST", "/api/shutdown")?;
     if code != 200 {
         anyhow::bail!("Kimoyo on port {port} refused to stop (HTTP {code})");
     }
-    for _ in 0..50 {
+    for _ in 0..100 {
         if health(port).is_none() {
-            return print_line(
-                json,
-                &json!({ "stopped": true, "port": port }),
-                &format!("Stopped Kimoyo on port {port}"),
-            );
+            return Ok(());
         }
         thread::sleep(Duration::from_millis(100));
     }
     anyhow::bail!("Kimoyo on port {port} did not stop in time")
+}
+
+pub struct Session {
+    pub port: u16,
+    pub version: String,
+    pub background: bool,
+}
+
+pub fn sessions() -> Vec<Session> {
+    let Ok(entries) = fs::read_dir(std::env::temp_dir()) else {
+        return Vec::new();
+    };
+    let mut ports: Vec<u16> = entries
+        .flatten()
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
+        .filter_map(|entry| {
+            entry
+                .file_name()
+                .to_str()?
+                .strip_prefix(WORKSPACE_PREFIX)?
+                .parse()
+                .ok()
+        })
+        .collect();
+    ports.sort_unstable();
+    ports.dedup();
+    ports
+        .into_iter()
+        .filter_map(|port| {
+            let info = health(port)?;
+            Some(Session {
+                port,
+                version: info.get("version")?.as_str()?.to_owned(),
+                background: info
+                    .get("background")
+                    .and_then(Value::as_bool)
+                    .unwrap_or_else(|| {
+                        info.get("pid")
+                            .and_then(Value::as_u64)
+                            .is_some_and(leads_session)
+                    }),
+            })
+        })
+        .collect()
+}
+
+#[cfg(unix)]
+fn leads_session(pid: u64) -> bool {
+    i32::try_from(pid)
+        .ok()
+        .and_then(rustix::process::Pid::from_raw)
+        .is_some_and(|pid| rustix::process::getsid(Some(pid)).is_ok_and(|session| session == pid))
+}
+
+#[cfg(not(unix))]
+const fn leads_session(_pid: u64) -> bool {
+    false
 }
 
 #[cfg(unix)]
@@ -459,7 +525,12 @@ fn route(server: &Server, request: &Request, reader: &mut BufReader<TcpStream>) 
         }
         ("GET", "/api/health") => Response::json(
             200,
-            &json!({ "name": "kimoyo", "version": env!("CARGO_PKG_VERSION"), "pid": std::process::id() }),
+            &json!({
+                "name": "kimoyo",
+                "version": env!("CARGO_PKG_VERSION"),
+                "pid": std::process::id(),
+                "background": server.background,
+            }),
         ),
         ("POST", "/api/shutdown") => Response::json(200, &json!({ "stopping": true })),
         ("GET", "/api/tools") => Response::json(200, &catalog()),
