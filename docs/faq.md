@@ -105,6 +105,24 @@ Kimoyo includes two vendored H.264 codecs under their own licenses. The decoder 
 
 AV1 output uses rav1e (BSD 2-Clause, Copyright (c) 2017-2023, the rav1e contributors) as a dependency, under its own license, and AV1 is royalty-free under the [Alliance for Open Media Patent License 1.0](https://aomedia.org/license/patent-license/), which rav1e ships as its PATENTS file.
 
+AMR-NB sound is decoded with amr-nb (Apache 2.0) as a dependency, under its own license. Its NOTICE file reads:
+
+```text
+amr-nb: a Rust port of the AMR-NB codec from opencore-amr 0.1.6.
+
+This product includes software derived from opencore-amr
+(https://sourceforge.net/projects/opencore-amr/):
+  Copyright (C) 1998-2009 PacketVideo
+  Licensed under the Apache License, Version 2.0.
+
+Portions are derived from the following 3GPP standard:
+  3GPP TS 26.073, ANSI-C code for the Adaptive Multi-Rate (AMR) speech codec
+  (C) 2004, 3GPP Organizational Partners (ARIB, ATIS, CCSA, ETSI, TTA, TTC)
+  As stated in the opencore-amr sources: "Permission to distribute, modify and use this
+  file under the standard license terms listed above has been obtained from the copyright
+  holder."
+```
+
 ## How do I request a tool or contribute one?
 
 Open an issue at [github.com/getEdith/kimoyo/issues](https://github.com/getEdith/kimoyo/issues) describing what the tool should do, with an example input and the output you expect. To add it yourself, [AGENTS.md](https://github.com/getEdith/kimoyo/blob/main/AGENTS.md) explains how a tool is declared once in the registry and becomes a CLI command, an MCP tool and a reference entry, along with the house rules and the checks to run. [Architecture](architecture.md) describes the code layout.
