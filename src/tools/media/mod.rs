@@ -71,6 +71,8 @@ mod synth;
 mod tags;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod uncompressed_tests;
 pub(crate) mod video;
 mod video_denoise;
 mod waveform;
