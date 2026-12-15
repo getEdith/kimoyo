@@ -1037,12 +1037,6 @@ fn convert(ready: Vec<(Frame, usize)>, out: &mut Vec<(Picture, usize)>) -> Resul
     Ok(())
 }
 
-fn undecodable_reason(codec: [u8; 4]) -> &'static str {
-    match &codec {
-        _ => "",
-    }
-}
-
 fn stream_name(stream: &Stream) -> &'static str {
     match stream {
         Stream::H264 { .. } => "H.264",
@@ -1499,13 +1493,12 @@ impl Clip {
             b"mp4v" if starts_with_mpeg12_sequence(path, video) => open_mpeg2(path, video)?,
             other => {
                 return Err(unsupported(format!(
-                    "the video is {} ({}); Kimoyo decodes {DECODABLE} video{}",
+                    "the video is {} ({}); Kimoyo decodes {DECODABLE} video",
                     video
                         .source_codec
                         .clone()
                         .unwrap_or_else(|| mp4::codec_name(*other).to_owned()),
                     mp4::kind_text(*other),
-                    undecodable_reason(*other)
                 )));
             }
         };

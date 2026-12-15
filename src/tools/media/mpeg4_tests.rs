@@ -130,7 +130,7 @@ fn samples(path: &Path) -> (Vec<u8>, Vec<Vec<u8>>) {
 #[test]
 fn corrupt_and_truncated_frames_fail_without_panicking() {
     let (config, frames) = samples(&fixture("tiny-mpeg4.mp4"));
-    assert!(!config.is_empty());
+    assert_ne!(config.len(), 0);
     let mut seed = 0x2545_f491_4f6c_dd1du64;
     let mut next = move || {
         seed ^= seed << 13;
@@ -145,7 +145,7 @@ fn corrupt_and_truncated_frames_fail_without_panicking() {
             match round % 3 {
                 0 => bytes.truncate((next() as usize) % bytes.len().max(1)),
                 1 => {
-                    for _ in 0..1 + next() % 16 {
+                    for _ in 0..=(next() % 16) {
                         let at = (next() as usize) % bytes.len().max(1);
                         if let Some(byte) = bytes.get_mut(at) {
                             *byte = next() as u8;

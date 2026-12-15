@@ -19,7 +19,7 @@ fn codes(data: &[u8]) -> impl Iterator<Item = (usize, u8)> + '_ {
 }
 
 pub fn increment_bits(resolution: u16) -> usize {
-    (u32::BITS - u32::from(resolution.saturating_sub(1)).leading_zeros()).max(1) as usize
+    u32::from(resolution.saturating_sub(1)).bit_width().max(1) as usize
 }
 
 pub fn vops(data: &[u8], increment: usize) -> Vec<(usize, Kind, bool)> {
@@ -72,11 +72,9 @@ pub fn display_order(kinds: &[Kind]) -> Vec<usize> {
         if *kind == Kind::Bidirectional {
             display[index] = next;
             next += 1;
-        } else {
-            if let Some(anchor) = pending.replace(index) {
-                display[anchor] = next;
-                next += 1;
-            }
+        } else if let Some(anchor) = pending.replace(index) {
+            display[anchor] = next;
+            next += 1;
         }
     }
     if let Some(anchor) = pending {
