@@ -369,9 +369,9 @@ pub mod gopstats {
         pub latched_off: bool,
     }
     pub fn on() -> bool {
-        rusty_h264_common::cached_knob!(
+        cached_knob!(
             bool,
-            rusty_h264_common::knob("RFF_MBTREE_GOPSTATS").is_some()
+            crate::tools::media::h264_encoder::knob("RFF_MBTREE_GOPSTATS").is_some()
         )
     }
     pub(crate) fn push(r: GopRow) {
@@ -394,8 +394,10 @@ pub mod gopstats {
 fn mbtree_spread_min(cfg: &EncoderConfig) -> f64 {
     static V: rusty_h264_common::once::OnceLock<Option<f64>> =
         rusty_h264_common::once::OnceLock::new();
-    V.get_or_init(|| rusty_h264_common::knob("RFF_MBTREE_SDMIN").and_then(|v| v.parse().ok()))
-        .unwrap_or(cfg.mbtree_spread_min)
+    V.get_or_init(|| {
+        crate::tools::media::h264_encoder::knob("RFF_MBTREE_SDMIN").and_then(|v| v.parse().ok())
+    })
+    .unwrap_or(cfg.mbtree_spread_min)
 }
 
 pub fn gop_qp_offsets(cfg: &EncoderConfig, frames: &[YuvFrame], strength: f64) -> Vec<Vec<i32>> {
@@ -420,7 +422,7 @@ pub fn gop_qp_offsets_refs(
         return vec![vec![0i32; mb_w * mb_h]; n];
     }
 
-    let mode = match rusty_h264_common::knob("RFF_MBTREE_LA").as_deref() {
+    let mode = match crate::tools::media::h264_encoder::knob("RFF_MBTREE_LA").as_deref() {
         Some("full") => LookaheadMode::FullRes,
         Some("hybrid") => LookaheadMode::Hybrid,
         Some("half") => LookaheadMode::HalfRes,
@@ -434,9 +436,9 @@ pub fn gop_qp_offsets_refs(
         .collect();
 
     let grain_veto = {
-        rusty_h264_common::cached_knob!(
+        cached_knob!(
             bool,
-            rusty_h264_common::knob("RFF_MBTREE_GRAIN")
+            crate::tools::media::h264_encoder::knob("RFF_MBTREE_GRAIN")
                 .map(|s| s != "0")
                 .unwrap_or(true)
         )
@@ -455,7 +457,7 @@ pub fn gop_qp_offsets_refs(
             grain,
         );
         if grain {
-            if rusty_h264_common::knob("RFF_MBTREE_DBG").is_some() {
+            if crate::tools::media::h264_encoder::knob("RFF_MBTREE_DBG").is_some() {
                 eprintln!("MBTREE_DBG grain latch: eff=0.000 (zero offsets)");
             }
 
@@ -523,8 +525,8 @@ pub fn gop_qp_offsets_refs(
     }
 
     let res_min: f64 = {
-        rusty_h264_common::cached_knob!(f64, {
-            rusty_h264_common::knob("RFF_MBTREE_RESMIN")
+        cached_knob!(f64, {
+            crate::tools::media::h264_encoder::knob("RFF_MBTREE_RESMIN")
                 .and_then(|v| v.parse().ok())
                 .unwrap_or(0.03)
         })
@@ -551,7 +553,7 @@ pub fn gop_qp_offsets_refs(
             latched_off: true,
         });
 
-        if rusty_h264_common::knob("RFF_MBTREE_DBG").is_some() {
+        if crate::tools::media::h264_encoder::knob("RFF_MBTREE_DBG").is_some() {
             eprintln!(
                 "MBTREE_DBG spread=0.000 residual_frac={residual_frac:.3} eff=0.000 (latched off)"
             );
@@ -588,7 +590,7 @@ pub fn gop_qp_offsets_refs(
 
     let sd_raw = rusty_h264_common::fmath::sqrt(offs.iter().map(|o| o * o).sum::<f64>() / cnt);
     let sd = sd_raw / eff_strength.max(1e-9);
-    if rusty_h264_common::knob("RFF_MBTREE_DBG").is_some() {
+    if crate::tools::media::h264_encoder::knob("RFF_MBTREE_DBG").is_some() {
         eprintln!(
             "MBTREE_DBG spread={sd:.3} raw={sd_raw:.3} residual_frac={residual_frac:.3} eff={eff_strength:.3}"
         );

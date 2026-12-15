@@ -152,9 +152,9 @@ pub struct EncoderConfig {
 }
 
 fn legacy_cavlc() -> bool {
-    rusty_h264_common::cached_knob!(
+    cached_knob!(
         bool,
-        rusty_h264_common::knob("RUSTY_H264_LEGACY_CAVLC").is_some()
+        crate::tools::media::h264_encoder::knob("RUSTY_H264_LEGACY_CAVLC").is_some()
     )
 }
 

@@ -58,7 +58,7 @@ pub fn set_enabled(on: bool) {
 }
 
 pub fn init_from_env() {
-    if rusty_h264_common::knob("RFF_BITACCT")
+    if crate::tools::media::h264_encoder::knob("RFF_BITACCT")
         .map(|v| v != "0")
         .unwrap_or(false)
     {
