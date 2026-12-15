@@ -63,6 +63,7 @@ fn dv_and_dvcpro_50_stay_within_one_of_the_reference_decoder() {
     for (name, reference, gap) in [
         ("tiny-dv.dv", "tiny-dv-ref.yuv", 0.00369),
         ("tiny-dvcpro50.mov", "tiny-dvcpro50-ref.yuv", 0.00242),
+        ("tiny-dv-pal.dv", "tiny-dv-pal-ref.yuv", 0.00147),
     ] {
         let image = dv::decode(&first_frame(&unpacked(dir.path(), name))).unwrap();
         let decoded: Vec<u8> = image
@@ -120,15 +121,16 @@ fn dv_decodes_the_same_picture_from_every_container() {
 #[test]
 fn pal_dvcpro_and_dvcpro_50_are_named_and_sized() {
     let dir = tempfile::tempdir().unwrap();
-    for (name, profile) in [
-        ("tiny-dvcpro.mov", "DVCPRO"),
-        ("tiny-dvcpro50.mov", "DVCPRO 50"),
+    for (name, profile, frames) in [
+        ("tiny-dvcpro.mov", "DVCPRO", 1),
+        ("tiny-dvcpro50.mov", "DVCPRO 50", 1),
+        ("tiny-dv-pal.dv", "DV", 2),
     ] {
         let path = unpacked(dir.path(), name);
         let clip = Clip::open(&path).unwrap();
         assert_eq!(clip.profile(), profile, "{name}");
         assert_eq!((clip.width, clip.height), (720, 576), "{name}");
-        assert_eq!(decode_all(&path).len(), 1, "{name}");
+        assert_eq!(decode_all(&path).len(), frames, "{name}");
     }
 }
 
@@ -145,6 +147,9 @@ fn the_sound_inside_dv_frames_matches_the_separate_pcm_stream() {
     assert!(length >= 1600 * 2);
     assert_eq!(raw[..length], separate[..length]);
     assert!(raw.iter().any(|sample| sample.abs() > 0.08));
+    let (rate, channels, pal) = sound(&unpacked(dir.path(), "tiny-dv-pal.dv"));
+    assert_eq!((rate, channels, pal.len()), (48_000, 2, 1920 * 2 * 2));
+    assert!(pal.iter().any(|sample| sample.abs() > 0.08));
 }
 
 fn header_frame(size: usize, lines_625: bool, application: u8) -> Vec<u8> {
@@ -157,16 +162,40 @@ fn header_frame(size: usize, lines_625: bool, application: u8) -> Vec<u8> {
 }
 
 #[test]
-fn pal_consumer_dv_and_dvcpro_hd_are_refused_by_name() {
-    let dir = tempfile::tempdir().unwrap();
-    let pal = dir.path().join("pal.dv");
-    std::fs::write(&pal, header_frame(144_000, true, 0)).unwrap();
-    let message = Clip::open(&pal).err().unwrap().to_string();
-    assert!(message.contains("PAL consumer DV (4:2:0)"), "{message}");
+fn dvcpro_hd_is_refused_by_name() {
     let mut hd = header_frame(480_000, false, 1);
     hd[3 * 80 + 3..3 * 80 + 8].copy_from_slice(&[0x60, 0xff, 0xff, 0xd4, 0xff]);
     let message = dv::format(&hd).err().unwrap().to_string();
     assert!(message.contains("DVCPRO HD"), "{message}");
+}
+
+#[test]
+fn pal_consumer_dv_puts_every_block_where_its_value_says() {
+    let frames = packed("tiny-dv-pal-layout.dv");
+    let format = dv::format(&frames).unwrap();
+    assert_eq!(format.sampling, dv::Sampling::Yuv420);
+    let decoded: Vec<dv::Image> = frames
+        .chunks(format.frame_size())
+        .map(|frame| dv::decode(frame).unwrap())
+        .collect();
+    assert_eq!(decoded.len(), 4);
+    let expect = |plane: &dv::Plane, value: &dyn Fn(usize, usize) -> usize, what: &str| {
+        for y in 0..plane.height {
+            for x in 0..plane.width {
+                assert_eq!(
+                    usize::from(plane.data[y * plane.width + x]),
+                    value(x / 8, y / 8),
+                    "{what} at {x},{y}"
+                );
+            }
+        }
+    };
+    expect(&decoded[0].planes[0], &|bx, _| 20 + 2 * bx, "luma column");
+    expect(&decoded[1].planes[0], &|_, by| 20 + 2 * by, "luma row");
+    expect(&decoded[2].planes[1], &|bx, _| 20 + 2 * bx, "blue column");
+    expect(&decoded[2].planes[2], &|_, by| 20 + 4 * by, "red row");
+    expect(&decoded[3].planes[1], &|_, by| 20 + 4 * by, "blue row");
+    expect(&decoded[3].planes[2], &|bx, _| 20 + 2 * bx, "red column");
 }
 
 #[test]
