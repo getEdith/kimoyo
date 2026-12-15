@@ -164,8 +164,9 @@ VP9 (profiles 0 to 3),
 MPEG-1 and MPEG-2 (Simple, Main and 4:2:2 profiles, progressive and interlaced, including XDCAM, IMX and HDV in MOV),
 MPEG-4 Part 2 (Simple and Advanced Simple profiles: Xvid, DivX and H.263 short header, including DivX packed B-frames in AVI),
 Apple ProRes (422 Proxy to 4444 XQ),
-Motion JPEG (baseline and extended 8-bit JPEG frames, any chroma subsampling, restart intervals, and frames that leave out their Huffman tables)
-and DV (NTSC DV and DVCPRO at 25 Mb/s 4:1:1, PAL DV at 4:2:0 as camcorders record it, DVCPRO 50 at 4:2:2, in MOV, AVI type 1 and type 2, MKV and raw `.dv`, together with the 48 kHz 16-bit sound stored inside the DV frames). Output video is H.264 in MP4 or MOV; [`video-converter`](tools/media.md#video-converter) also writes AV1 in WebM (with Opus sound) and H.264 or AV1 in MKV (with AAC sound).
+Motion JPEG (baseline and extended 8-bit JPEG frames, any chroma subsampling, restart intervals, and frames that leave out their Huffman tables),
+DV (NTSC DV and DVCPRO at 25 Mb/s 4:1:1, PAL DV at 4:2:0 as camcorders record it, DVCPRO 50 at 4:2:2, in MOV, AVI type 1 and type 2, MKV and raw `.dv`, together with the 48 kHz 16-bit sound stored inside the DV frames)
+and uncompressed 4:2:2 video (10-bit v210 and 8-bit 2vuy, in MOV, AVI and MKV). Output video is H.264 in MP4 or MOV; [`video-converter`](tools/media.md#video-converter) also writes AV1 in WebM (with Opus sound) and H.264 or AV1 in MKV (with AAC sound).
 
 | Tool | Input | Output |
 | --- | --- | --- |
