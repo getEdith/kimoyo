@@ -255,6 +255,48 @@ fn sub8_rd_on() -> bool {
     })
 }
 
+#[derive(Debug, Default, Clone)]
+pub(crate) struct StaticHistory {
+    hashes: Vec<u64>,
+    skipped: Vec<bool>,
+}
+
+impl StaticHistory {
+    pub(crate) fn reset(&mut self) {
+        self.skipped.fill(false);
+    }
+}
+
+fn mb_hash(
+    sy: &[u8],
+    su: &[u8],
+    sv: &[u8],
+    cw: usize,
+    ccw: usize,
+    mb_x: usize,
+    mb_y: usize,
+) -> u64 {
+    const PRIME: u64 = 0x0000_0100_0000_01b3;
+    let mut hash = 0xcbf2_9ce4_8422_2325u64;
+    let mut mix = |bytes: &[u8]| {
+        for chunk in bytes.chunks_exact(8) {
+            let word = u64::from_le_bytes(chunk.try_into().unwrap_or([0; 8]));
+            hash = (hash ^ word).wrapping_mul(PRIME);
+        }
+    };
+    for row in 0..16 {
+        let start = (mb_y * 16 + row) * cw + mb_x * 16;
+        mix(&sy[start..start + 16]);
+    }
+    for plane in [su, sv] {
+        for row in 0..8 {
+            let start = (mb_y * 8 + row) * ccw + mb_x * 8;
+            mix(&plane[start..start + 8]);
+        }
+    }
+    hash
+}
+
 const RD_SKIP_HEADER_BITS: f64 = 2.0;
 const RD_SKIP_LEVEL_SHIFT: i32 = 1;
 
@@ -8760,6 +8802,7 @@ pub(crate) fn encode_slice_data_cabac_p(
     refs: &[crate::tools::media::h264_encoder::RefFrame],
     qpo: &[i32],
     wp: &[(i32, i32)],
+    history: &mut StaticHistory,
 ) -> crate::tools::media::h264_encoder::RefFrame {
     let mut fe = FrameEncoder::new(cfg);
     fe.wp = wp.to_vec();
@@ -8893,6 +8936,12 @@ pub(crate) fn encode_slice_data_cabac_p(
 
     let _g_loop = rusty_h264_common::prof::scope(rusty_h264_common::prof::Stage::EncMbLoop);
 
+    let total_mbs = fe.mb_w * fe.mb_h;
+    if history.hashes.len() != total_mbs {
+        history.hashes = vec![0; total_mbs];
+        history.skipped = vec![false; total_mbs];
+    }
+    let identity_weights = fe.wp.first().is_none_or(|&weight| weight == (64, 0));
     let mut hint = LazyShiftHint::default();
     for mb_y in 0..fe.mb_h {
         for mb_x in 0..fe.mb_w {
@@ -8915,7 +8964,25 @@ pub(crate) fn encode_slice_data_cabac_p(
 
             let mut inter_subs = [0u8; 4];
             let mut did_skip = false;
-            if num_refs > 0 {
+            let hash = mb_hash(&sy, &su, &sv, fe.cw, fe.ccw, mb_x, mb_y);
+            if num_refs > 0
+                && identity_weights
+                && history.skipped[mb_idx]
+                && history.hashes[mb_idx] == hash
+            {
+                let mv_skip = fe.skip_mv(mb_x, mb_y);
+                if mv_skip == (0, 0) {
+                    let skip_y = fe.skip_predict_luma(refs, mb_x, mb_y, mv_skip);
+                    let skip_c = fe.skip_predict_chroma(refs, mb_x, mb_y, mv_skip);
+                    fe.commit_skip(mb_x, mb_y, mv_skip, &skip_y, &skip_c);
+                    if !fe.fast {
+                        fe.mb_was_skip[mb_idx] = true;
+                        fe.mb_skip_sad[mb_idx] = 0;
+                    }
+                    did_skip = true;
+                }
+            }
+            if num_refs > 0 && !did_skip {
                 let mv_skip = fe.skip_mv(mb_x, mb_y);
                 let skip_y = fe.skip_predict_luma(refs, mb_x, mb_y, mv_skip);
                 let luma_free = fe.skip_luma_is_free(&sy, mb_x, mb_y, &skip_y);
@@ -9473,6 +9540,8 @@ pub(crate) fn encode_slice_data_cabac_p(
                 }
             }
 
+            history.hashes[mb_idx] = hash;
+            history.skipped[mb_idx] = did_skip;
             if did_skip {
                 emit_p_skip_cabac(&mut cab, &mut cs, addr, top, left);
                 mb_qpy[mb_idx] = fe.cur_qp;

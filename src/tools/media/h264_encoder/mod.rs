@@ -305,6 +305,7 @@ pub struct Encoder {
 
     rc: Option<RateControl>,
     crf: Option<rc::CrfControl>,
+    static_history: mb16::StaticHistory,
 
     pending_qpo: Option<Vec<i32>>,
 
@@ -534,6 +535,7 @@ impl Encoder {
             refs: Vec::new(),
             rc,
             crf,
+            static_history: mb16::StaticHistory::default(),
             pending_qpo: None,
             pending_aq_probe: None,
             la_queue: Vec::new(),
@@ -798,6 +800,9 @@ impl Encoder {
 
         let mut w = core::mem::take(&mut self.bw);
         w.clear();
+        if is_idr {
+            self.static_history.reset();
+        }
         let (nal_type, mut reference) = if is_idr {
             out.nal(
                 self.sps_nal.ref_idc,
@@ -855,7 +860,16 @@ impl Encoder {
                 wp_hdr,
             );
             let r = if self.cfg.cabac {
-                mb16::encode_slice_data_cabac_p(&mut w, &self.cfg, frame, qp, &self.refs, &qpo, &wp)
+                mb16::encode_slice_data_cabac_p(
+                    &mut w,
+                    &self.cfg,
+                    frame,
+                    qp,
+                    &self.refs,
+                    &qpo,
+                    &wp,
+                    &mut self.static_history,
+                )
             } else {
                 mb16::encode_slice_data(
                     &mut w, &self.cfg, frame, qp, true, &self.refs, &qpo, None, &wp,
@@ -1425,7 +1439,16 @@ fn code_picture(
         };
         slice::write_p_slice_header(&mut w, cfg, qp, frame_num, poc_lsb, p_dpb.len(), wp_hdr);
         let mut r = if cfg.cabac {
-            mb16::encode_slice_data_cabac_p(&mut w, cfg, frame, qp, p_dpb, qpo, &wp)
+            mb16::encode_slice_data_cabac_p(
+                &mut w,
+                cfg,
+                frame,
+                qp,
+                p_dpb,
+                qpo,
+                &wp,
+                &mut mb16::StaticHistory::default(),
+            )
         } else {
             mb16::encode_slice_data(&mut w, cfg, frame, qp, true, dpb, qpo, None, &wp)
         };
