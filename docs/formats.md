@@ -155,7 +155,7 @@ Not supported: decoding WMA, Musepack, hybrid WavPack and the other formats in t
 
 ## Video
 
-Video tools read MP4, MOV, M4V, 3GP, fragmented MP4 (fMP4, DASH, CMAF), MKV, WebM, AVI, MPEG transport streams (`.ts`, `.m2ts`, `.mts`, 188- and 192-byte packets), MPEG program streams (`.mpg`, `.vob`) and raw DV (`.dv`). A transport stream with several programs is read from its first program that has video, together with that program's audio; timestamp jumps and 33-bit wraps are joined into one timeline. [`video-remux`](tools/media.md#video-remux) copies H.264 or HEVC from a transport stream into MP4 or MOV without re-encoding, together with its audio. Tools that decode frames handle
+Video tools read MP4, MOV, M4V, 3GP, fragmented MP4 (fMP4, DASH, CMAF), MKV, WebM, AVI, MPEG transport streams (`.ts`, `.m2ts`, `.mts`, 188- and 192-byte packets), MPEG program streams (`.mpg`, `.vob`), Ogg (`.ogv`, `.ogg` with Theora video, with its Vorbis or Opus sound) and raw DV (`.dv`). A transport stream with several programs is read from its first program that has video, together with that program's audio; timestamp jumps and 33-bit wraps are joined into one timeline. [`video-remux`](tools/media.md#video-remux) copies H.264 or HEVC from a transport stream into MP4 or MOV without re-encoding, together with its audio. Tools that decode frames handle
 H.264 (Baseline, Main, High, High 10, High 4:2:2 and High 4:4:4, including lossless),
 HEVC (Main, Main 10, 4:2:0 and 4:4:4),
 AV1,
@@ -166,8 +166,9 @@ MPEG-4 Part 2 (Simple and Advanced Simple profiles: Xvid, DivX and H.263 short h
 Apple ProRes (422 Proxy to 4444 XQ),
 Motion JPEG (baseline and extended 8-bit JPEG frames, any chroma subsampling, restart intervals, and frames that leave out their Huffman tables),
 DV (NTSC DV and DVCPRO at 25 Mb/s 4:1:1, PAL DV at 4:2:0 as camcorders record it, DVCPRO 50 at 4:2:2, in MOV, AVI type 1 and type 2, MKV and raw `.dv`, together with the 48 kHz 16-bit sound stored inside the DV frames),
-uncompressed 4:2:2 video (10-bit v210 and 8-bit 2vuy, in MOV, AVI and MKV)
-and FFV1 (versions 0, 1 and 3, any slice count, 4:2:0 to 4:4:4, grayscale and RGB from 8 to 16 bits, in MKV, AVI and MOV). Output video is H.264 in MP4 or MOV; [`video-converter`](tools/media.md#video-converter) also writes AV1 in WebM (with Opus sound) and H.264 or AV1 in MKV (with AAC sound).
+uncompressed 4:2:2 video (10-bit v210 and 8-bit 2vuy, in MOV, AVI and MKV),
+FFV1 (versions 0, 1 and 3, any slice count, 4:2:0 to 4:4:4, grayscale and RGB from 8 to 16 bits, in MKV, AVI and MOV)
+and Theora (4:2:0, 4:2:2 and 4:4:4, in Ogg and MKV). Output video is H.264 in MP4 or MOV; [`video-converter`](tools/media.md#video-converter) also writes AV1 in WebM (with Opus sound) and H.264 or AV1 in MKV (with AAC sound).
 
 | Tool | Input | Output |
 | --- | --- | --- |
