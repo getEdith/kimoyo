@@ -24,6 +24,7 @@ macro_rules! decoders {
             "DVCPRO HD", "DVCPRO HD", |codec| $crate::tools::media::h264::is_dvcpro_hd(codec);
             "uncompressed 4:2:2", "uncompressed 4:2:2 (v210, 2vuy)", |codec| $crate::tools::media::h264::is_uncompressed(codec);
             "FFV1", "FFV1", |codec| &codec == b"FFV1";
+            "H.263", "H.263", |codec| $crate::tools::media::h264::is_h263(codec);
             "Theora", "Theora", |codec| &codec == b"theo";
         }
     };
