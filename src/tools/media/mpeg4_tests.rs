@@ -57,7 +57,7 @@ fn mpeg4_part2_decodes_in_display_order_from_every_container_and_every_frame_alo
         "tiny-mpeg4.mp4",
         "tiny-mpeg4.mov",
         "tiny-mpeg4.mkv",
-        "tiny-mpeg4.avi",
+        "tiny-mpeg4-ipb.avi",
     ] {
         let clip = Clip::open(&fixture(name)).unwrap();
         assert!(
@@ -229,4 +229,15 @@ fn display_order_puts_b_frames_before_their_anchor() {
         vec![0, 3, 1, 2, 6, 4, 5]
     );
     assert_eq!(display_order(&[I, P, P]), vec![0, 1, 2]);
+}
+
+#[test]
+fn an_xvid_avi_with_mp3_sound_decodes_every_frame() {
+    let clip = Clip::open(&fixture("tiny-mpeg4.avi")).unwrap();
+    assert!(
+        clip.profile().starts_with("MPEG-4 Part 2"),
+        "{}",
+        clip.profile()
+    );
+    assert_eq!(decode(&clip, &clip.order).len(), 20);
 }
