@@ -37,27 +37,27 @@
 - [`tone-generator`](#tone-generator): Generate a sine, square, sawtooth or triangle tone at any frequency
 - [`video-add-audio`](#video-add-audio): Put an audio file on a video, replacing its sound or mixed with it; the picture is copied
 - [`video-adjust`](#video-adjust): Change a video's brightness, contrast, saturation and gamma, and re-encode it as H.264
-- [`video-compress`](#video-compress): Shrink a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes or Motion JPEG) by re-encoding it at a lower quality or bitrate, optionally at a smaller size
+- [`video-compress`](#video-compress): Shrink a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG or DV) by re-encoding it at a lower quality or bitrate, optionally at a smaller size
 - [`video-concat`](#video-concat): Join videos end to end losslessly into MP4 or MOV; every file must share the same codecs and encoding settings
-- [`video-converter`](#video-converter): Convert a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes or Motion JPEG in MP4, MOV, MKV, WebM, AVI, MPEG-TS or MPEG-PS) to H.264 MP4 or MOV (copying the audio losslessly), or to an animated GIF or WebP
-- [`video-crop`](#video-crop): Crop a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes or Motion JPEG) to a rectangle or an aspect ratio (1:1, 9:16, 4:5, 16:9) and re-encode it as H.264 MP4
+- [`video-converter`](#video-converter): Convert a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG or DV in MP4, MOV, MKV, WebM, AVI, MPEG-TS, MPEG-PS or raw DV) to H.264 MP4 or MOV (copying the audio losslessly), or to an animated GIF or WebP
+- [`video-crop`](#video-crop): Crop a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG or DV) to a rectangle or an aspect ratio (1:1, 9:16, 4:5, 16:9) and re-encode it as H.264 MP4
 - [`video-denoise`](#video-denoise): Clean up grain and sensor noise in a video with a spatial and temporal denoiser that keeps edges, and re-encode it as H.264
 - [`video-fade`](#video-fade): Fade a video's picture in from black and out to black, fade its sound in and out at the sound's own ends, and re-encode it as H.264
 - [`video-fps`](#video-fps): Change a video's frame rate by repeating or dropping frames, keeping its length and sound
-- [`video-frames`](#video-frames): Save frames of a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes or Motion JPEG) as PNG, JPEG or WebP images: every N seconds, at given times, or every Nth frame
+- [`video-frames`](#video-frames): Save frames of a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG or DV) as PNG, JPEG or WebP images: every N seconds, at given times, or every Nth frame
 - [`video-inspector`](#video-inspector): Show a video's (MP4, MOV, MKV, WebM, AVI, MPEG-TS, MPEG-PS) duration, tracks, codecs, resolution, frame rate, bitrate, rotation and creation time
 - [`video-loop`](#video-loop): Repeat a video several times end to end, losslessly into MP4 or MOV
 - [`video-mux`](#video-mux): Put one file's picture and another file's sound together without re-encoding either: every packet, its timing, the encoder delay and the end padding are copied as they are
 - [`video-remux`](#video-remux): Rewrap a video into MP4 or MOV without re-encoding: H.264 or HEVC from MPEG-TS (.ts, .m2ts, .mts), MKV, WebM or another MP4/MOV, with its audio copied
-- [`video-resize`](#video-resize): Scale a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes or Motion JPEG) to a new width, height or percentage and re-encode it as H.264 MP4
+- [`video-resize`](#video-resize): Scale a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG or DV) to a new width, height or percentage and re-encode it as H.264 MP4
 - [`video-reverse`](#video-reverse): Play a video backwards, re-encoded to H.264 MP4, with its sound reversed too
 - [`video-rotate`](#video-rotate): Rotate or mirror a video losslessly by setting its display matrix (MP4 or MOV output)
 - [`video-speed`](#video-speed): Speed up or slow down a video by rescaling its timestamps (MP4 or MOV output); the audio is time-stretched with its pitch kept
 - [`video-split`](#video-split): Split a video into parts of a fixed length or a set number of parts, losslessly into MP4 or MOV
 - [`video-stabilize`](#video-stabilize): Smooth out shaky handheld video: measures the camera's motion, smooths its path and moves each frame back onto it, like FFmpeg's deshake and vidstab
 - [`video-subtitles`](#video-subtitles): Burn SRT or WebVTT captions into a video's picture, or add them as a soft mov\_text subtitle track
-- [`video-thumbnails`](#video-thumbnails): Make a contact sheet: a grid of evenly spaced frames from a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes or Motion JPEG), with their times
-- [`video-to-gif`](#video-to-gif): Turn a clip of a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes or Motion JPEG) into an animated GIF with an optimized palette, dithering and frame differencing
+- [`video-thumbnails`](#video-thumbnails): Make a contact sheet: a grid of evenly spaced frames from a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG or DV), with their times
+- [`video-to-gif`](#video-to-gif): Turn a clip of a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG or DV) into an animated GIF with an optimized palette, dithering and frame differencing
 - [`video-trim`](#video-trim): Cut a clip out of a video (MP4, MOV, MKV, WebM, AVI) losslessly into MP4 or MOV, without re-encoding
 - [`video-volume`](#video-volume): Make a video's sound louder or quieter; the picture is copied and the audio re-encoded to AAC
 - [`video-watermark`](#video-watermark): Burn a text or image watermark into every frame of a video
@@ -1682,7 +1682,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes or Motion JPEG) in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS or MPEG-PS |
+| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG or DV) in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS, MPEG-PS or raw DV |
 | `brightness` | number, -1 to 1 | no | `0` | Added to the picture, from -1 (black) to 1 (white) |
 | `contrast` | number, 0 to 4 | no | `1` | Contrast around mid gray; 1 keeps it |
 | `saturation` | number, 0 to 3 | no | `1` | Color intensity; 0 is gray, 1 keeps it |
@@ -1699,7 +1699,7 @@ Aliases: `adjust-video-colors`, `video-color-correction`, `video-grayscale`.
 
 ## video-compress
 
-Shrink a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes or Motion JPEG) by re-encoding it at a lower quality or bitrate, optionally at a smaller size
+Shrink a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG or DV) by re-encoding it at a lower quality or bitrate, optionally at a smaller size
 
 Smaller at medium quality:
 
@@ -1727,7 +1727,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes or Motion JPEG) in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS or MPEG-PS |
+| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG or DV) in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS, MPEG-PS or raw DV |
 | `quality` | one of: best, high, medium, low | no | `medium` | Picture quality: best, high, medium or low. Each level keeps a constant look and spends fewer bits on simple or static footage, such as screen recordings |
 | `bitrate` | integer, 100 to 100000 | no |  | Target video bitrate in kbit/s, instead of a quality level |
 | `max_resolution` | one of: original, 2160, 1440, 1080, 720, 480, 360 | no | `original` | Scale down so the shorter side is at most this many pixels |
@@ -1777,7 +1777,7 @@ Aliases: `video-joiner`, `merge-videos`, `mp4-joiner`.
 
 ## video-converter
 
-Convert a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes or Motion JPEG in MP4, MOV, MKV, WebM, AVI, MPEG-TS or MPEG-PS) to H.264 MP4 or MOV (copying the audio losslessly), or to an animated GIF or WebP
+Convert a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG or DV in MP4, MOV, MKV, WebM, AVI, MPEG-TS, MPEG-PS or raw DV) to H.264 MP4 or MOV (copying the audio losslessly), or to an animated GIF or WebP
 
 Re-encode to MP4:
 
@@ -1811,7 +1811,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes or Motion JPEG) in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS or MPEG-PS |
+| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG or DV) in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS, MPEG-PS or raw DV |
 | `format` | one of: mp4, mov, gif, webp | no |  | Output format (default: from the output name, else mp4) |
 | `quality` | one of: best, high, medium, low | no | `high` | Picture quality; higher keeps more detail and makes larger files |
 | `speed` | one of: fast, balanced, quality | no | `balanced` | Encoder effort: fast, balanced, or quality (slowest, smallest files) |
@@ -1827,7 +1827,7 @@ Aliases: `mov-to-mp4`, `mp4-to-mov`, `video-to-webp`, `convert-video`, `video-to
 
 ## video-crop
 
-Crop a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes or Motion JPEG) to a rectangle or an aspect ratio (1:1, 9:16, 4:5, 16:9) and re-encode it as H.264 MP4
+Crop a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG or DV) to a rectangle or an aspect ratio (1:1, 9:16, 4:5, 16:9) and re-encode it as H.264 MP4
 
 Square crop from the center:
 
@@ -1856,7 +1856,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes or Motion JPEG) in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS or MPEG-PS |
+| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG or DV) in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS, MPEG-PS or raw DV |
 | `aspect` | one of: 1:1, 9:16, 4:5, 16:9, 4:3, 3:4 | no |  | Crop to this aspect ratio, keeping as much of the picture as possible |
 | `position` | one of: center, top, bottom, left, right | no | `center` | Which part to keep when cropping to an aspect ratio |
 | `x` | integer, 0 to 8192 | no |  | Left edge of the crop rectangle in pixels (default: centered) |
@@ -1903,7 +1903,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes or Motion JPEG) in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS or MPEG-PS |
+| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG or DV) in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS, MPEG-PS or raw DV |
 | `luma_spatial` | number, 0 to 100 | no | `4` | Spatial smoothing of brightness; 4 is moderate, 8 is strong |
 | `chroma_spatial` | number, 0 to 100 | no |  | Spatial smoothing of color; defaults to three quarters of `luma_spatial` |
 | `luma_temporal` | number, 0 to 100 | no |  | Smoothing of brightness across frames; defaults to 1.5 times `luma_spatial` |
@@ -1944,7 +1944,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes or Motion JPEG) in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS or MPEG-PS |
+| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG or DV) in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS, MPEG-PS or raw DV |
 | `fade_in` | number, 0 to 3600 | no | `1` | Seconds of fade in from black at the start |
 | `fade_out` | number, 0 to 3600 | no | `1` | Seconds of fade out to black at the end |
 | `quality` | one of: best, high, medium, low | no | `high` | Picture quality; higher keeps more detail and makes larger files |
@@ -1996,7 +1996,7 @@ Aliases: `change-frame-rate`, `video-frame-rate`.
 
 ## video-frames
 
-Save frames of a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes or Motion JPEG) as PNG, JPEG or WebP images: every N seconds, at given times, or every Nth frame
+Save frames of a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG or DV) as PNG, JPEG or WebP images: every N seconds, at given times, or every Nth frame
 
 One frame per second:
 
@@ -2030,7 +2030,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes or Motion JPEG) in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS or MPEG-PS |
+| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG or DV) in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS, MPEG-PS or raw DV |
 | `every` | number, 0.04 to 3600 | no |  | Save one frame every this many seconds (the default is every second) |
 | `at` | list of 1 to 1000 strings | no |  | Times to capture, in seconds or as m:ss or h:mm:ss, for example 1.5 or 0:12 |
 | `every_frame` | integer, 1 to 100000 | no |  | Save every Nth frame instead; 1 saves every frame |
@@ -2179,7 +2179,7 @@ Aliases: `ts-to-mp4`, `m2ts-to-mp4`, `mkv-to-mp4`, `change-video-container`.
 
 ## video-resize
 
-Scale a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes or Motion JPEG) to a new width, height or percentage and re-encode it as H.264 MP4
+Scale a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG or DV) to a new width, height or percentage and re-encode it as H.264 MP4
 
 Half size:
 
@@ -2214,7 +2214,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes or Motion JPEG) in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS or MPEG-PS |
+| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG or DV) in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS, MPEG-PS or raw DV |
 | `width` | integer, 16 to 7680 | no |  | Target width in pixels |
 | `height` | integer, 16 to 7680 | no |  | Target height in pixels |
 | `scale` | number, 1 to 400 | no |  | Scale by this percentage instead |
@@ -2419,7 +2419,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes or Motion JPEG) in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS or MPEG-PS |
+| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG or DV) in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS, MPEG-PS or raw DV |
 | `strength` | one of: normal, strong | no | `normal` | normal smooths the camera path over about a second; strong over about two and allows bigger corrections |
 | `range` | integer, 4 to 512 | no |  | Largest correction in pixels; defaults to 32, or 64 when strong |
 | `quality` | one of: best, high, medium, low | no | `high` | Picture quality; higher keeps more detail and makes larger files |
@@ -2482,7 +2482,7 @@ Aliases: `burn-subtitles`, `add-subtitle-track`.
 
 ## video-thumbnails
 
-Make a contact sheet: a grid of evenly spaced frames from a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes or Motion JPEG), with their times
+Make a contact sheet: a grid of evenly spaced frames from a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG or DV), with their times
 
 Four by four sheet:
 
@@ -2510,7 +2510,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes or Motion JPEG) in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS or MPEG-PS |
+| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG or DV) in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS, MPEG-PS or raw DV |
 | `columns` | integer, 1 to 12 | no | `4` | Thumbnails per row |
 | `rows` | integer, 1 to 12 | no | `4` | Rows of thumbnails |
 | `tile_width` | integer, 32 to 1920 | no | `320` | Width of each thumbnail in pixels |
@@ -2528,7 +2528,7 @@ Aliases: `video-contact-sheet`, `video-thumbnail`, `video-storyboard`.
 
 ## video-to-gif
 
-Turn a clip of a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes or Motion JPEG) into an animated GIF with an optimized palette, dithering and frame differencing
+Turn a clip of a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG or DV) into an animated GIF with an optimized palette, dithering and frame differencing
 
 Whole clip as a GIF:
 
@@ -2557,7 +2557,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes or Motion JPEG) in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS or MPEG-PS |
+| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG or DV) in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS, MPEG-PS or raw DV |
 | `start` | number, 0 to 86400 | no | `0` | Start time in seconds |
 | `end` | number, 0.001 to 86400 | no |  | End time in seconds; defaults to the end |
 | `duration` | number, 0.04 to 86400 | no |  | Length in seconds, instead of `end` |

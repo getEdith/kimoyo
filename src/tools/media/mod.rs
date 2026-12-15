@@ -17,6 +17,10 @@ mod denoise;
 mod detect;
 mod dsp;
 mod dts;
+mod dv;
+mod dv_movie;
+#[cfg(test)]
+mod dv_tests;
 mod edit;
 mod elementary;
 mod encode;

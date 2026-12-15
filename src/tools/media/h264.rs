@@ -135,6 +135,7 @@ enum Stream {
     Mpeg4(Vec<u8>, Option<u16>),
     ProRes([u8; 4]),
     Mjpeg,
+    Dv,
 }
 
 enum Engine {
@@ -147,9 +148,17 @@ enum Engine {
     Mpeg4(Box<super::codecs::Mpeg4>),
     ProRes,
     Mjpeg,
+    Dv,
 }
 
-pub const DECODABLE: &str = "H.264, HEVC (H.265), AV1, VP8, VP9, MPEG-1, MPEG-2, MPEG-4 Part 2 (Xvid, DivX), Apple ProRes and Motion JPEG";
+pub const DECODABLE: &str = "H.264, HEVC (H.265), AV1, VP8, VP9, MPEG-1, MPEG-2, MPEG-4 Part 2 (Xvid, DivX), Apple ProRes, Motion JPEG and DV";
+
+pub fn is_dv(codec: [u8; 4]) -> bool {
+    matches!(
+        &codec,
+        b"dvsd" | b"dvc " | b"dvcp" | b"dvpp" | b"dv5n" | b"dv5p" | b"dv25" | b"dv50" | b"cdvc"
+    )
+}
 
 pub fn decodable(codec: [u8; 4]) -> bool {
     matches!(
@@ -170,6 +179,7 @@ pub fn decodable(codec: [u8; 4]) -> bool {
             | b"jpeg"
             | b"mp4v"
     ) || is_mpeg12(codec)
+        || is_dv(codec)
 }
 
 #[derive(Debug, Clone)]
@@ -1005,6 +1015,20 @@ fn probe(path: &Path, video: &Track, stream: Stream) -> Result<Opened> {
             true,
             "Motion JPEG".to_owned(),
         ),
+        (Stream::Dv, _) => {
+            read_sample(&mut file, &video.samples[0], &mut bytes)?;
+            let format =
+                super::dv::format(&bytes).map_err(|error| unsupported(error.to_string()))?;
+            (
+                Signal {
+                    primaries: 2,
+                    transfer: 2,
+                    matrix: 6,
+                },
+                false,
+                format.name().to_owned(),
+            )
+        }
         _ => (
             Signal {
                 primaries: 2,
@@ -1048,6 +1072,7 @@ fn stream_name(stream: &Stream) -> &'static str {
         Stream::Mpeg4(..) => "MPEG-4 Part 2",
         Stream::ProRes(_) => "ProRes",
         Stream::Mjpeg => "Motion JPEG",
+        Stream::Dv => "DV",
     }
 }
 
@@ -1094,6 +1119,7 @@ fn engine(stream: &Stream) -> Result<Engine> {
         }
         Stream::ProRes(_) => Engine::ProRes,
         Stream::Mjpeg => Engine::Mjpeg,
+        Stream::Dv => Engine::Dv,
     })
 }
 
@@ -1149,6 +1175,10 @@ fn feed(
             Ok(picture) => (vec![picture], None),
             Err(error) => (Vec::new(), Some(error.to_string())),
         },
+        Engine::Dv => match super::codecs::dv(bytes, index) {
+            Ok(picture) => (vec![picture], None),
+            Err(error) => (Vec::new(), Some(error.to_string())),
+        },
     }
 }
 
@@ -1166,7 +1196,7 @@ fn finish(engine: &mut Engine) -> Result<Vec<(Picture, usize)>> {
         Engine::Vp9(decoder) => Ok(decoder.flush()),
         Engine::Mpeg2(decoder) => Ok(decoder.flush()),
         Engine::Mpeg4(decoder) => Ok(decoder.flush()),
-        Engine::Vp8(_) | Engine::ProRes | Engine::Mjpeg => Ok(Vec::new()),
+        Engine::Vp8(_) | Engine::ProRes | Engine::Mjpeg | Engine::Dv => Ok(Vec::new()),
     }
 }
 
@@ -1488,6 +1518,7 @@ impl Clip {
                 probe(path, video, Stream::ProRes(*codec))?
             }
             b"jpeg" => probe(path, video, Stream::Mjpeg)?,
+            codec if is_dv(*codec) => probe(path, video, Stream::Dv)?,
             codec if is_mpeg12(*codec) => open_mpeg2(path, video)?,
             b"mp4v" if !starts_with_mpeg12_sequence(path, video) => open_mpeg4(path, video)?,
             b"mp4v" if starts_with_mpeg12_sequence(path, video) => open_mpeg2(path, video)?,
@@ -1602,7 +1633,7 @@ impl Clip {
                 super::codecs::hevc_kind(&bytes, config.length_size)
                     .is_some_and(rust_h265::NalUnitType::is_irap)
             }
-            Stream::Av1 | Stream::ProRes(_) | Stream::Mjpeg => true,
+            Stream::Av1 | Stream::ProRes(_) | Stream::Mjpeg | Stream::Dv => true,
             Stream::Vp8 => {
                 let mut bytes = Vec::new();
                 read_sample(file, &sample, &mut bytes)?;

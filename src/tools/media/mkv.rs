@@ -519,6 +519,13 @@ fn entry(info: &TrackInfo) -> (Entry, bool) {
         (1, "V_MPEG2") => (video(*b"mp2v", None), false),
         (1, "V_MPEG1") => (video(*b"mp1v", None), false),
         (1, "V_MJPEG") => (video(*b"jpeg", None), false),
+        (1, "V_MS/VFW/FOURCC") => {
+            let codec = private
+                .as_deref()
+                .and_then(|data| <[u8; 4]>::try_from(data.get(16..20)?).ok())
+                .map_or_else(|| pseudo("V_MS/VFW/FOURCC"), super::avi_movie::fourcc_codec);
+            (video(codec, None), false)
+        }
         (1, other) => (video(pseudo(other), None), false),
         (2, id) if id.starts_with("A_AAC") => {
             let ok = private.is_some();

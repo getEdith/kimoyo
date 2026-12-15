@@ -1,0 +1,194 @@
+use std::io::{Read as _, Seek as _, SeekFrom};
+use std::path::{Path, PathBuf};
+
+use super::decode::Source;
+use super::dv;
+use super::h264::{Clip, Frames, Picture};
+
+fn packed(name: &str) -> Vec<u8> {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures")
+        .join(format!("{name}.gz"));
+    let mut out = Vec::new();
+    flate2::read::GzDecoder::new(std::fs::File::open(path).unwrap())
+        .read_to_end(&mut out)
+        .unwrap();
+    out
+}
+
+fn unpacked(dir: &Path, name: &str) -> PathBuf {
+    let path = dir.join(name);
+    std::fs::write(&path, packed(name)).unwrap();
+    path
+}
+
+fn decode_all(path: &Path) -> Vec<(usize, Picture)> {
+    let clip = Clip::open(path).unwrap();
+    let jobs = clip.range_jobs(&clip.order, 2, false).unwrap();
+    let parts = clip
+        .run(&jobs, 1, &|_, frames: &mut Frames<'_>| {
+            let mut out = Vec::new();
+            while let Some(item) = frames.next()? {
+                out.push(item);
+            }
+            Ok(out)
+        })
+        .unwrap();
+    parts.into_iter().flatten().collect()
+}
+
+fn first_frame(path: &Path) -> Vec<u8> {
+    let movie = super::demux::open(path).unwrap();
+    let track = movie.tracks.iter().find(|track| track.is_video()).unwrap();
+    let sample = track.samples[0];
+    let mut file = std::fs::File::open(path).unwrap();
+    file.seek(SeekFrom::Start(sample.offset)).unwrap();
+    let mut bytes = vec![0u8; sample.size as usize];
+    file.read_exact(&mut bytes).unwrap();
+    bytes
+}
+
+fn sound(path: &Path) -> (u32, usize, Vec<f32>) {
+    let mut source = Source::open(path).unwrap();
+    let mut samples = Vec::new();
+    while let Some(block) = source.next_block().unwrap() {
+        samples.extend_from_slice(block);
+    }
+    (source.rate, source.channels, samples)
+}
+
+#[test]
+fn dv_and_dvcpro_50_stay_within_one_of_the_reference_decoder() {
+    let dir = tempfile::tempdir().unwrap();
+    for (name, reference, gap) in [
+        ("tiny-dv.dv", "tiny-dv-ref.yuv", 0.00369),
+        ("tiny-dvcpro50.mov", "tiny-dvcpro50-ref.yuv", 0.00242),
+    ] {
+        let image = dv::decode(&first_frame(&unpacked(dir.path(), name))).unwrap();
+        let decoded: Vec<u8> = image
+            .planes
+            .iter()
+            .flat_map(|plane| plane.data.iter().copied())
+            .collect();
+        let expected = packed(reference);
+        assert_eq!(decoded.len(), expected.len(), "{name}");
+        let differing = decoded
+            .iter()
+            .zip(&expected)
+            .filter(|(mine, theirs)| mine != theirs)
+            .count();
+        assert!(
+            decoded
+                .iter()
+                .zip(&expected)
+                .all(|(mine, theirs)| mine.abs_diff(*theirs) <= 1),
+            "{name} is more than 1 away from the reference"
+        );
+        let rate = differing as f64 / decoded.len() as f64;
+        assert!(rate <= gap, "{name} differs in {rate} of samples");
+    }
+}
+
+#[test]
+fn dv_decodes_the_same_picture_from_every_container() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut first: Option<Picture> = None;
+    for (name, frames) in [
+        ("tiny-dv.dv", 2),
+        ("tiny-dv.avi", 1),
+        ("tiny-dv-type1.avi", 2),
+        ("tiny-dv.mkv", 1),
+        ("tiny-dv.mov", 1),
+    ] {
+        let path = unpacked(dir.path(), name);
+        let clip = Clip::open(&path).unwrap();
+        assert_eq!(clip.profile(), "DV", "{name}");
+        assert_eq!((clip.width, clip.height), (720, 480), "{name}");
+        let decoded = decode_all(&path);
+        assert_eq!(decoded.len(), frames, "{name}");
+        let picture = decoded.into_iter().next().unwrap().1;
+        match &first {
+            Some(first) => assert!(
+                first.y == picture.y && first.u == picture.u && first.v == picture.v,
+                "{name}"
+            ),
+            None => first = Some(picture),
+        }
+    }
+}
+
+#[test]
+fn pal_dvcpro_and_dvcpro_50_are_named_and_sized() {
+    let dir = tempfile::tempdir().unwrap();
+    for (name, profile) in [
+        ("tiny-dvcpro.mov", "DVCPRO"),
+        ("tiny-dvcpro50.mov", "DVCPRO 50"),
+    ] {
+        let path = unpacked(dir.path(), name);
+        let clip = Clip::open(&path).unwrap();
+        assert_eq!(clip.profile(), profile, "{name}");
+        assert_eq!((clip.width, clip.height), (720, 576), "{name}");
+        assert_eq!(decode_all(&path).len(), 1, "{name}");
+    }
+}
+
+#[test]
+fn the_sound_inside_dv_frames_matches_the_separate_pcm_stream() {
+    let dir = tempfile::tempdir().unwrap();
+    let (rate, channels, raw) = sound(&unpacked(dir.path(), "tiny-dv.dv"));
+    assert_eq!((rate, channels), (48_000, 2));
+    assert_eq!(raw.len(), (1600 + 1602) * 2);
+    let (_, _, type1) = sound(&unpacked(dir.path(), "tiny-dv-type1.avi"));
+    assert_eq!(raw, type1);
+    let (_, _, separate) = sound(&unpacked(dir.path(), "tiny-dv.avi"));
+    let length = separate.len().min(raw.len());
+    assert!(length >= 1600 * 2);
+    assert_eq!(raw[..length], separate[..length]);
+    assert!(raw.iter().any(|sample| sample.abs() > 0.08));
+}
+
+fn header_frame(size: usize, lines_625: bool, application: u8) -> Vec<u8> {
+    let mut frame = vec![0u8; size];
+    frame[..3].copy_from_slice(&[0x1f, 0x07, 0x00]);
+    frame[3] = if lines_625 { 0xbf } else { 0x3f };
+    frame[4] = 0xf8 | application;
+    frame[80] = 0x3f;
+    frame
+}
+
+#[test]
+fn pal_consumer_dv_and_dvcpro_hd_are_refused_by_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let pal = dir.path().join("pal.dv");
+    std::fs::write(&pal, header_frame(144_000, true, 0)).unwrap();
+    let message = Clip::open(&pal).err().unwrap().to_string();
+    assert!(message.contains("PAL consumer DV (4:2:0)"), "{message}");
+    let mut hd = header_frame(480_000, false, 1);
+    hd[3 * 80 + 3..3 * 80 + 8].copy_from_slice(&[0x60, 0xff, 0xff, 0xd4, 0xff]);
+    let message = dv::format(&hd).err().unwrap().to_string();
+    assert!(message.contains("DVCPRO HD"), "{message}");
+}
+
+#[test]
+fn corrupt_dv_frames_decode_without_panicking() {
+    let dir = tempfile::tempdir().unwrap();
+    let original = first_frame(&unpacked(dir.path(), "tiny-dvcpro50.mov"));
+    let mut state = 0x9e37_79b9_7f4a_7c15u64;
+    let mut next = move || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        state
+    };
+    for round in 0..60 {
+        let mut frame = original.clone();
+        for _ in 0..=(next() % 4000) {
+            let at = (next() % frame.len() as u64) as usize;
+            frame[at] = next() as u8;
+        }
+        if round % 5 == 0 {
+            frame.truncate((next() % frame.len() as u64) as usize);
+        }
+        let _ = dv::decode(&frame);
+    }
+}

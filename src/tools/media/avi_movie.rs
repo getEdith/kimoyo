@@ -129,7 +129,46 @@ fn keyframes(index: &[u8], movi: u64, streams: &[Stream]) -> Vec<Vec<u64>> {
     keys
 }
 
-fn video_entry(stream: &Stream) -> (Entry, String) {
+fn dv_lines(file: &mut BufReader<File>, offset: Option<u64>) -> u16 {
+    let mut header = [0u8; 4];
+    let read = offset.is_some_and(|offset| {
+        file.seek(SeekFrom::Start(offset)).is_ok() && file.read_exact(&mut header).is_ok()
+    });
+    if read && header[3] & 0x80 != 0 {
+        576
+    } else {
+        480
+    }
+}
+
+pub(super) fn fourcc_codec(tag: [u8; 4]) -> [u8; 4] {
+    let upper: [u8; 4] = tag.map(|byte| byte.to_ascii_uppercase());
+    match &upper {
+        b"H264" | b"X264" | b"AVC1" | b"DAVC" => *b"avc1",
+        b"HEVC" | b"H265" | b"HVC1" => *b"hvc1",
+        b"AV01" => *b"av01",
+        b"XVID" | b"DIVX" | b"DX50" | b"FMP4" | b"MP4V" | b"M4S2" => *b"mp4v",
+        b"MJPG" => *b"jpeg",
+        b"VP80" => *b"vp08",
+        b"VP90" => *b"vp09",
+        b"DVSD" | b"DV25" | b"DV50" | b"CDVC" | b"DVCS" | b"DVSL" => *b"dvsd",
+        b"DVHD" | b"DVH1" => *b"dvh1",
+        _ => upper.map(|byte| byte.to_ascii_lowercase()),
+    }
+}
+
+fn video_entry(stream: &Stream, dv_height: Option<u16>) -> (Entry, String) {
+    if let Some(height) = dv_height {
+        return (
+            Entry::Video {
+                codec: *b"dvsd",
+                width: 720,
+                height,
+                config: None,
+            },
+            "DV".to_owned(),
+        );
+    }
     let width = le32(&stream.format, 4).min(65_535) as u16;
     let height = (le32(&stream.format, 8) as i32).unsigned_abs().min(65_535) as u16;
     let mut tag = [0u8; 4];
@@ -139,17 +178,7 @@ fn video_entry(stream: &Stream) -> (Entry, String) {
     if tag == [0; 4] {
         tag = stream.handler;
     }
-    let upper: [u8; 4] = tag.map(|byte| byte.to_ascii_uppercase());
-    let codec = match &upper {
-        b"H264" | b"X264" | b"AVC1" | b"DAVC" => *b"avc1",
-        b"HEVC" | b"H265" | b"HVC1" => *b"hvc1",
-        b"AV01" => *b"av01",
-        b"XVID" | b"DIVX" | b"DX50" | b"FMP4" | b"MP4V" | b"M4S2" => *b"mp4v",
-        b"MJPG" => *b"jpeg",
-        b"VP80" => *b"vp08",
-        b"VP90" => *b"vp09",
-        _ => upper.map(|byte| byte.to_ascii_lowercase()),
-    };
+    let codec = fourcc_codec(tag);
     let label = String::from_utf8_lossy(&tag).trim().to_owned();
     let config = stream
         .format
@@ -286,13 +315,22 @@ pub fn read(path: &Path) -> Result<Movie> {
     let mut tracks = Vec::new();
     let mut longest = 0f64;
     for (number, stream) in streams.iter().enumerate() {
-        let video = stream.kind == *b"vids";
+        let interleaved_dv = stream.kind == *b"iavs";
+        let video = stream.kind == *b"vids" || interleaved_dv;
         let audio = stream.kind == *b"auds";
         if !video && !audio {
             continue;
         }
+        let dv_height = if interleaved_dv {
+            Some(dv_lines(
+                &mut file,
+                stream.frames.first().map(|frame| frame.0),
+            ))
+        } else {
+            None
+        };
         let (entry, label, timescale, pcm) = if video {
-            let (entry, label) = video_entry(stream);
+            let (entry, label) = video_entry(stream, dv_height);
             (entry, label, stream.rate, None)
         } else {
             audio_entry(stream)
@@ -338,6 +376,11 @@ pub fn read(path: &Path) -> Result<Movie> {
             copyable: false,
             pcm_frame: pcm,
         }));
+    }
+    for stream in streams.iter().filter(|stream| stream.kind == *b"iavs") {
+        let offsets: Vec<u64> = stream.frames.iter().map(|frame| frame.0).collect();
+        let id = (streams.len() + tracks.len() + 1) as u32;
+        tracks.extend(super::dv_movie::interleaved_audio(path, id, &offsets)?);
     }
     if tracks.iter().all(|track| track.samples.is_empty()) {
         return Err(bad(format!(

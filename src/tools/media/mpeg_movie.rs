@@ -29,6 +29,11 @@ pub enum Source {
         pieces: Arc<[Piece]>,
         length: u64,
     },
+    Dv {
+        format: super::dv::Format,
+        frames: Arc<[super::dv::audio::Frame]>,
+        length: u64,
+    },
 }
 
 impl Source {
@@ -49,6 +54,16 @@ impl Source {
             Self::Ps { pieces, length } => {
                 Box::new(mpegps::View::open(path, pieces.clone(), *length)?)
             }
+            Self::Dv {
+                format,
+                frames,
+                length,
+            } => Box::new(super::dv::audio::View::open(
+                path,
+                *format,
+                frames.clone(),
+                *length,
+            )?),
         })
     }
 
@@ -62,6 +77,10 @@ impl Source {
                 .iter()
                 .map(|piece| (piece.vpos, piece.times.pts))
                 .collect(),
+            Self::Dv { frames, .. } => frames
+                .iter()
+                .map(|frame| (frame.virtual_start, None))
+                .collect(),
         }
     }
 
@@ -69,12 +88,13 @@ impl Source {
         match self {
             Self::Ts { units, .. } => units.iter().map(|unit| unit.random_access).collect(),
             Self::Ps { pieces, .. } => vec![false; pieces.len()],
+            Self::Dv { frames, .. } => vec![true; frames.len()],
         }
     }
 
     fn length(&self) -> u64 {
         match self {
-            Self::Ts { length, .. } | Self::Ps { length, .. } => *length,
+            Self::Ts { length, .. } | Self::Ps { length, .. } | Self::Dv { length, .. } => *length,
         }
     }
 }

@@ -5,9 +5,9 @@ use std::path::Path;
 use anyhow::{Context, Result};
 
 use super::mp4::{self, Movie};
-use super::{avi_movie, mkv, mpeg_movie, mpegps, mpegts};
+use super::{avi_movie, dv_movie, mkv, mpeg_movie, mpegps, mpegts};
 
-pub const CONTAINERS: &str = "MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM, AVI, MPEG-TS (.ts, .m2ts, .mts) and MPEG-PS (.mpg, .vob)";
+pub const CONTAINERS: &str = "MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM, AVI, MPEG-TS (.ts, .m2ts, .mts), MPEG-PS (.mpg, .vob) and raw DV (.dv)";
 const HEAD: u64 = 2048;
 
 pub fn open(path: &Path) -> Result<Movie> {
@@ -27,6 +27,8 @@ pub fn open(path: &Path) -> Result<Movie> {
         mpeg_movie::read_ps(path)
     } else if mpegts::framing(&head).is_some() {
         mpeg_movie::read_ts(path)
+    } else if dv_movie::is_dv(&head) {
+        dv_movie::read(path)
     } else {
         Err(crate::spec::unsupported(format!(
             "{} is not a video container Kimoyo can read; {CONTAINERS} are supported",
