@@ -114,6 +114,7 @@ jobs:
             else
               cp "target/$target/release/kimoyo" "dist/${assets[$index]}"
             fi
+            scripts/size-budget.sh "$target" "dist/${assets[$index]}" | tee -a "$GITHUB_STEP_SUMMARY"
           done
       - if: "!contains(matrix.target, 'windows')"
         name: Smoke test
