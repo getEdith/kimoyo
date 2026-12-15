@@ -132,6 +132,7 @@ enum Stream {
     Vp8,
     Vp9,
     Mpeg2(Vec<u8>),
+    Mpeg4(Vec<u8>),
     ProRes([u8; 4]),
     Mjpeg,
 }
@@ -143,12 +144,12 @@ enum Engine {
     Vp8(Box<super::codecs::Vp8>),
     Vp9(Box<super::codecs::Vp9>),
     Mpeg2(Box<super::codecs::Mpeg2>),
+    Mpeg4(Box<super::codecs::Mpeg4>),
     ProRes,
     Mjpeg,
 }
 
-pub const DECODABLE: &str =
-    "H.264, HEVC (H.265), AV1, VP8, VP9, MPEG-1, MPEG-2, Apple ProRes and Motion JPEG";
+pub const DECODABLE: &str = "H.264, HEVC (H.265), AV1, VP8, VP9, MPEG-1, MPEG-2, MPEG-4 Part 2 (Xvid, DivX), Apple ProRes and Motion JPEG";
 
 pub fn decodable(codec: [u8; 4]) -> bool {
     matches!(
@@ -167,6 +168,7 @@ pub fn decodable(codec: [u8; 4]) -> bool {
             | b"ap4h"
             | b"ap4x"
             | b"jpeg"
+            | b"mp4v"
     ) || is_mpeg12(codec)
 }
 
@@ -908,6 +910,25 @@ fn probe(path: &Path, video: &Track, stream: Stream) -> Result<Opened> {
                 format!("AV1 {name}"),
             )
         }
+        (Stream::Mpeg4(_), _) => {
+            let level = match &engine {
+                Engine::Mpeg4(decoder) => decoder.profile_level(),
+                _ => None,
+            };
+            (
+                Signal {
+                    primaries: 2,
+                    transfer: 2,
+                    matrix: 2,
+                },
+                false,
+                match level {
+                    Some(0xf0..=0xf7) => "MPEG-4 Part 2 Advanced Simple".to_owned(),
+                    Some(0x01..=0x08) => "MPEG-4 Part 2 Simple".to_owned(),
+                    _ => "MPEG-4 Part 2".to_owned(),
+                },
+            )
+        }
         (Stream::Mpeg2(_), _) => {
             let sequence = match &engine {
                 Engine::Mpeg2(decoder) => decoder.sequence(),
@@ -1018,7 +1039,6 @@ fn convert(ready: Vec<(Frame, usize)>, out: &mut Vec<(Picture, usize)>) -> Resul
 
 fn undecodable_reason(codec: [u8; 4]) -> &'static str {
     match &codec {
-        b"mp4v" => "; no MPEG-4 Part 2 (Xvid, DivX) decoder is included",
         _ => "",
     }
 }
@@ -1031,6 +1051,7 @@ fn stream_name(stream: &Stream) -> &'static str {
         Stream::Vp8 => "VP8",
         Stream::Vp9 => "VP9",
         Stream::Mpeg2(_) => "MPEG-1/2",
+        Stream::Mpeg4(_) => "MPEG-4 Part 2",
         Stream::ProRes(_) => "ProRes",
         Stream::Mjpeg => "Motion JPEG",
     }
@@ -1074,6 +1095,7 @@ fn engine(stream: &Stream) -> Result<Engine> {
         Stream::Vp8 => Engine::Vp8(Box::new(super::codecs::Vp8::new())),
         Stream::Vp9 => Engine::Vp9(Box::new(super::codecs::Vp9::new())),
         Stream::Mpeg2(header) => Engine::Mpeg2(Box::new(super::codecs::Mpeg2::new(header))),
+        Stream::Mpeg4(config) => Engine::Mpeg4(Box::new(super::codecs::Mpeg4::new(config))),
         Stream::ProRes(_) => Engine::ProRes,
         Stream::Mjpeg => Engine::Mjpeg,
     })
@@ -1111,6 +1133,10 @@ fn feed(
             Ok(out) => (out, None),
             Err(error) => (Vec::new(), Some(error.to_string())),
         },
+        Engine::Mpeg4(decoder) => match decoder.feed(bytes, index) {
+            Ok(out) => (out, None),
+            Err(error) => (Vec::new(), Some(error)),
+        },
         Engine::Mpeg2(decoder) => match decoder.feed(bytes, index) {
             Ok(out) => (out, None),
             Err(error) => (Vec::new(), Some(error.to_string())),
@@ -1143,6 +1169,7 @@ fn finish(engine: &mut Engine) -> Result<Vec<(Picture, usize)>> {
             .map_err(|error| unsupported(format!("the AV1 video could not be decoded: {error}"))),
         Engine::Vp9(decoder) => Ok(decoder.flush()),
         Engine::Mpeg2(decoder) => Ok(decoder.flush()),
+        Engine::Mpeg4(decoder) => Ok(decoder.flush()),
         Engine::Vp8(_) | Engine::ProRes | Engine::Mjpeg => Ok(Vec::new()),
     }
 }
@@ -1221,7 +1248,17 @@ fn first_sample(path: &Path, video: &Track) -> Result<Vec<u8>> {
 }
 
 fn starts_with_mpeg12_sequence(path: &Path, video: &Track) -> bool {
-    first_sample(path, video).is_ok_and(|bytes| bytes.starts_with(&[0, 0, 1, 0xb3]))
+    let object = sample_entry(video)
+        .and_then(|entry| entry.get(78..))
+        .and_then(|children| child_box(children, *b"esds"))
+        .and_then(super::codecs::esds_object_type);
+    match object {
+        Some(object) => matches!(object, 0x60..=0x6a),
+        None => first_sample(path, video).is_ok_and(|bytes| {
+            bytes.starts_with(&[0, 0, 1, 0xb3])
+                && !bytes.windows(4).any(|code| code == [0, 0, 1, 0xb6])
+        }),
+    }
 }
 
 fn open_mpeg2(path: &Path, video: &Track) -> Result<Opened> {
@@ -1229,6 +1266,85 @@ fn open_mpeg2(path: &Path, video: &Track) -> Result<Opened> {
         unsupported("the MPEG-1/2 video does not start with a sequence header; the file is damaged")
     })?;
     probe(path, video, Stream::Mpeg2(header))
+}
+
+fn open_mpeg4(path: &Path, video: &Track) -> Result<Opened> {
+    let config = sample_entry(video)
+        .and_then(|entry| entry.get(78..))
+        .and_then(|children| child_box(children, *b"esds"))
+        .and_then(super::codecs::esds_specific)
+        .unwrap_or_else(|| {
+            first_sample(path, video)
+                .map(|first| super::mpeg4::config(&first))
+                .unwrap_or_default()
+        });
+    probe(path, video, Stream::Mpeg4(config))
+}
+
+const PLACEHOLDER_MAX: u32 = 32;
+
+fn mpeg4_increment(path: &Path, video: &Track) -> Result<usize> {
+    let first = first_sample(path, video)?;
+    let mut decoder = oxideav_mpeg4video::decoder::Mpeg4VideoDecoder::new();
+    drop(decoder.decode(&super::mpeg4::config(&first)));
+    Ok(decoder.vol().map_or(16, |vol| {
+        super::mpeg4::increment_bits(vol.time_increment_resolution)
+    }))
+}
+
+fn mpeg4_unpacked(path: &Path, video: &Track) -> Result<Option<Vec<Sample>>> {
+    let samples = &video.samples;
+    if samples.iter().any(|sample| sample.cts != 0)
+        || !samples
+            .windows(2)
+            .any(|pair| pair[1].size <= PLACEHOLDER_MAX && pair[0].size > PLACEHOLDER_MAX)
+    {
+        return Ok(None);
+    }
+    let increment = mpeg4_increment(path, video)?;
+    let mut file = MediaReader::for_track(path, video)?;
+    let mut heads = Vec::with_capacity(samples.len());
+    for (index, sample) in samples.iter().enumerate() {
+        let wanted = sample.size <= PLACEHOLDER_MAX
+            || samples
+                .get(index + 1)
+                .is_some_and(|next| next.size <= PLACEHOLDER_MAX);
+        let mut bytes = Vec::new();
+        if wanted {
+            read_sample(&mut file, sample, &mut bytes)?;
+        }
+        heads.push(bytes);
+    }
+    Ok(super::mpeg4::unpack(samples, &heads, increment))
+}
+
+fn mpeg4_display_times(path: &Path, video: &Track, pts: &mut [f64]) -> Result<()> {
+    let mut file = MediaReader::for_track(path, video)?;
+    let mut head = Vec::new();
+    let mut kinds = Vec::with_capacity(video.samples.len());
+    for sample in &video.samples {
+        file.seek(SeekFrom::Start(sample.offset))?;
+        head.clear();
+        (&mut file)
+            .take(u64::from(sample.size).min(MPEG2_HEADER_PEEK))
+            .read_to_end(&mut head)?;
+        let mut kind = super::mpeg4::first_kind(&head);
+        if kind.is_none() && u64::from(sample.size) > MPEG2_HEADER_PEEK {
+            read_sample(&mut file, sample, &mut head)?;
+            kind = super::mpeg4::first_kind(&head);
+        }
+        let Some(kind) = kind else {
+            return Ok(());
+        };
+        kinds.push(kind);
+    }
+    let display = super::mpeg4::display_order(&kinds);
+    let decoded: Vec<f64> = pts.to_vec();
+    let last = decoded.len().saturating_sub(1);
+    for (time, position) in pts.iter_mut().zip(display) {
+        *time = decoded[position.min(last)];
+    }
+    Ok(())
 }
 
 const MPEG2_HEADER_PEEK: u64 = 4096;
@@ -1308,12 +1424,17 @@ pub fn workers_cap() -> usize {
 
 impl Clip {
     pub fn open(path: &Path) -> Result<Self> {
-        let movie = super::demux::open(path)?;
+        let mut movie = super::demux::open(path)?;
         let track = movie
             .tracks
             .iter()
             .position(|track| track.is_video() && !track.samples.is_empty())
             .ok_or_else(|| unsupported(format!("{} has no video track", path.display())))?;
+        if &movie.tracks[track].codec == b"mp4v" {
+            if let Some(samples) = mpeg4_unpacked(path, &movie.tracks[track])? {
+                movie.tracks[track].samples = samples;
+            }
+        }
         let video = &movie.tracks[track];
         let opened = match &video.codec {
             b"avc1" | b"avc3" => open_h264(path, video)?,
@@ -1353,6 +1474,7 @@ impl Clip {
             }
             b"jpeg" => probe(path, video, Stream::Mjpeg)?,
             codec if is_mpeg12(*codec) => open_mpeg2(path, video)?,
+            b"mp4v" if !starts_with_mpeg12_sequence(path, video) => open_mpeg4(path, video)?,
             b"mp4v" if starts_with_mpeg12_sequence(path, video) => open_mpeg2(path, video)?,
             other => {
                 return Err(unsupported(format!(
@@ -1367,10 +1489,12 @@ impl Clip {
             }
         };
         let (mut pts, start, end) = presentation(video, movie.timescale);
-        if matches!(opened.stream, Stream::Mpeg2(_))
-            && video.samples.iter().all(|sample| sample.cts == 0)
-        {
-            mpeg2_display_times(path, video, &mut pts)?;
+        if video.samples.iter().all(|sample| sample.cts == 0) {
+            match opened.stream {
+                Stream::Mpeg2(_) => mpeg2_display_times(path, video, &mut pts)?,
+                Stream::Mpeg4(_) => mpeg4_display_times(path, video, &mut pts)?,
+                _ => {}
+            }
         }
         let mut order: Vec<usize> = (0..pts.len())
             .filter(|&index| pts[index] >= start - 1e-6 && pts[index] < end - 1e-6)
@@ -1475,6 +1599,11 @@ impl Clip {
                 read_sample(file, &sample, &mut bytes)?;
                 filmcraft_mpeg2v::scan_access_unit(&bytes).is_intra()
             }
+            Stream::Mpeg4(_) => {
+                let mut bytes = Vec::new();
+                read_sample(file, &sample, &mut bytes)?;
+                super::mpeg4::first_kind(&bytes) == Some(super::mpeg4::Kind::Intra)
+            }
             Stream::Vp9 => {
                 let mut bytes = Vec::new();
                 read_sample(file, &sample, &mut bytes)?;
@@ -1531,8 +1660,28 @@ impl Clip {
                     .is_some_and(super::codecs::hevc_rasl))
             }
             Stream::Mpeg2(_) => self.mpeg2_leading(file, index),
+            Stream::Mpeg4(_) => self.mpeg4_leading(file, index),
             _ => Ok(false),
         }
+    }
+
+    fn mpeg4_leading(&self, file: &mut MediaReader, index: usize) -> Result<bool> {
+        use super::mpeg4::{Kind, closed_group, first_kind};
+        let samples = &self.video().samples;
+        let mut bytes = Vec::new();
+        read_sample(file, &samples[index], &mut bytes)?;
+        if first_kind(&bytes) != Some(Kind::Bidirectional) {
+            return Ok(false);
+        }
+        for earlier in (0..index).rev() {
+            read_sample(file, &samples[earlier], &mut bytes)?;
+            match first_kind(&bytes) {
+                Some(Kind::Bidirectional) => {}
+                Some(Kind::Intra) => return Ok(!closed_group(&bytes)),
+                _ => return Ok(false),
+            }
+        }
+        Ok(false)
     }
 
     fn mpeg2_leading(&self, file: &mut MediaReader, index: usize) -> Result<bool> {

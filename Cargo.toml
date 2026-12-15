@@ -67,6 +67,7 @@ ed25519-dalek = { version = "3.0", default-features = false, features = ["pem"] 
 fake = { version = "4.4", default-features = false }
 filmcraft-ac3 = { version = "0.9", default-features = false }
 filmcraft-mpeg2v = { version = "0.9", default-features = false }
+oxideav-mpeg4video = "=0.1.12"
 filmcraft-prores = { version = "0.9", default-features = false }
 filmcraft-vp8 = { version = "0.9", default-features = false }
 filmcraft-vp9 = { version = "0.9", default-features = false }

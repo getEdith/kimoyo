@@ -518,6 +518,140 @@ impl Av1 {
     }
 }
 
+pub struct Mpeg4 {
+    decoder: oxideav_mpeg4video::decoder::Mpeg4VideoDecoder,
+}
+
+pub fn esds_object_type(esds: &[u8]) -> Option<u8> {
+    esds_descriptor(esds, false).and_then(|found| found.first().copied())
+}
+
+pub fn esds_specific(esds: &[u8]) -> Option<Vec<u8>> {
+    esds_descriptor(esds, true)
+}
+
+fn esds_descriptor(esds: &[u8], specific: bool) -> Option<Vec<u8>> {
+    let mut at = 4;
+    let mut wanted = 3u8;
+    while at < esds.len() {
+        let tag = *esds.get(at)?;
+        at += 1;
+        let mut length = 0usize;
+        for _ in 0..4 {
+            let byte = *esds.get(at)?;
+            at += 1;
+            length = (length << 7) | usize::from(byte & 0x7f);
+            if byte & 0x80 == 0 {
+                break;
+            }
+        }
+        match (tag, wanted) {
+            (3, 3) => {
+                let flags = *esds.get(at + 2)?;
+                at += 3;
+                if flags & 0x80 != 0 {
+                    at += 2;
+                }
+                if flags & 0x40 != 0 {
+                    at += 1 + usize::from(*esds.get(at)?);
+                }
+                if flags & 0x20 != 0 {
+                    at += 2;
+                }
+                wanted = 4;
+            }
+            (4, 4) if !specific => return esds.get(at..at + 1).map(<[u8]>::to_vec),
+            (4, 4) => {
+                at += 13;
+                wanted = 5;
+            }
+            (5, 5) => return esds.get(at..at + length).map(<[u8]>::to_vec),
+            _ => at += length,
+        }
+    }
+    None
+}
+
+fn mpeg4_picture(
+    frame: &oxideav_mpeg4video::framestore::DecodedFrame,
+    size: (usize, usize),
+) -> Picture {
+    let stride = frame.width();
+    let (width, height) = (size.0.min(stride), size.1.min(frame.height()));
+    let chroma_stride = stride / 2;
+    let plane = |data, width, height, stride| Plane {
+        samples: Samples::Bytes(data),
+        width,
+        height,
+        stride,
+    };
+    let (chroma_width, chroma_height) = (width.div_ceil(2), height.div_ceil(2));
+    picture(
+        width,
+        height,
+        8,
+        &plane(frame.luma_samples(), width, height, stride),
+        Some((
+            &plane(
+                frame.cb_samples(),
+                chroma_width,
+                chroma_height,
+                chroma_stride,
+            ),
+            &plane(
+                frame.cr_samples(),
+                chroma_width,
+                chroma_height,
+                chroma_stride,
+            ),
+        )),
+    )
+}
+
+impl Mpeg4 {
+    pub fn new(config: &[u8]) -> Self {
+        let mut decoder = oxideav_mpeg4video::decoder::Mpeg4VideoDecoder::new();
+        if !config.is_empty() {
+            drop(decoder.decode(config));
+        }
+        Self { decoder }
+    }
+
+    pub fn profile_level(&self) -> Option<u8> {
+        self.decoder.vol().map(|vol| vol.profile_level)
+    }
+
+    fn size(&self) -> (usize, usize) {
+        self.decoder.vol().map_or((usize::MAX, usize::MAX), |vol| {
+            (usize::from(vol.width), usize::from(vol.height))
+        })
+    }
+
+    fn convert(&self, frames: Vec<oxideav_mpeg4video::framestore::DecodedFrame>) -> Decoded {
+        let size = self.size();
+        frames
+            .iter()
+            .filter_map(|frame| {
+                let index = usize::try_from(frame.pts()?).ok()?;
+                Some((mpeg4_picture(frame, size), index))
+            })
+            .collect()
+    }
+
+    pub fn feed(&mut self, sample: &[u8], index: usize) -> Result<Decoded, String> {
+        match self.decoder.decode_with_pts(sample, Some(index as i64)) {
+            Ok(frames) => Ok(self.convert(frames)),
+            Err(oxideav_mpeg4video::decoder::StreamDecodeError::MissingAnchor) => Ok(Vec::new()),
+            Err(error) => Err(error.to_string()),
+        }
+    }
+
+    pub fn flush(&mut self) -> Decoded {
+        let frames = self.decoder.flush();
+        self.convert(frames)
+    }
+}
+
 pub struct Mpeg2 {
     decoder: filmcraft_mpeg2v::Decoder,
 }
