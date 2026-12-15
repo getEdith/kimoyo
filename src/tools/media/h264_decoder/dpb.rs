@@ -95,6 +95,10 @@ impl core::fmt::Debug for DecodedPicture {
 }
 
 impl DecodedPicture {
+    fn into_buffers(self) -> ([Vec<u8>; 3], Option<Motion>) {
+        (self.planes, self.motion.into_inner())
+    }
+
     fn with_planes(meta: PictureMeta, planes: [Vec<u8>; 3]) -> Self {
         Self {
             width: meta.width,
@@ -286,7 +290,11 @@ pub struct Dpb {
     prev_frame_num: u32,
     prev_frame_num_offset: i32,
     prev_ref_frame_num: Option<u32>,
+    spare_planes: Vec<[Vec<u8>; 3]>,
+    spare_motion: Vec<Motion>,
 }
+
+const SPARES: usize = 2;
 
 impl Dpb {
     pub fn new(max_ref_frames: usize) -> Self {
@@ -298,6 +306,36 @@ impl Dpb {
             prev_frame_num: 0,
             prev_frame_num_offset: 0,
             prev_ref_frame_num: None,
+            spare_planes: Vec::new(),
+            spare_motion: Vec::new(),
+        }
+    }
+
+    pub(crate) fn take_spare_planes(&mut self) -> Option<[Vec<u8>; 3]> {
+        self.spare_planes.pop()
+    }
+
+    pub(crate) fn take_spare_motion(&mut self) -> Option<Motion> {
+        self.spare_motion.pop()
+    }
+
+    fn recycle(&mut self, entry: DpbEntry) {
+        let DpbEntry {
+            pic,
+            field_views,
+            frame_view,
+            ..
+        } = entry;
+        drop(field_views);
+        drop(frame_view);
+        if let Ok(pic) = Arc::try_unwrap(pic) {
+            let (planes, motion) = pic.into_buffers();
+            if self.spare_planes.len() < SPARES {
+                self.spare_planes.push(planes);
+            }
+            if let Some(motion) = motion.filter(|_| self.spare_motion.len() < SPARES) {
+                self.spare_motion.push(motion);
+            }
         }
     }
 
@@ -306,7 +344,9 @@ impl Dpb {
     }
 
     pub fn clear(&mut self) {
-        self.entries.clear();
+        for entry in core::mem::take(&mut self.entries) {
+            self.recycle(entry);
+        }
         self.prev_poc_msb = 0;
         self.prev_poc_lsb = 0;
         self.prev_frame_num = 0;
@@ -1085,7 +1125,12 @@ impl Dpb {
     }
 
     fn remove_unused(&mut self) {
-        self.entries
-            .retain(|e| e.reference != ReferenceStatus::Unused);
+        let (kept, unused): (Vec<_>, Vec<_>) = core::mem::take(&mut self.entries)
+            .into_iter()
+            .partition(|e| e.reference != ReferenceStatus::Unused);
+        self.entries = kept;
+        for entry in unused {
+            self.recycle(entry);
+        }
     }
 }

@@ -135,6 +135,57 @@ pub struct Decoder {
     pending: Option<PictureState>,
     pending_field: Option<Frame>,
     period_start: bool,
+    spare: Spare,
+}
+
+#[derive(Default)]
+pub(crate) struct Spare {
+    nc_luma: Vec<u8>,
+    nc_cb: Vec<u8>,
+    nc_cr: Vec<u8>,
+    mvd_store: Vec<[i16; 2]>,
+    mvd_store_l1: Vec<[i16; 2]>,
+    mb_info: Vec<deblock::MbInfo>,
+    i4x4_modes: Vec<u8>,
+    mb_cbp: Vec<u16>,
+    mb_chroma_pred: Vec<u8>,
+    mb_is_8x8dct: Vec<bool>,
+    mb_skip: Vec<bool>,
+    mb_is_direct: Vec<bool>,
+    blk_is_direct: Vec<bool>,
+    is_i16x16: Vec<bool>,
+    mb_slice_id: Vec<u16>,
+    mb_field_decoding: Vec<bool>,
+    motion: Option<Motion>,
+}
+
+impl Spare {
+    fn keep(&mut self, ps: &mut PictureState) {
+        use core::mem::take;
+        self.nc_luma = take(&mut ps.nc_luma);
+        self.nc_cb = take(&mut ps.nc_cb);
+        self.nc_cr = take(&mut ps.nc_cr);
+        self.mvd_store = take(&mut ps.mvd_store);
+        self.mvd_store_l1 = take(&mut ps.mvd_store_l1);
+        self.mb_info = take(&mut ps.mb_info);
+        self.i4x4_modes = take(&mut ps.i4x4_modes);
+        self.mb_cbp = take(&mut ps.mb_cbp);
+        self.mb_chroma_pred = take(&mut ps.mb_chroma_pred);
+        self.mb_is_8x8dct = take(&mut ps.mb_is_8x8dct);
+        self.mb_skip = take(&mut ps.mb_skip);
+        self.mb_is_direct = take(&mut ps.mb_is_direct);
+        self.blk_is_direct = take(&mut ps.blk_is_direct);
+        self.is_i16x16 = take(&mut ps.is_i16x16);
+        self.mb_slice_id = take(&mut ps.mb_slice_id);
+        self.mb_field_decoding = take(&mut ps.mb_field_decoding);
+    }
+}
+
+fn refill<T: Clone>(slot: &mut Vec<T>, len: usize, value: T) -> Vec<T> {
+    let mut items = core::mem::take(slot);
+    items.clear();
+    items.resize(len, value);
+    items
 }
 
 impl Default for Decoder {
@@ -152,6 +203,7 @@ impl Decoder {
             pending: None,
             pending_field: None,
             period_start: false,
+            spare: Spare::default(),
         }
     }
 
@@ -219,7 +271,8 @@ impl Decoder {
         let mut ps = self.pending.take()?;
         deblock_picture(&mut ps);
         {
-            let pic = Arc::new(make_decoded_picture(&mut ps));
+            let planes = self.dpb.take_spare_planes();
+            let pic = Arc::new(make_decoded_picture(&mut ps, planes));
             apply_reference_marking(
                 &mut self.dpb,
                 pic,
@@ -234,6 +287,7 @@ impl Decoder {
             );
         }
         let mmco5 = has_mmco5(&ps.mmco_ops);
+        self.spare.keep(&mut ps);
         let frame = finish_output(ps, &mut self.pending_field);
         self.period_start = mmco5 && frame.is_some();
         frame
@@ -246,7 +300,10 @@ impl Decoder {
     fn decode_slice(&mut self, nal: &NalUnit) -> Result<(), DecodeError> {
         let plan = prepare_slice(&self.sps_table, &self.pps_table, &mut self.dpb, nal)?;
         let pending = self.pending.take();
-        let ps = run_slice(&plan, pending)?;
+        if self.spare.motion.is_none() {
+            self.spare.motion = self.dpb.take_spare_motion();
+        }
+        let ps = run_slice(&plan, pending, &mut self.spare)?;
         self.pending = Some(ps);
         Ok(())
     }
@@ -628,17 +685,19 @@ pub(crate) fn prepare_slice(
 pub(crate) fn run_slice(
     plan: &SlicePlan,
     pending: Option<PictureState>,
+    spare: &mut Spare,
 ) -> Result<PictureState, DecodeError> {
     if plan.sps.bit_depth_luma_minus8 == 2 {
-        run_slice_px::<u16>(plan, pending)
+        run_slice_px::<u16>(plan, pending, spare)
     } else {
-        run_slice_px::<u8>(plan, pending)
+        run_slice_px::<u8>(plan, pending, spare)
     }
 }
 
 fn run_slice_px<P: Pixel>(
     plan: &SlicePlan,
     mut pending: Option<PictureState>,
+    spare: &mut Spare,
 ) -> Result<PictureState, DecodeError> {
     let header = &plan.header;
     let sps: &Sps = &plan.sps;
@@ -683,6 +742,8 @@ fn run_slice_px<P: Pixel>(
         } else {
             8
         };
+        let mut motion = spare.motion.take().unwrap_or_default();
+        let blocks = total_mbs * 16;
         PictureState {
             frame: Frame {
                 width,
@@ -699,27 +760,27 @@ fn run_slice_px<P: Pixel>(
             field_poc: plan.field_poc,
             nal_unit_type: plan.nal_unit_type,
             nal_ref_idc: plan.nal_ref_idc,
-            nc_luma: vec![0u8; total_mbs * 16],
-            nc_cb: vec![0u8; total_mbs * chroma_blocks],
-            nc_cr: vec![0u8; total_mbs * chroma_blocks],
-            mv_store_l0: vec![[0i16; 2]; total_mbs * 16],
-            mv_store_l1: vec![[0i16; 2]; total_mbs * 16],
-            ref_idx_store_l0: vec![-1i8; total_mbs * 16],
-            ref_poc_store_l0: vec![-1i32; total_mbs * 16],
-            ref_poc_store_l1: vec![-1i32; total_mbs * 16],
-            ref_idx_store_l1: vec![-1i8; total_mbs * 16],
-            mvd_store: vec![[0i16; 2]; total_mbs * 16],
-            mvd_store_l1: vec![[0i16; 2]; total_mbs * 16],
-            mb_info: vec![deblock::MbInfo::default(); total_mbs],
-            i4x4_modes: vec![2u8; total_mbs * 16],
-            mb_cbp: vec![0u16; total_mbs],
-            mb_chroma_pred: vec![0u8; total_mbs],
-            mb_is_8x8dct: vec![false; total_mbs],
-            mb_skip: vec![false; total_mbs],
-            mb_is_direct: vec![false; total_mbs],
-            blk_is_direct: vec![false; total_mbs * 16],
-            is_i16x16: vec![false; total_mbs],
-            mb_slice_id: vec![0u16; total_mbs],
+            nc_luma: refill(&mut spare.nc_luma, blocks, 0u8),
+            nc_cb: refill(&mut spare.nc_cb, total_mbs * chroma_blocks, 0u8),
+            nc_cr: refill(&mut spare.nc_cr, total_mbs * chroma_blocks, 0u8),
+            mv_store_l0: refill(&mut motion.mv_l0, blocks, [0i16; 2]),
+            mv_store_l1: refill(&mut motion.mv_l1, blocks, [0i16; 2]),
+            ref_idx_store_l0: refill(&mut motion.ref_idx_l0, blocks, -1i8),
+            ref_poc_store_l0: refill(&mut motion.ref_poc_l0, blocks, -1i32),
+            ref_poc_store_l1: refill(&mut motion.ref_poc_l1, blocks, -1i32),
+            ref_idx_store_l1: refill(&mut motion.ref_idx_l1, blocks, -1i8),
+            mvd_store: refill(&mut spare.mvd_store, blocks, [0i16; 2]),
+            mvd_store_l1: refill(&mut spare.mvd_store_l1, blocks, [0i16; 2]),
+            mb_info: refill(&mut spare.mb_info, total_mbs, deblock::MbInfo::default()),
+            i4x4_modes: refill(&mut spare.i4x4_modes, blocks, 2u8),
+            mb_cbp: refill(&mut spare.mb_cbp, total_mbs, 0u16),
+            mb_chroma_pred: refill(&mut spare.mb_chroma_pred, total_mbs, 0u8),
+            mb_is_8x8dct: refill(&mut spare.mb_is_8x8dct, total_mbs, false),
+            mb_skip: refill(&mut spare.mb_skip, total_mbs, false),
+            mb_is_direct: refill(&mut spare.mb_is_direct, total_mbs, false),
+            blk_is_direct: refill(&mut spare.blk_is_direct, blocks, false),
+            is_i16x16: refill(&mut spare.is_i16x16, total_mbs, false),
+            mb_slice_id: refill(&mut spare.mb_slice_id, total_mbs, 0u16),
             current_slice_id: 0,
             prev_mb_qp: slice_qp,
             last_qp_delta_nonzero: false,
@@ -732,7 +793,7 @@ fn run_slice_px<P: Pixel>(
             second_chroma_qp_index_offset: pps.second_chroma_qp_index_offset,
             mb_width,
             mb_height,
-            mb_field_decoding: vec![false; total_mbs.div_ceil(2)],
+            mb_field_decoding: refill(&mut spare.mb_field_decoding, total_mbs.div_ceil(2), false),
             mbaff_frame_flag: header.mbaff_frame_flag,
             field_pic_flag: header.field_pic_flag,
             bottom_field_flag: header.bottom_field_flag,
@@ -1162,9 +1223,15 @@ pub(crate) fn take_motion(ps: &mut PictureState) -> Motion {
     }
 }
 
-pub(crate) fn make_decoded_picture(ps: &mut PictureState) -> DecodedPicture {
+pub(crate) fn make_decoded_picture(
+    ps: &mut PictureState,
+    spare: Option<[Vec<u8>; 3]>,
+) -> DecodedPicture {
     let meta = picture_meta(ps);
-    let (y, u, v) = (ps.frame.y.clone(), ps.frame.u.clone(), ps.frame.v.clone());
+    let [mut y, mut u, mut v] = spare.unwrap_or_default();
+    y.clone_from(&ps.frame.y);
+    u.clone_from(&ps.frame.u);
+    v.clone_from(&ps.frame.v);
     DecodedPicture::new_complete(meta, y, u, v, take_motion(ps))
 }
 
