@@ -95,8 +95,10 @@ pub fn inverse(coefficients: &[f32; 64], interlaced: bool) -> [f32; 64] {
     out
 }
 
+const TIES_DOWN: f32 = 1.0 / 1024.0;
+
 pub fn sample(value: f32) -> u8 {
-    (value + 128.0).round().clamp(0.0, 255.0) as u8
+    (value + 128.0 - TIES_DOWN).round().clamp(0.0, 255.0) as u8
 }
 
 #[cfg(test)]
