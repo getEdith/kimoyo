@@ -152,7 +152,7 @@ pub fn tools() -> Vec<Tool> {
             "Shrink a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, ProRes or Motion JPEG) by re-encoding it at a lower quality or bitrate, optionally at a smaller size",
             params![
                 VIDEO,
-                choice("quality", "Target size: best keeps about 85% of the original video bitrate, high 70%, medium 50%, low 30%", &["best", "high", "medium", "low"]).default("medium"),
+                choice("quality", "Picture quality: best, high, medium or low. Each level keeps a constant look and spends fewer bits on simple or static footage, such as screen recordings", &["best", "high", "medium", "low"]).default("medium"),
                 int("bitrate", "Target video bitrate in kbit/s, instead of a quality level", 100, 100_000).optional(),
                 choice("max_resolution", "Scale down so the shorter side is at most this many pixels", &["original", "2160", "1440", "1080", "720", "480", "360"]).default("original"),
                 SPEED,
@@ -829,21 +829,9 @@ fn video_compress(args: &Args) -> Result<Output> {
         overlay: None,
     };
     let quality = args.str("quality")?;
-    let bitrate = if let Some(kbps) = args.opt_int("bitrate") {
-        kbps as f64 * 1000.0
-    } else {
-        {
-            let share = match quality {
-                "best" => 0.85,
-                "high" => 0.7,
-                "medium" => 0.5,
-                _ => 0.3,
-            };
-            let pixels = (width * height) as f64 / (clip.width * clip.height).max(1) as f64;
-            let source = clip.video().bytes() as f64 * 8.0 / clip.duration().max(0.04);
-            (source * share * pixels.min(1.0).powf(0.75)).max(50_000.0)
-        }
-    };
+    let bitrate = args
+        .opt_int("bitrate")
+        .map_or(0.0, |kbps| kbps as f64 * 1000.0);
     let format = container(args, &clip, None)?;
     let qp = qp_of(quality);
     finish(

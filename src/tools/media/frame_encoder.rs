@@ -1,8 +1,8 @@
 use std::path::Path;
 
+use super::h264_encoder::{Encoder, EncoderConfig, Preset};
 use anyhow::{Context, Result};
 use rusty_h264_common::YuvPlanes;
-use rusty_h264_encoder::{Encoder, EncoderConfig, Preset};
 
 use super::h264::{Picture, annexb_nals, avcc_record, bt709_colr, encoded_size, video_trak};
 use super::mp4::{self, GENERATED, Layout, Node, OutTrack, Sample};
@@ -31,6 +31,9 @@ impl FrameEncoder {
         config.preset = Preset::Fast;
         config.framerate = f64::from(fps) as _;
         config.gop_size = (fps * 10) as _;
+        config.tune_rd_skip = true;
+        config.tune_rd_skip_min_free = Some(0);
+        config.tune_intra_penalty = super::h264::INTRA_PENALTY;
         Ok(Self {
             encoder: Encoder::new(config).context("failed to start the H.264 encoder")?,
             width,

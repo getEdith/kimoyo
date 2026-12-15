@@ -10,12 +10,12 @@ use super::h264_decoder::decoder::{ChromaFormat, Frame, OrderedDecoder};
 use super::h264_decoder::nal::{
     NalUnit, NalUnitType, SpsInfo, parse_annex_b, parse_avcc, parse_avcc_config, parse_sps_info,
 };
+use super::h264_encoder::{Encoder, EncoderConfig, Preset};
 use super::media_reader::MediaReader;
 use anyhow::{Context, Result, anyhow};
 use image::imageops::{self, FilterType};
 use image::{GrayImage, RgbImage};
 use rusty_h264_common::YuvPlanes;
-use rusty_h264_encoder::{Encoder, EncoderConfig, Preset};
 
 use super::common::invalid;
 use super::mp4::{self, Layout, Movie, Node, OutTrack, Sample, Track};
@@ -29,7 +29,6 @@ const DECODE_FRAMES_PER_REFERENCE: usize = 5;
 const PROBED_REFERENCES: usize = 4;
 const ENCODE_FRAMES: usize = 18;
 const SEGMENTS_PER_WORKER: usize = 3;
-const SEGMENT_SECONDS: f64 = 4.0;
 const SUPPORTED: &str =
     "Baseline, Main, High, High 10, High 4:2:2 and High 4:4:4, including lossless";
 
@@ -1659,16 +1658,58 @@ impl Clip {
                 }
             }
         }
-        cuts.push(count);
+        self.jobs_at(&mut file, frames, cuts, lead)
+    }
+
+    fn jobs_at(
+        &self,
+        file: &mut MediaReader,
+        frames: &[usize],
+        mut cuts: Vec<usize>,
+        lead: usize,
+    ) -> Result<Vec<Job>> {
+        cuts.push(frames.len());
         let mut jobs = Vec::new();
         for pair in cuts.windows(2) {
             let start = pair[0].saturating_sub(lead);
-            if let Some(mut job) = self.job(&mut file, frames[start..pair[1]].to_vec())? {
+            if let Some(mut job) = self.job(file, frames[start..pair[1]].to_vec())? {
                 job.lead = pair[0] - start;
                 jobs.push(job);
             }
         }
         Ok(jobs)
+    }
+
+    pub fn segment_starts(&self, keyint: usize) -> Result<Vec<usize>> {
+        let count = self.order.len();
+        let keyint = keyint.max(1);
+        let mut file = self.reader()?;
+        let mut starts = vec![0usize];
+        let mut last = 0usize;
+        while last + keyint + keyint / 2 < count {
+            let target = last + keyint;
+            let mut chosen = None;
+            for distance in 0..=keyint / 2 {
+                for position in [target.checked_sub(distance), Some(target + distance)]
+                    .into_iter()
+                    .flatten()
+                {
+                    if chosen.is_none()
+                        && position > last
+                        && position < count
+                        && self.is_idr(&mut file, self.order[position])?
+                    {
+                        chosen = Some(position);
+                    }
+                }
+                if chosen.is_some() {
+                    break;
+                }
+            }
+            last = chosen.unwrap_or(target);
+            starts.push(last);
+        }
+        Ok(starts)
     }
 
     pub fn workers(&self, jobs: usize, output: (usize, usize)) -> usize {
@@ -1679,14 +1720,16 @@ impl Clip {
 
     pub fn segments(&self, lead: usize, output: (usize, usize)) -> Result<(Vec<Job>, usize)> {
         let workers = self.workers(usize::MAX, output);
-        let shortest = (self.fps() * SEGMENT_SECONDS).ceil().max(1.0) as usize;
-        let parts = (self.order.len() / shortest)
-            .min(workers * SEGMENTS_PER_WORKER)
-            .max(workers);
-        let mut jobs = self.range_jobs_with_lead(&self.order, parts, false, lead)?;
-        if jobs.len() < workers {
-            jobs = self.range_jobs_with_lead(&self.order, workers, true, lead)?;
+        let keyint = (self.fps() * GOP_SECONDS).round().max(1.0) as usize;
+        let mut starts = self.segment_starts(keyint)?;
+        let limit = workers * SEGMENTS_PER_WORKER;
+        if starts.len() > limit {
+            starts = (0..limit)
+                .map(|index| starts[index * starts.len() / limit])
+                .collect();
         }
+        let mut file = self.reader()?;
+        let jobs = self.jobs_at(&mut file, &self.order, starts, lead)?;
         let workers = workers.min(jobs.len()).max(1);
         Ok((jobs, workers))
     }
@@ -1899,6 +1942,9 @@ pub fn encode_segment(
     encode_pictures(&mut || frames.next(), settings, part, shape)
 }
 
+const GOP_SECONDS: f64 = 10.0;
+pub(super) const INTRA_PENALTY: f64 = 400.0;
+
 pub fn encoded_size(width: usize, height: usize) -> (usize, usize) {
     ((width & !1).max(2), (height & !1).max(2))
 }
@@ -1914,11 +1960,15 @@ pub fn encode_pictures(
     config.preset = settings.preset;
     config.qp = settings.qp;
     config.bitrate = settings.bitrate;
+    config.crf = (settings.bitrate == 0).then_some(f64::from(settings.qp));
     config.framerate = settings.fps as f32;
-    config.gop_size = (settings.fps * 2.0).round().clamp(1.0, 600.0) as u32;
+    config.gop_size = (settings.fps * GOP_SECONDS).round().clamp(1.0, 600.0) as u32;
     config.min_keyint = config.min_keyint.min(config.gop_size);
     config.bframes = 0;
     config.mbtree = false;
+    config.tune_rd_skip = true;
+    config.tune_rd_skip_min_free = Some(0);
+    config.tune_intra_penalty = INTRA_PENALTY;
     let mut encoder = Encoder::new(config)
         .map_err(|error| anyhow!("the H.264 encoder rejected the settings: {error}"))?;
     if let Some(parent) = part
@@ -1938,6 +1988,7 @@ pub fn encode_pictures(
         sps: Vec::new(),
         pps: Vec::new(),
     };
+    let mut pending = std::collections::VecDeque::new();
     while let Some((index, picture)) = next()? {
         let picture = shape(picture)?.scaled(width, height)?;
         let planes = YuvPlanes::new(
@@ -1950,41 +2001,50 @@ pub fn encode_pictures(
             width / 2,
         )
         .ok_or_else(|| anyhow!("internal error: a frame does not match the encoder size"))?;
+        pending.push_back(index);
         let unit = encoder
             .encode_planes(&planes)
             .map_err(|error| anyhow!("the H.264 encoder failed: {error}"))?;
-        let mut size = 0u32;
-        let mut sync = false;
-        for nal in annexb_nals(&unit) {
-            match nal.first().map(|head| head & 0x1f) {
-                Some(7) if segment.sps.is_empty() => segment.sps = nal.to_vec(),
-                Some(8) if segment.pps.is_empty() => segment.pps = nal.to_vec(),
-                Some(kind @ (1 | 5)) => {
-                    sync |= kind == 5;
-                    out.write_all(&(nal.len() as u32).to_be_bytes())?;
-                    out.write_all(nal)?;
-                    size += 4 + nal.len() as u32;
-                }
-                _ => {}
-            }
-        }
-        if size == 0 {
-            return Err(anyhow!(
-                "internal error: the H.264 encoder returned no picture for a frame"
-            ));
-        }
-        segment.samples.push((size, sync, index));
+        write_pictures(&unit, &mut pending, &mut segment, &mut out)?;
     }
     let tail = encoder
         .try_flush()
         .map_err(|error| anyhow!("the H.264 encoder failed: {error}"))?;
-    if !annexb_nals(&tail).is_empty() {
+    write_pictures(&tail, &mut pending, &mut segment, &mut out)?;
+    if !pending.is_empty() {
         return Err(anyhow!(
-            "internal error: the H.264 encoder held back frames"
+            "internal error: the H.264 encoder returned no picture for {} frame(s)",
+            pending.len()
         ));
     }
     out.flush()?;
     Ok(segment)
+}
+
+fn write_pictures(
+    unit: &[u8],
+    pending: &mut std::collections::VecDeque<usize>,
+    segment: &mut Segment,
+    out: &mut impl std::io::Write,
+) -> Result<()> {
+    for nal in annexb_nals(unit) {
+        match nal.first().map(|head| head & 0x1f) {
+            Some(7) if segment.sps.is_empty() => segment.sps = nal.to_vec(),
+            Some(8) if segment.pps.is_empty() => segment.pps = nal.to_vec(),
+            Some(kind @ (1 | 5)) => {
+                let index = pending.pop_front().ok_or_else(|| {
+                    anyhow!("internal error: the H.264 encoder returned an extra picture")
+                })?;
+                out.write_all(&(nal.len() as u32).to_be_bytes())?;
+                out.write_all(nal)?;
+                segment
+                    .samples
+                    .push((4 + nal.len() as u32, kind == 5, index));
+            }
+            _ => {}
+        }
+    }
+    Ok(())
 }
 
 pub fn avcc_record(sps: &[u8], pps: &[u8]) -> Result<Vec<u8>> {
