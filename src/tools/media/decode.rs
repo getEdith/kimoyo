@@ -398,6 +398,33 @@ fn open_elementary(path: &Path, kind: elementary::Kind, label: &str) -> Result<O
         .ok_or_else(|| invalid(path, format!("the {label} stream is damaged")))
 }
 
+fn mp4_mpeg_audio(path: &Path, track: &mp4::Track) -> Option<AudioCodecId> {
+    let object = mp4::sound_entry(track)?.object_type()?;
+    if &track.codec != b"mp4a" || !matches!(object, 0x69 | 0x6b) {
+        return None;
+    }
+    let sample = track.samples.first()?;
+    let mut head = [0u8; 4];
+    let mut file = File::open(path).ok()?;
+    file.seek(SeekFrom::Start(sample.offset)).ok()?;
+    file.read_exact(&mut head).ok()?;
+    Some(match super::mpeg_frames::mpeg_audio(&head)?.layer {
+        1 => CODEC_ID_MP1,
+        2 => CODEC_ID_MP2,
+        _ => CODEC_ID_MP3,
+    })
+}
+
+fn mp4_has_mpeg_audio(path: &Path) -> bool {
+    mp4::read(path).is_ok_and(|movie| {
+        movie
+            .tracks
+            .iter()
+            .find(|track| track.is_audio())
+            .is_some_and(|track| mp4_mpeg_audio(path, track).is_some())
+    })
+}
+
 fn open_mp4(path: &Path) -> Result<Opened> {
     let movie = mp4::read(path)?;
     let track = movie
@@ -405,23 +432,27 @@ fn open_mp4(path: &Path) -> Result<Opened> {
         .iter()
         .find(|track| track.is_audio())
         .ok_or_else(|| invalid(path, "it has no audio track"))?;
-    let config = mp4::sound_entry(track)
-        .and_then(|entry| entry.decoder_config())
-        .filter(|_| &track.codec == b"mp4a")
-        .ok_or_else(|| {
-            invalid(
-                path,
-                format!(
-                    "{} with {} audio is not supported",
-                    container_label("isomp4", path),
-                    mp4::codec_name(track.codec)
-                ),
-            )
-        })?;
     let mut params = AudioCodecParameters::new();
-    params
-        .for_codec(CODEC_ID_AAC)
-        .with_extra_data(config.into_boxed_slice());
+    if let Some(codec) = mp4_mpeg_audio(path, track) {
+        params.for_codec(codec);
+    } else {
+        let config = mp4::sound_entry(track)
+            .and_then(|entry| entry.decoder_config())
+            .filter(|_| &track.codec == b"mp4a")
+            .ok_or_else(|| {
+                invalid(
+                    path,
+                    format!(
+                        "{} with {} audio is not supported",
+                        container_label("isomp4", path),
+                        mp4::codec_name(track.codec)
+                    ),
+                )
+            })?;
+        params
+            .for_codec(CODEC_ID_AAC)
+            .with_extra_data(config.into_boxed_slice());
+    }
     if let Some(rate) = track.sample_rate.filter(|rate| *rate > 0) {
         params.with_sample_rate(rate);
     }
@@ -891,6 +922,8 @@ impl Source {
         }
         let opened = match if let Some(program) = mpeg_stream(path) {
             open_mpeg(path, program)
+        } else if mp4::is_mp4(path) && mp4_has_mpeg_audio(path) {
+            open_mp4(path)
         } else if let Some((kind, stream)) = elementary::sniff(path) {
             open_elementary(path, kind, stream.label)
         } else if avi::is_avi(path) {

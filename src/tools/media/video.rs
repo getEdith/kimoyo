@@ -351,7 +351,7 @@ fn video_inspector(args: &Args) -> Result<Output> {
                     .unwrap_or_else(|| mp4::kind_text(track.codec))
             ),
         );
-        add("codec_name", json!(mp4::codec_name(track.codec)));
+        add("codec_name", json!(mp4::track_codec_name(track)));
         add("duration", seconds(track_seconds));
         add(
             "bitrate_kbps",
@@ -422,7 +422,7 @@ fn video_inspector(args: &Args) -> Result<Output> {
             if !summary.contains_key("audio_codec") {
                 drop(summary.insert(
                     "audio_codec".to_owned(),
-                    json!(mp4::codec_name(track.codec)),
+                    json!(mp4::track_codec_name(track)),
                 ));
             }
         }
