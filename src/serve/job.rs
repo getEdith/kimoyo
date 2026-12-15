@@ -1,14 +1,22 @@
+use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::{self, BufReader, Read as _};
 use std::net::TcpStream;
+use std::panic::{self, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::thread;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 use serde_json::{Map, Value, json};
+use tempfile::TempDir;
 
 use super::http::{Body, Request, Response};
 use super::page;
 use crate::cli::run_tool;
+use crate::progress::{self, Notify, Reporter};
 use crate::registry::Found;
 use crate::spec::{self, Kind};
 
@@ -92,16 +100,27 @@ fn tidy(text: &str, renames: &[(String, String)]) -> String {
         .fold(text.to_owned(), |text, (from, to)| text.replace(from, to))
 }
 
-pub fn run(
+struct Input {
+    field: String,
+    name: String,
+    size: u64,
+    path: PathBuf,
+}
+
+struct Received {
+    args: Map<String, Value>,
+    steps: Value,
+    form: Value,
+    inputs: Vec<Input>,
+    renames: Vec<(String, String)>,
+}
+
+fn receive(
     found: &Found,
-    workspace: &Path,
+    folder: &Path,
     request: &Request,
     reader: &mut BufReader<TcpStream>,
-) -> Result<Response> {
-    let job = tempfile::Builder::new()
-        .prefix("job-")
-        .tempdir_in(workspace)
-        .context("failed to create a work folder")?;
+) -> Result<Received> {
     let mut prefix = [0_u8; 4];
     reader
         .read_exact(&mut prefix)
@@ -122,6 +141,7 @@ pub fn run(
         .and_then(Value::as_object)
         .cloned()
         .unwrap_or_default();
+    let form = Value::Object(args.clone());
     let uploads = uploads(&manifest)?;
     let expected = uploads
         .iter()
@@ -136,15 +156,16 @@ pub fn run(
     let mut fields: Vec<(String, Vec<String>)> = Vec::new();
     let mut nested: Vec<(String, String)> = Vec::new();
     let mut renames: Vec<(String, String)> = Vec::new();
+    let mut inputs = Vec::new();
     for (index, upload) in uploads.iter().enumerate() {
         if upload.size > spec::FILE_MAX {
             return Err(spec::invalid("files larger than 2 GB are not supported"));
         }
-        let folder = job.path().join("in").join(index.to_string());
-        fs::create_dir_all(&folder)
-            .with_context(|| format!("failed to create {}", folder.display()))?;
+        let place = folder.join("in").join(index.to_string());
+        fs::create_dir_all(&place)
+            .with_context(|| format!("failed to create {}", place.display()))?;
         let name = clean_name(&upload.name);
-        let path = folder.join(&name);
+        let path = place.join(&name);
         let mut file =
             File::create(&path).with_context(|| format!("failed to create {}", path.display()))?;
         let copied = io::copy(&mut reader.take(upload.size), &mut file)
@@ -153,7 +174,13 @@ pub fn run(
             return Err(anyhow::anyhow!("the upload ended early"));
         }
         let shown = path.display().to_string();
-        renames.push((shown.clone(), name));
+        renames.push((shown.clone(), name.clone()));
+        inputs.push(Input {
+            field: upload.field.clone(),
+            name,
+            size: upload.size,
+            path,
+        });
         if upload.field.starts_with('/') {
             nested.push((upload.field.clone(), shown));
             continue;
@@ -196,10 +223,51 @@ pub fn run(
             _ => Map::new(),
         };
     }
-    let output = if let Value::Array(steps) = steps {
-        chain(job.path(), &steps)?
+    Ok(Received {
+        args,
+        steps,
+        form,
+        inputs,
+        renames,
+    })
+}
+
+enum Piece {
+    File(PathBuf, u64),
+    Bytes(Vec<u8>),
+}
+
+struct Finished {
+    head: Vec<u8>,
+    pieces: Vec<Piece>,
+}
+
+impl Finished {
+    fn response(&self) -> Result<Response> {
+        let mut parts = vec![Body::Bytes(self.head.clone())];
+        for piece in &self.pieces {
+            parts.push(match piece {
+                Piece::File(path, size) => Body::File(
+                    File::open(path)
+                        .with_context(|| format!("failed to read {}", path.display()))?,
+                    *size,
+                ),
+                Piece::Bytes(bytes) => Body::Bytes(bytes.clone()),
+            });
+        }
+        Ok(
+            Response::new(200, "application/octet-stream", Body::Parts(parts))
+                .header("Cache-Control", "no-store".to_owned()),
+        )
+    }
+}
+
+fn produce(found: &Found, received: &Received, folder: &Path) -> Result<Finished> {
+    let mut args = received.args.clone();
+    let output = if let Value::Array(steps) = &received.steps {
+        chain(folder, steps)?
     } else {
-        prepare_output(found, &mut args, &job.path().join("out"))?;
+        prepare_output(found, &mut args, &folder.join("out"))?;
         run_tool(found, args)?
     };
     let written: Vec<PathBuf> = output
@@ -208,11 +276,12 @@ pub fn run(
         .filter(|path| path.is_file())
         .cloned()
         .collect();
+    let mut renames = received.renames.clone();
     for path in &written {
         renames.push((path.display().to_string(), file_name(path)));
     }
     renames.push((
-        format!("{}{}", job.path().display(), std::path::MAIN_SEPARATOR),
+        format!("{}{}", folder.display(), std::path::MAIN_SEPARATOR),
         String::new(),
     ));
     renames.sort_by_key(|(from, _)| std::cmp::Reverse(from.len()));
@@ -226,13 +295,13 @@ pub fn run(
         &json_renames,
     ))
     .unwrap_or(Value::Null);
-    let mut parts: Vec<Body> = Vec::new();
+    let mut pieces = Vec::new();
     let mut offset = 0_u64;
     let mut files = Vec::new();
     for (index, path) in written.iter().enumerate() {
-        let handle =
-            File::open(path).with_context(|| format!("failed to read {}", path.display()))?;
-        let size = handle.metadata()?.len();
+        let size = fs::metadata(path)
+            .with_context(|| format!("failed to read {}", path.display()))?
+            .len();
         let view = page::view_kind(path);
         let mut entry = json!({
             "index": index,
@@ -242,7 +311,7 @@ pub fn run(
             "view": view,
             "offset": offset,
         });
-        parts.push(Body::File(handle, size));
+        pieces.push(Piece::File(path.clone(), size));
         offset += size;
         let wants_preview = matches!(view, Some("pdf" | "rendered")) && index < PREVIEWS_MAX;
         if let Some((bytes, mime)) = wants_preview
@@ -256,7 +325,7 @@ pub fn run(
                     json!({ "offset": offset, "size": length, "type": mime }),
                 ));
             }
-            parts.push(Body::Bytes(bytes));
+            pieces.push(Piece::Bytes(bytes));
             offset += length;
         }
         files.push(entry);
@@ -274,11 +343,290 @@ pub fn run(
         .to_be_bytes()
         .to_vec();
     framed.extend_from_slice(&head);
-    parts.insert(0, Body::Bytes(framed));
-    let mut response = Response::new(200, "application/octet-stream", Body::Parts(parts))
-        .header("Cache-Control", "no-store".to_owned());
-    response.keep = Some(job);
-    Ok(response)
+    Ok(Finished {
+        head: framed,
+        pieces,
+    })
+}
+
+pub fn run(
+    found: &Found,
+    workspace: &Path,
+    jobs: &Jobs,
+    request: &Request,
+    reader: &mut BufReader<TcpStream>,
+) -> Result<Response> {
+    let id = request.param("job").map(job_id).transpose()?;
+    let folder = tempfile::Builder::new()
+        .prefix("job-")
+        .tempdir_in(workspace)
+        .context("failed to create a work folder")?;
+    let received = receive(found, folder.path(), request, reader)?;
+    let Some(id) = id else {
+        let mut response = produce(found, &received, folder.path())?.response()?;
+        response.keep = Some(folder);
+        return Ok(response);
+    };
+    let job = jobs.start(id, *found, received, folder)?;
+    job.wait();
+    Ok(job.response())
+}
+
+const JOB_ID_MAX: usize = 64;
+const JOBS_KEPT: usize = 32;
+const JOB_KEEP: Duration = Duration::from_hours(1);
+const WORKER_STACK: usize = 16 * 1024 * 1024;
+
+pub fn job_id(raw: &str) -> Result<String> {
+    let valid = !raw.is_empty()
+        && raw.len() <= JOB_ID_MAX
+        && raw
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-');
+    if valid {
+        Ok(raw.to_owned())
+    } else {
+        Err(spec::invalid(
+            "a job id is 1 to 64 letters, digits or dashes",
+        ))
+    }
+}
+
+struct Progress {
+    done: f64,
+    total: Option<f64>,
+    message: Option<String>,
+}
+
+enum Outcome {
+    Done(Finished),
+    Failed(u16, Value),
+}
+
+#[derive(Default)]
+struct State {
+    progress: Option<Progress>,
+    outcome: Option<Outcome>,
+    finished: Option<Instant>,
+}
+
+pub struct Job {
+    tool: &'static str,
+    form: Value,
+    inputs: Vec<Input>,
+    started: Instant,
+    cancel: Arc<AtomicBool>,
+    state: Mutex<State>,
+    ready: Condvar,
+    folder: TempDir,
+}
+
+impl Job {
+    fn state(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn report(&self, done: f64, total: Option<f64>, message: Option<&str>) {
+        self.state().progress = Some(Progress {
+            done,
+            total,
+            message: message.map(str::to_owned),
+        });
+    }
+
+    fn finish(&self, result: Result<Finished>) {
+        let outcome = match result {
+            Ok(finished) => Outcome::Done(finished),
+            Err(error) => {
+                let (status, body) = super::failure_body(&error);
+                Outcome::Failed(status, body)
+            }
+        };
+        let mut state = self.state();
+        state.outcome = Some(outcome);
+        state.finished = Some(Instant::now());
+        drop(state);
+        self.ready.notify_all();
+    }
+
+    pub fn wait(&self) {
+        let mut state = self.state();
+        while state.outcome.is_none() {
+            state = self
+                .ready
+                .wait(state)
+                .unwrap_or_else(PoisonError::into_inner);
+        }
+    }
+
+    pub fn response(&self) -> Response {
+        match &self.state().outcome {
+            Some(Outcome::Done(finished)) => finished
+                .response()
+                .unwrap_or_else(|error| super::failure(&error)),
+            Some(Outcome::Failed(status, body)) => Response::json(*status, body),
+            None => Response::error(409, "the job is still running"),
+        }
+    }
+
+    pub fn status(&self) -> Value {
+        let state = self.state();
+        let (label, error) = match &state.outcome {
+            None => ("running", Value::Null),
+            Some(Outcome::Done(_)) => ("done", Value::Null),
+            Some(Outcome::Failed(_, body)) => (
+                if body.get("kind").and_then(Value::as_str) == Some("Cancelled") {
+                    "cancelled"
+                } else {
+                    "failed"
+                },
+                body.get("error").cloned().unwrap_or(Value::Null),
+            ),
+        };
+        let elapsed = state
+            .finished
+            .unwrap_or_else(Instant::now)
+            .duration_since(self.started);
+        let inputs: Vec<Value> = self
+            .inputs
+            .iter()
+            .map(|input| {
+                json!({
+                    "field": input.field,
+                    "name": input.name,
+                    "size": input.size,
+                    "type": mime_guess::from_path(&input.path).first_or_octet_stream().essence_str(),
+                })
+            })
+            .collect();
+        let progress = state.progress.as_ref();
+        json!({
+            "tool": self.tool,
+            "state": label,
+            "error": error,
+            "done": progress.map(|progress| progress.done),
+            "total": progress.and_then(|progress| progress.total),
+            "message": progress.and_then(|progress| progress.message.clone()),
+            "elapsed_ms": u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX),
+            "form": self.form,
+            "inputs": inputs,
+        })
+    }
+
+    pub fn input(&self, index: usize) -> Option<Response> {
+        let input = self.inputs.get(index)?;
+        let file = File::open(&input.path).ok()?;
+        let content_type = mime_guess::from_path(&input.path)
+            .first_or_octet_stream()
+            .essence_str()
+            .to_owned();
+        Some(
+            Response::new(200, &content_type, Body::File(file, input.size))
+                .header("Cache-Control", "no-store".to_owned()),
+        )
+    }
+
+    fn expired(&self, now: Instant) -> bool {
+        self.state()
+            .finished
+            .is_some_and(|finished| now.duration_since(finished) > JOB_KEEP)
+    }
+}
+
+#[derive(Default)]
+pub struct Jobs(Mutex<HashMap<String, Arc<Job>>>);
+
+impl Jobs {
+    fn map(&self) -> MutexGuard<'_, HashMap<String, Arc<Job>>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn start(
+        &self,
+        id: String,
+        found: Found,
+        mut received: Received,
+        folder: TempDir,
+    ) -> Result<Arc<Job>> {
+        let job = Arc::new(Job {
+            tool: found.alias.map_or(found.tool.name, |alias| alias.name),
+            form: std::mem::take(&mut received.form),
+            inputs: std::mem::take(&mut received.inputs),
+            started: Instant::now(),
+            cancel: Arc::new(AtomicBool::new(false)),
+            state: Mutex::new(State::default()),
+            ready: Condvar::new(),
+            folder,
+        });
+        {
+            let mut map = self.map();
+            sweep(&mut map);
+            if map.contains_key(&id) {
+                return Err(spec::invalid("a job with this id already exists"));
+            }
+            drop(map.insert(id.clone(), Arc::clone(&job)));
+        }
+        let worker = Arc::clone(&job);
+        let spawned = thread::Builder::new()
+            .name("kimoyo-job".to_owned())
+            .stack_size(WORKER_STACK)
+            .spawn(move || {
+                let sink = Arc::clone(&worker);
+                let notify: Notify = Arc::new(move |done, total, message| {
+                    sink.report(done, total, message);
+                });
+                let reporter = Reporter::new(Arc::clone(&worker.cancel), Some(notify));
+                let outcome = panic::catch_unwind(AssertUnwindSafe(|| {
+                    progress::scope(reporter, || {
+                        produce(&found, &received, worker.folder.path())
+                    })
+                }))
+                .unwrap_or_else(|_| Err(anyhow::anyhow!("the tool stopped unexpectedly")));
+                let outcome = match outcome {
+                    Ok(_) if worker.cancel.load(Ordering::Relaxed) => {
+                        Err(anyhow::Error::new(progress::Cancelled))
+                    }
+                    other => other,
+                };
+                worker.finish(outcome);
+            });
+        if let Err(error) = spawned {
+            drop(self.map().remove(&id));
+            return Err(error).context("failed to start the tool");
+        }
+        Ok(job)
+    }
+
+    pub fn get(&self, id: &str) -> Option<Arc<Job>> {
+        let mut map = self.map();
+        sweep(&mut map);
+        map.get(id).cloned()
+    }
+
+    pub fn cancel(&self, id: &str) -> bool {
+        let Some(job) = self.map().remove(id) else {
+            return false;
+        };
+        job.cancel.store(true, Ordering::Relaxed);
+        true
+    }
+}
+
+fn sweep(map: &mut HashMap<String, Arc<Job>>) {
+    let now = Instant::now();
+    map.retain(|_, job| !job.expired(now));
+    let mut finished: Vec<(Instant, String)> = map
+        .iter()
+        .filter_map(|(id, job)| job.state().finished.map(|at| (at, id.clone())))
+        .collect();
+    if finished.len() <= JOBS_KEPT {
+        return;
+    }
+    finished.sort();
+    let extra = finished.len() - JOBS_KEPT;
+    for (_, id) in finished.into_iter().take(extra) {
+        drop(map.remove(&id));
+    }
 }
 
 fn prepare_output(found: &Found, args: &mut Map<String, Value>, folder: &Path) -> Result<()> {

@@ -520,3 +520,88 @@ fn serve_runs_in_the_background_and_stops() {
         false
     );
 }
+
+fn http(port: &str, method: &str, path: &str, body: &[u8]) -> (u16, Vec<u8>) {
+    use std::io::Read as _;
+    let mut stream =
+        std::net::TcpStream::connect(("127.0.0.1", port.parse::<u16>().unwrap())).unwrap();
+    write!(
+        stream,
+        "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nX-Kimoyo: 1\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        body.len()
+    )
+    .unwrap();
+    stream.write_all(body).unwrap();
+    let mut reply = Vec::new();
+    stream.read_to_end(&mut reply).unwrap();
+    let split = reply
+        .windows(4)
+        .position(|window| window == b"\r\n\r\n")
+        .unwrap();
+    let head = String::from_utf8_lossy(&reply[..split]).into_owned();
+    let status = head.split_whitespace().nth(1).unwrap().parse().unwrap();
+    (status, reply[split + 4..].to_vec())
+}
+
+fn framed_head(body: &[u8]) -> Value {
+    let length = u32::from_be_bytes(body[..4].try_into().unwrap()) as usize;
+    serde_json::from_slice(&body[4..4 + length]).unwrap()
+}
+
+#[test]
+fn serve_keeps_a_job_until_the_page_collects_it() {
+    let port = std::net::TcpListener::bind(("127.0.0.1", 0))
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port()
+        .to_string();
+    let status = kimoyo()
+        .args(["serve", "-b", "--no-open", "--port", &port])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let manifest = serde_json::to_vec(&json!({
+        "args": { "algorithm": "md5" },
+        "files": [{ "field": "input", "name": "hello.txt", "size": 5 }],
+    }))
+    .unwrap();
+    let mut body = (manifest.len() as u32).to_be_bytes().to_vec();
+    body.extend_from_slice(&manifest);
+    body.extend_from_slice(b"hello");
+    let (code, reply) = http(&port, "POST", "/run/file-hash?job=page-job-1", &body);
+    assert_eq!(code, 200, "{}", String::from_utf8_lossy(&reply));
+    let md5 = "5d41402abc4b2a76b9719d911017c592";
+    assert!(framed_head(&reply)["html"].as_str().unwrap().contains(md5));
+
+    let (code, reply) = http(&port, "GET", "/jobs/page-job-1", b"");
+    assert_eq!(code, 200);
+    let job: Value = serde_json::from_slice(&reply).unwrap();
+    assert_eq!(job["state"], "done", "{job}");
+    assert_eq!(job["tool"], "file-hash");
+    assert_eq!(job["form"]["algorithm"], "md5");
+    assert_eq!(job["inputs"][0]["name"], "hello.txt");
+
+    let (code, reply) = http(&port, "GET", "/jobs/page-job-1/result", b"");
+    assert_eq!(code, 200);
+    assert!(framed_head(&reply)["html"].as_str().unwrap().contains(md5));
+    let (code, reply) = http(&port, "GET", "/jobs/page-job-1/inputs/0", b"");
+    assert_eq!((code, reply.as_slice()), (200, b"hello".as_slice()));
+
+    let (code, reply) = http(&port, "POST", "/run/file-hash?job=page-job-1", &body);
+    assert_eq!(code, 422, "{}", String::from_utf8_lossy(&reply));
+    let (code, _) = http(&port, "DELETE", "/jobs/page-job-1", b"");
+    assert_eq!(code, 200);
+    let (code, _) = http(&port, "GET", "/jobs/page-job-1", b"");
+    assert_eq!(code, 404);
+    let (code, _) = http(&port, "POST", "/run/file-hash?job=bad/id", &body);
+    assert_eq!(code, 422);
+    let (code, _) = http(&port, "POST", "/run/file-hash?job=bad.id", &body);
+    assert_eq!(code, 422);
+
+    let (code, out, _) = run(&["--json", "serve", "--stop", "--port", &port], None);
+    assert_eq!(code, 0, "{out}");
+}

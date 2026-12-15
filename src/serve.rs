@@ -85,6 +85,7 @@ pub fn command() -> Command {
 struct Server {
     port: u16,
     workspace: PathBuf,
+    jobs: job::Jobs,
 }
 
 pub fn run(matches: &ArgMatches, json: bool) -> Result<()> {
@@ -134,7 +135,11 @@ pub fn run(matches: &ArgMatches, json: bool) -> Result<()> {
     fs::create_dir_all(&workspace)
         .with_context(|| format!("failed to create {}", workspace.display()))?;
     crate::cli::ISOLATE.store(true, Ordering::Relaxed);
-    let server = Arc::new(Server { port, workspace });
+    let server = Arc::new(Server {
+        port,
+        workspace,
+        jobs: job::Jobs::default(),
+    });
     if let Ok(second) = TcpListener::bind((Ipv6Addr::LOCALHOST, port)) {
         let server = Arc::clone(&server);
         drop(thread::spawn(move || accept(&server, &second)));
@@ -474,11 +479,12 @@ fn route(server: &Server, request: &Request, reader: &mut BufReader<TcpStream>) 
         ("POST", _) if path.starts_with("/run/") => {
             let name = path.trim_start_matches("/run/");
             match find(name) {
-                Some(found) => job::run(&found, &server.workspace, request, reader)
+                Some(found) => job::run(&found, &server.workspace, &server.jobs, request, reader)
                     .unwrap_or_else(|error| failure(&error)),
                 None => Response::error(404, &format!("no tool named `{name}`")),
             }
         }
+        (_, _) if path.starts_with("/jobs/") => jobs(server, method, &path["/jobs/".len()..]),
         ("GET", _) if !path.starts_with("/api/") && path[1..].find('/').is_none() => {
             let name = &path[1..];
             if let Some(found) = find(name) {
@@ -668,16 +674,53 @@ fn read_json(request: &Request, reader: &mut BufReader<TcpStream>) -> Result<Map
     }
 }
 
-fn failure(error: &anyhow::Error) -> Response {
+fn failure_body(error: &anyhow::Error) -> (u16, Value) {
     let kind = spec::ErrorKind::of(error);
     let status = match kind {
         spec::ErrorKind::Invalid | spec::ErrorKind::Unsupported => 422,
         spec::ErrorKind::Cancelled | spec::ErrorKind::Failed => 500,
     };
-    Response::json(
+    (
         status,
-        &json!({ "error": format!("{error:#}"), "kind": kind.label() }),
+        json!({ "error": format!("{error:#}"), "kind": kind.label() }),
     )
+}
+
+fn failure(error: &anyhow::Error) -> Response {
+    let (status, body) = failure_body(error);
+    Response::json(status, &body)
+}
+
+fn jobs(server: &Server, method: &str, rest: &str) -> Response {
+    let mut parts = rest.split('/');
+    let id = parts.next().unwrap_or_default();
+    let tail: Vec<&str> = parts.collect();
+    if method == "DELETE" && tail.is_empty() {
+        let cancelled = server.jobs.cancel(id);
+        return Response::json(200, &json!({ "removed": cancelled }));
+    }
+    if method != "GET" {
+        return Response::error(405, "method not allowed");
+    }
+    let Some(job) = server.jobs.get(id) else {
+        return Response::error(
+            404,
+            "no such job; it may have finished long ago or the server restarted",
+        );
+    };
+    match tail.as_slice() {
+        [] => Response::json(200, &job.status()),
+        ["result"] => {
+            job.wait();
+            job.response()
+        }
+        ["inputs", index] => index
+            .parse()
+            .ok()
+            .and_then(|index| job.input(index))
+            .unwrap_or_else(|| Response::error(404, "no such input")),
+        _ => Response::error(404, "no such endpoint"),
+    }
 }
 
 fn execute(name: &str, request: &Request, reader: &mut BufReader<TcpStream>) -> Response {
