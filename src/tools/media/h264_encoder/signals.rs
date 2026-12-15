@@ -377,7 +377,34 @@ pub(crate) struct FrameSignals<'a> {
     poly: OnceCell<bool>,
 }
 
+#[derive(Debug, Default, Clone, Copy)]
+pub(crate) struct SceneSignals {
+    median_var: Option<i64>,
+    flat_hist: Option<(f64, f64)>,
+    grain: Option<f64>,
+}
+
 impl<'a> FrameSignals<'a> {
+    pub(crate) fn seed(&self, scene: &SceneSignals) {
+        if let Some(value) = scene.median_var {
+            let _ = self.median_var.set(value);
+        }
+        if let Some(value) = scene.flat_hist {
+            let _ = self.flat_hist.set(value);
+        }
+        if let Some(value) = scene.grain {
+            let _ = self.grain.set(value);
+        }
+    }
+
+    pub(crate) fn scene(&self) -> SceneSignals {
+        SceneSignals {
+            median_var: self.median_var.get().copied(),
+            flat_hist: self.flat_hist.get().copied(),
+            grain: self.grain.get().copied(),
+        }
+    }
+
     pub(crate) fn new(
         sy: &'a [u8],
         cw: usize,

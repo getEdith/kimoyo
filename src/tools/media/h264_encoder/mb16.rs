@@ -259,13 +259,18 @@ fn sub8_rd_on() -> bool {
 pub(crate) struct StaticHistory {
     hashes: Vec<u64>,
     skipped: Vec<bool>,
+    scene: signals::SceneSignals,
+    scene_age: u32,
 }
 
 impl StaticHistory {
     pub(crate) fn reset(&mut self) {
         self.skipped.fill(false);
+        self.scene_age = 0;
     }
 }
+
+const SIGNAL_REFRESH: u32 = 8;
 
 fn mb_hash(
     sy: &[u8],
@@ -8828,6 +8833,9 @@ pub(crate) fn encode_slice_data_cabac_p(
     let (sy, su, sv) = coded_source(cfg, frame);
 
     let sig = FrameSignals::new(&sy, fe.cw, fe.mb_w, fe.mb_h, refs.first().map(|r| &r.y[..]));
+    if history.scene_age % SIGNAL_REFRESH != 0 {
+        sig.seed(&history.scene);
+    }
     apply_screen_t8_veto(&mut fe, &sig);
 
     fe.rdoq_strength = if sig.grain_signature() || sig.is_screen() {
@@ -9633,6 +9641,8 @@ pub(crate) fn encode_slice_data_cabac_p(
     enc_scratch::put_qpy(mb_qpy);
     enc_scratch::put_refid(ref_id);
     let w4 = fe.mb_w * 4;
+    history.scene = sig.scene();
+    history.scene_age += 1;
     crate::tools::media::h264_encoder::RefFrame {
         y: fe.rec_y,
         u: fe.rec_u,
