@@ -1917,6 +1917,7 @@ pub fn encode_pictures(
     config.preset = settings.preset;
     config.qp = settings.qp;
     config.bitrate = settings.bitrate;
+    config.crf = (settings.bitrate == 0).then_some(f64::from(settings.qp));
     config.framerate = settings.fps as f32;
     config.gop_size = (settings.fps * GOP_SECONDS).round().clamp(1.0, 600.0) as u32;
     config.min_keyint = config.min_keyint.min(config.gop_size);
