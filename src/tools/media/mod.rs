@@ -26,6 +26,8 @@ mod dv_tests;
 mod edit;
 mod elementary;
 mod encode;
+#[cfg(test)]
+mod ffv1_tests;
 mod filter;
 #[cfg(test)]
 mod format_tests;
