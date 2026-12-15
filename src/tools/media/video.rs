@@ -21,7 +21,7 @@ use crate::{aliases, examples, params};
 
 pub(super) const VIDEO: Param = file(
     "input",
-    "Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM or AVI",
+    "Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM, AVI, MPEG-TS or MPEG-PS",
 )
 .pos();
 pub(super) const VIDEO_OUT: Param = out("Output video file, or a folder");
@@ -32,7 +32,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "video-inspector",
             Category::Media,
-            "Show a video's (MP4, MOV, MKV, WebM, AVI) duration, tracks, codecs, resolution, frame rate, bitrate, rotation and creation time",
+            "Show a video's (MP4, MOV, MKV, WebM, AVI, MPEG-TS, MPEG-PS) duration, tracks, codecs, resolution, frame rate, bitrate, rotation and creation time",
             params![VIDEO],
             video_inspector,
         )
