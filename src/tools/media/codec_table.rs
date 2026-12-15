@@ -22,6 +22,7 @@ macro_rules! decoders {
             "Motion JPEG", "Motion JPEG", |codec| &codec == b"jpeg";
             "DV", "DV", |codec| $crate::tools::media::h264::is_dv(codec);
             "uncompressed 4:2:2", "uncompressed 4:2:2 (v210, 2vuy)", |codec| $crate::tools::media::h264::is_uncompressed(codec);
+            "FFV1", "FFV1", |codec| &codec == b"FFV1";
         }
     };
 }

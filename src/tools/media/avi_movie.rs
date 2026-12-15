@@ -155,7 +155,18 @@ pub(super) fn fourcc_codec(tag: [u8; 4]) -> [u8; 4] {
         b"DVHD" | b"DVH1" => *b"dvh1",
         b"V210" => *b"v210",
         b"UYVY" | b"2VUY" | b"HDYC" => *b"2vuy",
+        b"FFV1" => *b"FFV1",
         _ => upper.map(|byte| byte.to_ascii_lowercase()),
+    }
+}
+
+pub(super) fn bitmap_config(codec: [u8; 4], format: &[u8]) -> Option<([u8; 4], Vec<u8>)> {
+    let end = (le32(format, 0) as usize).clamp(40, format.len().max(40));
+    let extra = format.get(40..end).filter(|extra| !extra.is_empty())?;
+    match &codec {
+        b"mp4v" if extra.starts_with(&[0, 0, 1]) => Some((*b"esds", synth::esds(0x20, 4, extra))),
+        b"FFV1" => Some((*b"glbl", extra.to_vec())),
+        _ => None,
     }
 }
 
@@ -182,11 +193,7 @@ fn video_entry(stream: &Stream, dv_height: Option<u16>) -> (Entry, String) {
     }
     let codec = fourcc_codec(tag);
     let label = String::from_utf8_lossy(&tag).trim().to_owned();
-    let config = stream
-        .format
-        .get(40..)
-        .filter(|extra| &codec == b"mp4v" && extra.starts_with(&[0, 0, 1]))
-        .map(|extra| (*b"esds", synth::esds(0x20, 4, extra)));
+    let config = bitmap_config(codec, &stream.format);
     (
         Entry::Video {
             codec,

@@ -138,6 +138,7 @@ enum Stream {
     Mjpeg,
     Dv,
     Uncompressed([u8; 4], (usize, usize)),
+    Ffv1(Vec<u8>, (usize, usize)),
 }
 
 enum Engine {
@@ -152,6 +153,7 @@ enum Engine {
     Mjpeg,
     Dv,
     Uncompressed([u8; 4], (usize, usize)),
+    Ffv1(Box<super::codecs::Ffv1>),
 }
 
 pub const DECODABLE: &str = super::codec_table::DECODED;
@@ -1017,6 +1019,15 @@ fn probe(path: &Path, video: &Track, stream: Stream) -> Result<Opened> {
                 "Uncompressed 8-bit 4:2:2 (2vuy)".to_owned()
             },
         ),
+        (Stream::Ffv1(..), Engine::Ffv1(decoder)) => (
+            Signal {
+                primaries: 2,
+                transfer: 2,
+                matrix: if decoder.is_rgb() { 1 } else { 2 },
+            },
+            decoder.is_full_range(),
+            decoder.layout(),
+        ),
         (Stream::Dv, _) => {
             read_sample(&mut file, &video.samples[0], &mut bytes)?;
             let format =
@@ -1076,6 +1087,7 @@ fn stream_name(stream: &Stream) -> &'static str {
         Stream::Mjpeg => "Motion JPEG",
         Stream::Dv => "DV",
         Stream::Uncompressed(..) => "uncompressed 4:2:2",
+        Stream::Ffv1(..) => "FFV1",
     }
 }
 
@@ -1124,6 +1136,10 @@ fn engine(stream: &Stream) -> Result<Engine> {
         Stream::Mjpeg => Engine::Mjpeg,
         Stream::Dv => Engine::Dv,
         Stream::Uncompressed(codec, size) => Engine::Uncompressed(*codec, *size),
+        Stream::Ffv1(config, size) => Engine::Ffv1(Box::new(
+            super::codecs::Ffv1::new(config, *size)
+                .map_err(|error| unsupported(format!("the FFV1 video could not start: {error}")))?,
+        )),
     })
 }
 
@@ -1189,6 +1205,10 @@ fn feed(
             Ok(picture) => (vec![picture], None),
             Err(error) => (Vec::new(), Some(error.to_string())),
         },
+        Engine::Ffv1(decoder) => match decoder.feed(bytes, index) {
+            Ok(out) => (out, None),
+            Err(error) => (Vec::new(), Some(error)),
+        },
     }
 }
 
@@ -1206,10 +1226,21 @@ fn finish(engine: &mut Engine) -> Result<Vec<(Picture, usize)>> {
         Engine::Vp9(decoder) => Ok(decoder.flush()),
         Engine::Mpeg2(decoder) => Ok(decoder.flush()),
         Engine::Mpeg4(decoder) => Ok(decoder.flush()),
-        Engine::Vp8(_) | Engine::ProRes | Engine::Mjpeg | Engine::Dv | Engine::Uncompressed(..) => {
-            Ok(Vec::new())
-        }
+        Engine::Vp8(_)
+        | Engine::ProRes
+        | Engine::Mjpeg
+        | Engine::Dv
+        | Engine::Uncompressed(..)
+        | Engine::Ffv1(_) => Ok(Vec::new()),
     }
+}
+
+pub(super) fn ffv1_config(track: &Track) -> Vec<u8> {
+    sample_entry(track)
+        .and_then(|entry| entry.get(78..))
+        .and_then(|children| child_box(children, *b"glbl"))
+        .map(<[u8]>::to_vec)
+        .unwrap_or_default()
 }
 
 fn sample_entry(track: &Track) -> Option<&[u8]> {
@@ -1563,6 +1594,14 @@ impl Clip {
                 );
                 probe(path, video, Stream::Uncompressed(*codec, size))?
             }
+            b"FFV1" => {
+                let config = ffv1_config(video);
+                let size = video.coded_size.map_or(
+                    (video.width as usize, video.height as usize),
+                    |(width, height)| (usize::from(width), usize::from(height)),
+                );
+                probe(path, video, Stream::Ffv1(config, size))?
+            }
             codec if is_mpeg12(*codec) => open_mpeg2(path, video)?,
             b"mp4v" if !starts_with_mpeg12_sequence(path, video) => open_mpeg4(path, video)?,
             b"mp4v" if starts_with_mpeg12_sequence(path, video) => open_mpeg2(path, video)?,
@@ -1701,6 +1740,11 @@ impl Clip {
                 let mut bytes = Vec::new();
                 read_sample(file, &sample, &mut bytes)?;
                 filmcraft_vp9::is_keyframe(&bytes)
+            }
+            Stream::Ffv1(..) => {
+                let mut bytes = Vec::new();
+                read_sample(file, &sample, &mut bytes)?;
+                super::codecs::ffv1_keyframe(&bytes)
             }
         };
         if let Ok(mut cache) = self.idr.lock() {

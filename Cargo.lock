@@ -2979,7 +2979,9 @@ dependencies = [
  "num-rational",
  "num-traits",
  "opus-pure",
+ "oxideav-core",
  "oxideav-dts",
+ "oxideav-ffv1",
  "oxideav-mpeg4video",
  "oxideav-tta",
  "oxivorbis",
@@ -3760,6 +3762,15 @@ name = "oxideav-dts"
 version = "0.0.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a8999514e21da3afc9b9a858eb80718a71227605c4a45fce5001ca086c277f06"
+
+[[package]]
+name = "oxideav-ffv1"
+version = "0.0.11"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8c74b5a67147199ba46cef6b4571dcb4bc68b7d8068554a49661cd279bcb6472"
+dependencies = [
+ "oxideav-core",
+]
 
 [[package]]
 name = "oxideav-mpeg4video"
