@@ -11,11 +11,11 @@ use super::h264_decoder::nal::{
     NalUnit, NalUnitType, SpsInfo, parse_annex_b, parse_avcc, parse_avcc_config, parse_sps_info,
 };
 use super::media_reader::MediaReader;
+use super::h264_encoder::{Encoder, EncoderConfig, Preset};
 use anyhow::{Context, Result, anyhow};
 use image::imageops::{self, FilterType};
 use image::{GrayImage, RgbImage};
 use rusty_h264_common::YuvPlanes;
-use super::h264_encoder::{Encoder, EncoderConfig, Preset};
 
 use super::common::invalid;
 use super::mp4::{self, Layout, Movie, Node, OutTrack, Sample, Track};
@@ -1938,6 +1938,7 @@ pub fn encode_pictures(
         sps: Vec::new(),
         pps: Vec::new(),
     };
+    let mut pending = std::collections::VecDeque::new();
     while let Some((index, picture)) = next()? {
         let picture = shape(picture)?.scaled(width, height)?;
         let planes = YuvPlanes::new(
@@ -1950,41 +1951,50 @@ pub fn encode_pictures(
             width / 2,
         )
         .ok_or_else(|| anyhow!("internal error: a frame does not match the encoder size"))?;
+        pending.push_back(index);
         let unit = encoder
             .encode_planes(&planes)
             .map_err(|error| anyhow!("the H.264 encoder failed: {error}"))?;
-        let mut size = 0u32;
-        let mut sync = false;
-        for nal in annexb_nals(&unit) {
-            match nal.first().map(|head| head & 0x1f) {
-                Some(7) if segment.sps.is_empty() => segment.sps = nal.to_vec(),
-                Some(8) if segment.pps.is_empty() => segment.pps = nal.to_vec(),
-                Some(kind @ (1 | 5)) => {
-                    sync |= kind == 5;
-                    out.write_all(&(nal.len() as u32).to_be_bytes())?;
-                    out.write_all(nal)?;
-                    size += 4 + nal.len() as u32;
-                }
-                _ => {}
-            }
-        }
-        if size == 0 {
-            return Err(anyhow!(
-                "internal error: the H.264 encoder returned no picture for a frame"
-            ));
-        }
-        segment.samples.push((size, sync, index));
+        write_pictures(&unit, &mut pending, &mut segment, &mut out)?;
     }
     let tail = encoder
         .try_flush()
         .map_err(|error| anyhow!("the H.264 encoder failed: {error}"))?;
-    if !annexb_nals(&tail).is_empty() {
+    write_pictures(&tail, &mut pending, &mut segment, &mut out)?;
+    if !pending.is_empty() {
         return Err(anyhow!(
-            "internal error: the H.264 encoder held back frames"
+            "internal error: the H.264 encoder returned no picture for {} frame(s)",
+            pending.len()
         ));
     }
     out.flush()?;
     Ok(segment)
+}
+
+fn write_pictures(
+    unit: &[u8],
+    pending: &mut std::collections::VecDeque<usize>,
+    segment: &mut Segment,
+    out: &mut impl std::io::Write,
+) -> Result<()> {
+    for nal in annexb_nals(unit) {
+        match nal.first().map(|head| head & 0x1f) {
+            Some(7) if segment.sps.is_empty() => segment.sps = nal.to_vec(),
+            Some(8) if segment.pps.is_empty() => segment.pps = nal.to_vec(),
+            Some(kind @ (1 | 5)) => {
+                let index = pending.pop_front().ok_or_else(|| {
+                    anyhow!("internal error: the H.264 encoder returned an extra picture")
+                })?;
+                out.write_all(&(nal.len() as u32).to_be_bytes())?;
+                out.write_all(nal)?;
+                segment
+                    .samples
+                    .push((4 + nal.len() as u32, kind == 5, index));
+            }
+            _ => {}
+        }
+    }
+    Ok(())
 }
 
 pub fn avcc_record(sps: &[u8], pps: &[u8]) -> Result<Vec<u8>> {
