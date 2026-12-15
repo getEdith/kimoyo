@@ -607,13 +607,25 @@ fn index_of(file: &Value) -> u64 {
 }
 
 fn duration(ms: f64) -> String {
-    if ms < 10.0 {
-        format!("{ms:.1} ms")
-    } else if ms < 1000.0 {
-        format!("{ms:.0} ms")
-    } else {
-        format!("{:.2} s", ms / 1000.0)
+    if ms < 1000.0 {
+        return format!("{ms:.0} ms");
     }
+    if ms < 10_000.0 {
+        return format!("{:.1}s", ms / 1000.0);
+    }
+    let total = (ms / 1000.0).round() as u64;
+    let units = [
+        (total / 86_400, "d"),
+        (total / 3600 % 24, "h"),
+        (total / 60 % 60, "m"),
+        (total % 60, "s"),
+    ];
+    let first = units.iter().position(|(count, _)| *count > 0).unwrap_or(3);
+    units[first..]
+        .iter()
+        .map(|(count, unit)| format!("{count}{unit}"))
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 pub fn result(text: &str, data: &Value, files: &[Value]) -> String {
@@ -875,6 +887,17 @@ pub fn api(base: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn durations_read_as_days_hours_minutes_and_seconds() {
+        assert_eq!(duration(4.0), "4 ms");
+        assert_eq!(duration(430.4), "430 ms");
+        assert_eq!(duration(4300.0), "4.3s");
+        assert_eq!(duration(42_000.0), "42s");
+        assert_eq!(duration(910_430.0), "15m 10s");
+        assert_eq!(duration(3_605_000.0), "1h 0m 5s");
+        assert_eq!(duration(273_784_000.0), "3d 4h 3m 4s");
+    }
 
     #[test]
     fn titles_read_like_names() {

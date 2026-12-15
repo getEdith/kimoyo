@@ -42,9 +42,11 @@ const WAVEFORM_BYTES = 256 * 1024 * 1024;
 
 function clock(seconds) {
   if (!Number.isFinite(seconds)) return "0:00.0";
-  const minutes = Math.floor(seconds / 60);
-  const rest = seconds - minutes * 60;
-  return `${minutes}:${rest < 10 ? "0" : ""}${rest.toFixed(1)}`;
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  const rest = seconds - hours * 3600 - minutes * 60;
+  const tail = `${rest < 10 ? "0" : ""}${rest.toFixed(1)}`;
+  return hours ? `${hours}:${String(minutes).padStart(2, "0")}:${tail}` : `${minutes}:${tail}`;
 }
 
 function kindOf(type, name) {
@@ -120,22 +122,22 @@ function forget(key) {
   }
 }
 
+function units(seconds, smallest) {
+  const parts = [[Math.floor(seconds / 86400), "d"], [Math.floor(seconds / 3600) % 24, "h"], [Math.floor(seconds / 60) % 60, "m"], [seconds % 60, "s"]];
+  const last = smallest === "m" ? 3 : 4;
+  const first = Math.min(Math.max(parts.findIndex(([count]) => count > 0), 0), last - 1);
+  return parts.slice(first, last).map(([count, unit]) => `${count}${unit}`).join(" ");
+}
+
 function span(ms) {
   if (ms < 1000) return `${Math.round(ms)} ms`;
-  if (ms < 10000) return `${(ms / 1000).toFixed(1)} s`;
-  const seconds = Math.max(0, Math.round(ms / 1000));
-  if (seconds < 60) return `${seconds} s`;
-  const hours = Math.floor(seconds / 3600);
-  const minutes = Math.floor((seconds % 3600) / 60);
-  const rest = String(seconds % 60).padStart(2, "0");
-  return hours ? `${hours}:${String(minutes).padStart(2, "0")}:${rest}` : `${minutes}:${rest}`;
+  if (ms < 10000) return `${(ms / 1000).toFixed(1)}s`;
+  return units(Math.round(ms / 1000), "s");
 }
 
 function remaining(ms) {
-  const minutes = Math.round(ms / 60000);
   if (ms < 60000) return "under a minute left";
-  if (minutes < 90) return `about ${minutes} min left`;
-  return `about ${Math.round(minutes / 6) / 10} h left`;
+  return `about ${units(Math.round(ms / 60000) * 60, "m")} left`;
 }
 
 function bundle(manifest, files) {
