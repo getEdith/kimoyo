@@ -21,6 +21,7 @@ macro_rules! decoders {
             "ProRes", "Apple ProRes", |codec| matches!(&codec, b"apco" | b"apcs" | b"apcn" | b"apch" | b"ap4h" | b"ap4x");
             "Motion JPEG", "Motion JPEG", |codec| &codec == b"jpeg";
             "DV", "DV", |codec| $crate::tools::media::h264::is_dv(codec);
+            "DVCPRO HD", "DVCPRO HD", |codec| $crate::tools::media::h264::is_dvcpro_hd(codec);
             "uncompressed 4:2:2", "uncompressed 4:2:2 (v210, 2vuy)", |codec| $crate::tools::media::h264::is_uncompressed(codec);
             "FFV1", "FFV1", |codec| &codec == b"FFV1";
             "Theora", "Theora", |codec| &codec == b"theo";

@@ -1510,7 +1510,7 @@ pub fn codec_name(codec: Kind) -> &'static str {
         b"2vuy" => "Uncompressed 8-bit 4:2:2",
         b"FFV1" => "FFV1",
         b"theo" => "Theora",
-        b"dvh1" | b"dvh2" | b"dvh3" | b"dvh5" | b"dvh6" | b"dvhp" | b"dvhq" => "DVCPRO HD",
+        kind if super::h264::is_dvcpro_hd(*kind) => "DVCPRO HD",
         b"mp4a" => "AAC",
         b"alac" => "Apple Lossless",
         b"ac-3" => "Dolby Digital (AC-3)",

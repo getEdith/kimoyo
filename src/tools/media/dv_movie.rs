@@ -10,7 +10,7 @@ use super::mp4::{Edit, Movie, Sample, Track};
 use super::mpeg_movie::Source;
 use super::synth::{self, Entry, Spec};
 
-const LARGEST_FRAME: u64 = 288_000 + 80;
+const LARGEST_FRAME: u64 = 576_000 + 80;
 const AUDIO_RATE: u32 = 48_000;
 
 pub fn is_dv(head: &[u8]) -> bool {
@@ -142,11 +142,7 @@ pub fn read(path: &Path) -> Result<Movie> {
             path.display()
         )));
     }
-    let (timescale, ticks) = if format.sequences == 10 {
-        (30_000, 1001)
-    } else {
-        (25, 1)
-    };
+    let (timescale, ticks) = format.frame_rate();
     let offsets: Vec<u64> = (0..count).map(|index| index * frame).collect();
     let samples = offsets
         .iter()
@@ -162,8 +158,8 @@ pub fn read(path: &Path) -> Result<Movie> {
         id: 1,
         timescale,
         entry: Entry::Video {
-            codec: *b"dvsd",
-            width: dv::WIDTH as u16,
+            codec: format.fourcc(),
+            width: format.width as u16,
             height: format.height as u16,
             config: None,
         },

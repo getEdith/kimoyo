@@ -1,11 +1,14 @@
 pub mod audio;
+mod hd;
 mod idct;
 mod vlc;
 
 use anyhow::{Result, bail};
 use vlc::{Symbol, TABLE};
 
-pub const WIDTH: usize = 720;
+pub use hd::Hd;
+
+const WIDTH: usize = 720;
 const BLOCK: usize = 80;
 const SEQUENCE: usize = 150 * BLOCK;
 const AREAS: [(usize, usize); 6] = [(4, 14), (18, 14), (32, 14), (46, 14), (60, 10), (70, 10)];
@@ -61,10 +64,12 @@ pub enum Sampling {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Format {
+    pub width: usize,
     pub height: usize,
     pub sequences: usize,
     pub channels: usize,
     pub sampling: Sampling,
+    pub hd: Option<Hd>,
 }
 
 impl Format {
@@ -74,8 +79,8 @@ impl Format {
 
     pub fn chroma_width(&self) -> usize {
         match self.sampling {
-            Sampling::Yuv411 => WIDTH / 4,
-            Sampling::Yuv420 | Sampling::Yuv422 => WIDTH / 2,
+            Sampling::Yuv411 => self.width / 4,
+            Sampling::Yuv420 | Sampling::Yuv422 => self.width / 2,
         }
     }
 
@@ -86,7 +91,29 @@ impl Format {
         }
     }
 
+    pub fn fourcc(&self) -> [u8; 4] {
+        match (self.hd, self.sequences) {
+            (None, _) => *b"dvsd",
+            (Some(Hd::Interlaced), 10) => *b"dvh6",
+            (Some(Hd::Interlaced), _) => *b"dvh5",
+            (Some(Hd::Progressive), 10) => *b"dvhp",
+            (Some(Hd::Progressive), _) => *b"dvhq",
+        }
+    }
+
+    pub fn frame_rate(&self) -> (u32, u32) {
+        match (self.hd, self.sequences) {
+            (Some(Hd::Progressive), 10) => (60_000, 1001),
+            (Some(Hd::Progressive), _) => (50, 1),
+            (_, 10) => (30_000, 1001),
+            _ => (25, 1),
+        }
+    }
+
     pub fn name(&self) -> &'static str {
+        if self.hd.is_some() {
+            return "DVCPRO HD";
+        }
         match (self.sampling, self.sequences) {
             (Sampling::Yuv422, _) => "DVCPRO 50",
             (Sampling::Yuv411, 10) | (Sampling::Yuv420, _) => "DV",
@@ -132,7 +159,7 @@ pub fn format(frame: &[u8]) -> Result<Format> {
         Some(4) => Sampling::Yuv422,
         Some(0) | None if second_channel => Sampling::Yuv422,
         Some(0) | None => Sampling::Yuv411,
-        Some(_) => bail!("the video is DVCPRO HD, which Kimoyo does not decode yet"),
+        Some(kind) => return hd::format(kind, sequences),
     };
     let sampling =
         if sampling == Sampling::Yuv411 && sequences == 12 && frame[4].trailing_zeros() >= 3 {
@@ -145,10 +172,12 @@ pub fn format(frame: &[u8]) -> Result<Format> {
         Sampling::Yuv422 => 2,
     };
     Ok(Format {
+        width: WIDTH,
         height,
         sequences,
         channels,
         sampling,
+        hd: None,
     })
 }
 
@@ -292,19 +321,16 @@ struct Target {
 fn decode_segment(
     data: &[u8],
     offsets: &[usize; 5],
-    sampling: Sampling,
+    layout: &[(usize, usize)],
+    areas: &[usize],
 ) -> Vec<(usize, Vec<(usize, Block)>)> {
-    let areas: &[usize] = match sampling {
-        Sampling::Yuv411 | Sampling::Yuv420 => &[0, 1, 2, 3, 4, 5],
-        Sampling::Yuv422 => &[0, 2, 4, 5],
-    };
     let mut macroblocks: Vec<(usize, Vec<(usize, Block)>)> = offsets
         .iter()
         .map(|offset| {
             let quantizer = usize::from(data[offset + 3] & 15);
             let blocks = areas
                 .iter()
-                .map(|area| (*area, Block::new(data, offset + AREAS[*area].0)))
+                .map(|area| (*area, Block::new(data, offset + layout[*area].0)))
                 .collect();
             (quantizer, blocks)
         })
@@ -314,7 +340,7 @@ fn decode_segment(
     for ((_, blocks), offset) in macroblocks.iter_mut().zip(offsets) {
         let mut free = Vec::new();
         let mut real = blocks.iter_mut().peekable();
-        for (area, (start, size)) in AREAS.iter().enumerate() {
+        for (area, (start, size)) in layout.iter().enumerate() {
             let begin = (offset + start) * 8;
             let end = begin + size * 8;
             match real.peek_mut() {
@@ -459,6 +485,9 @@ pub fn decode(frame: &[u8]) -> Result<Image> {
     if frame.len() < format.frame_size() {
         bail!("the DV frame is truncated");
     }
+    if let Some(hd) = format.hd {
+        return Ok(hd::decode(frame, &format, hd));
+    }
     let height = format.height;
     let (chroma, chroma_height) = (format.chroma_width(), format.chroma_height());
     let plane = |width: usize, height: usize, fill: u8| Plane {
@@ -488,7 +517,11 @@ pub fn decode(frame: &[u8]) -> Result<Image> {
                 if offsets.iter().any(|offset| frame[*offset] >> 5 != 4) {
                     continue;
                 }
-                let macroblocks = decode_segment(frame, &offsets, format.sampling);
+                let areas: &[usize] = match format.sampling {
+                    Sampling::Yuv411 | Sampling::Yuv420 => &[0, 1, 2, 3, 4, 5],
+                    Sampling::Yuv422 => &[0, 2, 4, 5],
+                };
+                let macroblocks = decode_segment(frame, &offsets, &AREAS, areas);
                 for (t, (quantizer, blocks)) in macroblocks.iter().enumerate() {
                     let target = Target {
                         row: (base + SEGMENT_ROWS[t] * scale) % rows,
