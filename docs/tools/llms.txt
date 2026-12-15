@@ -1,6 +1,6 @@
 # Kimoyo
 
-> 465 local tools (plus 1059 aliases) for images, PDFs, audio, video containers, data, text, encoding, hashing, keys, colors, QR codes and calculators in one native binary, with a built-in MCP server.
+> 465 local tools (plus 1064 aliases) for images, PDFs, audio, video containers, data, text, encoding, hashing, keys, colors, QR codes and calculators in one native binary, with a built-in MCP server.
 
 Install with `npm i -g kimoyo` or `curl -fsSL https://kimoyo.pulkit.page/install.sh | sh`. Run `kimoyo <tool> --help`, `kimoyo describe <tool> --json` for the JSON Schema, and `kimoyo mcp install` to connect Claude Code, Codex, Cursor, VS Code, Windsurf and Gemini CLI. Over MCP the default tools are search_tools, describe_tool and run_tool; `kimoyo mcp --tools all` exposes every tool directly.
 
@@ -140,7 +140,7 @@ Install with `npm i -g kimoyo` or `curl -fsSL https://kimoyo.pulkit.page/install
 - `video-adjust`: Change a video's brightness, contrast, saturation and gamma, and re-encode it as H.264
 - `video-compress`: Shrink a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG or DV) by re-encoding it at a lower quality or bitrate, optionally at a smaller size
 - `video-concat`: Join videos end to end losslessly into MP4 or MOV; every file must share the same codecs and encoding settings
-- `video-converter`: Convert a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG or DV in MP4, MOV, MKV, WebM, AVI, MPEG-TS, MPEG-PS or raw DV) to H.264 MP4 or MOV (copying the audio losslessly), or to an animated GIF or WebP
+- `video-converter`: Convert a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG or DV in MP4, MOV, MKV, WebM, AVI, MPEG-TS, MPEG-PS or raw DV) to H.264 MP4 or MOV (copying the audio losslessly), AV1 WebM with Opus sound, H.264 or AV1 MKV, or an animated GIF or WebP
 - `video-crop`: Crop a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG or DV) to a rectangle or an aspect ratio (1:1, 9:16, 4:5, 16:9) and re-encode it as H.264 MP4
 - `video-denoise`: Clean up grain and sensor noise in a video with a spatial and temporal denoiser that keeps edges, and re-encode it as H.264
 - `video-fade`: Fade a video's picture in from black and out to black, fade its sound in and out at the sound's own ends, and re-encode it as H.264

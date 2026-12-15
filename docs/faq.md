@@ -68,7 +68,7 @@ Hundreds of tool schemas would fill an agent's context window before it did any 
 
 ## Can it re-encode, resize or extract frames from video?
 
-Yes. Kimoyo reads MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM, AVI, MPEG transport streams (`.ts`, `.m2ts`, `.mts`), MPEG program streams (`.mpg`, `.vob`) and raw DV (`.dv`), decodes H.264, HEVC, AV1, VP8, VP9, MPEG-1, MPEG-2, MPEG-4 Part 2 (Xvid, DivX), ProRes, Motion JPEG and DV (DV, DVCPRO and DVCPRO 50), and writes H.264. It extracts frames and thumbnails, makes GIFs, resizes, crops, compresses and converts, and still trims, mutes, rotates, changes speed and rewraps (a `.ts` or `.m2ts` recording into MP4, for example) without re-encoding. Decoding is software only, so it is slower than ffmpeg. See [Limitations](limitations.md#video).
+Yes. Kimoyo reads MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM, AVI, MPEG transport streams (`.ts`, `.m2ts`, `.mts`), MPEG program streams (`.mpg`, `.vob`) and raw DV (`.dv`), decodes H.264, HEVC, AV1, VP8, VP9, MPEG-1, MPEG-2, MPEG-4 Part 2 (Xvid, DivX), ProRes, Motion JPEG and DV (DV, DVCPRO and DVCPRO 50), and writes H.264, plus AV1 in WebM and MKV. It extracts frames and thumbnails, makes GIFs, resizes, crops, compresses and converts, and still trims, mutes, rotates, changes speed and rewraps (a `.ts` or `.m2ts` recording into MP4, for example) without re-encoding. Decoding is software only, so it is slower than ffmpeg. See [Limitations](limitations.md#video).
 
 ## Can it write MP3 or AAC?
 
@@ -87,6 +87,8 @@ Yes. The Linux binaries are static, so they run in minimal images such as Alpine
 MIT. The embedded Geist fonts are licensed under the SIL Open Font License; the license text is in [assets/fonts/OFL.txt](https://github.com/getEdith/kimoyo/blob/main/assets/fonts/OFL.txt).
 
 Kimoyo includes two vendored H.264 codecs under their own licenses. The decoder is rust_h264 (MIT or Apache 2.0), with its license texts in [src/tools/media/h264_decoder](https://github.com/getEdith/kimoyo/tree/main/src/tools/media/h264_decoder). The encoder is rusty_h264 (BSD 2-Clause, Copyright (c) 2026, Mata Network), with its license text in [src/tools/media/h264_encoder/LICENSE](https://github.com/getEdith/kimoyo/blob/main/src/tools/media/h264_encoder/LICENSE); the same license and notice cover its rusty_h264-common and rusty_h264-accel support crates, which Kimoyo uses as dependencies.
+
+AV1 output uses rav1e (BSD 2-Clause, Copyright (c) 2017-2023, the rav1e contributors) as a dependency, under its own license, and AV1 is royalty-free under the [Alliance for Open Media Patent License 1.0](https://aomedia.org/license/patent-license/), which rav1e ships as its PATENTS file.
 
 ## How do I request a tool or contribute one?
 
