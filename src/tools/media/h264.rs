@@ -139,6 +139,7 @@ enum Stream {
     Dv,
     Uncompressed([u8; 4], (usize, usize)),
     Ffv1(Vec<u8>, (usize, usize)),
+    Theora(Vec<u8>),
 }
 
 enum Engine {
@@ -154,6 +155,7 @@ enum Engine {
     Dv,
     Uncompressed([u8; 4], (usize, usize)),
     Ffv1(Box<super::codecs::Ffv1>),
+    Theora(Box<super::codecs::Theora>),
 }
 
 pub const DECODABLE: &str = super::codec_table::DECODED;
@@ -1028,6 +1030,15 @@ fn probe(path: &Path, video: &Track, stream: Stream) -> Result<Opened> {
             decoder.is_full_range(),
             decoder.layout(),
         ),
+        (Stream::Theora(_), Engine::Theora(decoder)) => (
+            Signal {
+                primaries: 2,
+                transfer: 2,
+                matrix: 6,
+            },
+            false,
+            decoder.layout().to_owned(),
+        ),
         (Stream::Dv, _) => {
             read_sample(&mut file, &video.samples[0], &mut bytes)?;
             let format =
@@ -1088,6 +1099,7 @@ fn stream_name(stream: &Stream) -> &'static str {
         Stream::Dv => "DV",
         Stream::Uncompressed(..) => "uncompressed 4:2:2",
         Stream::Ffv1(..) => "FFV1",
+        Stream::Theora(_) => "Theora",
     }
 }
 
@@ -1136,6 +1148,11 @@ fn engine(stream: &Stream) -> Result<Engine> {
         Stream::Mjpeg => Engine::Mjpeg,
         Stream::Dv => Engine::Dv,
         Stream::Uncompressed(codec, size) => Engine::Uncompressed(*codec, *size),
+        Stream::Theora(config) => {
+            Engine::Theora(Box::new(super::codecs::Theora::new(config).map_err(
+                |error| unsupported(format!("the Theora video could not start: {error}")),
+            )?))
+        }
         Stream::Ffv1(config, size) => Engine::Ffv1(Box::new(
             super::codecs::Ffv1::new(config, *size)
                 .map_err(|error| unsupported(format!("the FFV1 video could not start: {error}")))?,
@@ -1209,6 +1226,10 @@ fn feed(
             Ok(out) => (out, None),
             Err(error) => (Vec::new(), Some(error)),
         },
+        Engine::Theora(decoder) => match decoder.feed(bytes, index) {
+            Ok(out) => (out, None),
+            Err(error) => (Vec::new(), Some(error)),
+        },
     }
 }
 
@@ -1231,11 +1252,12 @@ fn finish(engine: &mut Engine) -> Result<Vec<(Picture, usize)>> {
         | Engine::Mjpeg
         | Engine::Dv
         | Engine::Uncompressed(..)
-        | Engine::Ffv1(_) => Ok(Vec::new()),
+        | Engine::Ffv1(_)
+        | Engine::Theora(_) => Ok(Vec::new()),
     }
 }
 
-pub(super) fn ffv1_config(track: &Track) -> Vec<u8> {
+pub(super) fn global_config(track: &Track) -> Vec<u8> {
     sample_entry(track)
         .and_then(|entry| entry.get(78..))
         .and_then(|children| child_box(children, *b"glbl"))
@@ -1594,8 +1616,9 @@ impl Clip {
                 );
                 probe(path, video, Stream::Uncompressed(*codec, size))?
             }
+            b"theo" => probe(path, video, Stream::Theora(global_config(video)))?,
             b"FFV1" => {
-                let config = ffv1_config(video);
+                let config = global_config(video);
                 let size = video.coded_size.map_or(
                     (video.width as usize, video.height as usize),
                     |(width, height)| (usize::from(width), usize::from(height)),
@@ -1745,6 +1768,11 @@ impl Clip {
                 let mut bytes = Vec::new();
                 read_sample(file, &sample, &mut bytes)?;
                 super::codecs::ffv1_keyframe(&bytes)
+            }
+            Stream::Theora(_) => {
+                let mut bytes = Vec::new();
+                read_sample(file, &sample, &mut bytes)?;
+                super::codecs::theora_keyframe(&bytes)
             }
         };
         if let Ok(mut cache) = self.idr.lock() {

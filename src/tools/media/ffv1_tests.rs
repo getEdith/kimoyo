@@ -62,7 +62,7 @@ fn demuxed(path: &Path) -> Demuxed {
     let movie = super::demux::open(path).unwrap();
     let track = movie.tracks.iter().find(|track| track.is_video()).unwrap();
     let (width, height) = track.coded_size.unwrap();
-    let config = super::h264::ffv1_config(track);
+    let config = super::h264::global_config(track);
     let mut file = std::fs::File::open(path).unwrap();
     let samples = track
         .samples
