@@ -86,7 +86,7 @@ Yes. The Linux binaries are static, so they run in minimal images such as Alpine
 
 MIT. The embedded Geist fonts are licensed under the SIL Open Font License; the license text is in [assets/fonts/OFL.txt](https://github.com/getEdith/kimoyo/blob/main/assets/fonts/OFL.txt).
 
-Kimoyo includes two vendored H.264 codecs under their own licenses. The decoder is rust_h264 (MIT or Apache 2.0), with its license texts in [src/tools/media/h264_decoder](https://github.com/getEdith/kimoyo/tree/main/src/tools/media/h264_decoder). The encoder is rusty_h264 (BSD 2-Clause, Copyright (c) 2026, Mata Network), with its license text in [src/tools/media/h264_encoder/LICENSE](https://github.com/getEdith/kimoyo/blob/main/src/tools/media/h264_encoder/LICENSE).
+Kimoyo includes two vendored H.264 codecs under their own licenses. The decoder is rust_h264 (MIT or Apache 2.0), with its license texts in [src/tools/media/h264_decoder](https://github.com/getEdith/kimoyo/tree/main/src/tools/media/h264_decoder). The encoder is rusty_h264 (BSD 2-Clause, Copyright (c) 2026, Mata Network), with its license text in [src/tools/media/h264_encoder/LICENSE](https://github.com/getEdith/kimoyo/blob/main/src/tools/media/h264_encoder/LICENSE); the same license and notice cover its rusty_h264-common and rusty_h264-accel support crates, which Kimoyo uses as dependencies.
 
 ## How do I request a tool or contribute one?
 
