@@ -132,7 +132,7 @@ enum Stream {
     Vp8,
     Vp9,
     Mpeg2(Vec<u8>),
-    Mpeg4(Vec<u8>),
+    Mpeg4(Vec<u8>, Option<u16>),
     ProRes([u8; 4]),
     Mjpeg,
 }
@@ -910,7 +910,7 @@ fn probe(path: &Path, video: &Track, stream: Stream) -> Result<Opened> {
                 format!("AV1 {name}"),
             )
         }
-        (Stream::Mpeg4(_), _) => {
+        (Stream::Mpeg4(..), _) => {
             let level = match &engine {
                 Engine::Mpeg4(decoder) => decoder.profile_level(),
                 _ => None,
@@ -1051,7 +1051,7 @@ fn stream_name(stream: &Stream) -> &'static str {
         Stream::Vp8 => "VP8",
         Stream::Vp9 => "VP9",
         Stream::Mpeg2(_) => "MPEG-1/2",
-        Stream::Mpeg4(_) => "MPEG-4 Part 2",
+        Stream::Mpeg4(..) => "MPEG-4 Part 2",
         Stream::ProRes(_) => "ProRes",
         Stream::Mjpeg => "Motion JPEG",
     }
@@ -1095,7 +1095,9 @@ fn engine(stream: &Stream) -> Result<Engine> {
         Stream::Vp8 => Engine::Vp8(Box::new(super::codecs::Vp8::new())),
         Stream::Vp9 => Engine::Vp9(Box::new(super::codecs::Vp9::new())),
         Stream::Mpeg2(header) => Engine::Mpeg2(Box::new(super::codecs::Mpeg2::new(header))),
-        Stream::Mpeg4(config) => Engine::Mpeg4(Box::new(super::codecs::Mpeg4::new(config))),
+        Stream::Mpeg4(config, resolution) => {
+            Engine::Mpeg4(Box::new(super::codecs::Mpeg4::new(config, *resolution)))
+        }
         Stream::ProRes(_) => Engine::ProRes,
         Stream::Mjpeg => Engine::Mjpeg,
     })
@@ -1269,17 +1271,36 @@ fn open_mpeg2(path: &Path, video: &Track) -> Result<Opened> {
 }
 
 fn open_mpeg4(path: &Path, video: &Track) -> Result<Opened> {
-    let config = sample_entry(video)
+    let mut config = sample_entry(video)
         .and_then(|entry| entry.get(78..))
         .and_then(|children| child_box(children, *b"esds"))
         .and_then(super::codecs::esds_specific)
-        .unwrap_or_else(|| {
-            first_sample(path, video)
-                .map(|first| super::mpeg4::config(&first))
-                .unwrap_or_default()
-        });
-    probe(path, video, Stream::Mpeg4(config))
+        .unwrap_or_default();
+    let mut file = MediaReader::for_track(path, video)?;
+    let mut frames = Vec::new();
+    for sample in video.samples.iter().take(MPEG4_TIMING_PEEK) {
+        let mut bytes = Vec::new();
+        read_sample(&mut file, sample, &mut bytes)?;
+        frames.push(bytes);
+    }
+    let layer = if config.is_empty() {
+        frames
+            .first()
+            .map(|first| super::mpeg4::config(first))
+            .unwrap_or_default()
+    } else {
+        config.clone()
+    };
+    let resolution = super::mpeg4::consistent_resolution(&layer, &frames);
+    if let Some(patched) =
+        resolution.and_then(|resolution| super::mpeg4::with_resolution(&config, resolution))
+    {
+        config = patched;
+    }
+    probe(path, video, Stream::Mpeg4(config, resolution))
 }
+
+const MPEG4_TIMING_PEEK: usize = 12;
 
 const PLACEHOLDER_MAX: u32 = 32;
 
@@ -1492,7 +1513,7 @@ impl Clip {
         if video.samples.iter().all(|sample| sample.cts == 0) {
             match opened.stream {
                 Stream::Mpeg2(_) => mpeg2_display_times(path, video, &mut pts)?,
-                Stream::Mpeg4(_) => mpeg4_display_times(path, video, &mut pts)?,
+                Stream::Mpeg4(..) => mpeg4_display_times(path, video, &mut pts)?,
                 _ => {}
             }
         }
@@ -1599,7 +1620,7 @@ impl Clip {
                 read_sample(file, &sample, &mut bytes)?;
                 filmcraft_mpeg2v::scan_access_unit(&bytes).is_intra()
             }
-            Stream::Mpeg4(_) => {
+            Stream::Mpeg4(..) => {
                 let mut bytes = Vec::new();
                 read_sample(file, &sample, &mut bytes)?;
                 super::mpeg4::first_kind(&bytes) == Some(super::mpeg4::Kind::Intra)
@@ -1660,7 +1681,7 @@ impl Clip {
                     .is_some_and(super::codecs::hevc_rasl))
             }
             Stream::Mpeg2(_) => self.mpeg2_leading(file, index),
-            Stream::Mpeg4(_) => self.mpeg4_leading(file, index),
+            Stream::Mpeg4(..) => self.mpeg4_leading(file, index),
             _ => Ok(false),
         }
     }

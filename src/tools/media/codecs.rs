@@ -520,6 +520,8 @@ impl Av1 {
 
 pub struct Mpeg4 {
     decoder: oxideav_mpeg4video::decoder::Mpeg4VideoDecoder,
+    config: Option<Vec<u8>>,
+    resolution: Option<u16>,
 }
 
 pub fn esds_object_type(esds: &[u8]) -> Option<u8> {
@@ -609,12 +611,12 @@ fn mpeg4_picture(
 }
 
 impl Mpeg4 {
-    pub fn new(config: &[u8]) -> Self {
-        let mut decoder = oxideav_mpeg4video::decoder::Mpeg4VideoDecoder::new();
-        if !config.is_empty() {
-            drop(decoder.decode(config));
+    pub fn new(config: &[u8], resolution: Option<u16>) -> Self {
+        Self {
+            decoder: oxideav_mpeg4video::decoder::Mpeg4VideoDecoder::new(),
+            config: (!config.is_empty()).then(|| config.to_vec()),
+            resolution,
         }
-        Self { decoder }
     }
 
     pub fn profile_level(&self) -> Option<u8> {
@@ -639,7 +641,15 @@ impl Mpeg4 {
     }
 
     pub fn feed(&mut self, sample: &[u8], index: usize) -> Result<Decoded, String> {
-        match self.decoder.decode_with_pts(sample, Some(index as i64)) {
+        let mut data = self.config.take().unwrap_or_default();
+        data.extend_from_slice(sample);
+        if let Some(patched) = self
+            .resolution
+            .and_then(|resolution| super::mpeg4::with_resolution(&data, resolution))
+        {
+            data = patched;
+        }
+        match self.decoder.decode_with_pts(&data, Some(index as i64)) {
             Ok(frames) => Ok(self.convert(frames)),
             Err(oxideav_mpeg4video::decoder::StreamDecodeError::MissingAnchor) => Ok(Vec::new()),
             Err(error) => Err(error.to_string()),
