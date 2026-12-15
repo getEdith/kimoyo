@@ -10,8 +10,8 @@ use super::h264_decoder::decoder::{ChromaFormat, Frame, OrderedDecoder};
 use super::h264_decoder::nal::{
     NalUnit, NalUnitType, SpsInfo, parse_annex_b, parse_avcc, parse_avcc_config, parse_sps_info,
 };
-use super::media_reader::MediaReader;
 use super::h264_encoder::{Encoder, EncoderConfig, Preset};
+use super::media_reader::MediaReader;
 use anyhow::{Context, Result, anyhow};
 use image::imageops::{self, FilterType};
 use image::{GrayImage, RgbImage};
@@ -29,7 +29,6 @@ const DECODE_FRAMES_PER_REFERENCE: usize = 5;
 const PROBED_REFERENCES: usize = 4;
 const ENCODE_FRAMES: usize = 18;
 const SEGMENTS_PER_WORKER: usize = 3;
-const SEGMENT_SECONDS: f64 = 4.0;
 const SUPPORTED: &str =
     "Baseline, Main, High, High 10, High 4:2:2 and High 4:4:4, including lossless";
 
@@ -1659,16 +1658,58 @@ impl Clip {
                 }
             }
         }
-        cuts.push(count);
+        self.jobs_at(&mut file, frames, cuts, lead)
+    }
+
+    fn jobs_at(
+        &self,
+        file: &mut MediaReader,
+        frames: &[usize],
+        mut cuts: Vec<usize>,
+        lead: usize,
+    ) -> Result<Vec<Job>> {
+        cuts.push(frames.len());
         let mut jobs = Vec::new();
         for pair in cuts.windows(2) {
             let start = pair[0].saturating_sub(lead);
-            if let Some(mut job) = self.job(&mut file, frames[start..pair[1]].to_vec())? {
+            if let Some(mut job) = self.job(file, frames[start..pair[1]].to_vec())? {
                 job.lead = pair[0] - start;
                 jobs.push(job);
             }
         }
         Ok(jobs)
+    }
+
+    pub fn segment_starts(&self, keyint: usize) -> Result<Vec<usize>> {
+        let count = self.order.len();
+        let keyint = keyint.max(1);
+        let mut file = self.reader()?;
+        let mut starts = vec![0usize];
+        let mut last = 0usize;
+        while last + keyint + keyint / 2 < count {
+            let target = last + keyint;
+            let mut chosen = None;
+            for distance in 0..=keyint / 2 {
+                for position in [target.checked_sub(distance), Some(target + distance)]
+                    .into_iter()
+                    .flatten()
+                {
+                    if chosen.is_none()
+                        && position > last
+                        && position < count
+                        && self.is_idr(&mut file, self.order[position])?
+                    {
+                        chosen = Some(position);
+                    }
+                }
+                if chosen.is_some() {
+                    break;
+                }
+            }
+            last = chosen.unwrap_or(target);
+            starts.push(last);
+        }
+        Ok(starts)
     }
 
     pub fn workers(&self, jobs: usize, output: (usize, usize)) -> usize {
@@ -1679,14 +1720,16 @@ impl Clip {
 
     pub fn segments(&self, lead: usize, output: (usize, usize)) -> Result<(Vec<Job>, usize)> {
         let workers = self.workers(usize::MAX, output);
-        let shortest = (self.fps() * SEGMENT_SECONDS).ceil().max(1.0) as usize;
-        let parts = (self.order.len() / shortest)
-            .min(workers * SEGMENTS_PER_WORKER)
-            .max(workers);
-        let mut jobs = self.range_jobs_with_lead(&self.order, parts, false, lead)?;
-        if jobs.len() < workers {
-            jobs = self.range_jobs_with_lead(&self.order, workers, true, lead)?;
+        let keyint = (self.fps() * GOP_SECONDS).round().max(1.0) as usize;
+        let mut starts = self.segment_starts(keyint)?;
+        let limit = workers * SEGMENTS_PER_WORKER;
+        if starts.len() > limit {
+            starts = (0..limit)
+                .map(|index| starts[index * starts.len() / limit])
+                .collect();
         }
+        let mut file = self.reader()?;
+        let jobs = self.jobs_at(&mut file, &self.order, starts, lead)?;
         let workers = workers.min(jobs.len()).max(1);
         Ok((jobs, workers))
     }
