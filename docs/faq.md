@@ -79,8 +79,9 @@ MPEG-2,
 MPEG-4 Part 2 (Xvid, DivX),
 ProRes,
 Motion JPEG,
-DV (DV, DVCPRO and DVCPRO 50)
-and uncompressed 4:2:2 (v210, 2vuy), and writes H.264, plus AV1 in WebM and MKV. It extracts frames and thumbnails, makes GIFs, resizes, crops, compresses and converts, and still trims, mutes, rotates, changes speed and rewraps (a `.ts` or `.m2ts` recording into MP4, for example) without re-encoding. Decoding is software only, so it is slower than ffmpeg. See [Limitations](limitations.md#video).
+DV (DV, DVCPRO and DVCPRO 50),
+uncompressed 4:2:2 (v210, 2vuy)
+and FFV1, and writes H.264, plus AV1 in WebM and MKV. It extracts frames and thumbnails, makes GIFs, resizes, crops, compresses and converts, and still trims, mutes, rotates, changes speed and rewraps (a `.ts` or `.m2ts` recording into MP4, for example) without re-encoding. Decoding is software only, so it is slower than ffmpeg. See [Limitations](limitations.md#video).
 
 ## Can it write MP3 or AAC?
 

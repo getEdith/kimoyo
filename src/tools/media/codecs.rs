@@ -968,6 +968,258 @@ pub fn uncompressed(
     Ok((picture(width, height, depth, &luma, Some((&u, &v))), index))
 }
 
+pub fn ffv1_keyframe(sample: &[u8]) -> bool {
+    let mut state = oxideav_ffv1::PARAMETERS_INITIAL_STATE;
+    oxideav_ffv1::RangeDecoder::new(sample).is_ok_and(|mut coder| coder.get_rac(&mut state) == 1)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Ffv1Kind {
+    Yuv,
+    Gray,
+    Rgb,
+}
+
+pub struct Ffv1Planes {
+    kind: Ffv1Kind,
+    pub depth: u32,
+    pub planes: Vec<(Vec<u16>, usize, usize)>,
+}
+
+pub struct Ffv1 {
+    decoder: Box<dyn oxideav_core::Decoder>,
+    last: Option<Ffv1Shape>,
+}
+
+#[derive(Clone, Copy)]
+struct Ffv1Shape {
+    kind: Ffv1Kind,
+    depth: u32,
+    planes: usize,
+    luma: (usize, usize),
+    chroma: (usize, usize),
+}
+
+fn ffv1_surface(format: Option<oxideav_core::PixelFormat>) -> (bool, u32, bool) {
+    use oxideav_core::PixelFormat as Format;
+    match format {
+        Some(Format::Gbrp8) => (true, 8, false),
+        Some(Format::Gbrp10Le | Format::Gbrap10Le) => (true, 10, true),
+        Some(Format::Gbrp12Le | Format::Gbrap12Le) => (true, 12, true),
+        Some(Format::Gbrp14Le | Format::Gbrap14Le) => (true, 14, true),
+        Some(Format::Gbrp16Le | Format::Gbrap16Le) => (true, 16, true),
+        Some(
+            Format::Gray10Le
+            | Format::Yuv420P10Le
+            | Format::Yuv422P10Le
+            | Format::Yuv444P10Le
+            | Format::Yuva420P10Le
+            | Format::Yuva422P10Le
+            | Format::Yuva444P10Le,
+        ) => (false, 10, true),
+        Some(
+            Format::Gray12Le
+            | Format::Yuv420P12Le
+            | Format::Yuv422P12Le
+            | Format::Yuv444P12Le
+            | Format::Yuva420P12Le
+            | Format::Yuva422P12Le
+            | Format::Yuva444P12Le,
+        ) => (false, 12, true),
+        Some(
+            Format::Gray16Le
+            | Format::Yuv420P16Le
+            | Format::Yuv422P16Le
+            | Format::Yuv444P16Le
+            | Format::Yuva420P16Le
+            | Format::Yuva422P16Le
+            | Format::Yuva444P16Le,
+        ) => (false, 16, true),
+        _ => (false, 8, false),
+    }
+}
+
+fn ffv1_rgb_to_yuv(
+    planes: &[(Vec<u16>, usize, usize)],
+    depth: u32,
+) -> Vec<(Vec<u16>, usize, usize)> {
+    let (width, height) = (planes[0].1, planes[0].2);
+    let max = f64::from((1u32 << depth) - 1);
+    let half = f64::from(1u32 << (depth - 1));
+    let (kr, kb) = (0.2126, 0.0722);
+    let kg = 1.0 - kr - kb;
+    let mut out = [
+        Vec::with_capacity(width * height),
+        Vec::with_capacity(width * height),
+        Vec::with_capacity(width * height),
+    ];
+    for at in 0..width * height {
+        let g = f64::from(planes[0].0[at]);
+        let b = f64::from(planes[1].0[at]);
+        let r = f64::from(planes[2].0[at]);
+        let y = kr * r + kg * g + kb * b;
+        let cb = (b - y) / (2.0 * (1.0 - kb)) + half;
+        let cr = (r - y) / (2.0 * (1.0 - kr)) + half;
+        for (plane, value) in out.iter_mut().zip([y, cb, cr]) {
+            plane.push(value.round().clamp(0.0, max) as u16);
+        }
+    }
+    out.into_iter()
+        .map(|plane| (plane, width, height))
+        .collect()
+}
+
+impl Ffv1 {
+    pub fn new(config: &[u8], (width, height): (usize, usize)) -> Result<Self> {
+        let mut registry = oxideav_core::CodecRegistry::new();
+        oxideav_ffv1::register_codecs(&mut registry);
+        let mut params = oxideav_core::CodecParameters::video(oxideav_core::CodecId::new("ffv1"));
+        params.width = u32::try_from(width).ok();
+        params.height = u32::try_from(height).ok();
+        params.extradata = config.to_vec();
+        let decoder = registry
+            .first_decoder(&params)
+            .map_err(|error| anyhow!(ffv1_error(&error)))?;
+        Ok(Self {
+            decoder,
+            last: None,
+        })
+    }
+
+    pub fn is_rgb(&self) -> bool {
+        self.last.is_some_and(|last| last.kind == Ffv1Kind::Rgb)
+    }
+
+    pub fn is_full_range(&self) -> bool {
+        self.last.is_some_and(|last| last.kind != Ffv1Kind::Yuv)
+    }
+
+    pub fn layout(&self) -> String {
+        let Some(Ffv1Shape {
+            kind,
+            depth,
+            planes: count,
+            luma,
+            chroma,
+        }) = self.last
+        else {
+            return String::new();
+        };
+        let shift = |full: usize, part: usize| (full.div_ceil(part.max(1))).trailing_zeros();
+        let sampling = match kind {
+            Ffv1Kind::Rgb => "RGB",
+            Ffv1Kind::Gray => "grayscale",
+            Ffv1Kind::Yuv => match (shift(luma.0, chroma.0), shift(luma.1, chroma.1)) {
+                (1, 1) => "4:2:0",
+                (1, 0) => "4:2:2",
+                (0, 0) => "4:4:4",
+                (2, 0) => "4:1:1",
+                (2, 2) => "4:1:0",
+                (0, 1) => "4:4:0",
+                _ => "YCbCr",
+            },
+        };
+        let alpha = match kind {
+            Ffv1Kind::Gray => count > 1,
+            _ => count > 3,
+        };
+        format!(
+            "{sampling} {depth}-bit{}",
+            if alpha { " with alpha" } else { "" }
+        )
+    }
+
+    pub fn planes(&mut self, sample: &[u8]) -> Result<Option<Ffv1Planes>, String> {
+        let packet =
+            oxideav_core::Packet::new(0, oxideav_core::TimeBase::new(1, 1), sample.to_vec());
+        self.decoder
+            .send_packet(&packet)
+            .map_err(|error| ffv1_error(&error))?;
+        let frame = match self.decoder.receive_frame() {
+            Ok(oxideav_core::Frame::Video(frame)) => frame,
+            Ok(_) | Err(oxideav_core::Error::NeedMore | oxideav_core::Error::Eof) => {
+                return Ok(None);
+            }
+            Err(error) => return Err(ffv1_error(&error)),
+        };
+        let (rgb, surface, wide) = ffv1_surface(self.decoder.output_pixel_format());
+        let depth = frame
+            .significant_bits()
+            .and_then(|bits| bits.first().copied())
+            .map_or(surface, u32::from);
+        let bytes = if wide { 2 } else { 1 };
+        let planes: Vec<(Vec<u16>, usize, usize)> = frame
+            .image_planes()
+            .iter()
+            .map(|plane| {
+                let width = plane.stride / bytes;
+                let height = plane.data.len() / plane.stride.max(1);
+                let values = if wide {
+                    plane
+                        .data
+                        .as_chunks::<2>()
+                        .0
+                        .iter()
+                        .map(|pair| u16::from_le_bytes(*pair))
+                        .collect()
+                } else {
+                    plane.data.iter().map(|value| u16::from(*value)).collect()
+                };
+                (values, width, height)
+            })
+            .collect();
+        let Some(luma) = planes.first() else {
+            return Err("the frame has no planes".to_owned());
+        };
+        let kind = if rgb {
+            Ffv1Kind::Rgb
+        } else if planes.len() < 3 {
+            Ffv1Kind::Gray
+        } else {
+            Ffv1Kind::Yuv
+        };
+        let chroma = planes
+            .get(1)
+            .map_or((luma.1, luma.2), |plane| (plane.1, plane.2));
+        self.last = Some(Ffv1Shape {
+            kind,
+            depth,
+            planes: planes.len(),
+            luma: (luma.1, luma.2),
+            chroma,
+        });
+        Ok(Some(Ffv1Planes {
+            kind,
+            depth,
+            planes,
+        }))
+    }
+
+    pub fn feed(&mut self, sample: &[u8], index: usize) -> Result<Decoded, String> {
+        let Some(frame) = self.planes(sample)? else {
+            return Ok(Vec::new());
+        };
+        let planes = match frame.kind {
+            Ffv1Kind::Rgb if frame.planes.len() >= 3 => ffv1_rgb_to_yuv(&frame.planes, frame.depth),
+            _ => frame.planes,
+        };
+        let wide: Vec<Plane<'_>> = planes
+            .iter()
+            .map(|(values, width, height)| wide_plane(values, *width, *height))
+            .collect();
+        let chroma =
+            (frame.kind != Ffv1Kind::Gray && wide.len() >= 3).then(|| (&wide[1], &wide[2]));
+        Ok(vec![(
+            picture(wide[0].width, wide[0].height, frame.depth, &wide[0], chroma),
+            index,
+        )])
+    }
+}
+
+fn ffv1_error(error: &oxideav_core::Error) -> String {
+    error.to_string().replace("oxideav-ffv1: ", "")
+}
+
 pub fn dv(sample: &[u8], index: usize) -> Result<(Picture, usize)> {
     let image = super::dv::decode(sample)?;
     let planes: Vec<Plane<'_>> = image

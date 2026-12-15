@@ -138,27 +138,27 @@ Install with `npm i -g kimoyo` or `curl -fsSL https://kimoyo.pulkit.page/install
 - `tone-generator`: Generate a sine, square, sawtooth or triangle tone at any frequency
 - `video-add-audio`: Put an audio file on a video, replacing its sound or mixed with it; the picture is copied
 - `video-adjust`: Change a video's brightness, contrast, saturation and gamma, and re-encode it as H.264
-- `video-compress`: Shrink a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV or uncompressed 4:2:2) by re-encoding it at a lower quality or bitrate, optionally at a smaller size
+- `video-compress`: Shrink a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, uncompressed 4:2:2 or FFV1) by re-encoding it at a lower quality or bitrate, optionally at a smaller size
 - `video-concat`: Join videos end to end losslessly into MP4 or MOV; every file must share the same codecs and encoding settings
-- `video-converter`: Convert a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV or uncompressed 4:2:2 in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS, MPEG-PS or raw DV) to H.264 MP4 or MOV (copying the audio losslessly), AV1 WebM with Opus sound, H.264 or AV1 MKV, or an animated GIF or WebP
-- `video-crop`: Crop a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV or uncompressed 4:2:2) to a rectangle or an aspect ratio (1:1, 9:16, 4:5, 16:9) and re-encode it as H.264 MP4
+- `video-converter`: Convert a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, uncompressed 4:2:2 or FFV1 in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS, MPEG-PS or raw DV) to H.264 MP4 or MOV (copying the audio losslessly), AV1 WebM with Opus sound, H.264 or AV1 MKV, or an animated GIF or WebP
+- `video-crop`: Crop a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, uncompressed 4:2:2 or FFV1) to a rectangle or an aspect ratio (1:1, 9:16, 4:5, 16:9) and re-encode it as H.264 MP4
 - `video-denoise`: Clean up grain and sensor noise in a video with a spatial and temporal denoiser that keeps edges, and re-encode it as H.264
 - `video-fade`: Fade a video's picture in from black and out to black, fade its sound in and out at the sound's own ends, and re-encode it as H.264
 - `video-fps`: Change a video's frame rate by repeating or dropping frames, keeping its length and sound
-- `video-frames`: Save frames of a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV or uncompressed 4:2:2) as PNG, JPEG or WebP images: every N seconds, at given times, or every Nth frame
+- `video-frames`: Save frames of a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, uncompressed 4:2:2 or FFV1) as PNG, JPEG or WebP images: every N seconds, at given times, or every Nth frame
 - `video-inspector`: Show a video's (MP4, MOV, MKV, WebM, AVI, MPEG-TS, MPEG-PS) duration, tracks, codecs, resolution, frame rate, bitrate, rotation and creation time
 - `video-loop`: Repeat a video several times end to end, losslessly into MP4 or MOV
 - `video-mux`: Put one file's picture and another file's sound together without re-encoding either: every packet, its timing, the encoder delay and the end padding are copied as they are
 - `video-remux`: Rewrap a video into MP4 or MOV without re-encoding: H.264 or HEVC from MPEG-TS (.ts, .m2ts, .mts), MKV, WebM or another MP4/MOV, with its audio copied
-- `video-resize`: Scale a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV or uncompressed 4:2:2) to a new width, height or percentage and re-encode it as H.264 MP4
+- `video-resize`: Scale a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, uncompressed 4:2:2 or FFV1) to a new width, height or percentage and re-encode it as H.264 MP4
 - `video-reverse`: Play a video backwards, re-encoded to H.264 MP4, with its sound reversed too
 - `video-rotate`: Rotate or mirror a video losslessly by setting its display matrix (MP4 or MOV output)
 - `video-speed`: Speed up or slow down a video by rescaling its timestamps (MP4 or MOV output); the audio is time-stretched with its pitch kept
 - `video-split`: Split a video into parts of a fixed length or a set number of parts, losslessly into MP4 or MOV
 - `video-stabilize`: Smooth out shaky handheld video: measures the camera's motion, smooths its path and moves each frame back onto it, like FFmpeg's deshake and vidstab
 - `video-subtitles`: Burn SRT or WebVTT captions into a video's picture, or add them as a soft mov_text subtitle track
-- `video-thumbnails`: Make a contact sheet: a grid of evenly spaced frames from a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV or uncompressed 4:2:2), with their times
-- `video-to-gif`: Turn a clip of a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV or uncompressed 4:2:2) into an animated GIF with an optimized palette, dithering and frame differencing
+- `video-thumbnails`: Make a contact sheet: a grid of evenly spaced frames from a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, uncompressed 4:2:2 or FFV1), with their times
+- `video-to-gif`: Turn a clip of a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, uncompressed 4:2:2 or FFV1) into an animated GIF with an optimized palette, dithering and frame differencing
 - `video-trim`: Cut a clip out of a video (MP4, MOV, MKV, WebM, AVI) losslessly into MP4 or MOV, without re-encoding
 - `video-volume`: Make a video's sound louder or quieter; the picture is copied and the audio re-encoded to AAC
 - `video-watermark`: Burn a text or image watermark into every frame of a video

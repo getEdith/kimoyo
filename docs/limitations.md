@@ -15,8 +15,9 @@ MPEG-2,
 MPEG-4 Part 2,
 Apple ProRes,
 Motion JPEG,
-DV
-and uncompressed 4:2:2 (v210, 2vuy) with pure-Rust decoders. It writes H.264 only.
+DV,
+uncompressed 4:2:2 (v210, 2vuy)
+and FFV1 with pure-Rust decoders. It writes H.264 only.
 
 - MPEG-4 Part 2 is decoded in its Simple and Advanced Simple profiles (Xvid, DivX, H.263 short header); the Studio profiles and arbitrary-shaped objects are refused. Motion JPEG is decoded when its frames are baseline or extended 8-bit JPEG; progressive, lossless and 12-bit frames, and interlaced files that store two fields per frame, are refused. DV is decoded at 25 Mb/s 4:1:1 (NTSC DV, DVCPRO), 25 Mb/s 4:2:0 (PAL DV from camcorders) and 50 Mb/s 4:2:2 (DVCPRO 50); DVCPRO HD is refused, and the sound inside DV frames is read only in its 48 kHz 16-bit mode, so other modes show as a track Kimoyo cannot decode. `video-inspector` still reports these tracks.
 - H.264 with separate colour planes (4:4:4 coded as three monochrome pictures) is not decoded; regular High 4:4:4 Predictive, including lossless, is. HEVC 4:2:2 and monochrome HEVC are not decoded either.
