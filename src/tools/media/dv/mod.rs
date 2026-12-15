@@ -54,9 +54,9 @@ const CLASS_OFFSET: [usize; 4] = [0, 3, 6, 5];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Sampling {
-    FourOneOne,
-    FourTwoZero,
-    FourTwoTwo,
+    Yuv411,
+    Yuv420,
+    Yuv422,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -74,23 +74,23 @@ impl Format {
 
     pub fn chroma_width(&self) -> usize {
         match self.sampling {
-            Sampling::FourOneOne => WIDTH / 4,
-            Sampling::FourTwoZero | Sampling::FourTwoTwo => WIDTH / 2,
+            Sampling::Yuv411 => WIDTH / 4,
+            Sampling::Yuv420 | Sampling::Yuv422 => WIDTH / 2,
         }
     }
 
     pub fn chroma_height(&self) -> usize {
         match self.sampling {
-            Sampling::FourTwoZero => self.height / 2,
-            Sampling::FourOneOne | Sampling::FourTwoTwo => self.height,
+            Sampling::Yuv420 => self.height / 2,
+            Sampling::Yuv411 | Sampling::Yuv422 => self.height,
         }
     }
 
     pub fn name(&self) -> &'static str {
         match (self.sampling, self.sequences) {
-            (Sampling::FourTwoTwo, _) => "DVCPRO 50",
-            (Sampling::FourOneOne, 10) | (Sampling::FourTwoZero, _) => "DV",
-            (Sampling::FourOneOne, _) => "DVCPRO",
+            (Sampling::Yuv422, _) => "DVCPRO 50",
+            (Sampling::Yuv411, 10) | (Sampling::Yuv420, _) => "DV",
+            (Sampling::Yuv411, _) => "DVCPRO",
         }
     }
 }
@@ -129,20 +129,20 @@ pub fn format(frame: &[u8]) -> Result<Format> {
         .get(channel..channel + 2)
         .is_some_and(|id| id[0] >> 5 == 0 && id[1] & 8 != 0);
     let sampling = match signal_type(frame) {
-        Some(4) => Sampling::FourTwoTwo,
-        Some(0) | None if second_channel => Sampling::FourTwoTwo,
-        Some(0) | None => Sampling::FourOneOne,
+        Some(4) => Sampling::Yuv422,
+        Some(0) | None if second_channel => Sampling::Yuv422,
+        Some(0) | None => Sampling::Yuv411,
         Some(_) => bail!("the video is DVCPRO HD, which Kimoyo does not decode yet"),
     };
     let sampling =
-        if sampling == Sampling::FourOneOne && sequences == 12 && frame[4].trailing_zeros() >= 3 {
-            Sampling::FourTwoZero
+        if sampling == Sampling::Yuv411 && sequences == 12 && frame[4].trailing_zeros() >= 3 {
+            Sampling::Yuv420
         } else {
             sampling
         };
     let channels = match sampling {
-        Sampling::FourOneOne | Sampling::FourTwoZero => 1,
-        Sampling::FourTwoTwo => 2,
+        Sampling::Yuv411 | Sampling::Yuv420 => 1,
+        Sampling::Yuv422 => 2,
     };
     Ok(Format {
         height,
@@ -295,8 +295,8 @@ fn decode_segment(
     sampling: Sampling,
 ) -> Vec<(usize, Vec<(usize, Block)>)> {
     let areas: &[usize] = match sampling {
-        Sampling::FourOneOne | Sampling::FourTwoZero => &[0, 1, 2, 3, 4, 5],
-        Sampling::FourTwoTwo => &[0, 2, 4, 5],
+        Sampling::Yuv411 | Sampling::Yuv420 => &[0, 1, 2, 3, 4, 5],
+        Sampling::Yuv422 => &[0, 2, 4, 5],
     };
     let mut macroblocks: Vec<(usize, Vec<(usize, Block)>)> = offsets
         .iter()
@@ -391,7 +391,7 @@ fn place(
         .map(|(_, block)| idct::inverse(&block.coefficients(quantizer), block.interlaced))
         .collect();
     match sampling {
-        Sampling::FourTwoTwo => {
+        Sampling::Yuv422 => {
             let column = target.k / 3;
             let row = if column.is_multiple_of(2) {
                 target.k % 3
@@ -405,7 +405,7 @@ fn place(
             put(&mut planes[2], x / 2, y, &pixels[2]);
             put(&mut planes[1], x / 2, y, &pixels[3]);
         }
-        Sampling::FourTwoZero => {
+        Sampling::Yuv420 => {
             let column = target.k / 3;
             let row = if column.is_multiple_of(2) {
                 target.k % 3
@@ -421,7 +421,7 @@ fn place(
             put(&mut planes[2], x / 2, y / 2, &pixels[4]);
             put(&mut planes[1], x / 2, y / 2, &pixels[5]);
         }
-        Sampling::FourOneOne if target.column == 4 && target.k >= 24 => {
+        Sampling::Yuv411 if target.column == 4 && target.k >= 24 => {
             let (x, y) = (704, target.row * 48 + (target.k - 24) * 16);
             put(&mut planes[0], x, y, &pixels[0]);
             put(&mut planes[0], x + 8, y, &pixels[1]);
@@ -430,7 +430,7 @@ fn place(
             put_strip(&mut planes[2], x / 4, y, &pixels[4]);
             put_strip(&mut planes[1], x / 4, y, &pixels[5]);
         }
-        Sampling::FourOneOne => {
+        Sampling::Yuv411 => {
             let (column, row) = if target.column % 2 == 1 && target.k < 3 {
                 (0, 3 + target.k)
             } else {
@@ -472,8 +472,8 @@ pub fn decode(frame: &[u8]) -> Result<Image> {
         plane(chroma, chroma_height, 128),
     ];
     let scale = match format.sampling {
-        Sampling::FourOneOne | Sampling::FourTwoZero => 1,
-        Sampling::FourTwoTwo => 2,
+        Sampling::Yuv411 | Sampling::Yuv420 => 1,
+        Sampling::Yuv422 => 2,
     };
     let rows = format.sequences * scale;
     for channel in 0..format.channels {

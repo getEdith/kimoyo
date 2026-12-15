@@ -173,7 +173,7 @@ fn dvcpro_hd_is_refused_by_name() {
 fn pal_consumer_dv_puts_every_block_where_its_value_says() {
     let frames = packed("tiny-dv-pal-layout.dv");
     let format = dv::format(&frames).unwrap();
-    assert_eq!(format.sampling, dv::Sampling::FourTwoZero);
+    assert_eq!(format.sampling, dv::Sampling::Yuv420);
     let decoded: Vec<dv::Image> = frames
         .chunks(format.frame_size())
         .map(|frame| dv::decode(frame).unwrap())
