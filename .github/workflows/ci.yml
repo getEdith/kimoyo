@@ -190,7 +190,7 @@ jobs:
         run: |
           install -m 755 dev/kimoyo "$KIMOYO_INSTALL_DIR/kimoyo"
           "$KIMOYO_INSTALL_DIR/kimoyo" update --check --json | tee update.json
-          jq -e '.method == "standalone" and .status == "up_to_date"' update.json
+          scripts/update-check.sh update.json standalone
       - name: PowerShell installer
         if: runner.os == 'Windows'
         shell: powershell
@@ -203,7 +203,8 @@ jobs:
           Copy-Item -Force dev\kimoyo.exe "$env:KIMOYO_INSTALL_DIR\kimoyo.exe"
           $update = & "$env:KIMOYO_INSTALL_DIR\kimoyo.exe" update --check --json | ConvertFrom-Json
           $update | Format-List
-          if ($update.method -ne 'standalone' -or $update.status -ne 'up_to_date') { exit 1 }
+          $fresh = $update.status -eq 'up_to_date' -or ($env:GITHUB_EVENT_NAME -eq 'pull_request' -and $update.status -eq 'available' -and [version]$update.latest_version -gt [version]$update.current_version)
+          if ($update.method -ne 'standalone' -or -not $fresh) { exit 1 }
 
   packages:
     name: Linux packages and repositories
@@ -260,7 +261,7 @@ jobs:
           docker build --platform linux/amd64 -t kimoyo-dev -f packaging/docker/Dockerfile image
           test "$(echo Hello World | docker run --rm -i kimoyo-dev kebab-case)" = hello-world
           docker run --rm kimoyo-dev update --check --json | tee update.json
-          jq -e '.method == "docker" and .status == "up_to_date"' update.json
+          scripts/update-check.sh update.json docker
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: manifests
@@ -275,6 +276,11 @@ jobs:
     needs: packages
     runs-on: macos-latest
     steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/update-check.sh
+          sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
         with:
           name: manifests
@@ -297,7 +303,7 @@ jobs:
           chmod u+w "$installed"
           install -m 755 dev/kimoyo "$installed"
           kimoyo update --check --json | tee update.json
-          jq -e '.method == "homebrew" and .status == "up_to_date"' update.json
+          scripts/update-check.sh update.json homebrew
           kimoyo update
 
   snap:
@@ -320,7 +326,7 @@ jobs:
           kimoyo --version
           test "$(echo Hello World | kimoyo kebab-case)" = hello-world
           kimoyo update --check --json | tee update.json
-          jq -e '.method == "snap" and .status == "up_to_date"' update.json
+          scripts/update-check.sh update.json snap
 
   python:
     name: Python wheels
@@ -351,7 +357,7 @@ jobs:
           cp dev/kimoyo devbin/kimoyo-linux-x86_64
           python3 scripts/build-wheels.py "$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)" devbin devwheel --only kimoyo-linux-x86_64
           wheel="$(ls devwheel/*.whl)"
-          expect() { jq -e --arg slug "$1" '.method == $slug and .status == "up_to_date"' "$2"; }
+          expect() { scripts/update-check.sh "$2" "$1"; }
           uvx --from "$wheel" kimoyo update --check --json > uvx.json && expect uvx uvx.json
           uv tool install "$wheel" && kimoyo update --check --json > uv-tool.json && expect uv-tool uv-tool.json
           uv tool uninstall kimoyo
@@ -384,7 +390,8 @@ jobs:
           Copy-Item -Force dev\kimoyo.exe "$HOME\scoop\apps\kimoyo\current\kimoyo.exe"
           $update = kimoyo update --check --json | ConvertFrom-Json
           $update | Format-List
-          if ($update.method -ne 'scoop' -or $update.status -ne 'up_to_date') { exit 1 }
+          $fresh = $update.status -eq 'up_to_date' -or ($env:GITHUB_EVENT_NAME -eq 'pull_request' -and $update.status -eq 'available' -and [version]$update.latest_version -gt [version]$update.current_version)
+          if ($update.method -ne 'scoop' -or -not $fresh) { exit 1 }
       - name: Validate the WinGet manifests
         shell: pwsh
         run: |
@@ -408,7 +415,8 @@ jobs:
           Copy-Item -Force dev\kimoyo.exe "$env:ChocolateyInstall\lib\kimoyo\tools\kimoyo.exe"
           $update = kimoyo update --check --json | ConvertFrom-Json
           $update | Format-List
-          if ($update.method -ne 'chocolatey' -or $update.status -ne 'up_to_date') { exit 1 }
+          $fresh = $update.status -eq 'up_to_date' -or ($env:GITHUB_EVENT_NAME -eq 'pull_request' -and $update.status -eq 'available' -and [version]$update.latest_version -gt [version]$update.current_version)
+          if ($update.method -ne 'chocolatey' -or -not $fresh) { exit 1 }
 
   test:
     name: Test (${{ matrix.os }})

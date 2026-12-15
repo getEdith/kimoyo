@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 import json
 import math
+import os
+import platform
 import re
+import shutil
+import statistics
 import subprocess
 import sys
 import time
@@ -43,6 +47,22 @@ CLIPS = {
 KIMOYO_POINTS = ["best", "high", "medium", "low"]
 FFMPEG_POINTS = [18, 22, 26, 31]
 
+BENCH_CRF = 26
+BENCH_RUNS = 3
+BENCH_CLIPS = {
+    "screen-chrome": (
+        30,
+        30,
+        "color=c=0xf5f5f7:s=3344x1962:r=30,"
+        "drawbox=x=0:y=0:w=3344:h=96:color=0x2b2b2e:t=fill,"
+        "drawbox=x=0:y=96:w=520:h=1866:color=0xe8e8ec:t=fill,"
+        "drawbox=x=600:y=180:w=1100:h=40:color=0x9a9aa0:t=fill,"
+        "drawbox=x=600:y=260:w=1500:h=24:color=0xc4c4c8:t=fill,"
+        "drawbox=x=600:y=310:w=1400:h=24:color=0xc4c4c8:t=fill,"
+        "drawbox=x='800+600*sin(t/3)':y='900+300*cos(t/2)':w=48:h=48:color=0x1f6feb:t=fill",
+    ),
+}
+
 
 def usage():
     sys.stderr.write(
@@ -50,6 +70,7 @@ def usage():
         "  scripts/quality.py corpus <dir>\n"
         "  scripts/quality.py sweep <dir> <log.jsonl> <label> <kimoyo binary | ffmpeg> [clip ...]\n"
         "  scripts/quality.py bdrate <reference label> <log.jsonl> [log.jsonl ...]\n"
+        "  scripts/quality.py bench <dir> <kimoyo binary> <report.json>\n"
     )
     sys.exit(2)
 
@@ -72,6 +93,106 @@ def corpus(directory):
             str(target),
         ])
         print(f"{name}: {target.stat().st_size} bytes")
+
+
+def bench_corpus(directory):
+    corpus(directory)
+    encoders = subprocess.run(["ffmpeg", "-hide_banner", "-encoders"], capture_output=True, text=True).stdout
+    for name, (seconds, rate, source) in BENCH_CLIPS.items():
+        target = directory / f"{name}.mp4"
+        if target.exists():
+            continue
+        if "h264_videotoolbox" in encoders:
+            codec = ["-c:v", "h264_videotoolbox", "-profile:v", "baseline", "-b:v", "2M", "-realtime", "1"]
+        else:
+            codec = ["-c:v", "libx264", "-profile:v", "baseline", "-b:v", "2M", "-preset", "veryfast"]
+        run([
+            "ffmpeg", "-v", "error", "-nostdin", "-y",
+            "-f", "lavfi", "-i", source,
+            "-t", str(seconds), "-r", str(rate), *codec, "-g", str(rate * 10), "-pix_fmt", "yuv420p",
+            str(target),
+        ])
+        print(f"{name}: {target.stat().st_size} bytes")
+
+
+def ssim(encoded, source):
+    result = subprocess.run(
+        ["ffmpeg", "-nostdin", "-i", str(encoded), "-i", str(source), "-lavfi", "ssim", "-f", "null", "-"],
+        capture_output=True, text=True, check=True,
+    )
+    found = re.findall(r"All:([0-9.]+)", result.stderr)
+    if not found:
+        raise SystemExit(f"no SSIM for {encoded}")
+    return float(found[-1])
+
+
+def measured(command):
+    darwin = platform.system() == "Darwin"
+    started = time.monotonic()
+    result = subprocess.run(
+        ["/usr/bin/time", "-l" if darwin else "-v", *command],
+        stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+    )
+    seconds = time.monotonic() - started
+    if result.returncode != 0:
+        raise SystemExit(f"{command[0]} failed: {result.stderr.strip()[-400:]}")
+    if darwin:
+        peak = int(re.search(r"(\d+)\s+maximum resident set size", result.stderr).group(1))
+    else:
+        peak = int(re.search(r"Maximum resident set size \(kbytes\): (\d+)", result.stderr).group(1)) * 1024
+    return seconds, peak
+
+
+def bench(directory, kimoyo, report):
+    if shutil.which("ffmpeg") is None:
+        raise SystemExit("bench needs ffmpeg on PATH")
+    bench_corpus(directory)
+    output = directory / ".bench.mp4"
+    encoders = {
+        "kimoyo": lambda source: [kimoyo, "video-compress", str(source), "--output", str(output), "--overwrite"],
+        "ffmpeg": lambda source: [
+            "ffmpeg", "-v", "error", "-nostdin", "-y", "-i", str(source),
+            "-c:v", "libx264", "-preset", "medium", "-crf", str(BENCH_CRF), "-pix_fmt", "yuv420p", str(output),
+        ],
+    }
+    rows = []
+    for clip in [*CLIPS, *BENCH_CLIPS]:
+        source = directory / f"{clip}.mp4"
+        for label, command in encoders.items():
+            runs = [measured(command(source)) for _ in range(BENCH_RUNS)]
+            row = {
+                "clip": clip,
+                "encoder": label,
+                "seconds": round(statistics.median(seconds for seconds, _ in runs), 2),
+                "peak_bytes": max(peak for _, peak in runs),
+                "bytes": output.stat().st_size,
+                "psnr": round(psnr(output, source), 2),
+                "ssim": round(ssim(output, source), 4),
+            }
+            rows.append(row)
+            print(
+                f"{clip} {label}: {row['seconds']} s, {row['peak_bytes'] / 2**20:.0f} MiB peak, "
+                f"{row['bytes']} bytes, {row['psnr']} dB, SSIM {row['ssim']}",
+                file=sys.stderr,
+            )
+    output.unlink(missing_ok=True)
+    machine = f"{platform.system()} {platform.machine()}, {os.cpu_count()} cores"
+    report.write_text(json.dumps({"machine": machine, "crf": BENCH_CRF, "runs": BENCH_RUNS, "rows": rows}, indent=2) + "\n")
+    table(rows)
+
+
+def size(count):
+    return f"{count / 1e6:.2f} MB" if count >= 1e6 else f"{count / 1e3:.0f} KB"
+
+
+def table(rows):
+    print("| Clip | Encoder | Time | Peak memory | Size | PSNR | SSIM |")
+    print("| --- | --- | --- | --- | --- | --- | --- |")
+    for row in rows:
+        print(
+            f"| {row['clip']} | {row['encoder']} | {row['seconds']:.1f} s | {row['peak_bytes'] / 2**20:.0f} MiB "
+            f"| {size(row['bytes'])} | {row['psnr']:.2f} dB | {row['ssim']:.4f} |"
+        )
 
 
 def psnr(encoded, source):
@@ -183,6 +304,8 @@ def main():
         sweep(Path(sys.argv[2]), Path(sys.argv[3]), sys.argv[4], sys.argv[5], sys.argv[6:])
     elif command == "bdrate" and len(sys.argv) >= 4:
         bdrate(sys.argv[2], [Path(path) for path in sys.argv[3:]])
+    elif command == "bench" and len(sys.argv) == 5:
+        bench(Path(sys.argv[2]), sys.argv[3], Path(sys.argv[4]))
     else:
         usage()
 

@@ -21,7 +21,7 @@ run() {
   fi
   docker run --rm --network host --platform linux/amd64 "${mounts[@]}" "$image" sh -euc "$setup && $check && $update"
   if [ -n "$dev" ]; then
-    jq -e --arg slug "$slug" '.method == $slug and .status == "up_to_date"' "$out/update.json"
+    "$(dirname "$0")/update-check.sh" "$out/update.json" "$slug"
   fi
   rm -rf "$out"
 }

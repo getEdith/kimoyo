@@ -17,7 +17,7 @@ run ubuntu:22.04 apt "$apt_setup"
 rpm_setup="curl -fsSL $base/rpm/kimoyo.repo -o /etc/yum.repos.d/kimoyo.repo && dnf install -y -q kimoyo"
 run fedora:latest dnf "$rpm_setup"
 run rockylinux:9 dnf "$rpm_setup"
-run opensuse/leap:15.6 zypper "zypper -q --non-interactive --gpg-auto-import-keys addrepo $base/rpm/kimoyo.repo && zypper -q --non-interactive --gpg-auto-import-keys install kimoyo"
+run opensuse/leap:15.6 zypper "zypper -q --non-interactive modifyrepo --disable --all && zypper -q --non-interactive --gpg-auto-import-keys addrepo $base/rpm/kimoyo.repo && zypper -q --non-interactive --gpg-auto-import-keys install kimoyo"
 
 run alpine:latest apk "wget -qO /etc/apk/keys/kimoyo.rsa.pub $base/apk/kimoyo.rsa.pub
 echo $base/apk >>/etc/apk/repositories

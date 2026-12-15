@@ -75,6 +75,34 @@ printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | target/release/
 
 The second command prints the size of the compact tool list in bytes.
 
+## Video compression against ffmpeg (Kimoyo 0.6.34)
+
+`scripts/quality.py bench` compares `video-compress` at its default settings with ffmpeg's libx264 at `-preset medium -crf 26`, the CRF that matches Kimoyo's default quality in the [quality harness](https://github.com/getEdith/kimoyo/blob/main/scripts/quality.py) sweep. It encodes the five synthetic clips that harness uses (a static screen, a fast scroll, camera motion with light and heavy grain, and an animation, each 10 seconds of 1080p or 720p at 25 fps) plus a 30-second 3344x1962 screen recording made the way a browser records one (H.264 Baseline). For each clip and encoder it reports the median wall time of 3 runs, the peak resident memory, the output size, and PSNR and SSIM against the source, as a Markdown table on standard output and JSON in the report file:
+
+```bash
+cargo build --release
+python3 scripts/quality.py bench /tmp/kimoyo-bench target/release/kimoyo /tmp/kimoyo-bench.json
+```
+
+It needs ffmpeg on `PATH` to make the clips, run the comparison and score both outputs. On macOS the browser-style clip is encoded with VideoToolbox, as a browser would; elsewhere libx264 Baseline stands in.
+
+Kimoyo 0.6.34 on an idle Apple M4 Pro (14 cores, 24 GB) against ffmpeg 9.1 with libx264, median of 3 runs:
+
+| Clip | Encoder | Time | Peak memory | Size | PSNR | SSIM |
+| --- | --- | --- | --- | --- | --- | --- |
+| screen-static | kimoyo | 0.9 s | 132 MiB | 25 KB | 52.94 dB | 0.9974 |
+| screen-static | ffmpeg | 0.3 s | 894 MiB | 27 KB | 51.91 dB | 0.9974 |
+| screen-scroll | kimoyo | 2.6 s | 150 MiB | 435 KB | 47.72 dB | 0.9948 |
+| screen-scroll | ffmpeg | 0.6 s | 890 MiB | 564 KB | 49.92 dB | 0.9985 |
+| camera-motion | kimoyo | 8.9 s | 173 MiB | 4.79 MB | 44.37 dB | 0.9875 |
+| camera-motion | ffmpeg | 2.3 s | 947 MiB | 1.95 MB | 43.45 dB | 0.9870 |
+| camera-grain | kimoyo | 51.3 s | 178 MiB | 13.19 MB | 33.99 dB | 0.7865 |
+| camera-grain | ffmpeg | 3.8 s | 990 MiB | 4.99 MB | 33.96 dB | 0.7701 |
+| animation | kimoyo | 6.0 s | 81 MiB | 5.69 MB | 38.49 dB | 0.9823 |
+| animation | ffmpeg | 1.1 s | 463 MiB | 4.17 MB | 37.84 dB | 0.9854 |
+| screen-chrome | kimoyo | 4.9 s | 959 MiB | 194 KB | 59.85 dB | 0.9999 |
+| screen-chrome | ffmpeg | 4.9 s | 2649 MiB | 199 KB | 65.26 dB | 0.9999 |
+
 ## Reading the numbers
 
 - Results depend on the machine, the disk and the input files. Compare runs on the same machine, and expect absolute numbers to differ on yours.
