@@ -131,7 +131,7 @@ pub fn adts(data: &[u8]) -> Option<Adts> {
         | (usize::from(header[4]) << 3)
         | usize::from(header[5] >> 5);
     let size = if header[1] & 1 == 0 { 9 } else { 7 };
-    (length > size && header[6] & 3 == 0).then_some(Adts {
+    (length > size && header[6].trailing_zeros() >= 2).then_some(Adts {
         header: size,
         length,
         profile: header[2] >> 6,
@@ -200,7 +200,7 @@ fn read_up_to<R: Read>(reader: &mut R, buffer: &mut [u8]) -> io::Result<usize> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Picture {
     pub offset: u64,
-    pub picture_at: u64,
+    pub header_at: u64,
     pub size: u32,
     pub intra: bool,
 }
@@ -222,14 +222,14 @@ pub fn mpeg_video_units<R: Read>(reader: &mut R) -> io::Result<Vec<Picture>> {
     let mut in_slices = false;
     let mut first_field: Option<bool> = None;
     let mut awaiting_structure = false;
-    let mut close = |end: u64,
-                     start: &mut Option<u64>,
-                     picture: &mut Option<(u64, bool)>,
-                     out: &mut Vec<Picture>| {
+    let close = |end: u64,
+                 start: &mut Option<u64>,
+                 picture: &mut Option<(u64, bool)>,
+                 out: &mut Vec<Picture>| {
         if let (Some(begin), Some((at, intra))) = (*start, *picture) {
             out.push(Picture {
                 offset: begin,
-                picture_at: at,
+                header_at: at,
                 size: (end - begin) as u32,
                 intra,
             });
@@ -334,7 +334,7 @@ pub fn unwrap(times: &[Option<u64>]) -> Vec<Option<i64>> {
                 value -= WRAP;
             }
             let delta = value - last;
-            if delta < -BACKWARD_LIMIT || delta > FORWARD_LIMIT {
+            if !(-BACKWARD_LIMIT..=FORWARD_LIMIT).contains(&delta) {
                 let shift = last + step - value;
                 offset += shift;
                 value += shift;

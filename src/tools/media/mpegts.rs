@@ -40,7 +40,7 @@ pub struct Packet<'a> {
     pub payload: &'a [u8],
     pub random_access: bool,
     pub discontinuity: bool,
-    pub scrambled: bool,
+    pub scrambling: u8,
 }
 
 pub fn packet(data: &[u8]) -> Option<Packet<'_>> {
@@ -74,7 +74,7 @@ pub fn packet(data: &[u8]) -> Option<Packet<'_>> {
         payload,
         random_access,
         discontinuity,
-        scrambled: data[3] & 0xc0 != 0,
+        scrambling: data[3] >> 6,
     })
 }
 
@@ -204,8 +204,6 @@ pub struct Elementary {
 #[derive(Clone, Debug, Default)]
 pub struct Program {
     pub number: u16,
-    pub pmt_pid: u16,
-    pub pcr_pid: u16,
     pub streams: Vec<Elementary>,
 }
 
@@ -252,7 +250,9 @@ fn section_body(section: &[u8], table: u8) -> Option<&[u8]> {
 fn parse_pat(section: &[u8]) -> Option<Vec<(u16, u16)>> {
     let body = section_body(section, 0)?;
     Some(
-        body.chunks_exact(4)
+        body.as_chunks::<4>()
+            .0
+            .iter()
             .map(|entry| {
                 (
                     u16::from_be_bytes([entry[0], entry[1]]),
@@ -277,9 +277,8 @@ fn descriptors(mut data: &[u8]) -> Vec<(u8, Vec<u8>)> {
     out
 }
 
-fn parse_pmt(section: &[u8], number: u16, pmt_pid: u16) -> Option<Program> {
+fn parse_pmt(section: &[u8], number: u16) -> Option<Program> {
     let body = section_body(section, 2)?;
-    let pcr_pid = (u16::from(body.first()? & 0x1f) << 8) | u16::from(*body.get(1)?);
     let info = usize::from(u16::from_be_bytes([*body.get(2)?, *body.get(3)?]) & 0x0fff);
     let mut rest = body.get(4 + info..)?;
     let mut streams = Vec::new();
@@ -297,12 +296,7 @@ fn parse_pmt(section: &[u8], number: u16, pmt_pid: u16) -> Option<Program> {
         });
         rest = &rest[5 + length..];
     }
-    Some(Program {
-        number,
-        pmt_pid,
-        pcr_pid,
-        streams,
-    })
+    Some(Program { number, streams })
 }
 
 pub struct Scan {
@@ -376,7 +370,7 @@ pub fn scan(path: &Path) -> Result<Scan> {
                 }
             } else if let Some(&number) = pmt_pids.get(&packet.pid) {
                 if !programs.iter().any(|program| program.number == number) {
-                    if let Some(program) = parse_pmt(&section, number, packet.pid) {
+                    if let Some(program) = parse_pmt(&section, number) {
                         programs.push(program);
                     }
                 }
@@ -393,7 +387,7 @@ pub fn scan(path: &Path) -> Result<Scan> {
         if !fresh_payload(&mut state.counter, &packet) {
             continue;
         }
-        if packet.scrambled {
+        if packet.scrambling != 0 {
             scrambled = true;
             continue;
         }
@@ -485,10 +479,6 @@ impl View {
         Ok(view)
     }
 
-    pub fn len(&self) -> u64 {
-        self.length
-    }
-
     fn restart(&mut self, target: u64) -> io::Result<()> {
         let mark = self
             .units
@@ -523,7 +513,7 @@ impl View {
             };
             if packet.pid != self.pid
                 || !fresh_payload(&mut self.counter, &packet)
-                || packet.scrambled
+                || packet.scrambling != 0
             {
                 continue;
             }

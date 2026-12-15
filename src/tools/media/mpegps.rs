@@ -42,7 +42,6 @@ pub struct StreamIndex {
 }
 
 pub struct Scan {
-    pub mpeg2: bool,
     pub order: Vec<StreamKey>,
     pub streams: HashMap<StreamKey, StreamIndex>,
 }
@@ -119,7 +118,6 @@ pub fn scan(path: &Path) -> Result<Scan> {
     let mut file = BufReader::with_capacity(1 << 20, file);
     let mut streams: HashMap<StreamKey, StreamIndex> = HashMap::new();
     let mut order = Vec::new();
-    let mut mpeg2 = false;
     let mut position = 0u64;
     let mut head = [0u8; 6];
     let mut body = Vec::new();
@@ -147,7 +145,6 @@ pub fn scan(path: &Path) -> Result<Scan> {
                 break;
             }
             if pack[4] & 0xc0 == 0x40 {
-                mpeg2 = true;
                 position += 14 + u64::from(pack[13] & 7);
             } else {
                 position += 12;
@@ -213,11 +210,7 @@ pub fn scan(path: &Path) -> Result<Scan> {
         });
         index.length += u64::from(piece_length);
     }
-    Ok(Scan {
-        mpeg2,
-        order,
-        streams,
-    })
+    Ok(Scan { order, streams })
 }
 
 fn read_full(reader: &mut impl Read, buffer: &mut [u8]) -> io::Result<usize> {
@@ -252,10 +245,6 @@ impl View {
             within: 0,
             at: None,
         })
-    }
-
-    pub fn len(&self) -> u64 {
-        self.length
     }
 }
 

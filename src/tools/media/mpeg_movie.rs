@@ -190,27 +190,24 @@ fn edit_for(first: i64, start: i64, delay: i64, total: u64, timescale: u32) -> E
 fn video_track(path: &Path, input: Input) -> Result<Option<Built>> {
     let marks = input.source.marks();
     let mut frames: Vec<(u64, u32, u64, bool)> = Vec::new();
-    match input.codec {
-        Codec::MpegVideo => {
-            let mut reader = input.source.open(path)?;
-            for picture in mpeg_frames::mpeg_video_units(&mut reader)? {
-                frames.push((
-                    picture.offset,
-                    picture.size,
-                    picture.picture_at,
-                    picture.intra,
-                ));
-            }
+    if input.codec == Codec::MpegVideo {
+        let mut reader = input.source.open(path)?;
+        for picture in mpeg_frames::mpeg_video_units(&mut reader)? {
+            frames.push((
+                picture.offset,
+                picture.size,
+                picture.header_at,
+                picture.intra,
+            ));
         }
-        _ => {
-            let length = input.source.length();
-            let flags = input.source.random_access();
-            let flagged = flags.iter().any(|flag| *flag);
-            for (index, (vpos, _)) in marks.iter().enumerate() {
-                let end = marks.get(index + 1).map_or(length, |next| next.0);
-                if end > *vpos {
-                    frames.push((*vpos, (end - vpos) as u32, *vpos, flags[index] || !flagged));
-                }
+    } else {
+        let length = input.source.length();
+        let flags = input.source.random_access();
+        let flagged = flags.iter().any(|flag| *flag);
+        for (index, (vpos, _)) in marks.iter().enumerate() {
+            let end = marks.get(index + 1).map_or(length, |next| next.0);
+            if end > *vpos {
+                frames.push((*vpos, (end - vpos) as u32, *vpos, flags[index] || !flagged));
             }
         }
     }
@@ -374,140 +371,136 @@ fn audio_track(path: &Path, input: Input) -> Result<Option<Built>> {
     };
     let marks = input.source.marks();
     let mut layer_label = input.label;
-    let (entry, rate, pcm_frame, samples) = match codec {
-        Codec::Lpcm(info) => {
-            let bits = info[1] >> 6;
-            if bits != 0 {
-                return Ok(None);
-            }
-            let rate = if (info[1] >> 4) & 3 == 1 {
-                96_000
-            } else {
-                48_000
-            };
-            let channels = u16::from(info[1] & 7) + 1;
-            let frame = u32::from(channels) * 2;
-            let length = input.source.length();
-            let samples: Vec<Sample> = marks
-                .iter()
-                .enumerate()
-                .filter_map(|(index, (vpos, _))| {
-                    let end = marks.get(index + 1).map_or(length, |next| next.0);
-                    let size = ((end - vpos) as u32 / frame) * frame;
-                    (size > 0).then_some(Sample {
-                        offset: *vpos,
-                        size,
-                        duration: size / frame,
-                        cts: 0,
-                        sync: true,
-                    })
-                })
-                .collect();
-            (
-                Entry::Audio {
-                    codec: *b"twos",
-                    channels,
-                    rate,
-                    bits: 16,
-                    config: None,
-                },
-                rate,
-                Some(frame),
-                samples,
-            )
+    let (entry, rate, pcm_frame, samples) = if let Codec::Lpcm(info) = codec {
+        let bits = info[1] >> 6;
+        if bits != 0 {
+            return Ok(None);
         }
-        _ => {
-            let Some(first) = frames.first() else {
-                return Ok(None);
-            };
-            let head = peek(path, &input.source, first.offset, first.size as usize)?;
-            let (entry, per_frame, rate) = match codec {
-                Codec::MpegAudio => {
-                    let Some(info) = mpeg_frames::mpeg_audio(&head) else {
-                        return Ok(None);
-                    };
-                    let object = if info.mpeg1 { 0x6b } else { 0x69 };
-                    layer_label = ["MP1", "MP2", "MP3"][usize::from(info.layer - 1)];
-                    (
-                        Entry::Audio {
-                            codec: *b"mp4a",
-                            channels: info.channels,
-                            rate: info.rate,
-                            bits: 16,
-                            config: Some((*b"esds", synth::esds(object, 5, &[]))),
-                        },
-                        info.samples,
-                        info.rate,
-                    )
-                }
-                Codec::Aac => {
-                    let Some(info) = mpeg_frames::adts(&head) else {
-                        return Ok(None);
-                    };
-                    (
-                        Entry::Audio {
-                            codec: *b"mp4a",
-                            channels: u16::from(info.channels.max(1)),
-                            rate: info.rate(),
-                            bits: 16,
-                            config: Some((
-                                *b"esds",
-                                synth::esds(0x40, 5, &info.audio_specific_config()),
-                            )),
-                        },
-                        1024,
-                        info.rate(),
-                    )
-                }
-                _ => {
-                    let Some((rate, eac3)) = super::ac3::stream_info(&head) else {
-                        return Ok(None);
-                    };
-                    let per_frame = if eac3 {
-                        match (head.get(4).map_or(3, |byte| (byte >> 4) & 3), head[4] >> 6) {
-                            (_, 3) => 1536,
-                            (blocks, _) => [256, 512, 768, 1536][usize::from(blocks)],
-                        }
-                    } else {
-                        1536
-                    };
-                    let config = if eac3 {
-                        dec3(&head, f64::from(rate) / f64::from(per_frame))
-                            .map(|body| (*b"dec3", body))
-                    } else {
-                        dac3(&head).map(|body| (*b"dac3", body))
-                    };
-                    let (acmod, lfeon) = if eac3 {
-                        eac3_layout(&head)
-                    } else {
-                        ac3_layout(&head)
-                    }
-                    .unwrap_or((2, 0));
-                    (
-                        Entry::Audio {
-                            codec: if eac3 { *b"ec-3" } else { *b"ac-3" },
-                            channels: ac3_channels(acmod, lfeon),
-                            rate,
-                            bits: 16,
-                            config,
-                        },
-                        per_frame,
-                        rate,
-                    )
-                }
-            };
-            let samples = frames
-                .iter()
-                .map(|frame| Sample {
-                    offset: frame.offset + u64::from(frame.header),
-                    size: frame.size - frame.header,
-                    duration: per_frame,
+        let rate = if (info[1] >> 4) & 3 == 1 {
+            96_000
+        } else {
+            48_000
+        };
+        let channels = u16::from(info[1] & 7) + 1;
+        let frame = u32::from(channels) * 2;
+        let length = input.source.length();
+        let samples: Vec<Sample> = marks
+            .iter()
+            .enumerate()
+            .filter_map(|(index, (vpos, _))| {
+                let end = marks.get(index + 1).map_or(length, |next| next.0);
+                let size = ((end - vpos) as u32 / frame) * frame;
+                (size > 0).then_some(Sample {
+                    offset: *vpos,
+                    size,
+                    duration: size / frame,
                     cts: 0,
                     sync: true,
                 })
-                .collect();
-            (entry, rate, None, samples)
-        }
+            })
+            .collect();
+        (
+            Entry::Audio {
+                codec: *b"twos",
+                channels,
+                rate,
+                bits: 16,
+                config: None,
+            },
+            rate,
+            Some(frame),
+            samples,
+        )
+    } else {
+        let Some(first) = frames.first() else {
+            return Ok(None);
+        };
+        let head = peek(path, &input.source, first.offset, first.size as usize)?;
+        let (entry, per_frame, rate) = match codec {
+            Codec::MpegAudio => {
+                let Some(info) = mpeg_frames::mpeg_audio(&head) else {
+                    return Ok(None);
+                };
+                let object = if info.mpeg1 { 0x6b } else { 0x69 };
+                layer_label = ["MP1", "MP2", "MP3"][usize::from(info.layer - 1)];
+                (
+                    Entry::Audio {
+                        codec: *b"mp4a",
+                        channels: info.channels,
+                        rate: info.rate,
+                        bits: 16,
+                        config: Some((*b"esds", synth::esds(object, 5, &[]))),
+                    },
+                    info.samples,
+                    info.rate,
+                )
+            }
+            Codec::Aac => {
+                let Some(info) = mpeg_frames::adts(&head) else {
+                    return Ok(None);
+                };
+                (
+                    Entry::Audio {
+                        codec: *b"mp4a",
+                        channels: u16::from(info.channels.max(1)),
+                        rate: info.rate(),
+                        bits: 16,
+                        config: Some((
+                            *b"esds",
+                            synth::esds(0x40, 5, &info.audio_specific_config()),
+                        )),
+                    },
+                    1024,
+                    info.rate(),
+                )
+            }
+            _ => {
+                let Some((rate, eac3)) = super::ac3::stream_info(&head) else {
+                    return Ok(None);
+                };
+                let per_frame = if eac3 {
+                    match (head.get(4).map_or(3, |byte| (byte >> 4) & 3), head[4] >> 6) {
+                        (_, 3) => 1536,
+                        (blocks, _) => [256, 512, 768, 1536][usize::from(blocks)],
+                    }
+                } else {
+                    1536
+                };
+                let config = if eac3 {
+                    dec3(&head, f64::from(rate) / f64::from(per_frame)).map(|body| (*b"dec3", body))
+                } else {
+                    dac3(&head).map(|body| (*b"dac3", body))
+                };
+                let (acmod, lfeon) = if eac3 {
+                    eac3_layout(&head)
+                } else {
+                    ac3_layout(&head)
+                }
+                .unwrap_or((2, 0));
+                (
+                    Entry::Audio {
+                        codec: if eac3 { *b"ec-3" } else { *b"ac-3" },
+                        channels: ac3_channels(acmod, lfeon),
+                        rate,
+                        bits: 16,
+                        config,
+                    },
+                    per_frame,
+                    rate,
+                )
+            }
+        };
+        let samples = frames
+            .iter()
+            .map(|frame| Sample {
+                offset: frame.offset + u64::from(frame.header),
+                size: frame.size - frame.header,
+                duration: per_frame,
+                cts: 0,
+                sync: true,
+            })
+            .collect();
+        (entry, rate, None, samples)
     };
     let starts: Vec<u64> = samples
         .iter()
