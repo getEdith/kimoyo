@@ -123,6 +123,7 @@ fn audio_track(
     });
     track.scattered = Some(Arc::new(Source::Dv {
         format: *format,
+        channels: usize::from(sound.channels),
         frames: frames.into(),
         length: virtual_start,
     }));

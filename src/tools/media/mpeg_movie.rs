@@ -31,6 +31,7 @@ pub enum Source {
     },
     Dv {
         format: super::dv::Format,
+        channels: usize,
         frames: Arc<[super::dv::audio::Frame]>,
         length: u64,
     },
@@ -60,11 +61,13 @@ impl Source {
             }
             Self::Dv {
                 format,
+                channels,
                 frames,
                 length,
             } => Box::new(super::dv::audio::View::open(
                 path,
                 *format,
+                *channels,
                 frames.clone(),
                 *length,
             )?),

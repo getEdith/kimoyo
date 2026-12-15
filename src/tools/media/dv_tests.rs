@@ -328,6 +328,16 @@ fn dvcpro_hd_is_named_and_sized_in_every_container() {
 }
 
 #[test]
+fn dvcpro_hd_sound_inside_dif_frames_matches_the_separate_pcm_stream() {
+    let dir = tempfile::tempdir().unwrap();
+    let (rate, channels, inside) = sound(&unpacked(dir.path(), "tiny-dvcprohd-1080i.dv"));
+    assert_eq!((rate, channels, inside.len()), (48_000, 2, 1600 * 2));
+    let (_, _, separate) = sound(&unpacked(dir.path(), "tiny-dvcprohd-720p.mov"));
+    assert_eq!(inside[..], separate[..inside.len()]);
+    assert!(inside.iter().any(|sample| sample.abs() > 0.08));
+}
+
+#[test]
 fn corrupt_dvcpro_hd_frames_decode_without_panicking() {
     let dir = tempfile::tempdir().unwrap();
     let mut state = 0x2545_f491_4f6c_dd1du64;
