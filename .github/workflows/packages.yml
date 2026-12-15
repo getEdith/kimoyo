@@ -191,13 +191,15 @@ jobs:
     name: Chocolatey
     needs: assets
     runs-on: windows-latest
+    permissions:
+      actions: read
+      contents: read
     steps:
-      - name: Pack, install and push
+      - name: Pack and install
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
-          CHOCOLATEY_API_KEY: ${{ secrets.CHOCOLATEY_API_KEY }}
         run: |
           gh release download $env:TAG --repo $env:GITHUB_REPOSITORY --pattern kimoyo-chocolatey.zip --dir .
           Expand-Archive kimoyo-chocolatey.zip -DestinationPath chocolatey
@@ -207,15 +209,50 @@ jobs:
           choco install kimoyo --source "$PWD" --yes --no-progress
           if ($LASTEXITCODE -ne 0) { exit 1 }
           & "$env:ChocolateyInstall\bin\kimoyo.exe" --version
+      - name: Decide whether to push
+        id: gate
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          CHOCOLATEY_API_KEY: ${{ secrets.CHOCOLATEY_API_KEY }}
+        run: |
           if (-not $env:CHOCOLATEY_API_KEY) {
             Write-Output "::notice::CHOCOLATEY_API_KEY is not set, so $env:TAG was not pushed to Chocolatey"
+            "push=false" >> $env:GITHUB_OUTPUT
             exit 0
           }
+          $since = (Get-Date).ToUniversalTime().AddHours(-24).ToString("yyyy-MM-ddTHH:mm:ssZ")
+          $runs = gh api "repos/$env:GITHUB_REPOSITORY/actions/workflows/release.yml/runs?created=%3E%3D$since&per_page=100" --jq '.workflow_runs[].id'
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          foreach ($run in $runs) {
+            if ($run -eq $env:GITHUB_RUN_ID) { continue }
+            $pushed = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$run/jobs?per_page=100" --jq '.jobs[] | select(.name == "Packages / Chocolatey") | .steps[] | select(.name == "Push to Chocolatey" and .conclusion == "success") | .name'
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+            if ($pushed) {
+              Write-Output "::notice::Chocolatey was pushed in release run $run within the last 24 hours, so $env:TAG is not pushed"
+              "push=false" >> $env:GITHUB_OUTPUT
+              exit 0
+            }
+          }
+          "push=true" >> $env:GITHUB_OUTPUT
+      - name: Push to Chocolatey
+        if: steps.gate.outputs.push == 'true'
+        shell: pwsh
+        env:
+          TAG: ${{ inputs.tag }}
+          CHOCOLATEY_API_KEY: ${{ secrets.CHOCOLATEY_API_KEY }}
+        run: |
+          Set-Location chocolatey
           $package = Get-ChildItem *.nupkg | Select-Object -First 1
           $output = choco push $package.FullName --source https://push.chocolatey.org/ --api-key $env:CHOCOLATEY_API_KEY 2>&1 | Out-String
           $output
-          if ($LASTEXITCODE -ne 0 -and $output -notmatch '409|already exists') { exit 1 }
-          exit 0
+          if ($LASTEXITCODE -eq 0 -or $output -match '409|already exists') { exit 0 }
+          if ($output -match '403') {
+            Write-Output "::warning::Chocolatey refused $env:TAG with 403, usually because earlier versions are still awaiting moderation"
+            exit 0
+          }
+          exit 1
 
   snap:
     name: Snap (${{ matrix.platform }})

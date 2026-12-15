@@ -220,6 +220,7 @@ jobs:
     name: Packages
     needs: [version, release]
     permissions:
+      actions: read
       contents: write
       packages: write
       pages: write
