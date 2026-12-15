@@ -946,9 +946,20 @@ impl Source {
         } {
             Ok(opened) => opened,
             Err(error) if mp4::is_mp4(path) => open_mp4(path).map_err(|_| error)?,
-            Err(error) if avi::is_avi(path) => super::avi_movie::read(path)
-                .and_then(|movie| open_movie_audio(path, &movie, "AVI"))
-                .map_err(|_| error)?,
+            Err(error) if avi::is_avi(path) => match super::avi_movie::read(path) {
+                Ok(movie)
+                    if movie.tracks.iter().any(|track| {
+                        track.is_audio()
+                            && matches!(
+                                track.scattered.as_deref(),
+                                Some(mpeg_movie::Source::Dv { .. })
+                            )
+                    }) =>
+                {
+                    open_movie_audio(path, &movie, "AVI").map_err(|_| error)?
+                }
+                _ => return Err(error),
+            },
             Err(error) if is_aifc(path) => open_aiff_ima4(path).map_err(|_| error)?,
             Err(error) => return Err(error),
         };

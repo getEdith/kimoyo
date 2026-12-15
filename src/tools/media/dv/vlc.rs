@@ -137,7 +137,7 @@ pub fn build() -> Vec<Entry> {
     ];
     let (end, end_length) = bits("0110");
     place(&mut table, end, end_length, Symbol::End);
-    for (run, amplitude, code) in SIGNED.iter() {
+    for (run, amplitude, code) in &SIGNED {
         let (value, length) = bits(code);
         for sign in 0..2 {
             let amplitude = if sign == 0 {
@@ -211,7 +211,7 @@ mod tests {
     fn the_code_table_is_prefix_free_and_every_code_decodes_to_itself() {
         let table = build();
         assert_eq!(table.len(), 1 << PEEK);
-        for (run, amplitude, code) in SIGNED.iter() {
+        for (run, amplitude, code) in &SIGNED {
             let (value, length) = bits(code);
             assert_eq!(
                 lookup((value << 1) | 1, length + 1),
@@ -240,7 +240,7 @@ mod tests {
         }
         assert_eq!(lookup(0b0110, 4), (4, Symbol::End));
         assert_eq!(
-            lookup(0b111_1110_111101, 13),
+            lookup(0b1_1111_1011_1101, 13),
             (
                 13,
                 Symbol::Run {
@@ -250,7 +250,7 @@ mod tests {
             )
         );
         assert_eq!(
-            lookup(0b111_1111_0001_0111_0, 16),
+            lookup(0b1111_1110_0010_1110, 16),
             (
                 16,
                 Symbol::Run {

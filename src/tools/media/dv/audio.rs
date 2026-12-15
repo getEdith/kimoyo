@@ -31,7 +31,7 @@ pub fn sound(frame: &[u8], format: &Format) -> Option<Sound> {
     let pack = source_pack(frame)?;
     Some(Sound {
         channels: 2 * format.channels as u16,
-        linear_48k: (pack[4] >> 3) & 7 == 0 && pack[4] & 7 == 0,
+        linear_48k: pack[4].trailing_zeros() >= 6,
     })
 }
 

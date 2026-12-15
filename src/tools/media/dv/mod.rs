@@ -102,7 +102,7 @@ pub struct Image {
 fn signal_type(frame: &[u8]) -> Option<u8> {
     (3..6)
         .filter_map(|index| frame.get(index * BLOCK..(index + 1) * BLOCK))
-        .flat_map(|block| block[3..78].chunks_exact(5))
+        .flat_map(|block| block[3..78].as_chunks::<5>().0)
         .find(|pack| pack[0] == 0x60)
         .map(|pack| pack[3] & 0x1f)
 }
@@ -126,7 +126,7 @@ pub fn format(frame: &[u8]) -> Result<Format> {
         Some(0) | None => Sampling::FourOneOne,
         Some(_) => bail!("the video is DVCPRO HD, which Kimoyo does not decode yet"),
     };
-    if sampling == Sampling::FourOneOne && sequences == 12 && frame[4] & 7 == 0 {
+    if sampling == Sampling::FourOneOne && sequences == 12 && frame[4].trailing_zeros() >= 3 {
         bail!(
             "the video is PAL consumer DV (4:2:0), which Kimoyo does not decode yet; NTSC DV, DVCPRO and DVCPRO 50 are supported"
         );
@@ -237,7 +237,7 @@ impl Block {
             &FRAME_SCAN
         };
         let row = (15 - quantizer.min(15)) + CLASS_OFFSET[self.class];
-        let shift = if self.class == 3 { 1 } else { 0 };
+        let shift = i32::from(self.class == 3);
         let mut out = [0f32; 64];
         out[0] = idct::unweight(f32::from(self.dc), 0, self.interlaced);
         for (position, value) in self.quantized.iter().enumerate().skip(1) {
@@ -384,7 +384,7 @@ fn place(
     match sampling {
         Sampling::FourTwoTwo => {
             let column = target.k / 3;
-            let row = if column % 2 == 0 {
+            let row = if column.is_multiple_of(2) {
                 target.k % 3
             } else {
                 2 - target.k % 3
@@ -477,3 +477,4 @@ pub fn decode(frame: &[u8]) -> Result<Image> {
         planes,
     })
 }
+
