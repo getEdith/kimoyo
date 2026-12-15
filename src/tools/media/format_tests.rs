@@ -204,9 +204,9 @@ fn undecodable_and_truncated_videos_fail_as_unsupported() {
     let dir = tempfile::tempdir().unwrap();
     let message = unsupported(
         "video-thumbnails",
-        json!({ "input": text(&fixture("tiny-mpeg4.avi")) }),
+        json!({ "input": text(&fixture("tiny-msmpeg4.avi")) }),
     );
-    assert!(message.contains("MPEG-4 Part 2"), "{message}");
+    assert!(message.contains("MP43"), "{message}");
     let bytes = fs::read(fixture("tiny-h264.mp4")).unwrap();
     let moov = bytes
         .windows(4)

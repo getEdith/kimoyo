@@ -151,12 +151,17 @@ fn video_entry(stream: &Stream) -> (Entry, String) {
         _ => upper.map(|byte| byte.to_ascii_lowercase()),
     };
     let label = String::from_utf8_lossy(&tag).trim().to_owned();
+    let config = stream
+        .format
+        .get(40..)
+        .filter(|extra| &codec == b"mp4v" && extra.starts_with(&[0, 0, 1]))
+        .map(|extra| (*b"esds", synth::esds(0x20, 4, extra)));
     (
         Entry::Video {
             codec,
             width,
             height,
-            config: None,
+            config,
         },
         label,
     )
