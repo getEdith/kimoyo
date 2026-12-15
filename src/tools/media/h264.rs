@@ -137,6 +137,7 @@ enum Stream {
     ProRes([u8; 4]),
     Mjpeg,
     Dv,
+    Uncompressed([u8; 4], (usize, usize)),
 }
 
 enum Engine {
@@ -150,6 +151,7 @@ enum Engine {
     ProRes,
     Mjpeg,
     Dv,
+    Uncompressed([u8; 4], (usize, usize)),
 }
 
 pub const DECODABLE: &str = super::codec_table::DECODED;
@@ -159,6 +161,10 @@ pub fn is_dv(codec: [u8; 4]) -> bool {
         &codec,
         b"dvsd" | b"dvc " | b"dvcp" | b"dvpp" | b"dv5n" | b"dv5p" | b"dv25" | b"dv50" | b"cdvc"
     )
+}
+
+pub fn is_uncompressed(codec: [u8; 4]) -> bool {
+    matches!(&codec, b"v210" | b"2vuy")
 }
 
 pub fn decodable(codec: [u8; 4]) -> bool {
@@ -998,6 +1004,19 @@ fn probe(path: &Path, video: &Track, stream: Stream) -> Result<Opened> {
             true,
             "Motion JPEG".to_owned(),
         ),
+        (Stream::Uncompressed(codec, _), _) => (
+            Signal {
+                primaries: 2,
+                transfer: 2,
+                matrix: 2,
+            },
+            false,
+            if codec == b"v210" {
+                "Uncompressed 10-bit 4:2:2 (v210)".to_owned()
+            } else {
+                "Uncompressed 8-bit 4:2:2 (2vuy)".to_owned()
+            },
+        ),
         (Stream::Dv, _) => {
             read_sample(&mut file, &video.samples[0], &mut bytes)?;
             let format =
@@ -1056,6 +1075,7 @@ fn stream_name(stream: &Stream) -> &'static str {
         Stream::ProRes(_) => "ProRes",
         Stream::Mjpeg => "Motion JPEG",
         Stream::Dv => "DV",
+        Stream::Uncompressed(..) => "uncompressed 4:2:2",
     }
 }
 
@@ -1103,6 +1123,7 @@ fn engine(stream: &Stream) -> Result<Engine> {
         Stream::ProRes(_) => Engine::ProRes,
         Stream::Mjpeg => Engine::Mjpeg,
         Stream::Dv => Engine::Dv,
+        Stream::Uncompressed(codec, size) => Engine::Uncompressed(*codec, *size),
     })
 }
 
@@ -1158,6 +1179,12 @@ fn feed(
             Ok(picture) => (vec![picture], None),
             Err(error) => (Vec::new(), Some(error.to_string())),
         },
+        Engine::Uncompressed(codec, size) => {
+            match super::codecs::uncompressed(*codec, bytes, *size, index) {
+                Ok(picture) => (vec![picture], None),
+                Err(error) => (Vec::new(), Some(error.to_string())),
+            }
+        }
         Engine::Dv => match super::codecs::dv(bytes, index) {
             Ok(picture) => (vec![picture], None),
             Err(error) => (Vec::new(), Some(error.to_string())),
@@ -1179,7 +1206,9 @@ fn finish(engine: &mut Engine) -> Result<Vec<(Picture, usize)>> {
         Engine::Vp9(decoder) => Ok(decoder.flush()),
         Engine::Mpeg2(decoder) => Ok(decoder.flush()),
         Engine::Mpeg4(decoder) => Ok(decoder.flush()),
-        Engine::Vp8(_) | Engine::ProRes | Engine::Mjpeg | Engine::Dv => Ok(Vec::new()),
+        Engine::Vp8(_) | Engine::ProRes | Engine::Mjpeg | Engine::Dv | Engine::Uncompressed(..) => {
+            Ok(Vec::new())
+        }
     }
 }
 
@@ -1527,6 +1556,13 @@ impl Clip {
             }
             b"jpeg" => probe(path, video, Stream::Mjpeg)?,
             codec if is_dv(*codec) => probe(path, video, Stream::Dv)?,
+            codec if is_uncompressed(*codec) => {
+                let size = video.coded_size.map_or(
+                    (video.width as usize, video.height as usize),
+                    |(width, height)| (usize::from(width), usize::from(height)),
+                );
+                probe(path, video, Stream::Uncompressed(*codec, size))?
+            }
             codec if is_mpeg12(*codec) => open_mpeg2(path, video)?,
             b"mp4v" if !starts_with_mpeg12_sequence(path, video) => open_mpeg4(path, video)?,
             b"mp4v" if starts_with_mpeg12_sequence(path, video) => open_mpeg2(path, video)?,
@@ -1641,7 +1677,11 @@ impl Clip {
                 super::codecs::hevc_kind(&bytes, config.length_size)
                     .is_some_and(rust_h265::NalUnitType::is_irap)
             }
-            Stream::Av1 | Stream::ProRes(_) | Stream::Mjpeg | Stream::Dv => true,
+            Stream::Av1
+            | Stream::ProRes(_)
+            | Stream::Mjpeg
+            | Stream::Dv
+            | Stream::Uncompressed(..) => true,
             Stream::Vp8 => {
                 let mut bytes = Vec::new();
                 read_sample(file, &sample, &mut bytes)?;
