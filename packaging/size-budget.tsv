@@ -1,0 +1,6 @@
+target	baseline	limit
+aarch64-apple-darwin	40818384	42859304
+x86_64-apple-darwin	52373824	54992516
+x86_64-unknown-linux-musl	58830440	61771962
+aarch64-unknown-linux-musl	42408408	44528829
+x86_64-pc-windows-msvc	53898240	56593152
