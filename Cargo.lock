@@ -3018,6 +3018,7 @@ dependencies = [
  "sha1",
  "sha2",
  "sha3",
+ "signal-hook",
  "similar",
  "sqlformat",
  "ssh-key",
