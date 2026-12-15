@@ -63,6 +63,8 @@ mod mpegts;
 mod mux;
 mod ogg_movie;
 mod overlay;
+#[cfg(test)]
+mod phone_tests;
 mod planar;
 mod reencode;
 mod remux;
