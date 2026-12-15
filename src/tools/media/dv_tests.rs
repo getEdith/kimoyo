@@ -162,11 +162,25 @@ fn header_frame(size: usize, lines_625: bool, application: u8) -> Vec<u8> {
 }
 
 #[test]
-fn dvcpro_hd_is_refused_by_name() {
-    let mut hd = header_frame(480_000, false, 1);
-    hd[3 * 80 + 3..3 * 80 + 8].copy_from_slice(&[0x60, 0xff, 0xff, 0xd4, 0xff]);
-    let message = dv::format(&hd).err().unwrap().to_string();
-    assert!(message.contains("DVCPRO HD"), "{message}");
+fn dvcpro_hd_headers_name_their_system_and_size() {
+    for (lines_625, signal, size, fourcc) in [
+        (false, 0xd4, (1280, 1080), *b"dvh6"),
+        (false, 0xd5, (1280, 1080), *b"dvh6"),
+        (true, 0xf4, (1440, 1080), *b"dvh5"),
+        (false, 0xd8, (960, 720), *b"dvhp"),
+        (true, 0xf8, (960, 720), *b"dvhq"),
+    ] {
+        let mut hd = header_frame(80 * 6, lines_625, 1);
+        hd[3 * 80 + 3..3 * 80 + 8].copy_from_slice(&[0x60, 0xff, 0xff, signal, 0xff]);
+        let format = dv::format(&hd).unwrap();
+        assert_eq!(format.name(), "DVCPRO HD");
+        assert_eq!((format.width, format.height), size);
+        assert_eq!(format.fourcc(), fourcc);
+    }
+    let mut reserved = header_frame(80 * 6, false, 1);
+    reserved[3 * 80 + 3..3 * 80 + 8].copy_from_slice(&[0x60, 0xff, 0xff, 0xc1, 0xff]);
+    let message = dv::format(&reserved).err().unwrap().to_string();
+    assert!(message.contains("signal type 0x01"), "{message}");
 }
 
 #[test]
@@ -219,5 +233,132 @@ fn corrupt_dv_frames_decode_without_panicking() {
             frame.truncate((next() % frame.len() as u64) as usize);
         }
         let _ = dv::decode(&frame);
+    }
+}
+
+fn reference_gap(image: &dv::Image, reference: &str) -> f64 {
+    let decoded: Vec<u8> = image
+        .planes
+        .iter()
+        .flat_map(|plane| plane.data.iter().copied())
+        .collect();
+    let expected = packed(reference);
+    assert_eq!(decoded.len(), expected.len(), "{reference}");
+    assert!(
+        decoded
+            .iter()
+            .zip(&expected)
+            .all(|(mine, theirs)| mine.abs_diff(*theirs) <= 1),
+        "{reference} is more than 1 away"
+    );
+    let differing = decoded
+        .iter()
+        .zip(&expected)
+        .filter(|(mine, theirs)| mine != theirs)
+        .count();
+    differing as f64 / decoded.len() as f64
+}
+
+#[test]
+fn dvcpro_hd_stays_within_one_of_the_reference_decoder() {
+    let dir = tempfile::tempdir().unwrap();
+    for (name, reference, gap) in [
+        (
+            "tiny-dvcprohd-1080i.dv",
+            "tiny-dvcprohd-1080i-ref.yuv",
+            0.00112,
+        ),
+        (
+            "tiny-dvcprohd-720p.mov",
+            "tiny-dvcprohd-720p-ref.yuv",
+            0.00273,
+        ),
+    ] {
+        let image = dv::decode(&first_frame(&unpacked(dir.path(), name))).unwrap();
+        let rate = reference_gap(&image, reference);
+        assert!(rate <= gap, "{name} differs in {rate} of samples");
+    }
+}
+
+#[test]
+fn dvcpro_hd_puts_every_macroblock_where_its_value_says() {
+    for (name, width, height) in [
+        ("tiny-dvcprohd-1080i60-layout.dv", 1280, 1080),
+        ("tiny-dvcprohd-1080i50-layout.dv", 1440, 1080),
+        ("tiny-dvcprohd-720p-layout.dv", 960, 720),
+    ] {
+        let image = dv::decode(&packed(name)).unwrap();
+        assert_eq!((image.width, image.height), (width, height), "{name}");
+        let expect = |plane: &dv::Plane, value: &dyn Fn(usize, usize) -> usize, what: &str| {
+            for y in 0..plane.height {
+                for x in 0..plane.width {
+                    assert_eq!(
+                        usize::from(plane.data[y * plane.width + x]),
+                        value(x, y),
+                        "{name} {what} at {x},{y}"
+                    );
+                }
+            }
+        };
+        expect(&image.planes[0], &|x, _| 20 + 2 * (x / 16), "luma column");
+        expect(&image.planes[1], &|_, y| 20 + 2 * (y / 16), "blue row");
+        expect(
+            &image.planes[2],
+            &|x, _| 20 + 4 * (x / 8 % 50),
+            "red column",
+        );
+    }
+}
+
+#[test]
+fn dvcpro_hd_is_named_and_sized_in_every_container() {
+    let dir = tempfile::tempdir().unwrap();
+    for (name, size) in [
+        ("tiny-dvcprohd-1080i.dv", (1280, 1080)),
+        ("tiny-dvcprohd-1080i50-layout.dv", (1440, 1080)),
+        ("tiny-dvcprohd-720p-layout.dv", (960, 720)),
+        ("tiny-dvcprohd-720p.mov", (960, 720)),
+    ] {
+        let path = unpacked(dir.path(), name);
+        let clip = Clip::open(&path).unwrap();
+        assert_eq!(clip.profile(), "DVCPRO HD", "{name}");
+        assert_eq!((clip.width, clip.height), size, "{name}");
+        assert_eq!(decode_all(&path).len(), 1, "{name}");
+    }
+}
+
+#[test]
+fn dvcpro_hd_sound_inside_dif_frames_matches_the_separate_pcm_stream() {
+    let dir = tempfile::tempdir().unwrap();
+    let (rate, channels, inside) = sound(&unpacked(dir.path(), "tiny-dvcprohd-1080i.dv"));
+    assert_eq!((rate, channels, inside.len()), (48_000, 2, 1600 * 2));
+    let (_, _, separate) = sound(&unpacked(dir.path(), "tiny-dvcprohd-720p.mov"));
+    assert_eq!(inside[..], separate[..inside.len()]);
+    assert!(inside.iter().any(|sample| sample.abs() > 0.08));
+}
+
+#[test]
+fn corrupt_dvcpro_hd_frames_decode_without_panicking() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut state = 0x2545_f491_4f6c_dd1du64;
+    let mut next = move || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        state
+    };
+    for name in ["tiny-dvcprohd-1080i.dv", "tiny-dvcprohd-720p.mov"] {
+        let original = first_frame(&unpacked(dir.path(), name));
+        for round in 0..40 {
+            let mut frame = original.clone();
+            for _ in 0..=(next() % 8000) {
+                let at = (next() % frame.len() as u64) as usize;
+                frame[at] = next() as u8;
+            }
+            if round % 5 == 0 {
+                frame.truncate((next() % frame.len() as u64) as usize);
+            }
+            let _ = dv::decode(&frame);
+        }
     }
 }

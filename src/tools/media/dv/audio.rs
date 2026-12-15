@@ -3,7 +3,7 @@ use std::io::{self, BufReader, Read, Seek, SeekFrom};
 use std::path::Path;
 use std::sync::Arc;
 
-use super::{BLOCK, Format, SEQUENCE};
+use super::{BLOCK, Format, Hd, SEQUENCE};
 
 #[derive(Clone, Copy, Debug)]
 pub struct Frame {
@@ -21,16 +21,30 @@ pub struct Sound {
 const SOURCE_PACK: u8 = 0x50;
 const PACK_BLOCK: usize = 6 + 3 * 16;
 
-fn source_pack(frame: &[u8]) -> Option<&[u8]> {
+fn source_pack(sequence: &[u8]) -> Option<&[u8]> {
     (0..9)
-        .filter_map(|group| frame.get(BLOCK * (6 + group * 16) + 3..BLOCK * (6 + group * 16) + 8))
+        .filter_map(|group| {
+            sequence.get(BLOCK * (6 + group * 16) + 3..BLOCK * (6 + group * 16) + 8)
+        })
         .find(|pack| pack[0] == SOURCE_PACK)
 }
 
 pub fn sound(frame: &[u8], format: &Format) -> Option<Sound> {
     let pack = source_pack(frame)?;
+    let pairs = match format.hd {
+        None => format.channels,
+        Some(Hd::Progressive) => return None,
+        Some(Hd::Interlaced) => (0..format.channels)
+            .take_while(|channel| {
+                frame
+                    .get(channel * format.sequences * SEQUENCE..)
+                    .and_then(source_pack)
+                    .is_some()
+            })
+            .count(),
+    };
     Some(Sound {
-        channels: 2 * format.channels as u16,
+        channels: 2 * pairs as u16,
         linear_48k: pack[4].trailing_zeros() >= 6,
     })
 }
@@ -51,8 +65,7 @@ pub fn samples_in(pack: &[u8], format: &Format) -> u32 {
     (base + u32::from(pack[1] & 0x3f)).min(capacity)
 }
 
-pub fn decode(frame: &[u8], format: &Format, samples: usize) -> Vec<u8> {
-    let channels = 2 * format.channels;
+pub fn decode(frame: &[u8], format: &Format, channels: usize, samples: usize) -> Vec<u8> {
     let half = format.sequences / 2;
     let per_byte_pair = 9 * half;
     let mut out = Vec::with_capacity(samples * channels * 2);
@@ -76,6 +89,7 @@ pub fn decode(frame: &[u8], format: &Format, samples: usize) -> Vec<u8> {
 pub struct View {
     file: BufReader<File>,
     format: Format,
+    channels: usize,
     frames: Arc<[Frame]>,
     length: u64,
     position: u64,
@@ -86,12 +100,14 @@ impl View {
     pub fn open(
         path: &Path,
         format: Format,
+        channels: usize,
         frames: Arc<[Frame]>,
         length: u64,
     ) -> io::Result<Self> {
         Ok(Self {
             file: BufReader::new(File::open(path)?),
             format,
+            channels,
             frames,
             length,
             position: 0,
@@ -105,7 +121,7 @@ impl View {
             let mut bytes = vec![0u8; self.format.frame_size()];
             self.file.seek(SeekFrom::Start(frame.file))?;
             self.file.read_exact(&mut bytes)?;
-            let pcm = decode(&bytes, &self.format, frame.samples as usize);
+            let pcm = decode(&bytes, &self.format, self.channels, frame.samples as usize);
             self.cached = Some((index, pcm));
         }
         Ok(self

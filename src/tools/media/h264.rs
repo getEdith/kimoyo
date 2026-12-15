@@ -167,6 +167,13 @@ pub fn is_dv(codec: [u8; 4]) -> bool {
     )
 }
 
+pub fn is_dvcpro_hd(codec: [u8; 4]) -> bool {
+    matches!(
+        &codec,
+        b"dvh1" | b"dvh2" | b"dvh3" | b"dvh5" | b"dvh6" | b"dvhp" | b"dvhq"
+    )
+}
+
 pub fn is_uncompressed(codec: [u8; 4]) -> bool {
     matches!(&codec, b"v210" | b"2vuy")
 }
@@ -1608,7 +1615,7 @@ impl Clip {
                 probe(path, video, Stream::ProRes(*codec))?
             }
             b"jpeg" => probe(path, video, Stream::Mjpeg)?,
-            codec if is_dv(*codec) => probe(path, video, Stream::Dv)?,
+            codec if is_dv(*codec) || is_dvcpro_hd(*codec) => probe(path, video, Stream::Dv)?,
             codec if is_uncompressed(*codec) => {
                 let size = video.coded_size.map_or(
                     (video.width as usize, video.height as usize),

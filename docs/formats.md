@@ -166,6 +166,7 @@ MPEG-4 Part 2 (Simple and Advanced Simple profiles: Xvid, DivX and H.263 short h
 Apple ProRes (422 Proxy to 4444 XQ),
 Motion JPEG (baseline and extended 8-bit JPEG frames, any chroma subsampling, restart intervals, and frames that leave out their Huffman tables),
 DV (NTSC DV and DVCPRO at 25 Mb/s 4:1:1, PAL DV at 4:2:0 as camcorders record it, DVCPRO 50 at 4:2:2, in MOV, AVI type 1 and type 2, MKV and raw `.dv`, together with the 48 kHz 16-bit sound stored inside the DV frames),
+DVCPRO HD (SMPTE ST 370 at 100 Mb/s 4:2:2: 1080/60i at 1280x1080, 1080/50i at 1440x1080 and 720/60p and 720/50p at 960x720, decoded at the coded size, in MOV, AVI, MKV and raw `.dv`, together with the 1080-line sound stored inside the DIF frames),
 uncompressed 4:2:2 video (10-bit v210 and 8-bit 2vuy, in MOV, AVI and MKV),
 FFV1 (versions 0, 1 and 3, any slice count, 4:2:0 to 4:4:4, grayscale and RGB from 8 to 16 bits, in MKV, AVI and MOV)
 and Theora (4:2:0, 4:2:2 and 4:4:4, in Ogg and MKV). Output video is H.264 in MP4 or MOV; [`video-converter`](tools/media.md#video-converter) also writes AV1 in WebM (with Opus sound) and H.264 or AV1 in MKV (with AAC sound).
@@ -182,7 +183,7 @@ and Theora (4:2:0, 4:2:2 and 4:4:4, in Ogg and MKV). Output video is H.264 in MP
 
 The lossless tools copy MKV and WebM tracks into MP4 when MP4 can hold them: H.264, HEVC, AV1, MPEG-4 Part 2, AAC, Opus, FLAC, MP3 and 16-bit PCM. VP9, VP8, Vorbis, AC-3 and every AVI track are refused with a message that says to re-encode instead.
 
-Not supported: copying MPEG-1 or MPEG-2 video into MP4 or MOV without re-encoding, progressive, lossless or 12-bit Motion JPEG, interlaced Motion JPEG that stores two fields per frame, DVCPRO HD, DV sound other than 48 kHz 16-bit, writing HEVC, VVC, VP8, VP9 or MPEG video, and writing AVI. In WebM and MKV output, Opus (WebM) or AAC, Opus and MP3 (MKV) sound is copied as it is; any other sound is re-encoded to Opus or AAC. Files with no `moov` index (a recording that was cut off) are refused as unsupported input.
+Not supported: copying MPEG-1 or MPEG-2 video into MP4 or MOV without re-encoding, progressive, lossless or 12-bit Motion JPEG, interlaced Motion JPEG that stores two fields per frame, DVCPRO HD in MXF, the sound inside 720-line DVCPRO HD DIF frames, DV sound other than 48 kHz 16-bit, writing HEVC, VVC, VP8, VP9 or MPEG video, and writing AVI. In WebM and MKV output, Opus (WebM) or AAC, Opus and MP3 (MKV) sound is copied as it is; any other sound is re-encoded to Opus or AAC. Files with no `moov` index (a recording that was cut off) are refused as unsupported input.
 
 ## Data
 
