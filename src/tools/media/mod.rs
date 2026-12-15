@@ -17,6 +17,7 @@ mod denoise;
 mod detect;
 mod dsp;
 mod dts;
+mod dv;
 mod edit;
 mod elementary;
 mod encode;
