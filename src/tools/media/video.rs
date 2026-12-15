@@ -208,7 +208,12 @@ fn check_copyable(movie: &Movie, tracks: &[OutTrack]) -> Result<()> {
                 .source_codec
                 .clone()
                 .unwrap_or_else(|| mp4::codec_name(track.codec).to_owned());
-            let hint = if track.is_video() && super::h264::decodable(track.codec) {
+            let hint = if track.is_video()
+                && track.scattered.is_some()
+                && matches!(&track.codec, b"avc1" | b"hvc1")
+            {
+                "copy it into MP4 with video-remux, or re-encode it with video-converter"
+            } else if track.is_video() && super::h264::decodable(track.codec) {
                 "re-encode it with video-converter instead"
             } else if track.is_video() {
                 "Kimoyo cannot decode this codec, so it cannot re-encode it either"

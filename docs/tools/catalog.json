@@ -1837,6 +1837,21 @@
       ]
     },
     {
+      "name": "video-remux",
+      "category": "media",
+      "summary": "Rewrap a video into MP4 or MOV without re-encoding: H.264 or HEVC from MPEG-TS (.ts, .m2ts, .mts), MKV, WebM or another MP4/MOV, with its audio copied",
+      "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
+      "aliases": [
+        "ts-to-mp4",
+        "m2ts-to-mp4",
+        "mkv-to-mp4",
+        "change-video-container"
+      ]
+    },
+    {
       "name": "video-resize",
       "category": "media",
       "summary": "Scale a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, ProRes or Motion JPEG) to a new width, height or percentage and re-encode it as H.264 MP4",

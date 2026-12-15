@@ -9659,6 +9659,26 @@
       "number"
     ]
   },
+  "video-remux": {
+    "audio_dropped": [
+      "array"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "re_encoded": [
+      "boolean"
+    ],
+    "source": [
+      "string"
+    ],
+    "tracks": [
+      "number"
+    ]
+  },
   "video-resize": {
     "audio": [
       "string"

@@ -177,6 +177,8 @@ struct HevcSps {
     chroma: u8,
     width: u32,
     height: u32,
+    luma_depth: u8,
+    chroma_depth: u8,
 }
 
 fn hevc_sps(rbsp: &[u8]) -> Option<HevcSps> {
@@ -218,11 +220,15 @@ fn hevc_sps(rbsp: &[u8]) -> Option<HevcSps> {
         width = width.checked_sub(sub_width * (left + right))?;
         height = height.checked_sub(sub_height * (top + bottom))?;
     }
+    let luma_depth = u8::try_from(bits.golomb()?).ok()?;
+    let chroma_depth = u8::try_from(bits.golomb()?).ok()?;
     Some(HevcSps {
         profile,
         chroma,
         width,
         height,
+        luma_depth,
+        chroma_depth,
     })
 }
 
@@ -235,6 +241,33 @@ fn hevc_annex_b_sps(sample: &[u8]) -> Option<HevcSps> {
 
 pub fn hevc_annex_b_size(sample: &[u8]) -> Option<(u32, u32)> {
     hevc_annex_b_sps(sample).map(|sps| (sps.width, sps.height))
+}
+
+pub fn hvcc_record(vps: &[u8], sps: &[u8], pps: &[u8]) -> Option<Vec<u8>> {
+    let unit = parse_nal(sps)?;
+    let info = hevc_sps(&unit.rbsp)?;
+    let profile_tier_level = unit.rbsp.get(1..13)?;
+    let mut out = vec![1];
+    out.extend_from_slice(profile_tier_level);
+    out.extend_from_slice(&[
+        0xf0,
+        0x00,
+        0xfc,
+        0xfc | info.chroma,
+        0xf8 | info.luma_depth,
+        0xf8 | info.chroma_depth,
+        0,
+        0,
+        0x0f,
+        3,
+    ]);
+    for (kind, nal) in [(32u8, vps), (33, sps), (34, pps)] {
+        out.push(0x80 | kind);
+        out.extend_from_slice(&1u16.to_be_bytes());
+        out.extend_from_slice(&u16::try_from(nal.len()).ok()?.to_be_bytes());
+        out.extend_from_slice(nal);
+    }
+    Some(out)
 }
 
 pub fn hevc_annex_b_config(sample: &[u8]) -> Option<HevcConfig> {

@@ -180,4 +180,62 @@ fn lossless_tools_refuse_transport_streams_and_point_to_the_converter() {
         message.contains("MPEG-TS") && message.contains("video-converter"),
         "{message}"
     );
+    let message = run(
+        "video-trim",
+        json!({ "input": fixture("tiny-h264.m2ts"), "start": 0.2, "output": dir.path().join("cut2.mp4") }),
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(message.contains("video-remux"), "{message}");
+}
+
+#[test]
+fn remuxing_copies_h264_and_hevc_from_transport_streams_without_re_encoding() {
+    let dir = tempfile::tempdir().unwrap();
+    for (name, codec, config) in [
+        ("tiny-h264.m2ts", *b"avc1", *b"avcC"),
+        ("tiny-hevc.ts", *b"hvc1", *b"hvcC"),
+    ] {
+        let source = fixture(name);
+        let target = dir.path().join(format!("{name}.mp4"));
+        let output = run("video-remux", json!({ "input": source, "output": target })).unwrap();
+        assert_eq!(output.data["re_encoded"], json!(false), "{name}");
+        let movie = mp4::read(&target).unwrap();
+        let video = movie.tracks.iter().find(|track| track.is_video()).unwrap();
+        assert_eq!(video.codec, codec, "{name}");
+        let entry = video
+            .node
+            .find(&[b"mdia", b"minf", b"stbl", b"stsd"])
+            .unwrap();
+        assert!(
+            entry.payload.windows(4).any(|kind| kind == config),
+            "{name} has no {}",
+            String::from_utf8_lossy(&config)
+        );
+        assert!(
+            pictures(&target) == pictures(&source),
+            "{name} pictures changed"
+        );
+        assert!(sound(&target).2 == sound(&source).2, "{name} sound changed");
+    }
+    let refused = run(
+        "video-remux",
+        json!({ "input": fixture("tiny-mpeg2.ts"), "output": dir.path().join("mpeg2.mp4") }),
+    )
+    .unwrap_err();
+    assert!(
+        refused.downcast_ref::<Unsupported>().is_some(),
+        "{refused:#}"
+    );
+    assert!(refused.to_string().contains("video-converter"), "{refused}");
+    let rewrapped = dir.path().join("matroska.mp4");
+    run(
+        "video-remux",
+        json!({ "input": fixture("tiny-h264-flac.mkv"), "output": rewrapped }),
+    )
+    .unwrap();
+    assert_eq!(
+        pictures(&rewrapped),
+        pictures(&fixture("tiny-h264-flac.mkv"))
+    );
 }
