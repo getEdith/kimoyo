@@ -4,9 +4,9 @@ Kimoyo handles every format with Rust code compiled into one binary, and it neve
 
 ## Video
 
-Kimoyo reads MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM, AVI, MPEG transport streams and MPEG program streams, and decodes H.264, HEVC, AV1, VP8, VP9, MPEG-1, MPEG-2, Apple ProRes and Motion JPEG with pure-Rust decoders. It writes H.264 only.
+Kimoyo reads MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM, AVI, MPEG transport streams and MPEG program streams, and decodes H.264, HEVC, AV1, VP8, VP9, MPEG-1, MPEG-2, MPEG-4 Part 2, Apple ProRes and Motion JPEG with pure-Rust decoders. It writes H.264 only.
 
-- MPEG-4 Part 2 (Xvid, DivX) is not decoded: the only pure-Rust MPEG-4 Part 2 decoder is a large framework crate. Motion JPEG is decoded when its frames are baseline or extended 8-bit JPEG; progressive, lossless and 12-bit frames, and interlaced files that store two fields per frame, are refused. `video-inspector` still reports these tracks.
+- MPEG-4 Part 2 is decoded in its Simple and Advanced Simple profiles (Xvid, DivX, H.263 short header); the Studio profiles and arbitrary-shaped objects are refused. Motion JPEG is decoded when its frames are baseline or extended 8-bit JPEG; progressive, lossless and 12-bit frames, and interlaced files that store two fields per frame, are refused. `video-inspector` still reports these tracks.
 - H.264 with separate colour planes (4:4:4 coded as three monochrome pictures) is not decoded; regular High 4:4:4 Predictive, including lossless, is. HEVC 4:2:2 and monochrome HEVC are not decoded either.
 - Re-encoded video always has even dimensions, which H.264 4:2:0 requires. A source with an odd width or height (possible with 4:4:4, 4:2:2 and ProRes) is resampled one pixel smaller in that direction. The lossless tools keep the original size.
 - Decoding is software only and runs slower than ffmpeg, especially for HEVC and AV1. A 6-second 720p clip re-encodes in tens of seconds on a busy laptop.

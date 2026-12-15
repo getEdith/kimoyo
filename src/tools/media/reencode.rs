@@ -41,7 +41,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "video-crop",
             Category::Media,
-            "Crop a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, ProRes or Motion JPEG) to a rectangle or an aspect ratio (1:1, 9:16, 4:5, 16:9) and re-encode it as H.264 MP4",
+            "Crop a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes or Motion JPEG) to a rectangle or an aspect ratio (1:1, 9:16, 4:5, 16:9) and re-encode it as H.264 MP4",
             params![
                 VIDEO,
                 choice("aspect", "Crop to this aspect ratio, keeping as much of the picture as possible", &["1:1", "9:16", "4:5", "16:9", "4:3", "3:4"]).optional(),
@@ -70,7 +70,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "video-resize",
             Category::Media,
-            "Scale a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, ProRes or Motion JPEG) to a new width, height or percentage and re-encode it as H.264 MP4",
+            "Scale a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes or Motion JPEG) to a new width, height or percentage and re-encode it as H.264 MP4",
             params![
                 VIDEO,
                 int("width", "Target width in pixels", 16, 7_680).optional(),
@@ -149,7 +149,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "video-compress",
             Category::Media,
-            "Shrink a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, ProRes or Motion JPEG) by re-encoding it at a lower quality or bitrate, optionally at a smaller size",
+            "Shrink a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes or Motion JPEG) by re-encoding it at a lower quality or bitrate, optionally at a smaller size",
             params![
                 VIDEO,
                 choice("quality", "Picture quality: best, high, medium or low. Each level keeps a constant look and spends fewer bits on simple or static footage, such as screen recordings", &["best", "high", "medium", "low"]).default("medium"),
@@ -175,7 +175,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "video-converter",
             Category::Media,
-            "Convert a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, ProRes or Motion JPEG in MP4, MOV, MKV, WebM, AVI, MPEG-TS or MPEG-PS) to H.264 MP4 or MOV (copying the audio losslessly), or to an animated GIF or WebP",
+            "Convert a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes or Motion JPEG in MP4, MOV, MKV, WebM, AVI, MPEG-TS or MPEG-PS) to H.264 MP4 or MOV (copying the audio losslessly), or to an animated GIF or WebP",
             params![
                 VIDEO,
                 choice("format", "Output format (default: from the output name, else mp4)", &["mp4", "mov", "gif", "webp"]).optional(),
