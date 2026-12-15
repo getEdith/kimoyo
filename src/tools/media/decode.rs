@@ -485,6 +485,13 @@ fn mpeg_stream(path: &Path) -> Option<bool> {
     }
 }
 
+fn raw_dv(path: &Path) -> bool {
+    let mut head = Vec::with_capacity(160);
+    File::open(path)
+        .and_then(|file| file.take(160).read_to_end(&mut head))
+        .is_ok_and(|_| super::dv_movie::is_dv(&head))
+}
+
 fn open_mpeg(path: &Path, program_stream: bool) -> Result<Opened> {
     let movie = if program_stream {
         mpeg_movie::read_ps(path)?
@@ -492,6 +499,10 @@ fn open_mpeg(path: &Path, program_stream: bool) -> Result<Opened> {
         mpeg_movie::read_ts(path)?
     };
     let container = if program_stream { "MPEG-PS" } else { "MPEG-TS" };
+    open_movie_audio(path, &movie, container)
+}
+
+fn open_movie_audio(path: &Path, movie: &mp4::Movie, container: &str) -> Result<Opened> {
     let track = movie
         .tracks
         .iter()
@@ -922,6 +933,8 @@ impl Source {
         }
         let opened = match if let Some(program) = mpeg_stream(path) {
             open_mpeg(path, program)
+        } else if raw_dv(path) {
+            super::dv_movie::read(path).and_then(|movie| open_movie_audio(path, &movie, "DV"))
         } else if mp4::is_mp4(path) && mp4_has_mpeg_audio(path) {
             open_mp4(path)
         } else if let Some((kind, stream)) = elementary::sniff(path) {
@@ -933,6 +946,9 @@ impl Source {
         } {
             Ok(opened) => opened,
             Err(error) if mp4::is_mp4(path) => open_mp4(path).map_err(|_| error)?,
+            Err(error) if avi::is_avi(path) => super::avi_movie::read(path)
+                .and_then(|movie| open_movie_audio(path, &movie, "AVI"))
+                .map_err(|_| error)?,
             Err(error) if is_aifc(path) => open_aiff_ima4(path).map_err(|_| error)?,
             Err(error) => return Err(error),
         };

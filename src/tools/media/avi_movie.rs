@@ -377,6 +377,11 @@ pub fn read(path: &Path) -> Result<Movie> {
             pcm_frame: pcm,
         }));
     }
+    for stream in streams.iter().filter(|stream| stream.kind == *b"iavs") {
+        let offsets: Vec<u64> = stream.frames.iter().map(|frame| frame.0).collect();
+        let id = (streams.len() + tracks.len() + 1) as u32;
+        tracks.extend(super::dv_movie::interleaved_audio(path, id, &offsets)?);
+    }
     if tracks.iter().all(|track| track.samples.is_empty()) {
         return Err(bad(format!(
             "{} holds no media frames; it may be truncated",
