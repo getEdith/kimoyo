@@ -15,7 +15,7 @@ use anyhow::{Context, Result, anyhow};
 use image::imageops::{self, FilterType};
 use image::{GrayImage, RgbImage};
 use rusty_h264_common::YuvPlanes;
-use rusty_h264_encoder::{Encoder, EncoderConfig, Preset};
+use super::h264_encoder::{Encoder, EncoderConfig, Preset};
 
 use super::common::invalid;
 use super::mp4::{self, Layout, Movie, Node, OutTrack, Sample, Track};

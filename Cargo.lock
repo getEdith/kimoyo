@@ -2847,8 +2847,8 @@ dependencies = [
  "rustls",
  "rustls-rustcrypto",
  "rusty_aac",
+ "rusty_h264-accel",
  "rusty_h264-common",
- "rusty_h264-encoder",
  "rusty_mp3",
  "ruzstd",
  "self-replace",
@@ -4534,16 +4534,6 @@ dependencies = [
  "portable-atomic",
  "rusty_h264-accel",
  "wide 0.7.33",
-]
-
-[[package]]
-name = "rusty_h264-encoder"
-version = "0.17.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1ecf0018e5589cd8ddae29193166022970766c1382377eb2cbbc069b0c0335ca"
-dependencies = [
- "rusty_h264-accel",
- "rusty_h264-common",
 ]
 
 [[package]]

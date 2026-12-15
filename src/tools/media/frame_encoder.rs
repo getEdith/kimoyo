@@ -1,8 +1,8 @@
 use std::path::Path;
 
+use super::h264_encoder::{Encoder, EncoderConfig, Preset};
 use anyhow::{Context, Result};
 use rusty_h264_common::YuvPlanes;
-use rusty_h264_encoder::{Encoder, EncoderConfig, Preset};
 
 use super::h264::{Picture, annexb_nals, avcc_record, bt709_colr, encoded_size, video_trak};
 use super::mp4::{self, GENERATED, Layout, Node, OutTrack, Sample};
