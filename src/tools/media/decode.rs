@@ -13,8 +13,8 @@ use symphonia::core::codecs::audio::well_known::{
     CODEC_ID_MONKEYS_AUDIO, CODEC_ID_MP1, CODEC_ID_MP2, CODEC_ID_MP3, CODEC_ID_MUSEPACK,
     CODEC_ID_OPUS, CODEC_ID_PCM_F32BE, CODEC_ID_PCM_F32BE_PLANAR, CODEC_ID_PCM_F32LE,
     CODEC_ID_PCM_F32LE_PLANAR, CODEC_ID_PCM_F64BE, CODEC_ID_PCM_F64BE_PLANAR, CODEC_ID_PCM_F64LE,
-    CODEC_ID_PCM_F64LE_PLANAR, CODEC_ID_RA10, CODEC_ID_RA20, CODEC_ID_RALF, CODEC_ID_SBC,
-    CODEC_ID_SIPR, CODEC_ID_SPEEX, CODEC_ID_TRUEHD, CODEC_ID_TTA, CODEC_ID_VORBIS,
+    CODEC_ID_PCM_F64LE_PLANAR, CODEC_ID_PCM_S16BE, CODEC_ID_RA10, CODEC_ID_RA20, CODEC_ID_RALF,
+    CODEC_ID_SBC, CODEC_ID_SIPR, CODEC_ID_SPEEX, CODEC_ID_TRUEHD, CODEC_ID_TTA, CODEC_ID_VORBIS,
     CODEC_ID_WAVPACK, CODEC_ID_WMA,
 };
 use symphonia::core::codecs::audio::{
@@ -31,7 +31,8 @@ use symphonia::core::units::{Duration, Timestamp};
 
 use super::ape::ApeFrames;
 use super::elementary::{self, Frames};
-use super::{avi, mp4};
+use super::media_reader::MediaReader;
+use super::{avi, mp4, mpeg_movie, mpegps, mpegts};
 use crate::progress::Tracker;
 use crate::spec::unsupported;
 
@@ -54,7 +55,7 @@ struct MemoryPcm {
 }
 
 struct Mp4Packets {
-    file: BufReader<File>,
+    file: MediaReader,
     samples: Vec<mp4::Sample>,
     next: usize,
     dts: u64,
@@ -397,6 +398,33 @@ fn open_elementary(path: &Path, kind: elementary::Kind, label: &str) -> Result<O
         .ok_or_else(|| invalid(path, format!("the {label} stream is damaged")))
 }
 
+fn mp4_mpeg_audio(path: &Path, track: &mp4::Track) -> Option<AudioCodecId> {
+    let object = mp4::sound_entry(track)?.object_type()?;
+    if &track.codec != b"mp4a" || !matches!(object, 0x69 | 0x6b) {
+        return None;
+    }
+    let sample = track.samples.first()?;
+    let mut head = [0u8; 4];
+    let mut file = File::open(path).ok()?;
+    file.seek(SeekFrom::Start(sample.offset)).ok()?;
+    file.read_exact(&mut head).ok()?;
+    Some(match super::mpeg_frames::mpeg_audio(&head)?.layer {
+        1 => CODEC_ID_MP1,
+        2 => CODEC_ID_MP2,
+        _ => CODEC_ID_MP3,
+    })
+}
+
+fn mp4_has_mpeg_audio(path: &Path) -> bool {
+    mp4::read(path).is_ok_and(|movie| {
+        movie
+            .tracks
+            .iter()
+            .find(|track| track.is_audio())
+            .is_some_and(|track| mp4_mpeg_audio(path, track).is_some())
+    })
+}
+
 fn open_mp4(path: &Path) -> Result<Opened> {
     let movie = mp4::read(path)?;
     let track = movie
@@ -404,30 +432,34 @@ fn open_mp4(path: &Path) -> Result<Opened> {
         .iter()
         .find(|track| track.is_audio())
         .ok_or_else(|| invalid(path, "it has no audio track"))?;
-    let config = mp4::sound_entry(track)
-        .and_then(|entry| entry.decoder_config())
-        .filter(|_| &track.codec == b"mp4a")
-        .ok_or_else(|| {
-            invalid(
-                path,
-                format!(
-                    "{} with {} audio is not supported",
-                    container_label("isomp4", path),
-                    mp4::codec_name(track.codec)
-                ),
-            )
-        })?;
     let mut params = AudioCodecParameters::new();
-    params
-        .for_codec(CODEC_ID_AAC)
-        .with_extra_data(config.into_boxed_slice());
+    if let Some(codec) = mp4_mpeg_audio(path, track) {
+        params.for_codec(codec);
+    } else {
+        let config = mp4::sound_entry(track)
+            .and_then(|entry| entry.decoder_config())
+            .filter(|_| &track.codec == b"mp4a")
+            .ok_or_else(|| {
+                invalid(
+                    path,
+                    format!(
+                        "{} with {} audio is not supported",
+                        container_label("isomp4", path),
+                        mp4::codec_name(track.codec)
+                    ),
+                )
+            })?;
+        params
+            .for_codec(CODEC_ID_AAC)
+            .with_extra_data(config.into_boxed_slice());
+    }
     if let Some(rate) = track.sample_rate.filter(|rate| *rate > 0) {
         params.with_sample_rate(rate);
     }
-    let file = File::open(path).with_context(|| format!("failed to open {}", path.display()))?;
     Ok(Opened {
         format: Demuxer::Mp4(Box::new(Mp4Packets {
-            file: BufReader::new(file),
+            file: MediaReader::open(path)
+                .with_context(|| format!("failed to open {}", path.display()))?,
             samples: track.samples.clone(),
             next: 0,
             dts: 0,
@@ -436,6 +468,94 @@ fn open_mp4(path: &Path) -> Result<Opened> {
         track_id: track.id,
         frames_hint: None,
         container: container_label("isomp4", path).to_owned(),
+    })
+}
+
+fn mpeg_stream(path: &Path) -> Option<bool> {
+    let mut head = Vec::with_capacity(2048);
+    File::open(path)
+        .ok()?
+        .take(2048)
+        .read_to_end(&mut head)
+        .ok()?;
+    if mpegps::is_program_stream(&head) {
+        Some(true)
+    } else {
+        mpegts::framing(&head).map(|_| false)
+    }
+}
+
+fn open_mpeg(path: &Path, program_stream: bool) -> Result<Opened> {
+    let movie = if program_stream {
+        mpeg_movie::read_ps(path)?
+    } else {
+        mpeg_movie::read_ts(path)?
+    };
+    let container = if program_stream { "MPEG-PS" } else { "MPEG-TS" };
+    let track = movie
+        .tracks
+        .iter()
+        .find(|track| track.is_audio() && !track.samples.is_empty())
+        .ok_or_else(|| invalid(path, "it has no audio track Kimoyo can read"))?;
+    let rate = track.sample_rate.filter(|rate| *rate > 0).unwrap_or(48_000);
+    let mut params = AudioCodecParameters::new();
+    match &track.codec {
+        b"mp4a" => match mp4::sound_entry(track).and_then(|entry| entry.decoder_config()) {
+            Some(config) => {
+                params
+                    .for_codec(CODEC_ID_AAC)
+                    .with_extra_data(config.into_boxed_slice());
+            }
+            None => {
+                params.for_codec(match track.source_codec.as_deref() {
+                    Some("MP1") => CODEC_ID_MP1,
+                    Some("MP3") => CODEC_ID_MP3,
+                    _ => CODEC_ID_MP2,
+                });
+            }
+        },
+        b"ac-3" => {
+            params.for_codec(CODEC_ID_AC3);
+        }
+        b"ec-3" => {
+            params.for_codec(CODEC_ID_EAC3);
+        }
+        b"twos" => {
+            let channels = usize::from(track.channels.unwrap_or(2));
+            params
+                .for_codec(CODEC_ID_PCM_S16BE)
+                .with_bits_per_sample(16)
+                .with_bits_per_coded_sample(16)
+                .with_channels(symphonia::core::audio::Channels::Discrete(channels as u16));
+        }
+        _ => {
+            return Err(invalid(
+                path,
+                format!(
+                    "{container} audio in {} is not supported",
+                    mp4::codec_name(track.codec)
+                ),
+            ));
+        }
+    }
+    params.with_sample_rate(rate);
+    let frames: u64 = track
+        .samples
+        .iter()
+        .map(|sample| u64::from(sample.duration))
+        .sum();
+    Ok(Opened {
+        format: Demuxer::Mp4(Box::new(Mp4Packets {
+            file: MediaReader::for_track(path, track)
+                .with_context(|| format!("failed to open {}", path.display()))?,
+            samples: track.samples.clone(),
+            next: 0,
+            dts: 0,
+        })),
+        params,
+        track_id: track.id,
+        frames_hint: Some(frames),
+        container: container.to_owned(),
     })
 }
 
@@ -521,9 +641,11 @@ fn open_aiff_ima4(path: &Path) -> Result<Opened> {
         .with_channels(symphonia::core::audio::Channels::Discrete(channels))
         .with_frames_per_block(super::ima4::FRAMES as u64)
         .with_max_frames_per_packet(super::ima4::FRAMES as u64);
+    drop(file);
     Ok(Opened {
         format: Demuxer::Mp4(Box::new(Mp4Packets {
-            file,
+            file: MediaReader::open(path)
+                .with_context(|| format!("failed to open {}", path.display()))?,
             samples,
             next: 0,
             dts: 0,
@@ -798,7 +920,11 @@ impl Source {
             Some("Monkey's Audio (APE)") => return open_ape(path),
             _ => {}
         }
-        let opened = match if let Some((kind, stream)) = elementary::sniff(path) {
+        let opened = match if let Some(program) = mpeg_stream(path) {
+            open_mpeg(path, program)
+        } else if mp4::is_mp4(path) && mp4_has_mpeg_audio(path) {
+            open_mp4(path)
+        } else if let Some((kind, stream)) = elementary::sniff(path) {
             open_elementary(path, kind, stream.label)
         } else if avi::is_avi(path) {
             open_avi(path)

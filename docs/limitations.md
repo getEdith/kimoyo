@@ -4,7 +4,7 @@ Kimoyo handles every format with Rust code compiled into one binary, and it neve
 
 ## Video
 
-Kimoyo reads MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM and AVI, and decodes H.264, HEVC, AV1, VP8, VP9, MPEG-1, MPEG-2, Apple ProRes and Motion JPEG with pure-Rust decoders. It writes H.264 only.
+Kimoyo reads MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM, AVI, MPEG transport streams and MPEG program streams, and decodes H.264, HEVC, AV1, VP8, VP9, MPEG-1, MPEG-2, Apple ProRes and Motion JPEG with pure-Rust decoders. It writes H.264 only.
 
 - MPEG-4 Part 2 (Xvid, DivX) is not decoded: the only pure-Rust MPEG-4 Part 2 decoder is a large framework crate. Motion JPEG is decoded when its frames are baseline or extended 8-bit JPEG; progressive, lossless and 12-bit frames, and interlaced files that store two fields per frame, are refused. `video-inspector` still reports these tracks.
 - H.264 with separate colour planes (4:4:4 coded as three monochrome pictures) is not decoded; regular High 4:4:4 Predictive, including lossless, is. HEVC 4:2:2 and monochrome HEVC are not decoded either.
@@ -34,7 +34,7 @@ Decoding uses Symphonia with pure-Rust decoders for Opus, AC-3 and E-AC-3, DTS, 
 - AAC copied from MKV, WebM or AVI into M4A keeps the encoder priming (about 23 ms of silence at the start) when the source does not state it, and raw ADTS `.aac` output has no length information, so players may show a slightly longer duration.
 - Lossy sources are decoded to 16-bit by default (`--bits auto`) when written as WAV, FLAC or AIFF. Converting them to a lossless format preserves the decoded sound but cannot restore what the lossy codec removed.
 - `audio-tags` writes the common fields (title, artist, album, album artist, genre, comment, year, track, track total, cover art). Other frames already in the file are kept but cannot be edited, and WavPack (APE) tags take no cover art.
-- `audio-converter` and the editing tools read the audio track of MP4, MOV, MKV, WebM and AVI videos, but write audio files, never video.
+- `audio-converter` and the editing tools read the audio track of MP4, MOV, MKV, WebM, AVI, MPEG-TS and MPEG-PS videos, but write audio files, never video.
 
 ## Images
 

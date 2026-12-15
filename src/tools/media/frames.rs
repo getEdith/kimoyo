@@ -22,7 +22,7 @@ use crate::{aliases, examples, params};
 
 pub const VIDEO: Param = file(
     "input",
-    "Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, ProRes or Motion JPEG) in MP4, MOV, M4V, 3GP, MKV, WebM or AVI",
+    "Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, ProRes or Motion JPEG) in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS or MPEG-PS",
 )
 .pos();
 const IMAGE_EXTS: [&str; 4] = ["png", "jpg", "jpeg", "webp"];

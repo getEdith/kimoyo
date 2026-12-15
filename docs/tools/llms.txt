@@ -140,13 +140,13 @@ Install with `npm i -g kimoyo` or `curl -fsSL https://kimoyo.pulkit.page/install
 - `video-adjust`: Change a video's brightness, contrast, saturation and gamma, and re-encode it as H.264
 - `video-compress`: Shrink a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, ProRes or Motion JPEG) by re-encoding it at a lower quality or bitrate, optionally at a smaller size
 - `video-concat`: Join videos end to end losslessly into MP4 or MOV; every file must share the same codecs and encoding settings
-- `video-converter`: Convert a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, ProRes or Motion JPEG in MP4, MOV, MKV, WebM or AVI) to H.264 MP4 or MOV (copying the audio losslessly), or to an animated GIF or WebP
+- `video-converter`: Convert a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, ProRes or Motion JPEG in MP4, MOV, MKV, WebM, AVI, MPEG-TS or MPEG-PS) to H.264 MP4 or MOV (copying the audio losslessly), or to an animated GIF or WebP
 - `video-crop`: Crop a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, ProRes or Motion JPEG) to a rectangle or an aspect ratio (1:1, 9:16, 4:5, 16:9) and re-encode it as H.264 MP4
 - `video-denoise`: Clean up grain and sensor noise in a video with a spatial and temporal denoiser that keeps edges, and re-encode it as H.264
 - `video-fade`: Fade a video's picture in from black and out to black, fade its sound in and out at the sound's own ends, and re-encode it as H.264
 - `video-fps`: Change a video's frame rate by repeating or dropping frames, keeping its length and sound
 - `video-frames`: Save frames of a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, ProRes or Motion JPEG) as PNG, JPEG or WebP images: every N seconds, at given times, or every Nth frame
-- `video-inspector`: Show a video's (MP4, MOV, MKV, WebM, AVI) duration, tracks, codecs, resolution, frame rate, bitrate, rotation and creation time
+- `video-inspector`: Show a video's (MP4, MOV, MKV, WebM, AVI, MPEG-TS, MPEG-PS) duration, tracks, codecs, resolution, frame rate, bitrate, rotation and creation time
 - `video-loop`: Repeat a video several times end to end, losslessly into MP4 or MOV
 - `video-mux`: Put one file's picture and another file's sound together without re-encoding either: every packet, its timing, the encoder delay and the end padding are copied as they are
 - `video-resize`: Scale a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, ProRes or Motion JPEG) to a new width, height or percentage and re-encode it as H.264 MP4

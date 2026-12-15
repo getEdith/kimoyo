@@ -39,13 +39,13 @@
 - [`video-adjust`](#video-adjust): Change a video's brightness, contrast, saturation and gamma, and re-encode it as H.264
 - [`video-compress`](#video-compress): Shrink a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, ProRes or Motion JPEG) by re-encoding it at a lower quality or bitrate, optionally at a smaller size
 - [`video-concat`](#video-concat): Join videos end to end losslessly into MP4 or MOV; every file must share the same codecs and encoding settings
-- [`video-converter`](#video-converter): Convert a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, ProRes or Motion JPEG in MP4, MOV, MKV, WebM or AVI) to H.264 MP4 or MOV (copying the audio losslessly), or to an animated GIF or WebP
+- [`video-converter`](#video-converter): Convert a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, ProRes or Motion JPEG in MP4, MOV, MKV, WebM, AVI, MPEG-TS or MPEG-PS) to H.264 MP4 or MOV (copying the audio losslessly), or to an animated GIF or WebP
 - [`video-crop`](#video-crop): Crop a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, ProRes or Motion JPEG) to a rectangle or an aspect ratio (1:1, 9:16, 4:5, 16:9) and re-encode it as H.264 MP4
 - [`video-denoise`](#video-denoise): Clean up grain and sensor noise in a video with a spatial and temporal denoiser that keeps edges, and re-encode it as H.264
 - [`video-fade`](#video-fade): Fade a video's picture in from black and out to black, fade its sound in and out at the sound's own ends, and re-encode it as H.264
 - [`video-fps`](#video-fps): Change a video's frame rate by repeating or dropping frames, keeping its length and sound
 - [`video-frames`](#video-frames): Save frames of a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, ProRes or Motion JPEG) as PNG, JPEG or WebP images: every N seconds, at given times, or every Nth frame
-- [`video-inspector`](#video-inspector): Show a video's (MP4, MOV, MKV, WebM, AVI) duration, tracks, codecs, resolution, frame rate, bitrate, rotation and creation time
+- [`video-inspector`](#video-inspector): Show a video's (MP4, MOV, MKV, WebM, AVI, MPEG-TS, MPEG-PS) duration, tracks, codecs, resolution, frame rate, bitrate, rotation and creation time
 - [`video-loop`](#video-loop): Repeat a video several times end to end, losslessly into MP4 or MOV
 - [`video-mux`](#video-mux): Put one file's picture and another file's sound together without re-encoding either: every packet, its timing, the encoder delay and the end padding are copied as they are
 - [`video-resize`](#video-resize): Scale a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, ProRes or Motion JPEG) to a new width, height or percentage and re-encode it as H.264 MP4
@@ -1371,7 +1371,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM or AVI |
+| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM, AVI, MPEG-TS or MPEG-PS |
 | `output` | output path | no |  | Output video file, or a folder |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -1639,7 +1639,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM or AVI |
+| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM, AVI, MPEG-TS or MPEG-PS |
 | `audio` | path to an existing file | yes |  | Audio file to add |
 | `mode` | one of: replace, mix | no | `replace` | replace drops the video's own sound; mix plays both together |
 | `audio_volume_db` | number, -60 to 30 | no | `0` | Gain for the added audio in dB |
@@ -1681,7 +1681,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, ProRes or Motion JPEG) in MP4, MOV, M4V, 3GP, MKV, WebM or AVI |
+| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, ProRes or Motion JPEG) in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS or MPEG-PS |
 | `brightness` | number, -1 to 1 | no | `0` | Added to the picture, from -1 (black) to 1 (white) |
 | `contrast` | number, 0 to 4 | no | `1` | Contrast around mid gray; 1 keeps it |
 | `saturation` | number, 0 to 3 | no | `1` | Color intensity; 0 is gray, 1 keeps it |
@@ -1726,7 +1726,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, ProRes or Motion JPEG) in MP4, MOV, M4V, 3GP, MKV, WebM or AVI |
+| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, ProRes or Motion JPEG) in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS or MPEG-PS |
 | `quality` | one of: best, high, medium, low | no | `medium` | Target size: best keeps about 85% of the original video bitrate, high 70%, medium 50%, low 30% |
 | `bitrate` | integer, 100 to 100000 | no |  | Target video bitrate in kbit/s, instead of a quality level |
 | `max_resolution` | one of: original, 2160, 1440, 1080, 720, 480, 360 | no | `original` | Scale down so the shorter side is at most this many pixels |
@@ -1776,7 +1776,7 @@ Aliases: `video-joiner`, `merge-videos`, `mp4-joiner`.
 
 ## video-converter
 
-Convert a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, ProRes or Motion JPEG in MP4, MOV, MKV, WebM or AVI) to H.264 MP4 or MOV (copying the audio losslessly), or to an animated GIF or WebP
+Convert a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, ProRes or Motion JPEG in MP4, MOV, MKV, WebM, AVI, MPEG-TS or MPEG-PS) to H.264 MP4 or MOV (copying the audio losslessly), or to an animated GIF or WebP
 
 Re-encode to MP4:
 
@@ -1810,7 +1810,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, ProRes or Motion JPEG) in MP4, MOV, M4V, 3GP, MKV, WebM or AVI |
+| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, ProRes or Motion JPEG) in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS or MPEG-PS |
 | `format` | one of: mp4, mov, gif, webp | no |  | Output format (default: from the output name, else mp4) |
 | `quality` | one of: best, high, medium, low | no | `high` | Picture quality; higher keeps more detail and makes larger files |
 | `speed` | one of: fast, balanced, quality | no | `balanced` | Encoder effort: fast, balanced, or quality (slowest, smallest files) |
@@ -1855,7 +1855,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, ProRes or Motion JPEG) in MP4, MOV, M4V, 3GP, MKV, WebM or AVI |
+| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, ProRes or Motion JPEG) in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS or MPEG-PS |
 | `aspect` | one of: 1:1, 9:16, 4:5, 16:9, 4:3, 3:4 | no |  | Crop to this aspect ratio, keeping as much of the picture as possible |
 | `position` | one of: center, top, bottom, left, right | no | `center` | Which part to keep when cropping to an aspect ratio |
 | `x` | integer, 0 to 8192 | no |  | Left edge of the crop rectangle in pixels (default: centered) |
@@ -1902,7 +1902,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, ProRes or Motion JPEG) in MP4, MOV, M4V, 3GP, MKV, WebM or AVI |
+| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, ProRes or Motion JPEG) in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS or MPEG-PS |
 | `luma_spatial` | number, 0 to 100 | no | `4` | Spatial smoothing of brightness; 4 is moderate, 8 is strong |
 | `chroma_spatial` | number, 0 to 100 | no |  | Spatial smoothing of color; defaults to three quarters of `luma_spatial` |
 | `luma_temporal` | number, 0 to 100 | no |  | Smoothing of brightness across frames; defaults to 1.5 times `luma_spatial` |
@@ -1943,7 +1943,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, ProRes or Motion JPEG) in MP4, MOV, M4V, 3GP, MKV, WebM or AVI |
+| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, ProRes or Motion JPEG) in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS or MPEG-PS |
 | `fade_in` | number, 0 to 3600 | no | `1` | Seconds of fade in from black at the start |
 | `fade_out` | number, 0 to 3600 | no | `1` | Seconds of fade out to black at the end |
 | `quality` | one of: best, high, medium, low | no | `high` | Picture quality; higher keeps more detail and makes larger files |
@@ -1981,7 +1981,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM or AVI |
+| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM, AVI, MPEG-TS or MPEG-PS |
 | `fps` | number, 1 to 120 | yes |  | New frame rate |
 | `quality` | one of: best, high, medium, low | no | `high` | Picture quality; higher keeps more detail and makes larger files |
 | `speed` | one of: fast, balanced, quality | no | `balanced` | Encoder effort: fast, balanced, or quality (slowest, smallest files) |
@@ -2029,7 +2029,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, ProRes or Motion JPEG) in MP4, MOV, M4V, 3GP, MKV, WebM or AVI |
+| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, ProRes or Motion JPEG) in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS or MPEG-PS |
 | `every` | number, 0.04 to 3600 | no |  | Save one frame every this many seconds (the default is every second) |
 | `at` | list of 1 to 1000 strings | no |  | Times to capture, in seconds or as m:ss or h:mm:ss, for example 1.5 or 0:12 |
 | `every_frame` | integer, 1 to 100000 | no |  | Save every Nth frame instead; 1 saves every frame |
@@ -2048,7 +2048,7 @@ Aliases: `extract-frames`, `video-to-images`, `video-to-jpg`, `video-to-png`, `v
 
 ## video-inspector
 
-Show a video's (MP4, MOV, MKV, WebM, AVI) duration, tracks, codecs, resolution, frame rate, bitrate, rotation and creation time
+Show a video's (MP4, MOV, MKV, WebM, AVI, MPEG-TS, MPEG-PS) duration, tracks, codecs, resolution, frame rate, bitrate, rotation and creation time
 
 Inspect a MOV file:
 
@@ -2069,7 +2069,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM or AVI |
+| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM, AVI, MPEG-TS or MPEG-PS |
 | `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -2100,7 +2100,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM or AVI |
+| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM, AVI, MPEG-TS or MPEG-PS |
 | `count` | integer, 2 to 100 | no | `2` | How many times the video plays in total |
 | `output` | output path | no |  | Output video file, or a folder |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
@@ -2134,7 +2134,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM or AVI |
+| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM, AVI, MPEG-TS or MPEG-PS |
 | `audio` | path to an existing file | yes |  | File whose first sound track is copied |
 | `timescale` | integer, 1 to 10000000 | no |  | Movie timescale in ticks per second; defaults to 1000, like FFmpeg |
 | `output` | output path | no |  | Output video (.mp4, .mov or .m4v), or a folder |
@@ -2181,7 +2181,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, ProRes or Motion JPEG) in MP4, MOV, M4V, 3GP, MKV, WebM or AVI |
+| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, ProRes or Motion JPEG) in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS or MPEG-PS |
 | `width` | integer, 16 to 7680 | no |  | Target width in pixels |
 | `height` | integer, 16 to 7680 | no |  | Target height in pixels |
 | `scale` | number, 1 to 400 | no |  | Scale by this percentage instead |
@@ -2221,7 +2221,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM or AVI |
+| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM, AVI, MPEG-TS or MPEG-PS |
 | `audio` | one of: reverse, drop | no | `reverse` | reverse plays the sound backwards as well; drop removes it |
 | `quality` | one of: best, high, medium, low | no | `high` | Picture quality; higher keeps more detail and makes larger files |
 | `speed` | one of: fast, balanced, quality | no | `balanced` | Encoder effort: fast, balanced, or quality (slowest, smallest files) |
@@ -2264,7 +2264,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM or AVI |
+| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM, AVI, MPEG-TS or MPEG-PS |
 | `rotate` | one of: 0, 90, 180, 270 | no | `90` | Clockwise rotation in degrees |
 | `flip` | one of: none, horizontal, vertical | no | `none` | Mirror the picture |
 | `absolute` | boolean | no | `false` | Replace the current orientation instead of adding to it |
@@ -2307,7 +2307,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM or AVI |
+| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM, AVI, MPEG-TS or MPEG-PS |
 | `speed` | number, 0.25 to 4 | yes |  | Speed factor; 2 is twice as fast |
 | `audio` | one of: keep, drop | no | `keep` | keep time-stretches the soundtrack (pitch kept) into 16-bit PCM in a .mov file; drop removes it |
 | `output` | output path | no |  | Output video file, or a folder |
@@ -2348,7 +2348,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM or AVI |
+| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM, AVI, MPEG-TS or MPEG-PS |
 | `mode` | one of: time, parts, at | no | `time` | time cuts every `segment` seconds; parts cuts into `parts` equal pieces; at cuts at each of `times` |
 | `segment` | number, 0.1 to 86400 | no | `60` | Length of each part in seconds (time mode) |
 | `parts` | integer, 2 to 1000 | no | `2` | Number of equal parts (parts mode) |
@@ -2386,7 +2386,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, ProRes or Motion JPEG) in MP4, MOV, M4V, 3GP, MKV, WebM or AVI |
+| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, ProRes or Motion JPEG) in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS or MPEG-PS |
 | `strength` | one of: normal, strong | no | `normal` | normal smooths the camera path over about a second; strong over about two and allows bigger corrections |
 | `range` | integer, 4 to 512 | no |  | Largest correction in pixels; defaults to 32, or 64 when strong |
 | `quality` | one of: best, high, medium, low | no | `high` | Picture quality; higher keeps more detail and makes larger files |
@@ -2430,7 +2430,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM or AVI |
+| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM, AVI, MPEG-TS or MPEG-PS |
 | `subtitles` | path to an existing file | yes |  | SRT or WebVTT captions file |
 | `mode` | one of: burn, track | no | `burn` | burn draws the captions into the picture; track adds a subtitle track players can switch on |
 | `size` | number, 1 to 20 | no | `5.5` | Burned text height as a percentage of the video height |
@@ -2477,7 +2477,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, ProRes or Motion JPEG) in MP4, MOV, M4V, 3GP, MKV, WebM or AVI |
+| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, ProRes or Motion JPEG) in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS or MPEG-PS |
 | `columns` | integer, 1 to 12 | no | `4` | Thumbnails per row |
 | `rows` | integer, 1 to 12 | no | `4` | Rows of thumbnails |
 | `tile_width` | integer, 32 to 1920 | no | `320` | Width of each thumbnail in pixels |
@@ -2524,7 +2524,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, ProRes or Motion JPEG) in MP4, MOV, M4V, 3GP, MKV, WebM or AVI |
+| `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, ProRes or Motion JPEG) in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS or MPEG-PS |
 | `start` | number, 0 to 86400 | no | `0` | Start time in seconds |
 | `end` | number, 0.001 to 86400 | no |  | End time in seconds; defaults to the end |
 | `duration` | number, 0.04 to 86400 | no |  | Length in seconds, instead of `end` |
@@ -2573,7 +2573,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM or AVI |
+| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM, AVI, MPEG-TS or MPEG-PS |
 | `start` | number, 0 to 86400 | no | `0` | Start time in seconds |
 | `end` | number, 0.001 to 86400 | no |  | End time in seconds; defaults to the end |
 | `duration` | number, 0.001 to 86400 | no |  | Length to keep in seconds, instead of `end` |
@@ -2610,7 +2610,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM or AVI |
+| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM, AVI, MPEG-TS or MPEG-PS |
 | `mode` | one of: adjust, normalize | no | `adjust` | adjust changes the sound by `volume_db`; normalize evens it out to `target_lufs` |
 | `volume_db` | number, -60 to 30 | no | `0` | Gain in dB; negative is quieter, positive is louder (adjust mode) |
 | `target_lufs` | number, -40 to -5 | no | `-16` | Loudness to reach in LUFS (normalize mode) |
@@ -2647,7 +2647,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM or AVI |
+| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM, AVI, MPEG-TS or MPEG-PS |
 | `text` | text, 1 to 2000 characters | no |  | Watermark text |
 | `image` | path to an existing file | no |  | Watermark image, such as a logo with transparency |
 | `position` | one of: bottom-right, bottom-left, top-right, top-left, center | no | `bottom-right` | Where the watermark sits |

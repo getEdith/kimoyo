@@ -1,7 +1,7 @@
 use std::collections::VecDeque;
 
 use anyhow::{Result, anyhow};
-use rust_h265::{NalUnitType, PixelData, parse_hvcc, parse_nal};
+use rust_h265::{NalUnit, NalUnitType, PixelData, parse_annex_b, parse_hvcc, parse_nal};
 
 use super::h264::Picture;
 
@@ -129,8 +129,126 @@ pub fn hevc_profile(profile: u8) -> &'static str {
     }
 }
 
+pub const ANNEX_B: u8 = 0;
+
+fn hevc_units(sample: &[u8], length_size: u8) -> Vec<NalUnit<'_>> {
+    if length_size == ANNEX_B {
+        parse_annex_b(sample)
+    } else {
+        parse_hvcc(sample, length_size)
+    }
+}
+
+struct Bits<'a> {
+    data: &'a [u8],
+    at: usize,
+}
+
+impl Bits<'_> {
+    fn bit(&mut self) -> Option<u32> {
+        let byte = self.data.get(self.at / 8)?;
+        let value = (byte >> (7 - self.at % 8)) & 1;
+        self.at += 1;
+        Some(u32::from(value))
+    }
+
+    fn skip(&mut self, count: usize) {
+        self.at += count;
+    }
+
+    fn golomb(&mut self) -> Option<u32> {
+        let mut zeros = 0;
+        while self.bit()? == 0 {
+            zeros += 1;
+            if zeros > 31 {
+                return None;
+            }
+        }
+        let mut value = 1u32;
+        for _ in 0..zeros {
+            value = (value << 1) | self.bit()?;
+        }
+        Some(value - 1)
+    }
+}
+
+struct HevcSps {
+    profile: u8,
+    chroma: u8,
+    width: u32,
+    height: u32,
+}
+
+fn hevc_sps(rbsp: &[u8]) -> Option<HevcSps> {
+    let sub_layers = usize::from((rbsp.first()? >> 1) & 7);
+    let profile = rbsp.get(1)? & 0x1f;
+    let mut bits = Bits {
+        data: rbsp,
+        at: 8 + 96,
+    };
+    let mut present = Vec::with_capacity(sub_layers);
+    for _ in 0..sub_layers {
+        present.push((bits.bit()?, bits.bit()?));
+    }
+    if sub_layers > 0 {
+        bits.skip(2 * (8 - sub_layers));
+    }
+    for (profile_present, level_present) in present {
+        bits.skip(88 * profile_present as usize + 8 * level_present as usize);
+    }
+    bits.golomb()?;
+    let chroma = u8::try_from(bits.golomb()?).ok()?;
+    if chroma == 3 {
+        bits.skip(1);
+    }
+    let mut width = bits.golomb()?;
+    let mut height = bits.golomb()?;
+    if bits.bit()? == 1 {
+        let (sub_width, sub_height) = match chroma {
+            1 => (2, 2),
+            2 => (2, 1),
+            _ => (1, 1),
+        };
+        let (left, right, top, bottom) = (
+            bits.golomb()?,
+            bits.golomb()?,
+            bits.golomb()?,
+            bits.golomb()?,
+        );
+        width = width.checked_sub(sub_width * (left + right))?;
+        height = height.checked_sub(sub_height * (top + bottom))?;
+    }
+    Some(HevcSps {
+        profile,
+        chroma,
+        width,
+        height,
+    })
+}
+
+fn hevc_annex_b_sps(sample: &[u8]) -> Option<HevcSps> {
+    parse_annex_b(sample)
+        .iter()
+        .find(|unit| unit.nal_unit_type == NalUnitType::Sps)
+        .and_then(|unit| hevc_sps(&unit.rbsp))
+}
+
+pub fn hevc_annex_b_size(sample: &[u8]) -> Option<(u32, u32)> {
+    hevc_annex_b_sps(sample).map(|sps| (sps.width, sps.height))
+}
+
+pub fn hevc_annex_b_config(sample: &[u8]) -> Option<HevcConfig> {
+    let sps = hevc_annex_b_sps(sample)?;
+    Some(HevcConfig {
+        length_size: ANNEX_B,
+        nals: Vec::new(),
+        profile: sps.profile,
+        chroma: sps.chroma,
+    })
+}
+
 pub fn hevc_kind(sample: &[u8], length_size: u8) -> Option<NalUnitType> {
-    parse_hvcc(sample, length_size)
+    hevc_units(sample, length_size)
         .into_iter()
         .map(|nal| nal.nal_unit_type)
         .find(|kind| kind.is_vcl())
@@ -232,7 +350,7 @@ impl Hevc {
         index: usize,
     ) -> Result<Decoded, (rust_h265::DecodeError, Decoded)> {
         let mut out = Vec::new();
-        let units = parse_hvcc(sample, self.length_size);
+        let units = hevc_units(sample, self.length_size);
         if let Some(kind) = units
             .iter()
             .map(|nal| nal.nal_unit_type)

@@ -242,6 +242,7 @@ pub struct Track {
     pub ctts_signed: bool,
     pub source_codec: Option<String>,
     pub copyable: bool,
+    pub scattered: Option<std::sync::Arc<super::mpeg_movie::Source>>,
 }
 
 #[derive(Debug, Clone)]
@@ -381,6 +382,7 @@ impl Track {
             ctts_signed,
             source_codec: None,
             copyable: true,
+            scattered: None,
         })
     }
 
@@ -1480,6 +1482,17 @@ pub fn ftyp_box(major: Kind, compatible: &[&Kind]) -> Vec<u8> {
     out
 }
 
+pub fn track_codec_name(track: &Track) -> &'static str {
+    if &track.codec == b"mp4a"
+        && sound_entry(track)
+            .and_then(|entry| entry.object_type())
+            .is_some_and(|object| matches!(object, 0x69 | 0x6b))
+    {
+        return "MPEG audio";
+    }
+    codec_name(track.codec)
+}
+
 pub fn codec_name(codec: Kind) -> &'static str {
     match &codec {
         b"avc1" | b"avc3" => "H.264 / AVC",
@@ -1599,6 +1612,29 @@ fn descriptor(cursor: &mut Cursor<'_>) -> Result<(u8, usize)> {
 }
 
 impl SoundEntry {
+    pub fn object_type(&self) -> Option<u8> {
+        let esds = self.children.iter().find(|node| &node.kind == b"esds")?;
+        let (_, mut cursor) = full_box(&esds.payload).ok()?;
+        let (tag, _) = descriptor(&mut cursor).ok()?;
+        if tag != 3 {
+            return None;
+        }
+        cursor.skip(2).ok()?;
+        let flags = cursor.u8().ok()?;
+        if flags & 0x80 != 0 {
+            cursor.skip(2).ok()?;
+        }
+        if flags & 0x40 != 0 {
+            let length = cursor.u8().ok()?;
+            cursor.skip(usize::from(length)).ok()?;
+        }
+        if flags & 0x20 != 0 {
+            cursor.skip(2).ok()?;
+        }
+        let (tag, _) = descriptor(&mut cursor).ok()?;
+        (tag == 4).then(|| cursor.u8().ok()).flatten()
+    }
+
     pub fn decoder_config(&self) -> Option<Vec<u8>> {
         let esds = self.children.iter().find(|node| &node.kind == b"esds")?;
         let (_, mut cursor) = full_box(&esds.payload).ok()?;

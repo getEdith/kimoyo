@@ -175,7 +175,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "video-converter",
             Category::Media,
-            "Convert a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, ProRes or Motion JPEG in MP4, MOV, MKV, WebM or AVI) to H.264 MP4 or MOV (copying the audio losslessly), or to an animated GIF or WebP",
+            "Convert a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, ProRes or Motion JPEG in MP4, MOV, MKV, WebM, AVI, MPEG-TS or MPEG-PS) to H.264 MP4 or MOV (copying the audio losslessly), or to an animated GIF or WebP",
             params![
                 VIDEO,
                 choice("format", "Output format (default: from the output name, else mp4)", &["mp4", "mov", "gif", "webp"]).optional(),
@@ -299,12 +299,18 @@ pub(super) fn reencode(
         return Err(invalid("`output` must not be the input file"));
     }
     let keep = args.str("audio")? == "keep";
-    let audio = if keep {
+    let transcode =
+        keep && !mov
+            && clip.movie.tracks.iter().any(|track| {
+                track.is_audio() && track.scattered.is_some() && !h264::mp4_audio(track)
+            });
+    let audio = if keep && !transcode {
         audio_tracks(clip, mov)?
     } else {
         Vec::new()
     };
     let audio_note = match (keep, audio.is_empty()) {
+        _ if transcode => "re-encoded",
         (true, false) => "copied",
         (false, _) if clip.movie.tracks.iter().any(super::mp4::Track::is_audio) => "removed",
         _ => "none",
@@ -409,6 +415,9 @@ pub(super) fn reencode(
     }
     let written = write_movie(clip, &segments, (width, height), audio, &target, mov)?;
     drop(parts);
+    if transcode {
+        fade_sound(&input, &target, (0.0, 0.0, written.duration))?;
+    }
     let video_bytes: u64 = segments
         .iter()
         .flat_map(|segment| segment.samples.iter().map(|sample| u64::from(sample.0)))
