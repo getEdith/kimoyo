@@ -5624,7 +5624,7 @@ pub(crate) fn encode_slice_data(
                         }
 
                         let (r16, mv16, c16) =
-                            fe.best_part(refs, &sy, &nb, num_refs, lx, ly, 16, 16, &[], lme);
+                            fe.fast_best16(refs, &sy, &nb, num_refs, mb_x, mb_y, lme, &mut hint);
                         let mut best_c = c16;
                         let mut pick: Option<InterChoice> = Some((0, vec![(r16, mv16)]));
 
@@ -9070,8 +9070,8 @@ pub(crate) fn encode_slice_data_cabac_p(
                             fe.mb_skip_sad[mb_idx] = skip_sad;
                             did_skip = true;
                         } else {
-                            let (r16, mv16, c16) =
-                                fe.best_part(refs, &sy, &nb, num_refs, lx, ly, 16, 16, &[], lme);
+                            let (r16, mv16, c16) = fe
+                                .fast_best16(refs, &sy, &nb, num_refs, mb_x, mb_y, lme, &mut hint);
                             let mut best_c = c16;
                             let mut pick: Option<InterChoice> = Some((0, vec![(r16, mv16)]));
 
