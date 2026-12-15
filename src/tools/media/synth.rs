@@ -241,6 +241,7 @@ pub fn track(spec: Spec) -> Track {
         ctts_signed: false,
         source_codec: Some(spec.source_codec),
         copyable: spec.copyable,
+        scattered: None,
     }
 }
 

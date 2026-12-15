@@ -40,6 +40,7 @@ mod mjpeg;
 mod mkv;
 mod mp4;
 mod mpeg_frames;
+mod mpeg_movie;
 mod mpegps;
 mod mpegts;
 mod mux;

@@ -242,6 +242,7 @@ pub struct Track {
     pub ctts_signed: bool,
     pub source_codec: Option<String>,
     pub copyable: bool,
+    pub scattered: Option<std::sync::Arc<super::mpeg_movie::Source>>,
 }
 
 #[derive(Debug, Clone)]
@@ -381,6 +382,7 @@ impl Track {
             ctts_signed,
             source_codec: None,
             copyable: true,
+            scattered: None,
         })
     }
 

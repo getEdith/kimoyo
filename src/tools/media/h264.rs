@@ -742,6 +742,10 @@ fn in_band_framing(first: &[u8]) -> Option<usize> {
         .find(|&size| has_sps(&parse_avcc(first, size)))
 }
 
+pub fn annex_b_size(data: &[u8]) -> Option<(usize, usize)> {
+    sps_size(data, ANNEX_B)
+}
+
 fn sps_size(data: &[u8], length_size: usize) -> Option<(usize, usize)> {
     h264_nals(data, length_size)
         .iter()
@@ -781,7 +785,7 @@ fn dominant_size(
 }
 
 fn open_h264(path: &Path, video: &Track) -> Result<Opened> {
-    let mut file = MediaReader::open(path)?;
+    let mut file = MediaReader::for_track(path, video)?;
     let mut first = Vec::new();
     read_sample(&mut file, &video.samples[0], &mut first)?;
     let stored = sample_entry(video)
@@ -839,7 +843,7 @@ fn open_h264(path: &Path, video: &Track) -> Result<Opened> {
 }
 
 fn probe(path: &Path, video: &Track, stream: Stream) -> Result<Opened> {
-    let mut file = MediaReader::open(path)?;
+    let mut file = MediaReader::for_track(path, video)?;
     let mut bytes = Vec::new();
     let mut engine = engine(&stream)?;
     let mut first = None;
@@ -1208,7 +1212,7 @@ pub fn is_mpeg12(codec: [u8; 4]) -> bool {
 }
 
 fn first_sample(path: &Path, video: &Track) -> Result<Vec<u8>> {
-    let mut file = MediaReader::open(path)?;
+    let mut file = MediaReader::for_track(path, video)?;
     let mut bytes = Vec::new();
     if let Some(sample) = video.samples.first() {
         read_sample(&mut file, sample, &mut bytes)?;
@@ -1230,7 +1234,7 @@ fn open_mpeg2(path: &Path, video: &Track) -> Result<Opened> {
 const MPEG2_HEADER_PEEK: u64 = 4096;
 
 fn mpeg2_display_times(path: &Path, video: &Track, pts: &mut [f64]) -> Result<()> {
-    let mut file = MediaReader::open(path)?;
+    let mut file = MediaReader::for_track(path, video)?;
     let mut head = Vec::new();
     let mut display = Vec::with_capacity(video.samples.len());
     let (mut base, mut next, mut previous) = (0usize, 0usize, None::<u16>);
@@ -1314,10 +1318,18 @@ impl Clip {
         let opened = match &video.codec {
             b"avc1" | b"avc3" => open_h264(path, video)?,
             b"hvc1" | b"hev1" => {
-                let config = sample_entry(video)
-                    .and_then(|entry| entry.get(78..))
-                    .and_then(|children| child_box(children, *b"hvcC"))
-                    .and_then(super::codecs::hevc_config)
+                let in_band = if video.scattered.is_some() {
+                    super::codecs::hevc_annex_b_config(&first_sample(path, video)?)
+                } else {
+                    None
+                };
+                let config = in_band
+                    .or_else(|| {
+                        sample_entry(video)
+                            .and_then(|entry| entry.get(78..))
+                            .and_then(|children| child_box(children, *b"hvcC"))
+                            .and_then(super::codecs::hevc_config)
+                    })
                     .ok_or_else(|| {
                         unsupported("the HEVC track has no usable decoder configuration (hvcC); the file is damaged")
                     })?;
@@ -1574,7 +1586,7 @@ impl Clip {
     }
 
     fn reader(&self) -> Result<MediaReader> {
-        MediaReader::open(&self.path)
+        MediaReader::for_track(&self.path, self.video())
             .with_context(|| format!("failed to open {}", self.path.display()))
     }
 
