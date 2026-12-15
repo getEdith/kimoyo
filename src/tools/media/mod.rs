@@ -39,6 +39,8 @@ mod media_reader;
 mod mjpeg;
 mod mkv;
 mod mp4;
+#[cfg(test)]
+mod mpeg_container_tests;
 mod mpeg_frames;
 mod mpeg_movie;
 mod mpegps;
