@@ -97,3 +97,46 @@ impl RateControl {
         self.last_qp = qp as f64;
     }
 }
+
+const CRF_SLOPE: f64 = 1.87;
+const CRF_REFERENCE: f64 = 0.68;
+const CRF_SMOOTHING: f64 = 0.8;
+
+#[derive(Debug, Clone)]
+pub struct CrfControl {
+    rate_factor: f64,
+    complexity: f64,
+}
+
+impl CrfControl {
+    pub fn new(rate_factor: f64) -> Self {
+        CrfControl {
+            rate_factor,
+            complexity: 0.0,
+        }
+    }
+
+    pub fn pick_qp(&self, is_idr: bool, i_qp_offset: i32) -> u8 {
+        let mut qp = self.rate_factor;
+        if self.complexity > 0.0 {
+            qp += (CRF_SLOPE * rusty_h264_common::fmath::log2(self.complexity / CRF_REFERENCE))
+                .max(0.0);
+        }
+        if is_idr {
+            qp += f64::from(i_qp_offset);
+        }
+        rusty_h264_common::fmath::round(qp.clamp(0.0, 51.0)) as u8
+    }
+
+    pub fn update(&mut self, is_idr: bool, bits: usize, qp: u8, pixels: usize) {
+        if is_idr {
+            return;
+        }
+        let measured = bits as f64 * qstep(qp) / pixels.max(1) as f64;
+        self.complexity = if self.complexity <= 0.0 {
+            measured
+        } else {
+            CRF_SMOOTHING * self.complexity + (1.0 - CRF_SMOOTHING) * measured
+        };
+    }
+}
