@@ -171,7 +171,10 @@ DV (NTSC DV and DVCPRO at 25 Mb/s 4:1:1, PAL DV at 4:2:0 as camcorders record it
 DVCPRO HD (SMPTE ST 370 at 100 Mb/s 4:2:2: 1080/60i at 1280x1080, 1080/50i at 1440x1080 and 720/60p and 720/50p at 960x720, decoded at the coded size, in MOV, AVI, MKV and raw `.dv`, together with the 1080-line sound stored inside the DIF frames),
 uncompressed 4:2:2 video (10-bit v210 and 8-bit 2vuy, in MOV, AVI and MKV),
 FFV1 (versions 0, 1 and 3, any slice count, 4:2:0 to 4:4:4, grayscale and RGB from 8 to 16 bits, in MKV, AVI and MOV)
-and Theora (4:2:0, 4:2:2 and 4:4:4, in Ogg and MKV). Output video is H.264 in MP4 or MOV; [`video-converter`](tools/media.md#video-converter) also writes AV1 in WebM (with Opus sound) and H.264 or AV1 in MKV (with AAC sound).
+Theora (4:2:0, 4:2:2 and 4:4:4, in Ogg and MKV),
+Apple Animation (QuickTime RLE at 16, 24 and 32 bits, the last with an alpha channel that is dropped),
+PNG frames (8 and 16 bits, RGB, RGBA, gray and paletted, in MOV, MP4 and AVI)
+and Ut Video (the classic 8-bit ULY0, ULY2, ULY4, ULRG and ULRA forms, in AVI and MKV). Output video is H.264 in MP4 or MOV; [`video-converter`](tools/media.md#video-converter) also writes AV1 in WebM (with Opus sound) and H.264 or AV1 in MKV (with AAC sound).
 
 | Tool | Input | Output |
 | --- | --- | --- |
