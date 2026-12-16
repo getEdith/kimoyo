@@ -158,7 +158,7 @@ Not supported: decoding WMA, Musepack, hybrid WavPack and the other formats in t
 
 Video tools read MP4, MOV, M4V, 3GP, fragmented MP4 (fMP4, DASH, CMAF), MKV, WebM, AVI, MPEG transport streams (`.ts`, `.m2ts`, `.mts`, 188- and 192-byte packets), MPEG program streams (`.mpg`, `.vob`), Ogg (`.ogv`, `.ogg` with Theora video, with its Vorbis or Opus sound) and raw DV (`.dv`). A transport stream with several programs is read from its first program that has video, together with that program's audio; timestamp jumps and 33-bit wraps are joined into one timeline. [`video-remux`](tools/media.md#video-remux) copies H.264 or HEVC from a transport stream into MP4 or MOV without re-encoding, together with its audio. Tools that decode frames handle
 H.264 (Baseline, Main, High, High 10, High 4:2:2 and High 4:4:4, including lossless),
-HEVC (Main, Main 10, 4:2:0 and 4:4:4),
+HEVC (Main, Main 10 and Range Extensions: 4:2:0, 4:2:2 and 4:4:4 at 8, 10 and 12 bits),
 AV1,
 VP8,
 VP9 (profiles 0 to 3),

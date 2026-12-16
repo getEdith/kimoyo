@@ -1,7 +1,7 @@
 use std::collections::VecDeque;
 
+use super::h265_decoder::{NalUnit, NalUnitType, PixelData, parse_annex_b, parse_hvcc, parse_nal};
 use anyhow::{Result, anyhow, bail};
-use rust_h265::{NalUnit, NalUnitType, PixelData, parse_annex_b, parse_hvcc, parse_nal};
 
 use super::h264::Picture;
 
@@ -294,7 +294,7 @@ pub fn hevc_rasl(kind: NalUnitType) -> bool {
 pub type Decoded = Vec<(Picture, usize)>;
 
 pub struct Hevc {
-    decoder: rust_h265::Decoder,
+    decoder: super::h265_decoder::Decoder,
     length_size: u8,
     queue: VecDeque<usize>,
     skipping: bool,
@@ -315,7 +315,7 @@ fn pixel_plane(data: &PixelData, width: usize, height: usize) -> Option<Plane<'_
     })
 }
 
-fn hevc_picture(frame: &rust_h265::Frame) -> Result<Picture> {
+fn hevc_picture(frame: &super::h265_decoder::Frame) -> Result<Picture> {
     let plane = pixel_plane;
     let (width, height) = (frame.width as usize, frame.height as usize);
     let (chroma_width, chroma_height) = match frame.chroma_format_idc {
@@ -348,8 +348,8 @@ fn hevc_picture(frame: &rust_h265::Frame) -> Result<Picture> {
 }
 
 impl Hevc {
-    pub fn new(config: &HevcConfig) -> Result<Self, rust_h265::DecodeError> {
-        let mut decoder = rust_h265::Decoder::new();
+    pub fn new(config: &HevcConfig) -> Result<Self, super::h265_decoder::DecodeError> {
+        let mut decoder = super::h265_decoder::Decoder::new();
         for nal in &config.nals {
             if let Some(unit) = parse_nal(nal) {
                 drop(decoder.decode_nal(&unit)?);
@@ -366,7 +366,7 @@ impl Hevc {
 
     fn take(
         &mut self,
-        frame: Option<rust_h265::Frame>,
+        frame: Option<super::h265_decoder::Frame>,
         out: &mut Vec<(Picture, usize)>,
     ) -> Result<()> {
         if let Some(frame) = frame {
@@ -381,7 +381,7 @@ impl Hevc {
         &mut self,
         sample: &[u8],
         index: usize,
-    ) -> Result<Decoded, (rust_h265::DecodeError, Decoded)> {
+    ) -> Result<Decoded, (super::h265_decoder::DecodeError, Decoded)> {
         let mut out = Vec::new();
         let units = hevc_units(sample, self.length_size);
         if let Some(kind) = units
@@ -404,7 +404,10 @@ impl Hevc {
             match self.decoder.decode_nal(unit) {
                 Ok(frame) => {
                     if self.take(frame, &mut out).is_err() {
-                        return Err((rust_h265::DecodeError::InvalidSyntax("bad picture"), out));
+                        return Err((
+                            super::h265_decoder::DecodeError::InvalidSyntax("bad picture"),
+                            out,
+                        ));
                     }
                 }
                 Err(error) => return Err((error, out)),
