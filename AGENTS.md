@@ -89,10 +89,14 @@ dimensions, page counts, durations, round trips and exit codes.
 
 ## Releasing
 
-Every merge to `main` is a release. The Release workflow bumps the patch
-version in `Cargo.toml`, `Cargo.lock`, `npm/kimoyo/package.json`, the Claude
-plugin manifest and `docs/tools/catalog.json`, commits `Release vX.Y.Z` to
-`main`, tags it and publishes every channel. Label the PR `release:minor` or
+Every merge to `main` that touches a shipped file is a release. Merges that
+only change CI, the website, benchmark scripts, lint settings or docs other
+than `docs/formats.md` and `docs/limitations.md` (both compiled into the
+binary) do not release; the `paths` filter in `release.yml` lists them. The
+Release workflow bumps the patch version in `Cargo.toml`, `Cargo.lock`,
+`npm/kimoyo/package.json`, the Claude plugin manifest and
+`docs/tools/catalog.json`, commits `Release vX.Y.Z` to `main`, tags it and
+publishes every channel. Label the PR `release:minor` or
 `release:major` for a bigger bump. A version already set in `Cargo.toml` that
 has no tag yet is released as is. Rebuild an existing tag with the workflow's
 manual run.

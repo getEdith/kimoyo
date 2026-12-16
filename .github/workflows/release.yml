@@ -3,6 +3,22 @@ name: Release
 on:
   push:
     branches: [main]
+    paths:
+      - '**'
+      - '!.github/**'
+      - '!docs/**'
+      - 'docs/formats.md'
+      - 'docs/limitations.md'
+      - '!site/**'
+      - '!scripts/bench.py'
+      - '!scripts/bench-tools.py'
+      - '!scripts/quality.py'
+      - '!AGENTS.md'
+      - '!_typos.toml'
+      - '!clippy.toml'
+      - '!deny.toml'
+      - '!rustfmt.toml'
+      - '!taplo.toml'
   workflow_dispatch:
     inputs:
       tag:
