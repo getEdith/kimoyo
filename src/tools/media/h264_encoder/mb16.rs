@@ -370,6 +370,25 @@ fn sub8x8_split_on() -> bool {
     })
 }
 
+const INTRA_TRIAL_RATIO: f64 = 1.5;
+
+const INTRA_TRIAL_MAX_QP: u8 = 28;
+
+const INTRA_TRIAL_MIN_VARIANCE: i64 = 25 * 256;
+
+fn intra_trial_worthwhile(
+    screen: bool,
+    qp: u8,
+    variance: i64,
+    intra_satd: impl FnOnce() -> i64,
+    inter_satd: i64,
+) -> bool {
+    screen
+        || qp > INTRA_TRIAL_MAX_QP
+        || variance < INTRA_TRIAL_MIN_VARIANCE
+        || (intra_satd() as f64) < (inter_satd as f64) * INTRA_TRIAL_RATIO
+}
+
 fn split_t() -> f64 {
     let v = SPLIT_T.load(core::sync::atomic::Ordering::Relaxed);
     if v != u32::MAX {
@@ -8863,6 +8882,7 @@ pub(crate) fn encode_slice_data_cabac_p(
         0.85 * fe.tune_lambda_scale * crate::tools::media::h264_encoder::fastmath::lambda_qp(qp);
 
     let shape_rd_tex_veto = sig.median_var() > shape_rd_tex_max();
+    let full_intra_trial = sig.is_screen();
     let lme_q = lme_q_env().or(cfg.tune_lme_q).filter(|&q| q > 0.0);
     let lme_scale = me_lambda_scale(cfg, &sig, lme_q.is_some());
     let lme_mb_thresh: Option<i64> = match lme_q {
@@ -9371,10 +9391,22 @@ pub(crate) fn encode_slice_data_cabac_p(
                                 pick = Some((m, parts));
                                 pick_subs = subs;
 
-                                let (ssd_i, bits_i) =
-                                    fe.trial_intra(&sy, &su, &sv, mb_x, mb_y, true);
-                                let j_intra = ssd_i as f64 + lam_mb * bits_i as f64;
-                                shape_rd_intra = Some(j_intra < best_j);
+                                shape_rd_intra = Some(
+                                    intra_trial_worthwhile(
+                                        full_intra_trial,
+                                        fe.qp,
+                                        sig.mb_vars()[mb_idx],
+                                        || {
+                                            fe.best_i16_satd(&sy, mb_x, mb_y)
+                                                + (lme * fe.tune_intra_penalty) as i64
+                                        },
+                                        best_c,
+                                    ) && {
+                                        let (ssd_i, bits_i) =
+                                            fe.trial_intra(&sy, &su, &sv, mb_x, mb_y, true);
+                                        ssd_i as f64 + lam_mb * (bits_i as f64) < best_j
+                                    },
+                                );
                             }
 
                             if fe.sp_defer.get() {
@@ -9455,7 +9487,14 @@ pub(crate) fn encode_slice_data_cabac_p(
                                 + (lme * fe.tune_intra_penalty) as i64;
                             let satd_says_intra = c_intra < best_c;
 
-                            let use_rd = use_rd_frame;
+                            let use_rd = use_rd_frame
+                                && intra_trial_worthwhile(
+                                    full_intra_trial,
+                                    fe.qp,
+                                    sig.mb_vars()[mb_idx],
+                                    || c_intra,
+                                    best_c,
+                                );
                             let take_intra = if let Some(rd_says) = shape_rd_intra {
                                 rd_says
                             } else if use_rd {
