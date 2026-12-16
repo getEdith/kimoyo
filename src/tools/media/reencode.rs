@@ -451,6 +451,7 @@ pub(super) fn reencode(
             "duration": (written.duration * 1000.0).round() / 1000.0,
             "fps": (clip.fps() * 1000.0).round() / 1000.0,
             "video_codec": "H.264 High",
+            "video_encoder": if encode.hardware { "hardware" } else { "software" },
             "video_kbps": kbps,
             "container": ext,
             "audio": audio_note,
