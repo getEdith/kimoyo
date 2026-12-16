@@ -26,6 +26,9 @@ macro_rules! decoders {
             "FFV1", "FFV1", |codec| &codec == b"FFV1";
             "H.263", "H.263", |codec| $crate::tools::media::h264::is_h263(codec);
             "Theora", "Theora", |codec| &codec == b"theo";
+            "Apple Animation", "Apple Animation (QuickTime RLE)", |codec| &codec == b"rle ";
+            "PNG", "PNG", |codec| &codec == b"png ";
+            "Ut Video", "Ut Video", |codec| $crate::tools::media::lossless::is_ut_video(codec);
         }
     };
 }

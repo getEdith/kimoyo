@@ -1513,6 +1513,13 @@ pub fn codec_name(codec: Kind) -> &'static str {
         b"samr" => "AMR-NB",
         b"sawb" => "AMR-WB",
         b"theo" => "Theora",
+        b"rle " => "Apple Animation",
+        b"png " => "PNG",
+        kind if super::lossless::is_ut_video(*kind)
+            || super::lossless::is_other_ut_video(*kind) =>
+        {
+            "Ut Video"
+        }
         kind if super::h264::is_dvcpro_hd(*kind) => "DVCPRO HD",
         b"mp4a" => "AAC",
         b"alac" => "Apple Lossless",

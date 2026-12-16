@@ -156,6 +156,12 @@ pub(super) fn fourcc_codec(tag: [u8; 4]) -> [u8; 4] {
         b"V210" => *b"v210",
         b"UYVY" | b"2VUY" | b"HDYC" => *b"2vuy",
         b"FFV1" => *b"FFV1",
+        b"MPNG" | b"PNG " => *b"png ",
+        code if super::lossless::is_ut_video(*code)
+            || super::lossless::is_other_ut_video(*code) =>
+        {
+            upper
+        }
         _ => upper.map(|byte| byte.to_ascii_lowercase()),
     }
 }
@@ -166,6 +172,7 @@ pub(super) fn bitmap_config(codec: [u8; 4], format: &[u8]) -> Option<([u8; 4], V
     match &codec {
         b"mp4v" if extra.starts_with(&[0, 0, 1]) => Some((*b"esds", synth::esds(0x20, 4, extra))),
         b"FFV1" => Some((*b"glbl", extra.to_vec())),
+        code if super::lossless::is_ut_video(*code) => Some((*b"glbl", extra.to_vec())),
         _ => None,
     }
 }

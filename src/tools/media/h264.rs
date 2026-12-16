@@ -140,6 +140,9 @@ enum Stream {
     Uncompressed([u8; 4], (usize, usize)),
     Ffv1(Vec<u8>, (usize, usize)),
     Theora(Vec<u8>),
+    Animation(u16, (usize, usize)),
+    Png,
+    UtVideo([u8; 4], Vec<u8>, (usize, usize)),
 }
 
 enum Engine {
@@ -156,6 +159,9 @@ enum Engine {
     Uncompressed([u8; 4], (usize, usize)),
     Ffv1(Box<super::codecs::Ffv1>),
     Theora(Box<super::codecs::Theora>),
+    Animation(Box<super::lossless::Animation>),
+    Png,
+    UtVideo(Box<super::lossless::UtVideo>),
 }
 
 pub const DECODABLE: &str = super::codec_table::DECODED;
@@ -1042,6 +1048,40 @@ fn probe(path: &Path, video: &Track, stream: Stream) -> Result<Opened> {
             decoder.is_full_range(),
             decoder.layout(),
         ),
+        (Stream::Animation(depth, _), _) => (
+            Signal {
+                primaries: 2,
+                transfer: 2,
+                matrix: 1,
+            },
+            true,
+            if *depth == 32 {
+                "32-bit with alpha".to_owned()
+            } else {
+                format!("{depth}-bit")
+            },
+        ),
+        (Stream::Png, _) => (
+            Signal {
+                primaries: 2,
+                transfer: 2,
+                matrix: 1,
+            },
+            true,
+            String::new(),
+        ),
+        (Stream::UtVideo(codec, ..), _) => {
+            let rgb = matches!(codec, b"ULRG" | b"ULRA");
+            (
+                Signal {
+                    primaries: 2,
+                    transfer: 2,
+                    matrix: if rgb { 1 } else { 6 },
+                },
+                rgb,
+                super::lossless::ut_video_layout(*codec).to_owned(),
+            )
+        }
         (Stream::Theora(_), Engine::Theora(decoder)) => (
             Signal {
                 primaries: 2,
@@ -1112,6 +1152,9 @@ fn stream_name(stream: &Stream) -> &'static str {
         Stream::Uncompressed(..) => "uncompressed 4:2:2",
         Stream::Ffv1(..) => "FFV1",
         Stream::Theora(_) => "Theora",
+        Stream::Animation(..) => "Apple Animation",
+        Stream::Png => "PNG",
+        Stream::UtVideo(..) => "Ut Video",
     }
 }
 
@@ -1160,6 +1203,15 @@ fn engine(stream: &Stream) -> Result<Engine> {
         Stream::Mjpeg => Engine::Mjpeg,
         Stream::Dv => Engine::Dv,
         Stream::Uncompressed(codec, size) => Engine::Uncompressed(*codec, *size),
+        Stream::Animation(depth, size) => Engine::Animation(Box::new(
+            super::lossless::Animation::new(*depth, *size)
+                .map_err(|error| unsupported(error.to_string()))?,
+        )),
+        Stream::Png => Engine::Png,
+        Stream::UtVideo(codec, config, size) => Engine::UtVideo(Box::new(
+            super::lossless::UtVideo::new(*codec, config, *size)
+                .map_err(|error| unsupported(error.to_string()))?,
+        )),
         Stream::Theora(config) => {
             Engine::Theora(Box::new(super::codecs::Theora::new(config).map_err(
                 |error| unsupported(format!("the Theora video could not start: {error}")),
@@ -1242,6 +1294,18 @@ fn feed(
             Ok(out) => (out, None),
             Err(error) => (Vec::new(), Some(error)),
         },
+        Engine::Animation(decoder) => match decoder.feed(bytes, index) {
+            Ok(out) => (out, None),
+            Err(error) => (Vec::new(), Some(error)),
+        },
+        Engine::Png => match super::lossless::png(bytes, index) {
+            Ok(out) => (out, None),
+            Err(error) => (Vec::new(), Some(error)),
+        },
+        Engine::UtVideo(decoder) => match decoder.feed(bytes, index) {
+            Ok(out) => (out, None),
+            Err(error) => (Vec::new(), Some(error)),
+        },
     }
 }
 
@@ -1265,8 +1329,24 @@ fn finish(engine: &mut Engine) -> Result<Vec<(Picture, usize)>> {
         | Engine::Dv
         | Engine::Uncompressed(..)
         | Engine::Ffv1(_)
-        | Engine::Theora(_) => Ok(Vec::new()),
+        | Engine::Theora(_)
+        | Engine::Animation(_)
+        | Engine::Png
+        | Engine::UtVideo(_) => Ok(Vec::new()),
     }
+}
+
+pub(super) fn animation_depth(video: &Track) -> u16 {
+    sample_entry(video)
+        .and_then(|entry| entry.get(74..76))
+        .map_or(24, |depth| u16::from_be_bytes([depth[0], depth[1]]))
+}
+
+pub(super) fn coded_or_display(video: &Track) -> (usize, usize) {
+    video.coded_size.map_or(
+        (video.width as usize, video.height as usize),
+        |(width, height)| (usize::from(width), usize::from(height)),
+    )
 }
 
 pub(super) fn global_config(track: &Track) -> Vec<u8> {
@@ -1638,6 +1718,29 @@ impl Clip {
                 probe(path, video, Stream::Uncompressed(*codec, size))?
             }
             b"theo" => probe(path, video, Stream::Theora(global_config(video)))?,
+            b"rle " => {
+                let depth = animation_depth(video);
+                if !super::lossless::ANIMATION_DEPTHS.contains(&depth) {
+                    return Err(unsupported(super::lossless::animation_refusal(depth)));
+                }
+                probe(
+                    path,
+                    video,
+                    Stream::Animation(depth, coded_or_display(video)),
+                )?
+            }
+            b"png " => probe(path, video, Stream::Png)?,
+            codec if super::lossless::is_ut_video(*codec) => probe(
+                path,
+                video,
+                Stream::UtVideo(*codec, global_config(video), coded_or_display(video)),
+            )?,
+            codec if super::lossless::is_other_ut_video(*codec) => {
+                return Err(unsupported(format!(
+                    "the video is Ut Video {}, which Kimoyo does not decode; the classic 8-bit ULY0, ULY2, ULY4, ULRG and ULRA forms are decoded",
+                    String::from_utf8_lossy(codec)
+                )));
+            }
             b"FFV1" => {
                 let config = global_config(video);
                 let size = video.coded_size.map_or(
@@ -1765,7 +1868,9 @@ impl Clip {
             | Stream::ProRes(_)
             | Stream::Mjpeg
             | Stream::Dv
-            | Stream::Uncompressed(..) => true,
+            | Stream::Uncompressed(..)
+            | Stream::Png
+            | Stream::UtVideo(..) => true,
             Stream::Vp8 => {
                 let mut bytes = Vec::new();
                 read_sample(file, &sample, &mut bytes)?;
@@ -1796,6 +1901,7 @@ impl Clip {
                 read_sample(file, &sample, &mut bytes)?;
                 super::codecs::theora_keyframe(&bytes)
             }
+            Stream::Animation(..) => sample.sync,
         };
         if let Ok(mut cache) = self.idr.lock() {
             cache.insert(index, found);

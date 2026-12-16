@@ -2992,6 +2992,7 @@ dependencies = [
  "oxideav-mpeg4video",
  "oxideav-theora",
  "oxideav-tta",
+ "oxideav-utvideo",
  "oxivorbis",
  "p256",
  "pkcs8",
@@ -3803,6 +3804,12 @@ name = "oxideav-tta"
 version = "0.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "53f1ad1471184da0d286d749d99d3b96fdbe8db54aba5193ff9faab3f8c2bb9a"
+
+[[package]]
+name = "oxideav-utvideo"
+version = "0.0.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "69288b2667789603a78195a62532aba1cb847fa6b7de91f2d67f6ed09db0df0c"
 
 [[package]]
 name = "oxivorbis"
