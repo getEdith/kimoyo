@@ -70,6 +70,7 @@ fn every_container_and_codec_decodes_frames_in_display_order() {
     assert!(moving > 3.0, "the test pattern should move: {moving}");
     for (name, profile) in [
         ("tiny-hevc.mp4", "HEVC Main"),
+        ("tiny-hevc-422.mov", "HEVC Range Extensions"),
         ("tiny-av1.mp4", "AV1 Main"),
         ("tiny-h264-flac.mkv", "H.264 High"),
         ("tiny-fragmented.mp4", "H.264 High"),
