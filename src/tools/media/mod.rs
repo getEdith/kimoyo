@@ -74,7 +74,11 @@ mod phone_tests;
 mod planar;
 mod reencode;
 mod remux;
+mod repair;
+#[cfg(test)]
+mod repair_tests;
 mod retime;
+mod salvage;
 mod sequence;
 mod slideshow;
 mod soundtrack;
@@ -118,5 +122,6 @@ pub fn tools() -> Vec<Tool> {
     tools.extend(tags::tools());
     tools.extend(video::tools());
     tools.extend(remux::tools());
+    tools.extend(repair::tools());
     tools
 }

@@ -225,6 +225,22 @@ error: clip.webm is not an MP4, MOV, M4V or 3GP file; other video formats need a
 
 Kimoyo reads and writes only the formats its built-in Rust code handles. [Supported formats](formats.md) lists them per area, and [Limitations](limitations.md) explains the gaps, such as video re-encoding, AVIF input and lossy WebP output.
 
+## A recording will not open after a crash
+
+A screen or camera recording that stopped because the app crashed, the disk filled up or the connection dropped is usually missing its index (the `moov` box), which MP4 and MOV writers add only when recording ends. The frames are still in the file. `video-repair` copies every complete frame and sound packet into a new file without re-encoding:
+
+```bash
+kimoyo video-repair broken.mp4 -o repaired.mp4
+```
+
+Most apps keep the codec settings only in the index, so the tool then asks for `--reference`: any good recording made with the same app, camera and settings.
+
+```bash
+kimoyo video-repair broken.mp4 --reference good.mp4 -o repaired.mp4
+```
+
+The result reports `recovered_seconds`, the frames kept per track, `dropped_samples` (frames an existing index pointed past the end of the file), `skipped_bytes` (damaged data the tool stepped over) and `cut_off_bytes` (the last, incomplete frame). Without a reference, sound is assumed to be 48 kHz and `sample_rate_assumed` says so. The repaired copy is always an MP4, which plays in QuickTime and every other player; the damaged file is only read, never changed. H.264 and HEVC video with AAC sound are supported; a reference recorded with other settings is refused rather than producing a broken file.
+
 ## Report a bug
 
 Open an issue at [github.com/getEdith/kimoyo/issues](https://github.com/getEdith/kimoyo/issues) with:

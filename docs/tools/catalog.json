@@ -1857,6 +1857,21 @@
       ]
     },
     {
+      "name": "video-repair",
+      "category": "media",
+      "summary": "Repair an MP4 or MOV recording that will not open because it was cut off by a crash, a full disk or a dropped connection: copies every complete frame into a new MP4, rebuilding a missing index from the H.264 or HEVC video and AAC sound, without re-encoding",
+      "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
+      "aliases": [
+        "repair-mp4",
+        "recover-video",
+        "fix-corrupted-video",
+        "rebuild-moov"
+      ]
+    },
+    {
       "name": "video-resize",
       "category": "media",
       "summary": "Scale a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263, Theora, Apple Animation, PNG or Ut Video) to a new width, height or percentage and re-encode it as H.264 MP4",

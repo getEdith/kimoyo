@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::fs;
-use std::io::Write as _;
+use std::io::{Read as _, Write as _};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -195,6 +195,15 @@ impl Fixtures {
                 if made != path {
                     fs::rename(&made, &path).unwrap();
                 }
+            }
+            "broken_video" => {
+                let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("tests/fixtures/tiny-repair-front.mp4.gz");
+                let mut whole = Vec::new();
+                flate2::read::GzDecoder::new(fs::File::open(source).unwrap())
+                    .read_to_end(&mut whole)
+                    .unwrap();
+                fs::write(&path, &whole[..whole.len() * 7 / 10]).unwrap();
             }
             "csv" => fs::write(
                 &path,

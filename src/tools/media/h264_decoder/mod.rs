@@ -48,4 +48,4 @@ mod simd;
 mod simd_tests;
 mod slice;
 mod slice_context;
-mod sps;
+pub mod sps;

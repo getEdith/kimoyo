@@ -105,6 +105,7 @@ pub(crate) struct PictureState {
     pub(crate) is_i16x16: Vec<bool>,
     pub(crate) mb_slice_id: Vec<u16>,
     pub(crate) current_slice_id: u16,
+    pub(crate) decoded_mbs: usize,
     #[allow(dead_code)]
     pub(crate) prev_mb_qp: i32,
     #[allow(dead_code)]
@@ -135,6 +136,7 @@ pub struct Decoder {
     pending: Option<PictureState>,
     pending_field: Option<Frame>,
     period_start: bool,
+    incomplete: usize,
 }
 
 impl Default for Decoder {
@@ -152,6 +154,7 @@ impl Decoder {
             pending: None,
             pending_field: None,
             period_start: false,
+            incomplete: 0,
         }
     }
 
@@ -185,8 +188,9 @@ impl Decoder {
                 };
                 match self.decode_slice(nal) {
                     Ok(()) => {}
-                    Err(_e) if self.pending.is_some() => {}
+                    Err(_e) if self.pending.is_some() => self.incomplete += 1,
                     Err(_e) if had_pending => {
+                        self.incomplete += 1;
                         self.pending = pending_backup;
                     }
                     Err(e) => return Err(e),
@@ -217,6 +221,9 @@ impl Decoder {
 
     fn finalize_pending(&mut self) -> Option<Frame> {
         let mut ps = self.pending.take()?;
+        if !ps.field_pic_flag && ps.decoded_mbs < ps.mb_slice_id.len() {
+            self.incomplete += 1;
+        }
         deblock_picture(&mut ps);
         {
             let pic = Arc::new(make_decoded_picture(&mut ps));
@@ -237,6 +244,10 @@ impl Decoder {
         let frame = finish_output(ps, &mut self.pending_field);
         self.period_start = mmco5 && frame.is_some();
         frame
+    }
+
+    pub fn incomplete_pictures(&self) -> usize {
+        self.incomplete
     }
 
     pub(crate) fn take_period_start(&mut self) -> bool {
@@ -721,6 +732,7 @@ fn run_slice_px<P: Pixel>(
             is_i16x16: vec![false; total_mbs],
             mb_slice_id: vec![0u16; total_mbs],
             current_slice_id: 0,
+            decoded_mbs: 0,
             prev_mb_qp: slice_qp,
             last_qp_delta_nonzero: false,
             mmco_ops: header.mmco_ops.clone(),
@@ -772,6 +784,7 @@ fn run_slice_px<P: Pixel>(
         mut is_i16x16,
         mut mb_slice_id,
         mut current_slice_id,
+        decoded_mbs,
         prev_mb_qp: _,
         last_qp_delta_nonzero: _,
         mmco_ops: _ps_mmco_ops,
@@ -1083,6 +1096,7 @@ fn run_slice_px<P: Pixel>(
         is_i16x16,
         mb_slice_id,
         current_slice_id,
+        decoded_mbs: decoded_mbs + end_mb.saturating_sub(slice_first_mb),
         prev_mb_qp,
         last_qp_delta_nonzero,
         mmco_ops: header.mmco_ops.clone(),
@@ -1424,6 +1438,10 @@ impl<M> Default for OrderedDecoder<M> {
 impl<M> OrderedDecoder<M> {
     pub fn new() -> Self {
         Self::with_max_depth(16)
+    }
+
+    pub fn incomplete_pictures(&self) -> usize {
+        self.inner.incomplete_pictures()
     }
 
     pub fn with_max_depth(max_depth: usize) -> Self {

@@ -80,7 +80,7 @@ fn hevc_kind(nal: &[u8]) -> u8 {
     nal.first().map_or(0, |byte| (byte >> 1) & 0x3f)
 }
 
-fn avcc(sps: &[u8], pps: &[u8]) -> Option<Vec<u8>> {
+pub(super) fn avcc(sps: &[u8], pps: &[u8]) -> Option<Vec<u8>> {
     let framed = [&[0, 0, 0, 1][..], sps].concat();
     let units = parse_annex_b(&framed);
     let info = parse_sps_info(units.first()?).ok()?;

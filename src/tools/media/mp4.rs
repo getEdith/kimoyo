@@ -622,6 +622,14 @@ fn expand(stbl: &Node, handler: Kind) -> Result<(Vec<Sample>, Option<u32>, bool)
 }
 
 pub fn read(path: &Path) -> Result<Movie> {
+    read_with(path, false).map(|(movie, _)| movie)
+}
+
+pub fn read_trimmed(path: &Path) -> Result<(Movie, usize)> {
+    read_with(path, true)
+}
+
+fn read_with(path: &Path, tolerant: bool) -> Result<(Movie, usize)> {
     let mut file =
         File::open(path).with_context(|| format!("failed to open {}", path.display()))?;
     let file_size = file.metadata()?.len();
@@ -651,7 +659,7 @@ pub fn read(path: &Path) -> Result<Movie> {
             size = file_size - position;
         }
         if size < head || position + size > file_size {
-            if &kind == b"mdat" || &kind == b"free" || &kind == b"skip" {
+            if tolerant || &kind == b"mdat" || &kind == b"free" || &kind == b"skip" {
                 break;
             }
             return Err(unsupported(format!(
@@ -732,20 +740,26 @@ pub fn read(path: &Path) -> Result<Movie> {
             } else {
                 8
             };
-            add_fragment(
+            let added = add_fragment(
                 &mut tracks,
                 &defaults,
                 bytes.get(header..).unwrap_or_default(),
                 start,
-            )
-            .map_err(|error| unsupported(format!("damaged MP4 fragment: {error}")))?;
+            );
+            match added {
+                Ok(()) => {}
+                Err(_) if tolerant => break,
+                Err(error) => return Err(unsupported(format!("damaged MP4 fragment: {error}"))),
+            }
         }
-        for track in &tracks {
-            for sample in &track.samples {
-                if sample.offset + u64::from(sample.size) > file_size {
-                    return Err(unsupported(
-                        "the video is truncated: a fragment's media data runs past the end of the file",
-                    ));
+        if !tolerant {
+            for track in &tracks {
+                for sample in &track.samples {
+                    if sample.offset + u64::from(sample.size) > file_size {
+                        return Err(unsupported(
+                            "the video is truncated: a fragment's media data runs past the end of the file",
+                        ));
+                    }
                 }
             }
         }
@@ -771,19 +785,37 @@ pub fn read(path: &Path) -> Result<Movie> {
         .and_then(|bytes| bytes.get(8..12))
         .map(|bytes| kind_text(kind_of(bytes)))
         .unwrap_or_default();
-    Ok(Movie {
-        ftyp,
-        brand,
-        moov,
-        timescale: timescale.max(1),
-        duration,
-        created,
-        tracks,
-        file_size,
-        moov_start,
-        container: None,
-        fragmented,
-    })
+    let mut dropped = 0;
+    if tolerant {
+        for track in &mut tracks {
+            let kept = track
+                .samples
+                .iter()
+                .position(|sample| sample.offset + u64::from(sample.size) > file_size)
+                .unwrap_or(track.samples.len());
+            if kept < track.samples.len() {
+                dropped += track.samples.len() - kept;
+                track.samples.truncate(kept);
+                track.edit.duration = None;
+            }
+        }
+    }
+    Ok((
+        Movie {
+            ftyp,
+            brand,
+            moov,
+            timescale: timescale.max(1),
+            duration,
+            created,
+            tracks,
+            file_size,
+            moov_start,
+            container: None,
+            fragmented,
+        },
+        dropped,
+    ))
 }
 
 #[derive(Debug, Clone, Copy, Default)]
