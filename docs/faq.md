@@ -82,8 +82,11 @@ ProRes,
 Motion JPEG,
 DV (DV, DVCPRO and DVCPRO 50),
 uncompressed 4:2:2 (v210, 2vuy),
-FFV1
-and Theora, and writes H.264, plus AV1 in WebM and MKV. It extracts frames and thumbnails, makes GIFs, resizes, crops, compresses and converts, and still trims, mutes, rotates, changes speed and rewraps (a `.ts` or `.m2ts` recording into MP4, for example) without re-encoding. Decoding is software only, so it is slower than ffmpeg. See [Limitations](limitations.md#video).
+FFV1,
+Theora,
+Apple Animation,
+PNG frames
+and Ut Video, and writes H.264, plus AV1 in WebM and MKV. It extracts frames and thumbnails, makes GIFs, resizes, crops, compresses and converts, and still trims, mutes, rotates, changes speed and rewraps (a `.ts` or `.m2ts` recording into MP4, for example) without re-encoding. Decoding is software only, so it is slower than ffmpeg. See [Limitations](limitations.md#video).
 
 ## Can it write MP3 or AAC?
 

@@ -43,6 +43,9 @@ mod h264_encoder;
 mod h264_tests;
 mod ima4;
 mod leveler;
+mod lossless;
+#[cfg(test)]
+mod lossless_tests;
 mod lossy;
 mod loudness;
 mod matroska_out;
