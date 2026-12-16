@@ -1655,6 +1655,9 @@ pub fn codec_name(codec: Kind) -> &'static str {
         b"sawb" => "AMR-WB",
         b"theo" => "Theora",
         b"rle " => "Apple Animation",
+        b"cvid" => "Cinepak",
+        b"cram" => "Microsoft Video 1",
+        b"mrle" => "Microsoft RLE",
         b"png " => "PNG",
         kind if super::lossless::is_ut_video(*kind)
             || super::lossless::is_other_ut_video(*kind) =>

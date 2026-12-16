@@ -115,7 +115,8 @@ Decoding covers these codecs and containers. Every audio tool reads them, and ea
 | Codec | Containers and extensions | Read |
 | --- | --- | --- |
 | PCM (8-bit, 16-bit, 24-bit, 32-bit, 32 and 64-bit float) | `.wav`, `.aiff`, `.aif`, `.caf`, the audio track of `.avi`, `.mov` (including the 8-bit sound of 1990s QuickTime movies) | yes |
-| ADPCM, including Apple IMA4 | `.wav`, `.avi`, `.caf`, `.aifc` | yes |
+| ADPCM, including Apple IMA4 | `.wav`, `.avi`, `.caf`, `.aifc`, the audio track of `.mov` | yes |
+| A-law and mu-law (G.711) | the audio track of `.mov` | yes |
 | MP3 (and MP1, MP2) | `.mp3`, `.mp2`, the audio track of `.mkv`, `.mp4` and `.avi` | yes |
 | AAC | `.m4a`, `.aac`, `.caf`, the audio track of `.mp4`, `.mov`, `.3gp` and `.mkv` | yes |
 | ALAC (Apple Lossless) | `.m4a`, `.caf` | yes |
@@ -173,7 +174,8 @@ uncompressed 4:2:2 video (10-bit v210 and 8-bit 2vuy, in MOV, AVI and MKV),
 FFV1 (versions 0, 1 and 3, any slice count, 4:2:0 to 4:4:4, grayscale and RGB from 8 to 16 bits, in MKV, AVI and MOV)
 Theora (4:2:0, 4:2:2 and 4:4:4, in Ogg and MKV),
 Apple Animation (QuickTime RLE in every depth: 1-bit black and white, 2, 4 and 8-bit paletted with the Macintosh default colours or the file's own colour table, 2, 4 and 8-bit grayscale, and 16, 24 and 32 bits, the last with an alpha channel that is dropped),
-PNG frames (8 and 16 bits, RGB, RGBA, gray and paletted, in MOV, MP4 and AVI)
+PNG frames (8 and 16 bits, RGB, RGBA, gray and paletted, in MOV, MP4 and AVI),
+the 1990s CD-ROM and Windows codecs Cinepak (colour, grayscale and paletted, in AVI and MOV), Microsoft Video 1 (8-bit paletted and 16-bit) and Microsoft RLE (4 and 8-bit, in AVI)
 and Ut Video (the classic 8-bit ULY0, ULY2, ULY4, ULRG and ULRA forms, in AVI and MKV). Output video is H.264 in MP4 or MOV; [`video-converter`](tools/media.md#video-converter) also writes AV1 in WebM (with Opus sound) and H.264 or AV1 in MKV (with AAC sound).
 
 | Tool | Input | Output |
