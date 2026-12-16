@@ -2933,6 +2933,14 @@ impl<'a> PcmBitReader<'a> {
 struct TransformTreeCbf {
     cbf_cb: bool,
     cbf_cr: bool,
+    cbf_cb2: bool,
+    cbf_cr2: bool,
+}
+
+impl TransformTreeCbf {
+    fn chroma(&self) -> bool {
+        self.cbf_cb || self.cbf_cr || self.cbf_cb2 || self.cbf_cr2
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2974,19 +2982,35 @@ fn decode_transform_tree<P: Pixel>(
 
     let mut cbf_cb = parent_cbf.cbf_cb;
     let mut cbf_cr = parent_cbf.cbf_cr;
+    let mut cbf_cb2 = parent_cbf.cbf_cb2;
+    let mut cbf_cr2 = parent_cbf.cbf_cr2;
     let cat = sps.chroma_array_type();
     if cat != 0 && (log2_trafo_size > 2 || cat == 3) {
+        let second = cat == 2 && (!split_transform_flag || log2_trafo_size == 3);
+        cbf_cb2 = false;
+        cbf_cr2 = false;
         if trafo_depth == 0 || parent_cbf.cbf_cb {
             cbf_cb = decode_cbf_cb_cr(cabac, contexts, trafo_depth) != 0;
+            if second {
+                cbf_cb2 = decode_cbf_cb_cr(cabac, contexts, trafo_depth) != 0;
+            }
         }
         if trafo_depth == 0 || parent_cbf.cbf_cr {
             cbf_cr = decode_cbf_cb_cr(cabac, contexts, trafo_depth) != 0;
+            if second {
+                cbf_cr2 = decode_cbf_cb_cr(cabac, contexts, trafo_depth) != 0;
+            }
         }
     }
     state.last_cbf_cb = cbf_cb;
     state.last_cbf_cr = cbf_cr;
 
-    let inherited = TransformTreeCbf { cbf_cb, cbf_cr };
+    let inherited = TransformTreeCbf {
+        cbf_cb,
+        cbf_cr,
+        cbf_cb2,
+        cbf_cr2,
+    };
 
     if split_transform_flag {
         let trafo_size_split = 1u32 << (log2_trafo_size - 1);
@@ -3191,7 +3215,7 @@ fn decode_transform_unit<P: Pixel>(
         )?;
     }
 
-    let cbf_luma = if is_intra || trafo_depth != 0 || inherited.cbf_cb || inherited.cbf_cr {
+    let cbf_luma = if is_intra || trafo_depth != 0 || inherited.chroma() {
         decode_cbf_luma(cabac, contexts, trafo_depth) != 0
     } else {
         true
@@ -3218,8 +3242,19 @@ fn decode_transform_unit<P: Pixel>(
     let do_chroma_inline = sps.chroma_format_idc == 1 && log2_trafo_size > 2;
     let do_chroma_deferred = sps.chroma_format_idc == 1 && log2_trafo_size == 2 && blk_idx == 3;
     let do_chroma_444 = sps.chroma_array_type() == 3;
+    let do_chroma_422 = sps.chroma_array_type() == 2
+        && (log2_trafo_size > 2 || (log2_trafo_size == 2 && blk_idx == 3));
+    let (x_422, y_422, log2_422_c, log2_422_luma) = if log2_trafo_size > 2 {
+        (x0, y0, log2_trafo_size.saturating_sub(1), log2_trafo_size)
+    } else {
+        (x_base, y_base, log2_trafo_size, log2_trafo_size + 1)
+    };
+    let cbf_422 = [
+        [inherited.cbf_cb, inherited.cbf_cb2],
+        [inherited.cbf_cr, inherited.cbf_cr2],
+    ];
 
-    if cbf_luma || inherited.cbf_cb || inherited.cbf_cr {
+    if cbf_luma || inherited.chroma() {
         if pps.cu_qp_delta_enabled_flag && !state.is_cu_qp_delta_coded {
             let abs = decode_cu_qp_delta_abs(cabac, contexts) as i32;
             let signed = if abs != 0 {
@@ -3238,7 +3273,7 @@ fn decode_transform_unit<P: Pixel>(
             set_qpy(state, sps, pps, slice_qp_y, cu_x, cu_y);
         }
 
-        let cbf_chroma = inherited.cbf_cb || inherited.cbf_cr;
+        let cbf_chroma = inherited.chroma();
         if slice_params.cu_chroma_qp_offset_enabled_flag
             && cbf_chroma
             && !cu_transquant_bypass
@@ -3312,6 +3347,26 @@ fn decode_transform_unit<P: Pixel>(
                 pps.cross_component_prediction_enabled_flag,
             );
             state.coeff_buf = block.coeffs;
+        }
+
+        if do_chroma_422 {
+            decode_chroma_422(
+                cabac,
+                contexts,
+                state,
+                sps,
+                pps,
+                (x_422, y_422),
+                (log2_422_c, log2_422_luma),
+                qp_y,
+                cbf_422,
+                is_intra,
+                cu_transquant_bypass,
+                (
+                    slice_params.slice_cb_qp_offset,
+                    slice_params.slice_cr_qp_offset,
+                ),
+            )?;
         }
 
         let log2_trafo_size_c = if do_chroma_444 {
@@ -3503,6 +3558,24 @@ fn decode_transform_unit<P: Pixel>(
                 chroma_mode,
                 pps.constrained_intra_pred_flag,
             )?;
+        } else if do_chroma_422 {
+            decode_chroma_422(
+                cabac,
+                contexts,
+                state,
+                sps,
+                pps,
+                (x_422, y_422),
+                (log2_422_c, log2_422_luma),
+                state.last_qp_y,
+                [[false; 2]; 2],
+                true,
+                cu_transquant_bypass,
+                (
+                    slice_params.slice_cb_qp_offset,
+                    slice_params.slice_cr_qp_offset,
+                ),
+            )?;
         }
     }
 
@@ -3669,105 +3742,197 @@ fn decode_chroma_residuals<P: Pixel>(
         if !cbf && res_scale_val == 0 {
             continue;
         }
-        let qp_offset = if c_idx == 1 {
-            pps.pps_cb_qp_offset + slice_cb_qp_offset + state.cu_qp_offset_cb
-        } else {
-            pps.pps_cr_qp_offset + slice_cr_qp_offset + state.cu_qp_offset_cr
-        };
-        let qp_i = (qp_y + qp_offset).clamp(-6 * (sps.bit_depth_chroma as i32 - 8), 57);
-        let qp_c = if state.chroma_array_type == 1 {
-            if qp_i < 30 {
-                qp_i
-            } else if qp_i > 43 {
-                qp_i - 6
-            } else {
-                const QP_C: [i32; 14] = [29, 30, 31, 32, 33, 33, 34, 34, 35, 35, 36, 36, 37, 37];
-                QP_C[(qp_i - 30) as usize]
-            }
-        } else {
-            qp_i.min(51)
-        };
+        decode_chroma_block(
+            cabac,
+            contexts,
+            state,
+            sps,
+            pps,
+            (x_c, y_c),
+            (log2_trafo_size_c, log2_trafo_size_luma),
+            qp_y,
+            c_idx,
+            cbf,
+            res_scale_val,
+            is_intra,
+            cu_transquant_bypass,
+            (slice_cb_qp_offset, slice_cr_qp_offset),
+        )?;
+    }
+    Ok(())
+}
 
-        let plane = if c_idx == 1 {
-            ResidualPlane::Cb
+#[allow(clippy::too_many_arguments)]
+fn decode_chroma_block<P: Pixel>(
+    cabac: &mut CabacReader,
+    contexts: &mut CabacContexts,
+    state: &mut PictureState<P>,
+    sps: &Sps,
+    pps: &Pps,
+    (x_c, y_c): (usize, usize),
+    (log2_trafo_size_c, log2_trafo_size_luma): (u8, u8),
+    qp_y: i32,
+    c_idx: u8,
+    cbf: bool,
+    res_scale_val: i32,
+    is_intra: bool,
+    cu_transquant_bypass: bool,
+    (slice_cb_qp_offset, slice_cr_qp_offset): (i32, i32),
+) -> Result<(), DecodeError> {
+    let qp_offset = if c_idx == 1 {
+        pps.pps_cb_qp_offset + slice_cb_qp_offset + state.cu_qp_offset_cb
+    } else {
+        pps.pps_cr_qp_offset + slice_cr_qp_offset + state.cu_qp_offset_cr
+    };
+    let qp_i = (qp_y + qp_offset).clamp(-6 * (sps.bit_depth_chroma as i32 - 8), 57);
+    let qp_c = if state.chroma_array_type == 1 {
+        if qp_i < 30 {
+            qp_i
+        } else if qp_i > 43 {
+            qp_i - 6
         } else {
-            ResidualPlane::Cr
-        };
-        let scan_idx = if is_intra && log2_trafo_size_luma < 4 {
-            pick_scan_order(log2_trafo_size_c, state.last_chroma_pred_mode)
-        } else {
-            ScanOrder::Diag
-        };
-        let size_c = 1usize << log2_trafo_size_c;
-        let mut residual = if cbf {
-            let block = decode_residual_coding(
-                cabac,
-                contexts,
-                sps,
-                pps,
+            const QP_C: [i32; 14] = [29, 30, 31, 32, 33, 33, 34, 34, 35, 35, 36, 36, 37, 37];
+            QP_C[(qp_i - 30) as usize]
+        }
+    } else {
+        qp_i.min(51)
+    };
+
+    let plane = if c_idx == 1 {
+        ResidualPlane::Cb
+    } else {
+        ResidualPlane::Cr
+    };
+    let scan_idx = if is_intra && log2_trafo_size_luma < 4 {
+        pick_scan_order(log2_trafo_size_c, state.last_chroma_pred_mode)
+    } else {
+        ScanOrder::Diag
+    };
+    let size_c = 1usize << log2_trafo_size_c;
+    let mut residual = if cbf {
+        let block = decode_residual_coding(
+            cabac,
+            contexts,
+            sps,
+            pps,
+            log2_trafo_size_c,
+            plane,
+            qp_c,
+            scan_idx,
+            is_intra,
+            state.last_chroma_pred_mode,
+            cu_transquant_bypass,
+            std::mem::take(&mut state.coeff_buf),
+        )?;
+        if let Some(wide) = &block.coeffs_wide {
+            crate::tools::media::h265_decoder::inverse_transform::inverse_transform_ext(
+                wide,
                 log2_trafo_size_c,
-                plane,
-                qp_c,
-                scan_idx,
-                is_intra,
-                state.last_chroma_pred_mode,
-                cu_transquant_bypass,
-                std::mem::take(&mut state.coeff_buf),
-            )?;
-            if let Some(wide) = &block.coeffs_wide {
-                crate::tools::media::h265_decoder::inverse_transform::inverse_transform_ext(
-                    wide,
-                    log2_trafo_size_c,
-                    sps.bit_depth_chroma as u32,
-                    block.log2_range,
-                    false,
-                )
-            } else {
-                let mut residual = block.coeffs;
-                if !block.transform_skip && !block.cu_transquant_bypass {
-                    apply_inverse_transform(
-                        &mut residual,
-                        log2_trafo_size_c,
-                        block.last_sig_x,
-                        block.last_sig_y,
-                        (block.nz_cols, block.nz_rows),
-                        sps.bit_depth_chroma as u32,
-                        false,
-                    );
-                }
-                residual
-            }
+                sps.bit_depth_chroma as u32,
+                block.log2_range,
+                false,
+            )
         } else {
-            let mut zeros = std::mem::take(&mut state.coeff_buf);
-            zeros.clear();
-            zeros.resize(size_c * size_c, 0);
-            zeros
-        };
-        if res_scale_val != 0 && state.ccp_luma_residual.len() == residual.len() {
-            let (bd_y, bd_c) = (sps.bit_depth_luma as i32, sps.bit_depth_chroma as i32);
-            for (r, &y) in residual.iter_mut().zip(&state.ccp_luma_residual) {
-                let scaled = (res_scale_val * (((y as i32) << bd_c) >> bd_y)) >> 3;
-                *r = (*r as i32 + scaled) as i16;
+            let mut residual = block.coeffs;
+            if !block.transform_skip && !block.cu_transquant_bypass {
+                apply_inverse_transform(
+                    &mut residual,
+                    log2_trafo_size_c,
+                    block.last_sig_x,
+                    block.last_sig_y,
+                    (block.nz_cols, block.nz_rows),
+                    sps.bit_depth_chroma as u32,
+                    false,
+                );
+            }
+            residual
+        }
+    } else {
+        let mut zeros = std::mem::take(&mut state.coeff_buf);
+        zeros.clear();
+        zeros.resize(size_c * size_c, 0);
+        zeros
+    };
+    if res_scale_val != 0 && state.ccp_luma_residual.len() == residual.len() {
+        let (bd_y, bd_c) = (sps.bit_depth_luma as i32, sps.bit_depth_chroma as i32);
+        for (r, &y) in residual.iter_mut().zip(&state.ccp_luma_residual) {
+            let scaled = (res_scale_val * (((y as i32) << bd_c) >> bd_y)) >> 3;
+            *r = (*r as i32 + scaled) as i16;
+        }
+    }
+    let dst_stride = state.uv_stride;
+    let (bit_depth_c, row_exact) = (state.bit_depth_c, state.row_exact);
+    let dst_plane = if c_idx == 1 {
+        &mut state.u_plane
+    } else {
+        &mut state.v_plane
+    };
+    let dst_offset = y_c * dst_stride + x_c;
+    with_block(
+        dst_plane,
+        &mut state.block_buf,
+        row_exact,
+        dst_offset,
+        dst_stride,
+        (size_c, size_c),
+        |dst, stride| add_residual(dst, stride, &residual, log2_trafo_size_c, bit_depth_c),
+    );
+    state.coeff_buf = residual;
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn decode_chroma_422<P: Pixel>(
+    cabac: &mut CabacReader,
+    contexts: &mut CabacContexts,
+    state: &mut PictureState<P>,
+    sps: &Sps,
+    pps: &Pps,
+    (x0, y0): (u32, u32),
+    (log2_trafo_size_c, log2_trafo_size_luma): (u8, u8),
+    qp_y: i32,
+    cbf: [[bool; 2]; 2],
+    is_intra: bool,
+    cu_transquant_bypass: bool,
+    slice_offsets: (i32, i32),
+) -> Result<(), DecodeError> {
+    let size_c = 1u32 << log2_trafo_size_c;
+    let x_c = (x0 >> state.chroma_shift_w) as usize;
+    for c_idx in 1..=2u8 {
+        for t_idx in 0..2u32 {
+            let y = y0 + t_idx * size_c;
+            if is_intra {
+                predict_intra_chroma_plane(
+                    state,
+                    sps,
+                    x0,
+                    y,
+                    log2_trafo_size_c,
+                    state.last_chroma_pred_mode,
+                    pps.constrained_intra_pred_flag,
+                    c_idx,
+                )?;
+            }
+            let coded = cbf[usize::from(c_idx - 1)][t_idx as usize];
+            if coded {
+                decode_chroma_block(
+                    cabac,
+                    contexts,
+                    state,
+                    sps,
+                    pps,
+                    (x_c, y as usize),
+                    (log2_trafo_size_c, log2_trafo_size_luma),
+                    qp_y,
+                    c_idx,
+                    true,
+                    0,
+                    is_intra,
+                    cu_transquant_bypass,
+                    slice_offsets,
+                )?;
             }
         }
-        let dst_stride = state.uv_stride;
-        let (bit_depth_c, row_exact) = (state.bit_depth_c, state.row_exact);
-        let dst_plane = if c_idx == 1 {
-            &mut state.u_plane
-        } else {
-            &mut state.v_plane
-        };
-        let dst_offset = y_c * dst_stride + x_c;
-        with_block(
-            dst_plane,
-            &mut state.block_buf,
-            row_exact,
-            dst_offset,
-            dst_stride,
-            (size_c, size_c),
-            |dst, stride| add_residual(dst, stride, &residual, log2_trafo_size_c, bit_depth_c),
-        );
-        state.coeff_buf = residual;
     }
     Ok(())
 }
@@ -3814,7 +3979,13 @@ fn predict_intra_luma<P: Pixel>(
     let size = 1usize << log2_size;
     let pic_w = state.width as usize;
     let pic_h = state.height as usize;
-    let avail = compute_luma_avail_inner(state, x0, y0, size as u32, constrained_intra_pred_flag);
+    let avail = compute_luma_avail_inner(
+        state,
+        x0,
+        y0,
+        (size as u32, size as u32),
+        constrained_intra_pred_flag,
+    );
     let edge_filters = !(sps.range.implicit_rdpcm_enabled_flag && cu_transquant_bypass);
     let cip = constrained_intra_pred_flag
         .then(|| cip_masks(state, x0 as usize, y0 as usize, size, (0, 0)));
@@ -3884,14 +4055,14 @@ fn compute_luma_avail<P: Pixel>(
     y0: u32,
     size: u32,
 ) -> ReferenceAvailability {
-    compute_luma_avail_inner(state, x0, y0, size, false)
+    compute_luma_avail_inner(state, x0, y0, (size, size), false)
 }
 
 fn compute_luma_avail_inner<P: Pixel>(
     state: &PictureState<P>,
     x0: u32,
     y0: u32,
-    size: u32,
+    (width, height): (u32, u32),
     constrained_intra_pred: bool,
 ) -> ReferenceAvailability {
     let pic_w = state.width;
@@ -3942,15 +4113,15 @@ fn compute_luma_avail_inner<P: Pixel>(
         ctb_up_left_flag
     };
 
-    let cand_up_right = if x0b + size == ctb_size {
+    let cand_up_right = if x0b + width == ctb_size {
         ctb_up_right_flag && y0b == 0
     } else {
         cand_up
     };
-    let cand_up_right = cand_up_right && (x0 + size) < pic_w;
+    let cand_up_right = cand_up_right && (x0 + width) < pic_w;
 
     let end_of_tiles_y = ((ctb_y + 1) * ctb_size).min(pic_h);
-    let cand_bottom_left = if (y0 + size) >= end_of_tiles_y {
+    let cand_bottom_left = if (y0 + height) >= end_of_tiles_y {
         false
     } else {
         cand_left
@@ -3962,7 +4133,8 @@ fn compute_luma_avail_inner<P: Pixel>(
 
     let x_tb = (x0 >> min_tb_log2) as i32 & tb_mask;
     let y_tb = (y0 >> min_tb_log2) as i32 & tb_mask;
-    let size_in_tbs = (size >> min_tb_log2) as i32;
+    let width_in_tbs = (width >> min_tb_log2) as i32;
+    let height_in_tbs = (height >> min_tb_log2) as i32;
 
     let zscan = |x: i32, y: i32| -> i32 {
         if x < 0 || y < 0 {
@@ -3983,9 +4155,9 @@ fn compute_luma_avail_inner<P: Pixel>(
 
     let cur_z = zscan(x_tb, y_tb);
 
-    let up_right = cand_up_right && cur_z > zscan((x_tb + size_in_tbs) & tb_mask, y_tb - 1);
+    let up_right = cand_up_right && cur_z > zscan((x_tb + width_in_tbs) & tb_mask, y_tb - 1);
 
-    let bottom_left = cand_bottom_left && cur_z > zscan(x_tb - 1, (y_tb + size_in_tbs) & tb_mask);
+    let bottom_left = cand_bottom_left && cur_z > zscan(x_tb - 1, (y_tb + height_in_tbs) & tb_mask);
 
     let up = cand_up && y0 > 0;
     let left = cand_left && x0 > 0;
@@ -4040,8 +4212,6 @@ fn predict_intra_chroma<P: Pixel>(
     constrained_intra_pred_flag: bool,
 ) -> Result<(), DecodeError> {
     let size = 1usize << log2_size;
-    let pic_w_c = (state.width >> state.chroma_shift_w) as usize;
-    let pic_h_c = (state.height >> state.chroma_shift_h) as usize;
     let x_c = (x0_luma >> state.chroma_shift_w) as usize;
     let y_c = (y0_luma >> state.chroma_shift_h) as usize;
     let avail = compute_chroma_avail(
@@ -4051,7 +4221,6 @@ fn predict_intra_chroma<P: Pixel>(
         (size as u32) << state.chroma_shift_w,
         constrained_intra_pred_flag,
     );
-    let dst_stride = state.uv_stride;
     let cip = constrained_intra_pred_flag.then(|| {
         cip_masks(
             state,
@@ -4062,78 +4231,150 @@ fn predict_intra_chroma<P: Pixel>(
         )
     });
 
-    for plane_idx in 0..2 {
-        let c_idx = (plane_idx + 1) as u8;
-        let (mut top, mut left) = {
-            let src_plane = if plane_idx == 0 {
-                &state.u_plane
-            } else {
-                &state.v_plane
-            };
-            build_reference_samples(
-                src_plane,
-                state.uv_stride,
-                pic_w_c,
-                pic_h_c,
-                x_c,
-                y_c,
-                log2_size,
-                state.bit_depth_c,
-                avail,
-                cip.as_ref().map(|(t, l)| (t.as_slice(), l.as_slice())),
-            )
-        };
-
-        if mode != 1 && !sps.range.intra_smoothing_disabled_flag {
-            filter_reference_samples(
-                &mut top,
-                &mut left,
-                log2_size,
-                mode,
-                sps.strong_intra_smoothing_enabled_flag,
-                c_idx,
-                sps.chroma_format_idc,
-                state.bit_depth_c,
-            );
-        }
-
-        let (bit_depth_c, row_exact) = (state.bit_depth_c, state.row_exact);
-        let plane = if plane_idx == 0 {
-            &mut state.u_plane
-        } else {
-            &mut state.v_plane
-        };
-        let dst_offset = y_c * dst_stride + x_c;
-        with_block(
-            plane,
-            &mut state.block_buf,
-            row_exact,
-            dst_offset,
-            dst_stride,
-            (size, size),
-            |dst, stride| {
-                match mode {
-                    0 => predict_planar(dst, stride, &top, &left, log2_size, bit_depth_c),
-                    1 => predict_dc(dst, stride, &top, &left, log2_size, false, bit_depth_c),
-                    2..=34 => predict_angular(
-                        dst,
-                        stride,
-                        &top,
-                        &left,
-                        log2_size,
-                        mode,
-                        c_idx,
-                        bit_depth_c,
-                    ),
-                    _ => {
-                        return Err(DecodeError::Unsupported("invalid intra prediction mode"));
-                    }
-                }
-                Ok(())
-            },
+    for c_idx in 1..=2u8 {
+        predict_chroma_component(
+            state,
+            sps,
+            (x_c, y_c),
+            log2_size,
+            mode,
+            avail,
+            cip.as_ref(),
+            c_idx,
         )?;
     }
     Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn predict_chroma_component<P: Pixel>(
+    state: &mut PictureState<P>,
+    sps: &Sps,
+    (x_c, y_c): (usize, usize),
+    log2_size: u8,
+    mode: u8,
+    avail: ReferenceAvailability,
+    cip: Option<&(Vec<bool>, Vec<bool>)>,
+    c_idx: u8,
+) -> Result<(), DecodeError> {
+    let size = 1usize << log2_size;
+    let pic_w_c = (state.width >> state.chroma_shift_w) as usize;
+    let pic_h_c = (state.height >> state.chroma_shift_h) as usize;
+    let dst_stride = state.uv_stride;
+    let (mut top, mut left) = {
+        let src_plane = if c_idx == 1 {
+            &state.u_plane
+        } else {
+            &state.v_plane
+        };
+        build_reference_samples(
+            src_plane,
+            state.uv_stride,
+            pic_w_c,
+            pic_h_c,
+            x_c,
+            y_c,
+            log2_size,
+            state.bit_depth_c,
+            avail,
+            cip.map(|(t, l)| (t.as_slice(), l.as_slice())),
+        )
+    };
+
+    if mode != 1 && !sps.range.intra_smoothing_disabled_flag {
+        filter_reference_samples(
+            &mut top,
+            &mut left,
+            log2_size,
+            mode,
+            sps.strong_intra_smoothing_enabled_flag,
+            c_idx,
+            sps.chroma_format_idc,
+            state.bit_depth_c,
+        );
+    }
+
+    let (bit_depth_c, row_exact) = (state.bit_depth_c, state.row_exact);
+    let plane = if c_idx == 1 {
+        &mut state.u_plane
+    } else {
+        &mut state.v_plane
+    };
+    let dst_offset = y_c * dst_stride + x_c;
+    with_block(
+        plane,
+        &mut state.block_buf,
+        row_exact,
+        dst_offset,
+        dst_stride,
+        (size, size),
+        |dst, stride| {
+            match mode {
+                0 => predict_planar(dst, stride, &top, &left, log2_size, bit_depth_c),
+                1 => predict_dc(dst, stride, &top, &left, log2_size, false, bit_depth_c),
+                2..=34 => predict_angular(
+                    dst,
+                    stride,
+                    &top,
+                    &left,
+                    log2_size,
+                    mode,
+                    c_idx,
+                    bit_depth_c,
+                ),
+                _ => {
+                    return Err(DecodeError::Unsupported("invalid intra prediction mode"));
+                }
+            }
+            Ok(())
+        },
+    )?;
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn predict_intra_chroma_plane<P: Pixel>(
+    state: &mut PictureState<P>,
+    sps: &Sps,
+    x0_luma: u32,
+    y0_luma: u32,
+    log2_size: u8,
+    mode: u8,
+    constrained_intra_pred_flag: bool,
+    c_idx: u8,
+) -> Result<(), DecodeError> {
+    let size = 1usize << log2_size;
+    let x_c = (x0_luma >> state.chroma_shift_w) as usize;
+    let y_c = (y0_luma >> state.chroma_shift_h) as usize;
+    let avail = compute_luma_avail_inner(
+        state,
+        x0_luma,
+        y0_luma,
+        (
+            (size as u32) << state.chroma_shift_w,
+            (size as u32) << state.chroma_shift_h,
+        ),
+        constrained_intra_pred_flag,
+    );
+    let cip = constrained_intra_pred_flag.then(|| {
+        cip_masks(
+            state,
+            x_c,
+            y_c,
+            size,
+            (state.chroma_shift_w, state.chroma_shift_h),
+        )
+    });
+    predict_chroma_component(
+        state,
+        sps,
+        (x_c, y_c),
+        log2_size,
+        mode,
+        avail,
+        cip.as_ref(),
+        c_idx,
+    )
 }
 
 fn compute_chroma_avail<P: Pixel>(
@@ -4143,7 +4384,13 @@ fn compute_chroma_avail<P: Pixel>(
     luma_size: u32,
     constrained_intra_pred: bool,
 ) -> ReferenceAvailability {
-    compute_luma_avail_inner(state, x0_luma, y0_luma, luma_size, constrained_intra_pred)
+    compute_luma_avail_inner(
+        state,
+        x0_luma,
+        y0_luma,
+        (luma_size, luma_size),
+        constrained_intra_pred,
+    )
 }
 
 fn apply_residual_to_luma<P: Pixel>(
@@ -4278,7 +4525,7 @@ fn decode_intra_mode_signaling<P: Pixel>(
     for (k, slot) in chroma_modes.iter_mut().enumerate().take(n_chroma) {
         let chroma_mode_idx = decode_intra_chroma_pred_mode(cabac, contexts);
         let luma = intra_pred_mode[k];
-        *slot = if chroma_mode_idx == 4 {
+        let mode_idx = if chroma_mode_idx == 4 {
             luma
         } else {
             const TABLE: [u8; 4] = [INTRA_PLANAR, INTRA_ANGULAR_26, INTRA_ANGULAR_10, INTRA_DC];
@@ -4288,6 +4535,11 @@ fn decode_intra_mode_signaling<P: Pixel>(
             } else {
                 mapped
             }
+        };
+        *slot = if state.chroma_array_type == 2 {
+            CHROMA_422_MODE[usize::from(mode_idx.min(34))]
+        } else {
+            mode_idx
         };
     }
 
@@ -4305,6 +4557,11 @@ fn decode_intra_mode_signaling<P: Pixel>(
     state.last_chroma_pred_mode = chroma_modes[0];
     Ok(())
 }
+
+const CHROMA_422_MODE: [u8; 35] = [
+    0, 1, 2, 2, 2, 2, 3, 5, 7, 8, 10, 12, 13, 15, 17, 18, 19, 20, 21, 22, 23, 23, 24, 24, 25, 25,
+    26, 27, 27, 28, 28, 29, 29, 30, 31,
+];
 
 fn write_chroma_pred_mode<P: Pixel>(
     state: &mut PictureState<P>,

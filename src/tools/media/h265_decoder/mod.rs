@@ -3,7 +3,8 @@ rust_h265 0.4.1, https://github.com/roticv/rust_h265
 Copyright (c) the rust_h265 authors.
 Licensed under either of the Apache License, Version 2.0 (LICENSE-APACHE) or the
 MIT license (LICENSE-MIT), at your option.
-Vendored into Kimoyo: comments and tests removed.
+Vendored into Kimoyo: comments and tests removed; 4:2:2 chroma decoding added from
+ITU-T Rec. H.265.
 */
 
 #![allow(

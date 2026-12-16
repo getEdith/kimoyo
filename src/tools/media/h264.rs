@@ -1690,15 +1690,10 @@ impl Clip {
                     .ok_or_else(|| {
                         unsupported("the HEVC track has no usable decoder configuration (hvcC); the file is damaged")
                     })?;
-                if config.chroma == 2 || config.chroma == 0 {
-                    return Err(unsupported(format!(
-                        "the HEVC video uses {} chroma, which the pure-Rust HEVC decoder does not support; 4:2:0 and 4:4:4 are supported",
-                        if config.chroma == 2 {
-                            "4:2:2"
-                        } else {
-                            "monochrome"
-                        }
-                    )));
+                if config.chroma == 0 {
+                    return Err(unsupported(
+                        "the HEVC video uses monochrome chroma, which the pure-Rust HEVC decoder does not support; 4:2:0, 4:2:2 and 4:4:4 are supported",
+                    ));
                 }
                 probe(path, video, Stream::Hevc(config))?
             }

@@ -301,7 +301,7 @@ impl Sps {
     }
 
     pub fn cropped_width(&self) -> u32 {
-        let sub_width_c: u32 = if self.chroma_format_idc == 1 { 2 } else { 1 };
+        let sub_width_c = self.sub_width_c();
         let crop = sub_width_c.saturating_mul(
             self.conf_win_left_offset
                 .saturating_add(self.conf_win_right_offset),
@@ -310,7 +310,7 @@ impl Sps {
     }
 
     pub fn cropped_height(&self) -> u32 {
-        let sub_height_c: u32 = if self.chroma_format_idc == 1 { 2 } else { 1 };
+        let sub_height_c = self.sub_height_c();
         let crop = sub_height_c.saturating_mul(
             self.conf_win_top_offset
                 .saturating_add(self.conf_win_bottom_offset),
@@ -554,9 +554,9 @@ pub fn parse_sps(rbsp: &[u8]) -> Result<Sps, DecodeError> {
     } else {
         chroma_format_idc
     };
-    if chroma_array_type != 1 && chroma_array_type != 3 {
+    if chroma_array_type == 0 {
         return Err(DecodeError::Unsupported(
-            "only 4:2:0 and 4:4:4 chroma formats supported",
+            "only 4:2:0, 4:2:2 and 4:4:4 chroma formats supported",
         ));
     }
 
