@@ -628,6 +628,12 @@ fn duration(ms: f64) -> String {
         .join(" ")
 }
 
+const MODIFIER: &str = if cfg!(target_os = "macos") {
+    "\u{2318}"
+} else {
+    "Ctrl+"
+};
+
 pub fn result(text: &str, data: &Value, files: &[Value]) -> String {
     let heading = match files.len() {
         0 => "Done".to_owned(),
@@ -689,8 +695,9 @@ pub fn result(text: &str, data: &Value, files: &[Value]) -> String {
             };
             html.push_str(&format!(
                 "<div class=\"out\">{thumb}<div class=\"meta\"><strong>{}</strong><small>{}</small></div>{button}\
-                 <button type=\"button\" class=\"btn ghost\" data-save=\"{index}\">Save to Downloads</button>\
-                 <button type=\"button\" class=\"btn ghost\" data-show hidden>{}</button>\
+                 <button type=\"button\" class=\"btn ghost\" data-copy-file=\"{index}\" title=\"Copy ({MODIFIER}C)\">Copy</button>\
+                 <button type=\"button\" class=\"btn ghost\" data-save=\"{index}\" title=\"Save to Downloads ({MODIFIER}S)\">Save to Downloads</button>\
+                 <button type=\"button\" class=\"btn ghost\" data-reveal-file hidden>{}</button>\
                  <a class=\"btn cta\" data-href=\"file:{index}\" download=\"{}\">Download</a></div>",
                 esc(&name),
                 human_bytes(file.get("size").and_then(Value::as_u64).unwrap_or_default()),
