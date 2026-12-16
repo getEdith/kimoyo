@@ -95,6 +95,8 @@ mod theora_tests;
 mod uncompressed_tests;
 pub(crate) mod video;
 mod video_denoise;
+#[cfg(target_os = "macos")]
+mod videotoolbox;
 mod waveform;
 
 use crate::registry::Tool;

@@ -318,6 +318,7 @@ pub(super) fn convert(args: &Args, clip: &Clip, format: &str) -> Result<(PathBuf
         bitrate: 0,
         preset: h264::preset(speed),
         fps,
+        hardware: h264::hardware(speed, width, height),
     };
     let av1_settings = av1_encoder::Settings {
         width,
