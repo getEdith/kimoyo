@@ -159,7 +159,7 @@ fn inter_cost(
     bx0: usize,
     by0: usize,
     bs: usize,
-    seed: (i32, i32),
+    seeds: &[(i32, i32)],
     max_step: i32,
 ) -> (i32, (i32, i32)) {
     let mut best_mv = (0, 0);
@@ -168,11 +168,13 @@ fn inter_cost(
     if best == 0 {
         return (0, best_mv);
     }
-    if seed != (0, 0) {
-        let s = mc_satd(sy, cw, ch, ref_y, bx0, by0, bs, seed);
-        if s < best {
-            best = s;
-            best_mv = seed;
+    for &seed in seeds {
+        if seed != (0, 0) && seed != best_mv {
+            let s = mc_satd(sy, cw, ch, ref_y, bx0, by0, bs, seed);
+            if s < best {
+                best = s;
+                best_mv = seed;
+            }
         }
     }
 
@@ -195,7 +197,68 @@ fn inter_cost(
         }
         step >>= 1;
     }
+    let centre = best_mv;
+    for (dx, dy) in [
+        (2, 0),
+        (-2, 0),
+        (0, 2),
+        (0, -2),
+        (2, 2),
+        (-2, -2),
+        (2, -2),
+        (-2, 2),
+    ] {
+        let mv = (centre.0 + dx, centre.1 + dy);
+        let s = mc_satd(sy, cw, ch, ref_y, bx0, by0, bs, mv);
+        if s < best {
+            best = s;
+            best_mv = mv;
+        }
+    }
     (best.min(i32::MAX as i64) as i32, best_mv)
+}
+
+const GLOBAL_SHIFT_RANGE: i32 = 48;
+
+fn projection_shift(cur: &[i64], reference: &[i64], range: i32) -> i32 {
+    let n = cur.len() as i32;
+    let mut best = (i64::MAX, 0);
+    for shift in -range..=range {
+        let (lo, hi) = ((-shift).max(0), (n - shift).min(n));
+        if hi - lo < n / 2 {
+            continue;
+        }
+        let mut sad = 0i64;
+        for i in lo..hi {
+            sad += (cur[i as usize] - reference[(i + shift) as usize]).abs();
+        }
+        let score = sad * 1024 / i64::from(hi - lo);
+        if score < best.0 {
+            best = (score, shift);
+        }
+    }
+    best.1
+}
+
+fn global_shift(cur: &[u8], reference: &[u8], cw: usize, ch: usize) -> (i32, i32) {
+    let columns = |plane: &[u8]| -> Vec<i64> {
+        let mut out = vec![0i64; cw];
+        for row in plane[..cw * ch].chunks_exact(cw) {
+            for (sum, &v) in out.iter_mut().zip(row) {
+                *sum += i64::from(v);
+            }
+        }
+        out
+    };
+    let rows = |plane: &[u8]| -> Vec<i64> {
+        plane[..cw * ch]
+            .chunks_exact(cw)
+            .map(|row| row.iter().map(|&v| i64::from(v)).sum())
+            .collect()
+    };
+    let sx = projection_shift(&columns(cur), &columns(reference), GLOBAL_SHIFT_RANGE);
+    let sy = projection_shift(&rows(cur), &rows(reference), GLOBAL_SHIFT_RANGE);
+    (sx * 4, sy * 4)
 }
 
 fn frame_costs(
@@ -212,6 +275,16 @@ fn frame_costs(
     mode: LookaheadMode,
 ) -> Vec<MbCost> {
     let mut out: Vec<MbCost> = Vec::with_capacity(mb_w * mb_h);
+    let global_half = match (mode, ref_half) {
+        (LookaheadMode::HalfRes | LookaheadMode::Hybrid, Some(rh)) => {
+            global_shift(half, rh, cwh, chh)
+        }
+        _ => (0, 0),
+    };
+    let global_full = match (mode, ref_full) {
+        (LookaheadMode::FullRes, Some(rf)) => global_shift(full, rf, cwf, chf),
+        _ => (global_half.0 * 2, global_half.1 * 2),
+    };
     for mb_y in 0..mb_h {
         for mb_x in 0..mb_w {
             let seed_full = if mb_x > 0 {
@@ -229,22 +302,51 @@ fn frame_costs(
             };
             let (inter, mv) = match (mode, ref_full, ref_half) {
                 (LookaheadMode::FullRes, Some(rf), _) => {
-                    let (ic, mv) =
-                        inter_cost(full, cwf, chf, rf, mb_x * 16, mb_y * 16, 16, seed_full, 8);
+                    let (ic, mv) = inter_cost(
+                        full,
+                        cwf,
+                        chf,
+                        rf,
+                        mb_x * 16,
+                        mb_y * 16,
+                        16,
+                        &[seed_full, global_full],
+                        8,
+                    );
                     (ic.min(intra), mv)
                 }
                 (LookaheadMode::HalfRes, _, Some(rh)) => {
                     let seed = (seed_full.0 / 2, seed_full.1 / 2);
-                    let (ic, mvp) = inter_cost(half, cwh, chh, rh, mb_x * 8, mb_y * 8, 8, seed, 8);
+                    let (ic, mvp) = inter_cost(
+                        half,
+                        cwh,
+                        chh,
+                        rh,
+                        mb_x * 8,
+                        mb_y * 8,
+                        8,
+                        &[seed, global_half],
+                        8,
+                    );
                     (ic.min(intra), (mvp.0 * 2, mvp.1 * 2))
                 }
                 (LookaheadMode::Hybrid, Some(rf), Some(rh)) => {
                     let seed = (seed_full.0 / 2, seed_full.1 / 2);
-                    let (_, mvp) = inter_cost(half, cwh, chh, rh, mb_x * 8, mb_y * 8, 8, seed, 8);
+                    let (_, mvp) = inter_cost(
+                        half,
+                        cwh,
+                        chh,
+                        rh,
+                        mb_x * 8,
+                        mb_y * 8,
+                        8,
+                        &[seed, global_half],
+                        8,
+                    );
                     let coarse = (mvp.0 * 2, mvp.1 * 2);
 
                     let (ic, mv) =
-                        inter_cost(full, cwf, chf, rf, mb_x * 16, mb_y * 16, 16, coarse, 2);
+                        inter_cost(full, cwf, chf, rf, mb_x * 16, mb_y * 16, 16, &[coarse], 2);
                     (ic.min(intra), mv)
                 }
                 _ => (intra, (0, 0)),
