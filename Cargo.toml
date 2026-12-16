@@ -318,6 +318,21 @@ strip = "symbols"
 [profile.release.package."*"]
 opt-level = "s"
 
+[profile.release.package.rusty_h264-common]
+opt-level = 3
+
+[profile.release.package.rusty_h264-accel]
+opt-level = 3
+
+[profile.release.package.rav1e]
+opt-level = 3
+
+[profile.release.package.av1oxide]
+opt-level = 3
+
+[profile.release.package.filmcraft-vp9]
+opt-level = 3
+
 [profile.dev]
 debug = 0
 
