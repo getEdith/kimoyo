@@ -68,7 +68,7 @@ pub(crate) const SCENECUT_SPIKE: f64 = 0.25;
 
 pub(crate) fn is_scene_cut(cfg: &EncoderConfig, r: f64, prev1: f64, prev2: f64) -> bool {
     let thresh = 1.0 - (cfg.scenecut.min(100) as f64 / 100.0);
-    r >= thresh && r >= prev1.min(prev2) + SCENECUT_SPIKE
+    r >= thresh && r >= prev1.max(prev2) + SCENECUT_SPIKE
 }
 
 pub(crate) fn all_pair_ratios(cfg: &EncoderConfig, frames: &[YuvFrame]) -> Vec<f64> {
