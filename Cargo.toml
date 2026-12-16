@@ -1,6 +1,6 @@
 [package]
 name = "kimoyo"
-version = "0.6.47"
+version = "0.6.48"
 edition = "2024"
 description = "Hundreds of file, image, PDF, audio, data and developer tools in one small binary, with a built-in MCP server for AI agents"
 repository = "https://github.com/getEdith/kimoyo"
@@ -271,6 +271,12 @@ rav1e = { version = "0.8", default-features = false, features = ["asm", "threadi
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "1", features = ["process"] }
 signal-hook = { version = "0.3", default-features = false }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-core-foundation = "0.3"
+objc2-core-media = "0.3"
+objc2-core-video = "0.3"
+objc2-video-toolbox = "0.3"
 
 [target.'cfg(windows)'.dependencies]
 ctrlc = { version = "3.4", features = ["termination"] }

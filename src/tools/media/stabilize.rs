@@ -527,6 +527,7 @@ fn video_stabilize(args: &Args) -> Result<Output> {
         bitrate: 0,
         preset: h264::preset(args.str("speed")?),
         fps: clip.fps(),
+        hardware: h264::hardware(args.str("speed")?, width, height),
     };
     let segments = clip.run(&jobs, workers, &|index, frames: &mut Frames<'_>| {
         let mut next = || -> Result<Option<(usize, Picture)>> {

@@ -238,6 +238,7 @@ fn settings(args: &Args, clip: &Clip, size: (usize, usize), fps: f64) -> Result<
         bitrate: 0,
         preset: h264::preset(args.str("speed")?),
         fps: if fps > 0.0 { fps } else { clip.fps() },
+        hardware: h264::hardware(args.str("speed")?, size.0, size.1),
     })
 }
 

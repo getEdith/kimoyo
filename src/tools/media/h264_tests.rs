@@ -1136,3 +1136,28 @@ fn workers_retire_under_low_memory_and_the_last_one_finishes_every_job() {
     let decoded: Vec<usize> = parts.into_iter().flatten().collect();
     assert_eq!(decoded, (0..FRAMES).collect::<Vec<_>>());
 }
+
+#[test]
+fn hardware_speed_encodes_every_frame_with_or_without_a_media_engine() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("in.mp4");
+    fixture(&input);
+    let target = dir.path().join("out.mp4");
+    let output = ok(
+        "video-compress",
+        json!({ "input": input, "speed": "hardware", "output": target }),
+    );
+    let encoder = output.data["video_encoder"].as_str().unwrap();
+    assert!(["hardware", "software"].contains(&encoder), "{encoder}");
+    assert_eq!(
+        encoder == "hardware",
+        cfg!(target_os = "macos") && super::h264::hardware("hardware", WIDTH, HEIGHT)
+    );
+    let decoded = decode_all(&target);
+    assert_eq!(decoded.len(), FRAMES);
+    let software = ok(
+        "video-compress",
+        json!({ "input": input, "output": dir.path().join("software.mp4") }),
+    );
+    assert_eq!(software.data["video_encoder"], json!("software"));
+}
