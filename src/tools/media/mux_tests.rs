@@ -4,8 +4,8 @@ use serde_json::{Map, Value, json};
 
 use super::super::encode::{Container, Depth, Spec, Writer};
 use super::super::lossy::Codec;
-use super::super::mp4::{self, Movie, Track};
-use super::{gapless, quicktime_aac, tools};
+use super::super::mp4::{self, Movie, Track, quicktime_aac};
+use super::{gapless, tools};
 use crate::output::Output;
 use crate::spec::validate;
 

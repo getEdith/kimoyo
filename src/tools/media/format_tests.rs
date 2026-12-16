@@ -349,3 +349,53 @@ fn alac_output_is_lossless() {
         .collect();
     assert_eq!(decoded, original);
 }
+
+#[test]
+fn mov_writers_give_aac_a_quicktime_sound_description() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = fixture("tiny-h264-aac.mp4");
+    for tool in ["video-remux", "video-converter"] {
+        let target = dir.path().join(format!("{tool}.mov"));
+        ok(
+            tool,
+            json!({ "input": text(&source), "output": text(&target) }),
+        );
+        let movie = mp4::read(&target).unwrap();
+        assert_eq!(movie.brand.trim(), "qt", "{tool}");
+        let sound = movie.tracks.iter().find(|track| track.is_audio()).unwrap();
+        let stsd = sound
+            .node
+            .find(&[b"mdia", b"minf", b"stbl", b"stsd"])
+            .unwrap();
+        let entry = &stsd.payload[8..];
+        assert_eq!(&entry[4..8], b"mp4a", "{tool}");
+        assert_eq!(
+            &entry[16..18],
+            &[0, 1],
+            "{tool}: sound description version 1"
+        );
+        assert_eq!(&entry[28..30], &[0xff, 0xfe], "{tool}: compression id -2");
+        let wave = entry
+            .windows(4)
+            .position(|window| window == b"wave")
+            .unwrap();
+        assert_eq!(&entry[wave + 8..wave + 12], b"frma", "{tool}");
+        assert!(
+            entry[wave..].windows(4).any(|window| window == b"esds"),
+            "{tool}"
+        );
+        assert!(
+            mp4::quicktime_aac(entry).is_none(),
+            "{tool}: converted once"
+        );
+        let config = mp4::sound_entry(sound).and_then(|entry| entry.decoder_config());
+        assert!(config.is_some(), "{tool}: the AAC config is still found");
+        let back = dir.path().join(format!("{tool}-back.mp4"));
+        ok(
+            "video-remux",
+            json!({ "input": text(&target), "output": text(&back) }),
+        );
+        let again = mp4::read(&back).unwrap();
+        assert_eq!(again.tracks.len(), 2, "{tool}");
+    }
+}

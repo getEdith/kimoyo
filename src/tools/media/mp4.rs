@@ -1223,14 +1223,69 @@ fn grouped_samples(sbgp: &Node) -> Option<u64> {
     Some(total)
 }
 
+fn quicktime_sound(node: &mut Node) {
+    let Some(stsd) = node.find_mut(&[b"mdia", b"minf", b"stbl", b"stsd"]) else {
+        return;
+    };
+    let Some(converted) = stsd.payload.get(8..).and_then(quicktime_aac) else {
+        return;
+    };
+    stsd.payload.truncate(8);
+    stsd.payload.extend(converted);
+}
+
+fn boxed(kind: [u8; 4], body: &[u8]) -> Vec<u8> {
+    let mut out = ((body.len() + 8) as u32).to_be_bytes().to_vec();
+    out.extend_from_slice(&kind);
+    out.extend_from_slice(body);
+    out
+}
+
+pub(super) fn quicktime_aac(entry: &[u8]) -> Option<Vec<u8>> {
+    if entry.get(4..8)? != b"mp4a" || entry.get(16..18)? != [0, 0] {
+        return None;
+    }
+    let fields = entry.get(8..36)?;
+    let mut children = entry.get(36..)?;
+    let mut esds = None;
+    while children.len() >= 8 {
+        let size = u32::from_be_bytes(children[..4].try_into().ok()?) as usize;
+        if size < 8 || size > children.len() {
+            return None;
+        }
+        if &children[4..8] == b"esds" {
+            esds = Some(&children[..size]);
+        }
+        children = &children[size..];
+    }
+    let mut body = fields[..8].to_vec();
+    body.extend_from_slice(&[0, 1, 0, 0, 0, 0, 0, 0]);
+    body.extend_from_slice(&fields[16..20]);
+    body.extend_from_slice(&[0xff, 0xfe, 0, 0]);
+    body.extend_from_slice(&fields[24..28]);
+    for value in [1024u32, 0, 0, 2] {
+        body.extend_from_slice(&value.to_be_bytes());
+    }
+    let mut wave = boxed(*b"frma", b"mp4a");
+    wave.extend(boxed(*b"mp4a", &[0; 4]));
+    wave.extend_from_slice(esds?);
+    wave.extend_from_slice(&[0, 0, 0, 8, 0, 0, 0, 0]);
+    body.extend(boxed(*b"wave", &wave));
+    Some(boxed(*b"mp4a", &body))
+}
+
 fn build_trak(
     track: &OutTrack,
     movie_timescale: u32,
     chunks: &[(usize, usize)],
     offsets: &[u64],
     wide: bool,
+    quicktime: bool,
 ) -> Result<Node> {
     let mut node = track.node.clone();
+    if quicktime {
+        quicktime_sound(&mut node);
+    }
     let presented = track.presented(movie_timescale);
     if let Some(tkhd) = node.child_mut(*b"tkhd") {
         patch_duration(tkhd, 4 + 16, 4 + 24, presented);
@@ -1387,6 +1442,7 @@ pub fn write(
                 &per_track[index],
                 &offsets[index],
                 wide,
+                layout.ftyp.get(8..12) == Some(b"qt  ".as_slice()),
             )?);
         }
         let at = first_trak.min(moov.children.len());

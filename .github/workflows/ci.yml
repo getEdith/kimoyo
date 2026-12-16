@@ -94,6 +94,9 @@ jobs:
         with:
           key: ${{ matrix.target }}
       - run: cargo build --locked --target ${{ matrix.target }}
+      - name: AVFoundation reads every frame of the MOV and MP4 files Kimoyo writes
+        if: runner.os == 'macOS'
+        run: scripts/quicktime-check.sh target/${{ matrix.target }}/debug/${{ matrix.file }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: dev-${{ runner.os }}
