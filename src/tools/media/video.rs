@@ -676,7 +676,12 @@ fn video_rotate(args: &Args) -> Result<Output> {
             .node
             .child(*b"tkhd")
             .ok_or_else(|| super::common::unsupported("damaged video track"))?;
-        let offset = movie.moov_start + tkhd.start as u64 + mp4::matrix_offset(tkhd) as u64;
+        let moov_start = movie.moov_start.ok_or_else(|| {
+            super::common::unsupported(
+                "the movie's index is compressed (an old QuickTime cmov), so it cannot be changed in place; rewrite it with video-remux first",
+            )
+        })?;
+        let offset = moov_start + tkhd.start as u64 + mp4::matrix_offset(tkhd) as u64;
         patches.push((offset, mp4::matrix_bytes(&matrix)));
         let mut probe = (*track).clone();
         probe.matrix = matrix;
