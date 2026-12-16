@@ -10,6 +10,7 @@ const THEMES = ["system", "light", "dark"];
 const NATIVE_IMAGES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp", "image/avif", "image/bmp", "image/svg+xml", "image/x-icon", "image/vnd.microsoft.icon"]);
 const TEXT_TYPES = /^(text\/|application\/(json|xml|x-yaml|yaml|toml|javascript|x-subrip|ld\+json))/;
 const TEXT_PREVIEW = 512 * 1024;
+const TEXT_COPY_MAX = 8 * 1024 * 1024;
 const SVG = "http://www.w3.org/2000/svg";
 let results = [];
 
@@ -2646,6 +2647,97 @@ document.addEventListener("input", (event) => {
   }
 });
 
+async function asPng(blob) {
+  if (blob.type === "image/png") return blob;
+  const bitmap = await createImageBitmap(blob);
+  const canvas = make("canvas", { width: bitmap.width, height: bitmap.height });
+  canvas.getContext("2d").drawImage(bitmap, 0, 0);
+  bitmap.close();
+  return new Promise((resolve, reject) => canvas.toBlob((png) => (png ? resolve(png) : reject(new Error("The image could not be converted"))), "image/png"));
+}
+
+async function copyInBrowser(file) {
+  if (file.kind === "text" && file.size <= TEXT_COPY_MAX) {
+    await navigator.clipboard.writeText(await file.blob.text());
+    return `Copied the text of ${file.name}`;
+  }
+  if (file.kind === "image") {
+    await navigator.clipboard.write([new ClipboardItem({ "image/png": asPng(file.blob) })]);
+    return `Copied ${file.name} as an image`;
+  }
+  return null;
+}
+
+async function copyFiles(files) {
+  const parts = files.map((file) => ({ field: "file", file: new File([file.blob], file.name, { type: file.type }) }));
+  await send("POST", "/copy", bundle({}, parts));
+  const what = files.length === 1 ? files[0].name : `${files.length} files`;
+  return `Copied ${what}, paste into a folder, an email or a chat`;
+}
+
+async function copyToClipboard(file) {
+  return (await copyInBrowser(file).catch(() => null)) || copyFiles([file]);
+}
+
+async function copyResult(button) {
+  const file = results[Number(button.dataset.copyFile)];
+  if (!file || button.disabled) return;
+  button.disabled = true;
+  button.textContent = "Copying\u2026";
+  try {
+    status(null, await copyToClipboard(file));
+    button.textContent = "Copied";
+    setTimeout(() => { button.textContent = "Copy"; button.disabled = false; }, 1400);
+  } catch (failure) {
+    button.textContent = "Copy";
+    button.disabled = false;
+    showError(failure.message);
+  }
+}
+
+async function saveResult(button) {
+  const file = results[Number(button.dataset.save)];
+  if (!file || button.disabled) return;
+  const label = button.textContent;
+  button.disabled = true;
+  button.textContent = "Saving\u2026";
+  try {
+    const reply = JSON.parse(await (await send("POST", `/save?name=${encodeURIComponent(file.name)}`, file.blob)).text());
+    const reveal = button.parentElement.querySelector("[data-reveal-file]");
+    reveal.dataset.path = reply.path;
+    reveal.title = reply.path;
+    reveal.hidden = false;
+    button.remove();
+    status(null, `Saved ${reply.name} to Downloads`);
+  } catch (failure) {
+    button.disabled = false;
+    button.textContent = label;
+    showError(failure.message);
+  }
+}
+
+function selectingText() {
+  const active = document.activeElement;
+  if (active && /^(input|textarea)$/i.test(active.tagName)) return active.selectionStart != null && active.selectionStart !== active.selectionEnd;
+  return String(getSelection()).length > 0;
+}
+
+addEventListener("keydown", (event) => {
+  if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || !results.length) return;
+  const key = event.key.toLowerCase();
+  if (key === "s") {
+    event.preventDefault();
+    const pending = document.querySelectorAll("[data-save]");
+    if (!pending.length) status(null, "Already saved to Downloads");
+    for (const button of pending) saveResult(button);
+  } else if (key === "c" && !selectingText()) {
+    event.preventDefault();
+    const buttons = document.querySelectorAll("[data-copy-file]");
+    if (buttons.length === 1) copyResult(buttons[0]);
+    else copyFiles(results).then((message) => status(null, message), (failure) => showError(failure.message));
+  }
+});
+
 async function openViewer(file) {
   const template = document.getElementById("viewer");
   if (!template) return;
@@ -2686,31 +2778,19 @@ document.addEventListener("click", async (event) => {
     if (file) openViewer(file);
     return;
   }
-  const save = event.target.closest("[data-save]");
-  if (save) {
-    const file = results[Number(save.dataset.save)];
-    if (!file || save.disabled) return;
-    const label = save.textContent;
-    save.disabled = true;
-    save.textContent = "Saving\u2026";
-    try {
-      const reply = JSON.parse(await (await send("POST", `/save?name=${encodeURIComponent(file.name)}`, file.blob)).text());
-      const show = save.parentElement.querySelector("[data-show]");
-      show.dataset.path = reply.path;
-      show.title = reply.path;
-      show.hidden = false;
-      save.remove();
-      status(null, `Saved ${reply.name} to Downloads`);
-    } catch (failure) {
-      save.disabled = false;
-      save.textContent = label;
-      showError(failure.message);
-    }
+  const copyFile = event.target.closest("[data-copy-file]");
+  if (copyFile) {
+    copyResult(copyFile);
     return;
   }
-  const show = event.target.closest("[data-show]");
-  if (show) {
-    send("POST", "/reveal", JSON.stringify({ path: show.dataset.path })).catch((failure) => showError(failure.message));
+  const save = event.target.closest("[data-save]");
+  if (save) {
+    saveResult(save);
+    return;
+  }
+  const revealFile = event.target.closest("[data-reveal-file]");
+  if (revealFile) {
+    send("POST", "/reveal", JSON.stringify({ path: revealFile.dataset.path })).catch((failure) => showError(failure.message));
     return;
   }
   const reveal = event.target.closest("[data-reveal]");
