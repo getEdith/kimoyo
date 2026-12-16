@@ -935,10 +935,7 @@ fn recode(
 }
 
 fn in_parallel<T: Sync, R: Send>(items: &[T], work: &(dyn Fn(&T) -> Option<R> + Sync)) -> Vec<R> {
-    let workers = std::thread::available_parallelism()
-        .map_or(1, std::num::NonZero::get)
-        .clamp(1, 4)
-        .min(items.len().max(1));
+    let workers = crate::cpu::workers(items.len());
     if workers <= 1 {
         return items.iter().filter_map(work).collect();
     }
