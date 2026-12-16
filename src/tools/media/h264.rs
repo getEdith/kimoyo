@@ -178,6 +178,10 @@ pub fn is_uncompressed(codec: [u8; 4]) -> bool {
     matches!(&codec, b"v210" | b"2vuy")
 }
 
+pub fn is_h263(codec: [u8; 4]) -> bool {
+    matches!(&codec, b"s263" | b"h263" | b"H263")
+}
+
 pub fn decodable(codec: [u8; 4]) -> bool {
     super::codec_table::decoder_of(codec).is_some()
 }
@@ -933,6 +937,7 @@ fn probe(path: &Path, video: &Track, stream: Stream) -> Result<Opened> {
                 },
                 false,
                 match level {
+                    _ if is_h263(video.codec) => "H.263".to_owned(),
                     Some(0xf0..=0xf7) => "MPEG-4 Part 2 Advanced Simple".to_owned(),
                     Some(0x01..=0x08) => "MPEG-4 Part 2 Simple".to_owned(),
                     _ => "MPEG-4 Part 2".to_owned(),
@@ -1366,6 +1371,15 @@ fn open_mpeg2(path: &Path, video: &Track) -> Result<Opened> {
     probe(path, video, Stream::Mpeg2(header))
 }
 
+fn open_h263(path: &Path, video: &Track) -> Result<Opened> {
+    if super::mpeg4::h263_extended(&first_sample(path, video)?) {
+        return Err(unsupported(
+            "the video is H.263+ (H.263 version 2, with an extended picture header), which Kimoyo does not decode; baseline H.263, as phones recorded it in 3GP, is decoded",
+        ));
+    }
+    open_mpeg4(path, video)
+}
+
 fn open_mpeg4(path: &Path, video: &Track) -> Result<Opened> {
     let mut config = sample_entry(video)
         .and_then(|entry| entry.get(78..))
@@ -1634,6 +1648,7 @@ impl Clip {
             }
             codec if is_mpeg12(*codec) => open_mpeg2(path, video)?,
             b"mp4v" if !starts_with_mpeg12_sequence(path, video) => open_mpeg4(path, video)?,
+            codec if is_h263(*codec) => open_h263(path, video)?,
             b"mp4v" if starts_with_mpeg12_sequence(path, video) => open_mpeg2(path, video)?,
             other => {
                 return Err(unsupported(format!(

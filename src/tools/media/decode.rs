@@ -43,6 +43,7 @@ static CODECS: LazyLock<CodecRegistry> = LazyLock::new(|| {
     registry.register_audio_decoder::<super::ima4::Ima4Decoder>();
     registry.register_audio_decoder::<super::ac3::Ac3Decoder>();
     registry.register_audio_decoder::<super::dts::DtsDecoder>();
+    registry.register_audio_decoder::<super::amr::AmrNbDecoder>();
     registry
 });
 
@@ -147,7 +148,8 @@ pub fn container_label(short_name: &str, path: &Path) -> &'static str {
 }
 
 pub fn codec_label(codec: AudioCodecId) -> Option<&'static str> {
-    let known: [(AudioCodecId, &str); 32] = [
+    let known: [(AudioCodecId, &str); 33] = [
+        (super::amr::CODEC_ID_AMR_NB, "AMR-NB"),
         (CODEC_ID_OPUS, "Opus"),
         (CODEC_ID_VORBIS, "Vorbis"),
         (CODEC_ID_SPEEX, "Speex"),
@@ -192,7 +194,9 @@ fn sniff(path: &Path) -> Option<&'static str> {
     let mut file = File::open(path).ok()?;
     let read = file.read(&mut head).ok()?;
     let head = &head[..read];
-    let signatures: [(&[u8], usize, &str); 11] = [
+    let signatures: [(&[u8], usize, &str); 13] = [
+        (super::amr::MAGIC, 0, "AMR"),
+        (super::amr::WIDEBAND_MAGIC, 0, "AMR-WB"),
         (b"wvpk", 0, "WavPack"),
         (b"MAC ", 0, "Monkey's Audio (APE)"),
         (b"TTA1", 0, "TTA"),
@@ -415,6 +419,80 @@ fn mp4_mpeg_audio(path: &Path, track: &mp4::Track) -> Option<AudioCodecId> {
     })
 }
 
+fn mp4_audio_name(track: &mp4::Track) -> &'static str {
+    match mp4::sound_entry(track).and_then(|entry| entry.object_type()) {
+        Some(0xe1) if &track.codec == b"mp4a" => "QCELP",
+        _ => mp4::codec_name(track.codec),
+    }
+}
+
+fn mp4_needs_own_reader(path: &Path) -> bool {
+    mp4::read(path).is_ok_and(|movie| {
+        movie
+            .tracks
+            .iter()
+            .find(|track| track.is_audio())
+            .is_some_and(|track| {
+                matches!(&track.codec, b"samr" | b"sawb") || mp4_audio_name(track) == "QCELP"
+            })
+    })
+}
+
+fn open_amr(path: &Path) -> Result<Opened> {
+    let data = std::fs::read(path).with_context(|| format!("failed to read {}", path.display()))?;
+    let mut at = super::amr::MAGIC.len();
+    let mut samples: Vec<mp4::Sample> = Vec::new();
+    let mut frames = 0u64;
+    while let Some(size) = data.get(at).copied().and_then(super::amr::frame_bytes) {
+        if at + size > data.len() {
+            break;
+        }
+        match samples.last_mut() {
+            Some(last)
+                if last.offset + u64::from(last.size) == at as u64
+                    && last.duration < AMR_PACKET_SAMPLES =>
+            {
+                last.size += size as u32;
+                last.duration += super::amr::FRAME as u32;
+            }
+            _ => samples.push(mp4::Sample {
+                offset: at as u64,
+                size: size as u32,
+                duration: super::amr::FRAME as u32,
+                cts: 0,
+                sync: true,
+            }),
+        }
+        frames += 1;
+        at += size;
+    }
+    if samples.is_empty() {
+        return Err(invalid(path, "the AMR file holds no frames"));
+    }
+    let mut params = AudioCodecParameters::new();
+    params
+        .for_codec(super::amr::CODEC_ID_AMR_NB)
+        .with_sample_rate(super::amr::RATE)
+        .with_channels(symphonia::core::audio::Channels::Positioned(
+            symphonia::core::audio::Position::FRONT_CENTER,
+        ));
+    Ok(Opened {
+        format: Demuxer::Mp4(Box::new(Mp4Packets {
+            file: MediaReader::open(path)
+                .with_context(|| format!("failed to open {}", path.display()))?,
+            samples,
+            next: 0,
+            dts: 0,
+        })),
+        params,
+        track_id: 0,
+        frames_hint: Some(frames * super::amr::FRAME as u64),
+        container: "AMR".to_owned(),
+    })
+}
+
+const AMR_PACKET_SAMPLES: u32 = 50 * 160;
+
 fn mp4_has_mpeg_audio(path: &Path) -> bool {
     mp4::read(path).is_ok_and(|movie| {
         movie
@@ -435,6 +513,22 @@ fn open_mp4(path: &Path) -> Result<Opened> {
     let mut params = AudioCodecParameters::new();
     if let Some(codec) = mp4_mpeg_audio(path, track) {
         params.for_codec(codec);
+    } else if &track.codec == b"samr" {
+        params.for_codec(super::amr::CODEC_ID_AMR_NB).with_channels(
+            symphonia::core::audio::Channels::Positioned(
+                symphonia::core::audio::Position::FRONT_CENTER,
+            ),
+        );
+    } else if &track.codec == b"sawb" {
+        return Err(invalid(path, super::amr::WIDEBAND_REFUSAL));
+    } else if mp4_audio_name(track) == "QCELP" {
+        return Err(invalid(
+            path,
+            format!(
+                "{} with QCELP audio is not supported",
+                container_label("isomp4", path)
+            ),
+        ));
     } else {
         let config = mp4::sound_entry(track)
             .and_then(|entry| entry.decoder_config())
@@ -445,7 +539,7 @@ fn open_mp4(path: &Path) -> Result<Opened> {
                     format!(
                         "{} with {} audio is not supported",
                         container_label("isomp4", path),
-                        mp4::codec_name(track.codec)
+                        mp4_audio_name(track)
                     ),
                 )
             })?;
@@ -453,7 +547,9 @@ fn open_mp4(path: &Path) -> Result<Opened> {
             .for_codec(CODEC_ID_AAC)
             .with_extra_data(config.into_boxed_slice());
     }
-    if let Some(rate) = track.sample_rate.filter(|rate| *rate > 0) {
+    if &track.codec == b"samr" {
+        params.with_sample_rate(super::amr::RATE);
+    } else if let Some(rate) = track.sample_rate.filter(|rate| *rate > 0) {
         params.with_sample_rate(rate);
     }
     Ok(Opened {
@@ -486,9 +582,10 @@ fn mpeg_stream(path: &Path) -> Option<bool> {
 }
 
 fn raw_dv(path: &Path) -> bool {
-    let mut head = Vec::with_capacity(160);
+    let wanted = super::dv_movie::SNIFF_BYTES;
+    let mut head = Vec::with_capacity(wanted);
     File::open(path)
-        .and_then(|file| file.take(160).read_to_end(&mut head))
+        .and_then(|file| file.take(wanted as u64).read_to_end(&mut head))
         .is_ok_and(|_| super::dv_movie::is_dv(&head))
 }
 
@@ -928,6 +1025,7 @@ impl Source {
         match sniff(path) {
             Some("WavPack") => return open_wavpack(path),
             Some("TTA") => return open_tta(path),
+            Some("AMR-WB") => return Err(invalid(path, super::amr::WIDEBAND_REFUSAL)),
             Some("Monkey's Audio (APE)") => return open_ape(path),
             _ => {}
         }
@@ -935,7 +1033,9 @@ impl Source {
             open_mpeg(path, program)
         } else if raw_dv(path) {
             super::dv_movie::read(path).and_then(|movie| open_movie_audio(path, &movie, "DV"))
-        } else if mp4::is_mp4(path) && mp4_has_mpeg_audio(path) {
+        } else if sniff(path) == Some("AMR") {
+            open_amr(path)
+        } else if mp4::is_mp4(path) && (mp4_has_mpeg_audio(path) || mp4_needs_own_reader(path)) {
             open_mp4(path)
         } else if let Some((kind, stream)) = elementary::sniff(path) {
             open_elementary(path, kind, stream.label)

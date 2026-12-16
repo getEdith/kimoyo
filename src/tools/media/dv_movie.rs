@@ -13,12 +13,17 @@ use super::synth::{self, Entry, Spec};
 const LARGEST_FRAME: u64 = 576_000 + 80;
 const AUDIO_RATE: u32 = 48_000;
 
+const SNIFFED_SECTIONS: [u8; 6] = [0, 1, 1, 2, 2, 2];
+pub const SNIFF_BYTES: usize = SNIFFED_SECTIONS.len() * 80;
+
 pub fn is_dv(head: &[u8]) -> bool {
-    head.len() >= 160
-        && head[0] >> 5 == 0
+    head.len() >= SNIFF_BYTES
         && head[1] >> 4 == 0
         && head[2] == 0
-        && head[80] >> 5 == 1
+        && SNIFFED_SECTIONS
+            .iter()
+            .enumerate()
+            .all(|(block, section)| head[block * 80] >> 5 == *section)
 }
 
 fn first_frame(file: &mut BufReader<File>, offset: u64) -> Result<(Vec<u8>, Format)> {

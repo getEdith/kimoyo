@@ -48,7 +48,36 @@ fn coded(header: &[u8], increment: usize) -> bool {
 }
 
 pub fn first_kind(data: &[u8]) -> Option<Kind> {
-    vops(data, 1).first().map(|(_, kind, _)| *kind)
+    vops(data, 1)
+        .first()
+        .map(|(_, kind, _)| *kind)
+        .or_else(|| h263_kind(data))
+}
+
+fn h263_format(data: &[u8]) -> Option<u64> {
+    let head = data.get(..5)?;
+    if head[0] != 0 || head[1] != 0 || head[2] & 0xfc != 0x80 {
+        return None;
+    }
+    let bits = u64::from_be_bytes([0, 0, 0, head[0], head[1], head[2], head[3], head[4]]);
+    Some((bits >> 2) & 7)
+}
+
+pub fn h263_extended(data: &[u8]) -> bool {
+    h263_format(data) == Some(7)
+}
+
+pub fn h263_kind(data: &[u8]) -> Option<Kind> {
+    let format = h263_format(data)?;
+    if format == 0 || format == 7 {
+        return None;
+    }
+    let bits = u64::from(data[4]);
+    Some(if (bits >> 1) & 1 == 0 {
+        Kind::Intra
+    } else {
+        Kind::Predicted
+    })
 }
 
 pub fn closed_group(data: &[u8]) -> bool {

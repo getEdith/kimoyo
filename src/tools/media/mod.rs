@@ -1,5 +1,6 @@
 mod ac3;
 mod alac;
+mod amr;
 mod analyze;
 mod ape;
 mod arrange;
@@ -62,6 +63,8 @@ mod mpegts;
 mod mux;
 mod ogg_movie;
 mod overlay;
+#[cfg(test)]
+mod phone_tests;
 mod planar;
 mod reencode;
 mod remux;

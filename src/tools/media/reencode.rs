@@ -307,11 +307,13 @@ pub(super) fn reencode(
         return Err(invalid("`output` must not be the input file"));
     }
     let keep = args.str("audio")? == "keep";
-    let transcode =
-        keep && !mov
-            && clip.movie.tracks.iter().any(|track| {
-                track.is_audio() && track.scattered.is_some() && !h264::mp4_audio(track)
-            });
+    let transcode = keep
+        && !mov
+        && clip.movie.tracks.iter().any(|track| {
+            track.is_audio()
+                && !h264::mp4_audio(track)
+                && (track.scattered.is_some() || &track.codec == b"samr")
+        });
     let audio = if keep && !transcode {
         audio_tracks(clip, mov)?
     } else {

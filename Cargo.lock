@@ -119,6 +119,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "57b212daf2e827b1ccdd778b7eb48ba433e58cb0e4f27b43cd6b7a608425a014"
 
 [[package]]
+name = "amr-nb"
+version = "0.2.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "725dfc63cb15b58c80080341de903a167416012267c5af41146fdf21c1ea13c6"
+
+[[package]]
 name = "anstream"
 version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2903,6 +2909,7 @@ dependencies = [
  "ab_glyph",
  "aes-gcm",
  "alac-encoder",
+ "amr-nb",
  "anyhow",
  "ape-decoder",
  "argon2",
