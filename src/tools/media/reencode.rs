@@ -314,7 +314,7 @@ pub(super) fn reencode(
                 && !h264::mp4_audio(track)
                 && (track.scattered.is_some()
                     || &track.codec == b"samr"
-                    || super::decode::quicktime_pcm(track).is_some())
+                    || super::decode::quicktime_decodable(track))
         });
     let audio = if keep && !transcode {
         audio_tracks(clip, mov)?
