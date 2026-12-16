@@ -507,12 +507,22 @@ fn serve_runs_in_the_background_and_stops() {
     let (_, out, _) = run(&["--json", "serve", "--status", "--port", &port], None);
     let status: Value = serde_json::from_str(out.trim()).unwrap();
     assert_eq!(status["running"], true, "{out}");
-    assert_eq!(status["pid"], started["pid"], "{out}");
+    assert_eq!(status["sessions"][0]["pid"], started["pid"], "{out}");
+    let (_, out, _) = run(&["--json", "serve", "--status"], None);
+    let every: Value = serde_json::from_str(out.trim()).unwrap();
+    assert!(
+        every["sessions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|session| session["pid"] == started["pid"]),
+        "--status without --port must find a server on any port: {out}"
+    );
     let (code, out, _) = run(&["--json", "serve", "--stop", "--port", &port], None);
     assert_eq!(code, 0, "{out}");
     assert_eq!(
-        serde_json::from_str::<Value>(out.trim()).unwrap()["stopped"],
-        true
+        serde_json::from_str::<Value>(out.trim()).unwrap()["stopped"][0],
+        started["url"]
     );
     let (_, out, _) = run(&["--json", "serve", "--status", "--port", &port], None);
     assert_eq!(
