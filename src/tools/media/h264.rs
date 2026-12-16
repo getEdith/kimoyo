@@ -140,7 +140,7 @@ enum Stream {
     Uncompressed([u8; 4], (usize, usize)),
     Ffv1(Vec<u8>, (usize, usize)),
     Theora(Vec<u8>),
-    Animation(u16, (usize, usize)),
+    Animation(u16, (usize, usize), Vec<[u8; 3]>),
     Png,
     UtVideo([u8; 4], Vec<u8>, (usize, usize)),
 }
@@ -1048,17 +1048,19 @@ fn probe(path: &Path, video: &Track, stream: Stream) -> Result<Opened> {
             decoder.is_full_range(),
             decoder.layout(),
         ),
-        (Stream::Animation(depth, _), _) => (
+        (Stream::Animation(depth, _, _), _) => (
             Signal {
                 primaries: 2,
                 transfer: 2,
                 matrix: 1,
             },
             true,
-            if *depth == 32 {
-                "32-bit with alpha".to_owned()
-            } else {
-                format!("{depth}-bit")
+            match *depth {
+                32 => "32-bit with alpha".to_owned(),
+                1 => "1-bit black and white".to_owned(),
+                33..=40 => format!("{}-bit grayscale", depth - 32),
+                2..=8 => format!("{depth}-bit paletted"),
+                _ => format!("{depth}-bit"),
             },
         ),
         (Stream::Png, _) => (
@@ -1203,8 +1205,8 @@ fn engine(stream: &Stream) -> Result<Engine> {
         Stream::Mjpeg => Engine::Mjpeg,
         Stream::Dv => Engine::Dv,
         Stream::Uncompressed(codec, size) => Engine::Uncompressed(*codec, *size),
-        Stream::Animation(depth, size) => Engine::Animation(Box::new(
-            super::lossless::Animation::new(*depth, *size)
+        Stream::Animation(depth, size, palette) => Engine::Animation(Box::new(
+            super::lossless::Animation::new(*depth, *size, palette.clone())
                 .map_err(|error| unsupported(error.to_string()))?,
         )),
         Stream::Png => Engine::Png,
@@ -1728,7 +1730,13 @@ impl Clip {
                 probe(
                     path,
                     video,
-                    Stream::Animation(depth, coded_or_display(video)),
+                    Stream::Animation(
+                        depth,
+                        coded_or_display(video),
+                        sample_entry(video)
+                            .map(super::lossless::animation_palette)
+                            .unwrap_or_default(),
+                    ),
                 )?
             }
             b"png " => probe(path, video, Stream::Png)?,

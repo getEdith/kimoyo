@@ -6,6 +6,7 @@ use serde_json::{Map, Value, json};
 use sha2::Digest as _;
 
 use super::h264::{Clip, Frames};
+use super::lossless::{Animation, animation_palette};
 use super::mp4;
 use crate::output::Output;
 use crate::spec::{Unsupported, validate};
@@ -154,4 +155,177 @@ fn a_damaged_or_unknown_compressed_index_is_refused() {
     compressed_index(&plain, &other, *b"adec", false);
     let error = mp4::read(&other).unwrap_err();
     assert!(error.to_string().contains("\"adec\""), "{error}");
+}
+
+const LOW_DEPTH: &[(&str, &[&str])] = &[
+    (
+        "tiny-rle-d2-c-1-w64.mov",
+        &[
+            "01b6dbc7edb70b2a2110231daff8238bde3fa391376b220f8b38f2c62edcacff",
+            "79390ec5c959908beb64a459f1ffe18f99ac0e91a4399a327a6f1e18d255673a",
+        ],
+    ),
+    (
+        "tiny-rle-d4-c-1-w64.mov",
+        &[
+            "7eaeccaa651a93a286088fa8390c5ea10a8a2da58c2a82c748aff7e4571504d6",
+            "81ed36e419bd067246c3dcf08d05777fe4af00e1f6d34500465688d300c0567c",
+        ],
+    ),
+    (
+        "tiny-rle-d4-c-1-w60.mov",
+        &[
+            "d93a6b2718644ed5d66c55d30744d660bfc07bb78e6ccadb7cc97baa4968a2e8",
+            "b42cbbdbd134147b87c2e4a0889f985d906d887bb4c690552c5b1525c04e583b",
+        ],
+    ),
+    (
+        "tiny-rle-d8-c-1-w64.mov",
+        &[
+            "5573aa2c08c254b990abaa3d324d75536a02ccd164c140deb0b5e52599cf1793",
+            "64e6f219288bb9436588ad00697dfbb84a27db26f46307bc56076a18dfe81017",
+        ],
+    ),
+    (
+        "tiny-rle-d34-c34-w64.mov",
+        &[
+            "c649b2a3f2d65e81b9fa4a47128b792ed0f67f2c1faaa37f64592ad16e173c52",
+            "ec1391c92c7ef7052ad9539f4aaffe438ae290cb82a5e9a4cc466d77dac385c1",
+        ],
+    ),
+    (
+        "tiny-rle-d36-c36-w64.mov",
+        &[
+            "df76de098aaa2925dba1d33f4ac756bf318044824051dd5d57ff771fe2e43238",
+            "26492c6e70af0621cf59a3624e4af49d966a7cb95c5dcd8ce8226211ffba6e2c",
+        ],
+    ),
+    (
+        "tiny-rle-d40-c40-w64.mov",
+        &[
+            "3c72028b327d151d7dddd0e70d7e2b32b2fde0840c886241ee99e8526c9b270e",
+            "b75eced3ade85fcc5d9aec22b360d209ffef50754af888b8f3e9f0339db75f09",
+        ],
+    ),
+    (
+        "tiny-rle-d8-c8-w64.mov",
+        &[
+            "5573aa2c08c254b990abaa3d324d75536a02ccd164c140deb0b5e52599cf1793",
+            "64e6f219288bb9436588ad00697dfbb84a27db26f46307bc56076a18dfe81017",
+        ],
+    ),
+    (
+        "tiny-rle-d4-c4-w64.mov",
+        &[
+            "7eaeccaa651a93a286088fa8390c5ea10a8a2da58c2a82c748aff7e4571504d6",
+            "81ed36e419bd067246c3dcf08d05777fe4af00e1f6d34500465688d300c0567c",
+        ],
+    ),
+    (
+        "tiny-rle-d8-embedded.mov",
+        &[
+            "67e780b9cff89c1789421e5e7bbbf84f5d96368e389ea403cd482a9787150f43",
+            "6edb75faf3166b1e5de7f6b3c07df14ef81bbeddba8cdea99504fc33c1d8836a",
+        ],
+    ),
+    (
+        "tiny-rle-d36-embedded.mov",
+        &[
+            "86b15d11d1322a8f54f52ca59f77b51cd7b0a60e66978222efbc7f74ff0bd9d4",
+            "a1aefe0951031bc879ada0b80526732e54d3fdee705d33ef70ab754d72a7cc10",
+        ],
+    ),
+    (
+        "tiny-rle-d1-w64.mov",
+        &[
+            "d039d8f01096bd4bc4119f172a57d5e55be766cf22833f6b5f42fb34163aaf2c",
+            "3dadb37aaf12570ffed47a94398ef093c1c6301975a1cbb9f4ce00b0e4dd4aa1",
+        ],
+    ),
+    (
+        "tiny-rle-d1-w50.mov",
+        &[
+            "6925688d0038fe64f0baee07dfe7232756ebeff96185749ea0827c3756f68e70",
+            "e17485320827fbe1321edf83697b047f4c2aeaf393aa3ae3cc78480a49b7f3c2",
+        ],
+    ),
+    (
+        "tiny-rle-d33-w64.mov",
+        &[
+            "d039d8f01096bd4bc4119f172a57d5e55be766cf22833f6b5f42fb34163aaf2c",
+            "3dadb37aaf12570ffed47a94398ef093c1c6301975a1cbb9f4ce00b0e4dd4aa1",
+        ],
+    ),
+    (
+        "tiny-anim-gray.mov",
+        &["eafcd59e1d415be85d758c195b1d91438fea2a86748b27f53e01ebabc9b1f2f4"],
+    ),
+];
+
+fn rgb_hashes(path: &Path) -> Vec<String> {
+    let movie = mp4::read(path).unwrap();
+    let track = movie.tracks.iter().find(|track| track.is_video()).unwrap();
+    let stsd = track
+        .node
+        .find(&[b"mdia", b"minf", b"stbl", b"stsd"])
+        .unwrap();
+    let mut animation = Animation::new(
+        super::h264::animation_depth(track),
+        super::h264::coded_or_display(track),
+        animation_palette(&stsd.payload[16..]),
+    )
+    .unwrap();
+    let bytes = fs::read(path).unwrap();
+    track
+        .samples
+        .iter()
+        .map(|sample| {
+            let start = usize::try_from(sample.offset).unwrap();
+            animation
+                .decode(&bytes[start..start + sample.size as usize])
+                .unwrap();
+            let [r, g, b] = animation.rgb();
+            let mut frame = Vec::with_capacity(r.len() * 3);
+            for at in 0..r.len() {
+                frame.extend_from_slice(&[r[at] as u8, g[at] as u8, b[at] as u8]);
+            }
+            data_encoding::HEXLOWER.encode(&sha2::Sha256::digest(&frame))
+        })
+        .collect()
+}
+
+#[test]
+fn paletted_grayscale_and_one_bit_animation_decode_exactly_like_the_reference() {
+    let dir = tempfile::tempdir().unwrap();
+    for (name, expected) in LOW_DEPTH {
+        let path = unpacked(dir.path(), name);
+        assert_eq!(rgb_hashes(&path), *expected, "{name}");
+    }
+}
+
+#[test]
+fn low_depth_animation_plays_through_the_decoder() {
+    let dir = tempfile::tempdir().unwrap();
+    for (name, expected) in LOW_DEPTH {
+        let path = unpacked(dir.path(), name);
+        let clip = Clip::open(&path).unwrap();
+        assert_eq!(pictures(&path).len(), expected.len(), "{name}");
+        let profile = clip.profile();
+        let depth = super::h264::animation_depth(clip.video());
+        let wanted = match depth {
+            1 => "1-bit black and white".to_owned(),
+            33..=40 => format!("{}-bit grayscale", depth - 32),
+            _ => format!("{depth}-bit paletted"),
+        };
+        assert_eq!(profile, wanted, "{name}");
+    }
+}
+
+#[test]
+fn an_undefined_animation_depth_is_refused_by_name() {
+    let error = Animation::new(12, (64, 16), Vec::new())
+        .err()
+        .unwrap()
+        .to_string();
+    assert!(error.contains("12-bit Apple Animation"), "{error}");
 }
