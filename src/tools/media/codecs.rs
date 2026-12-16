@@ -1039,24 +1039,23 @@ fn ffv1_surface(format: Option<oxideav_core::PixelFormat>) -> (bool, u32, bool) 
     }
 }
 
-fn ffv1_rgb_to_yuv(
-    planes: &[(Vec<u16>, usize, usize)],
-    depth: u32,
-) -> Vec<(Vec<u16>, usize, usize)> {
-    let (width, height) = (planes[0].1, planes[0].2);
+pub fn rgb_to_yuv(red: &[u16], green: &[u16], blue: &[u16], depth: u32) -> [Vec<u16>; 3] {
     let max = f64::from((1u32 << depth) - 1);
     let half = f64::from(1u32 << (depth - 1));
     let (kr, kb) = (0.2126, 0.0722);
     let kg = 1.0 - kr - kb;
+    let count = red.len().min(green.len()).min(blue.len());
     let mut out = [
-        Vec::with_capacity(width * height),
-        Vec::with_capacity(width * height),
-        Vec::with_capacity(width * height),
+        Vec::with_capacity(count),
+        Vec::with_capacity(count),
+        Vec::with_capacity(count),
     ];
-    for at in 0..width * height {
-        let g = f64::from(planes[0].0[at]);
-        let b = f64::from(planes[1].0[at]);
-        let r = f64::from(planes[2].0[at]);
+    for at in 0..count {
+        let (r, g, b) = (
+            f64::from(red[at]),
+            f64::from(green[at]),
+            f64::from(blue[at]),
+        );
         let y = kr * r + kg * g + kb * b;
         let cb = (b - y) / (2.0 * (1.0 - kb)) + half;
         let cr = (r - y) / (2.0 * (1.0 - kr)) + half;
@@ -1064,9 +1063,21 @@ fn ffv1_rgb_to_yuv(
             plane.push(value.round().clamp(0.0, max) as u16);
         }
     }
-    out.into_iter()
-        .map(|plane| (plane, width, height))
-        .collect()
+    out
+}
+
+pub fn rgb_picture(
+    [red, green, blue]: [&[u16]; 3],
+    (width, height): (usize, usize),
+    depth: u32,
+) -> Picture {
+    let [y, cb, cr] = rgb_to_yuv(red, green, blue, depth);
+    let (luma, u, v) = (
+        wide_plane(&y, width, height),
+        wide_plane(&cb, width, height),
+        wide_plane(&cr, width, height),
+    );
+    picture(width, height, depth, &luma, Some((&u, &v)))
 }
 
 impl Ffv1 {
@@ -1200,7 +1211,18 @@ impl Ffv1 {
             return Ok(Vec::new());
         };
         let planes = match frame.kind {
-            Ffv1Kind::Rgb if frame.planes.len() >= 3 => ffv1_rgb_to_yuv(&frame.planes, frame.depth),
+            Ffv1Kind::Rgb if frame.planes.len() >= 3 => {
+                let (width, height) = (frame.planes[0].1, frame.planes[0].2);
+                rgb_to_yuv(
+                    &frame.planes[2].0,
+                    &frame.planes[0].0,
+                    &frame.planes[1].0,
+                    frame.depth,
+                )
+                .into_iter()
+                .map(|plane| (plane, width, height))
+                .collect()
+            }
             _ => frame.planes,
         };
         let wide: Vec<Plane<'_>> = planes
