@@ -41,6 +41,7 @@ mod h264_decoder;
 mod h264_encoder;
 #[cfg(test)]
 mod h264_tests;
+mod h265_decoder;
 mod ima4;
 mod leveler;
 mod lossless;

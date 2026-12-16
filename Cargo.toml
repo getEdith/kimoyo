@@ -175,7 +175,6 @@ rqrr = { version = "0.11", default-features = false }
 rsa = { version = "0.10", default-features = false, features = ["encoding", "std"] }
 rubato = { version = "5.1", default-features = false }
 rust-stemmers = "1.2"
-rust_h265 = { version = "0.4", default-features = false }
 rustfft = "6.4"
 rusty_aac = { version = "2.3", default-features = false }
 rustls = { version = "0.23", default-features = false, features = ["std", "tls12"] }

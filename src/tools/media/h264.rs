@@ -1862,7 +1862,7 @@ impl Clip {
                 let mut bytes = Vec::new();
                 read_sample(file, &sample, &mut bytes)?;
                 super::codecs::hevc_kind(&bytes, config.length_size)
-                    .is_some_and(rust_h265::NalUnitType::is_irap)
+                    .is_some_and(super::h265_decoder::NalUnitType::is_irap)
             }
             Stream::Av1
             | Stream::ProRes(_)
