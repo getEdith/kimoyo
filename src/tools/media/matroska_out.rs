@@ -304,7 +304,7 @@ pub(super) fn convert(args: &Args, clip: &Clip, format: &str) -> Result<(PathBuf
             cap.min(clip.order.len() / span).max(1)
         }
     };
-    let threads = std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get);
+    let threads = crate::cpu::threads();
     let tiles = (2 * threads / parts).clamp(1, 16);
     let jobs = clip.range_jobs(&clip.order, parts, true)?;
     let workers = clip.workers(jobs.len(), (width, height));

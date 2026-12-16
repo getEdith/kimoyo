@@ -1629,20 +1629,29 @@ fn presentation(track: &Track, movie_timescale: u32) -> (Vec<f64>, f64, f64) {
     (pts, empty, end)
 }
 
-fn available_memory() -> Option<u64> {
+fn memory() -> (Option<u64>, u64) {
     use sysinfo::{MemoryRefreshKind, RefreshKind, System};
     let system = System::new_with_specifics(
         RefreshKind::nothing().with_memory(MemoryRefreshKind::nothing().with_ram()),
-    );
-    system
-        .ok()
-        .map(|system| system.available_memory())
-        .filter(|bytes| *bytes > 0)
+    )
+    .ok();
+    let available = system
+        .as_ref()
+        .map(System::available_memory)
+        .filter(|bytes| *bytes > 0);
+    (available, system.map_or(0, |system| system.total_memory()))
 }
 
-pub(super) fn memory_budget(available: Option<u64>) -> usize {
-    available.map_or(MEMORY_BUDGET, |bytes| {
-        MEMORY_BUDGET.min(usize::try_from(bytes / 4 * 3).unwrap_or(usize::MAX))
+fn available_memory() -> Option<u64> {
+    memory().0
+}
+
+pub(super) fn memory_budget(available: Option<u64>, total: u64) -> usize {
+    let cap = usize::try_from(total / 4)
+        .unwrap_or(usize::MAX)
+        .max(MEMORY_BUDGET);
+    available.map_or(cap, |bytes| {
+        cap.min(usize::try_from(bytes / 4 * 3).unwrap_or(usize::MAX))
     })
 }
 
@@ -1655,16 +1664,7 @@ pub(super) fn retire(active: &AtomicUsize) -> bool {
 }
 
 pub fn workers_cap() -> usize {
-    let limit = std::env::var("KIMOYO_THREADS")
-        .ok()
-        .and_then(|raw| raw.trim().parse::<usize>().ok())
-        .filter(|threads| *threads > 0)
-        .map(|threads| (threads / 2).max(1));
-    limit.unwrap_or_else(|| {
-        std::thread::available_parallelism()
-            .map_or(1, std::num::NonZeroUsize::get)
-            .clamp(1, 8)
-    })
+    crate::cpu::threads()
 }
 
 impl Clip {
@@ -2166,7 +2166,8 @@ impl Clip {
 
     pub fn workers(&self, jobs: usize, output: (usize, usize)) -> usize {
         let per_worker = self.decode_bytes + yuv_bytes(output) * ENCODE_FRAMES;
-        let by_memory = (memory_budget(available_memory()) / per_worker.max(1)).max(1);
+        let (available, total) = memory();
+        let by_memory = (memory_budget(available, total) / per_worker.max(1)).max(1);
         workers_cap().min(by_memory).min(jobs).max(1)
     }
 

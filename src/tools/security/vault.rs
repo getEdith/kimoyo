@@ -171,10 +171,6 @@ fn read_full(reader: &mut impl Read, buffer: &mut [u8]) -> io::Result<usize> {
 const BATCH: usize = 32;
 const BATCH_BYTES: usize = 4 * 1024 * 1024;
 
-fn workers() -> usize {
-    std::thread::available_parallelism().map_or(1, |count| count.get().clamp(1, 4))
-}
-
 struct Slot {
     len: usize,
     last: bool,
@@ -192,7 +188,7 @@ fn run_batch<T: Send>(
         .enumerate()
         .map(|(index, (piece, slot))| (index, piece, slot))
         .collect();
-    let threads = workers().min(pieces.len());
+    let threads = crate::cpu::workers(pieces.len());
     if threads <= 1 {
         return pieces
             .into_iter()

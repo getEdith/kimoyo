@@ -188,10 +188,6 @@ const FLAC_BATCH: usize = 8;
 
 type Encoded = (Frame, Vec<u8>);
 
-fn flac_workers() -> usize {
-    std::thread::available_parallelism().map_or(1, |count| count.get().clamp(1, 8))
-}
-
 struct FlacSink {
     file: BufWriter<File>,
     stream: Stream,
@@ -217,7 +213,7 @@ impl FlacSink {
             .stream_info_mut()
             .set_block_sizes(block, block)
             .map_err(|error| anyhow!("invalid FLAC block size: {error}"))?;
-        let workers = flac_workers();
+        let workers = crate::cpu::threads();
         let mut buffers = Vec::with_capacity(workers * FLAC_BATCH);
         for _ in 0..workers * FLAC_BATCH {
             buffers.push(
