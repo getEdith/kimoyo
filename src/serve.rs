@@ -17,6 +17,7 @@ use crate::cli::{describe_value, run_tool};
 use crate::registry::{self, Category, Found};
 use crate::spec::{self, Kind, Param};
 
+mod copy;
 mod editors;
 mod http;
 mod job;
@@ -545,6 +546,7 @@ fn route(server: &Server, request: &Request, reader: &mut BufReader<TcpStream>) 
         ("POST", "/preview") => {
             job::preview(&server.workspace, request, reader).unwrap_or_else(|error| failure(&error))
         }
+        ("POST", "/copy") => copy::copy(request, reader).unwrap_or_else(|error| failure(&error)),
         ("POST", "/save") => {
             save::save(&server.saved, request, reader).unwrap_or_else(|error| failure(&error))
         }
