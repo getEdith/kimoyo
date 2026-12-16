@@ -304,7 +304,11 @@ jobs:
           install -m 755 dev/kimoyo "$installed"
           kimoyo update --check --json | tee update.json
           scripts/update-check.sh update.json homebrew
-          kimoyo update
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && jq -e '.status == "available"' update.json >/dev/null; then
+            echo "::notice::this branch is behind the latest release, and the test tap only holds the branch's formula, so brew has nothing newer to install"
+          else
+            kimoyo update
+          fi
 
   snap:
     name: Snap
