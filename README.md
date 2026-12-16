@@ -82,10 +82,10 @@ arguments.
 ### Web app
 
 ```bash
-kimoyo serve            # opens http://kimoyo.localhost:5466 in your browser
+kimoyo serve            # opens http://kimoyo.localhost:5466, or the next free port, in your browser
 kimoyo serve -b         # serves in the background without opening a browser, even after the terminal closes
-kimoyo serve --status   # shows whether it is running, and where
-kimoyo serve --stop     # stops the background server
+kimoyo serve --status   # lists every running server, and where
+kimoyo serve --stop     # stops every running server; add --port to stop only one
 ```
 
 Every tool opens in an editor that fits it: a PDF editor with pages and

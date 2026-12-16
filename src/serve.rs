@@ -28,6 +28,7 @@ pub(crate) mod workspace;
 use http::{Body, Request, Response};
 
 const DEFAULT_PORT: u16 = 5466;
+const PORT_SPAN: u16 = 100;
 const HOST: &str = "kimoyo.localhost";
 const LOCAL_NAMES: [&str; 4] = [HOST, "localhost", "127.0.0.1", "[::1]"];
 const JSON_MAX: u64 = 64 * 1024 * 1024;
@@ -48,7 +49,9 @@ pub fn command() -> Command {
                 .short('p')
                 .value_name("PORT")
                 .value_parser(value_parser!(u16).range(1..))
-                .help(format!("Port to listen on [default: {DEFAULT_PORT}]")),
+                .help(format!(
+                    "Port to listen on [default: the first free port from {DEFAULT_PORT}]"
+                )),
         )
         .arg(
             Arg::new("no_open")
@@ -68,14 +71,14 @@ pub fn command() -> Command {
                 .long("status")
                 .action(ArgAction::SetTrue)
                 .conflicts_with_all(["background", "no_open"])
-                .help("Show whether Kimoyo is serving, and where"),
+                .help("Show every running Kimoyo server, or only the one on --port"),
         )
         .arg(
             Arg::new("stop")
                 .long("stop")
                 .action(ArgAction::SetTrue)
                 .conflicts_with_all(["background", "no_open", "status"])
-                .help("Stop Kimoyo serving in the background"),
+                .help("Stop every running Kimoyo server, or only the one on --port"),
         )
         .arg(
             Arg::new("detached")
@@ -96,12 +99,11 @@ struct Server {
 pub fn run(matches: &ArgMatches, json: bool) -> Result<()> {
     let requested = matches.get_one::<u16>("port").copied();
     let open = !matches.get_flag("no_open");
-    let port = requested.unwrap_or(DEFAULT_PORT);
     if matches.get_flag("status") {
-        return status(port, json);
+        return status(requested, json);
     }
     if matches.get_flag("stop") {
-        return stop(port, json);
+        return stop(requested, json);
     }
     if matches.get_flag("background") {
         return background(requested, json);
@@ -110,25 +112,16 @@ pub fn run(matches: &ArgMatches, json: bool) -> Result<()> {
     if detached {
         leave_terminal()?;
     }
-    let listener = match TcpListener::bind((Ipv4Addr::LOCALHOST, port)) {
-        Ok(listener) => listener,
-        Err(error) if error.kind() == io::ErrorKind::AddrInUse => {
-            if health(port).is_some() {
-                let url = address(port);
-                announce(&url, json, true)?;
-                if open {
-                    open_browser(&url);
-                }
-                return Ok(());
+    let listener = match claim(requested)? {
+        Slot::Free(listener) => listener,
+        Slot::Running(port) => {
+            let url = address(port);
+            announce(&url, json, true)?;
+            if open {
+                open_browser(&url);
             }
-            if requested.is_some() {
-                return Err(anyhow::Error::new(spec::Invalid(format!(
-                    "port {port} is already in use; pick another with --port"
-                ))));
-            }
-            TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).context("failed to open a local port")?
+            return Ok(());
         }
-        Err(error) => return Err(error).context(format!("failed to listen on port {port}")),
     };
     let port = listener.local_addr()?.port();
     let workspace = std::env::temp_dir().join(format!("{WORKSPACE_PREFIX}{port}"));
@@ -159,6 +152,51 @@ pub fn run(matches: &ArgMatches, json: bool) -> Result<()> {
     }
     accept(&server, &listener);
     Ok(())
+}
+
+enum Slot {
+    Free(TcpListener),
+    Running(u16),
+}
+
+fn claim(requested: Option<u16>) -> Result<Slot> {
+    let ports = requested.map_or(
+        DEFAULT_PORT..=DEFAULT_PORT.saturating_add(PORT_SPAN),
+        |port| port..=port,
+    );
+    for port in ports {
+        if !answers(port) {
+            match TcpListener::bind((Ipv4Addr::LOCALHOST, port)) {
+                Ok(listener) => return Ok(Slot::Free(listener)),
+                Err(error) if error.kind() == io::ErrorKind::AddrInUse => {}
+                Err(error) => {
+                    return Err(error).context(format!("failed to listen on port {port}"));
+                }
+            }
+        }
+        if health(port).is_some() {
+            return Ok(Slot::Running(port));
+        }
+    }
+    let message = requested.map_or_else(
+        || {
+            format!(
+                "every port from {DEFAULT_PORT} to {} is in use; pick one with --port",
+                DEFAULT_PORT.saturating_add(PORT_SPAN)
+            )
+        },
+        |port| format!("port {port} is already in use; pick another with --port"),
+    );
+    Err(anyhow::Error::new(spec::Invalid(message)))
+}
+
+fn answers(port: u16) -> bool {
+    [
+        SocketAddr::from((Ipv4Addr::LOCALHOST, port)),
+        SocketAddr::from((Ipv6Addr::LOCALHOST, port)),
+    ]
+    .iter()
+    .any(|address| TcpStream::connect_timeout(address, Duration::from_millis(300)).is_ok())
 }
 
 pub fn address(port: u16) -> String {
@@ -229,39 +267,64 @@ fn port_hint(port: u16) -> String {
     }
 }
 
-fn status(port: u16, json: bool) -> Result<()> {
-    match health(port) {
-        Some(info) => {
-            let url = address(port);
-            let pid = info.get("pid").and_then(Value::as_u64).unwrap_or_default();
-            print_line(
-                json,
-                &json!({ "running": true, "url": url, "pid": pid, "version": info.get("version") }),
-                &format!("Kimoyo is running at {url} (process {pid})"),
-            )
-        }
-        None => print_line(
-            json,
-            &json!({ "running": false, "port": port }),
-            &format!("Kimoyo is not running on port {port}"),
-        ),
-    }
+fn running(requested: Option<u16>) -> Vec<Session> {
+    requested.map_or_else(sessions, |port| session(port).into_iter().collect())
 }
 
-fn stop(port: u16, json: bool) -> Result<()> {
-    if health(port).is_none() {
-        return print_line(
-            json,
-            &json!({ "stopped": false, "running": false, "port": port }),
-            &format!("Kimoyo is not running on port {port}"),
-        );
-    }
-    halt(port)?;
+fn not_running(requested: Option<u16>) -> String {
+    requested.map_or_else(
+        || "Kimoyo is not running".to_owned(),
+        |port| format!("Kimoyo is not running on port {port}"),
+    )
+}
+
+fn status(requested: Option<u16>, json: bool) -> Result<()> {
+    let found = running(requested);
+    let lines: Vec<String> = found
+        .iter()
+        .map(|session| {
+            format!(
+                "Kimoyo {} is running at {} (process {}{})",
+                session.version,
+                address(session.port),
+                session.pid,
+                if session.background {
+                    ", in the background"
+                } else {
+                    ""
+                }
+            )
+        })
+        .collect();
+    let text = if lines.is_empty() {
+        not_running(requested)
+    } else {
+        lines.join("\n")
+    };
+    let listed: Vec<Value> = found.iter().map(Session::describe).collect();
     print_line(
         json,
-        &json!({ "stopped": true, "port": port }),
-        &format!("Stopped Kimoyo on port {port}"),
+        &json!({ "running": !listed.is_empty(), "sessions": listed }),
+        &text,
     )
+}
+
+fn stop(requested: Option<u16>, json: bool) -> Result<()> {
+    let found = running(requested);
+    let mut stopped = Vec::new();
+    let mut lines = Vec::new();
+    for session in &found {
+        halt(session.port)?;
+        let url = address(session.port);
+        lines.push(format!("Stopped Kimoyo at {url}"));
+        stopped.push(url);
+    }
+    let text = if lines.is_empty() {
+        not_running(requested)
+    } else {
+        lines.join("\n")
+    };
+    print_line(json, &json!({ "stopped": stopped }), &text)
 }
 
 pub fn halt(port: u16) -> Result<()> {
@@ -280,8 +343,35 @@ pub fn halt(port: u16) -> Result<()> {
 
 pub struct Session {
     pub port: u16,
+    pub pid: u64,
     pub version: String,
     pub background: bool,
+}
+
+impl Session {
+    fn describe(&self) -> Value {
+        json!({
+            "url": address(self.port),
+            "port": self.port,
+            "pid": self.pid,
+            "version": self.version,
+            "background": self.background,
+        })
+    }
+}
+
+fn session(port: u16) -> Option<Session> {
+    let info = health(port)?;
+    let pid = info.get("pid").and_then(Value::as_u64).unwrap_or_default();
+    Some(Session {
+        port,
+        pid,
+        version: info.get("version")?.as_str()?.to_owned(),
+        background: info
+            .get("background")
+            .and_then(Value::as_bool)
+            .unwrap_or_else(|| leads_session(pid)),
+    })
 }
 
 pub fn sessions() -> Vec<Session> {
@@ -302,24 +392,7 @@ pub fn sessions() -> Vec<Session> {
         .collect();
     ports.sort_unstable();
     ports.dedup();
-    ports
-        .into_iter()
-        .filter_map(|port| {
-            let info = health(port)?;
-            Some(Session {
-                port,
-                version: info.get("version")?.as_str()?.to_owned(),
-                background: info
-                    .get("background")
-                    .and_then(Value::as_bool)
-                    .unwrap_or_else(|| {
-                        info.get("pid")
-                            .and_then(Value::as_u64)
-                            .is_some_and(leads_session)
-                    }),
-            })
-        })
-        .collect()
+    ports.into_iter().filter_map(session).collect()
 }
 
 #[cfg(unix)]
@@ -358,25 +431,10 @@ fn detach(_command: &mut std::process::Command) {}
 
 fn background(requested: Option<u16>, json: bool) -> Result<()> {
     use std::process::{Command as Process, Stdio};
-    let mut port = requested.unwrap_or(DEFAULT_PORT);
-    if health(port).is_some() {
-        let url = address(port);
-        return announce(&url, json, true);
-    }
-    match TcpListener::bind((Ipv4Addr::LOCALHOST, port)) {
-        Ok(listener) => drop(listener),
-        Err(error) if error.kind() == io::ErrorKind::AddrInUse => {
-            if requested.is_some() {
-                return Err(anyhow::Error::new(spec::Invalid(format!(
-                    "port {port} is already in use; pick another with --port"
-                ))));
-            }
-            let free = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
-                .context("failed to open a local port")?;
-            port = free.local_addr()?.port();
-        }
-        Err(error) => return Err(error).context(format!("failed to listen on port {port}")),
-    }
+    let port = match claim(requested)? {
+        Slot::Free(listener) => listener.local_addr()?.port(),
+        Slot::Running(port) => return announce(&address(port), json, true),
+    };
     let log = std::env::temp_dir().join(format!("kimoyo-serve-{port}.log"));
     let output =
         fs::File::create(&log).with_context(|| format!("failed to create {}", log.display()))?;
