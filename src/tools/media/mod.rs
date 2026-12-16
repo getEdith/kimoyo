@@ -68,6 +68,8 @@ mod mpegps;
 mod mpegts;
 mod mux;
 mod ogg_movie;
+#[cfg(test)]
+mod old_quicktime_tests;
 mod overlay;
 #[cfg(test)]
 mod phone_tests;

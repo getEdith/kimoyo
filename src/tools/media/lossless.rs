@@ -4,24 +4,115 @@ use anyhow::{Result, anyhow, bail};
 
 use super::codecs::{Decoded, Plane, Samples, picture, rgb_picture};
 
-pub const ANIMATION_DEPTHS: [u16; 3] = [16, 24, 32];
+pub const ANIMATION_DEPTHS: [u16; 11] = [1, 2, 4, 8, 16, 24, 32, 33, 34, 36, 40];
+
+const MAC_FOUR_BIT: [[u8; 3]; 16] = [
+    [0xff, 0xff, 0xff],
+    [0xfc, 0xf3, 0x05],
+    [0xff, 0x64, 0x02],
+    [0xdd, 0x08, 0x06],
+    [0xf2, 0x08, 0x84],
+    [0x46, 0x00, 0xa5],
+    [0x00, 0x00, 0xd4],
+    [0x02, 0xab, 0xea],
+    [0x1f, 0xb7, 0x14],
+    [0x00, 0x64, 0x11],
+    [0x56, 0x2c, 0x05],
+    [0x90, 0x71, 0x3a],
+    [0xc0, 0xc0, 0xc0],
+    [0x80, 0x80, 0x80],
+    [0x40, 0x40, 0x40],
+    [0x00, 0x00, 0x00],
+];
+
+const MAC_TWO_BIT: [[u8; 3]; 4] = [
+    [0xff, 0xff, 0xff],
+    [0xac, 0xac, 0xac],
+    [0x55, 0x55, 0x55],
+    [0x00, 0x00, 0x00],
+];
 
 pub fn animation_refusal(depth: u16) -> String {
-    let form = match depth {
-        1 => "1-bit black and white".to_owned(),
-        33..=40 => format!("{}-bit grayscale", depth - 32),
-        2..=8 => format!("{depth}-bit paletted"),
-        _ => format!("{depth}-bit"),
-    };
     format!(
-        "the video is {form} Apple Animation; Kimoyo decodes its 16-bit (thousands of colours), 24-bit and 32-bit (millions of colours, with or without alpha) forms"
+        "the video is {depth}-bit Apple Animation, a depth QuickTime does not define; Kimoyo decodes 1, 2, 4 and 8-bit colour, 2, 4 and 8-bit grayscale, 16, 24 and 32-bit"
     )
+}
+
+fn mac_eight_bit() -> Vec<[u8; 3]> {
+    let levels = [0xff, 0xcc, 0x99, 0x66, 0x33, 0x00];
+    let mut table = Vec::with_capacity(256);
+    for red in levels {
+        for green in levels {
+            for blue in levels {
+                table.push([red, green, blue]);
+            }
+        }
+    }
+    table.pop();
+    let ramp = [0xee, 0xdd, 0xbb, 0xaa, 0x88, 0x77, 0x55, 0x44, 0x22, 0x11];
+    for channel in 0..3 {
+        for value in ramp {
+            let mut colour = [0; 3];
+            colour[channel] = value;
+            table.push(colour);
+        }
+    }
+    for value in ramp {
+        table.push([value; 3]);
+    }
+    table.push([0; 3]);
+    table
+}
+
+fn gray_ramp(bits: u16) -> Vec<[u8; 3]> {
+    let last = (1usize << bits) - 1;
+    (0..=last)
+        .map(|index| [(255 - index * 255 / last) as u8; 3])
+        .collect()
+}
+
+pub fn animation_palette(entry: &[u8]) -> Vec<[u8; 3]> {
+    let depth = entry
+        .get(74..76)
+        .map_or(24, |pair| u16::from_be_bytes([pair[0], pair[1]]));
+    let bits = if depth > 32 { depth - 32 } else { depth };
+    if bits > 8 {
+        return Vec::new();
+    }
+    let embedded = entry
+        .get(76..78)
+        .filter(|id| id == &[0, 0])
+        .and_then(|_| entry.get(84..86))
+        .map(|size| usize::from(u16::from_be_bytes([size[0], size[1]])) + 1)
+        .and_then(|count| entry.get(86..86 + count * 8))
+        .map(|colours| {
+            colours
+                .as_chunks::<8>()
+                .0
+                .iter()
+                .map(|colour| [colour[2], colour[4], colour[6]])
+                .collect::<Vec<_>>()
+        });
+    let mut palette = match embedded {
+        Some(table) => table,
+        None if depth > 32 || bits == 1 => gray_ramp(bits),
+        None => match bits {
+            2 => MAC_TWO_BIT.to_vec(),
+            4 => MAC_FOUR_BIT.to_vec(),
+            _ => mac_eight_bit(),
+        },
+    };
+    palette.resize(1 << bits, [0; 3]);
+    palette
 }
 
 pub struct Animation {
     width: usize,
     height: usize,
     bytes: usize,
+    bits: usize,
+    stride: usize,
+    palette: Vec<[u8; 3]>,
     pixels: Vec<u8>,
 }
 
@@ -55,23 +146,125 @@ impl Reader<'_> {
     }
 }
 
+const PAST_LINE: &str = "an Apple Animation run passes the end of its line";
+
 impl Animation {
-    pub fn new(depth: u16, (width, height): (usize, usize)) -> Result<Self> {
+    pub fn new(depth: u16, (width, height): (usize, usize), palette: Vec<[u8; 3]>) -> Result<Self> {
         if !ANIMATION_DEPTHS.contains(&depth) {
             bail!(animation_refusal(depth));
         }
-        let bytes = usize::from(depth / 8);
+        let bits = usize::from(if depth > 32 { depth - 32 } else { depth });
+        let (bytes, stride) = if bits <= 8 {
+            let per_unit = Self::unit_pixels(bits);
+            (1, width.div_ceil(per_unit) * per_unit)
+        } else {
+            (bits / 8, width)
+        };
+        if bits <= 8 && palette.len() < 1 << bits {
+            bail!("the Apple Animation colour table is missing");
+        }
         Ok(Self {
             width,
             height,
             bytes,
-            pixels: vec![0; width * height * bytes],
+            bits,
+            stride,
+            palette,
+            pixels: vec![0; stride * height * bytes],
         })
+    }
+
+    const fn unit_pixels(bits: usize) -> usize {
+        match bits {
+            1 | 2 => 16,
+            4 => 8,
+            _ => 4,
+        }
     }
 
     #[cfg(test)]
     pub fn raw(&self) -> &[u8] {
         &self.pixels
+    }
+
+    fn put_units(
+        &mut self,
+        line: usize,
+        x: usize,
+        units: &[u8],
+        unit_bytes: usize,
+    ) -> Result<usize, String> {
+        let per_unit = Self::unit_pixels(self.bits);
+        let count = units.len() / unit_bytes * per_unit;
+        if x + count > self.stride {
+            return Err(PAST_LINE.to_owned());
+        }
+        let mask = (1u32 << self.bits) - 1;
+        let row = line * self.stride;
+        for (unit_index, unit) in units.chunks_exact(unit_bytes).enumerate() {
+            let value = unit
+                .iter()
+                .fold(0u32, |acc, byte| (acc << 8) | u32::from(*byte));
+            for pixel in 0..per_unit {
+                let shift = self.bits * (per_unit - 1 - pixel);
+                self.pixels[row + x + unit_index * per_unit + pixel] =
+                    ((value >> shift) & mask) as u8;
+            }
+        }
+        Ok(count)
+    }
+
+    fn unit_run(
+        &mut self,
+        reader: &mut Reader<'_>,
+        line: usize,
+        x: usize,
+        code: i8,
+    ) -> Result<usize, String> {
+        let unit_bytes = if self.bits == 1 { 2 } else { 4 };
+        if code > 0 {
+            let units = reader.take(code as usize * unit_bytes)?.to_vec();
+            self.put_units(line, x, &units, unit_bytes)
+        } else {
+            let unit = reader.take(unit_bytes)?.to_vec();
+            let mut written = 0;
+            for _ in 0..code.unsigned_abs() {
+                written += self.put_units(line, x + written, &unit, unit_bytes)?;
+            }
+            Ok(written)
+        }
+    }
+
+    fn decode_one_bit(
+        &mut self,
+        reader: &mut Reader<'_>,
+        start: usize,
+        lines: usize,
+    ) -> Result<(), String> {
+        let per_unit = Self::unit_pixels(1);
+        let mut line: Option<usize> = None;
+        let mut x = 0;
+        while reader.at < reader.data.len() {
+            let prefix = reader.byte()?;
+            if prefix & 0x80 != 0 {
+                let next = line.map_or(start, |line| line + 1);
+                if next >= start + lines {
+                    break;
+                }
+                line = Some(next);
+                x = 0;
+            }
+            x += usize::from(prefix & 0x7f) * per_unit;
+            let code = reader.byte()? as i8;
+            if code == 0 {
+                break;
+            }
+            let Some(current) = line else {
+                return Err("an Apple Animation frame writes before its first line".to_owned());
+            };
+            x += self.unit_run(reader, current, x, code)?;
+        }
+        Ok(())
     }
 
     pub fn decode(&mut self, sample: &[u8]) -> Result<(), String> {
@@ -95,25 +288,33 @@ impl Animation {
         if start + lines > self.height {
             return Ok(());
         }
-        let row_bytes = self.width * self.bytes;
+        if self.bits == 1 {
+            return self.decode_one_bit(&mut reader, start, lines);
+        }
+        let indexed = self.bits <= 8;
+        let skip_scale = if indexed {
+            Self::unit_pixels(self.bits)
+        } else {
+            1
+        };
+        let row_bytes = self.stride * self.bytes;
         for line in start..start + lines {
             let skip = reader.byte()?;
             if skip == 0 {
                 break;
             }
-            let mut x = usize::from(skip) - 1;
+            let mut x = (usize::from(skip) - 1) * skip_scale;
             loop {
                 let code = reader.byte()? as i8;
                 match code {
                     -1 => break,
-                    0 => x += usize::from(reader.byte()?).saturating_sub(1),
+                    0 => x += usize::from(reader.byte()?).saturating_sub(1) * skip_scale,
+                    code if indexed => x += self.unit_run(&mut reader, line, x, code)?,
                     code if code > 0 => {
                         let count = code as usize;
                         let run = reader.take(count * self.bytes)?;
                         if x + count > self.width {
-                            return Err(
-                                "an Apple Animation run passes the end of its line".to_owned()
-                            );
+                            return Err(PAST_LINE.to_owned());
                         }
                         let at = line * row_bytes + x * self.bytes;
                         self.pixels[at..at + run.len()].copy_from_slice(run);
@@ -123,9 +324,7 @@ impl Animation {
                         let count = usize::from(code.unsigned_abs());
                         let pixel = reader.take(self.bytes)?.to_vec();
                         if x + count > self.width {
-                            return Err(
-                                "an Apple Animation run passes the end of its line".to_owned()
-                            );
+                            return Err(PAST_LINE.to_owned());
                         }
                         for step in 0..count {
                             let at = line * row_bytes + (x + step) * self.bytes;
@@ -146,30 +345,36 @@ impl Animation {
             Vec::with_capacity(self.width * self.height),
         ];
         let widen = |value: u16| (value << 3) | (value >> 2);
-        for pixel in self.pixels.chunks_exact(self.bytes) {
-            let (r, g, b) = match self.bytes {
-                2 => {
-                    let value = u16::from_be_bytes([pixel[0], pixel[1]]);
-                    (
-                        widen((value >> 10) & 31),
-                        widen((value >> 5) & 31),
-                        widen(value & 31),
-                    )
-                }
-                3 => (
-                    u16::from(pixel[0]),
-                    u16::from(pixel[1]),
-                    u16::from(pixel[2]),
-                ),
-                _ => (
-                    u16::from(pixel[1]),
-                    u16::from(pixel[2]),
-                    u16::from(pixel[3]),
-                ),
-            };
-            planes[0].push(r);
-            planes[1].push(g);
-            planes[2].push(b);
+        for row in self.pixels.chunks_exact(self.stride * self.bytes) {
+            for pixel in row[..self.width * self.bytes].chunks_exact(self.bytes) {
+                let (r, g, b) = match self.bytes {
+                    1 => {
+                        let [r, g, b] = self.palette[usize::from(pixel[0])];
+                        (u16::from(r), u16::from(g), u16::from(b))
+                    }
+                    2 => {
+                        let value = u16::from_be_bytes([pixel[0], pixel[1]]);
+                        (
+                            widen((value >> 10) & 31),
+                            widen((value >> 5) & 31),
+                            widen(value & 31),
+                        )
+                    }
+                    3 => (
+                        u16::from(pixel[0]),
+                        u16::from(pixel[1]),
+                        u16::from(pixel[2]),
+                    ),
+                    _ => (
+                        u16::from(pixel[1]),
+                        u16::from(pixel[2]),
+                        u16::from(pixel[3]),
+                    ),
+                };
+                planes[0].push(r);
+                planes[1].push(g);
+                planes[2].push(b);
+            }
         }
         planes
     }

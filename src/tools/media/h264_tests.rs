@@ -671,11 +671,18 @@ fn audio_is_copied_byte_for_byte() {
         })
         .collect();
     assert_eq!(copied, audio);
-    let message = invalid_message(
+    let reencoded = ok(
         "video-converter",
         json!({ "input": input, "format": "mp4", "output": dir.path().join("x.mp4") }),
     );
-    assert!(message.contains("PCM"), "{message}");
+    assert_eq!(reencoded.data["audio"], json!("re-encoded"));
+    let written = mp4::read(&reencoded.files[0]).unwrap();
+    let sound = written
+        .tracks
+        .iter()
+        .find(|track| track.is_audio())
+        .unwrap();
+    assert_eq!(&sound.codec, b"mp4a");
     let silent = ok(
         "video-converter",
         json!({ "input": input, "format": "mp4", "audio": "drop", "output": dir.path().join("silent.mp4") }),

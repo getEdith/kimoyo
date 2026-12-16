@@ -274,7 +274,7 @@ pub fn movie(
         created,
         tracks,
         file_size,
-        moov_start: 0,
+        moov_start: None,
         container: Some(container),
         fragmented: false,
     }

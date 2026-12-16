@@ -255,7 +255,7 @@ pub struct Movie {
     pub created: u64,
     pub tracks: Vec<Track>,
     pub file_size: u64,
-    pub moov_start: u64,
+    pub moov_start: Option<u64>,
     pub container: Option<&'static str>,
     pub fragmented: bool,
 }
@@ -629,6 +629,55 @@ pub fn read_trimmed(path: &Path) -> Result<(Movie, usize)> {
     read_with(path, true)
 }
 
+fn inflated_moov(moov: &[u8]) -> Result<Option<Vec<u8>>> {
+    let children = Node::parse_all(moov, 0)
+        .map_err(|error| unsupported(format!("damaged MP4 index: {error}")))?;
+    let Some(cmov) = children.iter().find(|node| &node.kind == b"cmov") else {
+        return Ok(None);
+    };
+    let parts = Node::parse_all(&cmov.payload, 0)
+        .map_err(|error| unsupported(format!("damaged compressed QuickTime index: {error}")))?;
+    let method = parts
+        .iter()
+        .find(|node| &node.kind == b"dcom")
+        .map(|node| node.payload.clone())
+        .unwrap_or_default();
+    if method != b"zlib" {
+        return Err(unsupported(format!(
+            "the QuickTime index is compressed with {:?}; only zlib-compressed indexes (cmov) are supported",
+            String::from_utf8_lossy(&method)
+        )));
+    }
+    let data = parts
+        .iter()
+        .find(|node| &node.kind == b"cmvd")
+        .and_then(|node| node.payload.get(..4).map(|size| (size, &node.payload[4..])))
+        .ok_or_else(|| unsupported("the compressed QuickTime index has no data (cmvd)"))?;
+    let declared = u64::from(u32::from_be_bytes([
+        data.0[0], data.0[1], data.0[2], data.0[3],
+    ]));
+    if declared > MOOV_MAX {
+        return Err(invalid("the MP4 index (moov) is too large"));
+    }
+    let mut inflated = Vec::new();
+    flate2::read::ZlibDecoder::new(data.1)
+        .take(declared + 1)
+        .read_to_end(&mut inflated)
+        .map_err(|error| unsupported(format!("damaged compressed QuickTime index: {error}")))?;
+    if inflated.len() as u64 != declared
+        || inflated.len() < 8
+        || &inflated[4..8] != b"moov"
+        || u32::from_be_bytes([inflated[0], inflated[1], inflated[2], inflated[3]]) as usize
+            != inflated.len()
+    {
+        return Err(unsupported(
+            "damaged compressed QuickTime index: it does not inflate to one moov box",
+        ));
+    }
+    inflated.drain(..8);
+    Ok(Some(inflated))
+}
+
 fn read_with(path: &Path, tolerant: bool) -> Result<(Movie, usize)> {
     let mut file =
         File::open(path).with_context(|| format!("failed to open {}", path.display()))?;
@@ -703,6 +752,10 @@ fn read_with(path: &Path, tolerant: bool) -> Result<(Movie, usize)> {
     let moov_bytes = moov_bytes.ok_or_else(|| {
         unsupported("the file has no moov box (index), so it cannot be played; it is probably truncated or still being recorded")
     })?;
+    let (moov_bytes, moov_start) = match inflated_moov(&moov_bytes)? {
+        Some(bytes) => (bytes, None),
+        None => (moov_bytes, Some(moov_start)),
+    };
     let mut moov = Node::parent(
         *b"moov",
         Node::parse_all(&moov_bytes, 0)
@@ -1618,6 +1671,12 @@ pub fn codec_name(codec: Kind) -> &'static str {
         b".mp3" => "MP3",
         b"sowt" | b"twos" | b"lpcm" | b"ipcm" | b"fpcm" | b"in24" | b"in32" | b"fl32" | b"fl64"
         | b"raw " => "PCM",
+        b"MAC3" => "MACE 3:1",
+        b"MAC6" => "MACE 6:1",
+        b"ima4" => "IMA ADPCM",
+        b"Qclp" | b"sqcp" => "QCELP",
+        b"alaw" => "A-law",
+        b"ulaw" => "mu-law",
         b"tmcd" => "Timecode",
         b"tx3g" | b"text" | b"wvtt" | b"c608" => "Text",
         _ => "Unknown",

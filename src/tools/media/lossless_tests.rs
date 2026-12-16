@@ -89,7 +89,7 @@ fn apple_animation_decodes_exactly_like_the_reference() {
         let stream = demuxed(&unpacked(dir.path(), name));
         let syncs: Vec<bool> = stream.samples.iter().map(|(_, sync)| *sync).collect();
         assert_eq!(syncs, [true, false, true], "{name}");
-        let mut decoder = Animation::new(stream.depth, stream.size).unwrap();
+        let mut decoder = Animation::new(stream.depth, stream.size, Vec::new()).unwrap();
         let mut hash = sha2::Sha256::new();
         for (bytes, _) in &stream.samples {
             decoder.decode(bytes).unwrap();
@@ -226,16 +226,8 @@ fn intermediates_open_and_every_frame_decodes_alone() {
 }
 
 #[test]
-fn low_depth_animation_is_refused_and_damage_does_not_panic() {
+fn damage_does_not_panic() {
     let dir = tempfile::tempdir().unwrap();
-    let message = Clip::open(&unpacked(dir.path(), "tiny-anim-gray.mov"))
-        .err()
-        .unwrap()
-        .to_string();
-    assert!(
-        message.contains("8-bit grayscale Apple Animation"),
-        "{message}"
-    );
     let mut state = 0x9E37_79B9_7F4A_7C15_u64;
     let mut next = move || {
         state ^= state << 13;
@@ -246,7 +238,7 @@ fn low_depth_animation_is_refused_and_damage_does_not_panic() {
     for name in ["tiny-anim-32.mov", "tiny-png-rgb.mov", "tiny-ut-uly0.avi"] {
         let stream = demuxed(&unpacked(dir.path(), name));
         for _ in 0..40 {
-            let mut animation = Animation::new(32, stream.size).unwrap();
+            let mut animation = Animation::new(32, stream.size, Vec::new()).unwrap();
             let ut = UtVideo::new(*b"ULY0", &stream.config, stream.size).ok();
             for (bytes, _) in &stream.samples {
                 let mut damaged = bytes.clone();

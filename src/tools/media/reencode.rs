@@ -176,7 +176,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "video-converter",
             Category::Media,
-            concat!("Convert a video (", decoders!(short_names), " in ", containers!(one_of), ") to H.264 MP4 or MOV (copying the audio losslessly), AV1 WebM with Opus sound, H.264 or AV1 MKV, or an animated GIF or WebP"),
+            concat!("Convert a video (", decoders!(short_names), " in ", containers!(one_of), ") to H.264 MP4 or MOV (copying the audio losslessly, or re-encoding it to AAC when an MP4 cannot hold it), AV1 WebM with Opus sound, H.264 or AV1 MKV, or an animated GIF or WebP"),
             params![
                 VIDEO,
                 choice("format", "Output format (default: from the output name, else mp4)", &["mp4", "mov", "webm", "mkv", "gif", "webp"]).optional(),
@@ -312,7 +312,9 @@ pub(super) fn reencode(
         && clip.movie.tracks.iter().any(|track| {
             track.is_audio()
                 && !h264::mp4_audio(track)
-                && (track.scattered.is_some() || &track.codec == b"samr")
+                && (track.scattered.is_some()
+                    || &track.codec == b"samr"
+                    || super::decode::quicktime_pcm(track).is_some())
         });
     let audio = if keep && !transcode {
         audio_tracks(clip, mov)?

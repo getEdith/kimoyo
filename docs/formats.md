@@ -114,7 +114,7 @@ Decoding covers these codecs and containers. Every audio tool reads them, and ea
 
 | Codec | Containers and extensions | Read |
 | --- | --- | --- |
-| PCM (16-bit, 24-bit, 32-bit float) | `.wav`, `.aiff`, `.aif`, `.caf`, the audio track of `.avi` | yes |
+| PCM (8-bit, 16-bit, 24-bit, 32-bit, 32 and 64-bit float) | `.wav`, `.aiff`, `.aif`, `.caf`, the audio track of `.avi`, `.mov` (including the 8-bit sound of 1990s QuickTime movies) | yes |
 | ADPCM, including Apple IMA4 | `.wav`, `.avi`, `.caf`, `.aifc` | yes |
 | MP3 (and MP1, MP2) | `.mp3`, `.mp2`, the audio track of `.mkv`, `.mp4` and `.avi` | yes |
 | AAC | `.m4a`, `.aac`, `.caf`, the audio track of `.mp4`, `.mov`, `.3gp` and `.mkv` | yes |
@@ -128,7 +128,7 @@ Decoding covers these codecs and containers. Every audio tool reads them, and ea
 | Monkey's Audio | `.ape` | yes |
 | TTA (True Audio) | `.tta` | yes |
 | AMR-NB (narrowband AMR, all eight bit rates) | `.amr`, the audio track of `.3gp`, `.3g2` and `.mp4` | yes |
-| Hybrid (lossy) or multichannel WavPack, WMA, Musepack, AMR-WB, QCELP | `.wv`, `.wma`, `.mpc`, `.awb`, the audio track of `.3gp` and `.3g2` | no, refused with an error that names the format |
+| Hybrid (lossy) or multichannel WavPack, WMA, Musepack, AMR-WB, QCELP, MACE | `.wv`, `.wma`, `.mpc`, `.awb`, the audio track of `.3gp`, `.3g2` and `.mov` | no, refused with an error that names the format |
 
 Audio is trimmed to its exact length when the file records the encoder delay and padding in a CAF packet table or an M4A `iTunSMPB` tag, as files from Apple's encoders (for example `afconvert` and iTunes) do.
 
@@ -156,7 +156,7 @@ Not supported: decoding WMA, Musepack, hybrid WavPack and the other formats in t
 
 ## Video
 
-Video tools read MP4, MOV, M4V, 3GP, fragmented MP4 (fMP4, DASH, CMAF), MKV, WebM, AVI, MPEG transport streams (`.ts`, `.m2ts`, `.mts`, 188- and 192-byte packets), MPEG program streams (`.mpg`, `.vob`), Ogg (`.ogv`, `.ogg` with Theora video, with its Vorbis or Opus sound) and raw DV (`.dv`). A transport stream with several programs is read from its first program that has video, together with that program's audio; timestamp jumps and 33-bit wraps are joined into one timeline. [`video-remux`](tools/media.md#video-remux) copies H.264 or HEVC from a transport stream into MP4 or MOV without re-encoding, together with its audio. Tools that decode frames handle
+Video tools read MP4, MOV (including 1990s QuickTime movies whose index is zlib-compressed), M4V, 3GP, fragmented MP4 (fMP4, DASH, CMAF), MKV, WebM, AVI, MPEG transport streams (`.ts`, `.m2ts`, `.mts`, 188- and 192-byte packets), MPEG program streams (`.mpg`, `.vob`), Ogg (`.ogv`, `.ogg` with Theora video, with its Vorbis or Opus sound) and raw DV (`.dv`). A transport stream with several programs is read from its first program that has video, together with that program's audio; timestamp jumps and 33-bit wraps are joined into one timeline. [`video-remux`](tools/media.md#video-remux) copies H.264 or HEVC from a transport stream into MP4 or MOV without re-encoding, together with its audio. Tools that decode frames handle
 H.264 (Baseline, Main, High, High 10, High 4:2:2 and High 4:4:4, including lossless),
 HEVC (Main, Main 10 and Range Extensions: 4:2:0, 4:2:2 and 4:4:4 at 8, 10 and 12 bits),
 AV1,
@@ -172,7 +172,7 @@ DVCPRO HD (SMPTE ST 370 at 100 Mb/s 4:2:2: 1080/60i at 1280x1080, 1080/50i at 14
 uncompressed 4:2:2 video (10-bit v210 and 8-bit 2vuy, in MOV, AVI and MKV),
 FFV1 (versions 0, 1 and 3, any slice count, 4:2:0 to 4:4:4, grayscale and RGB from 8 to 16 bits, in MKV, AVI and MOV)
 Theora (4:2:0, 4:2:2 and 4:4:4, in Ogg and MKV),
-Apple Animation (QuickTime RLE at 16, 24 and 32 bits, the last with an alpha channel that is dropped),
+Apple Animation (QuickTime RLE in every depth: 1-bit black and white, 2, 4 and 8-bit paletted with the Macintosh default colours or the file's own colour table, 2, 4 and 8-bit grayscale, and 16, 24 and 32 bits, the last with an alpha channel that is dropped),
 PNG frames (8 and 16 bits, RGB, RGBA, gray and paletted, in MOV, MP4 and AVI)
 and Ut Video (the classic 8-bit ULY0, ULY2, ULY4, ULRG and ULRA forms, in AVI and MKV). Output video is H.264 in MP4 or MOV; [`video-converter`](tools/media.md#video-converter) also writes AV1 in WebM (with Opus sound) and H.264 or AV1 in MKV (with AAC sound).
 
