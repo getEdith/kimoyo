@@ -13,9 +13,10 @@ use symphonia::core::codecs::audio::well_known::{
     CODEC_ID_MONKEYS_AUDIO, CODEC_ID_MP1, CODEC_ID_MP2, CODEC_ID_MP3, CODEC_ID_MUSEPACK,
     CODEC_ID_OPUS, CODEC_ID_PCM_F32BE, CODEC_ID_PCM_F32BE_PLANAR, CODEC_ID_PCM_F32LE,
     CODEC_ID_PCM_F32LE_PLANAR, CODEC_ID_PCM_F64BE, CODEC_ID_PCM_F64BE_PLANAR, CODEC_ID_PCM_F64LE,
-    CODEC_ID_PCM_F64LE_PLANAR, CODEC_ID_PCM_S16BE, CODEC_ID_RA10, CODEC_ID_RA20, CODEC_ID_RALF,
-    CODEC_ID_SBC, CODEC_ID_SIPR, CODEC_ID_SPEEX, CODEC_ID_TRUEHD, CODEC_ID_TTA, CODEC_ID_VORBIS,
-    CODEC_ID_WAVPACK, CODEC_ID_WMA,
+    CODEC_ID_PCM_F64LE_PLANAR, CODEC_ID_PCM_S8, CODEC_ID_PCM_S16BE, CODEC_ID_PCM_S16LE,
+    CODEC_ID_PCM_S24BE, CODEC_ID_PCM_S24LE, CODEC_ID_PCM_S32BE, CODEC_ID_PCM_S32LE,
+    CODEC_ID_PCM_U8, CODEC_ID_RA10, CODEC_ID_RA20, CODEC_ID_RALF, CODEC_ID_SBC, CODEC_ID_SIPR,
+    CODEC_ID_SPEEX, CODEC_ID_TRUEHD, CODEC_ID_TTA, CODEC_ID_VORBIS, CODEC_ID_WAVPACK, CODEC_ID_WMA,
 };
 use symphonia::core::codecs::audio::{
     AudioCodecId, AudioCodecParameters, AudioDecoder, AudioDecoderOptions,
@@ -419,6 +420,48 @@ fn mp4_mpeg_audio(path: &Path, track: &mp4::Track) -> Option<AudioCodecId> {
     })
 }
 
+pub(super) fn quicktime_pcm(track: &mp4::Track) -> Option<(AudioCodecId, u32)> {
+    let stsd = track.node.find(&[b"mdia", b"minf", b"stbl", b"stsd"])?;
+    let bits = stsd
+        .payload
+        .get(8 + 26..8 + 28)
+        .map(|pair| u32::from(u16::from_be_bytes([pair[0], pair[1]])))?;
+    let codec = match (&track.codec, bits) {
+        (b"raw ", 8) => CODEC_ID_PCM_U8,
+        (b"twos" | b"sowt", 8) => CODEC_ID_PCM_S8,
+        (b"twos", 16) => CODEC_ID_PCM_S16BE,
+        (b"sowt", 16) => CODEC_ID_PCM_S16LE,
+        (b"twos", 24) | (b"in24", _) => CODEC_ID_PCM_S24BE,
+        (b"sowt", 24) => CODEC_ID_PCM_S24LE,
+        (b"twos", 32) | (b"in32", _) => CODEC_ID_PCM_S32BE,
+        (b"sowt", 32) => CODEC_ID_PCM_S32LE,
+        (b"fl32", _) => CODEC_ID_PCM_F32BE,
+        (b"fl64", _) => CODEC_ID_PCM_F64BE,
+        _ => return None,
+    };
+    let bits = match &track.codec {
+        b"in24" => 24,
+        b"in32" | b"fl32" => 32,
+        b"fl64" => 64,
+        _ => bits,
+    };
+    Some((codec, bits))
+}
+
+fn pcm_params(params: &mut AudioCodecParameters, track: &mp4::Track) -> bool {
+    let Some((codec, bits)) = quicktime_pcm(track) else {
+        return false;
+    };
+    params
+        .for_codec(codec)
+        .with_bits_per_sample(bits)
+        .with_bits_per_coded_sample(bits)
+        .with_channels(symphonia::core::audio::Channels::Discrete(
+            track.channels.unwrap_or(1).max(1),
+        ));
+    true
+}
+
 fn mp4_audio_name(track: &mp4::Track) -> &'static str {
     match mp4::sound_entry(track).and_then(|entry| entry.object_type()) {
         Some(0xe1) if &track.codec == b"mp4a" => "QCELP",
@@ -433,7 +476,9 @@ fn mp4_needs_own_reader(path: &Path) -> bool {
             .iter()
             .find(|track| track.is_audio())
             .is_some_and(|track| {
-                matches!(&track.codec, b"samr" | b"sawb") || mp4_audio_name(track) == "QCELP"
+                matches!(&track.codec, b"samr" | b"sawb")
+                    || mp4_audio_name(track) == "QCELP"
+                    || quicktime_pcm(track).is_some()
             })
     })
 }
@@ -521,6 +566,7 @@ fn open_mp4(path: &Path) -> Result<Opened> {
         );
     } else if &track.codec == b"sawb" {
         return Err(invalid(path, super::amr::WIDEBAND_REFUSAL));
+    } else if pcm_params(&mut params, track) {
     } else if mp4_audio_name(track) == "QCELP" {
         return Err(invalid(
             path,
@@ -628,14 +674,7 @@ fn open_movie_audio(path: &Path, movie: &mp4::Movie, container: &str) -> Result<
         b"ec-3" => {
             params.for_codec(CODEC_ID_EAC3);
         }
-        b"twos" => {
-            let channels = usize::from(track.channels.unwrap_or(2));
-            params
-                .for_codec(CODEC_ID_PCM_S16BE)
-                .with_bits_per_sample(16)
-                .with_bits_per_coded_sample(16)
-                .with_channels(symphonia::core::audio::Channels::Discrete(channels as u16));
-        }
+        _ if pcm_params(&mut params, track) => {}
         _ => {
             return Err(invalid(
                 path,

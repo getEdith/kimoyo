@@ -1671,6 +1671,12 @@ pub fn codec_name(codec: Kind) -> &'static str {
         b".mp3" => "MP3",
         b"sowt" | b"twos" | b"lpcm" | b"ipcm" | b"fpcm" | b"in24" | b"in32" | b"fl32" | b"fl64"
         | b"raw " => "PCM",
+        b"MAC3" => "MACE 3:1",
+        b"MAC6" => "MACE 6:1",
+        b"ima4" => "IMA ADPCM",
+        b"Qclp" | b"sqcp" => "QCELP",
+        b"alaw" => "A-law",
+        b"ulaw" => "mu-law",
         b"tmcd" => "Timecode",
         b"tx3g" | b"text" | b"wvtt" | b"c608" => "Text",
         _ => "Unknown",

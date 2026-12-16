@@ -329,3 +329,79 @@ fn an_undefined_animation_depth_is_refused_by_name() {
         .to_string();
     assert!(error.contains("12-bit Apple Animation"), "{error}");
 }
+
+fn wav_samples(path: &Path) -> (u32, Vec<i16>) {
+    let bytes = fs::read(path).unwrap();
+    let rate = u32::from_le_bytes(bytes[24..28].try_into().unwrap());
+    let data = bytes
+        .windows(4)
+        .position(|window| window == b"data")
+        .unwrap();
+    let length = u32::from_le_bytes(bytes[data + 4..data + 8].try_into().unwrap()) as usize;
+    let samples = bytes[data + 8..data + 8 + length]
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|pair| i16::from_le_bytes(*pair))
+        .collect();
+    (rate, samples)
+}
+
+#[test]
+fn eight_bit_quicktime_sound_decodes_every_sample() {
+    let dir = tempfile::tempdir().unwrap();
+    let movie = unpacked(dir.path(), "tiny-qt-raw8.mov");
+    let wav = dir.path().join("sound.wav");
+    run(
+        "extract-audio",
+        json!({"input": movie.display().to_string(), "format": "wav", "output": wav.display().to_string()}),
+    )
+    .unwrap();
+    let (rate, samples) = wav_samples(&wav);
+    assert_eq!(rate, 22_254);
+    let expected: Vec<i16> = (0..11_127)
+        .map(|index: i32| {
+            let value = (128 + (100.0 * (f64::from(index) * 0.05).sin()) as i32) & 255;
+            ((value - 128) * 256) as i16
+        })
+        .collect();
+    assert!(samples == expected, "{} samples", samples.len());
+}
+
+#[test]
+fn old_quicktime_sound_is_reencoded_for_mp4_or_named_when_it_cannot_be() {
+    let dir = tempfile::tempdir().unwrap();
+    let movie = unpacked(dir.path(), "tiny-qt-raw8.mov");
+    let out = dir.path().join("with-sound.mp4");
+    let converted = run(
+        "video-converter",
+        json!({"input": movie.display().to_string(), "output": out.display().to_string()}),
+    )
+    .unwrap();
+    assert_eq!(converted.data["audio"], "re-encoded");
+    let written = mp4::read(&out).unwrap();
+    let sound = written
+        .tracks
+        .iter()
+        .find(|track| track.is_audio())
+        .unwrap();
+    assert_eq!(&sound.codec, b"mp4a");
+    let kept = dir.path().join("with-sound.mov");
+    let copied = run(
+        "video-converter",
+        json!({"input": movie.display().to_string(), "output": kept.display().to_string()}),
+    )
+    .unwrap();
+    assert_eq!(copied.data["audio"], "copied");
+    let mace = unpacked(dir.path(), "tiny-qt-mace.mov");
+    let error = run(
+        "video-converter",
+        json!({"input": mace.display().to_string(), "output": dir.path().join("mace.mp4").display().to_string()}),
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(
+        error.contains("MACE 6:1") && error.contains("`audio` to drop"),
+        "{error}"
+    );
+}
