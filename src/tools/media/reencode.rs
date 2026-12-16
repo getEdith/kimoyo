@@ -25,8 +25,8 @@ pub(super) const QUALITY: Param = choice(
 .default("high");
 pub(super) const SPEED: Param = choice(
     "speed",
-    "Encoder effort: fast, balanced, or quality (slowest, smallest files)",
-    &["fast", "balanced", "quality"],
+    "Encoder effort: fast, balanced, quality (slowest, smallest files), or hardware (the GPU video encoder on macOS: much faster, larger files; other systems use balanced)",
+    &["fast", "balanced", "quality", "hardware"],
 )
 .default("balanced");
 pub(super) const AUDIO: Param = choice(
@@ -341,6 +341,7 @@ pub(super) fn reencode(
         bitrate: settings.1,
         preset: h264::preset(args.str("speed")?),
         fps: clip.fps(),
+        hardware: h264::hardware(args.str("speed")?, geometry.width, geometry.height),
     };
     let color = clip.color;
     let crop = geometry.crop;

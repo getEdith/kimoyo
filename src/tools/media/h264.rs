@@ -2333,6 +2333,7 @@ pub struct Settings {
     pub bitrate: u32,
     pub preset: Preset,
     pub fps: f64,
+    pub hardware: bool,
 }
 
 pub struct Segment {
@@ -2411,7 +2412,7 @@ pub fn encode_segment(
     encode_pictures(&mut || frames.next(), settings, part, shape)
 }
 
-const GOP_SECONDS: f64 = 10.0;
+pub(super) const GOP_SECONDS: f64 = 10.0;
 pub(super) const INTRA_PENALTY: f64 = 400.0;
 
 pub fn encoded_size(width: usize, height: usize) -> (usize, usize) {
@@ -2424,6 +2425,10 @@ pub fn encode_pictures(
     part: &Path,
     shape: &(dyn Fn(Picture) -> Result<Picture> + Sync),
 ) -> Result<Segment> {
+    #[cfg(target_os = "macos")]
+    if settings.hardware {
+        return super::videotoolbox::encode_pictures(next, settings, part, shape);
+    }
     let (width, height) = encoded_size(settings.width, settings.height);
     let mut config = EncoderConfig::new(width, height);
     config.preset = settings.preset;
@@ -2905,6 +2910,18 @@ pub fn write_timed(
         duration: media as f64 / f64::from(timescale),
         bytes,
     })
+}
+
+pub fn hardware(speed: &str, width: usize, height: usize) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        speed == "hardware" && super::videotoolbox::available(width, height)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (speed, width, height);
+        false
+    }
 }
 
 pub fn preset(name: &str) -> Preset {
