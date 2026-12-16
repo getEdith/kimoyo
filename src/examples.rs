@@ -17,6 +17,7 @@ pub const PLACEHOLDERS: &[(&str, &str)] = &[
     ("wav", "voice.wav"),
     ("wav2", "intro.wav"),
     ("video", "clip.mov"),
+    ("broken_video", "cut-off.mp4"),
     ("h264", "clip.mp4"),
     ("srt", "captions.srt"),
     ("csv", "data.csv"),

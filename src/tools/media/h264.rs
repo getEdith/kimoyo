@@ -1349,6 +1349,13 @@ pub(super) fn coded_or_display(video: &Track) -> (usize, usize) {
     )
 }
 
+pub(super) fn sample_config(track: &Track, kind: [u8; 4]) -> Option<Vec<u8>> {
+    sample_entry(track)
+        .and_then(|entry| entry.get(78..))
+        .and_then(|children| child_box(children, kind))
+        .map(<[u8]>::to_vec)
+}
+
 pub(super) fn global_config(track: &Track) -> Vec<u8> {
     sample_entry(track)
         .and_then(|entry| entry.get(78..))

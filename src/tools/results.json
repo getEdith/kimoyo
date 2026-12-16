@@ -9679,6 +9679,44 @@
       "number"
     ]
   },
+  "video-repair": {
+    "audio_frames": [
+      "number"
+    ],
+    "audio_sample_rate": [
+      "number"
+    ],
+    "cut_off_bytes": [
+      "number"
+    ],
+    "dropped_samples": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "method": [
+      "string"
+    ],
+    "re_encoded": [
+      "boolean"
+    ],
+    "recovered_seconds": [
+      "number"
+    ],
+    "sample_rate_assumed": [
+      "boolean"
+    ],
+    "skipped_bytes": [
+      "number"
+    ],
+    "video_frames": [
+      "number"
+    ]
+  },
   "video-resize": {
     "audio": [
       "string"
