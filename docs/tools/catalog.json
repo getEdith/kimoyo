@@ -1859,7 +1859,7 @@
     {
       "name": "video-repair",
       "category": "media",
-      "summary": "Repair an MP4 or MOV recording that will not open because it was cut off by a crash, a full disk or a dropped connection: copies every complete frame into a new MP4, rebuilding a missing index from the H.264 or HEVC video and AAC sound, without re-encoding",
+      "summary": "Repair an MP4 or MOV recording that will not open because it was cut off by a crash, a full disk or a dropped connection: copies every complete frame into a new MP4 or MOV, rebuilding a missing index from the H.264 or HEVC video and AAC sound, without re-encoding",
       "writesFiles": true,
       "terminal": false,
       "device": false,

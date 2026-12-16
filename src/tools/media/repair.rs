@@ -9,7 +9,7 @@ use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, Param, file};
 use crate::{aliases, examples, params};
 
-const OUTPUTS: [&str; 1] = ["mp4"];
+const OUTPUTS: [&str; 2] = ["mp4", "mov"];
 
 const DAMAGED: Param = file(
     "input",
@@ -28,7 +28,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "video-repair",
             Category::Media,
-            "Repair an MP4 or MOV recording that will not open because it was cut off by a crash, a full disk or a dropped connection: copies every complete frame into a new MP4, rebuilding a missing index from the H.264 or HEVC video and AAC sound, without re-encoding",
+            "Repair an MP4 or MOV recording that will not open because it was cut off by a crash, a full disk or a dropped connection: copies every complete frame into a new MP4 or MOV, rebuilding a missing index from the H.264 or HEVC video and AAC sound, without re-encoding",
             params![DAMAGED, REFERENCE, VIDEO_OUT],
             video_repair,
         )
@@ -84,7 +84,16 @@ fn video_repair(args: &Args) -> Result<Output> {
         .opt_path("reference")
         .map(|path| mp4::read(&path))
         .transpose()?;
-    let target = video_target(args, &input, "repaired", "mp4", &OUTPUTS)?;
+    let extension = |path: &std::path::Path| {
+        path.extension()
+            .map(|ext| ext.to_string_lossy().to_ascii_lowercase())
+            .filter(|ext| OUTPUTS.contains(&ext.as_str()))
+    };
+    let ext = args
+        .opt_path("output")
+        .map_or_else(|| extension(&input), |path| extension(&path))
+        .unwrap_or_else(|| "mp4".to_owned());
+    let target = video_target(args, &input, "repaired", &ext, &OUTPUTS)?;
     if args
         .opt_path("reference")
         .is_some_and(|reference| same_file(&reference, &target) || reference == target)
@@ -127,7 +136,11 @@ fn video_repair(args: &Args) -> Result<Output> {
     if !tracks.iter().any(|track| track.is_video()) {
         return Err(unsupported("no complete video frames could be recovered"));
     }
-    let ftyp = mp4::ftyp_box(*b"isom", &[b"isom", b"iso2", b"avc1", b"mp41"]);
+    let ftyp = if ext == "mov" {
+        mp4::ftyp_box(*b"qt  ", &[b"qt  "])
+    } else {
+        mp4::ftyp_box(*b"isom", &[b"isom", b"iso2", b"avc1", b"mp41"])
+    };
     let outs: Vec<OutTrack> = tracks
         .iter()
         .map(|track| OutTrack::from_track(track))
