@@ -239,7 +239,7 @@ Most apps keep the codec settings only in the index, so the tool then asks for `
 kimoyo video-repair broken.mp4 --reference good.mp4 -o repaired.mp4
 ```
 
-The result reports `recovered_seconds`, the frames kept per track, `dropped_samples` (frames an existing index pointed past the end of the file), `skipped_bytes` (damaged data the tool stepped over) and `cut_off_bytes` (the last, incomplete frame). Without a reference, sound is assumed to be 48 kHz and `sample_rate_assumed` says so. The repaired copy is always an MP4, which plays in QuickTime and every other player; the damaged file is only read, never changed. H.264 and HEVC video with AAC sound are supported; a reference recorded with other settings is refused rather than producing a broken file.
+The result reports `recovered_seconds`, the frames kept per track, `dropped_samples` (frames an existing index pointed past the end of the file), `skipped_bytes` (damaged data the tool stepped over) and `cut_off_bytes` (the last, incomplete frame). Without a reference, sound is assumed to be 48 kHz and `sample_rate_assumed` says so. The repaired copy is a new MP4, or a MOV when the output or the damaged file ends in .mov; the damaged file is only read, never changed. H.264 and HEVC video with AAC sound are supported; a reference recorded with other settings is refused rather than producing a broken file.
 
 ## Report a bug
 

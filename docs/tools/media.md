@@ -49,7 +49,7 @@
 - [`video-loop`](#video-loop): Repeat a video several times end to end, losslessly into MP4 or MOV
 - [`video-mux`](#video-mux): Put one file's picture and another file's sound together without re-encoding either: every packet, its timing, the encoder delay and the end padding are copied as they are
 - [`video-remux`](#video-remux): Rewrap a video into MP4 or MOV without re-encoding: H.264 or HEVC from MPEG-TS (.ts, .m2ts, .mts), MKV, WebM or another MP4/MOV, with its audio copied
-- [`video-repair`](#video-repair): Repair an MP4 or MOV recording that will not open because it was cut off by a crash, a full disk or a dropped connection: copies every complete frame into a new MP4, rebuilding a missing index from the H.264 or HEVC video and AAC sound, without re-encoding
+- [`video-repair`](#video-repair): Repair an MP4 or MOV recording that will not open because it was cut off by a crash, a full disk or a dropped connection: copies every complete frame into a new MP4 or MOV, rebuilding a missing index from the H.264 or HEVC video and AAC sound, without re-encoding
 - [`video-resize`](#video-resize): Scale a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263, Theora, Apple Animation, PNG or Ut Video) to a new width, height or percentage and re-encode it as H.264 MP4
 - [`video-reverse`](#video-reverse): Play a video backwards, re-encoded to H.264 MP4, with its sound reversed too
 - [`video-rotate`](#video-rotate): Rotate or mirror a video losslessly by setting its display matrix (MP4 or MOV output)
@@ -2187,7 +2187,7 @@ Aliases: `ts-to-mp4`, `m2ts-to-mp4`, `mkv-to-mp4`, `change-video-container`.
 
 ## video-repair
 
-Repair an MP4 or MOV recording that will not open because it was cut off by a crash, a full disk or a dropped connection: copies every complete frame into a new MP4, rebuilding a missing index from the H.264 or HEVC video and AAC sound, without re-encoding
+Repair an MP4 or MOV recording that will not open because it was cut off by a crash, a full disk or a dropped connection: copies every complete frame into a new MP4 or MOV, rebuilding a missing index from the H.264 or HEVC video and AAC sound, without re-encoding
 
 Repair a recording that was cut off:
 

@@ -290,8 +290,11 @@ fn refuses_what_it_cannot_or_need_not_repair() {
         "input": text(&damaged),
         "reference": text(&h264),
         "output": text(&dir.path().join("e.mov")),
-    }));
-    assert!(as_mov.is_err());
+    }))
+    .unwrap();
+    let movie = mp4::read(&as_mov.files[0]).unwrap();
+    assert_eq!(movie.brand.trim(), "qt");
+    assert_eq!(movie.tracks.len(), 2);
     assert_eq!(
         fs::metadata(&damaged).unwrap().len() as usize,
         moov_at(&h264) / 2
