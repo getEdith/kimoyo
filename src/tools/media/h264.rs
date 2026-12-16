@@ -143,6 +143,7 @@ enum Stream {
     Animation(u16, (usize, usize), Vec<[u8; 3]>),
     Png,
     UtVideo([u8; 4], Vec<u8>, (usize, usize)),
+    Retro([u8; 4], (usize, usize), super::retro::Bitmap),
 }
 
 enum Engine {
@@ -162,6 +163,7 @@ enum Engine {
     Animation(Box<super::lossless::Animation>),
     Png,
     UtVideo(Box<super::lossless::UtVideo>),
+    Retro(Box<super::retro::Decoder>),
 }
 
 pub const DECODABLE: &str = super::codec_table::DECODED;
@@ -1063,7 +1065,7 @@ fn probe(path: &Path, video: &Track, stream: Stream) -> Result<Opened> {
                 _ => format!("{depth}-bit"),
             },
         ),
-        (Stream::Png, _) => (
+        (Stream::Retro(..) | Stream::Png, _) => (
             Signal {
                 primaries: 2,
                 transfer: 2,
@@ -1156,6 +1158,7 @@ fn stream_name(stream: &Stream) -> &'static str {
         Stream::Theora(_) => "Theora",
         Stream::Animation(..) => "Apple Animation",
         Stream::Png => "PNG",
+        Stream::Retro(codec, ..) => super::retro::codec_name(*codec),
         Stream::UtVideo(..) => "Ut Video",
     }
 }
@@ -1210,6 +1213,11 @@ fn engine(stream: &Stream) -> Result<Engine> {
                 .map_err(|error| unsupported(error.to_string()))?,
         )),
         Stream::Png => Engine::Png,
+        Stream::Retro(codec, size, bitmap) => Engine::Retro(Box::new(super::retro::Decoder::new(
+            *codec,
+            *size,
+            bitmap.clone(),
+        ))),
         Stream::UtVideo(codec, config, size) => Engine::UtVideo(Box::new(
             super::lossless::UtVideo::new(*codec, config, *size)
                 .map_err(|error| unsupported(error.to_string()))?,
@@ -1300,6 +1308,7 @@ fn feed(
             Ok(out) => (out, None),
             Err(error) => (Vec::new(), Some(error)),
         },
+        Engine::Retro(decoder) => (decoder.feed(bytes, index), None),
         Engine::Png => match super::lossless::png(bytes, index) {
             Ok(out) => (out, None),
             Err(error) => (Vec::new(), Some(error)),
@@ -1334,6 +1343,7 @@ fn finish(engine: &mut Engine) -> Result<Vec<(Picture, usize)>> {
         | Engine::Theora(_)
         | Engine::Animation(_)
         | Engine::Png
+        | Engine::Retro(_)
         | Engine::UtVideo(_) => Ok(Vec::new()),
     }
 }
@@ -1342,6 +1352,19 @@ pub(super) fn animation_depth(video: &Track) -> u16 {
     sample_entry(video)
         .and_then(|entry| entry.get(74..76))
         .map_or(24, |depth| u16::from_be_bytes([depth[0], depth[1]]))
+}
+
+pub(super) fn retro_bitmap(video: &Track) -> super::retro::Bitmap {
+    if let Some(header) = sample_config(video, *b"bmih") {
+        return super::retro::bitmap_info(&header);
+    }
+    let depth = animation_depth(video);
+    super::retro::Bitmap {
+        depth,
+        palette: sample_entry(video)
+            .filter(|_| depth <= 8)
+            .map(super::lossless::animation_palette),
+    }
 }
 
 pub(super) fn coded_or_display(video: &Track) -> (usize, usize) {
@@ -1740,6 +1763,11 @@ impl Clip {
                 )?
             }
             b"png " => probe(path, video, Stream::Png)?,
+            codec if super::retro::is_retro(*codec) => probe(
+                path,
+                video,
+                Stream::Retro(*codec, coded_or_display(video), retro_bitmap(video)),
+            )?,
             codec if super::lossless::is_ut_video(*codec) => probe(
                 path,
                 video,
@@ -1911,7 +1939,7 @@ impl Clip {
                 read_sample(file, &sample, &mut bytes)?;
                 super::codecs::theora_keyframe(&bytes)
             }
-            Stream::Animation(..) => sample.sync,
+            Stream::Animation(..) | Stream::Retro(..) => sample.sync,
         };
         if let Ok(mut cache) = self.idr.lock() {
             cache.insert(index, found);

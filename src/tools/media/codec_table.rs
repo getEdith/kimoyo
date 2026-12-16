@@ -29,6 +29,9 @@ macro_rules! decoders {
             "Apple Animation", "Apple Animation (QuickTime RLE)", |codec| &codec == b"rle ";
             "PNG", "PNG", |codec| &codec == b"png ";
             "Ut Video", "Ut Video", |codec| $crate::tools::media::lossless::is_ut_video(codec);
+            "Cinepak", "Cinepak", |codec| &codec == b"cvid";
+            "Microsoft Video 1", "Microsoft Video 1", |codec| &codec == b"cram";
+            "Microsoft RLE", "Microsoft RLE", |codec| &codec == b"mrle";
         }
     };
 }

@@ -80,6 +80,9 @@ mod repair;
 #[cfg(test)]
 mod repair_tests;
 mod retime;
+mod retro;
+#[cfg(test)]
+mod retro_tests;
 mod salvage;
 mod sequence;
 mod slideshow;
