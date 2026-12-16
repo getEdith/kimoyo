@@ -726,20 +726,12 @@ pub fn single_target(args: &Args, input: &Path, suffix: &str, format: Format) ->
     output::target(args, Some(input), "image", suffix, format.ext())
 }
 
-pub fn workers(jobs: usize) -> usize {
-    std::thread::available_parallelism()
-        .map_or(1, std::num::NonZeroUsize::get)
-        .min(8)
-        .min(jobs)
-        .max(1)
-}
-
 pub fn parallel<T, R>(items: &[T], work: impl Fn(&T) -> Result<R> + Sync) -> Result<Vec<R>>
 where
     T: Sync,
     R: Send,
 {
-    let threads = workers(items.len());
+    let threads = crate::cpu::workers(items.len());
     if threads == 1 {
         return items.iter().map(work).collect();
     }

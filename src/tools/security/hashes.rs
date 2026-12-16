@@ -270,10 +270,7 @@ pub fn hash_file(path: &Path, algos: &[Algo]) -> Result<(u64, Digests)> {
 }
 
 pub fn hash_files(paths: &[PathBuf], algos: &[Algo]) -> Vec<Result<(u64, Digests)>> {
-    let workers = std::thread::available_parallelism()
-        .map_or(2, std::num::NonZero::get)
-        .clamp(1, 8)
-        .min(paths.len());
+    let workers = crate::cpu::workers(paths.len());
     if workers <= 1 {
         return paths.iter().map(|path| hash_file(path, algos)).collect();
     }

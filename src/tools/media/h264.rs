@@ -1655,16 +1655,7 @@ pub(super) fn retire(active: &AtomicUsize) -> bool {
 }
 
 pub fn workers_cap() -> usize {
-    let limit = std::env::var("KIMOYO_THREADS")
-        .ok()
-        .and_then(|raw| raw.trim().parse::<usize>().ok())
-        .filter(|threads| *threads > 0)
-        .map(|threads| (threads / 2).max(1));
-    limit.unwrap_or_else(|| {
-        std::thread::available_parallelism()
-            .map_or(1, std::num::NonZeroUsize::get)
-            .clamp(1, 8)
-    })
+    crate::cpu::threads()
 }
 
 impl Clip {

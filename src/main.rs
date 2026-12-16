@@ -1,4 +1,5 @@
 mod cli;
+mod cpu;
 mod docs;
 mod examples;
 mod host;
