@@ -1085,11 +1085,18 @@ fn red_corner_at(picture: &Picture, x: usize) -> bool {
 }
 
 #[test]
-fn memory_budget_shrinks_to_three_quarters_of_free_memory() {
-    let full = super::h264::memory_budget(None);
-    assert_eq!(super::h264::memory_budget(Some(u64::MAX)), full);
-    assert_eq!(super::h264::memory_budget(Some(1 << 30)), 768 << 20);
-    assert!(super::h264::memory_budget(Some(4 << 30)) <= full);
+fn memory_budget_scales_with_installed_memory_and_shrinks_to_free_memory() {
+    let floor = 1600 << 20;
+    assert_eq!(super::h264::memory_budget(None, 0), floor);
+    assert_eq!(super::h264::memory_budget(Some(u64::MAX), 0), floor);
+    assert_eq!(super::h264::memory_budget(Some(1 << 30), 0), 768 << 20);
+    assert_eq!(super::h264::memory_budget(None, 4 << 30), floor);
+    assert_eq!(super::h264::memory_budget(None, 24 << 30), 6 << 30);
+    assert_eq!(super::h264::memory_budget(Some(4 << 30), 24 << 30), 3 << 30);
+    assert_eq!(
+        super::h264::memory_budget(Some(u64::MAX), 64 << 30),
+        16 << 30
+    );
 }
 
 #[test]
