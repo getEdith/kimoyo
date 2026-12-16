@@ -11,12 +11,13 @@ use symphonia::core::codecs::audio::well_known::{
     CODEC_ID_APTX_HD, CODEC_ID_ATRAC1, CODEC_ID_ATRAC3, CODEC_ID_ATRAC3PLUS, CODEC_ID_ATRAC9,
     CODEC_ID_COOK, CODEC_ID_DCA, CODEC_ID_EAC3, CODEC_ID_FLAC, CODEC_ID_LDAC,
     CODEC_ID_MONKEYS_AUDIO, CODEC_ID_MP1, CODEC_ID_MP2, CODEC_ID_MP3, CODEC_ID_MUSEPACK,
-    CODEC_ID_OPUS, CODEC_ID_PCM_F32BE, CODEC_ID_PCM_F32BE_PLANAR, CODEC_ID_PCM_F32LE,
-    CODEC_ID_PCM_F32LE_PLANAR, CODEC_ID_PCM_F64BE, CODEC_ID_PCM_F64BE_PLANAR, CODEC_ID_PCM_F64LE,
-    CODEC_ID_PCM_F64LE_PLANAR, CODEC_ID_PCM_S8, CODEC_ID_PCM_S16BE, CODEC_ID_PCM_S16LE,
-    CODEC_ID_PCM_S24BE, CODEC_ID_PCM_S24LE, CODEC_ID_PCM_S32BE, CODEC_ID_PCM_S32LE,
-    CODEC_ID_PCM_U8, CODEC_ID_RA10, CODEC_ID_RA20, CODEC_ID_RALF, CODEC_ID_SBC, CODEC_ID_SIPR,
-    CODEC_ID_SPEEX, CODEC_ID_TRUEHD, CODEC_ID_TTA, CODEC_ID_VORBIS, CODEC_ID_WAVPACK, CODEC_ID_WMA,
+    CODEC_ID_OPUS, CODEC_ID_PCM_ALAW, CODEC_ID_PCM_F32BE, CODEC_ID_PCM_F32BE_PLANAR,
+    CODEC_ID_PCM_F32LE, CODEC_ID_PCM_F32LE_PLANAR, CODEC_ID_PCM_F64BE, CODEC_ID_PCM_F64BE_PLANAR,
+    CODEC_ID_PCM_F64LE, CODEC_ID_PCM_F64LE_PLANAR, CODEC_ID_PCM_MULAW, CODEC_ID_PCM_S8,
+    CODEC_ID_PCM_S16BE, CODEC_ID_PCM_S16LE, CODEC_ID_PCM_S24BE, CODEC_ID_PCM_S24LE,
+    CODEC_ID_PCM_S32BE, CODEC_ID_PCM_S32LE, CODEC_ID_PCM_U8, CODEC_ID_RA10, CODEC_ID_RA20,
+    CODEC_ID_RALF, CODEC_ID_SBC, CODEC_ID_SIPR, CODEC_ID_SPEEX, CODEC_ID_TRUEHD, CODEC_ID_TTA,
+    CODEC_ID_VORBIS, CODEC_ID_WAVPACK, CODEC_ID_WMA,
 };
 use symphonia::core::codecs::audio::{
     AudioCodecId, AudioCodecParameters, AudioDecoder, AudioDecoderOptions,
@@ -437,12 +438,15 @@ pub(super) fn quicktime_pcm(track: &mp4::Track) -> Option<(AudioCodecId, u32)> {
         (b"sowt", 32) => CODEC_ID_PCM_S32LE,
         (b"fl32", _) => CODEC_ID_PCM_F32BE,
         (b"fl64", _) => CODEC_ID_PCM_F64BE,
+        (b"alaw", _) => CODEC_ID_PCM_ALAW,
+        (b"ulaw", _) => CODEC_ID_PCM_MULAW,
         _ => return None,
     };
     let bits = match &track.codec {
         b"in24" => 24,
         b"in32" | b"fl32" => 32,
         b"fl64" => 64,
+        b"alaw" | b"ulaw" => 16,
         _ => bits,
     };
     Some((codec, bits))
@@ -478,7 +482,7 @@ fn mp4_needs_own_reader(path: &Path) -> bool {
             .is_some_and(|track| {
                 matches!(&track.codec, b"samr" | b"sawb")
                     || mp4_audio_name(track) == "QCELP"
-                    || quicktime_pcm(track).is_some()
+                    || quicktime_decodable(track)
             })
     })
 }
@@ -548,6 +552,31 @@ fn mp4_has_mpeg_audio(path: &Path) -> bool {
     })
 }
 
+pub(super) fn quicktime_decodable(track: &mp4::Track) -> bool {
+    quicktime_pcm(track).is_some() || &track.codec == b"ima4"
+}
+
+fn quicktime_packets(track: &mp4::Track) -> Vec<mp4::Sample> {
+    if &track.codec != b"ima4" || track.pcm_frame.is_none() {
+        return track.samples.clone();
+    }
+    let bytes = 34 * u64::from(track.channels.unwrap_or(1).clamp(1, 2));
+    let frames = super::ima4::FRAMES as u32;
+    track
+        .samples
+        .iter()
+        .flat_map(|chunk| {
+            (0..u64::from(chunk.duration / frames)).map(move |packet| mp4::Sample {
+                offset: chunk.offset + packet * bytes,
+                size: bytes as u32,
+                duration: frames,
+                cts: 0,
+                sync: true,
+            })
+        })
+        .collect()
+}
+
 fn open_mp4(path: &Path) -> Result<Opened> {
     let movie = mp4::read(path)?;
     let track = movie
@@ -567,6 +596,14 @@ fn open_mp4(path: &Path) -> Result<Opened> {
     } else if &track.codec == b"sawb" {
         return Err(invalid(path, super::amr::WIDEBAND_REFUSAL));
     } else if pcm_params(&mut params, track) {
+    } else if &track.codec == b"ima4" {
+        params
+            .for_codec(CODEC_ID_ADPCM_IMA_QT)
+            .with_channels(symphonia::core::audio::Channels::Discrete(
+                track.channels.unwrap_or(1).clamp(1, 2),
+            ))
+            .with_frames_per_block(super::ima4::FRAMES as u64)
+            .with_max_frames_per_packet(super::ima4::FRAMES as u64);
     } else if mp4_audio_name(track) == "QCELP" {
         return Err(invalid(
             path,
@@ -602,7 +639,7 @@ fn open_mp4(path: &Path) -> Result<Opened> {
         format: Demuxer::Mp4(Box::new(Mp4Packets {
             file: MediaReader::open(path)
                 .with_context(|| format!("failed to open {}", path.display()))?,
-            samples: track.samples.clone(),
+            samples: quicktime_packets(track),
             next: 0,
             dts: 0,
         })),

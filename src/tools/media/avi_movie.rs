@@ -157,6 +157,9 @@ pub(super) fn fourcc_codec(tag: [u8; 4]) -> [u8; 4] {
         b"UYVY" | b"2VUY" | b"HDYC" => *b"2vuy",
         b"FFV1" => *b"FFV1",
         b"MPNG" | b"PNG " => *b"png ",
+        b"CVID" => *b"cvid",
+        b"CRAM" | b"MSVC" | b"WHAM" => *b"cram",
+        b"MRLE" | b"RLE " | [1 | 2, 0, 0, 0] => *b"mrle",
         code if super::lossless::is_ut_video(*code)
             || super::lossless::is_other_ut_video(*code) =>
         {
@@ -167,6 +170,9 @@ pub(super) fn fourcc_codec(tag: [u8; 4]) -> [u8; 4] {
 }
 
 pub(super) fn bitmap_config(codec: [u8; 4], format: &[u8]) -> Option<([u8; 4], Vec<u8>)> {
+    if super::retro::is_retro(codec) {
+        return Some((*b"bmih", format.to_vec()));
+    }
     let end = (le32(format, 0) as usize).clamp(40, format.len().max(40));
     let extra = format.get(40..end).filter(|extra| !extra.is_empty())?;
     match &codec {
