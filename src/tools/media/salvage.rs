@@ -81,7 +81,7 @@ impl Bits<'_> {
         Some(value)
     }
 
-    fn ue(&mut self) -> Option<u32> {
+    fn golomb(&mut self) -> Option<u32> {
         let mut zeros = 0;
         while self.bit()? == 0 {
             zeros += 1;
@@ -160,15 +160,15 @@ fn hevc_rules(sps: &[u8], pps: &[u8]) -> Option<PocRules> {
             bits.skip(8);
         }
     }
-    bits.ue()?;
-    let chroma = bits.ue()?;
+    bits.golomb()?;
+    let chroma = bits.golomb()?;
     let separate_planes = chroma == 3 && bits.bit()? == 1;
-    let width = bits.ue()?;
-    let height = bits.ue()?;
+    let width = bits.golomb()?;
+    let height = bits.golomb()?;
     let mut crop = [0u32; 4];
     if bits.bit()? == 1 {
         for value in &mut crop {
-            *value = bits.ue()?;
+            *value = bits.golomb()?;
         }
     }
     let (sub_x, sub_y) = match chroma {
@@ -178,13 +178,13 @@ fn hevc_rules(sps: &[u8], pps: &[u8]) -> Option<PocRules> {
     };
     let width = width.saturating_sub(sub_x * (crop[0] + crop[1]));
     let height = height.saturating_sub(sub_y * (crop[2] + crop[3]));
-    bits.ue()?;
-    bits.ue()?;
-    let log2_poc_lsb = bits.ue()? + 4;
+    bits.golomb()?;
+    bits.golomb()?;
+    let log2_poc_lsb = bits.golomb()? + 4;
     let pps = unescape(pps.get(2..)?);
     let mut bits = Bits { data: &pps, at: 0 };
-    bits.ue()?;
-    bits.ue()?;
+    bits.golomb()?;
+    bits.golomb()?;
     bits.bit()?;
     let hevc_output_flag = bits.bit()? == 1;
     let hevc_extra_bits = bits.bits(3)?;
@@ -206,9 +206,9 @@ fn h264_poc_lsb(rules: &PocRules, nal: &[u8]) -> Option<u32> {
     let idr = nal.first()? & 0x1f == 5;
     let body = unescape(nal.get(1..)?);
     let mut bits = Bits { data: &body, at: 0 };
-    bits.ue()?;
-    bits.ue()?;
-    bits.ue()?;
+    bits.golomb()?;
+    bits.golomb()?;
+    bits.golomb()?;
     if rules.separate_planes {
         bits.bits(2)?;
     }
@@ -217,7 +217,7 @@ fn h264_poc_lsb(rules: &PocRules, nal: &[u8]) -> Option<u32> {
         bits.bit()?;
     }
     if idr {
-        bits.ue()?;
+        bits.golomb()?;
     }
     bits.bits(rules.log2_poc_lsb)
 }
@@ -235,9 +235,9 @@ fn hevc_poc_lsb(rules: &PocRules, nal: &[u8]) -> Option<u32> {
     if (16..=23).contains(&kind) {
         bits.bit()?;
     }
-    bits.ue()?;
+    bits.golomb()?;
     bits.bits(rules.hevc_extra_bits)?;
-    bits.ue()?;
+    bits.golomb()?;
     if rules.hevc_output_flag {
         bits.bit()?;
     }
@@ -286,7 +286,7 @@ fn starts_picture(kind: u8, head: &[u8], hevc: bool) -> bool {
     } else {
         let body = unescape(head.get(1..).unwrap_or_default());
         let mut bits = Bits { data: &body, at: 0 };
-        kind == 5 || bits.ue() == Some(0)
+        kind == 5 || bits.golomb() == Some(0)
     }
 }
 
