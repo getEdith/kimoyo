@@ -20,6 +20,11 @@ if [ "$version" = "$want" ]; then
   exit 0
 fi
 
+if [ -n "$version" ] && [ "$(printf '%s\n%s\n' "$want" "$version" | sort -V | tail -n 1)" = "$version" ]; then
+  printf '| %s | %s | %s | ahead of the latest release |\n' "$channel" "$version" "$want" >> "$summary"
+  exit 0
+fi
+
 hours=$((age / 3600))
 if [ "$policy" = strict ] && [ "$age" -gt 86400 ]; then
   printf '| %s | %s | %s | behind for %s h |\n' "$channel" "${version:-unknown}" "$want" "$hours" >> "$summary"

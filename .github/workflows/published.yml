@@ -64,10 +64,10 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
       - name: PyPI
         run: |
-          uvx kimoyo --version
+          uvx --refresh kimoyo --version
           pipx install kimoyo
-          kimoyo --version
-          echo "::notice::PyPI version check skipped until the kimoyo trusted publisher on pypi.org points at getEdith/kimoyo"
+          version="$("$(pipx environment --value PIPX_BIN_DIR)/kimoyo" --version)"
+          .github/scripts/channel-version.sh PyPI "$version"
 
   macos:
     name: macOS
