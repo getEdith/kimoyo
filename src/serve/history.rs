@@ -164,7 +164,12 @@ fn summary(record: &Record) -> String {
             esc(&inputs),
             esc(&outputs)
         ),
-        (false, true) => esc(&inputs),
+        (false, true) if record.text.trim().is_empty() => esc(&inputs),
+        (false, true) => format!(
+            "{} <span class=\"arrow\">\u{2192}</span> {}",
+            esc(&inputs),
+            esc(&snippet(&record.text))
+        ),
         (true, false) => esc(&outputs),
         (true, true) => esc(&snippet(&record.text)),
     }
@@ -192,6 +197,7 @@ fn thumb(record: &Record) -> String {
                 .inputs
                 .iter()
                 .position(|file| file.view.as_deref() == Some("image"))
+                .filter(|_| record.state == State::Done)
                 .map(|index| format!("{base}/inputs/{index}"))
         });
     picture.map_or_else(
@@ -552,7 +558,7 @@ pub fn detail(jobs: &Jobs, record: &Record) -> String {
          <button type=\"button\" class=\"btn ghost danger\" data-job-delete=\"{id}\" data-then=\"/jobs\">{ICON_TRASH}Delete</button>\
          {primary}</div></header>\
          {state}{result}{inputs}\
-         <section class=\"job-section\"><h2>Settings</h2>{settings}</section></section>",
+         <section class=\"job-section\"><h2>Settings</h2>{settings}</section>{viewer}</section>",
         poll = if running { " data-poll" } else { "" },
         category = category(record),
         icon = icon(category(record), false),
@@ -570,6 +576,7 @@ pub fn detail(jobs: &Jobs, record: &Record) -> String {
         pinned = record.pinned,
         pin_label = if record.pinned { "Pinned" } else { "Pin" },
         settings = settings_used(record),
+        viewer = super::page::VIEWER,
     )
 }
 

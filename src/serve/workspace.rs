@@ -558,22 +558,21 @@ pub fn render(found: &Found) -> String {
          <header class=\"app-head\">{icon}<div class=\"app-title\"><small>{category}</small><h1>{heading}</h1></div>\
          <p class=\"app-summary\" title=\"{summary}\">{summary}</p>\
          <div class=\"app-actions\"><span class=\"local-badge\" title=\"Files never leave this computer\"><i></i>Local</span>\
+         <a class=\"btn ghost\" href=\"/jobs?tool={name}\" title=\"Earlier runs of this tool\">{jobs_icon}History</a>\
          <a class=\"btn\" data-download hidden>Download</a>\
          <button type=\"submit\" class=\"btn cta\" data-run>{verb}</button></div></header>\
          {toolstrip}<p class=\"error-bar\" role=\"alert\" data-error hidden></p>\
          <div class=\"app-body{solo}\">{stage}<aside class=\"side\" aria-label=\"Settings\">{side}</aside></div>\
-         <footer class=\"status\"><span data-status-left>{status}</span><span class=\"grow\"></span><span data-status-right>Runs on this computer, nothing is uploaded</span><button type=\"button\" class=\"status-cancel\" data-cancel hidden>Cancel</button></footer>\
+         <footer class=\"status\"><span data-status-left>{status}</span><span class=\"grow\"></span><span data-status-right>Runs on this computer, nothing is uploaded</span><button type=\"button\" class=\"status-cancel\" data-cancel hidden>Stop</button><a class=\"status-job\" data-job-link hidden>Open job</a></footer>\
          {templates}\
          <template id=\"file-row\"><li draggable=\"true\"><span class=\"grip\" aria-hidden=\"true\">\u{2807}</span><span class=\"ext\"></span><button type=\"button\" class=\"name\" disabled></button>\
          <span class=\"size\"></span><button type=\"button\" class=\"x\" aria-label=\"Remove\">\u{d7}</button></li></template>\
-         <template id=\"viewer\"><div class=\"viewer-bar\"><div class=\"meta\"><strong data-slot=\"name\"></strong><small data-slot=\"size\"></small></div>\
-         <a class=\"btn cta\" data-slot=\"download\">Download</a>\
-         <button type=\"button\" class=\"btn ghost close\" aria-label=\"Close\" data-close>\u{d7}</button></div>\
-         <div class=\"viewer-body\" data-slot=\"body\"></div></template></form>",
+         {viewer}</form>",
         slug = workspace.slug(),
         solo = if solo { " solo" } else { "" },
         cat_slug = category.slug(),
         name = esc(name),
+        jobs_icon = super::page::JOBS_ICON,
         live = if live(found, workspace) {
             " data-live"
         } else {
@@ -584,6 +583,7 @@ pub fn render(found: &Found) -> String {
         heading = esc(&title(name)),
         summary = esc(summary),
         verb = esc(&verb(found, workspace)),
+        viewer = super::page::VIEWER,
         stage = stage(workspace, media, primary, main_text),
         status = if primary.is_some() {
             "No file yet"

@@ -111,6 +111,10 @@ pub struct Frame<'a> {
 }
 
 const HOME_ICON: &str = "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 11 12 4l8 7v9h-5v-6H9v6H4z\"/></svg>";
+pub const VIEWER: &str = "<template id=\"viewer\"><div class=\"viewer-bar\"><div class=\"meta\"><strong data-slot=\"name\"></strong><small data-slot=\"size\"></small></div>\
+     <a class=\"btn cta\" data-slot=\"download\">Download</a>\
+     <button type=\"button\" class=\"btn ghost close\" aria-label=\"Close\" data-close>\u{d7}</button></div>\
+     <div class=\"viewer-body\" data-slot=\"body\"></div></template>";
 pub const JOBS_ICON: &str = "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M3 9h18M8 13h8M8 16h5\"/></svg>";
 const API_ICON: &str =
     "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"m8 7-5 5 5 5M16 7l5 5-5 5\"/></svg>";
@@ -766,14 +770,22 @@ fn copy_block(text: &str, class: &str) -> String {
     )
 }
 
+fn lists_paths(value: &Value) -> bool {
+    value
+        .as_array()
+        .is_none_or(|items| items.iter().all(Value::is_string))
+}
+
 fn details(data: &Value) -> String {
     let Some(object) = data.as_object() else {
         return String::new();
     };
     let rows = concat(
-        object
-            .iter()
-            .filter(|(key, value)| !QUIET_KEYS.contains(&key.as_str()) && !value.is_null()),
+        object.iter().filter(|(key, value)| {
+            !value.is_null()
+                && (!QUIET_KEYS.contains(&key.as_str())
+                    || (key.as_str() == "files" && !lists_paths(value)))
+        }),
         |(key, value)| {
             format!(
                 "<div class=\"kv-row\"><dt>{}</dt><dd>{}</dd></div>",
@@ -914,6 +926,33 @@ pub fn api(base: &str) -> String {
             "POST",
             "/api/tools/{name}",
             "Run a tool. The body is a JSON object of arguments. Files are paths on this computer, and results are written next to their inputs unless you pass `output`, just like the CLI.",
+        ),
+        "<h2>Jobs</h2>".to_owned(),
+        endpoint(
+            "GET",
+            "/api/jobs?state=running&tool=image-resize&q=photo",
+            "Every job kept on this computer, newest first, with its inputs, outputs, state and size. All filters are optional.",
+        ),
+        endpoint(
+            "GET",
+            "/api/jobs/{id}",
+            "One job: progress while it runs, then its result, settings, inputs and outputs.",
+        ),
+        endpoint(
+            "GET",
+            "/api/jobs/{id}/outputs/{n}",
+            "An output file. Inputs are at /inputs/{n}. Byte ranges are supported.",
+        ),
+        endpoint(
+            "POST",
+            "/api/jobs/{id}/{action}",
+            "cancel, pin ({\"pinned\": true}), reveal, save ({\"outputs\": [0]}) or copy ({\"outputs\": [0]}).",
+        ),
+        endpoint("DELETE", "/api/jobs/{id}", "Stop the job if it runs and delete it with its files."),
+        endpoint(
+            "POST",
+            "/api/settings",
+            "Cleanup rules: {\"keep_days\": 30, \"max_gb\": 0}. 0 days keeps jobs forever, 0 GB sets no cap.",
         ),
         format!("<h2>Examples</h2><pre>{}</pre></div>", esc(&example)),
     ]

@@ -601,6 +601,7 @@ fn route(server: &Server, request: &Request, reader: &mut BufReader<TcpStream>) 
                 "version": env!("CARGO_PKG_VERSION"),
                 "pid": std::process::id(),
                 "background": server.background,
+                "running": server.jobs.running(),
             }),
         ),
         ("POST", "/api/shutdown") => Response::json(200, &json!({ "stopping": true })),
@@ -650,6 +651,10 @@ fn route(server: &Server, request: &Request, reader: &mut BufReader<TcpStream>) 
             }
         }
         ("GET", "/api/jobs") => Response::json(200, &history::listing(&server.jobs, request)),
+        ("POST", "/api/jobs/reveal") => save::show(&server.jobs.store().jobs()).map_or_else(
+            |error| failure(&error),
+            |()| Response::json(200, &json!({ "revealed": true })),
+        ),
         ("POST", "/api/jobs/clean") => {
             let cleaned = server.jobs.clean();
             Response::json(

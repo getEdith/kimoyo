@@ -593,7 +593,13 @@ impl Jobs {
                     }
                     other => other,
                 };
-                jobs.finish(record, outcome, &folder, &worker);
+                let mut renames = received.renames.clone();
+                renames.push((
+                    format!("{}{}", folder.display(), std::path::MAIN_SEPARATOR),
+                    String::new(),
+                ));
+                renames.sort_by_key(|(from, _)| std::cmp::Reverse(from.len()));
+                jobs.finish(record, outcome, &folder, &worker, &renames);
             });
         if let Err(error) = spawned {
             drop(self.active().remove(&id));
@@ -603,7 +609,14 @@ impl Jobs {
         Ok(())
     }
 
-    fn finish(&self, mut record: Record, outcome: Result<Product>, folder: &Path, active: &Active) {
+    fn finish(
+        &self,
+        mut record: Record,
+        outcome: Result<Product>,
+        folder: &Path,
+        active: &Active,
+        renames: &[(String, String)],
+    ) {
         match outcome {
             Ok(product) => {
                 record.outputs = keep_outputs(&product.files, folder);
@@ -618,7 +631,10 @@ impl Jobs {
                 } else {
                     State::Failed
                 };
-                record.error = body.get("error").and_then(Value::as_str).map(str::to_owned);
+                record.error = body
+                    .get("error")
+                    .and_then(Value::as_str)
+                    .map(|error| tidy(error, renames));
                 drop_outputs(folder);
             }
         }
@@ -931,8 +947,13 @@ fn receive_one(
 
 fn stored_output(jobs: &Jobs, request: &Request) -> Option<PathBuf> {
     let id = request.param("job")?;
-    let index = request.param("output")?.parse().ok()?;
-    jobs.path(id, &Target::Output(index))
+    let index = |name: &str| request.param(name).and_then(|raw| raw.parse().ok());
+    let target = match (index("input"), index("output")) {
+        (Some(input), _) => Target::Input(input),
+        (None, Some(output)) => Target::Output(output),
+        (None, None) => return None,
+    };
+    jobs.path(id, &target)
 }
 
 pub fn pages(
