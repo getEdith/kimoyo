@@ -109,12 +109,86 @@ pub fn decoder_of(codec: [u8; 4]) -> Option<&'static str> {
     (decoders!(matching_row))(codec)
 }
 
+const RECOGNISED: &[(&[u8; 4], &str)] = &[
+    (b"wvc1", "VC-1 (Windows Media Video 9 Advanced)"),
+    (b"wmva", "VC-1 (Windows Media Video 9 Advanced)"),
+    (b"wmv3", "VC-1 (Windows Media Video 9)"),
+    (b"wmv2", "Windows Media Video 8"),
+    (b"wmv1", "Windows Media Video 7"),
+    (b"mp41", "Microsoft MPEG-4 v1"),
+    (b"mpg4", "Microsoft MPEG-4 v1"),
+    (b"mp42", "Microsoft MPEG-4 v2"),
+    (b"mp43", "Microsoft MPEG-4 v3 (DivX 3)"),
+    (b"div3", "Microsoft MPEG-4 v3 (DivX 3)"),
+    (b"div4", "Microsoft MPEG-4 v3 (DivX 3)"),
+    (b"svq1", "Sorenson Video"),
+    (b"svq3", "Sorenson Video 3"),
+    (b"flv1", "Sorenson Spark (Flash Video)"),
+    (b"iv31", "Intel Indeo 3"),
+    (b"iv32", "Intel Indeo 3"),
+    (b"iv41", "Intel Indeo 4"),
+    (b"iv50", "Intel Indeo 5"),
+    (b"real", "RealVideo"),
+    (b"rv10", "RealVideo 1"),
+    (b"rv20", "RealVideo 2"),
+    (b"rv30", "RealVideo 3"),
+    (b"rv40", "RealVideo 4"),
+    (b"aprn", "Apple ProRes RAW"),
+    (b"aprh", "Apple ProRes RAW HQ"),
+    (b"vp30", "On2 VP3"),
+    (b"vp31", "On2 VP3"),
+    (b"vp50", "On2 VP5"),
+    (b"vp60", "On2 VP6"),
+    (b"vp61", "On2 VP6"),
+    (b"vp62", "On2 VP6"),
+    (b"vp6f", "On2 VP6 (Flash)"),
+    (b"vp70", "On2 VP7"),
+    (b"h261", "H.261"),
+    (b"avdn", "Avid DNxHD"),
+    (b"avdh", "Avid DNxHR"),
+    (b"mjp2", "Motion JPEG 2000"),
+    (b"dira", "Dirac"),
+    (b"drac", "Dirac"),
+    (b"vc-2", "VC-2 (Dirac Pro)"),
+    (b"smc ", "Apple Graphics (SMC)"),
+    (b"rpza", "Apple Video (Road Pizza)"),
+    (b"qdrw", "Apple QuickDraw"),
+    (b"8bps", "Apple Planar RGB"),
+    (b"tscc", "TechSmith Screen Capture"),
+    (b"zmbv", "Zip Motion Blocks Video (DOSBox)"),
+    (b"fsv1", "Flash Screen Video"),
+    (b"hfyu", "HuffYUV"),
+    (b"ffvh", "FFmpeg HuffYUV"),
+    (b"lags", "Lagarith"),
+    (b"mszh", "LCL (MSZH)"),
+    (b"zlib", "LCL (ZLIB)"),
+    (b"asv1", "ASUS V1"),
+    (b"asv2", "ASUS V2"),
+    (b"snow", "Snow"),
+    (b"cfhd", "GoPro CineForm"),
+    (b"hap1", "Hap"),
+    (b"hap5", "Hap Alpha"),
+    (b"hapy", "Hap Q"),
+    (b"avrn", "Avid Meridian"),
+    (b"tga ", "Targa"),
+    (b"gif ", "GIF"),
+    (b"tiff", "TIFF"),
+];
+
+pub fn recognised_name(codec: [u8; 4]) -> Option<&'static str> {
+    let lower = codec.map(|byte| byte.to_ascii_lowercase());
+    RECOGNISED
+        .iter()
+        .find(|(tag, _)| **tag == lower)
+        .map(|(_, name)| *name)
+}
+
 #[cfg(test)]
 mod tests {
     use std::io::Read as _;
     use std::path::Path;
 
-    use super::{DECODED, decoder_of};
+    use super::{DECODED, RECOGNISED, decoder_of, recognised_name};
 
     const ROWS: &[&str] = &decoders!(row_names);
     const SHORT: &str = decoders!(short_names);
@@ -181,5 +255,99 @@ mod tests {
         for row in ROWS {
             assert!(seen.contains(row), "no fixture decodes as {row}");
         }
+    }
+
+    #[test]
+    fn recognised_codecs_are_named_and_never_decodable() {
+        for (tag, name) in RECOGNISED {
+            assert!(decoder_of(**tag).is_none(), "{name} is also decodable");
+            let upper = tag.map(|byte| byte.to_ascii_uppercase());
+            assert_eq!(recognised_name(upper), Some(*name));
+            assert_eq!(recognised_name(**tag), Some(*name));
+        }
+        assert_eq!(recognised_name(*b"abcd"), None);
+    }
+
+    fn riff(kind: [u8; 4], body: &[u8]) -> Vec<u8> {
+        let mut out = kind.to_vec();
+        out.extend_from_slice(&u32::try_from(body.len()).unwrap().to_le_bytes());
+        out.extend_from_slice(body);
+        if body.len() % 2 == 1 {
+            out.push(0);
+        }
+        out
+    }
+
+    fn list(kind: [u8; 4], body: &[u8]) -> Vec<u8> {
+        let mut inner = kind.to_vec();
+        inner.extend_from_slice(body);
+        riff(*b"LIST", &inner)
+    }
+
+    fn vc1_avi(path: &Path) {
+        let (width, height) = (64u32, 48u32);
+        let mut avih = vec![0u8; 56];
+        avih[0..4].copy_from_slice(&66_666u32.to_le_bytes());
+        avih[16..20].copy_from_slice(&2u32.to_le_bytes());
+        avih[24..28].copy_from_slice(&1u32.to_le_bytes());
+        avih[32..36].copy_from_slice(&width.to_le_bytes());
+        avih[36..40].copy_from_slice(&height.to_le_bytes());
+        let mut strh = b"vidsWVC1".to_vec();
+        strh.extend_from_slice(&[0u8; 12]);
+        strh.extend_from_slice(&1u32.to_le_bytes());
+        strh.extend_from_slice(&15u32.to_le_bytes());
+        strh.extend_from_slice(&0u32.to_le_bytes());
+        strh.extend_from_slice(&2u32.to_le_bytes());
+        strh.extend_from_slice(&[0u8; 20]);
+        let mut strf = vec![0u8; 40];
+        strf[0..4].copy_from_slice(&40u32.to_le_bytes());
+        strf[4..8].copy_from_slice(&width.to_le_bytes());
+        strf[8..12].copy_from_slice(&height.to_le_bytes());
+        strf[12..14].copy_from_slice(&1u16.to_le_bytes());
+        strf[14..16].copy_from_slice(&24u16.to_le_bytes());
+        strf[16..20].copy_from_slice(b"WVC1");
+        let strl = list(
+            *b"strl",
+            &[riff(*b"strh", &strh), riff(*b"strf", &strf)].concat(),
+        );
+        let hdrl = list(*b"hdrl", &[riff(*b"avih", &avih), strl].concat());
+        let frame = vec![0x0fu8; 64];
+        let movi = list(
+            *b"movi",
+            &[riff(*b"00dc", &frame), riff(*b"00dc", &frame)].concat(),
+        );
+        let mut index = Vec::new();
+        for (number, offset) in [(0u32, 4u32), (1, 4 + 8 + 64)] {
+            index.extend_from_slice(b"00dc");
+            index.extend_from_slice(&(if number == 0 { 0x10u32 } else { 0 }).to_le_bytes());
+            index.extend_from_slice(&offset.to_le_bytes());
+            index.extend_from_slice(&64u32.to_le_bytes());
+        }
+        let mut body = b"AVI ".to_vec();
+        body.extend(hdrl);
+        body.extend(movi);
+        body.extend(riff(*b"idx1", &index));
+        std::fs::write(path, riff(*b"RIFF", &body)).unwrap();
+    }
+
+    #[test]
+    fn a_recognised_codec_is_named_in_the_refusal_and_the_inspector() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("vc1.avi");
+        vc1_avi(&path);
+        let movie = super::super::demux::open(&path).unwrap();
+        let track = movie.tracks.iter().find(|track| track.is_video()).unwrap();
+        assert_eq!(
+            super::super::mp4::codec_name(track.codec),
+            "VC-1 (Windows Media Video 9 Advanced)"
+        );
+        let error = super::super::h264::Clip::open(&path)
+            .err()
+            .unwrap()
+            .to_string();
+        assert!(
+            error.starts_with("the video is VC-1 (Windows Media Video 9 Advanced) (WVC1), which Kimoyo does not decode; Kimoyo decodes"),
+            "{error}"
+        );
     }
 }

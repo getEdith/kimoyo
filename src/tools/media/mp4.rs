@@ -1682,7 +1682,7 @@ pub fn codec_name(codec: Kind) -> &'static str {
         b"ulaw" => "mu-law",
         b"tmcd" => "Timecode",
         b"tx3g" | b"text" | b"wvtt" | b"c608" => "Text",
-        _ => "Unknown",
+        _ => super::codec_table::recognised_name(codec).unwrap_or("Unknown"),
     }
 }
 
