@@ -40,6 +40,29 @@ jobs:
           python3 scripts/build-wheels.py "$tag" release dist
           uvx --from twine twine check --strict dist/*.whl
           uvx --from "$(ls dist/*manylinux*x86_64*.whl)" kimoyo --version
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wheels
+          path: dist/*.whl
+      - name: Check that PyPI trusts this repository
+        id: publisher
+        run: |
+          token="$(curl -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=pypi" | jq -r .value)"
+          echo "::add-mask::$token"
+          response="$(curl -sS -X POST https://pypi.org/_/oidc/mint-token -H 'Content-Type: application/json' -d "{\"token\": \"$token\"}")"
+          if jq -e '.token' <<<"$response" > /dev/null; then
+            echo "trusted=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          codes="$(jq -r '[.errors[]?.code] | join(", ")' <<<"$response" 2>/dev/null)"
+          if [[ $codes == *invalid-publisher* ]]; then
+            echo "::warning::PyPI has no trusted publisher for $GITHUB_REPOSITORY, so the wheels were built and attached to this run but not uploaded; add this repository as a trusted publisher of kimoyo on pypi.org"
+            echo "trusted=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "::error::PyPI token exchange failed: ${codes:-no error code}"
+          exit 1
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086
+        if: steps.publisher.outputs.trusted == 'true' && github.ref == 'refs/heads/main'
         with:
           skip-existing: true
