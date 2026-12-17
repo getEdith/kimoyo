@@ -19,6 +19,8 @@ on:
         required: false
       SNAPCRAFT_STORE_CREDENTIALS:
         required: false
+      TAP_DISPATCH_TOKEN:
+        required: false
   workflow_dispatch:
     inputs:
       tag:
@@ -292,3 +294,33 @@ jobs:
             exit 0
           fi
           snapcraft upload --release=stable snaps/*.snap
+
+  taps:
+    name: Update the Homebrew tap and Scoop bucket
+    needs: assets
+    runs-on: ubuntu-latest
+    steps:
+      - name: Dispatch update.yml once the release carries kimoyo.rb and kimoyo.json
+        env:
+          GH_TOKEN: ${{ secrets.TAP_DISPATCH_TOKEN }}
+          RELEASE_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning::TAP_DISPATCH_TOKEN is not set; dispatch update.yml in pulkitxm/homebrew-tap and pulkitxm/scoop-bucket by hand"
+            exit 0
+          fi
+          assets="$(GH_TOKEN="$RELEASE_TOKEN" gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')"
+          for asset in kimoyo.rb kimoyo.json; do
+            if ! grep -qx "$asset" <<<"$assets"; then
+              echo "::warning::$TAG has no $asset, so the tap and bucket were not dispatched"
+              exit 0
+            fi
+          done
+          for repo in pulkitxm/homebrew-tap pulkitxm/scoop-bucket; do
+            if gh workflow run update.yml --repo "$repo" --ref main; then
+              echo "dispatched update.yml in $repo for $TAG"
+            else
+              echo "::warning::$repo refused the update.yml dispatch for $TAG; run it by hand"
+            fi
+          done
