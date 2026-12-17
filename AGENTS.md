@@ -99,7 +99,10 @@ Release workflow bumps the patch version in `Cargo.toml`, `Cargo.lock`,
 publishes every channel. Label the PR `release:minor` or
 `release:major` for a bigger bump. A version already set in `Cargo.toml` that
 has no tag yet is released as is. Rebuild an existing tag with the workflow's
-manual run.
+manual run. Both macOS binaries build on an Intel runner (`macos-15-intel`),
+with Apple silicon cross-compiled, because arm64 runners are often
+unavailable for hours. A pull request that changes `release.yml` runs the
+build jobs and publishes nothing.
 
 The Release workflow does not push the Homebrew formula or the Scoop
 manifest. Once `kimoyo.rb` and `kimoyo.json` are on the release, the Packages

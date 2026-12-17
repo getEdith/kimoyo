@@ -19,6 +19,9 @@ on:
       - '!deny.toml'
       - '!rustfmt.toml'
       - '!taplo.toml'
+  pull_request:
+    paths:
+      - '.github/workflows/release.yml'
   workflow_dispatch:
     inputs:
       tag:
@@ -29,7 +32,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: release
+  group: ${{ github.event_name == 'pull_request' && format('release-{0}', github.ref) || 'release' }}
   cancel-in-progress: false
 
 jobs:
@@ -91,22 +94,22 @@ jobs:
   build:
     name: Build ${{ matrix.asset }}
     needs: version
-    if: needs.version.outputs.tag != ''
+    if: needs.version.outputs.tag != '' || github.event_name == 'pull_request'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: macos-latest
-            target: aarch64-apple-darwin,x86_64-apple-darwin
-            asset: kimoyo-macos-aarch64,kimoyo-macos-x86_64
+          - os: macos-15-intel
+            target: x86_64-apple-darwin,aarch64-apple-darwin
+            asset: kimoyo-macos-x86_64,kimoyo-macos-aarch64
           - { os: ubuntu-latest, target: x86_64-unknown-linux-musl, asset: kimoyo-linux-x86_64 }
           - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl, asset: kimoyo-linux-aarch64 }
           - { os: windows-latest, target: x86_64-pc-windows-msvc, asset: kimoyo-windows-x86_64.exe }
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
-          ref: ${{ needs.version.outputs.tag }}
+          ref: ${{ needs.version.outputs.tag || github.sha }}
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
         with:
@@ -150,6 +153,7 @@ jobs:
   release:
     name: Publish GitHub release
     needs: [version, build]
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       contents: write
