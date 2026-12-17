@@ -331,6 +331,13 @@ pub struct Encoder {
     pending_aq_probe: Option<YuvFrame>,
 
     la_queue: Vec<YuvFrame>,
+    b_queue: Vec<(u64, YuvFrame)>,
+    b_prev_src: Option<YuvFrame>,
+    b_screen: bool,
+    next_display: u64,
+    current_display: u64,
+    output_order: Vec<u64>,
+    last_qp: u8,
 
     since_idr: u32,
 
@@ -526,6 +533,9 @@ impl Encoder {
                 "B-frames require Main or High profile",
             ));
         }
+        if cfg.bframes > 0 {
+            cfg.num_ref_frames = cfg.num_ref_frames.max(2);
+        }
         if cfg.chroma != ChromaFormat::Yuv420 {
             return Err(EncodeError::Unsupported("only 4:2:0 chroma"));
         }
@@ -558,6 +568,13 @@ impl Encoder {
             pending_qpo: None,
             pending_aq_probe: None,
             la_queue: Vec::new(),
+            b_queue: Vec::new(),
+            b_prev_src: None,
+            b_screen: false,
+            next_display: 0,
+            current_display: 0,
+            output_order: Vec::new(),
+            last_qp: 0,
             since_idr: 0,
             force_idr: false,
             keyframe_requested: false,
@@ -712,6 +729,11 @@ impl Encoder {
 
     fn try_encode_inner(&mut self, frame: &YuvPlanes<'_>) -> Result<Vec<u8>, EncodeError> {
         if !self.lookahead_active() {
+            if self.cfg.bframes > 0 {
+                return self.queue_b(frame);
+            }
+            self.current_display = self.next_display;
+            self.next_display += 1;
             return self.encode_direct(frame);
         }
         if frame.width != self.cfg.width || frame.height != self.cfg.height || !frame.is_valid() {
@@ -741,6 +763,8 @@ impl Encoder {
             if let Some(o) = offs.get(i) {
                 self.pending_qpo = Some(o.clone());
             }
+            self.current_display = self.next_display;
+            self.next_display += 1;
             out.extend_from_slice(&self.encode_direct(&f.as_planes())?);
         }
         Ok(out)
@@ -752,10 +776,145 @@ impl Encoder {
     }
 
     pub fn try_flush(&mut self) -> Result<Vec<u8>, EncodeError> {
+        if !self.b_queue.is_empty() {
+            let queue = core::mem::take(&mut self.b_queue);
+            return self.encode_queue_as_p(queue);
+        }
         if self.la_queue.is_empty() {
             return Ok(Vec::new());
         }
         self.emit_lookahead_gop()
+    }
+
+    pub fn take_output_order(&mut self) -> Vec<u64> {
+        core::mem::take(&mut self.output_order)
+    }
+
+    fn queue_b(&mut self, frame: &YuvPlanes<'_>) -> Result<Vec<u8>, EncodeError> {
+        if frame.width != self.cfg.width || frame.height != self.cfg.height || !frame.is_valid() {
+            return Err(EncodeError::FrameMismatch);
+        }
+        let display = self.next_display;
+        self.next_display += 1;
+        let gop = self.cfg.gop_size.max(1);
+        let pending = self.b_queue.len() as u32;
+        let starts_gop = self.force_idr
+            || (pending == 0 && (self.since_idr == 0 || self.since_idr >= gop))
+            || self.since_idr + pending >= gop;
+        if starts_gop {
+            self.b_screen = false;
+            let queue = core::mem::take(&mut self.b_queue);
+            let mut out = self.encode_queue_as_p(queue)?;
+            self.current_display = display;
+            out.extend_from_slice(&self.encode_direct(frame)?);
+            self.b_prev_src = Some(frame.to_frame());
+            return Ok(out);
+        }
+        if self.b_queue.is_empty() && !self.b_screen && self.looks_like_screen(frame) {
+            self.b_screen = true;
+            self.b_prev_src = None;
+        }
+        if self.b_screen {
+            self.current_display = display;
+            return self.encode_direct(frame);
+        }
+        self.b_queue.push((display, frame.to_frame()));
+        if self.b_queue.len() as u32 > self.cfg.bframes {
+            return self.emit_minigop();
+        }
+        Ok(Vec::new())
+    }
+
+    fn encode_queue_as_p(&mut self, queue: Vec<(u64, YuvFrame)>) -> Result<Vec<u8>, EncodeError> {
+        let mut out = Vec::new();
+        for (display, frame) in queue {
+            self.current_display = display;
+            out.extend_from_slice(&self.encode_direct(&frame.as_planes())?);
+            self.b_prev_src = Some(frame);
+        }
+        Ok(out)
+    }
+
+    fn looks_like_screen(&self, frame: &YuvPlanes<'_>) -> bool {
+        let Some(prev) = self.b_prev_src.as_ref() else {
+            return false;
+        };
+        let before = mbtree::coded_luma(&self.cfg, &prev.as_planes());
+        let first = mbtree::coded_luma(&self.cfg, frame);
+        signals::FrameSignals::new(
+            &first,
+            self.cfg.mb_width() * 16,
+            self.cfg.mb_width(),
+            self.cfg.mb_height(),
+            Some(&before),
+        )
+        .is_screen()
+    }
+
+    fn minigop_favours_b(&self, queue: &[(u64, YuvFrame)]) -> bool {
+        let Some(prev) = self.b_prev_src.as_ref() else {
+            return false;
+        };
+        let mut frames: Vec<YuvFrame> = Vec::with_capacity(queue.len() + 1);
+        frames.push(prev.clone());
+        frames.extend(queue.iter().map(|(_, f)| f.clone()));
+        let mean = |f: &YuvFrame| -> f64 {
+            let mut sum = 0u64;
+            let mut i = 0;
+            while i < f.y.len() {
+                sum += u64::from(f.y[i]);
+                i += 64;
+            }
+            sum as f64 / f.y.len().div_ceil(64).max(1) as f64
+        };
+        let flash = frames
+            .windows(2)
+            .any(|pair| (mean(&pair[0]) - mean(&pair[1])).abs() > 2.5);
+        !flash
+            && gop_bi_residual(&frames, self.cfg.width, self.cfg.height, 1)
+                < STREAMING_B_RESIDUAL_LIMIT
+    }
+
+    fn emit_minigop(&mut self) -> Result<Vec<u8>, EncodeError> {
+        let queue = core::mem::take(&mut self.b_queue);
+        if queue.len() < 2 || !self.minigop_favours_b(&queue) {
+            return self.encode_queue_as_p(queue);
+        }
+        let last = queue.len() - 1;
+        let first_offset = self.gop_index;
+        let anchor_offset = first_offset + last as u32;
+        let (anchor_display, anchor) = &queue[last];
+        self.gop_index = anchor_offset;
+        self.current_display = *anchor_display;
+        let mut out = self.encode_direct(&anchor.as_planes())?;
+        let b_qp_offset =
+            i32::from(self.last_qp) - i32::from(self.cfg.qp) + self.cfg.bframe_qp_offset;
+        let frame_num = self.next_frame_num;
+        for (k, (display, frame)) in queue[..last].iter().enumerate() {
+            let poc = 2 * (first_offset + k as u32) as i32;
+            let (au, _) = code_picture(
+                &self.cfg,
+                &self.sps,
+                &self.pps,
+                &frame.as_planes(),
+                false,
+                true,
+                false,
+                poc,
+                frame_num,
+                &self.refs,
+                0,
+                b_qp_offset,
+                &[],
+                None,
+            );
+            out.extend_from_slice(&au);
+            self.output_order.push(*display);
+            self.since_idr += 1;
+        }
+        self.gop_index = anchor_offset + 1;
+        self.b_prev_src = queue.into_iter().next_back().map(|(_, f)| f);
+        Ok(out)
     }
 
     fn encode_direct(&mut self, frame: &YuvPlanes<'_>) -> Result<Vec<u8>, EncodeError> {
@@ -772,12 +931,6 @@ impl Encoder {
         let _g = rusty_h264_common::prof::scope(rusty_h264_common::prof::Stage::Total);
         if frame.width != self.cfg.width || frame.height != self.cfg.height || !frame.is_valid() {
             return Err(EncodeError::FrameMismatch);
-        }
-
-        if self.cfg.bframes > 0 {
-            return Err(EncodeError::Unsupported(
-                "B-frames need encode_all (lookahead)",
-            ));
         }
 
         let forced = core::mem::take(&mut self.force_idr);
@@ -816,6 +969,7 @@ impl Encoder {
             }
             (None, None) => self.cfg.qp,
         };
+        self.last_qp = qp;
 
         let mut w = core::mem::take(&mut self.bw);
         w.clear();
@@ -930,6 +1084,7 @@ impl Encoder {
         self.next_frame_num = (self.next_frame_num + 1) % 16;
 
         self.since_idr = if is_idr { 1 } else { self.since_idr + 1 };
+        self.output_order.push(self.current_display);
         if self.cfg.gop_size > 1 && self.since_idr >= self.cfg.gop_size {
             self.pending_aq_probe = Some(frame.to_frame());
         }
@@ -1481,6 +1636,7 @@ fn code_picture(
 }
 
 const BI_THRESH: f64 = 4.0;
+const STREAMING_B_RESIDUAL_LIMIT: f64 = 4.0;
 
 const B_GAP_THRESH: f64 = 8.2;
 
