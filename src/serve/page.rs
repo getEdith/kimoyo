@@ -686,7 +686,7 @@ pub fn result(text: &str, data: &Value, files: &[Value], job: Option<&str>) -> S
         }
     }
     let main = data.get("result").and_then(Value::as_str);
-    let details = details(data);
+    let details = details(data, !files.is_empty());
     if let Some(main) = main {
         html.push_str(&copy_block(main, "text-out"));
     } else if files.is_empty() && details.is_empty() {
@@ -770,13 +770,7 @@ fn copy_block(text: &str, class: &str) -> String {
     )
 }
 
-fn lists_paths(value: &Value) -> bool {
-    value
-        .as_array()
-        .is_none_or(|items| items.iter().all(Value::is_string))
-}
-
-fn details(data: &Value) -> String {
+fn details(data: &Value, has_outputs: bool) -> String {
     let Some(object) = data.as_object() else {
         return String::new();
     };
@@ -784,7 +778,7 @@ fn details(data: &Value) -> String {
         object.iter().filter(|(key, value)| {
             !value.is_null()
                 && (!QUIET_KEYS.contains(&key.as_str())
-                    || (key.as_str() == "files" && !lists_paths(value)))
+                    || (key.as_str() == "files" && !has_outputs))
         }),
         |(key, value)| {
             format!(
