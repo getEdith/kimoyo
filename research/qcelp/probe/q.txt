@@ -1,0 +1,1 @@
+half lspv=56,89,126,17,13 cbgain=8 cbindex=0 plag=24 pgain=1 x=12
