@@ -9,7 +9,7 @@ mod dev;
 pub mod example_tests;
 mod files;
 pub mod fonts;
-mod image;
+pub(crate) mod image;
 mod media;
 mod pdf;
 pub mod preview;

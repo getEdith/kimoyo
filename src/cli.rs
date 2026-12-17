@@ -270,7 +270,7 @@ fn value_of(param: &Param, matches: &ArgMatches, id: &str) -> Result<Option<Valu
     })
 }
 
-fn collect(found: &Found, matches: &ArgMatches) -> Result<Map<String, Value>> {
+fn collect(found: &Found, matches: &ArgMatches, stdin: bool) -> Result<Map<String, Value>> {
     let mut map = Map::new();
     for param in found.tool.params {
         let id = param.name;
@@ -294,7 +294,7 @@ fn collect(found: &Found, matches: &ArgMatches) -> Result<Map<String, Value>> {
         .find(|param| param.accepts_file() && param.positional)
     {
         let given = map.contains_key(param.name) || map.contains_key(&param.file_key());
-        if !given && !io::stdin().is_terminal() {
+        if stdin && !given && !io::stdin().is_terminal() {
             let mut text = String::new();
             io::stdin()
                 .read_to_string(&mut text)
@@ -407,6 +407,27 @@ fn child_call(name: &str) -> Result<()> {
         }),
     };
     print(&serde_json::to_string(&reply)?)
+}
+
+pub fn invoke(tool: &str, args: &[OsString]) -> Result<Value> {
+    let found = registry::find(tool).ok_or_else(|| unknown(tool))?;
+    let argv: Vec<OsString> = [OsString::from("kimoyo"), OsString::from(tool)]
+        .into_iter()
+        .chain(args.iter().cloned())
+        .collect();
+    let matches = root_for(&argv)
+        .try_get_matches_from(argv)
+        .map_err(|error| anyhow::Error::new(Invalid(error.render().to_string())))?;
+    let sub = matches
+        .subcommand_matches(tool)
+        .ok_or_else(|| unknown(tool))?;
+    let map = collect(&found, sub, false)?;
+    Ok(run_tool(&found, map)?.data)
+}
+
+pub fn call(tool: &str, map: Map<String, Value>) -> Result<Output> {
+    let found = registry::find(tool).ok_or_else(|| unknown(tool))?;
+    run_tool(&found, map)
 }
 
 pub fn run_tool(found: &Found, map: Map<String, Value>) -> Result<Output> {
@@ -650,7 +671,7 @@ fn dispatch(matches: &ArgMatches) -> Result<()> {
         ),
         tool_name => {
             let found = registry::find(tool_name).ok_or_else(|| unknown(tool_name))?;
-            let map = collect(&found, sub)?;
+            let map = collect(&found, sub, true)?;
             let output = run_tool(&found, map)?;
             if json {
                 print_json(&output.data)
