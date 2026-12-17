@@ -532,6 +532,9 @@ impl Encoder {
                 "B-frames require Main or High profile",
             ));
         }
+        if cfg.bframes > 0 {
+            cfg.num_ref_frames = cfg.num_ref_frames.max(2);
+        }
         if cfg.chroma != ChromaFormat::Yuv420 {
             return Err(EncodeError::Unsupported("only 4:2:0 chroma"));
         }
@@ -868,13 +871,13 @@ impl Encoder {
         self.gop_index = anchor_offset;
         self.current_display = *anchor_display;
         let mut out = self.encode_direct(&anchor.as_planes())?;
-        let mut bcfg = self.cfg.clone();
-        bcfg.qp = self.last_qp;
+        let b_qp_offset =
+            i32::from(self.last_qp) - i32::from(self.cfg.qp) + self.cfg.bframe_qp_offset;
         let frame_num = self.next_frame_num;
         for (k, (display, frame)) in queue[..last].iter().enumerate() {
             let poc = 2 * (first_offset + k as u32) as i32;
             let (au, _) = code_picture(
-                &bcfg,
+                &self.cfg,
                 &self.sps,
                 &self.pps,
                 &frame.as_planes(),
@@ -885,7 +888,7 @@ impl Encoder {
                 frame_num,
                 &self.refs,
                 0,
-                self.cfg.bframe_qp_offset,
+                b_qp_offset,
                 &[],
                 None,
             );

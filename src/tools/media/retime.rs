@@ -345,10 +345,18 @@ fn video_reverse(args: &Args) -> Result<Output> {
         )
     })?;
     segments.reverse();
+    let rank: std::collections::HashMap<usize, usize> = clip
+        .order
+        .iter()
+        .enumerate()
+        .map(|(rank, &sample)| (sample, rank))
+        .collect();
     let mut ascending = clip.order.iter();
     for segment in &mut segments {
         let mut shown: Vec<usize> = (0..segment.samples.len()).collect();
-        shown.sort_by_key(|&position| std::cmp::Reverse(segment.samples[position].2));
+        shown.sort_by_key(|&position| {
+            std::cmp::Reverse(rank.get(&segment.samples[position].2).copied())
+        });
         for position in shown {
             segment.samples[position].2 = *ascending
                 .next()
