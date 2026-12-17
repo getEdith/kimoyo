@@ -1,6 +1,6 @@
 {
   "name": "kimoyo",
-  "version": "0.6.53",
+  "version": "0.6.54",
   "description": "Hundreds of file, image, PDF, audio, data and developer tools in one small native binary, with a built-in MCP server for AI agents",
   "keywords": [
     "cli",
@@ -37,10 +37,10 @@
     "node": ">=18"
   },
   "optionalDependencies": {
-    "kimoyo-darwin-arm64": "0.6.53",
-    "kimoyo-darwin-x64": "0.6.53",
-    "kimoyo-linux-arm64": "0.6.53",
-    "kimoyo-linux-x64": "0.6.53",
-    "kimoyo-win32-x64": "0.6.53"
+    "kimoyo-darwin-arm64": "0.6.54",
+    "kimoyo-darwin-x64": "0.6.54",
+    "kimoyo-linux-arm64": "0.6.54",
+    "kimoyo-linux-x64": "0.6.54",
+    "kimoyo-win32-x64": "0.6.54"
   }
 }
