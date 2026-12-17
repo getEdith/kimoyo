@@ -104,6 +104,13 @@ with Apple silicon cross-compiled, because arm64 runners are often
 unavailable for hours. A pull request that changes `release.yml` runs the
 build jobs and publishes nothing.
 
+The crate is also a library (`src/lib.rs`, public API in `src/api.rs`,
+documented in `docs/library.md`). A pull request that changes that public API
+in a way that breaks callers (removing or renaming a function, type, field or
+variant, or changing a signature) takes the `release:minor` label, so the
+release raises the minor version as semver requires below 1.0. Adding
+functions or tools needs no label.
+
 The Release workflow does not push the Homebrew formula or the Scoop
 manifest. Once `kimoyo.rb` and `kimoyo.json` are on the release, the Packages
 workflow dispatches `update.yml` in `pulkitxm/homebrew-tap` and
