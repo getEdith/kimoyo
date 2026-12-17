@@ -86,9 +86,6 @@ pub fn save(
     request: &Request,
     reader: &mut BufReader<TcpStream>,
 ) -> Result<Response> {
-    if request.length > spec::FILE_MAX {
-        return Err(spec::invalid("files larger than 2 GB are not supported"));
-    }
     let folder = downloads()?;
     fs::create_dir_all(&folder)
         .with_context(|| format!("failed to create {}", folder.display()))?;
@@ -118,6 +115,37 @@ pub fn save(
     ))
 }
 
+pub fn save_file(saved: &Saved, source: &Path, name: &str) -> Result<PathBuf> {
+    let folder = downloads()?;
+    fs::create_dir_all(&folder)
+        .with_context(|| format!("failed to create {}", folder.display()))?;
+    let (path, file) = create_unique(&folder, &clean_name(name))?;
+    drop(file);
+    if let Err(error) = fs::copy(source, &path) {
+        drop(fs::remove_file(&path));
+        return Err(error).with_context(|| format!("failed to save {}", path.display()));
+    }
+    saved.remember(path.clone());
+    Ok(path)
+}
+
+pub fn show(path: &Path) -> Result<()> {
+    if !path.exists() {
+        return Err(spec::invalid(format!(
+            "{} has been moved or deleted",
+            path.display()
+        )));
+    }
+    let mut child = reveal_command(path)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .context("failed to open the file manager")?;
+    drop(thread::spawn(move || child.wait()));
+    Ok(())
+}
+
 pub fn reveal(
     saved: &Saved,
     request: &Request,
@@ -134,19 +162,7 @@ pub fn reveal(
             "only files saved from this page can be shown",
         ));
     }
-    if !path.is_file() {
-        return Err(spec::invalid(format!(
-            "{} has been moved or deleted",
-            path.display()
-        )));
-    }
-    let mut child = reveal_command(&path)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .context("failed to open the file manager")?;
-    drop(thread::spawn(move || child.wait()));
+    show(&path)?;
     Ok(Response::json(200, &json!({ "revealed": true })))
 }
 

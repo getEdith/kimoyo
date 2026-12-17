@@ -107,9 +107,11 @@ pub struct Frame<'a> {
     pub query: &'a str,
     pub current: Option<(Category, &'a str)>,
     pub page: &'a str,
+    pub running: usize,
 }
 
 const HOME_ICON: &str = "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 11 12 4l8 7v9h-5v-6H9v6H4z\"/></svg>";
+pub const JOBS_ICON: &str = "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M3 9h18M8 13h8M8 16h5\"/></svg>";
 const API_ICON: &str =
     "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"m8 7-5 5 5 5M16 7l5 5-5 5\"/></svg>";
 const MENU_ICON: &str =
@@ -154,7 +156,9 @@ fn nav(frame: &Frame<'_>) -> String {
         "<aside class=\"nav\" aria-label=\"Tools\"><div class=\"nav-top\"><a class=\"brand\" href=\"/\" aria-label=\"Kimoyo home\">{LOGO}<span>kimoyo</span></a>\
          <button type=\"button\" class=\"icon-button\" data-nav-toggle aria-label=\"Collapse the sidebar\" title=\"Collapse the sidebar\">{COLLAPSE_ICON}</button></div>\
          <form class=\"search\" action=\"/\" role=\"search\">{SEARCH_ICON}<input id=\"q\" name=\"q\" type=\"search\" value=\"{query}\" placeholder=\"Search tools\" autocomplete=\"off\" spellcheck=\"false\" aria-label=\"Search tools\"><kbd>/</kbd></form>\
-         <nav class=\"nav-links\"><a href=\"/\"{home}>{HOME_ICON}<span>Home</span></a><a href=\"/api\"{api}>{API_ICON}<span>API</span></a></nav>\
+         <nav class=\"nav-links\"><a href=\"/\"{home}>{HOME_ICON}<span>Home</span></a>\
+         <a href=\"/jobs\"{jobs}>{JOBS_ICON}<span>Jobs</span><span class=\"badge\" data-running-badge{badge_hidden}>{running}</span></a>\
+         <a href=\"/api\"{api}>{API_ICON}<span>API</span></a></nav>\
          <p class=\"nav-label\">Tools</p><div class=\"cats\">{groups}</div>\
          <div class=\"nav-foot\"><span class=\"local\"><i></i>Runs on this computer</span>\
          <button class=\"theme icon-button\" type=\"button\" data-theme-toggle aria-label=\"Switch theme\" title=\"Switch theme\">{THEME_ICONS}</button></div></aside>",
@@ -169,6 +173,13 @@ fn nav(frame: &Frame<'_>) -> String {
         } else {
             ""
         },
+        jobs = if matches!(frame.page, "jobs" | "job") {
+            " aria-current=\"page\""
+        } else {
+            ""
+        },
+        running = frame.running,
+        badge_hidden = if frame.running == 0 { " hidden" } else { "" },
     )
 }
 
@@ -634,7 +645,21 @@ const MODIFIER: &str = if cfg!(target_os = "macos") {
     "Ctrl+"
 };
 
-pub fn result(text: &str, data: &Value, files: &[Value]) -> String {
+fn link(job: Option<&str>, index: u64, preview: bool, attribute: &str) -> String {
+    let suffix = if preview { "/preview" } else { "" };
+    match job {
+        Some(id) => format!(
+            "{attribute}=\"/api/jobs/{}/outputs/{index}{suffix}\"",
+            esc(id)
+        ),
+        None => format!(
+            "data-{attribute}=\"{}:{index}\"",
+            if preview { "preview" } else { "file" }
+        ),
+    }
+}
+
+pub fn result(text: &str, data: &Value, files: &[Value], job: Option<&str>) -> String {
     let heading = match files.len() {
         0 => "Done".to_owned(),
         1 => "Your file is ready".to_owned(),
@@ -670,15 +695,15 @@ pub fn result(text: &str, data: &Value, files: &[Value]) -> String {
             let kind = text_of(file, "view");
             let index = index_of(file);
             let source = if kind == "image" {
-                Some(format!("file:{index}"))
+                Some(link(job, index, false, "src"))
             } else {
                 file.get("preview")
-                    .is_some_and(Value::is_object)
-                    .then(|| format!("preview:{index}"))
+                    .is_some_and(|preview| !preview.is_null())
+                    .then(|| link(job, index, true, "src"))
             };
             let inner = source.map_or_else(
                 || esc(&extension_badge(&name)),
-                |source| format!("<img data-src=\"{source}\" alt=\"\" loading=\"lazy\">"),
+                |source| format!("<img {source} alt=\"\" loading=\"lazy\">"),
             );
             let (thumb, button) = if kind.is_empty() {
                 (format!("<div class=\"thumb\">{inner}</div>"), String::new())
@@ -698,10 +723,11 @@ pub fn result(text: &str, data: &Value, files: &[Value]) -> String {
                  <button type=\"button\" class=\"btn ghost\" data-copy-file=\"{index}\" title=\"Copy ({MODIFIER}C)\">Copy</button>\
                  <button type=\"button\" class=\"btn ghost\" data-save=\"{index}\" title=\"Save to Downloads ({MODIFIER}S)\">Save to Downloads</button>\
                  <button type=\"button\" class=\"btn ghost\" data-reveal-file hidden>{}</button>\
-                 <a class=\"btn cta\" data-href=\"file:{index}\" download=\"{}\">Download</a></div>",
+                 <a class=\"btn cta\" {} download=\"{}\">Download</a></div>",
                 esc(&name),
                 human_bytes(file.get("size").and_then(Value::as_u64).unwrap_or_default()),
                 super::save::REVEAL_LABEL,
+                link(job, index, false, "href"),
                 esc(&name)
             ));
         }
