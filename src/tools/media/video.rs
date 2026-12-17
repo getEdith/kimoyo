@@ -633,9 +633,7 @@ fn video_rotate(args: &Args) -> Result<Output> {
         "vertical" => [1, 0, 0, -1],
         _ => [1, 0, 0, 1],
     };
-    let ext = input_ext(&input);
-    let path = video_target(args, &input, "rotated", &ext, &VIDEO_EXTS)?;
-    let mut patches = Vec::new();
+    let mut matrices = Vec::new();
     let mut final_rotation = 0;
     let mut mirrored = false;
     for track in &videos {
@@ -672,21 +670,40 @@ fn video_rotate(args: &Args) -> Result<Output> {
             (ty * 65_536.0).round() as i32,
             0x4000_0000,
         ];
-        let tkhd = track
-            .node
-            .child(*b"tkhd")
-            .ok_or_else(|| super::common::unsupported("damaged video track"))?;
-        let moov_start = movie.moov_start.ok_or_else(|| {
-            super::common::unsupported(
-                "the movie's index is compressed (an old QuickTime cmov), so it cannot be changed in place; rewrite it with video-remux first",
-            )
-        })?;
-        let offset = moov_start + tkhd.start as u64 + mp4::matrix_offset(tkhd) as u64;
-        patches.push((offset, mp4::matrix_bytes(&matrix)));
+        matrices.push((track.id, matrix));
         let mut probe = (*track).clone();
         probe.matrix = matrix;
         final_rotation = probe.rotation();
         mirrored = probe.mirrored();
+    }
+    let data = json!({ "rotation": final_rotation, "mirrored": mirrored, "re_encoded": false });
+    let Some(moov_start) = movie.moov_start else {
+        let ext = args
+            .opt_path("output")
+            .and_then(|path| {
+                path.extension()
+                    .map(|ext| ext.to_string_lossy().to_ascii_lowercase())
+            })
+            .or_else(|| (input_ext(&input) == "mov").then(|| "mov".to_owned()))
+            .unwrap_or_else(|| "mp4".to_owned());
+        let path = video_target(args, &input, "rotated", &ext, &super::remux::OUTPUTS)?;
+        super::remux::copy_into(&input, &movie, &path, ext == "mov", &|out| {
+            set_matrix(out, &matrices);
+        })?;
+        return Ok(Output::written(&[path], data));
+    };
+    let ext = input_ext(&input);
+    let path = video_target(args, &input, "rotated", &ext, &VIDEO_EXTS)?;
+    let mut patches = Vec::new();
+    for track in &videos {
+        let tkhd = track
+            .node
+            .child(*b"tkhd")
+            .ok_or_else(|| super::common::unsupported("damaged video track"))?;
+        if let Some((_, matrix)) = matrices.iter().find(|(id, _)| *id == track.id) {
+            let offset = moov_start + tkhd.start as u64 + mp4::matrix_offset(tkhd) as u64;
+            patches.push((offset, mp4::matrix_bytes(matrix)));
+        }
     }
     if let Some(parent) = path
         .parent()
@@ -709,10 +726,32 @@ fn video_rotate(args: &Args) -> Result<Output> {
         drop(fs::remove_file(&path));
         return Err(error.context(format!("failed to write {}", path.display())));
     }
-    Ok(Output::written(
-        &[path],
-        json!({ "rotation": final_rotation, "mirrored": mirrored, "re_encoded": false }),
-    ))
+    Ok(Output::written(&[path], data))
+}
+
+fn set_matrix(out: &mut OutTrack, matrices: &[(u32, [i32; 9])]) {
+    let Some(tkhd) = out.node.child_mut(*b"tkhd") else {
+        return;
+    };
+    let at = if tkhd.payload.first() == Some(&1) {
+        20
+    } else {
+        12
+    };
+    let Some(id) = tkhd
+        .payload
+        .get(at..at + 4)
+        .map(|bytes| u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
+    else {
+        return;
+    };
+    let Some((_, matrix)) = matrices.iter().find(|(track, _)| *track == id) else {
+        return;
+    };
+    let offset = mp4::matrix_offset(tkhd);
+    if let Some(slot) = tkhd.payload.get_mut(offset..offset + 36) {
+        slot.copy_from_slice(&mp4::matrix_bytes(matrix));
+    }
 }
 
 struct Timing {

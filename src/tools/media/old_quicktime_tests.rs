@@ -119,14 +119,26 @@ fn a_compressed_index_is_rewritten_plain_and_never_patched_in_place() {
     let packed = dir.path().join("cmov.mov");
     compressed_index(&plain, &packed, *b"zlib", false);
     let before = fs::read(&packed).unwrap();
+    let target = dir.path().join("r.mov");
     let rotated = run(
         "video-rotate",
-        json!({"input": packed.display().to_string(), "rotate": "90", "output": dir.path().join("r.mov").display().to_string()}),
-    );
-    let error = rotated.unwrap_err();
-    assert!(error.downcast_ref::<Unsupported>().is_some(), "{error:#}");
-    assert!(error.to_string().contains("video-remux"), "{error}");
-    assert!(!dir.path().join("r.mov").exists());
+        json!({"input": packed.display().to_string(), "rotate": "90", "output": target.display().to_string()}),
+    )
+    .unwrap();
+    assert_eq!(rotated.data["rotation"], json!(90));
+    let turned = mp4::read(&target).unwrap();
+    assert!(turned.moov_start.is_some());
+    assert_eq!(turned.tracks[0].rotation(), 90);
+    let source = mp4::read(&plain).unwrap();
+    let stored = |path: &Path, movie: &mp4::Movie| -> Vec<Vec<u8>> {
+        let data = fs::read(path).unwrap();
+        movie.tracks[0]
+            .samples
+            .iter()
+            .map(|sample| data[sample.offset as usize..][..sample.size as usize].to_vec())
+            .collect()
+    };
+    assert_eq!(stored(&target, &turned), stored(&plain, &source));
     let out = dir.path().join("plain.mov");
     run(
         "video-remux",

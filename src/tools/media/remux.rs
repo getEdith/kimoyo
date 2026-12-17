@@ -18,7 +18,7 @@ use crate::registry::{Category, Tool, alias, example};
 use crate::spec::Args;
 use crate::{aliases, examples, params};
 
-const OUTPUTS: [&str; 2] = ["mp4", "mov"];
+pub(super) const OUTPUTS: [&str; 2] = ["mp4", "mov"];
 
 pub fn tools() -> Vec<Tool> {
     vec![
@@ -285,44 +285,8 @@ fn video_remux(args: &Args) -> Result<Output> {
         })
         .filter(|ext| OUTPUTS.contains(&ext.as_str()))
         .unwrap_or_else(|| "mp4".to_owned());
-    let mov = ext == "mov";
     let target = video_target(args, &input, "remuxed", &ext, &OUTPUTS)?;
-    let ftyp = if mov {
-        mp4::ftyp_box(*b"qt  ", &[b"qt  "])
-    } else {
-        mp4::ftyp_box(*b"isom", &[b"isom", b"iso2", b"avc1", b"mp41"])
-    };
-    let mut dropped = Vec::new();
-    let outs: Vec<OutTrack> = if movie.tracks.iter().any(|track| track.scattered.is_some()) {
-        let spool = Temp::near(&target);
-        let (kept, skipped) = rewrapped(&input, &movie, mov, &spool)?;
-        dropped = skipped;
-        let outs: Vec<OutTrack> = kept
-            .iter()
-            .map(|track| {
-                let mut out = OutTrack::from_track(track);
-                for sample in &mut out.samples {
-                    sample.offset = mp4::from_source(1, sample.offset);
-                }
-                out
-            })
-            .collect();
-        let mut copyable = movie.clone();
-        for track in &mut copyable.tracks {
-            track.copyable = true;
-        }
-        remux(&[&input, &spool.0], &target, &copyable, ftyp, &outs, &[])?;
-        outs
-    } else {
-        let outs: Vec<OutTrack> = movie
-            .tracks
-            .iter()
-            .filter(|track| track.is_video() || track.is_audio())
-            .map(OutTrack::from_track)
-            .collect();
-        remux(&[&input], &target, &movie, ftyp, &outs, &[])?;
-        outs
-    };
+    let (outs, dropped) = copy_into(&input, &movie, &target, ext == "mov", &|_| {})?;
     Ok(Output::written(
         &[target],
         json!({
@@ -332,4 +296,51 @@ fn video_remux(args: &Args) -> Result<Output> {
             "audio_dropped": dropped,
         }),
     ))
+}
+
+pub(super) fn copy_into(
+    input: &Path,
+    movie: &Movie,
+    target: &Path,
+    mov: bool,
+    adjust: &dyn Fn(&mut OutTrack),
+) -> Result<(Vec<OutTrack>, Vec<String>)> {
+    let ftyp = if mov {
+        mp4::ftyp_box(*b"qt  ", &[b"qt  "])
+    } else {
+        mp4::ftyp_box(*b"isom", &[b"isom", b"iso2", b"avc1", b"mp41"])
+    };
+    if movie.tracks.iter().any(|track| track.scattered.is_some()) {
+        let spool = Temp::near(target);
+        let (kept, dropped) = rewrapped(input, movie, mov, &spool)?;
+        let outs: Vec<OutTrack> = kept
+            .iter()
+            .map(|track| {
+                let mut out = OutTrack::from_track(track);
+                for sample in &mut out.samples {
+                    sample.offset = mp4::from_source(1, sample.offset);
+                }
+                adjust(&mut out);
+                out
+            })
+            .collect();
+        let mut copyable = movie.clone();
+        for track in &mut copyable.tracks {
+            track.copyable = true;
+        }
+        remux(&[input, &spool.0], target, &copyable, ftyp, &outs, &[])?;
+        return Ok((outs, dropped));
+    }
+    let outs: Vec<OutTrack> = movie
+        .tracks
+        .iter()
+        .filter(|track| track.is_video() || track.is_audio())
+        .map(|track| {
+            let mut out = OutTrack::from_track(track);
+            adjust(&mut out);
+            out
+        })
+        .collect();
+    remux(&[input], target, movie, ftyp, &outs, &[])?;
+    Ok((outs, Vec::new()))
 }
