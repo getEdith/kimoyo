@@ -94,6 +94,16 @@ output for text and data. Long runs show their progress and a time estimate,
 can be cancelled, and pick up again after a page reload. It only listens on
 this computer, and every tool is also a JSON endpoint (see `/api`).
 
+### Rust library
+
+```rust
+let info = kimoyo::image_info("photo.jpg")?;
+let slug = kimoyo::run("kebab-case", &[std::ffi::OsString::from("Hello World")])?;
+```
+
+Add `kimoyo = "0.7"` to `Cargo.toml` to call any tool in-process, with typed
+functions for image, video and audio work. See [Rust library](docs/library.md).
+
 ## Benchmarks
 
 Median of 3 runs of the release binary on real files, wall time including
@@ -124,6 +134,7 @@ per-platform binary sizes are on the
 - [Architecture](docs/architecture.md): how one declaration becomes a CLI command, an MCP tool and a doc page
 - [Performance](docs/performance.md): why it starts in milliseconds and stays small
 - [MCP server](docs/mcp.md) and [agent setup](docs/agents.md)
+- [Rust library](docs/library.md): call any tool in-process from Rust, with typed media functions
 - [Recipes](docs/recipes.md), [formats](docs/formats.md), [limitations](docs/limitations.md), [FAQ](docs/faq.md), [troubleshooting](docs/troubleshooting.md)
 - [Tool reference](docs/tools/README.md): every tool with its arguments, generated from the registry
 

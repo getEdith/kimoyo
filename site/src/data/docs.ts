@@ -23,6 +23,7 @@ export const docGroups: DocGroup[] = [
     pages: [
       { slug: "cli", title: "CLI reference", description: "How Kimoyo commands work: positional arguments and flags, argument kinds, stdin, file inputs, output naming, batch inputs, JSON output and exit codes." },
       { slug: "recipes", title: "Recipes", description: "Real multi-step Kimoyo workflows: web-ready photos, invoice PDFs, CSV cleanup and charts, social images, podcast audio and JWTs." },
+      { slug: "library", title: "Rust library", description: "Use Kimoyo as a Rust crate: call any tool in-process with kimoyo::run, or typed functions for image, video and audio work." },
       { slug: "formats", title: "Supported formats", description: "Every input and output format Kimoyo reads and writes for images, PDF, documents, audio, video containers, data and archives." },
     ],
   },

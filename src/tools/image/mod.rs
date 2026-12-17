@@ -4,6 +4,7 @@ use crate::spec::{Param, file, files};
 mod animate;
 mod animation;
 mod avif_meta;
+pub(crate) mod budget;
 mod captions;
 mod common;
 mod compose;
