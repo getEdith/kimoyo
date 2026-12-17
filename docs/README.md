@@ -19,6 +19,7 @@ kimoyo mcp install
 - [Recipes](recipes.md): real multi-step workflows, from web-ready photos to invoice PDFs and podcast audio.
 - [Supported formats](formats.md): what each area reads and writes.
 - [Tool reference](tools/README.md): every tool with its arguments, types, ranges, defaults and examples, generated from the registry.
+- [Rust library](library.md): call any tool in-process from a Rust program, with typed functions for images, video and audio.
 
 ## AI agents
 
