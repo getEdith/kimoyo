@@ -2472,7 +2472,7 @@ pub fn encode_pictures(
     config.framerate = settings.fps as f32;
     config.gop_size = (settings.fps * GOP_SECONDS).round().clamp(1.0, 600.0) as u32;
     config.min_keyint = config.min_keyint.min(config.gop_size);
-    config.bframes = 0;
+    config.bframes = 2;
     config.mbtree = false;
     config.tune_rd_skip = true;
     config.tune_rd_skip_min_free = Some(0);
@@ -2496,7 +2496,8 @@ pub fn encode_pictures(
         sps: Vec::new(),
         pps: Vec::new(),
     };
-    let mut pending = std::collections::VecDeque::new();
+    let mut inputs: Vec<usize> = Vec::new();
+    let mut written = 0usize;
     while let Some((index, picture)) = next()? {
         let picture = shape(picture)?.scaled(width, height)?;
         let planes = YuvPlanes::new(
@@ -2509,20 +2510,22 @@ pub fn encode_pictures(
             width / 2,
         )
         .ok_or_else(|| anyhow!("internal error: a frame does not match the encoder size"))?;
-        pending.push_back(index);
+        inputs.push(index);
         let unit = encoder
             .encode_planes(&planes)
             .map_err(|error| anyhow!("the H.264 encoder failed: {error}"))?;
-        write_pictures(&unit, &mut pending, &mut segment, &mut out)?;
+        let order = encoder.take_output_order();
+        written += write_pictures(&unit, &order, &inputs, &mut segment, &mut out)?;
     }
     let tail = encoder
         .try_flush()
         .map_err(|error| anyhow!("the H.264 encoder failed: {error}"))?;
-    write_pictures(&tail, &mut pending, &mut segment, &mut out)?;
-    if !pending.is_empty() {
+    let order = encoder.take_output_order();
+    written += write_pictures(&tail, &order, &inputs, &mut segment, &mut out)?;
+    if written != inputs.len() {
         return Err(anyhow!(
-            "internal error: the H.264 encoder returned no picture for {} frame(s)",
-            pending.len()
+            "internal error: the H.264 encoder returned {written} picture(s) for {} frame(s)",
+            inputs.len()
         ));
     }
     out.flush()?;
@@ -2531,18 +2534,26 @@ pub fn encode_pictures(
 
 fn write_pictures(
     unit: &[u8],
-    pending: &mut std::collections::VecDeque<usize>,
+    order: &[u64],
+    inputs: &[usize],
     segment: &mut Segment,
     out: &mut impl std::io::Write,
-) -> Result<()> {
+) -> Result<usize> {
+    let mut order = order.iter();
+    let mut written = 0usize;
     for nal in annexb_nals(unit) {
         match nal.first().map(|head| head & 0x1f) {
             Some(7) if segment.sps.is_empty() => segment.sps = nal.to_vec(),
             Some(8) if segment.pps.is_empty() => segment.pps = nal.to_vec(),
             Some(kind @ (1 | 5)) => {
-                let index = pending.pop_front().ok_or_else(|| {
-                    anyhow!("internal error: the H.264 encoder returned an extra picture")
-                })?;
+                let index = order
+                    .next()
+                    .and_then(|&display| inputs.get(display as usize))
+                    .copied()
+                    .ok_or_else(|| {
+                        anyhow!("internal error: the H.264 encoder returned an extra picture")
+                    })?;
+                written += 1;
                 out.write_all(&(nal.len() as u32).to_be_bytes())?;
                 out.write_all(nal)?;
                 segment
@@ -2552,7 +2563,7 @@ fn write_pictures(
             _ => {}
         }
     }
-    Ok(())
+    Ok(written)
 }
 
 pub fn avcc_record(sps: &[u8], pps: &[u8]) -> Result<Vec<u8>> {
@@ -2849,26 +2860,42 @@ pub fn write_timed(
             offset += u64::from(bytes);
         }
     }
-    let base = entries.first().map_or(0.0, |entry| entry.0.max(0.0));
+    let base = entries
+        .iter()
+        .map(|entry| entry.0)
+        .fold(f64::INFINITY, f64::min)
+        .max(0.0);
+    let base = if base.is_finite() { base } else { 0.0 };
     let ticks = |time: f64| ((time - base).max(0.0) * f64::from(timescale)).round() as u64;
     let last_index = segments
         .iter()
-        .rev()
-        .find_map(|segment| segment.samples.last())
-        .map_or(0, |sample| sample.2);
+        .flat_map(|segment| segment.samples.iter())
+        .map(|sample| sample.2)
+        .max_by(|a, b| timing(*a).0.total_cmp(&timing(*b).0))
+        .unwrap_or(0);
     let tail = ((timing(last_index).1 * f64::from(timescale)).round() as u64).max(1);
+    let presented: Vec<u64> = entries.iter().map(|entry| ticks(entry.0)).collect();
+    let mut decoded = presented.clone();
+    decoded.sort_unstable();
+    let shift = presented
+        .iter()
+        .zip(&decoded)
+        .map(|(&shown, &decode)| decode.saturating_sub(shown))
+        .max()
+        .unwrap_or(0);
     let mut samples = Vec::with_capacity(entries.len());
     for (position, entry) in entries.iter().enumerate() {
-        let start = ticks(entry.0);
-        let duration = entries
+        let decode = decoded[position];
+        let duration = decoded
             .get(position + 1)
-            .map_or(tail, |next| ticks(next.0).saturating_sub(start))
+            .map_or(tail, |next| next.saturating_sub(decode))
             .max(1);
+        let cts = presented[position] + shift - decode;
         samples.push(Sample {
             offset: entry.3,
             size: entry.1,
             duration: duration.min(u64::from(u32::MAX)) as u32,
-            cts: 0,
+            cts: cts.min(i32::MAX as u64) as i32,
             sync: entry.2,
         });
     }
@@ -2882,7 +2909,7 @@ pub fn write_timed(
     if lead > 0 {
         edits.push((lead, -1));
     }
-    edits.push((mp4::scale(media, timescale, movie_scale), 0));
+    edits.push((mp4::scale(media, timescale, movie_scale), shift as i64));
     let id = clip.video().id.max(1);
     let mut tracks = vec![OutTrack {
         node: video_trak(
