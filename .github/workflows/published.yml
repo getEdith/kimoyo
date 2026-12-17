@@ -16,6 +16,9 @@ on:
 permissions:
   contents: read
 
+env:
+  GH_TOKEN: ${{ github.token }}
+
 jobs:
   linux:
     name: Linux
@@ -29,49 +32,78 @@ jobs:
       - name: Docker Hub and GHCR
         run: |
           for image in pulkitxm/kimoyo ghcr.io/getedith/kimoyo; do
-            docker run --rm "$image" --version
+            version="$(docker run --rm "$image" --version)"
+            .github/scripts/channel-version.sh "$image" "$version"
             test "$(echo Hello World | docker run --rm -i "$image" kebab-case)" = hello-world
           done
       - name: Shell installer
         run: |
           curl -fsSL https://kimoyo.pulkit.page/install.sh | KIMOYO_INSTALL_DIR="$RUNNER_TEMP/bin" sh
-          "$RUNNER_TEMP/bin/kimoyo" --version
+          version="$("$RUNNER_TEMP/bin/kimoyo" --version)"
+          .github/scripts/channel-version.sh "Shell installer" "$version"
       - name: npm
         run: |
-          npm i -g kimoyo
-          kimoyo --version
+          for attempt in 1 2 3 4 5 6 7 8; do
+            if npm i -g kimoyo@latest --prefer-online && kimoyo --version; then
+              break
+            fi
+            if [ "$attempt" = 8 ]; then
+              exit 1
+            fi
+            echo "::notice::npm has not served every kimoyo package yet; retrying in $((attempt * 20)) s"
+            npm uninstall -g kimoyo || true
+            sleep $((attempt * 20))
+          done
+          version="$(kimoyo --version)"
+          .github/scripts/channel-version.sh npm "$version"
       - name: Snap
         run: |
           sudo snap install kimoyo
-          /snap/bin/kimoyo --version
+          version="$(/snap/bin/kimoyo --version)"
+          .github/scripts/channel-version.sh Snap "$version"
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
       - name: PyPI
         run: |
           uvx kimoyo --version
           pipx install kimoyo
           kimoyo --version
+          echo "::notice::PyPI version check skipped until the kimoyo trusted publisher on pypi.org points at getEdith/kimoyo"
 
   macos:
     name: macOS
     runs-on: macos-latest
     steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts/channel-version.sh
       - name: Homebrew
         run: |
           brew install pulkitxm/tap/kimoyo
-          kimoyo --version
+          version="$(kimoyo --version)"
+          .github/scripts/channel-version.sh Homebrew "$version"
           brew test pulkitxm/tap/kimoyo
 
   windows:
     name: Windows
     runs-on: windows-latest
     steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts/channel-version.sh
       - name: PowerShell installer
+        id: installer
         shell: powershell
         run: |
           $env:KIMOYO_INSTALL_DIR = "$env:RUNNER_TEMP\\kimoyo-ps"
           irm https://kimoyo.pulkit.page/install.ps1 | iex
-          & "$env:KIMOYO_INSTALL_DIR\\kimoyo.exe" --version
+          $version = & "$env:KIMOYO_INSTALL_DIR\\kimoyo.exe" --version
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+      - shell: bash
+        run: .github/scripts/channel-version.sh "PowerShell installer" "${{ steps.installer.outputs.version }}"
       - name: Scoop
+        id: scoop
         shell: pwsh
         run: |
           Invoke-RestMethod -Uri https://get.scoop.sh -OutFile install-scoop.ps1
@@ -79,24 +111,40 @@ jobs:
           $env:Path = "$HOME\\scoop\\shims;$env:Path"
           scoop bucket add pulkitxm https://github.com/pulkitxm/scoop-bucket
           scoop install kimoyo
-          kimoyo --version
+          $version = kimoyo --version
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+      - shell: bash
+        run: .github/scripts/channel-version.sh Scoop "${{ steps.scoop.outputs.version }}"
 
   chocolatey:
     name: Chocolatey
     runs-on: windows-latest
     steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts/channel-version.sh
       - name: choco install
+        id: choco
         shell: pwsh
         run: |
           choco install kimoyo --yes --no-progress
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          & "$env:ChocolateyInstall\\bin\\kimoyo.exe" --version
+          $version = & "$env:ChocolateyInstall\\bin\\kimoyo.exe" --version
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+      - shell: bash
+        run: .github/scripts/channel-version.sh Chocolatey "${{ steps.choco.outputs.version }}" reviewed
 
   winget:
     name: WinGet
     runs-on: windows-latest
     steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts/channel-version.sh
       - name: winget install
+        id: winget
         shell: pwsh
         run: |
           winget show --id Pulkitxm.Kimoyo --exact --accept-source-agreements --disable-interactivity | Out-Null
@@ -106,24 +154,38 @@ jobs:
           }
           winget install --id Pulkitxm.Kimoyo --exact --accept-source-agreements --accept-package-agreements --disable-interactivity
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          & "$env:LOCALAPPDATA\\Microsoft\\WinGet\\Links\\kimoyo.exe" --version
+          $version = & "$env:LOCALAPPDATA\\Microsoft\\WinGet\\Links\\kimoyo.exe" --version
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+      - if: steps.winget.outputs.version != ''
+        shell: bash
+        run: .github/scripts/channel-version.sh WinGet "${{ steps.winget.outputs.version }}" reviewed
 
   binstall:
     name: cargo-binstall
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts/channel-version.sh
       - name: cargo binstall
         run: |
           curl -L --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/cargo-bins/cargo-binstall/main/install-from-binstall-release.sh | bash
           cargo binstall --no-confirm --disable-strategies compile kimoyo
-          kimoyo --version
+          version="$(kimoyo --version)"
+          .github/scripts/channel-version.sh cargo-binstall "$version"
 
   nix:
     name: Nix
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts/channel-version.sh
       - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877
       - name: nix profile install
         run: |
           nix profile install github:getEdith/kimoyo
-          kimoyo --version
+          version="$(kimoyo --version)"
+          .github/scripts/channel-version.sh Nix "$version"
