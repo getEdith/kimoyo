@@ -169,11 +169,14 @@ fn matroska_is_rewrapped_into_mp4_when_its_codecs_fit() {
     assert!(!muted.fragmented);
     assert_eq!(muted.tracks.len(), 1);
     assert_eq!(muted.tracks[0].samples.len(), 20);
-    let refused = unsupported(
+    let vp9 = dir.path().join("x.mp4");
+    ok(
         "video-trim",
-        json!({ "input": text(&fixture("tiny-vp9.webm")), "start": 0.5, "output": text(&dir.path().join("x.mp4")) }),
+        json!({ "input": text(&fixture("tiny-vp9.webm")), "start": 0.5, "output": text(&vp9) }),
     );
-    assert!(refused.contains("V_VP9"), "{refused}");
+    let moved = mp4::read(&vp9).unwrap();
+    assert_eq!(&moved.tracks[0].codec, b"vp09");
+    assert_eq!(&moved.tracks[1].codec, b"Opus");
     let refused = unsupported(
         "video-trim",
         json!({ "input": text(&fixture("tiny-vp8.webm")), "start": 0.5, "output": text(&dir.path().join("y.mp4")) }),
