@@ -86,6 +86,33 @@ fn reversing_plays_every_frame_backwards_on_the_same_timeline() {
 }
 
 #[test]
+fn reversing_a_clip_with_b_frames_plays_it_backwards_in_display_order() {
+    let dir = tempfile::tempdir().unwrap();
+    let clip = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tiny-h264.mp4");
+    let reordered = Clip::open(&clip).unwrap();
+    assert!(
+        reordered
+            .order
+            .iter()
+            .enumerate()
+            .any(|(at, sample)| at != *sample),
+        "the fixture has no B-frames"
+    );
+    let out = ok(
+        "video-reverse",
+        json!({ "input": clip, "output": dir.path().join("back.mp4") }),
+    );
+    let source = pictures(&clip);
+    let back = pictures(&out.files[0]);
+    assert_eq!(back.len(), source.len());
+    for (at, picture) in back.iter().enumerate() {
+        let mirror = &source[source.len() - 1 - at];
+        let score = psnr(picture, mirror);
+        assert!(score > 30.0, "frame {at}: {score}");
+    }
+}
+
+#[test]
 fn a_new_frame_rate_keeps_the_length_and_samples_the_right_frames() {
     let dir = tempfile::tempdir().unwrap();
     let clip = video(dir.path());
