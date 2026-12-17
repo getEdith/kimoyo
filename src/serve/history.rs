@@ -83,6 +83,19 @@ impl Filter {
     }
 }
 
+fn shown_path(path: &std::path::Path) -> String {
+    dirs::home_dir()
+        .and_then(|home| {
+            path.strip_prefix(home)
+                .ok()
+                .map(std::path::Path::to_path_buf)
+        })
+        .map_or_else(
+            || path.display().to_string(),
+            |inner| format!("~{}{}", std::path::MAIN_SEPARATOR, inner.display()),
+        )
+}
+
 fn zoned(ms: u64) -> Option<jiff::ZonedDateTime> {
     let stamp = jiff::Timestamp::from_millisecond(i64::try_from(ms).ok()?).ok()?;
     Some(stamp.to_zoned_datetime(jiff::tz::TimeZone::system()))
@@ -427,7 +440,7 @@ pub fn list(jobs: &Jobs, filter: &Filter) -> String {
         size = human_bytes(total),
         pinned = records.iter().filter(|record| record.pinned).count(),
         retention = retention(settings),
-        root = esc(&jobs.store().jobs().display().to_string()),
+        root = esc(&shown_path(&jobs.store().jobs())),
         state = esc(&filter.state),
         tool = esc(&filter.tool),
         query = esc(&filter.query),
