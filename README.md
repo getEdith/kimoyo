@@ -90,9 +90,18 @@ kimoyo serve --stop     # stops every running server; add --port to stop only on
 
 Every tool opens in an editor that fits it: a PDF editor with pages and
 thumbnails, an image canvas, an audio and video timeline, and live input and
-output for text and data. Long runs show their progress and a time estimate,
-can be cancelled, and pick up again after a page reload. It only listens on
-this computer, and every tool is also a JSON endpoint (see `/api`).
+output for text and data. Long runs show their progress and a time estimate
+and can be stopped. It only listens on this computer, and every tool is also a
+JSON endpoint (see `/api`).
+
+Every run is kept as a job, with the files you added, the files it made and
+the settings it used, in the app data folder (`~/Library/Application
+Support/kimoyo/jobs` on macOS, `~/.local/share/kimoyo/jobs` on Linux,
+`%LOCALAPPDATA%\kimoyo\jobs` on Windows; `KIMOYO_DATA_DIR` moves it). The Jobs
+page lists them, opens any one again in its tool, reveals its folder, saves or
+copies its outputs, pins it, or deletes it. Jobs older than 30 days are deleted
+automatically; change that, or cap the storage they use, on the Jobs page.
+Pinned and running jobs are never deleted. Input files have no size limit.
 
 ### Rust library
 
