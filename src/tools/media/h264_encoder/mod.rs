@@ -333,6 +333,7 @@ pub struct Encoder {
     la_queue: Vec<YuvFrame>,
     b_queue: Vec<(u64, YuvFrame)>,
     b_prev_src: Option<YuvFrame>,
+    b_screen: bool,
     next_display: u64,
     current_display: u64,
     output_order: Vec<u64>,
@@ -569,6 +570,7 @@ impl Encoder {
             la_queue: Vec::new(),
             b_queue: Vec::new(),
             b_prev_src: None,
+            b_screen: false,
             next_display: 0,
             current_display: 0,
             output_order: Vec::new(),
@@ -800,12 +802,17 @@ impl Encoder {
             || (pending == 0 && (self.since_idr == 0 || self.since_idr >= gop))
             || self.since_idr + pending >= gop;
         if starts_gop {
+            self.b_screen = false;
             let queue = core::mem::take(&mut self.b_queue);
             let mut out = self.encode_queue_as_p(queue)?;
             self.current_display = display;
             out.extend_from_slice(&self.encode_direct(frame)?);
             self.b_prev_src = Some(frame.to_frame());
             return Ok(out);
+        }
+        if self.b_screen {
+            self.current_display = display;
+            return self.encode_direct(frame);
         }
         self.b_queue.push((display, frame.to_frame()));
         if self.b_queue.len() as u32 > self.cfg.bframes {
@@ -824,8 +831,8 @@ impl Encoder {
         Ok(out)
     }
 
-    fn minigop_favours_b(&self, queue: &[(u64, YuvFrame)]) -> bool {
-        let Some(prev) = self.b_prev_src.as_ref() else {
+    fn minigop_favours_b(&mut self, queue: &[(u64, YuvFrame)]) -> bool {
+        let Some(prev) = self.b_prev_src.clone() else {
             return false;
         };
         let cw = self.cfg.mb_width() * 16;
@@ -839,10 +846,11 @@ impl Encoder {
             Some(&before),
         );
         if signals.is_screen() {
+            self.b_screen = true;
             return false;
         }
         let mut frames: Vec<YuvFrame> = Vec::with_capacity(queue.len() + 1);
-        frames.push(prev.clone());
+        frames.push(prev);
         frames.extend(queue.iter().map(|(_, f)| f.clone()));
         let mean = |f: &YuvFrame| -> f64 {
             let mut sum = 0u64;
@@ -856,7 +864,9 @@ impl Encoder {
         let flash = frames
             .windows(2)
             .any(|pair| (mean(&pair[0]) - mean(&pair[1])).abs() > 2.5);
-        !flash && bframes_favorable(gop_bi_residual(&frames, self.cfg.width, self.cfg.height, 1))
+        !flash
+            && gop_bi_residual(&frames, self.cfg.width, self.cfg.height, 1)
+                < STREAMING_B_RESIDUAL_LIMIT
     }
 
     fn emit_minigop(&mut self) -> Result<Vec<u8>, EncodeError> {
@@ -1620,6 +1630,7 @@ fn code_picture(
 }
 
 const BI_THRESH: f64 = 4.0;
+const STREAMING_B_RESIDUAL_LIMIT: f64 = 4.0;
 
 const B_GAP_THRESH: f64 = 8.2;
 
