@@ -25,6 +25,12 @@ pub(super) const QUALITY: Param = choice(
 .default("high");
 pub(super) const SPEED: Param = choice(
     "speed",
+    "Encoder effort: auto (the GPU video encoder on macOS for camera and animated video, balanced for screen recordings and on other systems), fast, balanced, quality (slowest, smallest files), or hardware (always the GPU video encoder on macOS)",
+    &["auto", "fast", "balanced", "quality", "hardware"],
+)
+.default("auto");
+pub(super) const SOFTWARE_SPEED: Param = choice(
+    "speed",
     "Encoder effort: fast, balanced, quality (slowest, smallest files), or hardware (the GPU video encoder on macOS: much faster, larger files; other systems use balanced)",
     &["fast", "balanced", "quality", "hardware"],
 )
@@ -334,15 +340,6 @@ pub(super) fn reencode(
     };
     let (jobs, workers) = clip.segments(lead, (geometry.width, geometry.height))?;
     let parts = Parts::new(&target, jobs.len());
-    let encode = Settings {
-        width: geometry.width,
-        height: geometry.height,
-        qp: settings.0,
-        bitrate: settings.1,
-        preset: h264::preset(args.str("speed")?),
-        fps: clip.fps(),
-        hardware: h264::hardware(args.str("speed")?, geometry.width, geometry.height),
-    };
     let color = clip.color;
     let crop = geometry.crop;
     let pad = geometry.pad;
@@ -381,44 +378,66 @@ pub(super) fn reencode(
         }
         Ok(picture)
     };
+    let speed = args.str("speed")?;
+    let automatic = speed == "auto"
+        && h264::media_engine(geometry.width, geometry.height)
+        && h264::natural(clip, &jobs, &shape)?;
+    let mut encode = Settings {
+        width: geometry.width,
+        height: geometry.height,
+        qp: settings.0,
+        bitrate: settings.1,
+        preset: h264::preset(speed),
+        fps: clip.fps(),
+        hardware: automatic || h264::hardware(speed, geometry.width, geometry.height),
+    };
     let fade = geometry.fade;
     let captions = geometry.captions.clone();
     let denoise = geometry.denoise.clone();
     let (pts, start) = (&clip.pts, clip.first_pts());
-    let segments = clip.run(&jobs, workers, &|index, frames: &mut Frames<'_>| {
-        if fade.is_none() && captions.is_none() && denoise.is_none() {
-            return encode_segment(frames, &encode, parts.path(index)?, &shape);
-        }
-        let mut denoiser = denoise.clone().map(super::video_denoise::Denoiser::new);
-        if let Some(denoiser) = denoiser.as_mut() {
-            let lead = jobs.get(index).map_or(0, |job| job.lead);
-            super::video_denoise::prime(denoiser, lead, frames, &shape)?;
-        }
-        h264::encode_pictures(
-            &mut || match frames.next()? {
-                Some((sample, picture)) => {
-                    let time = pts.get(sample).map_or(0.0, |pts| pts - start);
-                    let mut picture = shape(picture)?;
-                    if let Some(denoiser) = denoiser.as_mut() {
-                        picture = denoiser.apply(picture);
-                    }
-                    if let Some(fades) = fade {
-                        picture = faded(picture, fade_gain(fades, time));
-                    }
-                    if let Some(captions) = &captions {
-                        for overlay in super::captions::active(captions, time) {
-                            overlay.apply(&mut picture);
+    let run = |encode: &Settings| {
+        clip.run(&jobs, workers, &|index, frames: &mut Frames<'_>| {
+            if fade.is_none() && captions.is_none() && denoise.is_none() {
+                return encode_segment(frames, encode, parts.path(index)?, &shape);
+            }
+            let mut denoiser = denoise.clone().map(super::video_denoise::Denoiser::new);
+            if let Some(denoiser) = denoiser.as_mut() {
+                let lead = jobs.get(index).map_or(0, |job| job.lead);
+                super::video_denoise::prime(denoiser, lead, frames, &shape)?;
+            }
+            h264::encode_pictures(
+                &mut || match frames.next()? {
+                    Some((sample, picture)) => {
+                        let time = pts.get(sample).map_or(0.0, |pts| pts - start);
+                        let mut picture = shape(picture)?;
+                        if let Some(denoiser) = denoiser.as_mut() {
+                            picture = denoiser.apply(picture);
                         }
+                        if let Some(fades) = fade {
+                            picture = faded(picture, fade_gain(fades, time));
+                        }
+                        if let Some(captions) = &captions {
+                            for overlay in super::captions::active(captions, time) {
+                                overlay.apply(&mut picture);
+                            }
+                        }
+                        Ok(Some((sample, picture)))
                     }
-                    Ok(Some((sample, picture)))
-                }
-                None => Ok(None),
-            },
-            &encode,
-            parts.path(index)?,
-            &Ok,
-        )
-    })?;
+                    None => Ok(None),
+                },
+                encode,
+                parts.path(index)?,
+                &Ok,
+            )
+        })
+    };
+    let segments = match run(&encode) {
+        Err(_) if automatic => {
+            encode.hardware = false;
+            run(&encode)?
+        }
+        outcome => outcome?,
+    };
     if let Some(parent) = target
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())

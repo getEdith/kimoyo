@@ -204,6 +204,7 @@ mod mvd_cost_tab;
 mod params;
 mod rc;
 mod signals;
+pub(crate) use signals::screen_like;
 mod slice;
 
 pub use crate::tools::media::h264_encoder::mb16::EXT_MV;

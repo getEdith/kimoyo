@@ -316,6 +316,14 @@ fn flat_hist(sy: &[u8], cw: usize, ch: usize) -> (f64, f64) {
     )
 }
 
+pub(crate) fn screen_like(luma: &[u8], width: usize, height: usize) -> bool {
+    screen_stats(flat_hist(luma, width, height))
+}
+
+fn screen_stats((flat_run, hist_top16): (f64, f64)) -> bool {
+    flat_run >= 4.0 && hist_top16 >= 0.5
+}
+
 fn grain_floor(sy: &[u8], cw: usize, ch: usize, ref_y: &[u8]) -> f64 {
     const TARGET: usize = 48;
     let (mbw, mbh) = (cw / 16, ch / 16);
@@ -525,7 +533,7 @@ impl<'a> FrameSignals<'a> {
     }
 
     pub(crate) fn is_screen(&self) -> bool {
-        self.flat_run() >= 4.0 && self.hist_top16() >= 0.5
+        screen_stats(self.flat_hist_pair())
     }
 
     pub(crate) fn flat_run(&self) -> f64 {

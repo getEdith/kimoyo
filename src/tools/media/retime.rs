@@ -16,7 +16,9 @@ use super::h264::{
 };
 use super::mp4::{self, OutTrack};
 use super::overlay::Overlay;
-use super::reencode::{AUDIO, Geometry, QUALITY, SPEED, container, even, finish, qp_of, reencode};
+use super::reencode::{
+    AUDIO, Geometry, QUALITY, SOFTWARE_SPEED, SPEED, container, even, finish, qp_of, reencode,
+};
 use super::soundtrack::{Temp, aac_track, spec};
 use super::video::{VIDEO, VIDEO_OUT, remux, source_ftyp};
 use crate::output::{self, Output};
@@ -72,7 +74,7 @@ pub fn tools() -> Vec<Tool> {
                 VIDEO,
                 choice("audio", "reverse plays the sound backwards as well; drop removes it", &["reverse", "drop"]).default("reverse"),
                 QUALITY,
-                SPEED,
+                SOFTWARE_SPEED,
                 BITRATE,
                 VIDEO_OUT,
             ],
@@ -94,7 +96,7 @@ pub fn tools() -> Vec<Tool> {
                 VIDEO,
                 float("fps", "New frame rate", 1.0, 120.0),
                 QUALITY,
-                SPEED,
+                SOFTWARE_SPEED,
                 AUDIO,
                 VIDEO_OUT,
             ],

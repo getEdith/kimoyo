@@ -1157,7 +1157,45 @@ fn hardware_speed_encodes_every_frame_with_or_without_a_media_engine() {
     assert_eq!(decoded.len(), FRAMES);
     let software = ok(
         "video-compress",
-        json!({ "input": input, "output": dir.path().join("software.mp4") }),
+        json!({ "input": input, "speed": "balanced", "output": dir.path().join("software.mp4") }),
     );
     assert_eq!(software.data["video_encoder"], json!("software"));
+    let automatic = ok(
+        "video-compress",
+        json!({ "input": input, "output": dir.path().join("auto.mp4") }),
+    );
+    assert_eq!(
+        automatic.data["video_encoder"],
+        json!(if super::h264::media_engine(WIDTH, HEIGHT) {
+            "hardware"
+        } else {
+            "software"
+        })
+    );
+    assert_eq!(decode_all(&dir.path().join("auto.mp4")).len(), FRAMES);
+}
+
+#[test]
+fn screen_recordings_stay_on_the_software_encoder() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = fixture_in(dir.path());
+    let clip = Clip::open(&input).unwrap();
+    let jobs = clip.range_jobs(&clip.order, 4, false).unwrap();
+    assert!(super::h264::natural(&clip, &jobs, &Ok).unwrap());
+    let screen = |picture: Picture| -> anyhow::Result<Picture> {
+        let y = (0..picture.height)
+            .flat_map(|row| {
+                (0..picture.width).map(move |column| {
+                    if (row / 16 + column / 32) % 2 == 0 {
+                        235
+                    } else {
+                        16
+                    }
+                })
+            })
+            .collect();
+        Ok(Picture { y, ..picture })
+    };
+    assert!(!super::h264::natural(&clip, &jobs, &screen).unwrap());
+    assert!(!super::h264::natural(&clip, &[], &Ok).unwrap());
 }

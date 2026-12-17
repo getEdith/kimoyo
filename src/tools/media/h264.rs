@@ -2947,15 +2947,53 @@ pub fn write_timed(
 }
 
 pub fn hardware(speed: &str, width: usize, height: usize) -> bool {
+    speed == "hardware" && media_engine(width, height)
+}
+
+pub fn media_engine(width: usize, height: usize) -> bool {
     #[cfg(target_os = "macos")]
     {
-        speed == "hardware" && super::videotoolbox::available(width, height)
+        super::videotoolbox::available(width, height)
     }
     #[cfg(not(target_os = "macos"))]
     {
-        let _ = (speed, width, height);
+        let _ = (width, height);
         false
     }
+}
+
+const SAMPLED_SEGMENTS: usize = 5;
+
+pub fn natural(
+    clip: &Clip,
+    jobs: &[Job],
+    shape: &(dyn Fn(Picture) -> Result<Picture> + Sync),
+) -> Result<bool> {
+    let picks = SAMPLED_SEGMENTS.min(jobs.len());
+    if picks == 0 {
+        return Ok(false);
+    }
+    let sampled: Vec<Job> = (0..picks)
+        .map(|pick| {
+            let job = &jobs[pick * jobs.len() / picks];
+            Job {
+                first: job.first,
+                last: job.last,
+                emit: job.emit.clone(),
+                lead: job.lead,
+            }
+        })
+        .collect();
+    let screens = clip.run(&sampled, picks, &|_, frames| {
+        Ok(match frames.next()? {
+            Some((_, picture)) => {
+                let picture = shape(picture)?;
+                super::h264_encoder::screen_like(&picture.y, picture.width, picture.height)
+            }
+            None => false,
+        })
+    })?;
+    Ok(!screens.contains(&true))
 }
 
 pub fn preset(name: &str) -> Preset {

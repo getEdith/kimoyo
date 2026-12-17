@@ -1689,7 +1689,7 @@ Over MCP (`run_tool`):
 | `saturation` | number, 0 to 3 | no | `1` | Color intensity; 0 is gray, 1 keeps it |
 | `gamma` | number, 0.1 to 10 | no | `1` | Gamma; above 1 brightens the shadows |
 | `quality` | one of: best, high, medium, low | no | `high` | Picture quality; higher keeps more detail and makes larger files |
-| `speed` | one of: fast, balanced, quality, hardware | no | `balanced` | Encoder effort: fast, balanced, quality (slowest, smallest files), or hardware (the GPU video encoder on macOS: much faster, larger files; other systems use balanced) |
+| `speed` | one of: auto, fast, balanced, quality, hardware | no | `auto` | Encoder effort: auto (the GPU video encoder on macOS for camera and animated video, balanced for screen recordings and on other systems), fast, balanced, quality (slowest, smallest files), or hardware (always the GPU video encoder on macOS) |
 | `audio` | one of: keep, drop | no | `keep` | keep copies the soundtrack without re-encoding; drop removes it |
 | `output` | output path | no |  | Output video (.mp4 or .mov), or a folder |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
@@ -1732,7 +1732,7 @@ Over MCP (`run_tool`):
 | `quality` | one of: best, high, medium, low | no | `medium` | Picture quality: best, high, medium or low. Each level keeps a constant look and spends fewer bits on simple or static footage, such as screen recordings |
 | `bitrate` | integer, 100 to 100000 | no |  | Target video bitrate in kbit/s, instead of a quality level |
 | `max_resolution` | one of: original, 2160, 1440, 1080, 720, 480, 360 | no | `original` | Scale down so the shorter side is at most this many pixels |
-| `speed` | one of: fast, balanced, quality, hardware | no | `balanced` | Encoder effort: fast, balanced, quality (slowest, smallest files), or hardware (the GPU video encoder on macOS: much faster, larger files; other systems use balanced) |
+| `speed` | one of: auto, fast, balanced, quality, hardware | no | `auto` | Encoder effort: auto (the GPU video encoder on macOS for camera and animated video, balanced for screen recordings and on other systems), fast, balanced, quality (slowest, smallest files), or hardware (always the GPU video encoder on macOS) |
 | `audio` | one of: keep, drop | no | `keep` | keep copies the soundtrack without re-encoding; drop removes it |
 | `output` | output path | no |  | Output video (.mp4 or .mov), or a folder |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
@@ -1822,7 +1822,7 @@ Over MCP (`run_tool`):
 | `format` | one of: mp4, mov, webm, mkv, gif, webp | no |  | Output format (default: from the output name, else mp4) |
 | `codec` | one of: auto, h264, av1 | no | `auto` | Video codec: auto picks AV1 for WebM and H.264 otherwise; av1 also works for MKV |
 | `quality` | one of: best, high, medium, low | no | `high` | Picture quality; higher keeps more detail and makes larger files |
-| `speed` | one of: fast, balanced, quality, hardware | no | `balanced` | Encoder effort: fast, balanced, quality (slowest, smallest files), or hardware (the GPU video encoder on macOS: much faster, larger files; other systems use balanced) |
+| `speed` | one of: auto, fast, balanced, quality, hardware | no | `auto` | Encoder effort: auto (the GPU video encoder on macOS for camera and animated video, balanced for screen recordings and on other systems), fast, balanced, quality (slowest, smallest files), or hardware (always the GPU video encoder on macOS) |
 | `audio` | one of: keep, drop | no | `keep` | keep copies the soundtrack without re-encoding; drop removes it |
 | `width` | integer, 16 to 1280 | no | `480` | Width of GIF or WebP output in pixels |
 | `fps` | number, 1 to 30 | no | `10` | Frame rate of GIF or WebP output |
@@ -1872,7 +1872,7 @@ Over MCP (`run_tool`):
 | `width` | integer, 2 to 8192 | no |  | Width of the crop rectangle in pixels |
 | `height` | integer, 2 to 8192 | no |  | Height of the crop rectangle in pixels |
 | `quality` | one of: best, high, medium, low | no | `high` | Picture quality; higher keeps more detail and makes larger files |
-| `speed` | one of: fast, balanced, quality, hardware | no | `balanced` | Encoder effort: fast, balanced, quality (slowest, smallest files), or hardware (the GPU video encoder on macOS: much faster, larger files; other systems use balanced) |
+| `speed` | one of: auto, fast, balanced, quality, hardware | no | `auto` | Encoder effort: auto (the GPU video encoder on macOS for camera and animated video, balanced for screen recordings and on other systems), fast, balanced, quality (slowest, smallest files), or hardware (always the GPU video encoder on macOS) |
 | `audio` | one of: keep, drop | no | `keep` | keep copies the soundtrack without re-encoding; drop removes it |
 | `output` | output path | no |  | Output video (.mp4 or .mov), or a folder |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
@@ -1917,7 +1917,7 @@ Over MCP (`run_tool`):
 | `luma_temporal` | number, 0 to 100 | no |  | Smoothing of brightness across frames; defaults to 1.5 times `luma_spatial` |
 | `chroma_temporal` | number, 0 to 100 | no |  | Smoothing of color across frames; defaults to `luma_temporal` scaled like the color |
 | `quality` | one of: best, high, medium, low | no | `high` | Picture quality; higher keeps more detail and makes larger files |
-| `speed` | one of: fast, balanced, quality, hardware | no | `balanced` | Encoder effort: fast, balanced, quality (slowest, smallest files), or hardware (the GPU video encoder on macOS: much faster, larger files; other systems use balanced) |
+| `speed` | one of: auto, fast, balanced, quality, hardware | no | `auto` | Encoder effort: auto (the GPU video encoder on macOS for camera and animated video, balanced for screen recordings and on other systems), fast, balanced, quality (slowest, smallest files), or hardware (always the GPU video encoder on macOS) |
 | `audio` | one of: keep, drop | no | `keep` | keep copies the soundtrack without re-encoding; drop removes it |
 | `output` | output path | no |  | Output video (.mp4 or .mov), or a folder |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
@@ -1956,7 +1956,7 @@ Over MCP (`run_tool`):
 | `fade_in` | number, 0 to 3600 | no | `1` | Seconds of fade in from black at the start |
 | `fade_out` | number, 0 to 3600 | no | `1` | Seconds of fade out to black at the end |
 | `quality` | one of: best, high, medium, low | no | `high` | Picture quality; higher keeps more detail and makes larger files |
-| `speed` | one of: fast, balanced, quality, hardware | no | `balanced` | Encoder effort: fast, balanced, quality (slowest, smallest files), or hardware (the GPU video encoder on macOS: much faster, larger files; other systems use balanced) |
+| `speed` | one of: auto, fast, balanced, quality, hardware | no | `auto` | Encoder effort: auto (the GPU video encoder on macOS for camera and animated video, balanced for screen recordings and on other systems), fast, balanced, quality (slowest, smallest files), or hardware (always the GPU video encoder on macOS) |
 | `audio` | one of: keep, drop | no | `keep` | keep copies the soundtrack without re-encoding; drop removes it |
 | `output` | output path | no |  | Output video (.mp4 or .mov), or a folder |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
@@ -2262,7 +2262,7 @@ Over MCP (`run_tool`):
 | `aspect` | one of: 1:1, 9:16, 4:5, 16:9, 4:3, 3:4 | no |  | Exact shape for social posts; the other side follows the source or `width`/`height` |
 | `fit` | one of: contain, pad, blur, cover, stretch | no | `contain` | With both width and height or an aspect: contain fits inside, pad fits inside on black bars at the exact size, blur fits inside on a blurred, dimmed copy of the picture, cover fills and crops, stretch ignores the aspect ratio |
 | `quality` | one of: best, high, medium, low | no | `high` | Picture quality; higher keeps more detail and makes larger files |
-| `speed` | one of: fast, balanced, quality, hardware | no | `balanced` | Encoder effort: fast, balanced, quality (slowest, smallest files), or hardware (the GPU video encoder on macOS: much faster, larger files; other systems use balanced) |
+| `speed` | one of: auto, fast, balanced, quality, hardware | no | `auto` | Encoder effort: auto (the GPU video encoder on macOS for camera and animated video, balanced for screen recordings and on other systems), fast, balanced, quality (slowest, smallest files), or hardware (always the GPU video encoder on macOS) |
 | `audio` | one of: keep, drop | no | `keep` | keep copies the soundtrack without re-encoding; drop removes it |
 | `output` | output path | no |  | Output video (.mp4 or .mov), or a folder |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
@@ -2512,7 +2512,7 @@ Over MCP (`run_tool`):
 | `box` | boolean | no | `false` | Draw a dark box behind burned captions |
 | `position` | one of: bottom, top | no | `bottom` | Where burned captions sit |
 | `quality` | one of: best, high, medium, low | no | `high` | Picture quality; higher keeps more detail and makes larger files |
-| `speed` | one of: fast, balanced, quality, hardware | no | `balanced` | Encoder effort: fast, balanced, quality (slowest, smallest files), or hardware (the GPU video encoder on macOS: much faster, larger files; other systems use balanced) |
+| `speed` | one of: auto, fast, balanced, quality, hardware | no | `auto` | Encoder effort: auto (the GPU video encoder on macOS for camera and animated video, balanced for screen recordings and on other systems), fast, balanced, quality (slowest, smallest files), or hardware (always the GPU video encoder on macOS) |
 | `audio` | one of: keep, drop | no | `keep` | keep copies the soundtrack without re-encoding; drop removes it |
 | `output` | output path | no |  | Output video (.mp4 or .mov), or a folder |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
@@ -2730,7 +2730,7 @@ Over MCP (`run_tool`):
 | `color` | text, 1 to 2000 characters | no | `#FFFFFF` | Text color |
 | `weight` | one of: bold, regular | no | `bold` | Text weight |
 | `quality` | one of: best, high, medium, low | no | `high` | Picture quality; higher keeps more detail and makes larger files |
-| `speed` | one of: fast, balanced, quality, hardware | no | `balanced` | Encoder effort: fast, balanced, quality (slowest, smallest files), or hardware (the GPU video encoder on macOS: much faster, larger files; other systems use balanced) |
+| `speed` | one of: auto, fast, balanced, quality, hardware | no | `auto` | Encoder effort: auto (the GPU video encoder on macOS for camera and animated video, balanced for screen recordings and on other systems), fast, balanced, quality (slowest, smallest files), or hardware (always the GPU video encoder on macOS) |
 | `audio` | one of: keep, drop | no | `keep` | keep copies the soundtrack without re-encoding; drop removes it |
 | `output` | output path | no |  | Output video file, or a folder |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |

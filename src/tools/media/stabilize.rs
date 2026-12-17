@@ -8,7 +8,7 @@ use super::frames::VIDEO;
 use super::h264::{
     self, Clip, Frames, Parts, Picture, Settings, audio_tracks, encode_pictures, write_movie,
 };
-use super::reencode::{AUDIO, QUALITY, SPEED, container, qp_of};
+use super::reencode::{AUDIO, QUALITY, SOFTWARE_SPEED, container, qp_of};
 use crate::output::{self, Output};
 use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, int, out};
@@ -32,7 +32,7 @@ pub fn tools() -> Vec<Tool> {
                 choice("strength", "normal smooths the camera path over about a second; strong over about two and allows bigger corrections", &["normal", "strong"]).default("normal"),
                 int("range", "Largest correction in pixels; defaults to 32, or 64 when strong", 4, 512).optional(),
                 QUALITY,
-                SPEED,
+                SOFTWARE_SPEED,
                 AUDIO,
                 out("Output video (.mp4 or .mov), or a folder"),
             ],

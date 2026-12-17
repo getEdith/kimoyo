@@ -311,14 +311,18 @@ pub(super) fn convert(args: &Args, clip: &Clip, format: &str) -> Result<(PathBuf
     let files = Parts::new(&target, jobs.len());
     let color = clip.color;
     let shape = move |picture: Picture| -> Result<Picture> { Ok(picture.limited(color)) };
-    let h264_settings = h264::Settings {
+    let automatic = matches!(codec, VideoCodec::H264)
+        && speed == "auto"
+        && h264::media_engine(width, height)
+        && h264::natural(clip, &jobs, &shape)?;
+    let mut h264_settings = h264::Settings {
         width,
         height,
         qp: qp_of(quality),
         bitrate: 0,
         preset: h264::preset(speed),
         fps,
-        hardware: h264::hardware(speed, width, height),
+        hardware: automatic || h264::hardware(speed, width, height),
     };
     let av1_settings = av1_encoder::Settings {
         width,
@@ -329,37 +333,46 @@ pub(super) fn convert(args: &Args, clip: &Clip, format: &str) -> Result<(PathBuf
         signal: clip.signal,
         tiles,
     };
-    let segments = clip.run(&jobs, workers, &|index, frames: &mut Frames<'_>| {
-        let part = files.path(index)?;
-        Ok(match codec {
-            VideoCodec::H264 => {
-                let segment = h264::encode_segment(frames, &h264_settings, part, &shape)?;
-                let config = if segment.samples.is_empty() {
-                    Vec::new()
-                } else {
-                    h264::avcc_record(&segment.sps, &segment.pps)?
-                };
-                Encoded {
-                    part: segment.part,
-                    samples: segment.samples,
-                    config,
+    let run = |h264_settings: &h264::Settings| {
+        clip.run(&jobs, workers, &|index, frames: &mut Frames<'_>| {
+            let part = files.path(index)?;
+            Ok(match codec {
+                VideoCodec::H264 => {
+                    let segment = h264::encode_segment(frames, h264_settings, part, &shape)?;
+                    let config = if segment.samples.is_empty() {
+                        Vec::new()
+                    } else {
+                        h264::avcc_record(&segment.sps, &segment.pps)?
+                    };
+                    Encoded {
+                        part: segment.part,
+                        samples: segment.samples,
+                        config,
+                    }
                 }
-            }
-            VideoCodec::Av1 => {
-                let segment = av1_encoder::encode_pictures(
-                    &mut || frames.next(),
-                    &av1_settings,
-                    part,
-                    &shape,
-                )?;
-                Encoded {
-                    part: segment.part,
-                    samples: segment.samples,
-                    config: segment.config,
+                VideoCodec::Av1 => {
+                    let segment = av1_encoder::encode_pictures(
+                        &mut || frames.next(),
+                        &av1_settings,
+                        part,
+                        &shape,
+                    )?;
+                    Encoded {
+                        part: segment.part,
+                        samples: segment.samples,
+                        config: segment.config,
+                    }
                 }
-            }
+            })
         })
-    })?;
+    };
+    let segments = match run(&h264_settings) {
+        Err(_) if automatic => {
+            h264_settings.hardware = false;
+            run(&h264_settings)?
+        }
+        outcome => outcome?,
+    };
     let first = segments
         .iter()
         .find(|segment| !segment.samples.is_empty())
