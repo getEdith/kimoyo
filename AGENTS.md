@@ -102,10 +102,11 @@ has no tag yet is released as is. Rebuild an existing tag with the workflow's
 manual run.
 
 The Release workflow does not push the Homebrew formula or the Scoop
-manifest. `pulkitxm/homebrew-tap` and `pulkitxm/scoop-bucket` each run an
-hourly `update.yml` that copies `kimoyo.rb` or `kimoyo.json` from the latest
-release, but GitHub often delays those scheduled runs by many hours. After
-every release, run both by hand:
+manifest. Once `kimoyo.rb` and `kimoyo.json` are on the release, the Packages
+workflow dispatches `update.yml` in `pulkitxm/homebrew-tap` and
+`pulkitxm/scoop-bucket` with the `TAP_DISPATCH_TOKEN` secret, which copies
+them from the latest release. Their hourly schedule is often delayed by many
+hours. If the dispatch step warns, run both by hand:
 
 ```sh
 pukbot workflow dispatch --repo pulkitxm/homebrew-tap --ref main update.yml --watch
