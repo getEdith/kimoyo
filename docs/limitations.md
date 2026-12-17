@@ -32,7 +32,7 @@ and Ut Video with pure-Rust decoders. It writes H.264 only.
 - `video-trim` with the default `--start-mode exact` uses an edit list, so frames back to the previous keyframe are stored in the file but hidden. The result reports them as `hidden_frames` with a warning; `--start-mode keyframe` moves the start back to the keyframe instead.
 - `video-rotate` sets the display matrix. Players that ignore the matrix show the original orientation.
 - `video-speed` with the default `--audio keep` decodes, time-stretches and writes the soundtrack as 16-bit PCM in a `.mov` file, so the file grows. `--audio drop` removes the soundtrack instead.
-- The lossless tools (`video-trim`, `mute-video`, `video-rotate`, `video-speed`, `video-concat`) always write MP4 or MOV. MKV and WebM tracks that MP4 cannot hold (VP9, VP8, Vorbis, AC-3) and every AVI track are refused; re-encode with `video-converter` when the video codec is decodable.
+- The lossless tools (`video-trim`, `mute-video`, `video-rotate`, `video-speed`, `video-concat`) always write MP4 or MOV. MKV and WebM tracks that MP4 cannot hold (VP8, Vorbis, AC-3) and every AVI track are refused; re-encode with `video-converter` when the video codec is decodable.
 - MKV tracks that use header compression or encryption (`ContentEncodings`) cannot be copied.
 - In AVI files, `extract-audio` reads MP3, PCM, ADPCM, ADTS AAC, AC-3 and DTS soundtracks only.
 - A video that changes size mid-stream, such as a browser screen recording of a resized window, is re-encoded at the size most of its frames use. Frames of another size are scaled to fit and centred on black bars, keeping their aspect ratio.

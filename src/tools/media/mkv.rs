@@ -205,6 +205,7 @@ struct TrackInfo {
     channels: u64,
     bits: u64,
     encoded: bool,
+    vp9: Option<Vec<u8>>,
 }
 
 fn parse_track(data: &[u8]) -> TrackInfo {
@@ -456,6 +457,97 @@ fn scan_cluster(
     Ok(())
 }
 
+struct Bits<'a> {
+    data: &'a [u8],
+    at: usize,
+}
+
+impl Bits<'_> {
+    fn read(&mut self, count: u32) -> Option<u32> {
+        let mut value = 0;
+        for _ in 0..count {
+            let byte = *self.data.get(self.at / 8)?;
+            value = (value << 1) | u32::from((byte >> (7 - self.at % 8)) & 1);
+            self.at += 1;
+        }
+        Some(value)
+    }
+}
+
+const VP9_LEVELS: [(u8, u64, f64); 14] = [
+    (10, 36_864, 829_440.0),
+    (11, 73_728, 2_764_800.0),
+    (20, 122_880, 4_608_000.0),
+    (21, 245_760, 9_216_000.0),
+    (30, 552_960, 20_736_000.0),
+    (31, 983_040, 36_864_000.0),
+    (40, 2_228_224, 83_558_400.0),
+    (41, 2_228_224, 160_432_128.0),
+    (50, 8_912_896, 311_951_360.0),
+    (51, 8_912_896, 588_251_136.0),
+    (52, 8_912_896, 1_176_502_272.0),
+    (60, 35_651_584, 1_176_502_272.0),
+    (61, 35_651_584, 2_353_004_544.0),
+    (62, 35_651_584, 4_706_009_088.0),
+];
+
+fn vp9_config(frame: &[u8], picture: u64, rate: f64) -> Option<Vec<u8>> {
+    let mut bits = Bits { data: frame, at: 0 };
+    if bits.read(2)? != 2 {
+        return None;
+    }
+    let low = bits.read(1)?;
+    let profile = (bits.read(1)? << 1) | low;
+    if profile == 3 {
+        bits.read(1)?;
+    }
+    if bits.read(1)? == 1 || bits.read(1)? != 0 {
+        return None;
+    }
+    bits.read(2)?;
+    if bits.read(24)? != 0x49_8342 {
+        return None;
+    }
+    let depth = match (profile >= 2, profile >= 2 && bits.read(1)? == 1) {
+        (false, _) => 8,
+        (true, false) => 10,
+        (true, true) => 12,
+    };
+    let (range, chroma) = if bits.read(3)? == 7 {
+        (1, 3)
+    } else {
+        let range = bits.read(1)?;
+        let chroma = if profile % 2 == 1 {
+            match (bits.read(1)?, bits.read(1)?) {
+                (1, 1) => 1,
+                (1, 0) => 2,
+                _ => 3,
+            }
+        } else {
+            1
+        };
+        (range, chroma)
+    };
+    let level = VP9_LEVELS
+        .iter()
+        .find(|(_, size, speed)| picture <= *size && picture as f64 * rate <= *speed)
+        .map_or(62, |(level, _, _)| *level);
+    Some(vec![
+        1,
+        0,
+        0,
+        0,
+        profile as u8,
+        level,
+        (depth << 4) | ((chroma as u8) << 1) | range as u8,
+        2,
+        2,
+        2,
+        0,
+        0,
+    ])
+}
+
 fn pseudo(codec: &str) -> [u8; 4] {
     let tag = codec.as_bytes();
     let mut out = *b"    ";
@@ -500,7 +592,11 @@ fn entry(info: &TrackInfo) -> (Entry, bool) {
             let ok = private.is_some();
             (video(*b"av01", private.map(|data| (*b"av1C", data))), ok)
         }
-        (1, "V_VP9") => (video(*b"vp09", None), false),
+        (1, "V_VP9") => {
+            let config = info.vp9.clone();
+            let ok = config.is_some();
+            (video(*b"vp09", config.map(|data| (*b"vpcC", data))), ok)
+        }
         (1, "V_VP8") => (video(*b"vp08", None), false),
         (1, id) if id.starts_with("V_MPEG4/ISO/") => (
             video(
@@ -785,6 +881,25 @@ pub fn read(path: &Path) -> Result<Movie> {
             "{} has no Matroska track list; it is damaged or truncated",
             path.display()
         )));
+    }
+    for info in infos.iter_mut().filter(|info| info.codec == "V_VP9") {
+        let own: Vec<&Block> = blocks
+            .iter()
+            .filter(|block| block.track == info.number)
+            .collect();
+        let Some(first) = own.iter().find(|block| block.key) else {
+            continue;
+        };
+        reader.seek(first.offset)?;
+        let head = reader.bytes(u64::from(first.size.min(64)))?;
+        let span = own.iter().map(|block| block.pts).max().unwrap_or(0)
+            - own.iter().map(|block| block.pts).min().unwrap_or(0);
+        let rate = match info.default_duration {
+            Some(step) if step > 0 => 1e9 / step as f64,
+            _ if span > 0 => (own.len() - 1) as f64 * 1e9 / (span as f64 * tick_ns as f64),
+            _ => 30.0,
+        };
+        info.vp9 = vp9_config(&head, info.width * info.height, rate);
     }
     let movie_scale = (1_000_000_000 / tick_ns).clamp(1, 1_000_000_000) as u32;
     let mut tracks = Vec::new();

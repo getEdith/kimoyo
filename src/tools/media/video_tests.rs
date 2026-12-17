@@ -258,6 +258,57 @@ fn mutes_and_rotates_losslessly() {
     assert_eq!(mirrored.data["rotation"], json!(0));
 }
 
+fn frames(path: &Path, track: &mp4::Track) -> Vec<Vec<u8>> {
+    let data = std::fs::read(path).unwrap();
+    track
+        .samples
+        .iter()
+        .map(|sample| {
+            data[sample.offset as usize..sample.offset as usize + sample.size as usize].to_vec()
+        })
+        .collect()
+}
+
+#[test]
+fn rotates_matroska_and_webm_by_copying_them_into_mp4() {
+    let dir = tempfile::tempdir().unwrap();
+    for name in ["tiny-h264-flac.mkv", "tiny-vp9.webm"] {
+        let input = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures")
+            .join(name);
+        let before = std::fs::read(&input).unwrap();
+        let rotated = ok(
+            "video-rotate",
+            json!({ "input": input, "rotate": "270", "output": format!("{}/", dir.path().display()) }),
+        );
+        let path = rotated.files[0].clone();
+        assert_eq!(path.extension().unwrap(), "mp4", "{name}");
+        assert_eq!(rotated.data["rotation"], json!(270), "{name}");
+        assert_eq!(rotated.data["re_encoded"], json!(false), "{name}");
+        let data = inspect(&path);
+        assert_eq!(data["rotation"], json!(270), "{name}");
+        assert_eq!(data["tracks"][0]["display_width"], json!(96), "{name}");
+        let source = super::open_movie(&input).unwrap();
+        let written = mp4::read(&path).unwrap();
+        assert!(written.moov_start.is_some(), "{name}");
+        assert_eq!(written.tracks.len(), source.tracks.len(), "{name}");
+        for (old, new) in source.tracks.iter().zip(&written.tracks) {
+            assert_eq!(frames(&input, old), frames(&path, new), "{name}");
+        }
+        let mirrored = ok(
+            "video-rotate",
+            json!({ "input": input, "rotate": "0", "flip": "horizontal", "output": dir.path().join(format!("{name}.mov")) }),
+        );
+        assert_eq!(mirrored.data["mirrored"], json!(true), "{name}");
+        assert_eq!(mp4::read(&mirrored.files[0]).unwrap().brand, "qt", "{name}");
+        assert!(is_invalid(
+            "video-rotate",
+            json!({ "input": input, "rotate": "90", "output": dir.path().join("rotated.mkv") }),
+        ));
+        assert_eq!(std::fs::read(&input).unwrap(), before, "{name}");
+    }
+}
+
 #[test]
 fn trims_on_keyframes_with_exact_audio() {
     let dir = tempfile::tempdir().unwrap();
