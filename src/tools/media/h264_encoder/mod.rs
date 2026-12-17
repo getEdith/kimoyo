@@ -810,6 +810,10 @@ impl Encoder {
             self.b_prev_src = Some(frame.to_frame());
             return Ok(out);
         }
+        if self.b_queue.is_empty() && !self.b_screen && self.looks_like_screen(frame) {
+            self.b_screen = true;
+            self.b_prev_src = None;
+        }
         if self.b_screen {
             self.current_display = display;
             return self.encode_direct(frame);
@@ -831,26 +835,28 @@ impl Encoder {
         Ok(out)
     }
 
-    fn minigop_favours_b(&mut self, queue: &[(u64, YuvFrame)]) -> bool {
-        let Some(prev) = self.b_prev_src.clone() else {
+    fn looks_like_screen(&self, frame: &YuvPlanes<'_>) -> bool {
+        let Some(prev) = self.b_prev_src.as_ref() else {
             return false;
         };
-        let cw = self.cfg.mb_width() * 16;
         let before = mbtree::coded_luma(&self.cfg, &prev.as_planes());
-        let first = mbtree::coded_luma(&self.cfg, &queue[0].1.as_planes());
-        let signals = signals::FrameSignals::new(
+        let first = mbtree::coded_luma(&self.cfg, frame);
+        signals::FrameSignals::new(
             &first,
-            cw,
+            self.cfg.mb_width() * 16,
             self.cfg.mb_width(),
             self.cfg.mb_height(),
             Some(&before),
-        );
-        if signals.is_screen() {
-            self.b_screen = true;
+        )
+        .is_screen()
+    }
+
+    fn minigop_favours_b(&self, queue: &[(u64, YuvFrame)]) -> bool {
+        let Some(prev) = self.b_prev_src.as_ref() else {
             return false;
-        }
+        };
         let mut frames: Vec<YuvFrame> = Vec::with_capacity(queue.len() + 1);
-        frames.push(prev);
+        frames.push(prev.clone());
         frames.extend(queue.iter().map(|(_, f)| f.clone()));
         let mean = |f: &YuvFrame| -> f64 {
             let mut sum = 0u64;
