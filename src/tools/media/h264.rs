@@ -1792,14 +1792,20 @@ impl Clip {
             codec if is_h263(*codec) => open_h263(path, video)?,
             b"mp4v" if starts_with_mpeg12_sequence(path, video) => open_mpeg2(path, video)?,
             other => {
-                return Err(unsupported(format!(
-                    "the video is {} ({}); Kimoyo decodes {DECODABLE} video",
-                    video
-                        .source_codec
-                        .clone()
-                        .unwrap_or_else(|| mp4::codec_name(*other).to_owned()),
-                    mp4::kind_text(*other),
-                )));
+                let label = video
+                    .source_codec
+                    .clone()
+                    .unwrap_or_else(|| mp4::kind_text(*other));
+                let message = match super::codec_table::recognised_name(*other) {
+                    Some(name) => format!(
+                        "the video is {name} ({label}), which Kimoyo does not decode; Kimoyo decodes {DECODABLE} video"
+                    ),
+                    None => format!(
+                        "the video is {label} ({}); Kimoyo decodes {DECODABLE} video",
+                        mp4::kind_text(*other)
+                    ),
+                };
+                return Err(unsupported(message));
             }
         };
         let (mut pts, start, end) = presentation(video, movie.timescale);
