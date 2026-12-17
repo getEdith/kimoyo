@@ -86,7 +86,7 @@ Kimoyo checks every argument before a tool runs, on the CLI and over MCP alike. 
 
 | Input | Limit |
 | --- | --- |
-| Size of one input file | 2 GiB |
+| Size of one input file | No limit |
 | Input files per call | 1,000 |
 | Long text arguments (and files read with `--<name>-file`) | 16,777,216 characters |
 | Short text arguments, such as names, colors and passwords | 2,000 characters |

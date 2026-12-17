@@ -59,7 +59,7 @@ Tool declaration +--> JSON Schema for describe and MCP              (spec.rs)
 
 **CLI.** `cli.rs` walks the registry and builds a clap subcommand per tool and per alias. Parameter names become kebab-case flags, integer and number kinds get typed parsers, choices get possible values for help and completions, text parameters get their `--<name>-file` twin, and the positional parameter also gets a hidden flag form. The parsed command line is collected into a JSON object, the same shape an MCP client sends.
 
-**Validation.** Both front ends call one function, `spec::validate`, with that JSON object. It rejects unknown keys, fills defaults, reads `<name>_file` inputs, and checks every value against its kind and bounds, including that input files exist and are at most 2 GiB. Errors are a dedicated `Invalid` type, which the CLI maps to exit code 2 and the MCP server to `Invalid arguments:`. Runners receive typed, already-valid arguments and never re-check them.
+**Validation.** Both front ends call one function, `spec::validate`, with that JSON object. It rejects unknown keys, fills defaults, reads `<name>_file` inputs, and checks every value against its kind and bounds, including that input files exist. Errors are a dedicated `Invalid` type, which the CLI maps to exit code 2 and the MCP server to `Invalid arguments:`. Runners receive typed, already-valid arguments and never re-check them.
 
 **Results.** A runner returns an `Output`: human-readable text, a JSON object, and the list of files written. The CLI prints the text or, with `--json`, the object. The MCP server returns both, plus a `resource_link` per file. Timing is added in one place for every tool.
 

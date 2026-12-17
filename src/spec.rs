@@ -8,7 +8,6 @@ use serde_json::{Map, Value, json};
 pub const TEXT_MAX: usize = 16 * 1024 * 1024;
 pub const SHORT_MAX: usize = 2_000;
 pub const PATH_MAX: usize = 4_096;
-pub const FILE_MAX: u64 = 2 * 1024 * 1024 * 1024;
 pub const FILES_MAX: usize = 1_000;
 pub const LIST_MAX: usize = 10_000;
 pub const FILE_SUFFIX: &str = "_file";
@@ -463,12 +462,6 @@ fn check_file(name: &str, path: &str) -> Result<()> {
     })?;
     if !metadata.is_file() {
         return Err(invalid(format!("`{name}`: {path} is not a file")));
-    }
-    if metadata.len() > FILE_MAX {
-        return Err(invalid(format!(
-            "`{name}`: {path} is larger than the {} GiB limit",
-            FILE_MAX / 1024 / 1024 / 1024
-        )));
     }
     Ok(())
 }
