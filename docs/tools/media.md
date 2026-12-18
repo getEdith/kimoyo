@@ -1847,6 +1847,7 @@ Over MCP (`run_tool`):
 | `quality` | one of: best, high, medium, low | no | `medium` | Picture quality: best, high, medium or low. Each level keeps a constant look and spends fewer bits on simple or static footage, such as screen recordings |
 | `bitrate` | integer, 100 to 100000 | no |  | Target video bitrate in kbit/s, instead of a quality level |
 | `max_resolution` | one of: original, 2160, 1440, 1080, 720, 480, 360 | no | `original` | Scale down so the shorter side is at most this many pixels |
+| `bit_depth` | one of: auto, 8, 10 | no | `auto` | Bits per sample of the encoded video: auto keeps a 10-bit or HDR source (PQ, HLG or BT.2020) at 10 bits with `codec` hevc (Main 10) or prores and writes 8 bits otherwise; 10 needs hevc or prores, which VideoToolbox encodes on macOS; 8 always writes 8 bits |
 | `speed` | one of: fast, balanced, quality, hardware | no | `balanced` | Encoder effort: fast, balanced, quality (slowest, smallest files), or hardware (the GPU video encoder on macOS: much faster, larger files; other systems use balanced) |
 | `audio` | one of: keep, drop | no | `keep` | keep copies the soundtrack without re-encoding; drop removes it |
 | `output` | output path | no |  | Output video (.mp4 or .mov), or a folder |
@@ -1950,6 +1951,7 @@ Over MCP (`run_tool`):
 | `format` | one of: mp4, mov, webm, mkv, gif, webp | no |  | Output format (default: from the output name, else mp4, or mov for ProRes) |
 | `codec` | one of: auto, h264, av1, hevc, prores | no | `auto` | Video codec: auto picks AV1 for WebM; for MP4 and MOV it keeps an HEVC source as HEVC, copying the stream when it can and otherwise re-encoding it through VideoToolbox on macOS (H.264 elsewhere, noted in the result), and picks H.264 for everything else; av1 also works for MKV; hevc (MP4 or MOV) and prores (MOV) are encoded by Apple's VideoToolbox and work only on macOS |
 | `prores_profile` | one of: 422-proxy, 422-lt, 422, 422-hq, 4444 | no |  | ProRes flavour with `codec` prores (default 422-hq) |
+| `bit_depth` | one of: auto, 8, 10 | no | `auto` | Bits per sample of the encoded video: auto keeps a 10-bit or HDR source (PQ, HLG or BT.2020) at 10 bits with `codec` hevc (Main 10) or prores and writes 8 bits otherwise; 10 needs hevc or prores, which VideoToolbox encodes on macOS; 8 always writes 8 bits |
 | `quality` | one of: best, high, medium, low | no | `high` | Picture quality; higher keeps more detail and makes larger files |
 | `speed` | one of: fast, balanced, quality, hardware | no | `balanced` | Encoder effort: fast, balanced, quality (slowest, smallest files), or hardware (the GPU video encoder on macOS: much faster, larger files; other systems use balanced) |
 | `audio` | one of: keep, drop | no | `keep` | keep copies the soundtrack without re-encoding; drop removes it |
