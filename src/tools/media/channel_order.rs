@@ -1,3 +1,21 @@
+use oxideav_core::ChannelPosition;
+
+pub const SIX_ONE_POSITIONS: &[ChannelPosition] = &[
+    ChannelPosition::FrontLeft,
+    ChannelPosition::FrontRight,
+    ChannelPosition::FrontCenter,
+    ChannelPosition::LowFrequency,
+    ChannelPosition::BackCenter,
+    ChannelPosition::SideLeft,
+    ChannelPosition::SideRight,
+];
+
+const IDENTITY: [usize; 8] = [0, 1, 2, 3, 4, 5, 6, 7];
+
+pub fn identity(channels: usize) -> &'static [usize] {
+    &IDENTITY[..channels.min(IDENTITY.len())]
+}
+
 pub fn wave_mask(channels: usize) -> Option<u32> {
     match channels {
         1 => Some(0x4),
@@ -65,5 +83,77 @@ pub fn permute<T: Copy + Default>(interleaved: &mut [T], order: &[usize]) {
         for (target, &source) in frame.iter_mut().zip(order) {
             *target = frame_copy[source];
         }
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Speaker {
+    Left,
+    Right,
+    Center,
+    Lfe,
+    LeftSurround,
+    RightSurround,
+    BackCenter,
+}
+
+fn speakers(channels: usize) -> Option<&'static [Speaker]> {
+    use Speaker::{BackCenter, Center, Left, LeftSurround, Lfe, Right, RightSurround};
+    match channels {
+        3 => Some(&[Left, Right, Center]),
+        4 => Some(&[Left, Right, Center, BackCenter]),
+        5 => Some(&[Left, Right, Center, LeftSurround, RightSurround]),
+        6 => Some(&[Left, Right, Center, Lfe, LeftSurround, RightSurround]),
+        7 => Some(&[
+            Left,
+            Right,
+            Center,
+            Lfe,
+            BackCenter,
+            LeftSurround,
+            RightSurround,
+        ]),
+        8 => Some(&[
+            Left,
+            Right,
+            Center,
+            Lfe,
+            LeftSurround,
+            RightSurround,
+            LeftSurround,
+            RightSurround,
+        ]),
+        _ => None,
+    }
+}
+
+const ROUNDING_HEADROOM: f64 = 1.000_001;
+
+pub fn downmix(channels: usize, to: usize) -> Option<Vec<Vec<f32>>> {
+    let speakers = speakers(channels)?;
+    let half = std::f64::consts::FRAC_1_SQRT_2;
+    let gains: Vec<[f64; 3]> = speakers
+        .iter()
+        .map(|speaker| match speaker {
+            Speaker::Left => [1.0, 0.0, half],
+            Speaker::Right => [0.0, 1.0, half],
+            Speaker::Center => [half, half, 1.0],
+            Speaker::Lfe => [0.0, 0.0, 0.0],
+            Speaker::LeftSurround => [half, 0.0, 0.5],
+            Speaker::RightSurround => [0.0, half, 0.5],
+            Speaker::BackCenter => [0.5, 0.5, 0.5],
+        })
+        .collect();
+    let row = |index: usize| -> Vec<f32> {
+        let total = gains.iter().map(|gain| gain[index]).sum::<f64>().max(1.0) * ROUNDING_HEADROOM;
+        gains
+            .iter()
+            .map(|gain| (gain[index] / total) as f32)
+            .collect()
+    };
+    match to {
+        1 => Some(vec![row(2)]),
+        2 => Some(vec![row(0), row(1)]),
+        _ => None,
     }
 }
