@@ -1,3 +1,5 @@
+#![allow(clippy::unused_self)]
+
 use std::sync::Arc;
 
 use anyhow::Result;
