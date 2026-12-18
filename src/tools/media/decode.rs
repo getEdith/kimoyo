@@ -375,10 +375,19 @@ fn open_avi(path: &Path) -> Result<Opened> {
         }
         0x0160..=0x0163 => return Err(named("WMA")),
         0x674F..=0x6771 => return Err(named("Vorbis")),
-        _ => (
-            avi::wav_header(&audio.format, avi::Segments::data_len(&audio.parts)),
-            "wav",
-        ),
+        _ => {
+            let data_len = avi::Segments::data_len(&audio.parts);
+            if data_len > u64::from(u32::MAX) - 64 {
+                return Err(invalid(
+                    path,
+                    format!(
+                        "this AVI has {} of uncompressed audio, more than the 4 GiB a PCM track can be read as",
+                        crate::spec::size_text(data_len)
+                    ),
+                ));
+            }
+            (avi::wav_header(&audio.format, data_len), "wav")
+        }
     };
     let file = File::open(path).with_context(|| format!("failed to open {}", path.display()))?;
     let source = avi::Segments::new(file, header, &audio.parts);
@@ -488,7 +497,7 @@ fn mp4_needs_own_reader(path: &Path) -> bool {
 }
 
 fn open_amr(path: &Path) -> Result<Opened> {
-    let data = std::fs::read(path).with_context(|| format!("failed to read {}", path.display()))?;
+    let data = read_limited(path, "AMR-NB")?;
     let mut at = super::amr::MAGIC.len();
     let mut samples: Vec<mp4::Sample> = Vec::new();
     let mut frames = 0u64;

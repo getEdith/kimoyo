@@ -648,6 +648,18 @@ impl Writer {
             .sink
             .as_mut()
             .ok_or_else(|| anyhow!("the audio writer is closed"))?;
+        if matches!(sink, Sink::Wav(_)) {
+            let width = match self.spec.depth {
+                Depth::I16 => 2,
+                Depth::I24 => 3,
+                Depth::F32 => 4,
+            };
+            if self.frames * self.channels as u64 * width + 44 > u64::from(u32::MAX) {
+                return Err(anyhow::Error::new(Invalid(
+                    "a WAV file holds at most 4 GiB of audio and this output is longer; write FLAC or ALAC instead, which have no such limit".to_owned(),
+                )));
+            }
+        }
         if let Sink::Lossy(lossy) = sink {
             let channels = self.channels.max(1);
             if let Some(resampler) = self.resampler.as_mut() {
