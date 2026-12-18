@@ -21,7 +21,7 @@ use super::encode::{Container, Depth, Spec, Writer};
 use super::h264::{self, Clip, Frames, Parts, Picture, Segment, Settings, avcc_record, video_trak};
 use super::lossy::Codec;
 use super::mp4::{self, Layout, Node, OutTrack, Sample};
-use super::out_codec::{Codec as VideoCodec, PRORES_PROFILES};
+use super::out_codec::{Codec as VideoCodec, PRORES_PROFILE};
 use super::reencode::{QUALITY, SPEED, qp_of};
 use super::soundtrack::{Temp, aac_track, planes};
 use crate::output::{self, Output};
@@ -53,7 +53,7 @@ pub fn tools() -> Vec<Tool> {
                 int("start_frame", "First timeline frame to render (mode video or audio)", 0, FRAMES_MAX as i64).optional(),
                 int("end_frame", "Timeline frame to stop before (mode video or audio)", 1, FRAMES_MAX as i64).optional(),
                 choice("codec", "Video codec for mode video: h264 works everywhere; hevc (MP4 or MOV) and prores (MOV) are encoded by Apple's VideoToolbox and work only on macOS", &["h264", "hevc", "prores"]).default("h264"),
-                choice("prores_profile", "ProRes flavour with `codec` prores (default 422-hq)", PRORES_PROFILES).optional(),
+                PRORES_PROFILE,
                 QUALITY,
                 SPEED,
                 int("bitrate", "AAC bitrate in kbps for the sound", 32, 320).default("192"),

@@ -5,12 +5,13 @@ use anyhow::Result;
 
 use super::h264::{
     self, Clip, Frames, Orient, Parts, Picture, Settings, Timing, Written, encode_pictures,
-    write_timed,
+    encode_wide, write_timed,
 };
 use super::mp4::OutTrack;
 use super::out_codec::Codec;
 use super::reencode::qp_of;
 use super::wide_ops::{Op, Ops, Picks};
+use super::wide_picture::Image;
 
 const PACE_TIMESCALE: u64 = 90_000;
 const MIN_TIMESCALE: u64 = 10_000;
@@ -22,6 +23,8 @@ pub(super) struct Recode<'a> {
     pub turn: Orient,
     pub letterbox: bool,
     pub fps: f64,
+    pub codec: Codec,
+    pub depth: u8,
 }
 
 impl Recode<'_> {
@@ -110,18 +113,33 @@ pub(super) fn recode(
         preset: h264::preset("balanced"),
         fps: plan.fps,
         hardware: false,
-        codec: Codec::H264,
-        depth: 8,
+        codec: plan.codec,
+        depth: plan.depth,
         signal: clip.signal.limited(),
         hdr_metadata: clip.hdr_metadata,
     };
     let ops = plan.ops();
-    let shape = move |picture: Picture| ops.apply(picture);
-    let segments = clip.run(&jobs, workers, &|index, frames: &mut Frames<'_>| {
-        let mut picks = Picks::new(&wanted);
-        let mut next = || picks.next(&mut || frames.next());
-        encode_pictures(&mut next, &settings, parts.path(index)?, &shape)
-    })?;
+    let segments = if plan.depth > 8 {
+        let layout = plan.codec.subsampling();
+        clip.run_full_depth(&jobs, workers, &|index, frames: &mut Frames<'_, Image>| {
+            let mut picks = Picks::new(&wanted);
+            let mut next = || match picks.next(&mut || frames.next())? {
+                Some((slot, image)) => Ok(Some((
+                    slot,
+                    ops.apply(image)?.into_wide(plan.depth, layout),
+                ))),
+                None => Ok(None),
+            };
+            encode_wide(&mut next, &settings, parts.path(index)?)
+        })?
+    } else {
+        let shape = |picture: Picture| ops.apply(picture);
+        clip.run(&jobs, workers, &|index, frames: &mut Frames<'_>| {
+            let mut picks = Picks::new(&wanted);
+            let mut next = || picks.next(&mut || frames.next());
+            encode_pictures(&mut next, &settings, parts.path(index)?, &shape)
+        })?
+    };
     let written = write_timed(clip, &segments, size, audio, target, mov, timing)?;
     drop(parts);
     Ok(written)
