@@ -20,7 +20,7 @@ pub fn tools() -> Vec<Tool> {
             "Put one file's picture and another file's sound together without re-encoding either: every packet, its timing, the encoder delay and the end padding are copied as they are",
             params![
                 VIDEO,
-                file("audio", "File whose first sound track is copied"),
+                file("audio", "File whose first sound track is copied").streamed(),
                 int("timescale", "Movie timescale in ticks per second; defaults to 1000, like FFmpeg", 1, 10_000_000).optional(),
                 out("Output video (.mp4, .mov or .m4v), or a folder"),
             ],

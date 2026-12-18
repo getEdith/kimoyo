@@ -15,13 +15,15 @@ const DAMAGED: Param = file(
     "input",
     "The damaged MP4 or MOV recording; it is only read, never changed",
 )
-.pos();
+.pos()
+.streamed();
 
 const REFERENCE: Param = file(
     "reference",
     "A good recording made with the same app, camera and settings; its codec settings are used when the damaged file has lost them with its index",
 )
-.optional();
+.optional()
+.streamed();
 
 pub fn tools() -> Vec<Tool> {
     vec![

@@ -46,7 +46,7 @@ pub fn tools() -> Vec<Tool> {
             Category::Files,
             "List the entries of a ZIP archive with sizes and compression ratios, and test their integrity",
             params![
-                file("input", "ZIP archive").pos(),
+                file("input", "ZIP archive").pos().streamed(),
                 flag("test", "Decompress every entry and check its CRC-32"),
             ],
             zip_list,
@@ -66,7 +66,7 @@ pub fn tools() -> Vec<Tool> {
             Category::Files,
             "Extract a ZIP archive safely: entries that escape the folder are refused and existing files are kept unless overwrite is set",
             params![
-                file("input", "ZIP archive").pos(),
+                file("input", "ZIP archive").pos().streamed(),
                 flag("overwrite", "Replace files that already exist in the destination"),
                 out("Destination folder (default: next to the archive, named after it)"),
             ],

@@ -48,7 +48,7 @@ pub fn tools() -> Vec<Tool> {
             "tar-list",
             Category::Files,
             "List the entries of a tar archive, plain or compressed with gzip, xz, bzip2 or zstd, and check that it reads cleanly",
-            params![file("input", "Tar archive, plain or compressed with gzip, xz, bzip2 or zstd").pos()],
+            params![file("input", "Tar archive, plain or compressed with gzip, xz, bzip2 or zstd").pos().streamed()],
             tar_list,
         )
         .examples(examples![
@@ -60,7 +60,7 @@ pub fn tools() -> Vec<Tool> {
             Category::Files,
             "Extract a tar archive (plain, .tar.gz, .tar.xz, .tar.bz2 or .tar.zst) safely: entries that escape the folder are refused and existing files are kept unless overwrite is set",
             params![
-                file("input", "Tar archive, plain or compressed with gzip, xz, bzip2 or zstd").pos(),
+                file("input", "Tar archive, plain or compressed with gzip, xz, bzip2 or zstd").pos().streamed(),
                 flag("overwrite", "Replace files that already exist in the destination"),
                 out("Destination folder (default: next to the archive, named after it)"),
             ],

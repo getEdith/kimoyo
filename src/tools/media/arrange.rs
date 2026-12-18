@@ -77,7 +77,7 @@ pub fn tools() -> Vec<Tool> {
             Category::Media,
             "Mix several audio files on top of each other, with a gain and start time for each",
             params![
-                files("input", "Audio files to mix").len(2, 16).pos(),
+                files("input", "Audio files to mix").len(2, 16).pos().streamed(),
                 list("gains", "Gain in dB for each input, in order, like 0,-12").len(1, 16).item_len(12).optional(),
                 list("offsets", "Start time in seconds for each input, in order, like 0,2.5").len(1, 16).item_len(16).optional(),
                 choice("length", "End with the longest input, the shortest, or the first", &["longest", "shortest", "first"]).default("longest"),

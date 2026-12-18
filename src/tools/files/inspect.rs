@@ -178,7 +178,7 @@ pub fn tools() -> Vec<Tool> {
             Category::Files,
             "Show a file's size, real type from its content, MIME, timestamps, permissions and hashes",
             params![
-                file("input", "File to inspect").pos(),
+                file("input", "File to inspect").pos().streamed(),
                 flag("skip_hashes", "Do not hash the file (faster for very large files)"),
             ],
             file_inspector,
@@ -197,7 +197,7 @@ pub fn tools() -> Vec<Tool> {
             "file-type-detector",
             Category::Files,
             "Detect file types from magic bytes rather than the extension, and flag mismatched extensions",
-            params![files("input", "Files to check").pos()],
+            params![files("input", "Files to check").pos().streamed()],
             file_type_detector,
         )
         .examples(examples![
@@ -212,7 +212,7 @@ pub fn tools() -> Vec<Tool> {
             "file-compare",
             Category::Files,
             "Compare two files byte for byte and report the first difference",
-            params![files("input", "The two files to compare").len(2, 2).pos()],
+            params![files("input", "The two files to compare").len(2, 2).pos().streamed()],
             file_compare,
         )
         .examples(examples![
@@ -229,7 +229,7 @@ pub fn tools() -> Vec<Tool> {
             Category::Files,
             "Hex dump part of a file with offsets and an ASCII column, and search for text or bytes",
             params![
-                file("input", "File to dump").pos(),
+                file("input", "File to dump").pos().streamed(),
                 int("offset", "Byte offset to start at (default: 0, or the first match when searching)", 0, 1 << 40).optional(),
                 int("length", "Bytes to show", 1, 1 << 20).default("256"),
                 int("width", "Bytes per row", 4, 64).default("16"),

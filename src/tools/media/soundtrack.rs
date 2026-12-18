@@ -59,7 +59,7 @@ pub fn tools() -> Vec<Tool> {
             "Put an audio file on a video, replacing its sound or mixed with it; the picture is copied",
             params![
                 VIDEO,
-                file("audio", "Audio file to add"),
+                file("audio", "Audio file to add").streamed(),
                 choice("mode", "replace drops the video's own sound; mix plays both together", &["replace", "mix"]).default("replace"),
                 float("audio_volume_db", "Gain for the added audio in dB", -60.0, 30.0).default("0"),
                 float("video_volume_db", "Gain for the video's own sound in dB (mix mode)", -60.0, 30.0).default("0"),
@@ -84,7 +84,7 @@ pub fn tools() -> Vec<Tool> {
             Category::Media,
             "Turn an audio file into an MP4 video with a still picture or a moving waveform",
             params![
-                file("input", "Audio file").pos(),
+                file("input", "Audio file").pos().streamed(),
                 file("image", "Picture to show for the whole video; without it the video shows a moving waveform").optional(),
                 int("width", "Video width in pixels; a picture keeps its shape within it", 64, WIDTH_MAX as i64).default("1280"),
                 int("height", "Video height in pixels; a picture is fitted inside width x height with black bars, and a waveform video defaults to 16:9", 64, WIDTH_MAX as i64).optional(),

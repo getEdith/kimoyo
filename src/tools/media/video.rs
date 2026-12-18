@@ -23,7 +23,8 @@ pub(super) const VIDEO: Param = file(
     "input",
     "Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM, AVI, MPEG-TS or MPEG-PS",
 )
-.pos();
+.pos()
+.streamed();
 pub(super) const VIDEO_OUT: Param = out("Output video file, or a folder");
 pub(super) const VIDEO_EXTS: [&str; 4] = ["mp4", "mov", "m4v", "3gp"];
 
@@ -49,7 +50,7 @@ pub fn tools() -> Vec<Tool> {
             Category::Media,
             "Extract the audio from an MP4, MOV, MKV, WebM or AVI video as WAV, FLAC, AIFF, MP3, AAC (M4A), Opus or Ogg Vorbis, copying the original stream when it already has that codec",
             params![
-                file("input", "Video file: MP4, MOV, M4V, 3GP, MKV, WebM or AVI").pos(),
+                file("input", "Video file: MP4, MOV, M4V, 3GP, MKV, WebM or AVI").pos().streamed(),
                 choice("format", "Output format; m4a/aac, mp3 and opus copy the original audio without re-encoding when the video already holds AAC, MP3 or Opus and no fades or bitrate are asked for, everything else is decoded and encoded; alac writes Apple Lossless; defaults to the output extension, otherwise WAV", &["wav", "flac", "aiff", "alac", "mp3", "aac", "m4a", "opus", "ogg"]).optional(),
                 BITS,
                 BITRATE,
@@ -169,7 +170,7 @@ pub fn tools() -> Vec<Tool> {
             Category::Media,
             "Join videos end to end losslessly into MP4 or MOV; every file must share the same codecs and encoding settings",
             params![
-                files("input", "Videos to join, in order").len(2, 100).pos(),
+                files("input", "Videos to join, in order").len(2, 100).pos().streamed(),
                 VIDEO_OUT,
             ],
             video_concat,

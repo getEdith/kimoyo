@@ -20,7 +20,7 @@ pub fn tools() -> Vec<Tool> {
             Category::Files,
             "Rename many files with a pattern, find and replace, numbering and case changes; previews unless apply is set",
             params![
-                files("input", "Files to rename").pos(),
+                files("input", "Files to rename").pos().streamed(),
                 short("pattern", "New name. Tokens: {name} name without extension, {ext} extension with its dot, {n} counter, {n:03} zero-padded counter, {date} modified date, {parent} folder name")
                     .len(1, 255)
                     .default("{name}{ext}"),

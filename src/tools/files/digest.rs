@@ -16,7 +16,7 @@ pub fn tools() -> Vec<Tool> {
             Category::Files,
             "Compute MD5, SHA-1, SHA-2, SHA-3, BLAKE3, CRC32 or xxHash checksums of files in parallel, and verify them against an expected digest",
             params![
-                files("input", "Files to hash").pos(),
+                files("input", "Files to hash").pos().streamed(),
                 choice("algorithm", "Hash algorithm, or all (default: sha256, or every algorithm matching the expected digest's length)", ALGORITHM_CHOICES).optional(),
                 short("expected", "Expected digest in hex to verify against").len(8, 200).optional(),
             ],
