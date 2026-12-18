@@ -1727,7 +1727,7 @@
     {
       "name": "video-concat",
       "category": "media",
-      "summary": "Join videos end to end into MP4 or MOV: losslessly when every file shares the same codecs and encoding settings, or re-encoded to H.264 and AAC so any clips fit together",
+      "summary": "Join videos end to end into MP4 or MOV: losslessly when every file shares the same codecs and encoding settings, or re-encoded to H.264 (HEVC Main 10 when a clip is 10-bit or HDR) and AAC so any clips fit together",
       "writesFiles": true,
       "terminal": false,
       "device": false,
@@ -1932,7 +1932,7 @@
     {
       "name": "video-rotate",
       "category": "media",
-      "summary": "Rotate or mirror a video (MP4 or MOV output): losslessly by setting its display matrix, or by turning the pixels themselves and re-encoding as H.264",
+      "summary": "Rotate or mirror a video (MP4 or MOV output): losslessly by setting its display matrix, or by turning the pixels themselves and re-encoding as H.264, or as HEVC Main 10 for a 10-bit or HDR source",
       "writesFiles": true,
       "terminal": false,
       "device": false,
