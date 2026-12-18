@@ -340,3 +340,72 @@ fn playback_with_sound_follows_the_audio_device() {
     assert!(frames.len() >= 8, "{frames:?}");
     driver.finish();
 }
+
+fn luma_at(path: &Path, slot_bytes: u64, slot: u64, (x, y): (u64, u64)) -> u8 {
+    let file = fs::File::open(path).unwrap();
+    let mut header = [0u8; 64];
+    file.read_exact_at(&mut header, slot * slot_bytes).unwrap();
+    let width = u64::from(u32::from_le_bytes(header[24..28].try_into().unwrap()));
+    let mut pixel = [0u8; 4];
+    file.read_exact_at(&mut pixel, slot * slot_bytes + HEADER + (width * y + x) * 4)
+        .unwrap();
+    pixel[1]
+}
+
+#[test]
+fn scrub_seeks_show_the_keyframe_then_refine_to_the_exact_frame() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("clip.mp4");
+    crate::tools::media::h264_fixture(&source);
+    let mut driver = Driver::start(&dir.path().join("tmp"));
+    driver.send(
+        json!({ "id": 1, "command": "open", "audio": { "device": "none" }, "plan": {
+        "version": 1,
+        "canvas": { "width": 192, "height": 108, "fps": { "num": 25, "den": 1 } },
+        "sources": [{ "id": "clip", "path": source, "kind": "video" }],
+        "clips": [{ "source": "clip", "start": 0, "end": 64, "fit": "stretch" }],
+    } }),
+    );
+    let opened = driver.reply(1);
+    assert_eq!(opened["ok"], json!(true), "{opened}");
+    let ring = PathBuf::from(opened["ring"]["path"].as_str().unwrap());
+    let slot_bytes = opened["ring"]["slot_bytes"].as_u64().unwrap();
+    let inside_the_box_at_13 = (44, 45);
+    driver.send(json!({ "id": 2, "command": "seek", "frame": 13, "exact": false }));
+    let rough = driver.event("frame");
+    assert_eq!(
+        (rough["frame"].clone(), rough["exact"].clone()),
+        (json!(13), json!(false))
+    );
+    assert_eq!(driver.reply(2)["exact"], json!(false));
+    let slot = rough["slot"].as_u64().unwrap();
+    let keyframe_luma = luma_at(&ring, slot_bytes, slot, inside_the_box_at_13);
+    driver.send(json!({ "command": "release", "slot": slot }));
+    let refined = driver.event("frame");
+    assert_eq!(
+        (refined["frame"].clone(), refined["exact"].clone()),
+        (json!(13), json!(true))
+    );
+    let slot = refined["slot"].as_u64().unwrap();
+    let exact_luma = luma_at(&ring, slot_bytes, slot, inside_the_box_at_13);
+    assert!(
+        exact_luma > 225 && keyframe_luma < 200,
+        "{keyframe_luma} {exact_luma}"
+    );
+    driver.send(json!({ "command": "release", "slot": slot }));
+    driver.send(json!({ "id": 3, "command": "seek", "frame": 40, "exact": false }));
+    driver.send(json!({ "id": 4, "command": "seek", "frame": 50, "exact": false }));
+    let mut shown = Vec::new();
+    while let Ok(message) = driver.events.recv_timeout(Duration::from_millis(800)) {
+        if message["event"] == json!("frame") {
+            shown.push((
+                message["frame"].as_u64().unwrap(),
+                message["exact"] == json!(true),
+            ));
+            driver.send(json!({ "command": "release", "slot": message["slot"] }));
+        }
+    }
+    assert_eq!(shown.last(), Some(&(50, true)), "{shown:?}");
+    assert!(!shown.contains(&(40, true)), "{shown:?}");
+    driver.finish();
+}

@@ -4,7 +4,7 @@ use std::io::{BufRead, Write};
 use std::os::unix::fs::{DirBuilderExt, FileExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::mpsc::{Receiver, channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
@@ -21,7 +21,7 @@ use super::preview_audio::{Feed, Output};
 #[cfg(not(target_os = "macos"))]
 use super::preview_no_audio::{Feed, Output};
 use super::timeline::{
-    Media, Plan, RATE, Timeline, changed_ranges, mix_blocks, render_frames, to_rgb,
+    Media, Plan, RATE, Timeline, changed_ranges, mix_blocks, render_frames, render_snapped, to_rgb,
 };
 use crate::spec::ErrorKind;
 
@@ -37,6 +37,7 @@ const CLOCK_TICK: Duration = Duration::from_millis(33);
 const AUDIO_AHEAD: f64 = 0.5;
 const AUDIO_PREROLL: f64 = 0.1;
 const PREROLL_WAIT: Duration = Duration::from_millis(300);
+const REFINE_AFTER: Duration = Duration::from_millis(120);
 const RING_FOLDER: &str = "kimoyo-preview";
 
 static RINGS: AtomicU64 = AtomicU64::new(0);
@@ -314,6 +315,7 @@ struct State {
     player: Option<Player>,
     audio: bool,
     gain: f32,
+    refine: Option<u64>,
 }
 
 fn frame_ns(timeline: &Timeline, rate: f64) -> f64 {
@@ -382,18 +384,19 @@ fn show(
     ring: &Ring,
     out: &Mutex<dyn Write + Send>,
     frame: u64,
+    exact: bool,
     stop: &AtomicBool,
 ) -> Result<()> {
     let mut picture = None;
-    render_frames(
-        &shared.timeline,
-        &shared.media,
-        &[frame],
-        &mut |_, rendered| {
-            picture = Some(rendered);
-            Ok(())
-        },
-    )?;
+    let mut keep = |_, rendered| {
+        picture = Some(rendered);
+        Ok(())
+    };
+    if exact {
+        render_frames(&shared.timeline, &shared.media, &[frame], &mut keep)?;
+    } else {
+        render_snapped(&shared.timeline, &shared.media, frame, &mut keep)?;
+    }
     let picture = picture.ok_or_else(|| anyhow!("internal error: no frame was rendered"))?;
     let Some(slot) = ring.acquire(stop)? else {
         return Ok(());
@@ -401,7 +404,7 @@ fn show(
     let sequence = ring.write(slot, frame, &picture)?;
     send(
         out,
-        &json!({ "event": "frame", "slot": slot, "frame": frame, "sequence": sequence, "presented_at": now_ns() }),
+        &json!({ "event": "frame", "slot": slot, "frame": frame, "sequence": sequence, "presented_at": now_ns(), "exact": exact }),
     );
     Ok(())
 }
@@ -650,6 +653,7 @@ fn handle(
             player: None,
             audio,
             gain: 1.0,
+            refine: None,
         });
         return Ok(reply);
     }
@@ -675,22 +679,27 @@ fn handle(
         }
         "seek" => {
             let frame = frame_of(fields, length)?;
+            let exact = fields.get("exact").and_then(Value::as_bool).unwrap_or(true);
             let playing = session.player.as_ref().map(|player| player.rate);
             pause(session, out);
             session.playhead = frame;
             if let Some(rate) = playing {
                 let player = start(session, out, frame, rate);
                 session.player = Some(player);
-            } else {
-                show(
-                    &session.shared,
-                    &session.ring,
-                    out,
-                    frame,
-                    &AtomicBool::new(false),
-                )?;
+                return Ok(json!({ "frame": frame }));
             }
-            Ok(json!({ "frame": frame }))
+            show(
+                &session.shared,
+                &session.ring,
+                out,
+                frame,
+                exact,
+                &AtomicBool::new(false),
+            )?;
+            if !exact {
+                session.refine = Some(frame);
+            }
+            Ok(json!({ "frame": frame, "exact": exact }))
         }
         "play" => {
             let rate = number(fields, "rate").unwrap_or(1.0);
@@ -843,6 +852,28 @@ fn reader(
     rx
 }
 
+fn refine(state: Option<&mut State>, out: &Arc<Mutex<dyn Write + Send>>) {
+    let Some(session) = state else {
+        return;
+    };
+    let Some(frame) = session.refine.take() else {
+        return;
+    };
+    if session.player.is_some() || session.playhead != frame {
+        return;
+    }
+    if let Err(error) = show(
+        &session.shared,
+        &session.ring,
+        out,
+        frame,
+        true,
+        &AtomicBool::new(false),
+    ) {
+        send(out, &json!({ "event": "error", "error": failure(&error) }));
+    }
+}
+
 pub(super) fn session(
     input: impl BufRead + Send + 'static,
     out: &Arc<Mutex<dyn Write + Send>>,
@@ -857,12 +888,23 @@ pub(super) fn session(
     let mut pending: VecDeque<Result<Value>> = VecDeque::new();
     let mut state: Option<State> = None;
     loop {
-        let next = match pending.pop_front() {
-            Some(next) => next,
-            None => match commands.recv() {
+        let next = if let Some(next) = pending.pop_front() {
+            next
+        } else {
+            let waiting = state.as_ref().is_some_and(|state| state.refine.is_some());
+            let received = if waiting {
+                commands.recv_timeout(REFINE_AFTER)
+            } else {
+                commands.recv().map_err(|_| RecvTimeoutError::Disconnected)
+            };
+            match received {
                 Ok(next) => next,
-                Err(_) => break,
-            },
+                Err(RecvTimeoutError::Timeout) => {
+                    refine(state.as_mut(), out);
+                    continue;
+                }
+                Err(RecvTimeoutError::Disconnected) => break,
+            }
         };
         let message = match next {
             Ok(message) => message,
@@ -877,6 +919,11 @@ pub(super) fn session(
             .and_then(Value::as_str)
             .unwrap_or_default()
             .to_owned();
+        if !matches!(command.as_str(), "volume" | "loop")
+            && let Some(state) = state.as_mut()
+        {
+            state.refine = None;
+        }
         if command == "seek" {
             while let Ok(later) = commands.try_recv() {
                 pending.push_back(later);

@@ -885,6 +885,25 @@ pub(super) fn render_frames(
     frames: &[u64],
     sink: &mut dyn FnMut(u64, Picture) -> Result<()>,
 ) -> Result<()> {
+    composite(timeline, media, frames, false, sink)
+}
+
+pub(super) fn render_snapped(
+    timeline: &Timeline,
+    media: &Media,
+    frame: u64,
+    sink: &mut dyn FnMut(u64, Picture) -> Result<()>,
+) -> Result<()> {
+    composite(timeline, media, &[frame], true, sink)
+}
+
+fn composite(
+    timeline: &Timeline,
+    media: &Media,
+    frames: &[u64],
+    snap: bool,
+    sink: &mut dyn FnMut(u64, Picture) -> Result<()>,
+) -> Result<()> {
     let clips = &media.clips;
     let sdr: Vec<Option<ToSdr>> = clips
         .iter()
@@ -911,11 +930,21 @@ pub(super) fn render_frames(
                 }
                 let key = match &clips[index] {
                     Some(clip) => {
+                        let fetch = |sample: usize| {
+                            if snap {
+                                clip.keyframe_at(sample)
+                            } else {
+                                Ok(sample)
+                            }
+                        };
                         if reels[index].is_none() {
-                            let list = wanted(layer, clip, frames, timeline.rate);
+                            let list = wanted(layer, clip, frames, timeline.rate)
+                                .into_iter()
+                                .map(fetch)
+                                .collect::<Result<Vec<_>>>()?;
                             reels[index] = Some(Reel::start(scope, clip, &list)?);
                         }
-                        sample_of(layer, clip, frame, timeline.rate)
+                        fetch(sample_of(layer, clip, frame, timeline.rate))?
                     }
                     None => 0,
                 };
