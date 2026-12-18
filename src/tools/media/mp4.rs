@@ -1446,6 +1446,10 @@ pub fn from_source(index: usize, offset: u64) -> u64 {
     ((index as u64) << SOURCE_SHIFT) | (offset & OFFSET_MASK)
 }
 
+fn needs_wide_offsets(media_start: u64, data_len: u64) -> bool {
+    media_start + data_len > u64::from(u32::MAX)
+}
+
 pub fn write(
     sources: &[&Path],
     target: &Path,
@@ -1510,7 +1514,10 @@ pub fn write(
     }
     let placeholder: Vec<Vec<u64>> = per_track.iter().map(|list| vec![0; list.len()]).collect();
     let narrow_len = build(&placeholder, &per_track, false)?.len();
-    let wide = layout.ftyp.len() as u64 + narrow_len + mdat_header + data_len > u64::from(u32::MAX);
+    let wide = needs_wide_offsets(
+        layout.ftyp.len() as u64 + narrow_len + mdat_header,
+        data_len,
+    );
     let moov_len = if wide {
         build(&placeholder, &per_track, true)?.len()
     } else {
@@ -1902,4 +1909,18 @@ pub fn sound_entry(track: &Track) -> Option<SoundEntry> {
         rate,
         children,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::needs_wide_offsets;
+
+    #[test]
+    fn chunk_offsets_go_64_bit_exactly_when_media_ends_past_4_gib() {
+        let limit = u64::from(u32::MAX);
+        assert!(!needs_wide_offsets(40 + 8, limit - 48));
+        assert!(needs_wide_offsets(40 + 8, limit - 47));
+        assert!(needs_wide_offsets(80 << 20, limit - (70 << 20)));
+        assert!(!needs_wide_offsets(1 << 20, 3 << 30));
+    }
 }
