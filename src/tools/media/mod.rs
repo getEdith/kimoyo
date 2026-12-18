@@ -103,6 +103,8 @@ mod tests;
 #[cfg(test)]
 mod theora_tests;
 #[cfg(test)]
+mod truncated_tests;
+#[cfg(test)]
 mod uncompressed_tests;
 pub(crate) mod video;
 mod video_denoise;
