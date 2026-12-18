@@ -211,7 +211,10 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           NPM_PROVENANCE: '1'
           TAG: ${{ needs.version.outputs.tag }}
-        run: ./scripts/publish-npm.sh "${TAG#v}"
+        run: |
+          version="${TAG#v}"
+          .github/scripts/publish-retry.sh "npm view kimoyo@$version version" 'cannot publish over|EPUBLISHCONFLICT|previously published' \
+            ./scripts/publish-npm.sh "$version"
 
   crates:
     name: Publish to crates.io
@@ -229,12 +232,10 @@ jobs:
           TAG: ${{ needs.version.outputs.tag }}
         run: |
           version="${TAG#v}"
-          status=$(curl -s -o /dev/null -w '%{http_code}' -A "kimoyo-release" "https://crates.io/api/v1/crates/kimoyo/$version")
-          if [ "$status" = "200" ]; then
-            echo "kimoyo $version is already on crates.io"
-          else
+          .github/scripts/publish-retry.sh \
+            "test \"\$(curl -s -o /dev/null -w '%{http_code}' -A kimoyo-release https://crates.io/api/v1/crates/kimoyo/$version)\" = 200" \
+            'already (exists|uploaded)' \
             cargo publish --locked
-          fi
 
   packages:
     name: Packages
