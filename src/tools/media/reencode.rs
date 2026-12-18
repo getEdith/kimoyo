@@ -12,9 +12,10 @@ use super::h264::{
     self, Clip, Color, Frames, Parts, Picture, SIDE_MAX, Settings, audio_tracks, encode_segment,
     write_movie,
 };
-use super::out_codec::{Codec, PRORES_PROFILES};
+use super::out_codec::{BIT_DEPTH, Codec, PRORES_PROFILES, eight_bit_only};
 use super::video_denoise::Denoiser;
 use super::wide_ops::{Op, Ops, Planar};
+use super::wide_picture::Image;
 use crate::output::{self, Output};
 use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, Param, choice, float, int, out};
@@ -161,6 +162,7 @@ pub fn tools() -> Vec<Tool> {
                 choice("quality", "Picture quality: best, high, medium or low. Each level keeps a constant look and spends fewer bits on simple or static footage, such as screen recordings", &["best", "high", "medium", "low"]).default("medium"),
                 int("bitrate", "Target video bitrate in kbit/s, instead of a quality level", 100, 100_000).optional(),
                 choice("max_resolution", "Scale down so the shorter side is at most this many pixels", &["original", "2160", "1440", "1080", "720", "480", "360"]).default("original"),
+                BIT_DEPTH,
                 SPEED,
                 AUDIO,
                 OUT,
@@ -188,6 +190,7 @@ pub fn tools() -> Vec<Tool> {
                 choice("format", "Output format (default: from the output name, else mp4, or mov for ProRes)", &["mp4", "mov", "webm", "mkv", "gif", "webp"]).optional(),
                 choice("codec", "Video codec: auto picks AV1 for WebM; for MP4 and MOV it keeps an HEVC source as HEVC, copying the stream when it can and otherwise re-encoding it through VideoToolbox on macOS (H.264 elsewhere, noted in the result), and picks H.264 for everything else; av1 also works for MKV; hevc (MP4 or MOV) and prores (MOV) are encoded by Apple's VideoToolbox and work only on macOS", &["auto", "h264", "av1", "hevc", "prores"]).default("auto"),
                 choice("prores_profile", "ProRes flavour with `codec` prores (default 422-hq)", PRORES_PROFILES).optional(),
+                BIT_DEPTH,
                 QUALITY,
                 SPEED,
                 AUDIO,
@@ -369,6 +372,8 @@ pub(super) fn reencode(
     };
     let mov = ext == "mov";
     let codec = Codec::from_args(args)?;
+    let wide = clip.wide();
+    let depth = codec.bit_depth(args, wide)?;
     codec.check_container(ext)?;
     codec.require(geometry.width, geometry.height)?;
     let target = output::target(args, Some(&input), "video", suffix, ext);
@@ -413,32 +418,62 @@ pub(super) fn reencode(
         hardware: codec == Codec::H264
             && h264::hardware(args.str("speed")?, geometry.width, geometry.height),
         codec,
+        depth,
+        signal: clip.signal.limited(),
     };
     let (width, height) = (geometry.width, geometry.height);
     let ops = geometry.ops(clip.color);
-    let shape = move |picture: Picture| ops.apply(picture);
     let (pts, start) = (&clip.pts, clip.first_pts());
-    let segments = clip.run(&jobs, workers, &|index, frames: &mut Frames<'_>| {
-        let Some(mut timed) = geometry.timed() else {
-            return encode_segment(frames, &encode, parts.path(index)?, &shape);
-        };
-        if let Some(denoiser) = timed.denoiser.as_mut() {
-            let lead = jobs.get(index).map_or(0, |job| job.lead);
-            super::video_denoise::prime(denoiser, lead, frames, &shape)?;
-        }
-        h264::encode_pictures(
-            &mut || match frames.next()? {
-                Some((sample, picture)) => {
-                    let time = pts.get(sample).map_or(0.0, |pts| pts - start);
-                    Ok(Some((sample, timed.apply(shape(picture)?, time))))
-                }
-                None => Ok(None),
-            },
-            &encode,
-            parts.path(index)?,
-            &Ok,
-        )
-    })?;
+    let segments = if depth > 8 {
+        let layout = codec.subsampling();
+        let shape = |image: Image| ops.apply(image);
+        clip.run_full_depth(&jobs, workers, &|index, frames: &mut Frames<'_, Image>| {
+            let mut timed = geometry.timed();
+            if let Some(denoiser) = timed.as_mut().and_then(|timed| timed.denoiser.as_mut()) {
+                let lead = jobs.get(index).map_or(0, |job| job.lead);
+                super::video_denoise::prime(denoiser, lead, frames, &shape)?;
+            }
+            h264::encode_wide(
+                &mut || match frames.next()? {
+                    Some((sample, image)) => {
+                        let time = pts.get(sample).map_or(0.0, |pts| pts - start);
+                        let image = shape(image)?;
+                        let image = match timed.as_mut() {
+                            Some(timed) => timed.apply(image, time),
+                            None => image,
+                        };
+                        Ok(Some((sample, image.into_wide(depth, layout))))
+                    }
+                    None => Ok(None),
+                },
+                &encode,
+                parts.path(index)?,
+            )
+        })?
+    } else {
+        let shape = |picture: Picture| ops.apply(picture);
+        clip.run(&jobs, workers, &|index, frames: &mut Frames<'_>| {
+            let Some(mut timed) = geometry.timed() else {
+                return encode_segment(frames, &encode, parts.path(index)?, &shape);
+            };
+            if let Some(denoiser) = timed.denoiser.as_mut() {
+                let lead = jobs.get(index).map_or(0, |job| job.lead);
+                super::video_denoise::prime(denoiser, lead, frames, &shape)?;
+            }
+            h264::encode_pictures(
+                &mut || match frames.next()? {
+                    Some((sample, picture)) => {
+                        let time = pts.get(sample).map_or(0.0, |pts| pts - start);
+                        Ok(Some((sample, timed.apply(shape(picture)?, time))))
+                    }
+                    None => Ok(None),
+                },
+                &encode,
+                parts.path(index)?,
+                &Ok,
+            )
+        })?
+    };
     if let Some(parent) = target
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
@@ -462,15 +497,14 @@ pub(super) fn reencode(
     };
     let input_bytes = fs::metadata(&input).map_or(0, |meta| meta.len());
     let output_bytes = fs::metadata(&target).map_or(written.bytes, |meta| meta.len());
-    Ok((
-        target,
-        json!({
+    let mut extra = json!({
             "width": written.width,
             "height": written.height,
             "frames": written.frames,
             "duration": (written.duration * 1000.0).round() / 1000.0,
             "fps": (clip.fps() * 1000.0).round() / 1000.0,
-            "video_codec": codec.name(),
+            "video_codec": codec.name(depth),
+            "bit_depth": depth,
             "video_encoder": if codec != Codec::H264 { "videotoolbox" } else if encode.hardware { "hardware" } else { "software" },
             "video_kbps": kbps,
             "container": ext,
@@ -479,8 +513,34 @@ pub(super) fn reencode(
             "input_bytes": input_bytes,
             "output_bytes": output_bytes,
             "re_encoded": true,
-        }),
-    ))
+    });
+    if wide
+        && depth == 8
+        && args
+            .opt_str("bit_depth")
+            .is_none_or(|choice| choice == "auto")
+    {
+        extra["warnings"] = json!([narrowed(clip, codec)]);
+    }
+    Ok((target, extra))
+}
+
+fn narrowed(clip: &Clip, codec: Codec) -> String {
+    let source = match clip.signal.transfer {
+        16 => "an HDR (PQ)".to_owned(),
+        18 => "an HDR (HLG)".to_owned(),
+        _ if clip.signal.primaries == 9 => "a BT.2020".to_owned(),
+        _ => format!("a {}-bit", clip.bit_depth()),
+    };
+    let fix = if cfg!(target_os = "macos") {
+        "set `codec` to hevc or prores to keep 10 bits"
+    } else {
+        "10-bit HEVC and ProRes are encoded only on macOS"
+    };
+    format!(
+        "the source is {source} video and {} is written at 8 bits, so the picture was narrowed to 8 bits; {fix}",
+        codec.short_name()
+    )
 }
 
 fn fade_gain((fade_in, fade_out, length): (f64, f64, f64), time: f64) -> f64 {
@@ -911,7 +971,12 @@ fn keep_hevc(args: &Args, clip: &Clip, format: &str) -> Result<Option<Output>> {
     if !matches!(&clip.video().codec, b"hvc1" | b"hev1") {
         return Ok(None);
     }
-    if copyable_hevc(args, clip, format)? {
+    let same_depth = match args.opt_str("bit_depth") {
+        Some("8") => clip.bit_depth() == 8,
+        Some("10") => clip.bit_depth() == 10,
+        _ => true,
+    };
+    if same_depth && copyable_hevc(args, clip, format)? {
         check_output_ext(args, &VIDEO_OUTS)?;
         let ext = if format == "m4v" { "m4v" } else { format };
         let target = output::target(args, Some(&clip.path), "video", "converted", ext);
@@ -954,6 +1019,7 @@ fn keep_hevc(args: &Args, clip: &Clip, format: &str) -> Result<Option<Output>> {
                 "fps": (clip.fps() * 1000.0).round() / 1000.0,
                 "video_codec": "HEVC",
                 "video_encoder": "copy",
+                "bit_depth": clip.bit_depth(),
                 "codec_choice": "kept HEVC by copying the stream",
                 "container": ext,
                 "audio": if tracks.len() > 1 { "copied" } else { "none" },
@@ -992,13 +1058,18 @@ fn keep_hevc(args: &Args, clip: &Clip, format: &str) -> Result<Option<Output>> {
         };
         drop(map.insert("codec_choice".to_owned(), json!(choice)));
         if !hevc {
-            drop(map.insert(
-                "warnings".to_owned(),
-                json!([format!(
+            let mut warnings = map
+                .remove("warnings")
+                .and_then(|list| list.as_array().cloned())
+                .unwrap_or_default();
+            warnings.insert(
+                0,
+                json!(format!(
                     "the source is HEVC, which cannot be copied here and can be encoded only on macOS through VideoToolbox, so the video was re-encoded as H.264 on {}",
                     std::env::consts::OS
-                )]),
-            ));
+                )),
+            );
+            drop(map.insert("warnings".to_owned(), Value::Array(warnings)));
         }
     }
     Ok(Some(Output::written(&[path], extra)))
@@ -1013,6 +1084,7 @@ fn video_converter(args: &Args) -> Result<Output> {
     match format.as_str() {
         "gif" | "webp" => {
             check_output_ext(args, &[format.as_str()])?;
+            eight_bit_only(args, &format!("{format} output"))?;
             if let Some(codec) = args.opt_str("codec").filter(|codec| *codec != "auto") {
                 return Err(invalid(format!(
                     "`codec` {codec} is for video files; {format} output has its own picture format, so leave `codec` at auto"
@@ -1049,7 +1121,10 @@ fn video_converter(args: &Args) -> Result<Output> {
                 }),
             ))
         }
-        "webm" | "mkv" => finish(super::matroska_out::convert(args, &clip, &format)),
+        "webm" | "mkv" => {
+            eight_bit_only(args, &format!("{format} output (H.264 or AV1)"))?;
+            finish(super::matroska_out::convert(args, &clip, &format))
+        }
         "mp4" | "mov" | "m4v" => {
             super::matroska_out::video_codec(args, &format)?;
             if args.str("codec")? == "auto" {

@@ -111,6 +111,8 @@ pub(super) fn recode(
         fps: plan.fps,
         hardware: false,
         codec: Codec::H264,
+        depth: 8,
+        signal: clip.signal.limited(),
     };
     let ops = plan.ops();
     let shape = move |picture: Picture| ops.apply(picture);

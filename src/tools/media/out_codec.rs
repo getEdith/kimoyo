@@ -1,9 +1,25 @@
 use anyhow::Result;
 
 use super::common::invalid;
-use crate::spec::Args;
+use super::wide_picture::Subsampling;
+use crate::spec::{Args, Param, choice};
 
 pub const PRORES_PROFILES: &[&str] = &["422-proxy", "422-lt", "422", "422-hq", "4444"];
+pub const BIT_DEPTH: Param = choice(
+    "bit_depth",
+    "Bits per sample of the encoded video: auto keeps a 10-bit or HDR source (PQ, HLG or BT.2020) at 10 bits with `codec` hevc (Main 10) or prores and writes 8 bits otherwise; 10 needs hevc or prores, which VideoToolbox encodes on macOS; 8 always writes 8 bits",
+    &["auto", "8", "10"],
+)
+.default("auto");
+
+pub fn eight_bit_only(args: &Args, output: &str) -> Result<()> {
+    if args.opt_str("bit_depth") == Some("10") {
+        return Err(invalid(format!(
+            "`bit_depth` 10 is not available for {output}, which Kimoyo writes at 8 bits; use `codec` hevc or prores in MP4 or MOV on macOS for 10-bit video"
+        )));
+    }
+    Ok(())
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProRes {
@@ -65,11 +81,35 @@ impl Codec {
         }
     }
 
-    pub const fn name(self) -> &'static str {
+    pub const fn name(self, depth: u8) -> &'static str {
         match self {
             Self::H264 => "H.264 High",
+            Self::Hevc if depth > 8 => "HEVC Main 10",
             Self::Hevc => "HEVC Main",
             Self::ProRes(_) => self.short_name(),
+        }
+    }
+
+    pub fn bit_depth(self, args: &Args, wide_source: bool) -> Result<u8> {
+        match args.opt_str("bit_depth") {
+            Some("8") => Ok(8),
+            Some("10") if self == Self::H264 => Err(invalid(
+                "`bit_depth` 10 needs `codec` hevc or prores, which VideoToolbox encodes on macOS; Kimoyo writes H.264 at 8 bits",
+            )),
+            Some("10") => Ok(10),
+            _ => Ok(if wide_source && self != Self::H264 {
+                10
+            } else {
+                8
+            }),
+        }
+    }
+
+    pub const fn subsampling(self) -> Subsampling {
+        match self {
+            Self::H264 | Self::Hevc => Subsampling::Yuv420,
+            Self::ProRes(ProRes::Full) => Subsampling::Yuv444,
+            Self::ProRes(_) => Subsampling::Yuv422,
         }
     }
 

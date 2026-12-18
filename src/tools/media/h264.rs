@@ -148,6 +148,17 @@ impl Signal {
             full_range: format.full_range.unwrap_or(false),
         }
     }
+
+    pub const fn limited(self) -> Self {
+        Self {
+            full_range: false,
+            ..self
+        }
+    }
+
+    pub const fn hdr(self) -> bool {
+        matches!(self.transfer, 16 | 18) || self.primaries == 9
+    }
 }
 
 enum Stream {
@@ -1941,6 +1952,16 @@ impl Clip {
             .collect()
     }
 
+    pub fn bit_depth(&self) -> u8 {
+        PictureFormat::of_track(&self.path, self.video())
+            .bit_depth
+            .unwrap_or(8)
+    }
+
+    pub fn wide(&self) -> bool {
+        self.bit_depth() > 8 || self.signal.hdr()
+    }
+
     pub fn sample_seconds(&self, index: usize) -> f64 {
         let track = self.video();
         f64::from(track.samples[index].duration) / f64::from(track.timescale)
@@ -2349,7 +2370,6 @@ impl Clip {
         self.run_with(jobs, workers, work, &available_memory)
     }
 
-    #[cfg_attr(not(test), allow(dead_code))]
     pub fn run_full_depth<R: Send>(
         &self,
         jobs: &[Job],
@@ -2439,6 +2459,9 @@ pub struct Settings {
     pub fps: f64,
     pub hardware: bool,
     pub codec: Codec,
+    pub depth: u8,
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    pub signal: Signal,
 }
 
 pub struct Segment {
@@ -2524,6 +2547,26 @@ pub(super) const INTRA_PENALTY: f64 = 400.0;
 
 pub fn encoded_size(width: usize, height: usize) -> (usize, usize) {
     ((width & !1).max(2), (height & !1).max(2))
+}
+
+pub fn encode_wide(
+    next: &mut dyn FnMut() -> Result<Option<(usize, WidePicture)>>,
+    settings: &Settings,
+    part: &Path,
+) -> Result<Segment> {
+    #[cfg(target_os = "macos")]
+    {
+        super::videotoolbox::encode_wide(next, settings, part)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (next, part);
+        settings.codec.require(settings.width, settings.height)?;
+        Err(invalid(format!(
+            "{}-bit video is encoded only through Apple's VideoToolbox on macOS",
+            settings.depth
+        )))
+    }
 }
 
 pub fn encode_pictures(
@@ -2775,16 +2818,17 @@ fn colr_box(info: Signal, mov: bool) -> Option<Vec<u8>> {
             u16::from(value)
         }
     };
-    let mut out = if mov {
-        b"nclc".to_vec()
-    } else {
+    let nclx = !mov || info.full_range || info.hdr();
+    let mut out = if nclx {
         b"nclx".to_vec()
+    } else {
+        b"nclc".to_vec()
     };
     out.extend_from_slice(&pick(info.primaries, 1).to_be_bytes());
     out.extend_from_slice(&pick(info.transfer, 1).to_be_bytes());
     out.extend_from_slice(&pick(info.matrix, 1).to_be_bytes());
-    if !mov {
-        out.push(0);
+    if nclx {
+        out.push(u8::from(info.full_range) << 7);
     }
     Some(out)
 }
@@ -3028,7 +3072,7 @@ pub fn write_timed(
             size.0,
             size.1,
             (first.codec, config),
-            colr_box(clip.signal, mov).or_else(|| {
+            colr_box(clip.signal.limited(), mov).or_else(|| {
                 first
                     .codec
                     .is_prores()

@@ -226,3 +226,394 @@ fn prores_encodes_into_mov_through_videotoolbox_and_reads_back() {
         assert_eq!(video["height"], 108, "{report}");
     }
 }
+
+#[test]
+fn ten_bit_output_needs_hevc_or_prores() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = clip_in(dir.path());
+    for (tool, args, name) in [
+        (
+            "video-converter",
+            json!({ "input": input, "codec": "h264", "bit_depth": 10 }),
+            "H.264",
+        ),
+        (
+            "video-compress",
+            json!({ "input": input, "bit_depth": "10" }),
+            "H.264",
+        ),
+        (
+            "video-converter",
+            json!({ "input": input, "format": "webm", "bit_depth": 10 }),
+            "webm",
+        ),
+        (
+            "video-converter",
+            json!({ "input": input, "format": "gif", "bit_depth": 10 }),
+            "gif",
+        ),
+    ] {
+        let message = invalid_message(tool, args);
+        assert!(
+            message.contains("bit_depth") && message.contains(name),
+            "{message}"
+        );
+    }
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+}
+
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn ten_bit_hevc_and_prores_are_refused_off_macos() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = clip_in(dir.path());
+    for (codec, name, file) in [
+        ("hevc", "HEVC", "hevc.mp4"),
+        ("prores", "ProRes", "prores.mov"),
+    ] {
+        let target = dir.path().join(file);
+        let message = invalid_message(
+            "video-converter",
+            json!({ "input": input, "codec": codec, "bit_depth": 10, "output": target }),
+        );
+        assert!(message.contains(name), "{message}");
+        assert!(message.contains("macOS"), "{message}");
+        assert!(!target.exists(), "{file}");
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn essence(path: &Path) -> (Vec<u8>, Vec<u8>) {
+    use std::io::{Read as _, Seek as _, SeekFrom};
+    let movie = super::mp4::read(path).unwrap();
+    let track = movie.tracks.iter().find(|track| track.is_video()).unwrap();
+    let mut file = std::fs::File::open(path).unwrap();
+    let mut samples = Vec::new();
+    for sample in &track.samples {
+        let mut bytes = vec![0u8; sample.size as usize];
+        file.seek(SeekFrom::Start(sample.offset)).unwrap();
+        file.read_exact(&mut bytes).unwrap();
+        samples.extend_from_slice(&bytes);
+    }
+    (super::video::stsd_of(track).unwrap().to_vec(), samples)
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn eight_bit_hevc_output_is_byte_identical_to_the_8_bit_path() {
+    use super::h264::{self, Clip, Frames, Parts, Picture, Settings};
+    use super::out_codec::Codec;
+    let dir = tempfile::tempdir().unwrap();
+    let input = clip_in(dir.path());
+    let converted = dir.path().join("converted.mp4");
+    let data = run(
+        "video-converter",
+        json!({ "input": input, "codec": "hevc", "output": converted }),
+    )
+    .unwrap()
+    .data;
+    assert_eq!(data["bit_depth"], 8, "{data}");
+    assert_eq!(data["video_codec"], "HEVC Main", "{data}");
+    let clip = Clip::open(&input).unwrap();
+    let size = ((clip.width & !1).max(2), (clip.height & !1).max(2));
+    let (jobs, workers) = clip.segments(0, size).unwrap();
+    let reference = dir.path().join("reference.mp4");
+    let parts = Parts::new(&reference, jobs.len());
+    let settings = Settings {
+        width: size.0,
+        height: size.1,
+        qp: super::reencode::qp_of("high"),
+        bitrate: 0,
+        preset: h264::preset("balanced"),
+        fps: clip.fps(),
+        hardware: false,
+        codec: Codec::Hevc,
+        depth: 8,
+        signal: super::videotoolbox::UNTAGGED,
+    };
+    let color = clip.color;
+    let shape = |picture: Picture| picture.limited(color).scaled(size.0, size.1);
+    let segments = clip
+        .run(&jobs, workers, &|index, frames: &mut Frames<'_>| {
+            super::videotoolbox::encode_pictures(
+                &mut || frames.next(),
+                &settings,
+                parts.path(index)?,
+                &shape,
+            )
+        })
+        .unwrap();
+    h264::write_movie(&clip, &segments, size, Vec::new(), &reference, false).unwrap();
+    let (stsd, samples) = essence(&converted);
+    let (expected_stsd, expected_samples) = essence(&reference);
+    assert_eq!(stsd, expected_stsd);
+    assert!(
+        samples == expected_samples,
+        "the 8-bit HEVC samples changed"
+    );
+    let mut whole = std::fs::read(&converted).unwrap();
+    let mut expected = std::fs::read(&reference).unwrap();
+    assert_eq!(whole.len(), expected.len());
+    for kind in [*b"tkhd", *b"mdhd"] {
+        for bytes in [&mut whole, &mut expected] {
+            let at = bytes.windows(4).position(|window| window == kind).unwrap();
+            bytes[at + 8..at + 16].fill(0);
+        }
+    }
+    assert!(whole == expected, "the 8-bit HEVC file changed");
+}
+
+#[cfg(target_os = "macos")]
+fn hdr_planes(
+    (width, height): (usize, usize),
+    frame: usize,
+) -> super::wide_picture_tests::Planes10 {
+    let (chroma_width, chroma_height) = (width / 2, height / 2);
+    let plane = |w: usize, h: usize, value: &dyn Fn(f64, f64) -> f64| -> Vec<u16> {
+        (0..h)
+            .flat_map(|y| (0..w).map(move |x| (x as f64, y as f64)))
+            .map(|(x, y)| value(x, y).round() as u16)
+            .collect()
+    };
+    let t = frame as f64;
+    [
+        plane(width, height, &|x, y| {
+            64.0 + 876.0 * (0.5 + 0.4 * (x / 23.0 + t * 0.3).sin() * (y / 17.0).cos())
+        }),
+        plane(chroma_width, chroma_height, &|x, y| {
+            512.0 + 160.0 * (x / 13.0 + y / 19.0 + t * 0.2).sin()
+        }),
+        plane(chroma_width, chroma_height, &|x, y| {
+            512.0 + 160.0 * (x / 17.0 - y / 11.0).cos()
+        }),
+    ]
+}
+
+#[cfg(target_os = "macos")]
+fn hdr_source(dir: &Path, name: &str, transfer: rav1e::color::TransferCharacteristics) -> PathBuf {
+    use super::mkv_writer::{Block, Kind, Payload, TrackSpec, write};
+    use rav1e::color::{ColorDescription, ColorPrimaries, MatrixCoefficients, PixelRange};
+    let size = (192, 108);
+    let frames: Vec<_> = (0..12).map(|frame| hdr_planes(size, frame)).collect();
+    let colour = ColorDescription {
+        color_primaries: ColorPrimaries::BT2020,
+        transfer_characteristics: transfer,
+        matrix_coefficients: MatrixCoefficients::BT2020NCL,
+    };
+    let (packets, config) =
+        super::wide_picture_tests::av1_10bit_stream(size, (colour, PixelRange::Limited), &frames);
+    let path = dir.join(format!("{name}.mkv"));
+    let spec = TrackSpec {
+        kind: Kind::Video {
+            width: size.0,
+            height: size.1,
+            colour: Some((9, transfer as u8, 9)),
+        },
+        codec_id: "V_AV1",
+        private: config,
+        default_duration_ns: Some(40_000_000),
+        codec_delay_ns: 0,
+        seek_pre_roll_ns: 0,
+    };
+    let mut blocks: Vec<Block> = packets
+        .into_iter()
+        .enumerate()
+        .map(|(index, data)| Block {
+            track: 1,
+            time_ns: index as u64 * 40_000_000,
+            key: index == 0,
+            payload: Payload::Bytes(data),
+        })
+        .collect();
+    write(&path, "matroska", &[spec], &mut blocks, &[], 480.0).unwrap();
+    path
+}
+
+#[cfg(target_os = "macos")]
+fn wide_frames(path: &Path) -> Vec<super::wide_picture::WidePicture> {
+    use super::h264::{Clip, Frames};
+    use super::wide_picture::Image;
+    let clip = Clip::open(path).unwrap();
+    let jobs = clip.range_jobs(&clip.order, 1, false).unwrap();
+    clip.run_full_depth(&jobs, 1, &|_, frames: &mut Frames<'_, Image>| {
+        let mut out = Vec::new();
+        while let Some((_, image)) = frames.next()? {
+            let Image::Wide(wide) = image else {
+                panic!("{} decoded at 8 bits", path.display());
+            };
+            out.push(wide);
+        }
+        Ok(out)
+    })
+    .unwrap()
+    .into_iter()
+    .flatten()
+    .collect()
+}
+
+#[cfg(target_os = "macos")]
+fn psnr_10bit(
+    output: &[super::wide_picture::WidePicture],
+    source: &[super::wide_picture::WidePicture],
+) -> [f64; 3] {
+    use super::wide_picture::Subsampling;
+    assert_eq!(output.len(), source.len());
+    let mut errors = [0.0f64; 3];
+    let mut counts = [0usize; 3];
+    for (picture, expected) in output.iter().zip(source) {
+        assert_eq!(picture.depth, 10);
+        assert_eq!(
+            (picture.width, picture.height),
+            (expected.width, expected.height)
+        );
+        let picture = picture.clone().resampled(Subsampling::Yuv420);
+        let planes = [
+            (&picture.y, &expected.y),
+            (&picture.u, &expected.u),
+            (&picture.v, &expected.v),
+        ];
+        for (slot, (got, want)) in planes.into_iter().enumerate() {
+            assert_eq!(got.len(), want.len());
+            errors[slot] += got
+                .iter()
+                .zip(want)
+                .map(|(a, b)| (f64::from(*a) - f64::from(*b)).powi(2))
+                .sum::<f64>();
+            counts[slot] += got.len();
+        }
+    }
+    [0, 1, 2].map(|slot| {
+        let mse = errors[slot] / counts[slot] as f64;
+        10.0 * (1023.0 * 1023.0 / mse.max(1e-9)).log10()
+    })
+}
+
+#[cfg(target_os = "macos")]
+fn hvcc(path: &Path) -> Vec<u8> {
+    let movie = super::mp4::read(path).unwrap();
+    let track = movie.tracks.iter().find(|track| track.is_video()).unwrap();
+    let entry = super::h264::sample_entry(track).unwrap();
+    super::h264::child_box(&entry[78..], *b"hvcC")
+        .unwrap()
+        .to_vec()
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn hlg_and_pq_sources_stay_10_bit_hdr_through_hevc_and_prores() {
+    use super::picture_format::PictureFormat;
+    use rav1e::color::TransferCharacteristics;
+    let dir = tempfile::tempdir().unwrap();
+    for (name, transfer, code, transfer_name) in [
+        ("hlg", TransferCharacteristics::HLG, 18u8, "arib-std-b67"),
+        ("pq", TransferCharacteristics::SMPTE2084, 16u8, "smpte2084"),
+    ] {
+        let input = hdr_source(dir.path(), name, transfer);
+        let source = wide_frames(&input);
+        assert_eq!(source.len(), 12, "{name}");
+        let hevc = dir.path().join(format!("{name}.mp4"));
+        let data = run(
+            "video-converter",
+            json!({ "input": input, "codec": "hevc", "output": hevc }),
+        )
+        .unwrap()
+        .data;
+        assert_eq!(data["bit_depth"], 10, "{data}");
+        assert_eq!(data["video_codec"], "HEVC Main 10", "{data}");
+        assert!(data.get("warnings").is_none(), "{data}");
+        let report = inspect(&hevc);
+        let video = &report["tracks"][0];
+        for (key, value) in [
+            ("codec", "hvc1"),
+            ("pixel_format", "yuv420p10le"),
+            ("color_primaries", "bt2020"),
+            ("color_transfer", transfer_name),
+            ("color_matrix", "bt2020nc"),
+            ("color_range", "tv"),
+            ("hdr", name),
+        ] {
+            assert_eq!(video[key], value, "{name} {key}: {report}");
+        }
+        assert_eq!(video["bit_depth"], 10, "{report}");
+        let coded = PictureFormat::from_hvcc(&hvcc(&hevc));
+        assert_eq!(
+            (
+                coded.bit_depth,
+                coded.primaries,
+                coded.transfer,
+                coded.matrix,
+                coded.full_range
+            ),
+            (Some(10), Some(9), Some(code), Some(9), Some(false)),
+            "{name}: the HEVC VUI"
+        );
+        assert_eq!(
+            super::h264::Clip::open(&hevc).unwrap().profile(),
+            "HEVC Main 10"
+        );
+        let [y, u, v] = psnr_10bit(&wide_frames(&hevc), &source);
+        eprintln!("{name} HEVC Main 10 PSNR: Y {y:.1} dB, Cb {u:.1} dB, Cr {v:.1} dB");
+        assert!(y > 40.0 && u > 40.0 && v > 40.0, "{name}: {y} {u} {v}");
+        let prores = dir.path().join(format!("{name}.mov"));
+        let data = run(
+            "video-converter",
+            json!({ "input": input, "codec": "prores", "output": prores }),
+        )
+        .unwrap()
+        .data;
+        assert_eq!(data["bit_depth"], 10, "{data}");
+        let report = inspect(&prores);
+        let video = &report["tracks"][0];
+        for (key, value) in [
+            ("codec", "apch"),
+            ("pixel_format", "yuv422p10le"),
+            ("color_primaries", "bt2020"),
+            ("color_transfer", transfer_name),
+            ("color_matrix", "bt2020nc"),
+            ("color_range", "tv"),
+            ("hdr", name),
+        ] {
+            assert_eq!(video[key], value, "{name} ProRes {key}: {report}");
+        }
+        let [y, u, v] = psnr_10bit(&wide_frames(&prores), &source);
+        eprintln!("{name} ProRes 422 HQ PSNR: Y {y:.1} dB, Cb {u:.1} dB, Cr {v:.1} dB");
+        assert!(y > 45.0 && u > 40.0 && v > 40.0, "{name}: {y} {u} {v}");
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn hdr_sources_narrow_to_8_bits_only_when_asked_or_for_h264() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = hdr_source(
+        dir.path(),
+        "hlg",
+        rav1e::color::TransferCharacteristics::HLG,
+    );
+    let forced = dir.path().join("forced.mp4");
+    let data = run(
+        "video-converter",
+        json!({ "input": input, "codec": "hevc", "bit_depth": 8, "output": forced }),
+    )
+    .unwrap()
+    .data;
+    assert_eq!(data["bit_depth"], 8, "{data}");
+    assert_eq!(data["video_codec"], "HEVC Main", "{data}");
+    assert!(data.get("warnings").is_none(), "{data}");
+    let video = &inspect(&forced)["tracks"][0];
+    assert_eq!(video["pixel_format"], "yuv420p", "{video}");
+    assert_eq!(video["color_transfer"], "arib-std-b67", "{video}");
+    let h264 = dir.path().join("h264.mp4");
+    let data = run(
+        "video-converter",
+        json!({ "input": input, "speed": "fast", "output": h264 }),
+    )
+    .unwrap()
+    .data;
+    assert_eq!(data["bit_depth"], 8, "{data}");
+    let warning = data["warnings"][0].as_str().unwrap();
+    assert!(
+        warning.contains("HLG") && warning.contains("8 bits"),
+        "{warning}"
+    );
+}

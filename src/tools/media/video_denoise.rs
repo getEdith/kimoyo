@@ -5,9 +5,9 @@ use serde_json::json;
 
 use super::common::invalid;
 use super::frames::VIDEO;
-use super::h264::{Clip, Frames, Picture};
+use super::h264::{Clip, Frames};
 use super::reencode::{AUDIO, Geometry, OUT, QUALITY, SPEED, container, qp_of, reencode};
-use super::wide_ops::{Component, Planes};
+use super::wide_ops::{Component, Planar, Planes};
 use crate::output::Output;
 use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, float};
@@ -204,15 +204,15 @@ impl Denoiser {
     }
 }
 
-pub(super) fn prime(
+pub(super) fn prime<P: Planar>(
     denoiser: &mut Denoiser,
     lead: usize,
-    frames: &mut Frames<'_>,
-    shape: &dyn Fn(Picture) -> Result<Picture>,
+    frames: &mut Frames<'_, P>,
+    shape: &dyn Fn(P) -> Result<P>,
 ) -> Result<()> {
     for _ in 0..lead {
         match frames.next()? {
-            Some((_, picture)) => drop(denoiser.apply(shape(picture)?)),
+            Some((_, picture)) => drop(shape(picture)?.denoised(denoiser)),
             None => break,
         }
     }
