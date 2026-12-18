@@ -48,6 +48,8 @@ const BLOCK_GROUP: u32 = 0xA0;
 const BLOCK: u32 = 0xA1;
 const BLOCK_DURATION: u32 = 0x9B;
 const REFERENCE_BLOCK: u32 = 0xFB;
+const DISCARD_PADDING: u32 = 0x75A2;
+const OPUS_RATE: u64 = 48_000;
 const TOP_LEVEL: [u32; 8] = [
     CLUSTER,
     0x1C53_BB6B,
@@ -151,6 +153,11 @@ fn uint(data: &[u8]) -> u64 {
     data.iter()
         .take(8)
         .fold(0u64, |value, byte| (value << 8) | u64::from(*byte))
+}
+
+fn signed(data: &[u8]) -> i64 {
+    let shift = 64 - 8 * data.len().clamp(1, 8) as u32;
+    ((uint(data) << shift) as i64) >> shift
 }
 
 fn float(data: &[u8]) -> Option<f64> {
@@ -314,6 +321,7 @@ struct Block {
     size: u32,
     key: bool,
     duration: Option<u64>,
+    discard_ns: u64,
 }
 
 fn lace_sizes(head: &[u8], at: &mut usize, lacing: u8, total: u64) -> Option<Vec<u64>> {
@@ -365,6 +373,7 @@ struct Meta {
     simple: bool,
     reference: bool,
     duration: Option<u64>,
+    discard_ns: u64,
 }
 
 fn read_block(
@@ -379,6 +388,7 @@ fn read_block(
         simple,
         reference,
         duration,
+        discard_ns,
     } = *meta;
     reader.seek(start)?;
     let head = reader.bytes(size.min(4096))?;
@@ -406,12 +416,14 @@ fn read_block(
             size: (size - at as u64) as u32,
             key,
             duration,
+            discard_ns,
         });
         return Ok(());
     }
     let sizes = lace_sizes(&head, &mut at, lacing, size).ok_or_else(damaged)?;
     let step = defaults.get(&track).copied().unwrap_or(0) as i64;
     let mut offset = start + at as u64;
+    let last = sizes.len() - 1;
     for (index, length) in sizes.into_iter().enumerate() {
         out.push(Block {
             track,
@@ -420,6 +432,7 @@ fn read_block(
             size: length as u32,
             key,
             duration: None,
+            discard_ns: if index == last { discard_ns } else { 0 },
         });
         offset += length;
     }
@@ -453,6 +466,7 @@ fn scan_cluster(
                     simple: true,
                     reference: false,
                     duration: None,
+                    discard_ns: 0,
                 },
                 defaults,
                 blocks,
@@ -462,6 +476,7 @@ fn scan_cluster(
                 let mut block = None;
                 let mut reference = false;
                 let mut duration = None;
+                let mut discard_ns = 0;
                 let mut at = 0;
                 while at < body.len() {
                     let mut cursor = at;
@@ -484,6 +499,13 @@ fn scan_cluster(
                             ));
                         }
                         REFERENCE_BLOCK => reference = true,
+                        DISCARD_PADDING => {
+                            discard_ns = signed(
+                                body.get(cursor..cursor + child as usize)
+                                    .unwrap_or_default(),
+                            )
+                            .max(0) as u64;
+                        }
                         _ => {}
                     }
                     at = cursor + child as usize;
@@ -494,6 +516,7 @@ fn scan_cluster(
                         simple: false,
                         reference,
                         duration,
+                        discard_ns,
                     };
                     read_block(reader, found, &meta, defaults, blocks)?;
                 }
@@ -825,7 +848,17 @@ fn build_track(
     Some(track)
 }
 
-pub fn read(path: &Path) -> Result<Movie> {
+struct Scan {
+    reader: Reader,
+    doc_type: String,
+    tick_ns: u64,
+    duration_ticks: Option<f64>,
+    created: u64,
+    infos: Vec<TrackInfo>,
+    blocks: Vec<Block>,
+}
+
+fn scan(path: &Path) -> Result<Scan> {
     let file = File::open(path).with_context(|| format!("failed to open {}", path.display()))?;
     let size = file.metadata()?.len();
     let mut reader = Reader {
@@ -932,6 +965,53 @@ pub fn read(path: &Path) -> Result<Movie> {
             path.display()
         )));
     }
+    Ok(Scan {
+        reader,
+        doc_type,
+        tick_ns,
+        duration_ticks,
+        created,
+        infos,
+        blocks,
+    })
+}
+
+pub fn opus_playable(path: &Path, track: u64, pre_skip: u64) -> Option<u64> {
+    let Scan {
+        mut reader,
+        infos,
+        blocks,
+        ..
+    } = scan(path).ok()?;
+    if !infos
+        .iter()
+        .any(|info| info.number == track && info.codec == "A_OPUS")
+    {
+        return None;
+    }
+    let mut decoded = 0u64;
+    let mut discard_ns = 0u64;
+    for block in blocks.iter().filter(|block| block.track == track) {
+        reader.seek(block.offset).ok()?;
+        let head = reader.bytes(u64::from(block.size.min(2))).ok()?;
+        decoded += super::matroska_out::opus_samples(&head);
+        discard_ns += block.discard_ns;
+    }
+    let discard = (discard_ns * OPUS_RATE + 500_000_000) / 1_000_000_000;
+    Some(decoded.saturating_sub(pre_skip + discard)).filter(|frames| *frames > 0)
+}
+
+pub fn read(path: &Path) -> Result<Movie> {
+    let Scan {
+        mut reader,
+        doc_type,
+        tick_ns,
+        duration_ticks,
+        created,
+        mut infos,
+        blocks,
+    } = scan(path)?;
+    let size = reader.size;
     for info in infos.iter_mut().filter(|info| info.codec == "V_VP9") {
         let own: Vec<&Block> = blocks
             .iter()

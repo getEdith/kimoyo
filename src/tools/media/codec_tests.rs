@@ -514,7 +514,7 @@ fn ebml(id: &[u8], payload: &[u8]) -> Vec<u8> {
     out
 }
 
-fn webm_opus(rate: u32, seconds: f64) -> (Vec<u8>, usize) {
+pub(super) fn webm_opus(rate: u32, seconds: f64, trimmed: bool) -> (Vec<u8>, usize) {
     let samples = sine(rate, 440.0, seconds, 0.5);
     let mut encoder =
         opus_pure::OpusEncoder::new(48_000, 1, opus_pure::Application::Audio).unwrap();
@@ -550,13 +550,26 @@ fn webm_opus(rate: u32, seconds: f64) -> (Vec<u8>, usize) {
     let total = samples.len() + usize::from(pre_skip);
     padded.resize(total.div_ceil(960) * 960, 0.0);
     let mut packet = vec![0u8; 4_000];
-    for (index, frame) in padded.as_chunks::<960>().0.iter().enumerate() {
+    let frames = padded.as_chunks::<960>().0;
+    let padding_ns = (padded.len() - total) as u64 * 1_000_000_000 / 48_000;
+    for (index, frame) in frames.iter().enumerate() {
         let length = encoder.encode(frame, 960, &mut packet).unwrap();
         let mut block = vec![0x81];
         block.extend_from_slice(&((index * 20) as i16).to_be_bytes());
-        block.push(0x80);
-        block.extend_from_slice(&packet[..length]);
-        cluster.extend_from_slice(&ebml(&[0xA3], &block));
+        if trimmed && index + 1 == frames.len() {
+            block.push(0x00);
+            block.extend_from_slice(&packet[..length]);
+            let group = [
+                ebml(&[0xA1], &block),
+                ebml(&[0x75, 0xA2], &padding_ns.to_be_bytes()),
+            ]
+            .concat();
+            cluster.extend_from_slice(&ebml(&[0xA0], &group));
+        } else {
+            block.push(0x80);
+            block.extend_from_slice(&packet[..length]);
+            cluster.extend_from_slice(&ebml(&[0xA3], &block));
+        }
     }
     let cluster = ebml(&[0x1F, 0x43, 0xB6, 0x75], &cluster);
     let header = ebml(
@@ -628,7 +641,7 @@ fn extracts_audio_from_avi_and_webm() {
         "{message}"
     );
 
-    let (webm_bytes, coded) = webm_opus(48_000, 1.0);
+    let (webm_bytes, coded) = webm_opus(48_000, 1.0, false);
     let webm = dir.path().join("clip.webm");
     std::fs::write(&webm, webm_bytes).unwrap();
     let info = ok("audio-inspector", json!({ "input": webm }));

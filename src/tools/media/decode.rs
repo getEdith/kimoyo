@@ -1213,6 +1213,14 @@ impl Source {
             let short_name = format.format_info().short_name;
             if params.codec == CODEC_ID_OPUS && matches!(short_name, "matroska" | "mkv" | "ogg") {
                 source.skip = opus_pre_skip(params.extra_data.as_deref());
+                if short_name != "ogg" {
+                    if let Some(playable) =
+                        super::mkv::opus_playable(path, u64::from(track_id), source.skip)
+                    {
+                        source.remaining = Some(playable);
+                        source.frames_hint = Some(playable);
+                    }
+                }
             }
             if short_name == "caf" {
                 if let Some((priming, valid)) = caf_gapless(path) {
@@ -1517,7 +1525,7 @@ impl AudioFormat {
         }
         let mut source = Source::open(path)?;
         let tags = source.tags();
-        let frames = source.stream_frames();
+        let frames = source.playable_frames().or_else(|| source.stream_frames());
         Ok(Self {
             container: source.container.clone(),
             codec: source.codec.clone(),
