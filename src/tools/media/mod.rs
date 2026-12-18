@@ -72,6 +72,8 @@ mod ogg_movie;
 mod old_quicktime_tests;
 mod overlay;
 #[cfg(test)]
+mod peaks_tests;
+#[cfg(test)]
 mod phone_tests;
 mod picture_format;
 mod planar;

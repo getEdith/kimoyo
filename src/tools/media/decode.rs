@@ -1260,6 +1260,16 @@ impl Source {
         }
     }
 
+    pub fn playable_frames(&self) -> Option<u64> {
+        let frames = self.frames_hint.filter(|frames| *frames > 0)?;
+        let playable = if self.remaining.is_some() {
+            frames
+        } else {
+            frames.saturating_sub(self.skip)
+        };
+        Some(playable).filter(|frames| *frames > 0)
+    }
+
     pub fn stream_frames(&mut self) -> Option<u64> {
         if let Some(frames) = self.frames_hint.filter(|frames| *frames > 0) {
             return Some(frames);
