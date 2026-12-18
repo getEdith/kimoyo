@@ -247,6 +247,8 @@ fn settings(args: &Args, clip: &Clip, size: (usize, usize), fps: f64) -> Result<
         fps: if fps > 0.0 { fps } else { clip.fps() },
         hardware: h264::hardware(args.str("speed")?, size.0, size.1),
         codec: super::out_codec::Codec::H264,
+        depth: 8,
+        signal: clip.signal.limited(),
     })
 }
 

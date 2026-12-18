@@ -9292,6 +9292,9 @@
     "audio": [
       "string"
     ],
+    "bit_depth": [
+      "number"
+    ],
     "container": [
       "string"
     ],
@@ -9334,6 +9337,9 @@
     "video_kbps": [
       "number"
     ],
+    "warnings": [
+      "array"
+    ],
     "width": [
       "number"
     ]
@@ -9341,6 +9347,9 @@
   "video-compress": {
     "audio": [
       "string"
+    ],
+    "bit_depth": [
+      "number"
     ],
     "container": [
       "string"
@@ -9387,6 +9396,9 @@
     "video_kbps": [
       "number"
     ],
+    "warnings": [
+      "array"
+    ],
     "width": [
       "number"
     ]
@@ -9426,6 +9438,9 @@
   "video-converter": {
     "audio": [
       "string"
+    ],
+    "bit_depth": [
+      "number"
     ],
     "codec_choice": [
       "string"
@@ -9486,6 +9501,9 @@
     "audio": [
       "string"
     ],
+    "bit_depth": [
+      "number"
+    ],
     "container": [
       "string"
     ],
@@ -9528,6 +9546,9 @@
     "video_kbps": [
       "number"
     ],
+    "warnings": [
+      "array"
+    ],
     "width": [
       "number"
     ],
@@ -9541,6 +9562,9 @@
   "video-denoise": {
     "audio": [
       "string"
+    ],
+    "bit_depth": [
+      "number"
     ],
     "chroma_spatial": [
       "number"
@@ -9596,6 +9620,9 @@
     "video_kbps": [
       "number"
     ],
+    "warnings": [
+      "array"
+    ],
     "width": [
       "number"
     ]
@@ -9603,6 +9630,9 @@
   "video-fade": {
     "audio": [
       "string"
+    ],
+    "bit_depth": [
+      "number"
     ],
     "container": [
       "string"
@@ -9651,6 +9681,9 @@
     ],
     "video_kbps": [
       "number"
+    ],
+    "warnings": [
+      "array"
     ],
     "width": [
       "number"
@@ -9876,6 +9909,9 @@
     "audio": [
       "string"
     ],
+    "bit_depth": [
+      "number"
+    ],
     "container": [
       "string"
     ],
@@ -9917,6 +9953,9 @@
     ],
     "video_kbps": [
       "number"
+    ],
+    "warnings": [
+      "array"
     ],
     "width": [
       "number"
@@ -10074,6 +10113,9 @@
     "audio": [
       "string"
     ],
+    "bit_depth": [
+      "number"
+    ],
     "codec": [
       "string"
     ],
@@ -10124,6 +10166,9 @@
     ],
     "video_kbps": [
       "number"
+    ],
+    "warnings": [
+      "array"
     ],
     "width": [
       "number"
@@ -10255,6 +10300,9 @@
     "audio": [
       "string"
     ],
+    "bit_depth": [
+      "number"
+    ],
     "container": [
       "string"
     ],
@@ -10302,6 +10350,9 @@
     ],
     "video_kbps": [
       "number"
+    ],
+    "warnings": [
+      "array"
     ],
     "watermark": [
       "string"
