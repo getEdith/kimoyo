@@ -1466,50 +1466,56 @@ pub fn write(
         .sum();
     let large_mdat = data_len + 16 > u64::from(u32::MAX);
     let mdat_header = if large_mdat { 16 } else { 8 };
-    let wide = data_len + layout.ftyp.len() as u64 + 64 * 1024 * 1024 > u64::from(u32::MAX);
-    let build = |offsets: &[Vec<u64>], per_track: &[Vec<(usize, usize)>]| -> Result<Node> {
-        let mut moov = layout.moov.clone();
-        let duration = layout.duration.unwrap_or_else(|| {
-            tracks
+    let build =
+        |offsets: &[Vec<u64>], per_track: &[Vec<(usize, usize)>], wide: bool| -> Result<Node> {
+            let mut moov = layout.moov.clone();
+            let duration = layout.duration.unwrap_or_else(|| {
+                tracks
+                    .iter()
+                    .map(|track| track.presented(layout.timescale))
+                    .max()
+                    .unwrap_or(0)
+            });
+            if let Some(mvhd) = moov.child_mut(*b"mvhd") {
+                set_mdhd_timescale(mvhd, layout.timescale);
+                patch_duration(mvhd, 4 + 12, 4 + 20, duration);
+            }
+            let first_trak = moov
+                .children
                 .iter()
-                .map(|track| track.presented(layout.timescale))
-                .max()
-                .unwrap_or(0)
-        });
-        if let Some(mvhd) = moov.child_mut(*b"mvhd") {
-            set_mdhd_timescale(mvhd, layout.timescale);
-            patch_duration(mvhd, 4 + 12, 4 + 20, duration);
-        }
-        let first_trak = moov
-            .children
-            .iter()
-            .position(|child| &child.kind == b"trak")
-            .unwrap_or(moov.children.len().min(1));
-        moov.children
-            .retain(|child| &child.kind != b"trak" && &child.kind != b"iods");
-        let mut traks = Vec::new();
-        for (index, track) in tracks.iter().enumerate() {
-            traks.push(build_trak(
-                track,
-                layout.timescale,
-                &per_track[index],
-                &offsets[index],
-                wide,
-                layout.ftyp.get(8..12) == Some(b"qt  ".as_slice()),
-            )?);
-        }
-        let at = first_trak.min(moov.children.len());
-        for (shift, trak) in traks.into_iter().enumerate() {
-            moov.children.insert(at + shift, trak);
-        }
-        Ok(moov)
-    };
+                .position(|child| &child.kind == b"trak")
+                .unwrap_or(moov.children.len().min(1));
+            moov.children
+                .retain(|child| &child.kind != b"trak" && &child.kind != b"iods");
+            let mut traks = Vec::new();
+            for (index, track) in tracks.iter().enumerate() {
+                traks.push(build_trak(
+                    track,
+                    layout.timescale,
+                    &per_track[index],
+                    &offsets[index],
+                    wide,
+                    layout.ftyp.get(8..12) == Some(b"qt  ".as_slice()),
+                )?);
+            }
+            let at = first_trak.min(moov.children.len());
+            for (shift, trak) in traks.into_iter().enumerate() {
+                moov.children.insert(at + shift, trak);
+            }
+            Ok(moov)
+        };
     let mut per_track: Vec<Vec<(usize, usize)>> = vec![Vec::new(); tracks.len()];
     for &(track, first, last) in &chunks {
         per_track[track].push((first, last));
     }
     let placeholder: Vec<Vec<u64>> = per_track.iter().map(|list| vec![0; list.len()]).collect();
-    let moov_len = build(&placeholder, &per_track)?.len();
+    let narrow_len = build(&placeholder, &per_track, false)?.len();
+    let wide = layout.ftyp.len() as u64 + narrow_len + mdat_header + data_len > u64::from(u32::MAX);
+    let moov_len = if wide {
+        build(&placeholder, &per_track, true)?.len()
+    } else {
+        narrow_len
+    };
     let mut cursor = layout.ftyp.len() as u64 + moov_len + mdat_header;
     let mut offsets: Vec<Vec<u64>> = vec![Vec::new(); tracks.len()];
     for &(track, first, last) in &chunks {
@@ -1519,7 +1525,7 @@ pub fn write(
             .map(|sample| u64::from(sample.size))
             .sum::<u64>();
     }
-    let moov = build(&offsets, &per_track)?;
+    let moov = build(&offsets, &per_track, wide)?;
     let mut head = layout.ftyp.clone();
     moov.encode(&mut head);
     if head.len() as u64 != layout.ftyp.len() as u64 + moov_len {
