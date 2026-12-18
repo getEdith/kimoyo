@@ -1,5 +1,6 @@
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use anyhow::{Context, Result};
 use serde_json::{Value, json};
@@ -8,10 +9,12 @@ use super::codec_table::{containers, decoders};
 use super::common::{check_output_ext, invalid, same_file};
 use super::frames::{VIDEO, collect_animation, write_gif, write_webp};
 use super::h264::{
-    self, Clip, Frames, Parts, Picture, SIDE_MAX, Settings, audio_tracks, encode_segment,
+    self, Clip, Color, Frames, Parts, Picture, SIDE_MAX, Settings, audio_tracks, encode_segment,
     write_movie,
 };
 use super::out_codec::{Codec, PRORES_PROFILES};
+use super::video_denoise::Denoiser;
+use super::wide_ops::{Op, Ops, Planar};
 use crate::output::{self, Output};
 use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, Param, choice, float, int, out};
@@ -250,6 +253,62 @@ pub(super) struct Pad {
     pub backdrop: Option<(usize, usize, usize, usize)>,
 }
 
+pub(super) struct Timed {
+    fade: Option<(f64, f64, f64)>,
+    captions: Option<super::captions::Captions>,
+    denoiser: Option<Denoiser>,
+}
+
+impl Timed {
+    pub(super) fn apply<P: Planar>(&mut self, mut picture: P, time: f64) -> P {
+        if let Some(denoiser) = self.denoiser.as_mut() {
+            picture = picture.denoised(denoiser);
+        }
+        if let Some(fades) = self.fade {
+            picture = picture.faded(fade_gain(fades, time));
+        }
+        if let Some(captions) = &self.captions {
+            for overlay in super::captions::active(captions, time) {
+                picture = picture.overlaid(overlay);
+            }
+        }
+        picture
+    }
+}
+
+impl Geometry {
+    pub(super) fn timed(&self) -> Option<Timed> {
+        if self.fade.is_none() && self.captions.is_none() && self.denoise.is_none() {
+            return None;
+        }
+        Some(Timed {
+            fade: self.fade,
+            captions: self.captions.clone(),
+            denoiser: self.denoise.clone().map(Denoiser::new),
+        })
+    }
+
+    pub(super) fn ops(&self, color: Color) -> Ops {
+        let size = (self.width, self.height);
+        Ops::new()
+            .then_some(self.crop.map(|(x, y, w, h)| Op::Crop(x, y, w, h)))
+            .then(Op::Limit(color))
+            .then_some(self.tone.clone().map(|grade| Op::Grade(Arc::new(grade))))
+            .then(match self.pad {
+                Some(Pad {
+                    inner,
+                    backdrop: None,
+                }) => Op::Pad { inner, size },
+                Some(Pad {
+                    inner,
+                    backdrop: Some(area),
+                }) => Op::Backdrop { inner, area, size },
+                None => Op::Scale(size.0, size.1),
+            })
+            .then_some(self.overlay.clone().map(Op::Overlay))
+    }
+}
+
 fn check_size(width: usize, height: usize) -> Result<()> {
     if width > SIDE_MAX || height > SIDE_MAX || width * height > 8192 * 4352 {
         return Err(invalid(format!(
@@ -355,54 +414,15 @@ pub(super) fn reencode(
             && h264::hardware(args.str("speed")?, geometry.width, geometry.height),
         codec,
     };
-    let color = clip.color;
-    let crop = geometry.crop;
-    let pad = geometry.pad;
     let (width, height) = (geometry.width, geometry.height);
-    let overlay = geometry.overlay.clone();
-    let grade = geometry.tone.clone();
-    let shape = move |picture: Picture| -> Result<Picture> {
-        let picture = match crop {
-            Some((x, y, w, h)) => picture.crop(x, y, w, h),
-            None => picture,
-        };
-        let mut picture = picture.limited(color);
-        if let Some(grade) = &grade {
-            grade.apply(&mut picture);
-        }
-        let mut picture = match pad {
-            Some(Pad {
-                inner,
-                backdrop: None,
-            }) => picture.scaled(inner.0, inner.1)?.padded(width, height),
-            Some(Pad {
-                inner,
-                backdrop: Some((x, y, w, h)),
-            }) => {
-                let back = picture
-                    .crop(x, y, w, h)
-                    .scaled(width, height)?
-                    .blurred(20, 5)
-                    .brightened(-0.08 * 255.0);
-                picture.scaled(inner.0, inner.1)?.placed_on(back)
-            }
-            None => picture.scaled(width, height)?,
-        };
-        if let Some(overlay) = &overlay {
-            overlay.apply(&mut picture);
-        }
-        Ok(picture)
-    };
-    let fade = geometry.fade;
-    let captions = geometry.captions.clone();
-    let denoise = geometry.denoise.clone();
+    let ops = geometry.ops(clip.color);
+    let shape = move |picture: Picture| ops.apply(picture);
     let (pts, start) = (&clip.pts, clip.first_pts());
     let segments = clip.run(&jobs, workers, &|index, frames: &mut Frames<'_>| {
-        if fade.is_none() && captions.is_none() && denoise.is_none() {
+        let Some(mut timed) = geometry.timed() else {
             return encode_segment(frames, &encode, parts.path(index)?, &shape);
-        }
-        let mut denoiser = denoise.clone().map(super::video_denoise::Denoiser::new);
-        if let Some(denoiser) = denoiser.as_mut() {
+        };
+        if let Some(denoiser) = timed.denoiser.as_mut() {
             let lead = jobs.get(index).map_or(0, |job| job.lead);
             super::video_denoise::prime(denoiser, lead, frames, &shape)?;
         }
@@ -410,19 +430,7 @@ pub(super) fn reencode(
             &mut || match frames.next()? {
                 Some((sample, picture)) => {
                     let time = pts.get(sample).map_or(0.0, |pts| pts - start);
-                    let mut picture = shape(picture)?;
-                    if let Some(denoiser) = denoiser.as_mut() {
-                        picture = denoiser.apply(picture);
-                    }
-                    if let Some(fades) = fade {
-                        picture = faded(picture, fade_gain(fades, time));
-                    }
-                    if let Some(captions) = &captions {
-                        for overlay in super::captions::active(captions, time) {
-                            overlay.apply(&mut picture);
-                        }
-                    }
-                    Ok(Some((sample, picture)))
+                    Ok(Some((sample, timed.apply(shape(picture)?, time))))
                 }
                 None => Ok(None),
             },
@@ -487,19 +495,6 @@ fn fade_gain((fade_in, fade_out, length): (f64, f64, f64), time: f64) -> f64 {
         1.0
     };
     rise.min(fall)
-}
-
-fn faded(mut picture: Picture, gain: f64) -> Picture {
-    if gain >= 1.0 {
-        return picture;
-    }
-    for value in &mut picture.y {
-        *value = (16.0 + (f64::from(*value) - 16.0).max(0.0) * gain).round() as u8;
-    }
-    for value in picture.u.iter_mut().chain(picture.v.iter_mut()) {
-        *value = (128.0 + (f64::from(*value) - 128.0) * gain).round() as u8;
-    }
-    picture
 }
 
 fn fade_sound(input: &Path, video: &Path, fades: (f64, f64, f64)) -> Result<()> {

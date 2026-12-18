@@ -66,8 +66,8 @@ fn spatial_then_temporal_smoothing_cut_flat_noise() {
     plane.filter(
         &mut noisy,
         (width, height),
-        &tables.luma_spatial,
-        &tables.luma_temporal,
+        (&tables.luma_spatial, &tables.luma_temporal),
+        0,
     );
     let spatial = deviation(&noisy, 128.0);
     assert!(spatial < before * 0.6, "spatial {before} -> {spatial}");
@@ -77,8 +77,8 @@ fn spatial_then_temporal_smoothing_cut_flat_noise() {
         plane.filter(
             &mut frame,
             (width, height),
-            &tables.luma_spatial,
-            &tables.luma_temporal,
+            (&tables.luma_spatial, &tables.luma_temporal),
+            0,
         );
         last = deviation(&frame, 128.0);
     }
@@ -96,8 +96,8 @@ fn a_hard_edge_stays_sharp() {
     Plane::default().filter(
         &mut pixels,
         (width, height),
-        &tables.luma_spatial,
-        &tables.luma_temporal,
+        (&tables.luma_spatial, &tables.luma_temporal),
+        0,
     );
     for (got, want) in pixels.iter().zip(&original) {
         assert!(got.abs_diff(*want) <= 2, "{got} vs {want}");
