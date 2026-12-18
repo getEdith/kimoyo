@@ -8718,6 +8718,9 @@
     "channels": [
       "number"
     ],
+    "container": [
+      "string"
+    ],
     "duration": [
       "number"
     ],
@@ -8749,6 +8752,9 @@
     "samples": [
       "number"
     ],
+    "segments": [
+      "number"
+    ],
     "sha256": [
       "string"
     ],
@@ -8756,6 +8762,9 @@
       "number"
     ],
     "video_codec": [
+      "string"
+    ],
+    "video_encoder": [
       "string"
     ],
     "width": [

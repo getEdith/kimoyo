@@ -4,7 +4,10 @@ use serde_json::{Map, Value, json};
 
 use super::super::decode::Source;
 use super::super::h264::Picture;
-use super::{Placement, Plan, Rect, Scaling, Sound, envelope, paint, place, reduced, shifted};
+use super::{
+    Layer, Placement, Plan, Rect, Scaling, Sound, chunks, envelope, overlap, paint, place, reduced,
+    shifted,
+};
 use crate::output::Output;
 use crate::spec::validate;
 
@@ -469,4 +472,180 @@ fn audio_mode_mixes_only_the_sound_for_a_frame_range() {
     assert!(rms(&samples[at(0.5)..at(0.6)]) < rms(&samples[at(1.0)..at(1.4)]));
     assert!(rms(&samples[at(1.0)..at(1.4)]) > 0.3);
     assert!(rms(&samples[at(1.55)..at(2.0)]) < 0.001);
+}
+
+fn video_track(path: &Path) -> Value {
+    ok("video-inspector", json!({ "input": path })).data["tracks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|track| track["type"] == "video")
+        .unwrap()
+        .clone()
+}
+
+fn still_at(video: &Path, seconds: &str, folder: &Path) -> [u8; 3] {
+    ok(
+        "video-frames",
+        json!({ "input": video, "at": [seconds], "format": "png", "output": folder }),
+    );
+    let shot = std::fs::read_dir(folder)
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let colour = pixel(&shot, 32, 24);
+    std::fs::remove_file(shot).unwrap();
+    colour
+}
+
+#[test]
+fn long_timelines_render_in_parallel_segments_that_join_seamlessly() {
+    let dir = tempfile::tempdir().unwrap();
+    let red = picture(&dir.path().join("red.png"), 64, 48, [220, 30, 30]);
+    let blue = picture(&dir.path().join("blue.png"), 64, 48, [30, 30, 220]);
+    let out = dir.path().join("long.mp4");
+    let report = ok(
+        "timeline-render",
+        json!({
+            "plan": {
+                "version": 1,
+                "canvas": { "width": 64, "height": 48, "fps": { "num": 10, "den": 1 } },
+                "sources": [
+                    { "id": "red", "path": red, "kind": "image" },
+                    { "id": "blue", "path": blue, "kind": "image" },
+                ],
+                "clips": [
+                    { "source": "red", "start": 0, "end": 30 },
+                    { "source": "blue", "start": 30, "end": 60 },
+                ],
+            },
+            "output": out,
+        }),
+    );
+    assert!(
+        report.data["segments"].as_u64().unwrap() > 1,
+        "{}",
+        report.data
+    );
+    let video = video_track(&out);
+    assert_eq!(video["frames"], json!(60));
+    assert_eq!(video["constant_frame_rate"], json!(true));
+    assert_eq!(
+        (
+            video["frame_rate_num"].clone(),
+            video["frame_rate_den"].clone()
+        ),
+        (json!(10), json!(1))
+    );
+    let stills = dir.path().join("stills");
+    for (at, red) in [
+        ("0.05", true),
+        ("2.05", true),
+        ("2.95", true),
+        ("3.05", false),
+        ("4.05", false),
+        ("5.95", false),
+    ] {
+        let [r, _, b] = still_at(&out, at, &stills);
+        assert_eq!(i16::from(r) - i16::from(b) > 100, red, "{at}: {:?}", [r, b]);
+        assert_eq!(
+            i16::from(b) - i16::from(r) > 100,
+            !red,
+            "{at}: {:?}",
+            [r, b]
+        );
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn hevc_renders_into_mov_through_videotoolbox() {
+    let dir = tempfile::tempdir().unwrap();
+    let red = picture(&dir.path().join("red.png"), 64, 48, [220, 30, 30]);
+    let out = dir.path().join("card.mov");
+    let report = ok(
+        "timeline-render",
+        json!({
+            "plan": {
+                "version": 1,
+                "canvas": { "width": 128, "height": 96, "fps": { "num": 25, "den": 1 } },
+                "sources": [{ "id": "red", "path": red, "kind": "image" }],
+                "clips": [{ "source": "red", "start": 0, "end": 25 }],
+            },
+            "codec": "hevc",
+            "output": out,
+        }),
+    );
+    assert!(
+        report.data["video_codec"]
+            .as_str()
+            .unwrap()
+            .starts_with("HEVC")
+    );
+    assert_eq!(report.data["container"], json!("mov"));
+    let video = video_track(&out);
+    assert_eq!(video["frames"], json!(25));
+    assert!(video["codec"].as_str().unwrap().contains("hvc1"), "{video}");
+}
+
+#[test]
+fn segments_split_frames_and_count_overlapping_video_layers() {
+    let frames: Vec<u64> = (0..100).collect();
+    let pieces = chunks(&frames, 8, 20);
+    assert_eq!(pieces.len(), 5);
+    assert_eq!(pieces.iter().map(|piece| piece.len()).sum::<usize>(), 100);
+    assert_eq!(chunks(&frames, 8, 500).len(), 1);
+    let layer = |start, end| Layer {
+        source: 0,
+        start,
+        end,
+        from: 0.0,
+        speed: 1.0,
+        fit: Scaling::Fit,
+        rect: Rect {
+            x: 0,
+            y: 0,
+            width: 16,
+            height: 16,
+        },
+        opacity: 1.0,
+        fade_in: 0,
+        fade_out: 0,
+    };
+    let (a, b, c) = (layer(0, 10), layer(5, 20), layer(10, 30));
+    assert_eq!(overlap(&[&a, &b, &c]), 2);
+    assert_eq!(overlap(&[&a]), 1);
+    assert_eq!(overlap(&[]), 1);
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn prores_goes_into_a_mov_inside_a_folder_named_like_a_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let red = picture(&dir.path().join("red.png"), 64, 48, [220, 30, 30]);
+    let folder = dir.path().join("renders.mp4");
+    std::fs::create_dir(&folder).unwrap();
+    let report = ok(
+        "timeline-render",
+        json!({
+            "plan": {
+                "version": 1,
+                "canvas": { "width": 64, "height": 48, "fps": { "num": 25, "den": 1 } },
+                "sources": [{ "id": "red", "path": red, "kind": "image" }],
+                "clips": [{ "source": "red", "start": 0, "end": 10 }],
+            },
+            "codec": "prores",
+            "output": format!("{}/", folder.display()),
+        }),
+    );
+    assert_eq!(report.data["container"], json!("mov"));
+    let written = Path::new(report.data["files"][0]["path"].as_str().unwrap());
+    assert_eq!(written.extension().unwrap(), "mov");
+    assert!(
+        written.parent().unwrap().ends_with("renders.mp4"),
+        "{}",
+        written.display()
+    );
 }

@@ -2796,7 +2796,7 @@ pub fn video_trak(
     )
 }
 
-const BT709: Signal = Signal {
+pub const BT709: Signal = Signal {
     primaries: 1,
     transfer: 1,
     matrix: 1,
@@ -2805,6 +2805,10 @@ const BT709: Signal = Signal {
 
 pub fn bt709_colr() -> Option<Vec<u8>> {
     colr_box(BT709, false)
+}
+
+pub fn bt709_colr_box(mov: bool) -> Option<Vec<u8>> {
+    colr_box(BT709, mov)
 }
 
 fn colr_box(info: Signal, mov: bool) -> Option<Vec<u8>> {
