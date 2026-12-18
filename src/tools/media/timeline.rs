@@ -33,6 +33,7 @@ const FRAMES_MAX: u64 = 24 * 3600 * 240;
 const SPEED_MIN: f64 = 0.0625;
 const SPEED_MAX: f64 = 16.0;
 const DIGITS: &[u8; 16] = b"0123456789abcdef";
+const DURATION_MAX: f64 = 172_800.0;
 
 pub fn tools() -> Vec<Tool> {
     vec![
@@ -219,6 +220,17 @@ pub(super) struct Timeline {
     pub sounds: Vec<Sound>,
 }
 
+pub(super) const fn reduced((num, den): (u32, u32)) -> (u32, u32) {
+    let (mut a, mut b) = (num, den);
+    while b != 0 {
+        (a, b) = (b, a % b);
+    }
+    match (num.checked_div(a), den.checked_div(a)) {
+        (Some(num), Some(den)) => (num, den),
+        _ => (num, den),
+    }
+}
+
 fn finite(value: f64, what: &str) -> Result<f64> {
     if value.is_finite() {
         Ok(value)
@@ -265,12 +277,16 @@ impl Plan {
                 )));
             }
         }
-        if fps.num == 0 || fps.den == 0 || fps.num > 240 * fps.den || fps.num < fps.den {
+        if fps.num == 0
+            || fps.den == 0
+            || u64::from(fps.num) > 240 * u64::from(fps.den)
+            || fps.num < fps.den
+        {
             return Err(invalid(
                 "`canvas.fps` must be num/den frames per second, from 1 to 240",
             ));
         }
-        let rate = (fps.num, fps.den);
+        let rate = reduced((fps.num, fps.den));
         let color = crate::tools::image::parse_color(&background)
             .map_err(|_| invalid(format!("`canvas.background` {background:?} is not a color")))?;
         let background = Rgb([color[0], color[1], color[2]]);
@@ -315,7 +331,11 @@ impl Plan {
             if !(0.0..=1.0).contains(&opacity) {
                 return Err(invalid(format!("{owner}: `opacity` must be from 0 to 1")));
             }
-            if clip.fade_in + clip.fade_out > clip.end - clip.start {
+            if clip
+                .fade_in
+                .checked_add(clip.fade_out)
+                .is_none_or(|fades| fades > clip.end - clip.start)
+            {
                 return Err(invalid(format!(
                     "{owner}: `fade_in` and `fade_out` together must fit inside the clip"
                 )));
@@ -326,10 +346,16 @@ impl Plan {
                 width,
                 height,
             });
-            if rect.width < 2 || rect.height < 2 || rect.width > SIDE_MAX || rect.height > SIDE_MAX
+            let reach = 4 * i64::from(SIDE_MAX);
+            if rect.width < 2
+                || rect.height < 2
+                || rect.width > SIDE_MAX
+                || rect.height > SIDE_MAX
+                || rect.x.abs() > reach
+                || rect.y.abs() > reach
             {
                 return Err(invalid(format!(
-                    "{owner}: `rect` width and height must be from 2 to {SIDE_MAX}"
+                    "{owner}: `rect` width and height must be from 2 to {SIDE_MAX}, and x and y within {reach} of the canvas"
                 )));
             }
             let gain = decibels(clip.gain_db, &format!("{owner}: `gain_db`"))?;
@@ -393,11 +419,25 @@ impl Plan {
                     "{owner}: `in`, `fade_in` and `fade_out` must not be negative"
                 )));
             }
+            if sound.start >= length {
+                return Err(invalid(format!(
+                    "{owner}: `start` must be before the timeline's last frame {length}"
+                )));
+            }
             let duration = match sound.duration {
-                Some(duration) if finite(duration, &format!("{owner}: `duration`"))? <= 0.0 => {
-                    return Err(invalid(format!("{owner}: `duration` must be positive")));
+                Some(duration) => {
+                    let duration = finite(duration, &format!("{owner}: `duration`"))?;
+                    if duration <= 0.0 || duration > DURATION_MAX {
+                        return Err(invalid(format!(
+                            "{owner}: `duration` must be more than 0 and at most {DURATION_MAX} seconds"
+                        )));
+                    }
+                    Some(duration)
                 }
-                other => other,
+                None if fade_out > 0.0 => {
+                    return Err(invalid(format!("{owner}: `fade_out` needs `duration`")));
+                }
+                None => None,
             };
             sounds.push(Sound {
                 source,
@@ -464,22 +504,19 @@ const fn floor_even(value: i64) -> i64 {
 pub(super) fn place(source: (usize, usize), rect: Rect, fit: Scaling) -> Placement {
     let (source_w, source_h) = (source.0.max(1) as f64, source.1.max(1) as f64);
     let (rect_w, rect_h) = (f64::from(rect.width), f64::from(rect.height));
-    let full = |(width, height): (usize, usize)| (0, 0, width, height);
+    let whole = (0, 0, source.0, source.1);
     match fit {
-        Scaling::Stretch => {
-            let size = (even(rect_w), even(rect_h));
-            Placement {
-                scaled: size,
-                crop: full(size),
-                at: (floor_even(rect.x), floor_even(rect.y)),
-            }
-        }
+        Scaling::Stretch => Placement {
+            scaled: (even(rect_w), even(rect_h)),
+            crop: whole,
+            at: (floor_even(rect.x), floor_even(rect.y)),
+        },
         Scaling::Fit => {
             let scale = (rect_w / source_w).min(rect_h / source_h);
             let size = (even(source_w * scale), even(source_h * scale));
             Placement {
                 scaled: size,
-                crop: full(size),
+                crop: whole,
                 at: (
                     floor_even(rect.x + (i64::from(rect.width) - size.0 as i64) / 2),
                     floor_even(rect.y + (i64::from(rect.height) - size.1 as i64) / 2),
@@ -487,19 +524,22 @@ pub(super) fn place(source: (usize, usize), rect: Rect, fit: Scaling) -> Placeme
             }
         }
         Scaling::Fill => {
-            let scale = (rect_w / source_w).max(rect_h / source_h);
             let (want_w, want_h) = (even(rect_w), even(rect_h));
-            let size = (
-                even(source_w * scale).max(want_w),
-                even(source_h * scale).max(want_h),
-            );
+            let aspect = want_w as f64 / want_h as f64;
+            let (crop_w, crop_h) = if source_w / source_h > aspect {
+                (source_h * aspect, source_h)
+            } else {
+                (source_w, source_w / aspect)
+            };
+            let crop_w = even(crop_w).min((source.0 & !1).max(2));
+            let crop_h = even(crop_h).min((source.1 & !1).max(2));
             Placement {
-                scaled: size,
+                scaled: (want_w, want_h),
                 crop: (
-                    ((size.0 - want_w) / 2) & !1,
-                    ((size.1 - want_h) / 2) & !1,
-                    want_w,
-                    want_h,
+                    (source.0.saturating_sub(crop_w) / 2) & !1,
+                    (source.1.saturating_sub(crop_h) / 2) & !1,
+                    crop_w,
+                    crop_h,
                 ),
                 at: (floor_even(rect.x), floor_even(rect.y)),
             }
@@ -508,12 +548,13 @@ pub(super) fn place(source: (usize, usize), rect: Rect, fit: Scaling) -> Placeme
 }
 
 fn shaped(picture: Picture, placement: Placement) -> Result<Picture> {
-    let picture = picture.scaled(placement.scaled.0, placement.scaled.1)?;
     let (x, y, width, height) = placement.crop;
-    if (x, y, width, height) == (0, 0, picture.width, picture.height) {
-        return Ok(picture);
-    }
-    Ok(picture.crop(x, y, width, height))
+    let picture = if (x, y, width, height) == (0, 0, picture.width, picture.height) {
+        picture
+    } else {
+        picture.crop(x, y, width, height)
+    };
+    picture.scaled(placement.scaled.0, placement.scaled.1)
 }
 
 fn blend_plane(
@@ -734,9 +775,35 @@ fn render_frames(
     })
 }
 
-fn has_sound(path: &Path) -> bool {
-    super::video::open_movie(path)
-        .is_ok_and(|movie| movie.tracks.iter().any(super::mp4::Track::is_audio))
+fn sound_lead(path: &Path) -> Option<f64> {
+    let clip = Clip::open(path).ok()?;
+    let audio = clip.movie.tracks.iter().find(|track| track.is_audio())?;
+    let start = audio.edit.empty as f64 / f64::from(clip.movie.timescale.max(1));
+    Some(clip.first_pts() - start)
+}
+
+fn aligned(sound: &Sound, path: &Path) -> Option<Sound> {
+    if !sound.implicit {
+        return Some(sound.clone());
+    }
+    shifted(sound, sound_lead(path)?)
+}
+
+pub(super) fn shifted(sound: &Sound, lead: f64) -> Option<Sound> {
+    let mut sound = sound.clone();
+    let from = sound.from + lead;
+    if from < 0.0 {
+        sound.start -= from;
+        let left = sound.duration? + from;
+        if left <= 0.0 {
+            return None;
+        }
+        sound.duration = Some(left);
+        sound.from = 0.0;
+    } else {
+        sound.from = from;
+    }
+    Some(sound)
 }
 
 struct Voice {
@@ -832,15 +899,14 @@ fn mix(timeline: &Timeline, (first, last): (u64, u64), writer: &mut Writer) -> R
     let (begin, finish) = (at(first), at(last));
     let mut sounds: Vec<(Sound, u64, Option<u64>)> = Vec::new();
     for sound in &timeline.sounds {
-        let path = &timeline.sources[sound.source].path;
-        if sound.implicit && !has_sound(path) {
+        let Some(sound) = aligned(sound, &timeline.sources[sound.source].path) else {
             continue;
-        }
+        };
         let start = (sound.start * f64::from(RATE)).round() as u64;
         let span = sound
             .duration
             .map(|duration| (duration * f64::from(RATE)).round() as u64);
-        sounds.push((sound.clone(), start, span));
+        sounds.push((sound, start, span));
     }
     let mut voices: Vec<Option<Voice>> = (0..sounds.len()).map(|_| None).collect();
     let mut mixed = Vec::new();
@@ -851,7 +917,7 @@ fn mix(timeline: &Timeline, (first, last): (u64, u64), writer: &mut Writer) -> R
         mixed.clear();
         mixed.resize(length as usize * 2, 0.0f32);
         for (index, (sound, start, span)) in sounds.iter().enumerate() {
-            let stop = span.map_or(u64::MAX, |span| start + span);
+            let stop = span.map_or(u64::MAX, |span| start.saturating_add(span));
             let (from, to) = (position.max(*start), (position + length).min(stop));
             if from >= to {
                 if position >= stop {
@@ -1094,10 +1160,10 @@ fn render_stills(args: &Args, timeline: &Timeline) -> Result<Output> {
     }
     fs::create_dir_all(&folder)
         .with_context(|| format!("failed to create {}", folder.display()))?;
+    let target = |frame: u64| folder.join(format!("frame-{frame:06}.png"));
     let overwrite = args.bool("overwrite");
-    let mut written = Vec::new();
-    render_frames(timeline, &frames, &mut |frame, picture| {
-        let path = folder.join(format!("frame-{frame:06}.png"));
+    for &frame in &frames {
+        let path = target(frame);
         if path.exists() && !overwrite {
             return Err(invalid(format!(
                 "{} already exists; set `overwrite` to replace it",
@@ -1105,6 +1171,10 @@ fn render_stills(args: &Args, timeline: &Timeline) -> Result<Output> {
             )));
         }
         check_inputs(timeline, &path)?;
+    }
+    let mut written = Vec::new();
+    render_frames(timeline, &frames, &mut |frame, picture| {
+        let path = target(frame);
         to_rgb(picture)?
             .save(&path)
             .with_context(|| format!("failed to write {}", path.display()))?;

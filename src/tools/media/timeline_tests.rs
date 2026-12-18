@@ -4,7 +4,7 @@ use serde_json::{Map, Value, json};
 
 use super::super::decode::Source;
 use super::super::h264::Picture;
-use super::{Placement, Plan, Rect, Scaling, Sound, envelope, paint, place};
+use super::{Placement, Plan, Rect, Scaling, Sound, envelope, paint, place, reduced, shifted};
 use crate::output::Output;
 use crate::spec::validate;
 
@@ -96,7 +96,7 @@ fn fit_letterboxes_inside_the_rect() {
         place((200, 200), RECT, Scaling::Fit),
         Placement {
             scaled: (50, 50),
-            crop: (0, 0, 50, 50),
+            crop: (0, 0, 200, 200),
             at: (34, 20),
         }
     );
@@ -107,11 +107,57 @@ fn fill_covers_the_rect_and_crops_the_middle() {
     assert_eq!(
         place((200, 200), RECT, Scaling::Fill),
         Placement {
-            scaled: (100, 100),
-            crop: (0, 24, 100, 50),
+            scaled: (100, 50),
+            crop: (0, 50, 200, 100),
             at: (10, 20),
         }
     );
+}
+
+#[test]
+fn fill_of_an_extreme_aspect_crops_before_scaling() {
+    let rect = Rect {
+        x: 0,
+        y: 0,
+        width: 2,
+        height: 2000,
+    };
+    assert_eq!(
+        place((4000, 2), rect, Scaling::Fill),
+        Placement {
+            scaled: (2, 2000),
+            crop: (1998, 0, 2, 2),
+            at: (0, 0),
+        }
+    );
+}
+
+#[test]
+fn frame_rates_are_reduced() {
+    assert_eq!(reduced((60_000, 2_002)), (30_000, 1_001));
+    assert_eq!(reduced((50, 2)), (25, 1));
+    assert_eq!(reduced((24, 1)), (24, 1));
+}
+
+#[test]
+fn clip_sound_follows_the_first_video_frame() {
+    let sound = Sound {
+        source: 0,
+        start: 1.0,
+        from: 0.2,
+        duration: Some(2.0),
+        gain: 1.0,
+        fade_in: 0.0,
+        fade_out: 0.0,
+        implicit: true,
+    };
+    let later = shifted(&sound, 0.5).unwrap();
+    assert!((later.from - 0.7).abs() < 1e-9 && (later.start - 1.0).abs() < 1e-9);
+    let earlier = shifted(&sound, -0.5).unwrap();
+    assert!(earlier.from.abs() < 1e-9);
+    assert!((earlier.start - 1.3).abs() < 1e-9);
+    assert!((earlier.duration.unwrap() - 1.7).abs() < 1e-9);
+    assert!(shifted(&sound, -3.0).is_none());
 }
 
 #[test]
@@ -126,7 +172,7 @@ fn stretch_scales_to_the_rect_on_even_pixels() {
         place((640, 480), rect, Scaling::Stretch),
         Placement {
             scaled: (32, 18),
-            crop: (0, 0, 32, 18),
+            crop: (0, 0, 640, 480),
             at: (-4, 4),
         }
     );
@@ -225,6 +271,26 @@ fn plans_are_checked_before_rendering() {
             json!({ "version": 1, "canvas": canvas(16, 16), "sources": source, "audio": [{ "source": "a", "start": 0 }], "clips": [{ "source": "a", "start": 0, "end": 5 }] }),
             "has no sound",
         ),
+        (
+            json!({ "version": 1, "canvas": canvas(16, 16), "sources": source, "clips": [{ "source": "a", "start": 0, "end": 5, "fade_in": u64::MAX, "fade_out": 1 }] }),
+            "fit inside the clip",
+        ),
+        (
+            json!({ "version": 1, "canvas": canvas(16, 16), "sources": source, "clips": [{ "source": "a", "start": 0, "end": 5, "rect": { "x": i64::MAX, "y": 0, "width": 4, "height": 4 } }] }),
+            "within",
+        ),
+        (
+            json!({ "version": 1, "canvas": canvas(16, 16), "sources": source, "audio": [{ "source": "v", "start": 0, "duration": 1e15 }], "clips": [{ "source": "a", "start": 0, "end": 5 }] }),
+            "at most",
+        ),
+        (
+            json!({ "version": 1, "canvas": canvas(16, 16), "sources": source, "audio": [{ "source": "v", "start": 9 }], "clips": [{ "source": "a", "start": 0, "end": 5 }] }),
+            "before the timeline",
+        ),
+        (
+            json!({ "version": 1, "canvas": canvas(16, 16), "sources": source, "audio": [{ "source": "v", "start": 0, "fade_out": 1 }], "clips": [{ "source": "a", "start": 0, "end": 5 }] }),
+            "needs `duration`",
+        ),
     ];
     for (plan, expected) in cases {
         let message = format!(
@@ -233,6 +299,15 @@ fn plans_are_checked_before_rendering() {
         );
         assert!(message.contains(expected), "{message}");
     }
+    let whole = 1u32 << 31;
+    let exact = Plan::parse(&json!({
+        "version": 1,
+        "canvas": { "width": 16, "height": 16, "fps": { "num": whole, "den": whole }, "frames": 2 },
+        "sources": source,
+    }))
+    .and_then(Plan::resolve)
+    .unwrap();
+    assert_eq!(exact.rate, (1, 1));
     let message = error(json!({
         "plan": { "version": 1, "canvas": canvas(16, 16), "sources": source, "clips": [{ "source": "a", "start": 0, "end": 5 }] },
         "mode": "frames",
@@ -278,6 +353,20 @@ fn frames_layer_later_clips_over_earlier_ones() {
     assert!(close(pixel(&early, 32, 24), [220, 30, 30]));
     assert!(close(pixel(&late, 10, 10), [30, 30, 220]));
     assert!(close(pixel(&late, 50, 40), [220, 30, 30]));
+    std::fs::remove_file(&early).unwrap();
+    let message = error(json!({
+        "plan": {
+            "version": 1,
+            "canvas": { "width": 64, "height": 48, "fps": { "num": 10, "den": 1 } },
+            "sources": [{ "id": "red", "path": red, "kind": "image" }],
+            "clips": [{ "source": "red", "start": 0, "end": 10 }],
+        },
+        "mode": "frames",
+        "frames": ["2", "7"],
+        "output": out,
+    }));
+    assert!(message.contains("already exists"), "{message}");
+    assert!(!early.exists());
 }
 
 #[test]
@@ -302,7 +391,7 @@ fn video_mode_renders_video_clips_at_a_fractional_rate_with_mixed_sound() {
                     { "id": "music", "path": music, "kind": "audio" },
                 ],
                 "clips": [{ "source": "clip", "start": 0, "end": 30, "in": 0.5, "fit": "fill" }],
-                "audio": [{ "source": "music", "start": 15, "gain_db": -6, "fade_out": 0.2 }],
+                "audio": [{ "source": "music", "start": 15, "duration": 2.0, "gain_db": -6, "fade_out": 0.2 }],
             },
             "output": out,
         }),

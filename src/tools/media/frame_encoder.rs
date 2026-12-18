@@ -26,12 +26,11 @@ impl FrameEncoder {
         Self::with_rate(width, height, (fps, 1), 22)
     }
 
-    pub(super) fn with_rate(
-        width: usize,
-        height: usize,
-        (num, den): (u32, u32),
-        qp: u8,
-    ) -> Result<Self> {
+    pub(super) fn with_rate(width: usize, height: usize, rate: (u32, u32), qp: u8) -> Result<Self> {
+        if rate.0 == 0 || rate.1 == 0 {
+            anyhow::bail!("the frame rate {}/{} is not usable", rate.0, rate.1);
+        }
+        let (num, den) = super::timeline::reduced(rate);
         let (width, height) = encoded_size(width, height);
         let mut config = EncoderConfig::new(width, height);
         config.qp = qp;

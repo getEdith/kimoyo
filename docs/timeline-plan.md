@@ -87,7 +87,7 @@ overlap. A clip is shown on frames `start` up to, not including, `end`.
 | `in` | 0 | source second shown on the clip's first frame |
 | `speed` | 1 | source seconds per output second, 0.0625 to 16 |
 | `fit` | `fit` | `fit` shows the whole picture inside `rect`, `fill` covers `rect` and crops the middle, `stretch` scales to `rect` |
-| `rect` | whole canvas | `{x, y, width, height}`; may reach past the canvas edges |
+| `rect` | whole canvas | `{x, y, width, height}`; may reach past the canvas edges, up to 32768 pixels away |
 | `opacity` | 1 | 0 to 1 |
 | `fade_in`, `fade_out` | 0 | frames over which opacity ramps from and to zero; the clip's sound fades with it |
 | `gain_db` | 0 | gain for the clip's own sound, -60 to 30 dB |
@@ -104,9 +104,9 @@ Sound clips play on top of the clips' own sound and are mixed to 48 kHz stereo.
 | field | default | meaning |
 |---|---|---|
 | `source` | | an audio or video source id |
-| `start` | | output frame the sound starts on |
+| `start` | | output frame the sound starts on, before the timeline's end |
 | `in` | 0 | source second to start from |
-| `duration` | rest of the source | seconds to play |
+| `duration` | rest of the source | seconds to play, at most 172800 |
 | `gain_db` | 0 | -60 to 30 dB |
 | `fade_in`, `fade_out` | 0 | seconds; `fade_out` needs `duration` |
 
