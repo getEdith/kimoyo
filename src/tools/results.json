@@ -525,6 +525,62 @@
       "number"
     ]
   },
+  "audio-peaks": {
+    "bin_seconds": [
+      "number"
+    ],
+    "bins": [
+      "number"
+    ],
+    "bytes": [
+      "number"
+    ],
+    "channels": [
+      "number"
+    ],
+    "duration": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "exact": [
+      "boolean"
+    ],
+    "file": [
+      "string"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "frames": [
+      "number"
+    ],
+    "frames_per_bin": [
+      "number"
+    ],
+    "lanes": [
+      "number"
+    ],
+    "layout": [
+      "string"
+    ],
+    "peak": [
+      "number"
+    ],
+    "peaks": [
+      "array"
+    ],
+    "rms": [
+      "boolean"
+    ],
+    "sample_rate": [
+      "number"
+    ]
+  },
   "audio-pitch": {
     "channels": [
       "number"

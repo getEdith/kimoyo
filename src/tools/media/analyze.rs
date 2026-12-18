@@ -68,6 +68,32 @@ pub fn tools() -> Vec<Tool> {
             alias("audio-waveform-svg", "Draw a waveform as SVG").preset(&[("format", "svg")]),
         ]),
         Tool::new(
+            "audio-peaks",
+            Category::Media,
+            "Measure waveform peak data of an audio file: the min, max and optionally RMS of every bin, mixed or per channel, as JSON or a little-endian f32 or i16 file, with sample-exact bins for drawing timelines",
+            params![
+                INPUT,
+                int("bins", "Number of bins covering the whole file; 2000 when neither `bins` nor `per_second` is given", 1, 10_000_000).optional(),
+                float("per_second", "Bins per second of audio, for example 100; bin i covers frames floor(i*rate/per_second) up to floor((i+1)*rate/per_second); not with `bins`", 0.01, 192_000.0).optional(),
+                choice("channels", "One mixed lane that averages the channels, or one lane per channel", &["mixed", "separate"]).default("mixed"),
+                flag("rms", "Also measure the RMS of every bin"),
+                choice("format", "json returns the peaks inline or writes them as JSON; f32 and i16 write a little-endian binary file", &["json", "f32", "i16"]).default("json"),
+                out("Output file (.json, or .f32, .i16, .bin or .raw for the binary formats), or a folder; required for f32 and i16, and without it JSON is returned inline"),
+            ],
+            audio_peaks,
+        )
+        .examples(examples![
+            example("Peaks of the whole file in 200 bins", r##"{"input":"{wav}","bins":200}"##).expect("exact: true"),
+            example("100 bins per second per channel with RMS, saved as JSON", r##"{"input":"{wav}","per_second":100,"channels":"separate","rms":true,"output":"{out}/peaks.json"}"##).expect("frames_per_bin: 441"),
+            example("Binary f32 peaks for a timeline", r##"{"input":"{wav2}","per_second":50,"format":"f32","output":"{out}/peaks.f32"}"##).expect("format: f32"),
+        ])
+        .writes()
+        .aliases(aliases![
+            alias("waveform-data", "Get waveform min and max values as numbers"),
+            alias("audio-envelope", "Measure the amplitude envelope of audio over time"),
+            alias("waveform-peaks", "Compute peak data for drawing a waveform"),
+        ]),
+        Tool::new(
             "audio-spectrogram",
             Category::Media,
             "Render a spectrogram PNG and find the dominant frequency and its musical note",
@@ -299,11 +325,11 @@ pub fn write_png(path: &Path, width: u32, height: u32, rgba: &[u8]) -> Result<()
 }
 
 #[derive(Clone, Copy, Default)]
-struct Bucket {
-    min: f32,
-    max: f32,
+pub(super) struct Bucket {
+    pub(super) min: f32,
+    pub(super) max: f32,
     squares: f64,
-    count: u64,
+    pub(super) count: u64,
 }
 
 impl Bucket {
@@ -333,7 +359,7 @@ impl Bucket {
         self.count += other.count;
     }
 
-    fn rms(&self) -> f32 {
+    pub(super) fn rms(&self) -> f32 {
         if self.count == 0 {
             0.0
         } else {
@@ -530,6 +556,437 @@ fn audio_waveform(args: &Args) -> Result<Output> {
             "peak_dbfs": round(db(f64::from(peak)), 2),
         }),
     ))
+}
+
+const PEAKS_DEFAULT_BINS: u64 = 2_000;
+const PEAKS_INLINE_MAX: u64 = 200_000;
+const PEAKS_BINS_MAX: u64 = 10_000_000;
+
+#[derive(Clone, Copy)]
+pub(super) enum Spacing {
+    Rate { rate: f64, per_second: f64 },
+    Count { total: u64, bins: u64 },
+    Unknown { bins: u64 },
+}
+
+fn floor_exact(value: f64) -> u64 {
+    let nearest = value.round();
+    if (value - nearest).abs() <= value.abs().max(1.0) * 1e-12 {
+        nearest as u64
+    } else {
+        value.floor() as u64
+    }
+}
+
+fn share(index: u64, total: u64, bins: u64) -> u64 {
+    (u128::from(index) * u128::from(total) / u128::from(bins.max(1))) as u64
+}
+
+impl Spacing {
+    fn start(self, index: u64) -> u64 {
+        match self {
+            Self::Rate { rate, per_second } => floor_exact(index as f64 * rate / per_second),
+            Self::Count { total, bins } => share(index, total, bins),
+            Self::Unknown { .. } => 0,
+        }
+    }
+
+    fn last(self) -> u64 {
+        match self {
+            Self::Count { bins, .. } => bins - 1,
+            Self::Rate { .. } | Self::Unknown { .. } => u64::MAX,
+        }
+    }
+}
+
+struct Lanes {
+    done: Vec<Vec<Bucket>>,
+    current: Vec<Bucket>,
+}
+
+impl Lanes {
+    fn new(lanes: usize) -> Self {
+        Self {
+            done: vec![Vec::new(); lanes],
+            current: vec![Bucket::default(); lanes],
+        }
+    }
+
+    fn add(&mut self, frame: &[f32], mixed: bool) {
+        if mixed {
+            self.current[0].add(frame.iter().sum::<f32>() / frame.len() as f32);
+        } else {
+            for (bucket, &sample) in self.current.iter_mut().zip(frame) {
+                bucket.add(sample);
+            }
+        }
+    }
+
+    fn close(&mut self) {
+        for (lane, bucket) in self.done.iter_mut().zip(self.current.iter_mut()) {
+            lane.push(std::mem::take(bucket));
+        }
+    }
+
+    fn len(&self) -> u64 {
+        self.done.first().map_or(0, Vec::len) as u64
+    }
+
+    fn halve(&mut self) {
+        for lane in &mut self.done {
+            *lane = lane
+                .chunks(2)
+                .map(|pair| {
+                    let mut merged = pair[0];
+                    if let Some(next) = pair.get(1) {
+                        merged.merge(next);
+                    }
+                    merged
+                })
+                .collect();
+        }
+    }
+}
+
+pub(super) struct Binned {
+    pub(super) lanes: Vec<Vec<Bucket>>,
+    pub(super) frames: u64,
+    pub(super) exact: bool,
+}
+
+pub(super) struct Binner {
+    spacing: Spacing,
+    mixed: bool,
+    lanes: Lanes,
+    last: u64,
+    frames: u64,
+    index: u64,
+    end: u64,
+    size: u64,
+    filled: u64,
+}
+
+impl Binner {
+    pub(super) fn new(spacing: Spacing, channels: usize, mixed: bool) -> Self {
+        Self {
+            spacing,
+            mixed,
+            lanes: Lanes::new(if mixed { 1 } else { channels }),
+            last: spacing.last(),
+            frames: 0,
+            index: 0,
+            end: spacing.start(1),
+            size: 1,
+            filled: 0,
+        }
+    }
+
+    pub(super) fn push(&mut self, frame: &[f32]) -> Result<()> {
+        if let Spacing::Unknown { bins } = self.spacing {
+            if self.filled == self.size {
+                self.lanes.close();
+                self.filled = 0;
+                if self.lanes.len() >= bins.saturating_mul(4) {
+                    self.lanes.halve();
+                    self.size *= 2;
+                }
+            }
+            self.filled += 1;
+        } else {
+            while self.frames >= self.end && self.index < self.last {
+                self.lanes.close();
+                self.index += 1;
+                if self.index >= PEAKS_BINS_MAX {
+                    return Err(invalid(format!(
+                        "more than {PEAKS_BINS_MAX} bins; lower `per_second`"
+                    )));
+                }
+                self.end = self.spacing.start(self.index + 1);
+            }
+        }
+        self.lanes.add(frame, self.mixed);
+        self.frames += 1;
+        Ok(())
+    }
+
+    pub(super) fn finish(mut self) -> Result<Binned> {
+        let frames = self.frames;
+        if frames == 0 {
+            return Err(super::common::unsupported("the audio is empty"));
+        }
+        self.lanes.close();
+        let lanes = match self.spacing {
+            Spacing::Rate { .. } => self.lanes.done,
+            Spacing::Count { bins, .. } => {
+                let mut done = self.lanes.done;
+                for lane in &mut done {
+                    lane.resize(bins as usize, Bucket::default());
+                }
+                done
+            }
+            Spacing::Unknown { bins } => {
+                let bins = bins.min(frames);
+                let size = self.size;
+                let fine = self.lanes.len();
+                self.lanes
+                    .done
+                    .iter()
+                    .map(|lane| {
+                        (0..bins)
+                            .map(|bin| {
+                                let first = share(bin, frames, bins) / size;
+                                let stop = share(bin + 1, frames, bins)
+                                    .div_ceil(size)
+                                    .clamp(first + 1, fine);
+                                let mut merged = Bucket::default();
+                                for bucket in
+                                    lane.get(first as usize..stop as usize).unwrap_or_default()
+                                {
+                                    merged.merge(bucket);
+                                }
+                                merged
+                            })
+                            .collect()
+                    })
+                    .collect()
+            }
+        };
+        let exact = match self.spacing {
+            Spacing::Rate { .. } => true,
+            Spacing::Count { total, .. } => frames == total,
+            Spacing::Unknown { .. } => self.size == 1,
+        };
+        Ok(Binned {
+            lanes,
+            frames,
+            exact,
+        })
+    }
+}
+
+fn bin_audio(source: &mut Source, spacing: Spacing, mixed: bool) -> Result<Binned> {
+    let channels = source.channels;
+    let mut binner = Binner::new(spacing, channels, mixed);
+    while let Some(block) = source.next_block()? {
+        for frame in block.chunks_exact(channels) {
+            binner.push(frame)?;
+        }
+    }
+    binner.finish()
+}
+
+fn whole_or_rounded(value: f64, places: i32) -> Value {
+    if value.fract() == 0.0 && value.abs() < 9e15 {
+        json!(value as i64)
+    } else {
+        round(value, places)
+    }
+}
+
+fn peak_values(bucket: &Bucket, rms: bool) -> impl Iterator<Item = f32> {
+    let (min, max) = if bucket.count == 0 {
+        (0.0, 0.0)
+    } else {
+        (bucket.min, bucket.max)
+    };
+    [min, max, bucket.rms()]
+        .into_iter()
+        .take(if rms { 3 } else { 2 })
+}
+
+fn peaks_target(args: &Args, input: &Path, ext: &str) -> Result<std::path::PathBuf> {
+    let allowed: &[&str] = if ext == "json" {
+        &["json"]
+    } else {
+        &[ext, "bin", "raw"]
+    };
+    check_output_ext(args, allowed)?;
+    let path = output::target(args, Some(input), "audio", "peaks", ext);
+    if same_file(input, &path) {
+        return Err(invalid("`output` must not be the input file"));
+    }
+    Ok(path)
+}
+
+fn peaks_layout(format: &str, bins: usize, lanes: usize, values: usize) -> String {
+    let (kind, width) = if format == "i16" {
+        (
+            "i16, each value round(v * 32767) clamped to -32768..32767",
+            2,
+        )
+    } else {
+        ("f32", 4)
+    };
+    let names = if values == 3 {
+        "min, max, rms"
+    } else {
+        "min, max"
+    };
+    format!(
+        "little-endian {kind}; {bins} bins in order, each bin holds {lanes} lane(s) in order, each lane holds {names}; {} bytes per bin",
+        lanes * values * width
+    )
+}
+
+fn audio_peaks(args: &Args) -> Result<Output> {
+    let input = args.path("input")?;
+    let requested = args.opt_int("bins");
+    let per_second = args.opt_f64("per_second");
+    if requested.is_some() && per_second.is_some() {
+        return Err(invalid("pass either `bins` or `per_second`, not both"));
+    }
+    let format = args.str("format")?.to_owned();
+    let mixed = args.str("channels")? == "mixed";
+    let rms = args.bool("rms");
+    let values_per_bin: u64 = if rms { 3 } else { 2 };
+    let inline = format == "json" && args.opt_path("output").is_none();
+    if format != "json" && args.opt_path("output").is_none() {
+        return Err(invalid(format!(
+            "`format` {format} writes a binary file; pass `output`"
+        )));
+    }
+    let path = if inline {
+        None
+    } else {
+        Some(peaks_target(args, &input, &format)?)
+    };
+    let too_many = |bins: u64| {
+        invalid(format!(
+            "{bins} bins hold {} values per lane, over the inline limit of {PEAKS_INLINE_MAX}; pass `output` to save them to a file, or use the f32 or i16 format",
+            bins * values_per_bin
+        ))
+    };
+    let mut source = Source::open(&input)?;
+    let rate = f64::from(source.rate);
+    let total = source.playable_frames();
+    let spacing = if let Some(per_second) = per_second {
+        if per_second > rate {
+            return Err(invalid(format!(
+                "`per_second` {per_second} is above the sample rate of {} Hz",
+                source.rate
+            )));
+        }
+        Spacing::Rate { rate, per_second }
+    } else {
+        let bins = requested.map_or(PEAKS_DEFAULT_BINS, |bins| bins.max(1) as u64);
+        total.map_or(Spacing::Unknown { bins }, |total| Spacing::Count {
+            total,
+            bins: bins.min(total),
+        })
+    };
+    let expected = match spacing {
+        Spacing::Rate { per_second, .. } => {
+            total.map(|total| (total as f64 * per_second / rate).ceil() as u64)
+        }
+        Spacing::Count { bins, .. } => Some(bins),
+        Spacing::Unknown { .. } => None,
+    };
+    if let Some(bins) = expected.filter(|bins| *bins > PEAKS_BINS_MAX) {
+        return Err(invalid(format!(
+            "{bins} bins is more than {PEAKS_BINS_MAX}; lower `per_second`"
+        )));
+    }
+    if let Some(bins) = expected.filter(|bins| inline && bins * values_per_bin > PEAKS_INLINE_MAX) {
+        return Err(too_many(bins));
+    }
+    let binned = bin_audio(&mut source, spacing, mixed)?;
+    let bins = binned.lanes.first().map_or(0, Vec::len);
+    if inline && bins as u64 * values_per_bin > PEAKS_INLINE_MAX {
+        return Err(too_many(bins as u64));
+    }
+    let lanes = binned.lanes.len();
+    let frames_per_bin = match spacing {
+        Spacing::Rate { per_second, .. } => rate / per_second,
+        Spacing::Count { .. } | Spacing::Unknown { .. } => binned.frames as f64 / bins as f64,
+    };
+    let peak = binned
+        .lanes
+        .iter()
+        .flatten()
+        .filter(|bucket| bucket.count > 0)
+        .map(|bucket| bucket.min.abs().max(bucket.max.abs()))
+        .fold(0f32, f32::max);
+    let mut summary = Map::new();
+    let mut put = |key: &str, value: Value| drop(summary.insert(key.to_owned(), value));
+    put("sample_rate", json!(source.rate));
+    put("channels", json!(source.channels));
+    put("lanes", json!(lanes));
+    put("frames", json!(binned.frames));
+    put("duration", seconds(binned.frames as f64 / rate));
+    put("bins", json!(bins));
+    put("frames_per_bin", whole_or_rounded(frames_per_bin, 6));
+    put("bin_seconds", round(frames_per_bin / rate, 9));
+    put("exact", json!(binned.exact));
+    put("rms", json!(rms));
+    put("format", json!(format));
+    put("peak", round(f64::from(peak), 5));
+    let peaks = || {
+        Value::Array(
+            binned
+                .lanes
+                .iter()
+                .map(|lane| {
+                    Value::Array(
+                        lane.iter()
+                            .map(|bucket| {
+                                Value::Array(
+                                    peak_values(bucket, rms)
+                                        .map(|value| round(f64::from(value), 5))
+                                        .collect(),
+                                )
+                            })
+                            .collect(),
+                    )
+                })
+                .collect(),
+        )
+    };
+    let Some(path) = path else {
+        let text = summary
+            .iter()
+            .map(|(key, value)| match value {
+                Value::String(text) => format!("{key}: {text}"),
+                other => format!("{key}: {other}"),
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        let mut data = summary;
+        drop(data.insert("peaks".to_owned(), peaks()));
+        return Ok(Output::with(text, Value::Object(data)));
+    };
+    let bytes = if format == "json" {
+        let mut data = summary.clone();
+        drop(data.insert("peaks".to_owned(), peaks()));
+        let mut text = serde_json::to_vec(&Value::Object(data))?;
+        text.push(b'\n');
+        text
+    } else {
+        let width = if format == "i16" { 2 } else { 4 };
+        let mut bytes = Vec::with_capacity(bins * lanes * values_per_bin as usize * width);
+        for bin in 0..bins {
+            for lane in &binned.lanes {
+                for value in peak_values(&lane[bin], rms) {
+                    if format == "i16" {
+                        let scaled = (f64::from(value) * 32767.0)
+                            .round()
+                            .clamp(f64::from(i16::MIN), f64::from(i16::MAX));
+                        bytes.extend_from_slice(&(scaled as i16).to_le_bytes());
+                    } else {
+                        bytes.extend_from_slice(&value.to_le_bytes());
+                    }
+                }
+            }
+        }
+        drop(summary.insert(
+            "layout".to_owned(),
+            json!(peaks_layout(&format, bins, lanes, values_per_bin as usize)),
+        ));
+        bytes
+    };
+    output::write(&path, &bytes)?;
+    drop(summary.insert("file".to_owned(), json!(path.display().to_string())));
+    drop(summary.insert("bytes".to_owned(), json!(bytes.len())));
+    Ok(Output::written(&[path], Value::Object(summary)))
 }
 
 const NOTES: [&str; 12] = [
