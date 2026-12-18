@@ -15,6 +15,7 @@ use super::dsp::{Chain, Curve, Fade, Resample, Stage, Stretch, Trim};
 use super::encode::{Writer, round};
 use super::h264::{self as decoded, Clip, Orient};
 use super::mp4::{self, GENERATED, Layout, Movie, Node, OutTrack, Sample, Track};
+use super::out_codec::{BIT_DEPTH, Encoding, PRORES_PROFILE, RECODE_CODEC, reencode_only};
 use super::picture_format::PictureFormat;
 use super::recode::{self, Recode};
 use super::soundtrack::Temp;
@@ -38,7 +39,7 @@ const INSPECTED_MEDIA: Param = file(
 pub(super) const VIDEO_OUT: Param = out("Output video file, or a folder");
 const UPRIGHT: Param = flag(
     "upright",
-    "Re-encode the video as H.264 with any rotation or mirroring applied to the pixels and the size rounded down to even numbers, so it plays upright with rotation 0",
+    "Re-encode the video (H.264, or HEVC Main 10 for a 10-bit or HDR source; see `codec`) with any rotation or mirroring applied to the pixels and the size rounded down to even numbers, so it plays upright with rotation 0",
 );
 pub(super) const VIDEO_EXTS: [&str; 4] = ["mp4", "mov", "m4v", "3gp"];
 
@@ -114,13 +115,16 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "video-rotate",
             Category::Media,
-            "Rotate or mirror a video (MP4 or MOV output): losslessly by setting its display matrix, or by turning the pixels themselves and re-encoding as H.264",
+            "Rotate or mirror a video (MP4 or MOV output): losslessly by setting its display matrix, or by turning the pixels themselves and re-encoding as H.264, or as HEVC Main 10 for a 10-bit or HDR source",
             params![
                 VIDEO,
                 choice("rotate", "Clockwise rotation in degrees", &["0", "90", "180", "270"]).default("90"),
                 choice("flip", "Mirror the picture", &["none", "horizontal", "vertical"]).default("none"),
                 flag("absolute", "Replace the current orientation instead of adding to it"),
-                choice("mode", "metadata sets the display matrix without re-encoding; pixels turns the picture itself, applying any rotation the file already has, and re-encodes it as H.264 with even dimensions and rotation 0", &["metadata", "pixels"]).default("metadata"),
+                choice("mode", "metadata sets the display matrix without re-encoding; pixels turns the picture itself, applying any rotation the file already has, and re-encodes it with even dimensions and rotation 0", &["metadata", "pixels"]).default("metadata"),
+                RECODE_CODEC,
+                PRORES_PROFILE,
+                BIT_DEPTH,
                 VIDEO_OUT,
             ],
             video_rotate,
@@ -147,6 +151,9 @@ pub fn tools() -> Vec<Tool> {
                 float("duration", "Length to keep in seconds, instead of `end`", 0.001, SECONDS_MAX).optional(),
                 choice("start_mode", "exact starts at `start` using an edit list (frames back to the previous keyframe are stored but hidden, and the result reports them); keyframe moves the start back to that keyframe", &["exact", "keyframe"]).default("exact"),
                 UPRIGHT,
+                RECODE_CODEC,
+                PRORES_PROFILE,
+                BIT_DEPTH,
                 VIDEO_OUT,
             ],
             video_trim,
@@ -170,8 +177,11 @@ pub fn tools() -> Vec<Tool> {
                 VIDEO,
                 float("speed", "Speed factor; 2 is twice as fast", 0.25, 4.0),
                 choice("audio", "keep time-stretches the soundtrack (pitch kept) into 16-bit PCM in a .mov file; drop removes it", &["keep", "drop"]).default("keep"),
-                float("max_fps", "Highest output frame rate; a speed-up that would pass it re-encodes the video as H.264 at this rate, keeping evenly spaced frames", 1.0, 240.0).default("60"),
+                float("max_fps", "Highest output frame rate; a speed-up that would pass it re-encodes the video at this rate, keeping evenly spaced frames", 1.0, 240.0).default("60"),
                 UPRIGHT,
+                RECODE_CODEC,
+                PRORES_PROFILE,
+                BIT_DEPTH,
                 VIDEO_OUT,
             ],
             video_speed,
@@ -190,10 +200,13 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "video-concat",
             Category::Media,
-            "Join videos end to end into MP4 or MOV: losslessly when every file shares the same codecs and encoding settings, or re-encoded to H.264 and AAC so any clips fit together",
+            "Join videos end to end into MP4 or MOV: losslessly when every file shares the same codecs and encoding settings, or re-encoded to H.264 (HEVC Main 10 when a clip is 10-bit or HDR) and AAC so any clips fit together",
             params![
                 files("input", "Videos to join, in order").len(2, 100).pos().streamed(),
                 choice("mode", "copy joins without re-encoding and needs identical encoding settings; reencode scales and pads every clip upright to the first clip's size (rounded down to even), keeping its shape, and cuts or pads each clip's sound with silence to the length of its picture", &["copy", "reencode"]).default("copy"),
+                RECODE_CODEC,
+                PRORES_PROFILE,
+                BIT_DEPTH,
                 VIDEO_OUT,
             ],
             video_concat,
@@ -778,9 +791,10 @@ fn rotate_pixels(args: &Args, input: &Path, turn: Matrix2, absolute: bool) -> Re
         0x4000_0000,
     ]);
     let size = recode::even_size(orient.size(clip.width, clip.height));
-    let ext = upright_ext(input, &clip.movie);
+    let ext = recode_ext(args, upright_ext(input, &clip.movie));
     let path = video_target(args, input, "rotated", &ext, &VIDEO_EXTS)?;
-    let mov = ext == "mov";
+    let encoding = Encoding::choose(args, &[&clip], size, &path_ext(&path))?;
+    let mov = ext == "mov" || encoding.codec.is_prores();
     let audio = super::h264::audio_tracks(&clip, mov)?;
     let picks = clip.order.clone();
     let written = recode::recode(
@@ -791,6 +805,8 @@ fn rotate_pixels(args: &Args, input: &Path, turn: Matrix2, absolute: bool) -> Re
             turn: orient,
             letterbox: false,
             fps: clip.fps(),
+            codec: encoding.codec,
+            depth: encoding.depth,
         },
         audio,
         &path,
@@ -802,7 +818,7 @@ fn rotate_pixels(args: &Args, input: &Path, turn: Matrix2, absolute: bool) -> Re
     )?;
     Ok(Output::written(
         &[path],
-        json!({
+        encoding.describe(json!({
             "rotation": 0,
             "mirrored": false,
             "width": written.width,
@@ -810,7 +826,7 @@ fn rotate_pixels(args: &Args, input: &Path, turn: Matrix2, absolute: bool) -> Re
             "frames": written.frames,
             "duration": seconds(written.duration),
             "re_encoded": true,
-        }),
+        })),
     ))
 }
 
@@ -845,6 +861,7 @@ fn video_rotate(args: &Args) -> Result<Output> {
     if args.str("mode")? == "pixels" {
         return rotate_pixels(args, &input, multiply(rotation, mirror), absolute);
     }
+    reencode_only(args, "set `mode` to pixels")?;
     let mut matrices = Vec::new();
     let mut final_rotation = 0;
     let mut mirrored = false;
@@ -1178,6 +1195,20 @@ pub(super) fn cut(
     })
 }
 
+fn recode_ext(args: &Args, ext: String) -> String {
+    if args.opt_str("codec") == Some("prores") && super::reencode::output_ext(args).is_none() {
+        "mov".to_owned()
+    } else {
+        ext
+    }
+}
+
+fn path_ext(path: &Path) -> String {
+    path.extension()
+        .map(|ext| ext.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default()
+}
+
 fn upright_ext(input: &Path, movie: &Movie) -> String {
     let ext = match input_ext(input).as_str() {
         "3gp" => "mp4".to_owned(),
@@ -1203,8 +1234,10 @@ fn trim_upright(args: &Args, input: &Path, start: f64, end: Option<f64>) -> Resu
     if picks.is_empty() {
         return Err(invalid("nothing is left in that time range"));
     }
-    let ext = upright_ext(input, &clip.movie);
+    let ext = recode_ext(args, upright_ext(input, &clip.movie));
     let path = video_target(args, input, "trimmed", &ext, &VIDEO_EXTS)?;
+    let size = recode::even_size((clip.width, clip.height));
+    let encoding = Encoding::choose(args, &[&clip], size, &path_ext(&path))?;
     let audio = if clip.movie.tracks.iter().any(Track::is_audio) {
         cut(&clip.movie, &Track::is_audio, start, Some(finish), true)
             .map(|cut| cut.tracks)
@@ -1213,7 +1246,6 @@ fn trim_upright(args: &Args, input: &Path, start: f64, end: Option<f64>) -> Resu
         Vec::new()
     };
     let tracks = 1 + audio.len();
-    let size = recode::even_size((clip.width, clip.height));
     let fps = clip.fps();
     let written = recode::recode(
         &Recode {
@@ -1223,10 +1255,12 @@ fn trim_upright(args: &Args, input: &Path, start: f64, end: Option<f64>) -> Resu
             turn: Orient::IDENTITY,
             letterbox: false,
             fps,
+            codec: encoding.codec,
+            depth: encoding.depth,
         },
         audio,
         &path,
-        ext == "mov",
+        ext == "mov" || encoding.codec.is_prores(),
         &decoded::Timing {
             timescale: None,
             at: &|slot| {
@@ -1239,7 +1273,7 @@ fn trim_upright(args: &Args, input: &Path, start: f64, end: Option<f64>) -> Resu
     )?;
     Ok(Output::written(
         &[path],
-        json!({
+        encoding.describe(json!({
             "start": seconds(start),
             "end": seconds(finish),
             "duration": seconds(written.duration),
@@ -1248,7 +1282,7 @@ fn trim_upright(args: &Args, input: &Path, start: f64, end: Option<f64>) -> Resu
             "height": written.height,
             "tracks": tracks,
             "re_encoded": true,
-        }),
+        })),
     ))
 }
 
@@ -1273,6 +1307,7 @@ fn video_trim(args: &Args) -> Result<Output> {
     if args.bool("upright") {
         return trim_upright(args, &input, start, end);
     }
+    reencode_only(args, "set `upright`")?;
     let exact = args.str("start_mode")? == "exact";
     let cut = cut(
         &movie,
@@ -1697,6 +1732,7 @@ fn video_speed(args: &Args) -> Result<Output> {
         let rate = natural.filter(|_| !too_fast);
         return speed_reencoded(args, &input, speed, keep_audio, rate.ok_or(max_fps));
     }
+    reencode_only(args, "set `upright`, or speed up past `max_fps`")?;
     let has_audio = movie.tracks.iter().any(Track::is_audio);
     let mut tracks = Vec::new();
     for track in &videos {
@@ -1831,13 +1867,14 @@ fn speed_reencoded(
     let ext = if stretched.is_some() {
         "mov".to_owned()
     } else {
-        input_ext(input)
+        recode_ext(args, input_ext(input))
     };
     let allowed: &[&str] = if ext == "mov" { &["mov"] } else { &VIDEO_EXTS };
     let path = video_target(args, input, "speed", &ext, allowed)?;
-    let mov = ext == "mov";
-    let staged = Temp(path.with_extension("kimoyo-video.mp4"));
     let size = recode::even_size((clip.width, clip.height));
+    let encoding = Encoding::choose(args, &[&clip], size, &path_ext(&path))?;
+    let mov = ext == "mov" || encoding.codec.is_prores();
+    let staged = Temp(path.with_extension("kimoyo-video.mp4"));
     let written = recode::recode(
         &Recode {
             clip: &clip,
@@ -1846,6 +1883,8 @@ fn speed_reencoded(
             turn: Orient::IDENTITY,
             letterbox: false,
             fps: num as f64 / den as f64,
+            codec: encoding.codec,
+            depth: encoding.depth,
         },
         Vec::new(),
         &staged.0,
@@ -1887,7 +1926,7 @@ fn speed_reencoded(
     drop(staged);
     Ok(Output::written(
         &[path],
-        json!({
+        encoding.describe(json!({
             "speed": round(speed, 5),
             "duration": seconds(written.duration),
             "fps": round(num as f64 / den as f64, 3),
@@ -1896,7 +1935,7 @@ fn speed_reencoded(
             "height": written.height,
             "audio": audio_facts,
             "video_re_encoded": true,
-        }),
+        })),
     ))
 }
 
@@ -2005,7 +2044,7 @@ fn write_fitted(
     Ok(())
 }
 
-fn concat_reencoded(inputs: &[PathBuf], path: &Path) -> Result<Output> {
+fn concat_reencoded(args: &Args, inputs: &[PathBuf], path: &Path) -> Result<Output> {
     let clips: Vec<Clip> = inputs
         .iter()
         .map(|input| Clip::open(input))
@@ -2015,9 +2054,9 @@ fn concat_reencoded(inputs: &[PathBuf], path: &Path) -> Result<Output> {
         .ok_or_else(|| invalid("give at least two videos"))?;
     let size = recode::even_size((first.width, first.height));
     let fps = first.fps();
-    let mov = path
-        .extension()
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("mov"));
+    let all: Vec<&Clip> = clips.iter().collect();
+    let encoding = Encoding::choose(args, &all, size, &path_ext(path))?;
+    let mov = path_ext(path) == "mov";
     let mut parts = Vec::with_capacity(clips.len());
     let mut lengths = Vec::with_capacity(clips.len());
     for (index, clip) in clips.iter().enumerate() {
@@ -2032,6 +2071,8 @@ fn concat_reencoded(inputs: &[PathBuf], path: &Path) -> Result<Output> {
                 turn: Orient::IDENTITY,
                 letterbox: true,
                 fps,
+                codec: encoding.codec,
+                depth: encoding.depth,
             },
             Vec::new(),
             &part.0,
@@ -2088,7 +2129,7 @@ fn concat_reencoded(inputs: &[PathBuf], path: &Path) -> Result<Output> {
     }
     Ok(Output::written(
         &[path.to_path_buf()],
-        json!({
+        encoding.describe(json!({
             "input_count": inputs.len(),
             "duration": joined.duration,
             "input_durations": Value::Array(lengths.iter().map(|length| seconds(*length)).collect()),
@@ -2097,7 +2138,7 @@ fn concat_reencoded(inputs: &[PathBuf], path: &Path) -> Result<Output> {
             "audio": audio_note,
             "tracks": joined.tracks + usize::from(sound.is_some()),
             "re_encoded": true,
-        }),
+        })),
     ))
 }
 
@@ -2107,13 +2148,14 @@ fn video_concat(args: &Args) -> Result<Output> {
         .first()
         .ok_or_else(|| invalid("give at least two videos"))?;
     if args.str("mode")? == "reencode" {
-        let ext = input_ext(first_input);
+        let ext = recode_ext(args, input_ext(first_input));
         let path = video_target(args, first_input, "joined", &ext, &VIDEO_EXTS)?;
         if inputs.iter().any(|input| same_file(input, &path)) {
             return Err(invalid("`output` must not be one of the inputs"));
         }
-        return concat_reencoded(&inputs, &path);
+        return concat_reencoded(args, &inputs, &path);
     }
+    reencode_only(args, "set `mode` to reencode")?;
     let movies: Vec<Movie> = inputs
         .iter()
         .map(|input| open_movie(input))

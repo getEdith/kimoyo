@@ -9407,6 +9407,9 @@
     "audio": [
       "string"
     ],
+    "bit_depth": [
+      "number"
+    ],
     "duration": [
       "number"
     ],
@@ -9430,6 +9433,12 @@
     ],
     "tracks": [
       "number"
+    ],
+    "video_codec": [
+      "string"
+    ],
+    "warnings": [
+      "array"
     ],
     "width": [
       "number"
@@ -9988,6 +9997,9 @@
     ]
   },
   "video-rotate": {
+    "bit_depth": [
+      "number"
+    ],
     "duration": [
       "number"
     ],
@@ -10012,6 +10024,12 @@
     "rotation": [
       "number"
     ],
+    "video_codec": [
+      "string"
+    ],
+    "warnings": [
+      "array"
+    ],
     "width": [
       "number"
     ]
@@ -10019,6 +10037,9 @@
   "video-speed": {
     "audio": [
       "string"
+    ],
+    "bit_depth": [
+      "number"
     ],
     "duration": [
       "number"
@@ -10041,8 +10062,14 @@
     "speed": [
       "number"
     ],
+    "video_codec": [
+      "string"
+    ],
     "video_re_encoded": [
       "boolean"
+    ],
+    "warnings": [
+      "array"
     ],
     "width": [
       "number"
@@ -10230,6 +10257,9 @@
     ]
   },
   "video-trim": {
+    "bit_depth": [
+      "number"
+    ],
     "duration": [
       "number"
     ],
@@ -10265,6 +10295,9 @@
     ],
     "tracks": [
       "number"
+    ],
+    "video_codec": [
+      "string"
     ],
     "warnings": [
       "array"
