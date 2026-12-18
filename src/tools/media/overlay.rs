@@ -1,6 +1,7 @@
 use image::{Rgba, RgbaImage};
 
 use super::h264::Picture;
+use super::wide_picture::WidePicture;
 
 pub struct Overlay {
     x: usize,
@@ -130,6 +131,53 @@ impl Overlay {
                 let source = row * chroma_w + column;
                 picture.u[at] = blend(picture.u[at], self.cb[source], share);
                 picture.v[at] = blend(picture.v[at], self.cr[source], share);
+            }
+        }
+    }
+
+    pub fn apply_wide(&self, picture: &mut WidePicture) {
+        let scale = f32::from(1u16 << (picture.depth - 8));
+        let max = f32::from(picture.max());
+        let blend = |under: u16, over: u8, share: f32| -> u16 {
+            (f32::from(under) * (1.0 - share) + f32::from(over) * scale * share)
+                .round()
+                .clamp(0.0, max) as u16
+        };
+        for row in 0..self.height.min(picture.height.saturating_sub(self.y)) {
+            for column in 0..self.width.min(picture.width.saturating_sub(self.x)) {
+                let share = self.alpha[row * self.width + column];
+                if share > 0.0 {
+                    let at = (self.y + row) * picture.width + self.x + column;
+                    picture.y[at] =
+                        blend(picture.y[at], self.luma[row * self.width + column], share);
+                }
+            }
+        }
+        let (step_x, step_y) = picture.subsampling.factors();
+        let (chroma_width, chroma_height) = picture.chroma();
+        let mark_chroma = self.width.div_ceil(2);
+        for row in 0..chroma_height {
+            let Some(mark_row) = (row * step_y).checked_sub(self.y).map(|at| at / 2) else {
+                continue;
+            };
+            if mark_row >= self.height.div_ceil(2) {
+                break;
+            }
+            for column in 0..chroma_width {
+                let Some(mark_column) = (column * step_x).checked_sub(self.x).map(|at| at / 2)
+                else {
+                    continue;
+                };
+                if mark_column >= mark_chroma {
+                    break;
+                }
+                let source = mark_row * mark_chroma + mark_column;
+                let share = self.chroma_alpha[source];
+                if share > 0.0 {
+                    let at = row * chroma_width + column;
+                    picture.u[at] = blend(picture.u[at], self.cb[source], share);
+                    picture.v[at] = blend(picture.v[at], self.cr[source], share);
+                }
             }
         }
     }

@@ -2,6 +2,7 @@ use anyhow::{Result, anyhow};
 
 use super::codecs::{Plane, Samples, picture};
 use super::h264::{Orient, Picture};
+use super::wide_ops::Planar;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Depth {
@@ -23,6 +24,14 @@ impl Subsampling {
             Self::Yuv420 => (width.div_ceil(2), height.div_ceil(2)),
             Self::Yuv422 => (width.div_ceil(2), height),
             Self::Yuv444 => (width, height),
+        }
+    }
+
+    pub const fn factors(self) -> (usize, usize) {
+        match self {
+            Self::Yuv420 => (2, 2),
+            Self::Yuv422 => (2, 1),
+            Self::Yuv444 => (1, 1),
         }
     }
 
@@ -99,38 +108,6 @@ impl WidePicture {
             Some((&wide_plane(&self.u, chroma), &wide_plane(&self.v, chroma))),
         )
     }
-
-    fn fitted(self, width: usize, height: usize) -> Result<Self> {
-        if (width, height) == (self.width, self.height) {
-            return Ok(self);
-        }
-        Err(crate::spec::unsupported(format!(
-            "the video changes picture size from {}x{} to {width}x{height}, which full-depth decoding does not support yet",
-            self.width, self.height
-        )))
-    }
-
-    fn oriented(self, orient: Orient) -> Result<Self> {
-        if orient == Orient::IDENTITY {
-            return Ok(self);
-        }
-        if orient.turns() && self.subsampling == Subsampling::Yuv422 {
-            return Err(crate::spec::unsupported(
-                "turning 4:2:2 video a quarter turn is not supported at full depth yet",
-            ));
-        }
-        let (chroma_width, chroma_height) = self.chroma();
-        let (width, height) = orient.size(self.width, self.height);
-        Ok(Self {
-            width,
-            height,
-            depth: self.depth,
-            subsampling: self.subsampling,
-            y: orient.plane(&self.y, self.width, self.height),
-            u: orient.plane(&self.u, chroma_width, chroma_height),
-            v: orient.plane(&self.v, chroma_width, chroma_height),
-        })
-    }
 }
 
 #[derive(Debug, Clone)]
@@ -167,7 +144,7 @@ pub fn eight(pictures: Vec<(Picture, usize)>) -> Images {
 pub trait Delivered: Sized + Send {
     const DEPTH: Depth;
     fn fit(image: Image, size: (usize, usize)) -> Result<Self>;
-    fn turn(self, orient: Orient) -> Result<Self>;
+    fn turn(self, orient: Orient) -> Self;
 }
 
 impl Delivered for Picture {
@@ -177,8 +154,8 @@ impl Delivered for Picture {
         image.into_8bit().fitted(width, height)
     }
 
-    fn turn(self, orient: Orient) -> Result<Self> {
-        Ok(self.oriented(orient))
+    fn turn(self, orient: Orient) -> Self {
+        self.oriented(orient)
     }
 }
 
@@ -186,16 +163,10 @@ impl Delivered for Image {
     const DEPTH: Depth = Depth::Full;
 
     fn fit(image: Image, (width, height): (usize, usize)) -> Result<Self> {
-        Ok(match image {
-            Self::Eight(picture) => Self::Eight(picture.fitted(width, height)?),
-            Self::Wide(picture) => Self::Wide(picture.fitted(width, height)?),
-        })
+        image.fitted(width, height)
     }
 
-    fn turn(self, orient: Orient) -> Result<Self> {
-        Ok(match self {
-            Self::Eight(picture) => Self::Eight(picture.oriented(orient)),
-            Self::Wide(picture) => Self::Wide(picture.oriented(orient)?),
-        })
+    fn turn(self, orient: Orient) -> Self {
+        self.oriented(orient)
     }
 }

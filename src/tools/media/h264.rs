@@ -13,10 +13,11 @@ use super::h264_decoder::nal::{
 use super::h264_encoder::{Encoder, EncoderConfig, Preset};
 use super::media_reader::MediaReader;
 use super::picture_format::PictureFormat;
+use super::wide_ops::Component;
 use super::wide_picture::{Delivered, Depth, Image, Images, Subsampling, WidePicture, eight};
 use anyhow::{Context, Result, anyhow};
 use image::imageops::{self, FilterType};
-use image::{GrayImage, RgbImage};
+use image::{ImageBuffer, Luma, RgbImage};
 use rusty_h264_common::YuvPlanes;
 
 use super::common::invalid;
@@ -112,7 +113,11 @@ pub struct Color {
 }
 
 impl Color {
-    fn new(matrix: u8, full: bool, height: usize) -> Self {
+    pub const fn full(self) -> bool {
+        self.full
+    }
+
+    pub(super) fn new(matrix: u8, full: bool, height: usize) -> Self {
         let (kr, kb) = match matrix {
             1 => (0.2126, 0.0722),
             4 => (0.30, 0.11),
@@ -222,7 +227,12 @@ pub struct Picture {
     pub v: Vec<u8>,
 }
 
-fn box_blur(plane: &mut [u8], (width, height): (usize, usize), radius: usize, passes: usize) {
+pub(super) fn box_blur<T: Component>(
+    plane: &mut [T],
+    (width, height): (usize, usize),
+    radius: usize,
+    passes: usize,
+) {
     let radius = radius.min(width.min(height) / 2);
     if radius == 0 || width == 0 || height == 0 {
         return;
@@ -246,20 +256,26 @@ fn box_blur(plane: &mut [u8], (width, height): (usize, usize), radius: usize, pa
     }
 }
 
-fn blur_line(line: &[u8], radius: usize, mut write: impl FnMut(usize, u8)) {
+fn blur_line<T: Component>(line: &[T], radius: usize, mut write: impl FnMut(usize, T)) {
     let last = line.len() - 1;
-    let at = |index: isize| u32::from(line[index.clamp(0, last as isize) as usize]);
+    let at = |index: isize| line[index.clamp(0, last as isize) as usize].value();
     let span = 2 * radius as u32 + 1;
     let radius = radius as isize;
     let mut sum: u32 = (-radius..=radius).map(at).sum();
     for index in 0..line.len() {
-        write(index, ((sum + span / 2) / span) as u8);
+        write(index, T::narrow((sum + span / 2) / span));
         let position = index as isize;
         sum = sum + at(position + radius + 1) - at(position - radius);
     }
 }
 
-fn paste_plane(canvas: &mut [u8], stride: usize, source: &[u8], width: usize, at: (usize, usize)) {
+pub(super) fn paste_plane<T: Component>(
+    canvas: &mut [T],
+    stride: usize,
+    source: &[T],
+    width: usize,
+    at: (usize, usize),
+) {
     if width == 0 {
         return;
     }
@@ -272,11 +288,15 @@ fn paste_plane(canvas: &mut [u8], stride: usize, source: &[u8], width: usize, at
     }
 }
 
-fn resize_plane(data: Vec<u8>, size: (usize, usize), target: (usize, usize)) -> Result<Vec<u8>> {
+pub(super) fn resize_plane<T: Component>(
+    data: Vec<T>,
+    size: (usize, usize),
+    target: (usize, usize),
+) -> Result<Vec<T>> {
     if size == target {
         return Ok(data);
     }
-    let image = GrayImage::from_raw(size.0 as u32, size.1 as u32, data)
+    let image = ImageBuffer::<Luma<T>, Vec<T>>::from_raw(size.0 as u32, size.1 as u32, data)
         .ok_or_else(|| anyhow!("internal error: a picture plane has the wrong size"))?;
     Ok(imageops::resize(
         &image,
@@ -287,14 +307,14 @@ fn resize_plane(data: Vec<u8>, size: (usize, usize), target: (usize, usize)) -> 
     .into_raw())
 }
 
-fn crop_plane(
-    data: &[u8],
+pub(super) fn crop_plane<T: Component>(
+    data: &[T],
     stride: usize,
     x: usize,
     y: usize,
     width: usize,
     height: usize,
-) -> Vec<u8> {
+) -> Vec<T> {
     let mut out = Vec::with_capacity(width * height);
     for row in data.chunks_exact(stride.max(1)).skip(y).take(height) {
         if let Some(part) = row.get(x..x + width) {
@@ -532,18 +552,17 @@ impl Picture {
         self
     }
 
-    pub fn fitted(self, width: usize, height: usize) -> Result<Self> {
-        if (width, height) == (self.width, self.height) {
-            return Ok(self);
+    pub fn faded(mut self, gain: f64) -> Self {
+        if gain >= 1.0 {
+            return self;
         }
-        let scale = (width as f64 / self.width as f64).min(height as f64 / self.height as f64);
-        let inner = |side: usize, limit: usize| {
-            (((side as f64 * scale).round() as usize) & !1).clamp(2, limit)
-        };
-        let (inner_width, inner_height) = (inner(self.width, width), inner(self.height, height));
-        Ok(self
-            .scaled(inner_width, inner_height)?
-            .padded(width, height))
+        for value in &mut self.y {
+            *value = (16.0 + (f64::from(*value) - 16.0).max(0.0) * gain).round() as u8;
+        }
+        for value in self.u.iter_mut().chain(self.v.iter_mut()) {
+            *value = (128.0 + (f64::from(*value) - 128.0) * gain).round() as u8;
+        }
+        self
     }
 
     pub fn scaled(self, width: usize, height: usize) -> Result<Self> {
@@ -2313,7 +2332,7 @@ impl Clip {
         for (image, index) in ready {
             let picture = P::fit(image, self.coded)?;
             for (index, picture) in queue.push(index, picture) {
-                if tx.send(Ok((index, picture.turn(self.orient)?))).is_err() {
+                if tx.send(Ok((index, picture.turn(self.orient)))).is_err() {
                     return Ok(false);
                 }
             }

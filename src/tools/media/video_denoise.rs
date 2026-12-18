@@ -7,6 +7,7 @@ use super::common::invalid;
 use super::frames::VIDEO;
 use super::h264::{Clip, Frames, Picture};
 use super::reencode::{AUDIO, Geometry, OUT, QUALITY, SPEED, container, qp_of, reencode};
+use super::wide_ops::{Component, Planes};
 use crate::output::Output;
 use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, float};
@@ -129,16 +130,17 @@ struct Plane {
 }
 
 impl Plane {
-    fn filter(
+    fn filter<T: Component>(
         &mut self,
-        pixels: &mut [u8],
+        pixels: &mut [T],
         (width, height): (usize, usize),
-        spatial: &[i32],
-        temporal: &[i32],
+        (spatial, temporal): (&[i32], &[i32]),
+        shift: u32,
     ) {
         if width == 0 || height == 0 || pixels.len() < width * height {
             return;
         }
+        let limit = (256 << shift) - 1;
         let first = self.frame.len() != width * height;
         if first {
             self.frame.clear();
@@ -149,9 +151,9 @@ impl Plane {
             let start = row * width;
             let pixels = &mut pixels[start..start + width];
             let history = &mut self.frame[start..start + width];
-            let mut left = i32::from(pixels[0]) << FRACTION;
+            let mut left = (pixels[0].value() << FRACTION >> shift) as i32;
             for column in 0..width {
-                let current = i32::from(pixels[column]) << FRACTION;
+                let current = (pixels[column].value() << FRACTION >> shift) as i32;
                 left = lowpass(left, current, spatial);
                 let vertical = if row == 0 {
                     left
@@ -165,7 +167,8 @@ impl Plane {
                     lowpass(history[column], vertical, temporal)
                 };
                 history[column] = output;
-                pixels[column] = ((output + ONE / 2) >> FRACTION).clamp(0, 255) as u8;
+                pixels[column] =
+                    T::narrow((((output << shift) + ONE / 2) >> FRACTION).clamp(0, limit) as u32);
             }
         }
     }
@@ -188,28 +191,15 @@ impl Denoiser {
         }
     }
 
-    pub fn apply(&mut self, mut picture: Picture) -> Picture {
-        let luma = (picture.width, picture.height);
-        let chroma = picture.chroma();
+    pub fn apply<P: Planes>(&mut self, mut picture: P) -> P {
         let tables = &self.tables;
-        self.y.filter(
-            &mut picture.y,
-            luma,
-            &tables.luma_spatial,
-            &tables.luma_temporal,
-        );
-        self.u.filter(
-            &mut picture.u,
-            chroma,
-            &tables.chroma_spatial,
-            &tables.chroma_temporal,
-        );
-        self.v.filter(
-            &mut picture.v,
-            chroma,
-            &tables.chroma_spatial,
-            &tables.chroma_temporal,
-        );
+        let luma = (&tables.luma_spatial[..], &tables.luma_temporal[..]);
+        let chroma = (&tables.chroma_spatial[..], &tables.chroma_temporal[..]);
+        let shift = picture.shift();
+        let [(y, luma_size), (u, chroma_size), (v, _)] = picture.planes_mut();
+        self.y.filter(y, luma_size, luma, shift);
+        self.u.filter(u, chroma_size, chroma, shift);
+        self.v.filter(v, chroma_size, chroma, shift);
         picture
     }
 }

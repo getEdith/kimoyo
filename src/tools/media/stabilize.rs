@@ -9,6 +9,7 @@ use super::h264::{
     self, Clip, Frames, Parts, Picture, Settings, audio_tracks, encode_pictures, write_movie,
 };
 use super::reencode::{AUDIO, QUALITY, SPEED, container, qp_of};
+use super::wide_ops::{Component, Planar};
 use crate::output::{self, Output};
 use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, int, out};
@@ -364,17 +365,16 @@ fn mirror(value: f64, limit: usize) -> f64 {
     at
 }
 
-fn warp_plane(
-    source: &[u8],
-    width: usize,
-    height: usize,
+pub(super) fn warp_plane<T: Component>(
+    source: &[T],
+    (width, height): (usize, usize),
     correction: Motion,
-    scale: f64,
-) -> Vec<u8> {
-    let mut out = vec![0u8; width * height];
+    (scale_x, scale_y): (f64, f64),
+) -> Vec<T> {
+    let mut out = vec![T::default(); width * height];
     let center = (width as f64 / 2.0, height as f64 / 2.0);
     let (sin, cos) = (-correction.angle).sin_cos();
-    let (dx, dy) = (correction.dx * scale, correction.dy * scale);
+    let (dx, dy) = (correction.dx * scale_x, correction.dy * scale_y);
     for row in 0..height {
         let y = row as f64 + 0.5 - center.1 - dy;
         for column in 0..width {
@@ -384,11 +384,14 @@ fn warp_plane(
             let (x0, y0) = (sx.floor() as usize, sy.floor() as usize);
             let (x1, y1) = ((x0 + 1).min(width - 1), (y0 + 1).min(height - 1));
             let (fx, fy) = (sx - x0 as f64, sy - y0 as f64);
-            let at = |x: usize, y: usize| f64::from(source[y * width + x]);
+            let at = |x: usize, y: usize| f64::from(source[y * width + x].value());
             let top = at(x0, y0) * (1.0 - fx) + at(x1, y0) * fx;
             let bottom = at(x0, y1) * (1.0 - fx) + at(x1, y1) * fx;
-            out[row * width + column] =
-                (top * (1.0 - fy) + bottom * fy).round().clamp(0.0, 255.0) as u8;
+            out[row * width + column] = T::narrow(
+                (top * (1.0 - fy) + bottom * fy)
+                    .round()
+                    .clamp(0.0, f64::from(T::MAX)) as u32,
+            );
         }
     }
     out
@@ -402,9 +405,14 @@ pub(super) fn warp(picture: &Picture, correction: Motion) -> Picture {
     Picture {
         width: picture.width,
         height: picture.height,
-        y: warp_plane(&picture.y, picture.width, picture.height, correction, 1.0),
-        u: warp_plane(&picture.u, chroma_w, chroma_h, correction, 0.5),
-        v: warp_plane(&picture.v, chroma_w, chroma_h, correction, 0.5),
+        y: warp_plane(
+            &picture.y,
+            (picture.width, picture.height),
+            correction,
+            (1.0, 1.0),
+        ),
+        u: warp_plane(&picture.u, (chroma_w, chroma_h), correction, (0.5, 0.5)),
+        v: warp_plane(&picture.v, (chroma_w, chroma_h), correction, (0.5, 0.5)),
     }
 }
 
@@ -541,7 +549,7 @@ fn video_stabilize(args: &Args) -> Result<Output> {
                 .and_then(|at| corrections.get(*at))
                 .copied()
                 .unwrap_or_default();
-            Ok(Some((sample, warp(&picture, correction))))
+            Ok(Some((sample, picture.warped(correction))))
         };
         encode_pictures(&mut next, &settings, parts.path(index)?, &|picture| {
             Ok(picture)
