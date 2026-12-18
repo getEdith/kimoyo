@@ -1,0 +1,51 @@
+name: npm backfill
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Released version whose npm packages are missing, such as 0.7.11
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish an older version to npm
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
+        with:
+          node-version: 24
+          package-manager-cache: false
+          registry-url: https://registry.npmjs.org
+      - name: Publish under the backfill dist-tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NPM_PROVENANCE: '1'
+          VERSION: ${{ inputs.version }}
+          npm_config_tag: backfill
+        run: |
+          latest="$(npm view kimoyo dist-tags.latest)"
+          if [ "$VERSION" = "$latest" ]; then
+            echo "::error::$VERSION is already latest; publish it through the Release workflow"
+            exit 1
+          fi
+          ./scripts/publish-npm.sh "$VERSION"
+          after="$(npm view kimoyo dist-tags.latest --prefer-online)"
+          if [ "$after" != "$latest" ]; then
+            echo "::error::latest moved from $latest to $after"
+            exit 1
+          fi
