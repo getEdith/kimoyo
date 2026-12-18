@@ -1,11 +1,16 @@
-name: npm backfill
+name: Backfill
 
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: Released version whose npm packages are missing, such as 0.7.11
+        description: Released version missing from a registry, such as 0.7.11
         required: true
+      registry:
+        description: Registry to publish it to
+        required: true
+        type: choice
+        options: [npm, crates]
 
 permissions:
   contents: read
@@ -15,8 +20,9 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  publish:
+  npm:
     name: Publish an older version to npm
+    if: inputs.registry == 'npm'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -58,3 +64,31 @@ jobs:
             echo "::error::latest moved from $latest to $after"
             exit 1
           fi
+
+  crates:
+    name: Publish an older version to crates.io
+    if: inputs.registry == 'crates'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: v${{ inputs.version }}
+          persist-credentials: false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: main
+          path: current
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+      - name: Publish the crate from the tag
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          test "$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "kimoyo") | .version')" = "$VERSION"
+          rm -rf current/.git
+          mv current "$RUNNER_TEMP/current"
+          "$RUNNER_TEMP/current/.github/scripts/publish-retry.sh" \
+            "test \"\$(curl -s -o /dev/null -w '%{http_code}' -A kimoyo-release https://crates.io/api/v1/crates/kimoyo/$VERSION)\" = 200" \
+            'already (exists|uploaded)' \
+            cargo publish --locked
