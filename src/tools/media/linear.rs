@@ -1,3 +1,5 @@
+#![allow(dead_code)]
+
 use anyhow::{Result, anyhow};
 use image::RgbImage;
 
@@ -156,7 +158,9 @@ impl Texture {
             ));
         }
         let texels = bytes
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .map(|px| {
                 [
                     f32::from(px[0]) / 255.0,
@@ -234,10 +238,7 @@ fn chroma_at(plane: &[u8], (width, height): (usize, usize), x: f32, y: f32) -> f
 pub(super) fn ycbcr_at(picture: &Picture, column: usize, row: usize) -> [f32; 3] {
     let chroma = picture.chroma();
     let luma = (f32::from(picture.y[row * picture.width + column]) - 16.0) / 219.0;
-    let (x, y) = (
-        (column as f32 + 0.5) / 2.0 - 0.5,
-        (row as f32 + 0.5) / 2.0 - 0.5,
-    );
+    let (x, y) = (column as f32 / 2.0 - 0.25, row as f32 / 2.0 - 0.25);
     let cb = (chroma_at(&picture.u, chroma, x, y) - 128.0) / 224.0;
     let cr = (chroma_at(&picture.v, chroma, x, y) - 128.0) / 224.0;
     let red = luma + 1.5748 * cr;
@@ -248,7 +249,7 @@ pub(super) fn ycbcr_at(picture: &Picture, column: usize, row: usize) -> [f32; 3]
 
 const ROWS_PER_THREAD: usize = 32;
 
-fn code_value(value: f32) -> u8 {
+pub fn code_value(value: f32) -> u8 {
     (value * 255.0 + 0.5).floor().clamp(0.0, 255.0) as u8
 }
 
