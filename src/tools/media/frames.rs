@@ -10,7 +10,7 @@ use color_quant::NeuQuant;
 use image::codecs::jpeg::JpegEncoder;
 use image::codecs::png::{CompressionType, FilterType as PngFilter, PngEncoder};
 use image::codecs::webp::WebPEncoder;
-use image::{ExtendedColorType, ImageEncoder as _, Rgb, RgbImage};
+use image::{DynamicImage, ExtendedColorType, ImageEncoder as _, Rgb, RgbImage};
 use serde_json::{Value, json};
 
 use super::codec_table::{containers, decoders};
@@ -19,6 +19,7 @@ use super::h264::{Clip, Frames, workers_cap};
 use crate::output::{self, Output};
 use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, Param, choice, file, float, int, list, out, short};
+use crate::tools::image::{Encoding, Format};
 use crate::{aliases, examples, params};
 
 pub const VIDEO: Param = file(
@@ -33,6 +34,8 @@ pub const VIDEO: Param = file(
 .pos()
 .streamed();
 const IMAGE_EXTS: [&str; 4] = ["png", "jpg", "jpeg", "webp"];
+const IMAGE_FORMATS: [&str; 6] = ["png", "jpg", "webp", "qoi", "pnm", "farbfeld"];
+const IMAGE_EXT_HELP: &str = ".png, .jpg, .webp, .qoi, .ppm (or .pnm, .pam) or .ff";
 const CANVAS_SIDE_MAX: u32 = 16_384;
 const ANIMATION_BYTES_MAX: usize = 1 << 30;
 const ANIMATION_FRAMES_MAX: usize = 3_000;
@@ -42,7 +45,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "video-frames",
             Category::Media,
-            concat!("Save frames of a video (", decoders!(short_names), ") as PNG, JPEG or WebP images: every N seconds, at given times, or every Nth frame"),
+            concat!("Save frames of a video (", decoders!(short_names), ") as PNG, JPEG, WebP, QOI, PNM or farbfeld images: every N seconds, at given times, or every Nth frame"),
             params![
                 VIDEO,
                 float("every", "Save one frame every this many seconds (the default is every second)", 0.04, 3_600.0).optional(),
@@ -50,7 +53,7 @@ pub fn tools() -> Vec<Tool> {
                 int("every_frame", "Save every Nth frame instead; 1 saves every frame", 1, 100_000).optional(),
                 float("start", "Start time in seconds", 0.0, SECONDS_MAX).default("0"),
                 float("end", "End time in seconds; defaults to the end", 0.001, SECONDS_MAX).optional(),
-                choice("format", "Image format (default: from the output name, else png)", &["png", "jpg", "webp"]).optional(),
+                choice("format", "Image format (default: from the output name, else png); qoi, pnm (binary P6) and farbfeld are simple pixel formats that need no image decoder", &IMAGE_FORMATS).optional(),
                 int("width", "Scale frames to this width; the height keeps the aspect ratio", 16, 7_680).optional(),
                 int("quality", "JPEG quality", 1, 100).default("90"),
                 int("max_frames", "Refuse to write more frames than this", 1, 10_000).default("1000"),
@@ -62,6 +65,7 @@ pub fn tools() -> Vec<Tool> {
             example("One frame per second", r##"{"input":"{h264}","output":"{out}/frames"}"##).expect("frames_written: 3"),
             example("Frames at given times as JPEG", r##"{"input":"{h264}","at":["0.5","0:01.5"],"format":"jpg","output":"{out}/stills"}"##).expect("frames_written: 2"),
             example("Every 16th frame, 96 pixels wide", r##"{"input":"{h264}","every_frame":16,"width":96,"output":"{out}/small"}"##).expect("frames_written: 4"),
+            example("One raw QOI frame for a decoder-free preview", r##"{"input":"{h264}","at":["1"],"output":"{out}/frame.qoi"}"##).expect("format: qoi"),
         ])
         .writes()
         .aliases(aliases![
@@ -83,9 +87,9 @@ pub fn tools() -> Vec<Tool> {
                 int("gap", "Space between thumbnails in pixels", 0, 64).default("6"),
                 short("background", "Background color, as a name or hex code").len(1, 32).default("#111111"),
                 choice("times", "Print each thumbnail's time in its corner", &["show", "hide"]).default("show"),
-                choice("format", "Image format (default: from the output name, else jpg)", &["png", "jpg", "webp"]).optional(),
+                choice("format", "Image format (default: from the output name, else jpg); qoi, pnm (binary P6) and farbfeld are simple pixel formats that need no image decoder", &IMAGE_FORMATS).optional(),
                 int("quality", "JPEG quality", 1, 100).default("90"),
-                out("Output image (.png, .jpg or .webp), or a folder"),
+                out("Output image (.png, .jpg, .webp, .qoi, .ppm or .ff), or a folder"),
             ],
             video_thumbnails,
         )
@@ -173,6 +177,10 @@ fn output_ext(args: &Args) -> Option<String> {
         .map(|ext| ext.to_string_lossy().to_ascii_lowercase())
 }
 
+fn known_ext(ext: &str) -> bool {
+    IMAGE_EXTS.contains(&ext) || Format::raw(ext).is_some()
+}
+
 fn image_format(args: &Args, fallback: &str) -> String {
     if let Some(format) = args.opt_str("format") {
         return format.to_owned();
@@ -180,8 +188,15 @@ fn image_format(args: &Args, fallback: &str) -> String {
     match output_ext(args).as_deref() {
         Some("jpeg" | "jpg") => "jpg".to_owned(),
         Some(ext @ ("png" | "webp")) => ext.to_owned(),
-        _ => fallback.to_owned(),
+        Some(ext) => {
+            Format::raw(ext).map_or_else(|| fallback.to_owned(), |raw| raw.name().to_owned())
+        }
+        None => fallback.to_owned(),
     }
+}
+
+fn format_ext(format: &str) -> &str {
+    Format::raw(format).map_or(format, |raw| raw.ext())
 }
 
 pub fn encode_image(image: &RgbImage, format: &str, quality: u8) -> Result<Vec<u8>> {
@@ -194,6 +209,13 @@ pub fn encode_image(image: &RgbImage, format: &str, quality: u8) -> Result<Vec<u
         "webp" => WebPEncoder::new_lossless(&mut bytes)
             .encode(image.as_raw(), width, height, ExtendedColorType::Rgb8)
             .context("failed to encode WebP")?,
+        other if let Some(raw) = Format::raw(other) => {
+            bytes = crate::tools::image::encode(
+                &DynamicImage::ImageRgb8(image.clone()),
+                raw,
+                Encoding::default(),
+            )?;
+        }
         _ => {
             PngEncoder::new_with_quality(&mut bytes, CompressionType::Default, PngFilter::Adaptive)
                 .write_image(image.as_raw(), width, height, ExtendedColorType::Rgb8)
@@ -345,14 +367,10 @@ fn video_frames(args: &Args) -> Result<Output> {
         return Err(invalid("no frames fall in that range"));
     }
     let format = image_format(args, "png");
-    let ext = if format == "jpg" {
-        "jpg"
-    } else {
-        format.as_str()
-    };
+    let ext = format_ext(&format);
     let quality = args.int("quality")? as u8;
     let size = scaled_size(&clip, args.opt_int("width").map(|width| width as usize));
-    let single = output_ext(args).filter(|ext| IMAGE_EXTS.contains(&ext.as_str()));
+    let single = output_ext(args).filter(|ext| known_ext(ext));
     let (folder, single_path) = if single.is_some() {
         if picks.len() > 1 {
             return Err(invalid(format!(
@@ -368,7 +386,7 @@ fn video_frames(args: &Args) -> Result<Output> {
     } else {
         if let Some(ext) = output_ext(args) {
             return Err(invalid(format!(
-                "cannot write `.{ext}` frames; give a folder or a .png, .jpg or .webp file"
+                "cannot write `.{ext}` frames; give a folder or a {IMAGE_EXT_HELP} file"
             )));
         }
         (new_folder(args, &input, "frames")?, None)
@@ -514,15 +532,11 @@ fn video_thumbnails(args: &Args) -> Result<Output> {
         .to_rgba8();
     let format = image_format(args, "jpg");
     if let Some(ext) = output_ext(args) {
-        if !IMAGE_EXTS.contains(&ext.as_str()) {
-            return Err(invalid("`output` must end in .png, .jpg or .webp"));
+        if !known_ext(&ext) {
+            return Err(invalid(format!("`output` must end in {IMAGE_EXT_HELP}")));
         }
     }
-    let ext = if format == "jpg" {
-        "jpg"
-    } else {
-        format.as_str()
-    };
+    let ext = format_ext(&format);
     let target = output::target(args, Some(&input), "video", "thumbnails", ext);
     if same_file(&input, &target) {
         return Err(invalid("`output` must not be the input file"));
@@ -590,6 +604,7 @@ fn video_thumbnails(args: &Args) -> Result<Output> {
             "rows": rows,
             "width": canvas_width,
             "height": canvas_height,
+            "format": format,
             "times": picks.iter().map(|(_, index)| round3(clip.pts[*index])).collect::<Vec<_>>(),
         }),
     ))

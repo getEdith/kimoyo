@@ -1161,3 +1161,75 @@ fn hardware_speed_encodes_every_frame_with_or_without_a_media_engine() {
     );
     assert_eq!(software.data["video_encoder"], json!("software"));
 }
+
+#[test]
+fn frames_and_sheets_write_raw_pixels() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = fixture_in(dir.path());
+    let png = ok(
+        "video-frames",
+        json!({ "input": input, "at": ["1"], "output": dir.path().join("frame.png") }),
+    );
+    let reference = image::open(&png.files[0]).unwrap().to_rgb8();
+    for (name, format) in [
+        ("frame.qoi", "qoi"),
+        ("frame.ppm", "pnm"),
+        ("frame.pam", "pnm"),
+        ("frame.ff", "farbfeld"),
+    ] {
+        let target = dir.path().join(name);
+        let output = ok(
+            "video-frames",
+            json!({ "input": input, "at": ["1"], "output": target }),
+        );
+        assert_eq!(output.data["format"], json!(format), "{name}");
+        assert_eq!(output.files, vec![target.clone()]);
+        let bytes = std::fs::read(&target).unwrap();
+        let decoded = image::load_from_memory(&bytes).unwrap().to_rgb8();
+        assert_eq!(decoded.dimensions(), (WIDTH as u32, HEIGHT as u32));
+        assert!(decoded == reference, "{name} pixels differ from the PNG");
+    }
+    let qoi = std::fs::read(dir.path().join("frame.qoi")).unwrap();
+    assert!(qoi.starts_with(b"qoif"));
+    assert!(
+        std::fs::read(dir.path().join("frame.ppm"))
+            .unwrap()
+            .starts_with(b"P6")
+    );
+    let folder = ok(
+        "video-frames",
+        json!({ "input": input, "every_frame": 32, "format": "qoi", "output": dir.path().join("raw") }),
+    );
+    assert_eq!(folder.files.len(), 2);
+    assert!(
+        folder
+            .files
+            .iter()
+            .all(|path| path.extension().unwrap() == "qoi")
+    );
+    let message = invalid_message(
+        "video-frames",
+        json!({ "input": input, "at": ["1"], "output": dir.path().join("frame.tga") }),
+    );
+    assert!(message.contains(".qoi"), "{message}");
+    let sheet_png = ok(
+        "video-thumbnails",
+        json!({ "input": input, "columns": 2, "rows": 1, "tile_width": 64, "output": dir.path().join("sheet.png") }),
+    );
+    let sheet_pnm = ok(
+        "video-thumbnails",
+        json!({ "input": input, "columns": 2, "rows": 1, "tile_width": 64, "output": dir.path().join("sheet.ppm") }),
+    );
+    assert_eq!(sheet_pnm.data["format"], json!("pnm"));
+    let expected = image::open(&sheet_png.files[0]).unwrap().to_rgb8();
+    let actual = image::open(&sheet_pnm.files[0]).unwrap().to_rgb8();
+    assert!(
+        actual == expected,
+        "the PNM sheet differs from the PNG sheet"
+    );
+    let sheet_qoi = ok(
+        "video-thumbnails",
+        json!({ "input": input, "columns": 2, "rows": 1, "tile_width": 64, "format": "qoi", "output": dir.path().join("sheets/") }),
+    );
+    assert_eq!(sheet_qoi.files[0].extension().unwrap(), "qoi");
+}

@@ -624,9 +624,10 @@ fn visual_diff(
             .iter()
             .map(|(page, _)| format!("diff-page-{page}"))
             .collect();
-        paths = multi_targets(args, first, &suffixes, "png")?;
+        let format = args.str("format")?;
+        paths = multi_targets(args, first, &suffixes, super::render::format_ext(format))?;
         for ((_, image), path) in images.iter().zip(&paths) {
-            output::write(path, &super::render::encode(image, "png", 90)?)?;
+            output::write(path, &super::render::encode(image, format, 90)?)?;
         }
     }
     Ok((results, paths))

@@ -460,6 +460,72 @@ fn draws_waveforms_and_spectrograms() {
 }
 
 #[test]
+fn waveforms_write_raw_pixels() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = mono_fixture(dir.path(), "a.wav", 44_100, 440.0, 1.0, 0.5);
+    let base = json!({ "input": input, "width": 240, "height": 60, "background": "transparent" });
+    let with = |extra: Value| {
+        let mut args = base.clone();
+        args.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        args
+    };
+    let png = ok(
+        "audio-waveform",
+        with(json!({ "output": dir.path().join("wave.png") })),
+    );
+    let reference = image::open(path_of(&png)).unwrap().to_rgba8();
+    assert!(reference.pixels().any(|pixel| pixel[3] == 0));
+    for (name, format) in [("wave.qoi", "qoi"), ("wave.ff", "farbfeld")] {
+        let output = ok(
+            "audio-waveform",
+            with(json!({ "output": dir.path().join(name) })),
+        );
+        assert_eq!(output.data["format"], json!(format), "{name}");
+        let decoded = image::load_from_memory(&std::fs::read(path_of(&output)).unwrap()).unwrap();
+        assert!(decoded.color().has_alpha(), "{name} lost its alpha");
+        let decoded = decoded.to_rgba8();
+        assert_eq!(decoded.dimensions(), (240, 60));
+        assert!(decoded == reference, "{name} pixels differ from the PNG");
+    }
+    let qoi = std::fs::read(dir.path().join("wave.qoi")).unwrap();
+    assert!(qoi.starts_with(b"qoif") && qoi[12] == 4);
+    let pnm = ok(
+        "audio-waveform",
+        with(json!({ "format": "pnm", "output": dir.path().join("wave.pnm") })),
+    );
+    assert_eq!(pnm.data["format"], json!("pnm"));
+    let bytes = std::fs::read(path_of(&pnm)).unwrap();
+    assert!(bytes.starts_with(b"P6"));
+    let expected = crate::tools::image::encode(
+        &image::DynamicImage::ImageRgba8(reference),
+        crate::tools::image::Format::Pnm,
+        crate::tools::image::Encoding::default(),
+    )
+    .unwrap();
+    assert!(
+        bytes == expected,
+        "the PNM differs from image-convert's PNM of the PNG"
+    );
+    let opaque = ok(
+        "audio-waveform",
+        json!({ "input": input, "width": 240, "height": 60, "format": "qoi", "output": dir.path().join("solid/") }),
+    );
+    assert_eq!(path_of(&opaque).extension().unwrap(), "qoi");
+    let solid = image::open(path_of(&opaque)).unwrap();
+    assert!(!solid.color().has_alpha());
+    assert!(is_invalid(
+        "audio-waveform",
+        with(json!({ "format": "qoi", "output": dir.path().join("wave.png") })),
+    ));
+    assert!(is_invalid(
+        "audio-waveform",
+        with(json!({ "output": dir.path().join("wave.tga") })),
+    ));
+}
+
+#[test]
 fn inspects_audio() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("deep.wav");

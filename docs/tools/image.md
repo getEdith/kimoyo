@@ -526,6 +526,12 @@ Different images side by side:
 kimoyo image-compare photo.png --other photo.jpg --mode side-by-side --resize -o out/diff.png
 ```
 
+Difference as a raw QOI image:
+
+```bash
+kimoyo image-compare photo.png --other photo.jpg --resize -o out/diff.qoi
+```
+
 Over MCP (`run_tool`):
 
 ```json
@@ -547,7 +553,7 @@ Over MCP (`run_tool`):
 | `tolerance` | integer, 0 to 255 | no | `0` | Ignore per-channel differences up to this amount |
 | `highlight` | text, 1 to 32 characters | no | `#ff0055` | Color used to mark changed pixels |
 | `resize` | boolean | no | `false` | Scale the second image to the first one's size when they differ |
-| `output` | output path | no |  | Output difference image |
+| `output` | output path | no |  | Output difference image; the extension picks the format, PNG by default, or raw .qoi, .ppm or .ff and the other image-convert formats |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.

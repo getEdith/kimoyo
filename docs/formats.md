@@ -67,7 +67,7 @@ Generators take the format from `--format` or the `-o` extension.
 | [`placeholder-image`](tools/design.md#placeholder-image), [`gradient-image`](tools/design.md#gradient-image), [`pattern-generator`](tools/design.md#pattern-generator), [`noise-texture`](tools/design.md#noise-texture), [`mesh-gradient-generator`](tools/design.md#mesh-gradient-generator), [`background-generator`](tools/design.md#background-generator) | yes | yes | yes | yes | |
 | [`social-image-maker`](tools/social.md#social-image-maker), [`code-to-image`](tools/design.md#code-to-image), [`screenshot-mockup`](tools/design.md#screenshot-mockup) | yes | yes | yes | yes | |
 | [`social-image-resizer`](tools/social.md#social-image-resizer), [`profile-picture-maker`](tools/social.md#profile-picture-maker), [`color-blindness-simulator`](tools/design.md#color-blindness-simulator) | yes | yes | yes | no | |
-| [`audio-waveform`](tools/media.md#audio-waveform) | yes | no | no | yes | |
+| [`audio-waveform`](tools/media.md#audio-waveform) | yes | no | no | yes | QOI, PNM (binary P6) and farbfeld |
 | [`audio-spectrogram`](tools/media.md#audio-spectrogram) | yes | no | no | no | |
 | [`csv-chart`](tools/data.md#csv-chart) | no | no | no | yes | Bar, line or pie |
 | [`favicon-generator`](tools/design.md#favicon-generator), [`text-favicon`](tools/design.md#text-favicon) | yes | no | no | yes | `favicon.ico`, Apple touch icon, `site.webmanifest`; `favicon-generator` writes `favicon.svg` only from an SVG source |
@@ -97,7 +97,7 @@ Out of PDF:
 
 | Target | Tool | Notes |
 | --- | --- | --- |
-| PNG, JPG, WebP | [`pdf-to-image`](tools/pdf.md#pdf-to-image), [`pdf-screenshot`](tools/pdf.md#pdf-screenshot) | Whole pages at a chosen DPI, or a region of a page |
+| PNG, JPG, WebP, QOI, PNM, farbfeld | [`pdf-to-image`](tools/pdf.md#pdf-to-image), [`pdf-screenshot`](tools/pdf.md#pdf-screenshot) | Whole pages at a chosen DPI, or a region of a page; PNM is binary P6 |
 | Plain text | [`pdf-to-text`](tools/pdf.md#pdf-to-text) | Page by page |
 | HTML | [`pdf-to-html`](tools/pdf.md#pdf-to-html) | Headings and paragraphs, not the page layout |
 | Markdown | [`pdf-to-markdown`](tools/pdf.md#pdf-to-markdown) | Large lines become headings, bullets become lists |
@@ -183,7 +183,7 @@ and Ut Video (the classic 8-bit ULY0, ULY2, ULY4, ULRG and ULRA forms, in AVI an
 | Tool | Input | Output |
 | --- | --- | --- |
 | [`video-inspector`](tools/media.md#video-inspector) | every container above, any codec, and audio-only files in the formats of the audio table (read from their headers, not decoded) | Report with pixel format, bit depth, chroma subsampling, colour primaries, transfer, matrix, range, HDR (PQ or HLG) and the frame rate as a fraction |
-| [`video-frames`](tools/media.md#video-frames), [`video-thumbnails`](tools/media.md#video-thumbnails), [`video-to-gif`](tools/media.md#video-to-gif) | the decodable codecs, in every container | PNG, JPEG, WebP, GIF |
+| [`video-frames`](tools/media.md#video-frames), [`video-thumbnails`](tools/media.md#video-thumbnails), [`video-to-gif`](tools/media.md#video-to-gif) | the decodable codecs, in every container | PNG, JPEG, WebP, QOI, PNM (binary P6), farbfeld; GIF from `video-to-gif` |
 | [`video-resize`](tools/media.md#video-resize), [`video-crop`](tools/media.md#video-crop), [`video-compress`](tools/media.md#video-compress), [`video-converter`](tools/media.md#video-converter) | the decodable codecs, in every container | H.264 MP4 or MOV (audio copied), GIF, WebP; `video-converter` also AV1 WebM and H.264 or AV1 MKV |
 | [`video-trim`](tools/media.md#video-trim), [`video-rotate`](tools/media.md#video-rotate), [`mute-video`](tools/media.md#mute-video) | every container, when MP4 can hold the codecs | MP4 or MOV, no re-encoding |
 | [`video-concat`](tools/media.md#video-concat) | files with identical codec settings | MP4 or MOV, no re-encoding |

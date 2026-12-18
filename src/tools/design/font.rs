@@ -10,6 +10,7 @@ use super::render::{self, Face, Metrics, esc, invalid, num, unsupported};
 use crate::output::{self, Output};
 use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, file, flag, int, out, short};
+use crate::tools::image::{Encoding, Format, encode};
 use crate::{aliases, examples, params};
 
 pub fn tools() -> Vec<Tool> {
@@ -20,15 +21,16 @@ pub fn tools() -> Vec<Tool> {
         params![
             file("input", "Font file (TTF, OTF, TTC or OTC)").pos(),
             int("index", "Face index inside a collection", 0, 255).default("0"),
-            flag("preview", "Also write a PNG specimen of the font"),
+            flag("preview", "Also write a specimen image of the font (PNG unless `output` ends in .qoi, .ppm or .ff)"),
             short("sample", "Sample sentence for the specimen").len(1, 200).default("The quick brown fox jumps over the lazy dog"),
-            out("Specimen image file (implies preview)"),
+            out("Specimen image file (.png, or raw .qoi, .ppm or .ff); implies preview"),
         ],
         font_inspector,
     )
          .examples(examples![
              example("Names, metrics and coverage", r##"{"input":"{font}"}"##).expect("Geist Regular"),
              example("With a specimen image", r##"{"input":"{font}","sample":"Sphinx of black quartz, judge my vow","output":"{out}/specimen.png"}"##).expect("Specimen:"),
+             example("Specimen as a raw QOI image", r##"{"input":"{font}","output":"{out}/specimen.qoi"}"##).expect("specimen.qoi"),
          ])
     .writes()
     .aliases(aliases![
@@ -285,7 +287,15 @@ fn font_inspector(args: &Args) -> Result<Output> {
         .collect();
     lines.push(format!("Coverage: {}", blocks.join(", ")));
     if args.bool("preview") || args.has("output") {
-        let path = output::target(args, Some(&input), "font", "specimen", "png");
+        let raw = args
+            .opt_path("output")
+            .filter(|path| !path.is_dir())
+            .and_then(|path| {
+                path.extension()
+                    .and_then(|ext| Format::raw(&ext.to_string_lossy()))
+            });
+        let ext = raw.map_or("png", Format::ext);
+        let path = output::target(args, Some(&input), "font", "specimen", ext);
         let (svg, width, height) = specimen(
             &data,
             index,
@@ -296,10 +306,16 @@ fn font_inspector(args: &Args) -> Result<Output> {
         )?;
         let db = render::font_db(&svg, Some(data.clone()));
         let tree = render::tree(&svg, db)?;
-        output::write(
-            &path,
-            &render::encode(&render::render_tree(&tree, width, height, None)?, "png", 0)?,
-        )?;
+        let pixels = render::render_tree(&tree, width, height, None)?;
+        let bytes = match raw {
+            Some(raw) => encode(
+                &image::DynamicImage::ImageRgba8(pixels),
+                raw,
+                Encoding::default(),
+            )?,
+            None => render::encode(&pixels, "png", 0)?,
+        };
+        output::write(&path, &bytes)?;
         if let Some(object) = data_json.as_object_mut() {
             drop(object.insert(
                 "specimen".to_owned(),
@@ -451,6 +467,20 @@ mod tests {
         assert_eq!(output.data["coverage"][0]["percent"], 100.0);
         let specimen = image::open(&output.files[0]).unwrap();
         assert_eq!(specimen.width(), 1600);
+        for name in ["specimen.qoi", "specimen.ppm"] {
+            let target = dir.path().join(name);
+            let raw = run(
+                "font-inspector",
+                json!({ "input": input.to_string_lossy(), "output": target.to_string_lossy() }),
+            )
+            .unwrap();
+            assert_eq!(raw.files, vec![target.clone()]);
+            let decoded = image::load_from_memory(&fs::read(&target).unwrap()).unwrap();
+            assert!(
+                decoded.to_rgb8() == specimen.to_rgb8(),
+                "{name} differs from the PNG"
+            );
+        }
         let bad = dir.path().join("bad.ttf");
         fs::write(&bad, b"not a font at all").unwrap();
         let error = run("font-inspector", json!({ "input": bad.to_string_lossy() })).unwrap_err();

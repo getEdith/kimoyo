@@ -110,6 +110,11 @@ impl Format {
         })
     }
 
+    pub fn raw(name: &str) -> Option<Self> {
+        Self::from_name(name)
+            .filter(|format| matches!(format, Self::Qoi | Self::Pnm | Self::Farbfeld))
+    }
+
     pub const fn ext(self) -> &'static str {
         match self {
             Self::Png => "png",

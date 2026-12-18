@@ -23,7 +23,7 @@
 - [`audio-to-video`](#audio-to-video): Turn an audio file into an MP4 video with a still picture or a moving waveform
 - [`audio-trimmer`](#audio-trimmer): Cut a section out of an audio file by start and end time, with optional fades
 - [`audio-volume`](#audio-volume): Make audio louder or quieter by a gain in dB, with optional fades
-- [`audio-waveform`](#audio-waveform): Render a waveform image (PNG or SVG) of an audio file
+- [`audio-waveform`](#audio-waveform): Render a waveform image (PNG, SVG, QOI, PNM or farbfeld) of an audio file
 - [`binaural-beats`](#binaural-beats): Generate stereo binaural beats: slightly different tones in each ear
 - [`dtmf-generator`](#dtmf-generator): Generate telephone keypad (DTMF) tones for a number; a comma is a half-second pause
 - [`extract-audio`](#extract-audio): Extract the audio from an MP4, MOV, MKV, WebM or AVI video as WAV, FLAC, AIFF, MP3, AAC (M4A), Opus or Ogg Vorbis, copying the original stream when it already has that codec
@@ -45,7 +45,7 @@
 - [`video-denoise`](#video-denoise): Clean up grain and sensor noise in a video with a spatial and temporal denoiser that keeps edges, and re-encode it as H.264
 - [`video-fade`](#video-fade): Fade a video's picture in from black and out to black, fade its sound in and out at the sound's own ends, and re-encode it as H.264
 - [`video-fps`](#video-fps): Change a video's frame rate by repeating or dropping frames, keeping its length and sound
-- [`video-frames`](#video-frames): Save frames of a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263, Theora, Apple Animation, PNG, Ut Video, Cinepak, Microsoft Video 1 or Microsoft RLE) as PNG, JPEG or WebP images: every N seconds, at given times, or every Nth frame
+- [`video-frames`](#video-frames): Save frames of a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263, Theora, Apple Animation, PNG, Ut Video, Cinepak, Microsoft Video 1 or Microsoft RLE) as PNG, JPEG, WebP, QOI, PNM or farbfeld images: every N seconds, at given times, or every Nth frame
 - [`video-inspector`](#video-inspector): Show a video's (MP4, MOV, MKV, WebM, AVI, MPEG-TS, MPEG-PS) duration, tracks, codecs, resolution, frame rate (also as a fraction), bitrate, rotation, creation time, pixel format, bit depth, chroma subsampling, colour primaries, transfer, matrix, range and HDR; audio-only files are read from their headers without decoding
 - [`video-loop`](#video-loop): Repeat a video several times end to end, losslessly into MP4 or MOV
 - [`video-mux`](#video-mux): Put one file's picture and another file's sound together without re-encoding either: every packet, its timing, the encoder delay and the end padding are copied as they are
@@ -1076,7 +1076,7 @@ Aliases: `change-audio-volume`, `volume-booster`, `audio-gain`.
 
 ## audio-waveform
 
-Render a waveform image (PNG or SVG) of an audio file
+Render a waveform image (PNG, SVG, QOI, PNM or farbfeld) of an audio file
 
 Waveform PNG:
 
@@ -1096,6 +1096,12 @@ Small transparent thumbnail:
 kimoyo audio-waveform intro.wav --width 600 --height 120 --color '#e11d48' --background transparent -o out/thumb.png
 ```
 
+Transparent QOI for a decoder-free preview:
+
+```bash
+kimoyo audio-waveform intro.wav --width 400 --height 80 --background transparent -o out/waveform.qoi
+```
+
 Over MCP (`run_tool`):
 
 ```json
@@ -1111,13 +1117,13 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AMR-NB, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/3GP/AVI video |
-| `format` | one of: png, svg | no |  | Image format; defaults to the output file's extension, otherwise PNG |
+| `format` | one of: png, svg, qoi, pnm, farbfeld | no |  | Image format; defaults to the output file's extension, otherwise PNG; qoi and farbfeld keep a transparent background, pnm (binary P6) flattens it onto white |
 | `width` | integer, 100 to 10000 | no | `1800` | Image width in pixels |
 | `height` | integer, 40 to 4000 | no | `280` | Image height in pixels |
 | `color` | text, 3 to 40 characters | no | `#4f46e5` | Waveform color, any CSS color |
 | `background` | text, 3 to 40 characters | no | `#ffffff` | Background color, any CSS color or `transparent` |
 | `channels` | one of: mixed, separate | no | `mixed` | Draw one mixed waveform or one lane per channel |
-| `output` | output path | no |  | Output image file (.png or .svg), or a folder |
+| `output` | output path | no |  | Output image file (.png, .svg, .qoi, .ppm or .ff), or a folder |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
@@ -2061,7 +2067,7 @@ Aliases: `change-frame-rate`, `video-frame-rate`.
 
 ## video-frames
 
-Save frames of a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263, Theora, Apple Animation, PNG, Ut Video, Cinepak, Microsoft Video 1 or Microsoft RLE) as PNG, JPEG or WebP images: every N seconds, at given times, or every Nth frame
+Save frames of a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263, Theora, Apple Animation, PNG, Ut Video, Cinepak, Microsoft Video 1 or Microsoft RLE) as PNG, JPEG, WebP, QOI, PNM or farbfeld images: every N seconds, at given times, or every Nth frame
 
 One frame per second:
 
@@ -2079,6 +2085,12 @@ Every 16th frame, 96 pixels wide:
 
 ```bash
 kimoyo video-frames clip.mp4 --every-frame 16 --width 96 -o out/small
+```
+
+One raw QOI frame for a decoder-free preview:
+
+```bash
+kimoyo video-frames clip.mp4 --at 1 -o out/frame.qoi
 ```
 
 Over MCP (`run_tool`):
@@ -2101,7 +2113,7 @@ Over MCP (`run_tool`):
 | `every_frame` | integer, 1 to 100000 | no |  | Save every Nth frame instead; 1 saves every frame |
 | `start` | number, 0 to 86400 | no | `0` | Start time in seconds |
 | `end` | number, 0.001 to 86400 | no |  | End time in seconds; defaults to the end |
-| `format` | one of: png, jpg, webp | no |  | Image format (default: from the output name, else png) |
+| `format` | one of: png, jpg, webp, qoi, pnm, farbfeld | no |  | Image format (default: from the output name, else png); qoi, pnm (binary P6) and farbfeld are simple pixel formats that need no image decoder |
 | `width` | integer, 16 to 7680 | no |  | Scale frames to this width; the height keeps the aspect ratio |
 | `quality` | integer, 1 to 100 | no | `90` | JPEG quality |
 | `max_frames` | integer, 1 to 10000 | no | `1000` | Refuse to write more frames than this |
@@ -2621,9 +2633,9 @@ Over MCP (`run_tool`):
 | `gap` | integer, 0 to 64 | no | `6` | Space between thumbnails in pixels |
 | `background` | text, 1 to 32 characters | no | `#111111` | Background color, as a name or hex code |
 | `times` | one of: show, hide | no | `show` | Print each thumbnail's time in its corner |
-| `format` | one of: png, jpg, webp | no |  | Image format (default: from the output name, else jpg) |
+| `format` | one of: png, jpg, webp, qoi, pnm, farbfeld | no |  | Image format (default: from the output name, else jpg); qoi, pnm (binary P6) and farbfeld are simple pixel formats that need no image decoder |
 | `quality` | integer, 1 to 100 | no | `90` | JPEG quality |
-| `output` | output path | no |  | Output image (.png, .jpg or .webp), or a folder |
+| `output` | output path | no |  | Output image (.png, .jpg, .webp, .qoi, .ppm or .ff), or a folder |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.

@@ -45,14 +45,14 @@
 - [`pdf-resize`](#pdf-resize): Change the paper size (A3, A4, A5, Letter, Legal, Tabloid), scaling content to fit
 - [`pdf-reverse`](#pdf-reverse): Reverse the page order
 - [`pdf-rotate`](#pdf-rotate): Rotate pages by 90, 180 or 270 degrees
-- [`pdf-screenshot`](#pdf-screenshot): Render a region of a page to an image; coordinates start at the top-left corner
+- [`pdf-screenshot`](#pdf-screenshot): Render a region of a page to a PNG, JPG, WebP, QOI, PNM or farbfeld image; coordinates start at the top-left corner
 - [`pdf-search`](#pdf-search): Find text in a PDF and list every match with its page and line
 - [`pdf-sign`](#pdf-sign): Place a signature image and/or typed signature on pages (a visual signature, not a digital certificate)
 - [`pdf-size-analyzer`](#pdf-size-analyzer): Break down what takes up space in a PDF: images, fonts, page content, metadata
 - [`pdf-split`](#pdf-split): Split a PDF into several files by page ranges, every page or every N pages
 - [`pdf-structure`](#pdf-structure): Show the internal structure: object types, streams and filters, page tree, xref and revisions
 - [`pdf-to-html`](#pdf-to-html): Convert a PDF's text to a clean HTML page with headings and paragraphs
-- [`pdf-to-image`](#pdf-to-image): Render pages to PNG, JPG or WebP images at a chosen DPI
+- [`pdf-to-image`](#pdf-to-image): Render pages to PNG, JPG, WebP, QOI, PNM or farbfeld images at a chosen DPI
 - [`pdf-to-markdown`](#pdf-to-markdown): Convert a PDF's text to Markdown, turning large lines into headings and bullets into lists
 - [`pdf-to-text`](#pdf-to-text): Extract the text of a PDF, page by page
 - [`pdf-unlock`](#pdf-unlock): Remove the password and restrictions from a PDF you can open
@@ -576,6 +576,7 @@ Over MCP (`run_tool`):
 | `second` | path to an existing file | yes |  | The PDF to compare against |
 | `visual` | boolean | no | `false` | Also render both and measure changed pixels per page |
 | `dpi` | integer, 36 to 300 | no | `72` | Resolution for the visual comparison |
+| `format` | one of: png, qoi, pnm, farbfeld | no | `png` | Format of the diff images: png, or raw qoi, pnm (binary P6) or farbfeld |
 | `output` | output path | no |  | Folder for highlighted diff images (with `visual`) |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -1887,7 +1888,7 @@ Aliases: `rotate-pdf`.
 
 ## pdf-screenshot
 
-Render a region of a page to an image; coordinates start at the top-left corner
+Render a region of a page to a PNG, JPG, WebP, QOI, PNM or farbfeld image; coordinates start at the top-left corner
 
 Capture the top-left corner:
 
@@ -1925,7 +1926,7 @@ Over MCP (`run_tool`):
 | `height` | number, 0.01 to 100000 | no |  | Region height (default: to the bottom edge) |
 | `unit` | one of: pt, mm, in, percent | no | `pt` | Unit for x, y, width and height |
 | `dpi` | integer, 36 to 600 | no | `200` | Resolution in dots per inch |
-| `format` | one of: png, jpg, webp | no | `png` | Image format |
+| `format` | one of: png, jpg, webp, qoi, pnm, farbfeld | no |  | Image format (default: from the output name, else png); qoi, pnm (binary P6) and farbfeld are simple pixel formats that need no image decoder |
 | `quality` | integer, 1 to 100 | no | `90` | JPG quality |
 | `password` | text, 1 to 128 characters | no |  | Password, if the PDF is protected |
 | `output` | output path | no |  | Output image |
@@ -2191,7 +2192,7 @@ Writes files.
 
 ## pdf-to-image
 
-Render pages to PNG, JPG or WebP images at a chosen DPI
+Render pages to PNG, JPG, WebP, QOI, PNM or farbfeld images at a chosen DPI
 
 First page as PNG:
 
@@ -2211,6 +2212,12 @@ Pages 2 and 3 as WebP:
 kimoyo pdf-to-image report.pdf --format webp --dpi 50 --pages 2-3 -o out/webp
 ```
 
+First page as raw PNM pixels:
+
+```bash
+kimoyo pdf-to-image report.pdf --dpi 36 --pages 1 -o out/page1.ppm
+```
+
 Over MCP (`run_tool`):
 
 ```json
@@ -2227,7 +2234,7 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `input` | path to an existing file | yes |  | PDF file |
-| `format` | one of: png, jpg, webp | no | `png` | Image format |
+| `format` | one of: png, jpg, webp, qoi, pnm, farbfeld | no |  | Image format (default: from the output name, else png); qoi, pnm (binary P6) and farbfeld are simple pixel formats that need no image decoder |
 | `dpi` | integer, 36 to 600 | no | `150` | Resolution in dots per inch |
 | `pages` | text, 1 to 2000 characters | no | `all` | Pages, like 1-3,5,8- or odd, even, last; ranges may run backwards (5-1) |
 | `quality` | integer, 1 to 100 | no | `90` | JPG quality |

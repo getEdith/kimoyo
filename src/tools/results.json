@@ -3934,6 +3934,9 @@
     "files": [
       "array"
     ],
+    "format": [
+      "string"
+    ],
     "height": [
       "number"
     ],
@@ -6427,6 +6430,9 @@
     ],
     "files": [
       "array"
+    ],
+    "format": [
+      "string"
     ],
     "height": [
       "number"
@@ -10033,6 +10039,9 @@
     ],
     "files": [
       "array"
+    ],
+    "format": [
+      "string"
     ],
     "height": [
       "number"
