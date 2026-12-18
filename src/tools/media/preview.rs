@@ -629,7 +629,7 @@ fn start(state: &mut State, out: &Arc<Mutex<dyn Write + Send>>, from: u64, rate:
                     );
                     return;
                 };
-                let seconds = frame as f64 * f64::from(den) / f64::from(num);
+                let seconds = (frame as f64 + index.fract()) * f64::from(den) / f64::from(num);
                 send(
                     &out,
                     &json!({ "event": "clock", "frame": frame, "seconds": seconds, "host_time": host, "rate": rate, "playing": true }),

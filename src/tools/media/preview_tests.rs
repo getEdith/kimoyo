@@ -238,7 +238,10 @@ fn playback_runs_to_the_end_on_the_host_clock() {
                 frames.push(message["frame"].as_u64().unwrap());
                 driver.send(json!({ "command": "release", "slot": message["slot"] }));
             }
-            Some("clock") => clocks.push(message["host_time"].as_u64().unwrap()),
+            Some("clock") if message["playing"] == json!(true) => clocks.push((
+                message["host_time"].as_u64().unwrap(),
+                message["seconds"].as_f64().unwrap(),
+            )),
             Some("ended") => break,
             _ => {}
         }
@@ -248,7 +251,15 @@ fn playback_runs_to_the_end_on_the_host_clock() {
         "{frames:?}"
     );
     assert!(frames.len() >= 8, "{frames:?}");
-    assert!(clocks.len() >= 3 && clocks.windows(2).all(|pair| pair[0] <= pair[1]));
+    assert!(clocks.len() >= 3, "{clocks:?}");
+    for pair in clocks.windows(2) {
+        let ((host_a, seconds_a), (host_b, seconds_b)) = (pair[0], pair[1]);
+        let expected = (host_b - host_a) as f64 * 2.0 / 1e9;
+        assert!(
+            ((seconds_b - seconds_a) - expected).abs() < 0.002,
+            "{clocks:?}"
+        );
+    }
     driver.send(json!({ "id": 3, "command": "close" }));
     assert_eq!(driver.reply(3)["ok"], json!(true));
     driver.finish();
