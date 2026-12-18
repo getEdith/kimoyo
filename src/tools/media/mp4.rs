@@ -259,6 +259,7 @@ pub struct Movie {
     pub moov_start: Option<u64>,
     pub container: Option<&'static str>,
     pub fragmented: bool,
+    pub warnings: Vec<String>,
 }
 
 fn full_box(payload: &[u8]) -> Result<(u8, Cursor<'_>)> {
@@ -856,6 +857,7 @@ fn read_with(path: &Path, tolerant: bool) -> Result<(Movie, usize)> {
         moov_start,
         container: None,
         fragmented,
+        warnings: Vec::new(),
     };
     if !tolerant {
         ensure_complete(path, &movie)?;

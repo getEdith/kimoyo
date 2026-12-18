@@ -879,11 +879,22 @@ fn build_track(
         copyable: copyable && !info.encoded,
         pcm_frame,
     });
-    if let Some(colour) = info.colour {
-        synth::add_entry_boxes(&mut track, &colour.hdr_metadata.mp4_boxes());
-    }
     track.container_format = info.colour;
     Some(track)
+}
+
+fn tag_colour(path: &Path, track: &mut Track, colour: &PictureFormat) -> Option<String> {
+    let (colr, conflict) = match colour.container_colr(&PictureFormat::coded(path, track)) {
+        Ok(colr) => (colr, None),
+        Err(conflict) => (None, Some(conflict)),
+    };
+    let boxes: Vec<_> = colr
+        .map(|payload| (*b"colr", payload))
+        .into_iter()
+        .chain(colour.hdr_metadata.mp4_boxes())
+        .collect();
+    synth::add_entry_boxes(track, &boxes);
+    conflict
 }
 
 struct Scan {
@@ -1071,12 +1082,16 @@ pub fn read(path: &Path) -> Result<Movie> {
     }
     let movie_scale = (1_000_000_000 / tick_ns).clamp(1, 1_000_000_000) as u32;
     let mut tracks = Vec::new();
+    let mut warnings = Vec::new();
     for info in &infos {
         let own: Vec<&Block> = blocks
             .iter()
             .filter(|block| block.track == info.number)
             .collect();
-        if let Some(track) = build_track(info, &own, tick_ns, movie_scale) {
+        if let Some(mut track) = build_track(info, &own, tick_ns, movie_scale) {
+            if let Some(colour) = &info.colour {
+                warnings.extend(tag_colour(path, &mut track, colour));
+            }
             tracks.push(track);
         }
     }
@@ -1105,12 +1120,7 @@ pub fn read(path: &Path) -> Result<Movie> {
             path.display()
         )));
     }
-    Ok(synth::movie(
-        name,
-        tracks,
-        movie_scale,
-        duration,
-        created,
-        size,
-    ))
+    let mut movie = synth::movie(name, tracks, movie_scale, duration, created, size);
+    movie.warnings = warnings;
+    Ok(movie)
 }
