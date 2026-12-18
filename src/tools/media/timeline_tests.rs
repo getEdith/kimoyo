@@ -701,3 +701,85 @@ fn layers_crop_then_scale_each_plane() {
     .unwrap();
     assert_eq!(whole.y, picture.y);
 }
+
+fn picture_and_music_plan(dir: &Path) -> Value {
+    let still = picture(&dir.join("still.png"), 64, 48, [200, 120, 40]);
+    let music = tone(&dir.join("tone.wav"), 3.0);
+    json!({
+        "version": 1,
+        "canvas": { "width": 64, "height": 48, "fps": { "num": 10, "den": 1 } },
+        "sources": [
+            { "id": "still", "path": still, "kind": "image" },
+            { "id": "music", "path": music, "kind": "audio" },
+        ],
+        "clips": [{ "source": "still", "start": 0, "end": 30 }],
+        "audio": [{ "source": "music", "start": 2, "in": 0.25, "duration": 2.0, "gain_db": -6, "fade_in": 0.3, "fade_out": 0.4 }],
+    })
+}
+
+#[test]
+fn video_progress_is_one_stream_that_never_goes_back() {
+    use std::sync::atomic::AtomicBool;
+    use std::sync::{Arc, Mutex};
+
+    use crate::progress::{Notify, Reporter, scope};
+
+    let dir = tempfile::tempdir().unwrap();
+    let plan = picture_and_music_plan(dir.path());
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let sink = Arc::clone(&seen);
+    let notify: Notify = Arc::new(move |done, total, _| sink.lock().unwrap().push((done, total)));
+    let reporter = Reporter::new(Arc::new(AtomicBool::new(false)), Some(notify));
+    let report = scope(reporter, || {
+        ok(
+            "timeline-render",
+            json!({ "plan": plan, "output": dir.path().join("progress.mp4") }),
+        )
+    });
+    assert_eq!(report.data["audio"], json!(true));
+    let seen = seen.lock().unwrap();
+    assert!(!seen.is_empty());
+    assert!(
+        seen.iter().all(|(_, total)| *total == Some(30.0)),
+        "{seen:?}"
+    );
+    assert!(
+        seen.windows(2).all(|pair| pair[0].0 <= pair[1].0),
+        "{seen:?}"
+    );
+    assert_eq!(seen.last().unwrap().0, 30.0);
+}
+
+#[test]
+fn video_mode_mixes_the_same_sound_as_audio_mode() {
+    let dir = tempfile::tempdir().unwrap();
+    let plan = picture_and_music_plan(dir.path());
+    let video = dir.path().join("mixed.mp4");
+    let alone = dir.path().join("mixed.m4a");
+    ok("timeline-render", json!({ "plan": plan, "output": video }));
+    ok(
+        "timeline-render",
+        json!({ "plan": plan, "mode": "audio", "output": alone }),
+    );
+    let (video_rate, video_channels, from_video) = sound(&video);
+    let (rate, channels, from_audio) = sound(&alone);
+    assert_eq!((video_rate, video_channels), (rate, channels));
+    assert!(rms(&from_audio) > 0.05);
+    assert_eq!(from_video, from_audio);
+}
+
+#[test]
+fn silent_plans_never_read_the_sound_bitrate() {
+    let dir = tempfile::tempdir().unwrap();
+    let tool = crate::registry::find("timeline-render").unwrap().tool;
+    let render = |plan: &Value, name: &str| {
+        let map = json!({ "plan": plan.to_string(), "output": dir.path().join(name) });
+        let args = validate(tool.params, map.as_object().cloned().unwrap()).unwrap();
+        (tool.run)(&args.with("bitrate", json!(-1)))
+    };
+    let mut plan = picture_and_music_plan(dir.path());
+    assert!(render(&plan, "loud.mp4").is_err());
+    plan["audio"] = json!([]);
+    let report = render(&plan, "silent.mp4").unwrap();
+    assert_eq!(report.data["audio"], json!(false));
+}

@@ -48,6 +48,16 @@ fn reporter() -> Option<Reporter> {
     CURRENT.with(|current| current.borrow().clone())
 }
 
+pub fn muted() -> Reporter {
+    reporter().map_or_else(
+        || Reporter::new(Arc::default(), None),
+        |reporter| Reporter {
+            notify: None,
+            ..reporter
+        },
+    )
+}
+
 pub struct Tracker {
     reporter: Option<Reporter>,
     total: u64,
