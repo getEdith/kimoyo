@@ -17,6 +17,7 @@ use serde_json::json;
 use super::common::{invalid, multi_targets, parse_pages, unsupported};
 use crate::output::{self, Output};
 use crate::spec::Args;
+use crate::tools::image::{Encoding, Format};
 
 pub const MAX_PIXELS: f64 = 80_000_000.0;
 pub const MAX_SIDE: f64 = 30_000.0;
@@ -131,6 +132,13 @@ pub fn encode(image: &RgbaImage, format: &str, quality: u8) -> Result<Vec<u8>> {
         "webp" => rgb
             .write_to(&mut Cursor::new(&mut bytes), ImageFormat::WebP)
             .context("failed to encode WebP")?,
+        other if let Some(raw) = Format::raw(other) => {
+            bytes = crate::tools::image::encode(
+                &DynamicImage::ImageRgb8(rgb),
+                raw,
+                Encoding::default(),
+            )?;
+        }
         _ => rgb
             .write_to(&mut Cursor::new(&mut bytes), ImageFormat::Png)
             .context("failed to encode PNG")?,
@@ -138,12 +146,35 @@ pub fn encode(image: &RgbaImage, format: &str, quality: u8) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
+pub fn image_format(args: &Args) -> String {
+    if let Some(format) = args.opt_str("format") {
+        return format.to_owned();
+    }
+    let given = args
+        .opt_str("output")
+        .filter(|raw| !raw.ends_with('/') && !Path::new(raw).is_dir())
+        .and_then(|raw| Path::new(raw).extension())
+        .map(|ext| ext.to_string_lossy().to_ascii_lowercase());
+    match given.as_deref() {
+        Some("jpg" | "jpeg") => "jpg".to_owned(),
+        Some("webp") => "webp".to_owned(),
+        Some(ext) => Format::raw(ext).map_or_else(|| "png".to_owned(), |raw| raw.name().to_owned()),
+        None => "png".to_owned(),
+    }
+}
+
+pub fn format_ext(format: &str) -> &str {
+    Format::raw(format).map_or(format, |raw| raw.ext())
+}
+
 pub fn to_images(args: &Args) -> Result<Output> {
     let input = args.path("input")?;
     let pdf = open_pdf(&input, args.opt_str("password"))?;
     let pages = pdf.pages();
     let selection = parse_pages(args.str("pages")?, pages.len() as u32)?;
-    let format = args.str("format")?;
+    let format = image_format(args);
+    let format = format.as_str();
+    let ext = format_ext(format);
     let dpi = args.int("dpi")? as f64;
     let quality = args.int("quality")? as u8;
     let scale = dpi / 72.0;
@@ -158,9 +189,9 @@ pub fn to_images(args: &Args) -> Result<Output> {
             .opt_str("output")
             .is_some_and(|o| !o.ends_with('/') && !Path::new(o).is_dir())
     {
-        vec![output::target(args, Some(&input), "output", "", format)]
+        vec![output::target(args, Some(&input), "output", "", ext)]
     } else {
-        multi_targets(args, &input, &suffixes, format)?
+        multi_targets(args, &input, &suffixes, ext)?
     };
     let renderer = Renderer::new();
     let mut sizes = Vec::new();
@@ -222,18 +253,18 @@ pub fn screenshot(args: &Args) -> Result<Output> {
         * Affine::translate((-x, -y))
         * page.initial_transform(true).to_kurbo();
     let image = Renderer::new().region(page, pw, ph, transform)?;
-    let format = args.str("format")?;
+    let format = image_format(args);
     let path = output::target(
         args,
         Some(&input),
         "output",
         &format!("page-{number}-region"),
-        format,
+        format_ext(&format),
     );
-    output::write(&path, &encode(&image, format, args.int("quality")? as u8)?)?;
+    output::write(&path, &encode(&image, &format, args.int("quality")? as u8)?)?;
     Ok(Output::written(
         &[path],
-        json!({ "page": number, "width": pw, "height": ph, "region_pt": [x, y, w, h] }),
+        json!({ "page": number, "width": pw, "height": ph, "format": format, "region_pt": [x, y, w, h] }),
     ))
 }
 

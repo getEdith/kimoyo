@@ -32,6 +32,8 @@ const INPUT: Param = file("input", "PDF file").pos();
 const OUT_PDF: Param = out("Output PDF file, or a folder");
 const PAGES: Param = short("pages", common::PAGES_HELP).len(1, 2000);
 const PAGES_ALL: Param = PAGES.default("all");
+const IMAGE_FORMATS: [&str; 6] = ["png", "jpg", "webp", "qoi", "pnm", "farbfeld"];
+const IMAGE_FORMAT_HELP: &str = "Image format (default: from the output name, else png); qoi, pnm (binary P6) and farbfeld are simple pixel formats that need no image decoder";
 const PASSWORD: Param = short("password", "Password, if the PDF is protected")
     .len(1, 128)
     .optional();
@@ -798,6 +800,7 @@ pub fn tools() -> Vec<Tool> {
                 file("second", "The PDF to compare against"),
                 flag("visual", "Also render both and measure changed pixels per page"),
                 int("dpi", "Resolution for the visual comparison", 36, 300).default("72"),
+                choice("format", "Format of the diff images: png, or raw qoi, pnm (binary P6) or farbfeld", &["png", "qoi", "pnm", "farbfeld"]).default("png"),
                 out("Folder for highlighted diff images (with `visual`)"),
             ],
             extract::compare,
@@ -815,10 +818,10 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "pdf-to-image",
             Category::Pdf,
-            "Render pages to PNG, JPG or WebP images at a chosen DPI",
+            "Render pages to PNG, JPG, WebP, QOI, PNM or farbfeld images at a chosen DPI",
             params![
                 INPUT,
-                choice("format", "Image format", &["png", "jpg", "webp"]).default("png"),
+                choice("format", IMAGE_FORMAT_HELP, &IMAGE_FORMATS).optional(),
                 int("dpi", "Resolution in dots per inch", 36, 600).default("150"),
                 PAGES_ALL,
                 int("quality", "JPG quality", 1, 100).default("90"),
@@ -831,6 +834,7 @@ pub fn tools() -> Vec<Tool> {
             example("First page as PNG", r##"{"input":"{pdf}","pages":"1","output":"{out}/page1.png"}"##).expect("\"width\":1240"),
             example("Every page as JPG at 72 DPI", r##"{"input":"{pdf}","format":"jpg","dpi":72,"quality":80,"output":"{out}/pages"}"##).expect("\"height\":842"),
             example("Pages 2 and 3 as WebP", r##"{"input":"{pdf}","format":"webp","dpi":50,"pages":"2-3","output":"{out}/webp"}"##).expect("pages: 2"),
+            example("First page as raw PNM pixels", r##"{"input":"{pdf}","pages":"1","dpi":36,"output":"{out}/page1.ppm"}"##).expect("format: pnm"),
         ])
         .writes()
         .aliases(aliases![
@@ -843,7 +847,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "pdf-screenshot",
             Category::Pdf,
-            "Render a region of a page to an image; coordinates start at the top-left corner",
+            "Render a region of a page to a PNG, JPG, WebP, QOI, PNM or farbfeld image; coordinates start at the top-left corner",
             params![
                 INPUT,
                 int("page", "Page number", 1, 1_000_000).default("1"),
@@ -853,7 +857,7 @@ pub fn tools() -> Vec<Tool> {
                 float("height", "Region height (default: to the bottom edge)", 0.01, 100_000.0).optional(),
                 choice("unit", "Unit for x, y, width and height", &["pt", "mm", "in", "percent"]).default("pt"),
                 int("dpi", "Resolution in dots per inch", 36, 600).default("200"),
-                choice("format", "Image format", &["png", "jpg", "webp"]).default("png"),
+                choice("format", IMAGE_FORMAT_HELP, &IMAGE_FORMATS).optional(),
                 int("quality", "JPG quality", 1, 100).default("90"),
                 PASSWORD,
                 out("Output image"),

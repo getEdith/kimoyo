@@ -387,6 +387,69 @@ fn renders_at_the_requested_dpi() {
 }
 
 #[test]
+fn renders_raw_pixel_formats() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = fixture(dir.path(), "a.pdf", 2);
+    let png = run(
+        "pdf-to-image",
+        json!({ "input": s(&a), "pages": "1", "dpi": 36, "output": s(&dir.path().join("page.png")) }),
+    );
+    assert_eq!(png.data["format"], "png");
+    let reference = image::open(&png.files[0]).unwrap().to_rgb8();
+    for (name, format, magic) in [
+        ("page.qoi", "qoi", b"qoif".as_slice()),
+        ("page.ppm", "pnm", b"P6".as_slice()),
+        ("page.ff", "farbfeld", b"farbfeld".as_slice()),
+    ] {
+        let target = dir.path().join(name);
+        let result = run(
+            "pdf-to-image",
+            json!({ "input": s(&a), "pages": "1", "dpi": 36, "output": s(&target) }),
+        );
+        assert_eq!(result.data["format"], format, "{name}");
+        assert_eq!(result.files, vec![target.clone()]);
+        let bytes = std::fs::read(&target).unwrap();
+        assert!(bytes.starts_with(magic), "{name}");
+        let decoded = image::load_from_memory(&bytes).unwrap().to_rgb8();
+        assert_eq!(decoded.dimensions(), (306, 396));
+        assert!(decoded == reference, "{name} pixels differ from the PNG");
+    }
+    let folder = run(
+        "pdf-to-image",
+        json!({ "input": s(&a), "format": "qoi", "dpi": 36, "output": s(&dir.path().join("pages")) }),
+    );
+    assert_eq!(folder.files.len(), 2);
+    assert!(
+        folder
+            .files
+            .iter()
+            .all(|path| path.extension().unwrap() == "qoi")
+    );
+    let shot = run(
+        "pdf-screenshot",
+        json!({ "input": s(&a), "width": 144, "height": 72, "dpi": 72, "output": s(&dir.path().join("shot.pam")) }),
+    );
+    assert_eq!(shot.data["format"], "pnm");
+    let shot = image::open(&shot.files[0]).unwrap();
+    assert_eq!((shot.width(), shot.height()), (144, 72));
+    let reversed = dir.path().join("reversed.pdf");
+    run(
+        "pdf-reverse",
+        json!({ "input": s(&a), "output": s(&reversed) }),
+    );
+    let diff = run(
+        "pdf-compare",
+        json!({ "input": s(&a), "second": s(&reversed), "visual": true, "dpi": 36, "format": "qoi", "output": s(&dir.path().join("diff")) }),
+    );
+    assert_eq!(diff.files.len(), 2);
+    for path in &diff.files {
+        assert_eq!(path.extension().unwrap(), "qoi");
+        let image = image::open(path).unwrap();
+        assert_eq!((image.width(), image.height()), (306, 396));
+    }
+}
+
+#[test]
 fn stamps_numbers_and_watermarks() {
     let dir = tempfile::tempdir().unwrap();
     let a = fixture(dir.path(), "a.pdf", 3);

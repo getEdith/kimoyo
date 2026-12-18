@@ -812,6 +812,28 @@ fn combines_compares_and_beautifies() {
         json!({ "input": path_str(&a), "other": path_str(&b), "resize": true, "mode": "side-by-side" }),
     );
     assert_eq!(open(&written(&resized)).width(), 30 * 3 + 32);
+    let png_diff = ok(
+        "image-compare",
+        json!({ "input": path_str(&a), "other": path_str(&c), "output": path_str(&dir.path().join("diff.png")) }),
+    );
+    let reference = open(&written(&png_diff));
+    for (name, format) in [
+        ("diff.qoi", "qoi"),
+        ("diff.ppm", "pnm"),
+        ("diff.ff", "farbfeld"),
+    ] {
+        let raw = ok(
+            "image-compare",
+            json!({ "input": path_str(&a), "other": path_str(&c), "output": path_str(&dir.path().join(name)) }),
+        );
+        assert_eq!(raw.data["format"], format, "{name}");
+        let decoded = image::load_from_memory(&fs::read(written(&raw)).unwrap()).unwrap();
+        assert_eq!(decoded.dimensions(), (30, 20));
+        assert!(
+            decoded.to_rgba8() == reference,
+            "{name} pixels differ from the PNG"
+        );
+    }
 
     let studio = open(&written(&ok(
         "screenshot-studio",

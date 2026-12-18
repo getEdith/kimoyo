@@ -77,13 +77,14 @@ pub fn tools() -> Vec<Tool> {
                 int("tolerance", "Ignore per-channel differences up to this amount", 0, 255).default("0"),
                 short("highlight", "Color used to mark changed pixels").len(1, 32).default("#ff0055"),
                 flag("resize", "Scale the second image to the first one's size when they differ"),
-                out("Output difference image"),
+                out("Output difference image; the extension picks the format, PNG by default, or raw .qoi, .ppm or .ff and the other image-convert formats"),
             ],
             image_compare,
         )
         .examples(examples![
             example("Identical images", r##"{"input":"{image}","other":"{image}","output":"{out}/same.png"}"##).expect("identical: true"),
             example("Different images side by side", r##"{"input":"{image}","other":"{photo}","resize":true,"mode":"side-by-side","output":"{out}/diff.png"}"##).expect("identical: false"),
+            example("Difference as a raw QOI image", r##"{"input":"{image}","other":"{photo}","resize":true,"output":"{out}/diff.qoi"}"##).expect("format: qoi"),
         ])
         .writes(),
         Tool::new(
@@ -440,6 +441,7 @@ fn image_compare(args: &Args) -> Result<Output> {
         "mean_abs_error": (absolute / (pixels * 3.0) * 100.0).round() / 100.0,
         "psnr_db": psnr,
         "changed_region": region,
+        "format": format.name(),
         "compared": format!("{} vs {}", stem(&first_path), stem(&second_path)),
     });
     super::animation::attach(

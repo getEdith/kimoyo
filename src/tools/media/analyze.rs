@@ -15,6 +15,7 @@ use super::loudness::Meter;
 use crate::output::{self, Output};
 use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, flag, float, int, out, short};
+use crate::tools::image::{Encoding, Format};
 use crate::{aliases, examples, params};
 
 pub fn tools() -> Vec<Tool> {
@@ -43,16 +44,16 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "audio-waveform",
             Category::Media,
-            "Render a waveform image (PNG or SVG) of an audio file",
+            "Render a waveform image (PNG, SVG, QOI, PNM or farbfeld) of an audio file",
             params![
                 INPUT,
-                choice("format", "Image format; defaults to the output file's extension, otherwise PNG", &["png", "svg"]).optional(),
+                choice("format", "Image format; defaults to the output file's extension, otherwise PNG; qoi and farbfeld keep a transparent background, pnm (binary P6) flattens it onto white", &["png", "svg", "qoi", "pnm", "farbfeld"]).optional(),
                 int("width", "Image width in pixels", 100, 10_000).default("1800"),
                 int("height", "Image height in pixels", 40, 4_000).default("280"),
                 short("color", "Waveform color, any CSS color").len(3, 40).default("#4f46e5"),
                 short("background", "Background color, any CSS color or `transparent`").len(3, 40).default("#ffffff"),
                 choice("channels", "Draw one mixed waveform or one lane per channel", &["mixed", "separate"]).default("mixed"),
-                out("Output image file (.png or .svg), or a folder"),
+                out("Output image file (.png, .svg, .qoi, .ppm or .ff), or a folder"),
             ],
             audio_waveform,
         )
@@ -60,6 +61,7 @@ pub fn tools() -> Vec<Tool> {
             example("Waveform PNG", r##"{"input":"{wav}","output":"{out}/waveform.png"}"##).expect("format: png"),
             example("One lane per channel as SVG", r##"{"input":"{wav}","channels":"separate","output":"{out}/waveform.svg"}"##).expect("format: svg"),
             example("Small transparent thumbnail", r##"{"input":"{wav2}","width":600,"height":120,"color":"#e11d48","background":"transparent","output":"{out}/thumb.png"}"##).expect("width: 600"),
+            example("Transparent QOI for a decoder-free preview", r##"{"input":"{wav2}","width":400,"height":80,"background":"transparent","output":"{out}/waveform.qoi"}"##).expect("format: qoi"),
         ])
         .writes()
         .aliases(aliases![
@@ -292,7 +294,6 @@ fn color(args: &Args, key: &str) -> Result<[u8; 4]> {
 }
 
 fn image_target(args: &Args, input: &Path, suffix: &str, ext: &str) -> Result<std::path::PathBuf> {
-    check_output_ext(args, &[ext])?;
     let path = output::target(args, Some(input), "audio", suffix, ext);
     if same_file(input, &path) {
         return Err(invalid("`output` must not be the input file"));
@@ -386,20 +387,39 @@ fn blend(pixel: &mut [u8], color: [u8; 4], alpha: f32) {
     pixel[3] = (out_alpha * 255.0).round() as u8;
 }
 
+fn waveform_format(args: &Args) -> Result<(String, Option<Format>)> {
+    let given = args
+        .opt_str("output")
+        .filter(|raw| !raw.ends_with('/') && !Path::new(raw).is_dir())
+        .and_then(|raw| Path::new(raw).extension())
+        .map(|ext| ext.to_string_lossy().to_ascii_lowercase());
+    let format = match args.opt_str("format") {
+        Some(format) => format.to_owned(),
+        None => match given.as_deref() {
+            Some("svg") => "svg".to_owned(),
+            Some(ext) => {
+                Format::raw(ext).map_or_else(|| "png".to_owned(), |raw| raw.name().to_owned())
+            }
+            None => "png".to_owned(),
+        },
+    };
+    let raw = Format::raw(&format);
+    let ext = raw.map_or(format.as_str(), |raw| raw.ext());
+    let fits = match (&given, raw) {
+        (None, _) => true,
+        (Some(given), Some(raw)) => Format::raw(given) == Some(raw),
+        (Some(given), None) => *given == format,
+    };
+    if !fits {
+        return Err(invalid(format!("`output` must end in .{ext}")));
+    }
+    Ok((format, raw))
+}
+
 fn audio_waveform(args: &Args) -> Result<Output> {
     let input = args.path("input")?;
-    let ext = match args.opt_str("format") {
-        Some(format) => format.to_owned(),
-        None => args
-            .opt_path("output")
-            .filter(|path| !path.is_dir())
-            .and_then(|path| {
-                path.extension()
-                    .map(|ext| ext.to_string_lossy().to_ascii_lowercase())
-            })
-            .filter(|ext| ext == "svg")
-            .unwrap_or_else(|| "png".to_owned()),
-    };
+    let (format, raw) = waveform_format(args)?;
+    let ext = raw.map_or(format.as_str(), |raw| raw.ext()).to_owned();
     let width = args.usize("width")?;
     let height = args.usize("height")?;
     let fg = color(args, "color")?;
@@ -543,13 +563,24 @@ fn audio_waveform(args: &Args) -> Result<Output> {
                 }
             }
         }
-        write_png(&path, width as u32, height as u32, &rgba)?;
+        if let Some(raw) = raw {
+            let image = image::RgbaImage::from_raw(width as u32, height as u32, rgba)
+                .context("the waveform has an unexpected size")?;
+            let bytes = crate::tools::image::encode(
+                &image::DynamicImage::ImageRgba8(image),
+                raw,
+                Encoding::default(),
+            )?;
+            output::write(&path, &bytes)?;
+        } else {
+            write_png(&path, width as u32, height as u32, &rgba)?;
+        }
     }
     let rate = f64::from(source.rate);
     Ok(Output::written(
         &[path],
         json!({
-            "format": ext,
+            "format": format,
             "width": width,
             "height": height,
             "duration": seconds(frames as f64 / rate),
@@ -1090,6 +1121,7 @@ fn audio_spectrogram(args: &Args) -> Result<Output> {
     let log = args.str("scale")? == "log";
     let range_db = args.f64("range_db")? as f32;
     let palette_name = args.str("palette")?.to_owned();
+    check_output_ext(args, &["png"])?;
     let path = image_target(args, &input, "spectrogram", "png")?;
     let mut source = Source::open(&input)?;
     let rate = f64::from(source.rate);
