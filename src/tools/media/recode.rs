@@ -113,6 +113,7 @@ pub(super) fn recode(
         codec: Codec::H264,
         depth: 8,
         signal: clip.signal.limited(),
+        hdr_metadata: clip.hdr_metadata,
     };
     let ops = plan.ops();
     let shape = move |picture: Picture| ops.apply(picture);

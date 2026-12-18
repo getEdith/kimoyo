@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{Map, Value, json};
 
 use super::mp4;
-use super::picture_format::{Chroma, PictureFormat};
+use super::picture_format::{Chroma, ContentLight, HdrMetadata, MasteringDisplay, PictureFormat};
 use super::video::rational_frame_rate;
 use crate::output::Output;
 use crate::spec::validate;
@@ -195,14 +195,18 @@ fn video_inspector_reports_pixel_format_and_colour() {
 }
 
 fn with_colr(track: &mut mp4::Track, colr: &[u8]) {
+    with_entry_box(track, *b"colr", colr);
+}
+
+fn with_entry_box(track: &mut mp4::Track, kind: [u8; 4], payload: &[u8]) {
     let stsd = track
         .node
         .find_mut(&[b"mdia", b"minf", b"stbl", b"stsd"])
         .unwrap();
     let size = u32::from_be_bytes(stsd.payload[8..12].try_into().unwrap()) as usize;
-    let mut boxed = ((colr.len() + 8) as u32).to_be_bytes().to_vec();
-    boxed.extend_from_slice(b"colr");
-    boxed.extend_from_slice(colr);
+    let mut boxed = ((payload.len() + 8) as u32).to_be_bytes().to_vec();
+    boxed.extend_from_slice(&kind);
+    boxed.extend_from_slice(payload);
     let end = 8 + size;
     stsd.payload.splice(end..end, boxed.iter().copied());
     let grown = (size + boxed.len()) as u32;
@@ -395,4 +399,221 @@ fn audio_probes_report_the_playable_frames() {
         assert_eq!(inspected["duration"], seconds, "{input}: {inspected}");
         assert_eq!(inspected["tracks"][0]["duration"], seconds, "{input}");
     }
+}
+
+const BT2020_MASTERING: MasteringDisplay = MasteringDisplay {
+    primaries: [[8500, 39850], [6550, 2300], [35400, 14600]],
+    white_point: [15635, 16450],
+    max_luminance: 10_000_000,
+    min_luminance: 1,
+};
+
+const LIGHT: ContentLight = ContentLight {
+    max_cll: 1000,
+    max_fall: 400,
+};
+
+fn st2086_bytes() -> Vec<u8> {
+    [8500u16, 39850, 6550, 2300, 35400, 14600, 15635, 16450]
+        .iter()
+        .flat_map(|value| value.to_be_bytes())
+        .chain(10_000_000u32.to_be_bytes())
+        .chain(1u32.to_be_bytes())
+        .collect()
+}
+
+fn fixed_point_bytes() -> Vec<u8> {
+    [46399u16, 19137, 11141, 52232, 8585, 3015, 20493, 21561]
+        .iter()
+        .flat_map(|value| value.to_be_bytes())
+        .chain(256_000u32.to_be_bytes())
+        .chain(2u32.to_be_bytes())
+        .collect()
+}
+
+fn hdr_fields(format: &PictureFormat) -> Map<String, Value> {
+    format
+        .fields()
+        .into_iter()
+        .map(|(key, value)| (key.to_owned(), value))
+        .collect()
+}
+
+fn expected_mastering_json() -> Value {
+    json!({
+        "primaries": {
+            "red": [0.708, 0.292],
+            "green": [0.17, 0.797],
+            "blue": [0.131, 0.046],
+        },
+        "white_point": [0.3127, 0.329],
+        "max_luminance": 1000.0,
+        "min_luminance": 0.0001,
+    })
+}
+
+#[test]
+fn mdcv_and_clli_boxes_are_read_and_reported() {
+    let bytes = st2086_bytes();
+    assert_eq!(
+        MasteringDisplay::from_st2086(&bytes),
+        Some(BT2020_MASTERING)
+    );
+    assert_eq!(BT2020_MASTERING.st2086().to_vec(), bytes);
+    assert_eq!(MasteringDisplay::from_st2086(&bytes[..23]), None);
+    assert_eq!(
+        ContentLight::from_payload(&[0x03, 0xe8, 0x01, 0x90]),
+        Some(LIGHT)
+    );
+    assert_eq!(LIGHT.bytes(), [0x03, 0xe8, 0x01, 0x90]);
+    let path = fixture("tiny-hevc.mp4");
+    let mut movie = mp4::read(&path).unwrap();
+    let track = movie
+        .tracks
+        .iter_mut()
+        .find(|track| track.is_video())
+        .unwrap();
+    let plain = hdr_fields(&PictureFormat::of_track(&path, track));
+    assert_eq!(plain["mastering_display"], Value::Null);
+    assert_eq!(plain["max_cll"], Value::Null);
+    assert_eq!(plain["max_fall"], Value::Null);
+    with_entry_box(track, *b"mdcv", &bytes);
+    with_entry_box(track, *b"clli", &LIGHT.bytes());
+    let format = PictureFormat::of_track(&path, track);
+    assert_eq!(
+        format.hdr_metadata,
+        HdrMetadata {
+            mastering: Some(BT2020_MASTERING),
+            light: Some(LIGHT),
+        }
+    );
+    let fields = hdr_fields(&format);
+    assert_eq!(fields["mastering_display"], expected_mastering_json());
+    assert_eq!(fields["max_cll"], 1000);
+    assert_eq!(fields["max_fall"], 400);
+}
+
+#[test]
+fn quicktime_smdm_and_coll_boxes_are_read() {
+    let mut smdm = vec![0, 0, 0, 0];
+    smdm.extend_from_slice(&fixed_point_bytes());
+    let mut coll = vec![0, 0, 0, 0];
+    coll.extend_from_slice(&LIGHT.bytes());
+    let children: Vec<u8> = [(*b"SmDm", smdm), (*b"CoLL", coll)]
+        .into_iter()
+        .flat_map(|(kind, payload)| {
+            let mut boxed = ((payload.len() + 8) as u32).to_be_bytes().to_vec();
+            boxed.extend_from_slice(&kind);
+            boxed.extend_from_slice(&payload);
+            boxed
+        })
+        .collect();
+    assert_eq!(
+        HdrMetadata::from_sample_entry(&children),
+        HdrMetadata {
+            mastering: Some(BT2020_MASTERING),
+            light: Some(LIGHT),
+        }
+    );
+    assert_eq!(HdrMetadata::from_sample_entry(&[]), HdrMetadata::default());
+}
+
+#[test]
+fn matroska_mastering_metadata_and_light_levels_are_read() {
+    let uint = |id: u16, value: u16| {
+        let mut bytes = id.to_be_bytes().to_vec();
+        bytes.push(0x82);
+        bytes.extend_from_slice(&value.to_be_bytes());
+        bytes
+    };
+    let float = |id: u16, value: f64| {
+        let mut bytes = id.to_be_bytes().to_vec();
+        bytes.push(0x88);
+        bytes.extend_from_slice(&value.to_be_bytes());
+        bytes
+    };
+    let values = [
+        0.708, 0.292, 0.170, 0.797, 0.131, 0.046, 0.3127, 0.3290, 1000.0, 0.0001,
+    ];
+    let mastering: Vec<u8> = (0x55D1..)
+        .zip(values)
+        .flat_map(|(id, value)| float(id, value))
+        .collect();
+    let mut group = vec![0x55, 0xD0, 0x80 | mastering.len() as u8];
+    group.extend_from_slice(&mastering);
+    let body: Vec<u8> = [
+        uint(0x55BA, 16),
+        uint(0x55BC, 1000),
+        uint(0x55BD, 400),
+        group,
+    ]
+    .concat();
+    let format = super::mkv::matroska_colour(&body);
+    assert_eq!(format.hdr(), Some("pq"));
+    assert_eq!(format.hdr_metadata.mastering, Some(BT2020_MASTERING));
+    assert_eq!(format.hdr_metadata.light, Some(LIGHT));
+    let partial: Vec<u8> = [uint(0x55BC, 1000), float(0x55D9, 1000.0)].concat();
+    assert_eq!(
+        super::mkv::matroska_colour(&partial).hdr_metadata,
+        HdrMetadata::default()
+    );
+}
+
+#[test]
+fn hevc_sei_messages_are_read() {
+    let mut rbsp = vec![0x05, 2, 0xaa, 0xbb, 137, 24];
+    rbsp.extend_from_slice(&st2086_bytes());
+    rbsp.extend_from_slice(&[144, 4]);
+    rbsp.extend_from_slice(&LIGHT.bytes());
+    rbsp.push(0x80);
+    let expected = HdrMetadata {
+        mastering: Some(BT2020_MASTERING),
+        light: Some(LIGHT),
+    };
+    assert_eq!(HdrMetadata::from_hevc_sei(&rbsp), expected);
+    let mut escaped = vec![39 << 1, 1];
+    let mut zeros = 0;
+    for &byte in &rbsp {
+        if zeros >= 2 && byte <= 3 {
+            escaped.push(3);
+            zeros = 0;
+        }
+        escaped.push(byte);
+        zeros = if byte == 0 { zeros + 1 } else { 0 };
+    }
+    assert!(escaped.len() > rbsp.len() + 2);
+    let nal = super::h265_decoder::parse_nal(&escaped).unwrap();
+    assert_eq!(HdrMetadata::from_hevc_sei(&nal.rbsp), expected);
+    assert_eq!(
+        HdrMetadata::from_hevc_sei(&[137, 30, 0, 0]),
+        HdrMetadata::default()
+    );
+}
+
+#[test]
+fn av1_metadata_obus_are_read() {
+    let obu = |payload: Vec<u8>| {
+        let mut bytes = vec![(5 << 3) | 0x02, payload.len() as u8];
+        bytes.extend_from_slice(&payload);
+        bytes
+    };
+    let mut mdcv = vec![2];
+    mdcv.extend_from_slice(&fixed_point_bytes());
+    mdcv.push(0x80);
+    let mut cll = vec![1];
+    cll.extend_from_slice(&LIGHT.bytes());
+    cll.push(0x80);
+    let temporal_delimiter = vec![0x12, 0x00];
+    let stream = [temporal_delimiter, obu(cll), obu(mdcv)].concat();
+    assert_eq!(
+        HdrMetadata::from_av1_obus(&stream),
+        HdrMetadata {
+            mastering: Some(BT2020_MASTERING),
+            light: Some(LIGHT),
+        }
+    );
+    assert_eq!(
+        HdrMetadata::from_av1_obus(&[0x12, 0x00]),
+        HdrMetadata::default()
+    );
 }

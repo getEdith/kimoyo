@@ -40,6 +40,334 @@ impl Chroma {
     }
 }
 
+const CHROMATICITY_UNITS: f64 = 50_000.0;
+const LUMINANCE_UNITS: f64 = 10_000.0;
+const SEI_MASTERING_DISPLAY: usize = 137;
+const SEI_CONTENT_LIGHT: usize = 144;
+const OBU_METADATA: u8 = 5;
+const METADATA_HDR_CLL: u64 = 1;
+const METADATA_HDR_MDCV: u64 = 2;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MasteringDisplay {
+    pub primaries: [[u16; 2]; 3],
+    pub white_point: [u16; 2],
+    pub max_luminance: u32,
+    pub min_luminance: u32,
+}
+
+fn chromaticity(value: f64) -> Option<u16> {
+    (0.0..=1.0)
+        .contains(&value)
+        .then(|| (value * CHROMATICITY_UNITS).round() as u16)
+}
+
+fn luminance(value: f64) -> Option<u32> {
+    let units = (value * LUMINANCE_UNITS).round();
+    (value >= 0.0 && units <= f64::from(u32::MAX)).then_some(units as u32)
+}
+
+fn be16(bytes: &[u8], at: usize) -> Option<u16> {
+    Some(u16::from_be_bytes(*bytes.get(at..)?.first_chunk()?))
+}
+
+fn be32(bytes: &[u8], at: usize) -> Option<u32> {
+    Some(u32::from_be_bytes(*bytes.get(at..)?.first_chunk()?))
+}
+
+impl MasteringDisplay {
+    pub fn from_st2086(payload: &[u8]) -> Option<Self> {
+        let half = |at: usize| be16(payload, at);
+        Some(Self {
+            primaries: [
+                [half(0)?, half(2)?],
+                [half(4)?, half(6)?],
+                [half(8)?, half(10)?],
+            ],
+            white_point: [half(12)?, half(14)?],
+            max_luminance: be32(payload, 16)?,
+            min_luminance: be32(payload, 20)?,
+        })
+    }
+
+    pub fn st2086(&self) -> [u8; 24] {
+        let mut out = [0u8; 24];
+        let halves = self
+            .primaries
+            .iter()
+            .flatten()
+            .chain(&self.white_point)
+            .flat_map(|value| value.to_be_bytes());
+        let words = [self.max_luminance, self.min_luminance]
+            .into_iter()
+            .flat_map(u32::to_be_bytes);
+        for (slot, byte) in out.iter_mut().zip(halves.chain(words)) {
+            *slot = byte;
+        }
+        out
+    }
+
+    pub fn from_values(rgb: [[f64; 2]; 3], white: [f64; 2], max: f64, min: f64) -> Option<Self> {
+        let point = |[x, y]: [f64; 2]| Some([chromaticity(x)?, chromaticity(y)?]);
+        let [red, green, blue] = rgb;
+        Some(Self {
+            primaries: [point(green)?, point(blue)?, point(red)?],
+            white_point: point(white)?,
+            max_luminance: luminance(max)?,
+            min_luminance: luminance(min)?,
+        })
+    }
+
+    fn from_fixed_point(payload: &[u8]) -> Option<Self> {
+        let point = |at: usize| {
+            Some([
+                f64::from(be16(payload, at)?) / 65_536.0,
+                f64::from(be16(payload, at + 2)?) / 65_536.0,
+            ])
+        };
+        Self::from_values(
+            [point(0)?, point(4)?, point(8)?],
+            point(12)?,
+            f64::from(be32(payload, 16)?) / 256.0,
+            f64::from(be32(payload, 20)?) / 16_384.0,
+        )
+    }
+
+    pub fn red(&self) -> [f64; 2] {
+        Self::point(self.primaries[2])
+    }
+
+    pub fn green(&self) -> [f64; 2] {
+        Self::point(self.primaries[0])
+    }
+
+    pub fn blue(&self) -> [f64; 2] {
+        Self::point(self.primaries[1])
+    }
+
+    pub fn white(&self) -> [f64; 2] {
+        Self::point(self.white_point)
+    }
+
+    fn point([x, y]: [u16; 2]) -> [f64; 2] {
+        [
+            f64::from(x) / CHROMATICITY_UNITS,
+            f64::from(y) / CHROMATICITY_UNITS,
+        ]
+    }
+
+    pub fn max_nits(&self) -> f64 {
+        f64::from(self.max_luminance) / LUMINANCE_UNITS
+    }
+
+    pub fn min_nits(&self) -> f64 {
+        f64::from(self.min_luminance) / LUMINANCE_UNITS
+    }
+
+    fn json(&self) -> Value {
+        json!({
+            "primaries": {
+                "red": self.red(),
+                "green": self.green(),
+                "blue": self.blue(),
+            },
+            "white_point": self.white(),
+            "max_luminance": self.max_nits(),
+            "min_luminance": self.min_nits(),
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ContentLight {
+    pub max_cll: u16,
+    pub max_fall: u16,
+}
+
+impl ContentLight {
+    pub fn from_payload(payload: &[u8]) -> Option<Self> {
+        Some(Self {
+            max_cll: be16(payload, 0)?,
+            max_fall: be16(payload, 2)?,
+        })
+    }
+
+    pub const fn bytes(self) -> [u8; 4] {
+        let [a, b] = self.max_cll.to_be_bytes();
+        let [c, d] = self.max_fall.to_be_bytes();
+        [a, b, c, d]
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct HdrMetadata {
+    pub mastering: Option<MasteringDisplay>,
+    pub light: Option<ContentLight>,
+}
+
+fn leb128(data: &[u8], at: &mut usize) -> Option<u64> {
+    let mut value = 0u64;
+    for shift in 0..8 {
+        let byte = *data.get(*at)?;
+        *at += 1;
+        value |= u64::from(byte & 0x7f) << (7 * shift);
+        if byte & 0x80 == 0 {
+            return Some(value);
+        }
+    }
+    None
+}
+
+fn sei_number(rbsp: &[u8], at: &mut usize) -> Option<usize> {
+    let mut value = 0usize;
+    loop {
+        let byte = *rbsp.get(*at)?;
+        *at += 1;
+        value += usize::from(byte);
+        if byte != 0xff {
+            return Some(value);
+        }
+    }
+}
+
+impl HdrMetadata {
+    #[must_use]
+    pub fn or(self, fallback: Self) -> Self {
+        Self {
+            mastering: self.mastering.or(fallback.mastering),
+            light: self.light.or(fallback.light),
+        }
+    }
+
+    pub const fn is_empty(&self) -> bool {
+        self.mastering.is_none() && self.light.is_none()
+    }
+
+    const fn is_complete(&self) -> bool {
+        self.mastering.is_some() && self.light.is_some()
+    }
+
+    pub fn from_sample_entry(children: &[u8]) -> Self {
+        let config = |kind: [u8; 4]| super::h264::child_box(children, kind);
+        let full_box = |kind: [u8; 4]| {
+            config(kind)
+                .filter(|payload| payload.first() == Some(&0))
+                .and_then(|payload| payload.get(4..))
+        };
+        Self {
+            mastering: config(*b"mdcv")
+                .and_then(MasteringDisplay::from_st2086)
+                .or_else(|| full_box(*b"SmDm").and_then(MasteringDisplay::from_fixed_point)),
+            light: config(*b"clli")
+                .and_then(ContentLight::from_payload)
+                .or_else(|| full_box(*b"CoLL").and_then(ContentLight::from_payload)),
+        }
+    }
+
+    pub fn from_hevc_sei(rbsp: &[u8]) -> Self {
+        let mut found = Self::default();
+        let mut at = 0;
+        while let (Some(kind), Some(size)) = (sei_number(rbsp, &mut at), sei_number(rbsp, &mut at))
+        {
+            let Some(payload) = rbsp.get(at..at + size) else {
+                break;
+            };
+            at += size;
+            match kind {
+                SEI_MASTERING_DISPLAY => {
+                    found.mastering = found
+                        .mastering
+                        .or_else(|| MasteringDisplay::from_st2086(payload));
+                }
+                SEI_CONTENT_LIGHT => {
+                    found.light = found.light.or_else(|| ContentLight::from_payload(payload));
+                }
+                _ => {}
+            }
+        }
+        found
+    }
+
+    fn from_hevc_units(units: &[super::h265_decoder::NalUnit<'_>]) -> Self {
+        units
+            .iter()
+            .filter(|nal| nal.nal_unit_type == super::h265_decoder::NalUnitType::PrefixSei)
+            .fold(Self::default(), |found, nal| {
+                found.or(Self::from_hevc_sei(&nal.rbsp))
+            })
+    }
+
+    pub fn from_av1_obus(data: &[u8]) -> Self {
+        let mut found = Self::default();
+        let mut at = 0;
+        while let Some(&header) = data.get(at) {
+            let kind = (header >> 3) & 0x0f;
+            at += 1 + usize::from(header & 0x04 != 0);
+            let size = if header & 0x02 != 0 {
+                let Some(size) = leb128(data, &mut at).and_then(|size| usize::try_from(size).ok())
+                else {
+                    break;
+                };
+                size
+            } else {
+                data.len().saturating_sub(at)
+            };
+            let Some(body) = data.get(at..at.saturating_add(size)) else {
+                break;
+            };
+            at += size;
+            if kind != OBU_METADATA {
+                continue;
+            }
+            let mut start = 0;
+            let payload = |start: usize| body.get(start..).unwrap_or_default();
+            match leb128(body, &mut start) {
+                Some(METADATA_HDR_CLL) => {
+                    found.light = found
+                        .light
+                        .or_else(|| ContentLight::from_payload(payload(start)));
+                }
+                Some(METADATA_HDR_MDCV) => {
+                    found.mastering = found
+                        .mastering
+                        .or_else(|| MasteringDisplay::from_fixed_point(payload(start)));
+                }
+                _ => {}
+            }
+        }
+        found
+    }
+
+    pub fn mp4_boxes(&self) -> Vec<([u8; 4], Vec<u8>)> {
+        let mut boxes = Vec::new();
+        if let Some(mastering) = self.mastering {
+            boxes.push((*b"mdcv", mastering.st2086().to_vec()));
+        }
+        if let Some(light) = self.light {
+            boxes.push((*b"clli", light.bytes().to_vec()));
+        }
+        boxes
+    }
+
+    pub fn fields(&self) -> [(&'static str, Value); 3] {
+        [
+            (
+                "mastering_display",
+                self.mastering.map_or(Value::Null, |display| display.json()),
+            ),
+            (
+                "max_cll",
+                self.light.map_or(Value::Null, |light| json!(light.max_cll)),
+            ),
+            (
+                "max_fall",
+                self.light
+                    .map_or(Value::Null, |light| json!(light.max_fall)),
+            ),
+        ]
+    }
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct PictureFormat {
     pub bit_depth: Option<u8>,
@@ -48,6 +376,7 @@ pub struct PictureFormat {
     pub transfer: Option<u8>,
     pub matrix: Option<u8>,
     pub full_range: Option<bool>,
+    pub hdr_metadata: HdrMetadata,
 }
 
 pub fn primaries_name(code: u8) -> Option<&'static str> {
@@ -128,6 +457,7 @@ impl PictureFormat {
             transfer: self.transfer.or(fallback.transfer),
             matrix: self.matrix.or(fallback.matrix),
             full_range: self.full_range.or(fallback.full_range),
+            hdr_metadata: self.hdr_metadata.or(fallback.hdr_metadata),
         }
     }
 
@@ -216,11 +546,14 @@ impl PictureFormat {
     }
 
     fn from_hevc_units(units: &[super::h265_decoder::NalUnit<'_>]) -> Self {
-        units
-            .iter()
-            .find(|nal| nal.nal_unit_type == super::h265_decoder::NalUnitType::Sps)
-            .map(|nal| Self::from_hevc_sps(&nal.rbsp))
-            .unwrap_or_default()
+        Self {
+            hdr_metadata: HdrMetadata::from_hevc_units(units),
+            ..units
+                .iter()
+                .find(|nal| nal.nal_unit_type == super::h265_decoder::NalUnitType::Sps)
+                .map(|nal| Self::from_hevc_sps(&nal.rbsp))
+                .unwrap_or_default()
+        }
     }
 
     pub fn from_hvcc(record: &[u8]) -> Self {
@@ -291,7 +624,11 @@ impl PictureFormat {
             ),
             ..Self::default()
         };
-        Self::from_av1_obus(record.get(4..).unwrap_or_default()).or(header)
+        let obus = record.get(4..).unwrap_or_default();
+        Self {
+            hdr_metadata: HdrMetadata::from_av1_obus(obus),
+            ..Self::from_av1_obus(obus).or(header)
+        }
     }
 
     pub fn from_vpcc(payload: &[u8]) -> Self {
@@ -353,7 +690,10 @@ impl PictureFormat {
             .and_then(|entry| entry.get(78..))
             .unwrap_or_default();
         let config = |kind: [u8; 4]| super::h264::child_box(children, kind);
-        let declared = config(*b"colr").map_or_else(Self::default, Self::from_colr);
+        let declared = Self {
+            hdr_metadata: HdrMetadata::from_sample_entry(children),
+            ..config(*b"colr").map_or_else(Self::default, Self::from_colr)
+        };
         let coded = match &track.codec {
             b"avc1" | b"avc3" => config(*b"avcC")
                 .map(Self::from_avcc)
@@ -386,9 +726,21 @@ impl PictureFormat {
             }
             codec => Self::from_fourcc(*codec),
         };
-        declared
+        let format = declared
             .or(coded)
-            .or(track.container_format.unwrap_or_default())
+            .or(track.container_format.unwrap_or_default());
+        if format.hdr_metadata.is_complete() || format.hdr().is_none() {
+            return format;
+        }
+        let sampled = match &track.codec {
+            b"hvc1" | b"hev1" => Self::from_hevc_sample(&first_sample(path, track)).hdr_metadata,
+            b"av01" => HdrMetadata::from_av1_obus(&first_sample(path, track)),
+            _ => HdrMetadata::default(),
+        };
+        Self {
+            hdr_metadata: format.hdr_metadata.or(sampled),
+            ..format
+        }
     }
 
     pub fn pixel_format(&self) -> Option<String> {
@@ -415,7 +767,7 @@ impl PictureFormat {
         }
     }
 
-    pub fn fields(&self) -> [(&'static str, Value); 8] {
+    pub fn fields(&self) -> Vec<(&'static str, Value)> {
         let named = |code: Option<u8>, names: fn(u8) -> Option<&'static str>| {
             code.and_then(names).map_or(Value::Null, |name| json!(name))
         };
@@ -443,6 +795,9 @@ impl PictureFormat {
             ),
             ("hdr", self.hdr().map_or(Value::Null, |hdr| json!(hdr))),
         ]
+        .into_iter()
+        .chain(self.hdr_metadata.fields())
+        .collect()
     }
 }
 

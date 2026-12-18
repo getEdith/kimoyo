@@ -121,7 +121,7 @@ fn shaky(path: &Path) {
                 super::super::out_codec::Codec::H264,
                 avcc_record(&sps, &pps).unwrap(),
             ),
-            None,
+            Default::default(),
             true,
         ),
         samples,

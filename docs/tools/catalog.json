@@ -1834,7 +1834,7 @@
     {
       "name": "video-inspector",
       "category": "media",
-      "summary": "Show a video's (MP4, MOV, MKV, WebM, AVI, MPEG-TS, MPEG-PS) duration, tracks, codecs, resolution, frame rate (also as a fraction), bitrate, rotation, creation time, pixel format, bit depth, chroma subsampling, colour primaries, transfer, matrix, range and HDR; audio-only files are read from their headers without decoding",
+      "summary": "Show a video's (MP4, MOV, MKV, WebM, AVI, MPEG-TS, MPEG-PS) duration, tracks, codecs, resolution, frame rate (also as a fraction), bitrate, rotation, creation time, pixel format, bit depth, chroma subsampling, colour primaries, transfer, matrix, range, HDR and its mastering display and light levels; audio-only files are read from their headers without decoding",
       "writesFiles": false,
       "terminal": false,
       "device": false,
