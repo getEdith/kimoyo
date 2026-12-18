@@ -8,14 +8,19 @@ on:
 permissions:
   actions: write
   checks: read
+  contents: read
 
 jobs:
   retry:
-    name: Rerun jobs that never got a runner
+    name: Rerun jobs that hit a runner shortage or a GitHub service error
     if: github.event.workflow_run.conclusion == 'failure'
     runs-on: ubuntu-latest
     steps:
-      - name: Rerun failed jobs after a hosted runner shortage
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts/transient-jobs.sh
+      - name: Rerun failed jobs when every failure was transient
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -28,14 +33,12 @@ jobs:
             echo "::warning::run $RUN is $((age / 3600)) h old after $ATTEMPT attempts; leaving it for a person"
             exit 0
           fi
-          starved=0
-          for job in $(gh api "repos/$REPO/actions/runs/$RUN/jobs?per_page=100" --jq '.jobs[] | select(.conclusion == "cancelled" or .conclusion == "failure") | .id'); do
-            if gh api "repos/$REPO/check-runs/$job/annotations" --jq '.[].message' | grep -q 'not acquired by Runner'; then
-              starved=1
-            fi
-          done
-          if [ "$starved" = 1 ]; then
+          jobs="$(.github/scripts/transient-jobs.sh "$REPO" "$RUN" "$ATTEMPT")"
+          printf '%s\n' "$jobs"
+          if grep -q '^real' <<<"$jobs"; then
+            echo "a job failed for a real reason; leaving run $RUN red"
+          elif grep -q '^transient' <<<"$jobs"; then
             gh run rerun "$RUN" --failed --repo "$REPO"
           else
-            echo "no job was starved of a runner"
+            echo "no failed job to rerun"
           fi
