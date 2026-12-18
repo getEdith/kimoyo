@@ -719,5 +719,5 @@ fn backgrounds_are_srgb_colours_taken_through_the_output_curve() {
             "output": out,
         }),
     );
-    assert_eq!(pixel(&out.join("frame-000000.png"), 8, 8), [6, 6, 8]);
+    assert_eq!(pixel(&out.join("frame-000000.png"), 8, 8), [17, 17, 20]);
 }

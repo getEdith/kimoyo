@@ -37,7 +37,7 @@ impl Output {
         };
         cell.get_or_init(|| Curves {
             to_linear: Curve::build(|value| self.to_linear(value)),
-            encode: Curve::build(|value| self.encode(value)),
+            encode: Curve::build_root(|value| self.encode(value)),
             codes: Codes::build(|value| self.encode(value)),
         })
     }
@@ -47,6 +47,7 @@ const CURVE_STEPS: usize = 65_536;
 
 struct Curve {
     table: Vec<f32>,
+    root: bool,
 }
 
 impl Curve {
@@ -55,11 +56,26 @@ impl Curve {
             table: (0..=CURVE_STEPS)
                 .map(|step| curve(step as f32 / CURVE_STEPS as f32))
                 .collect(),
+            root: false,
+        }
+    }
+
+    fn build_root(curve: impl Fn(f32) -> f32) -> Self {
+        Self {
+            table: (0..=CURVE_STEPS)
+                .map(|step| {
+                    let root = step as f32 / CURVE_STEPS as f32;
+                    curve(root * root)
+                })
+                .collect(),
+            root: true,
         }
     }
 
     fn at(&self, value: f32) -> f32 {
-        let position = value.clamp(0.0, 1.0) * CURVE_STEPS as f32;
+        let value = value.clamp(0.0, 1.0);
+        let value = if self.root { value.sqrt() } else { value };
+        let position = value * CURVE_STEPS as f32;
         let index = (position as usize).min(CURVE_STEPS - 1);
         let fraction = position - index as f32;
         let low = self.table[index];
@@ -165,23 +181,14 @@ pub fn linear_to_srgb(value: f32) -> f32 {
     }
 }
 
-const REC709_ALPHA: f32 = 1.099_296_8;
-const REC709_BETA: f32 = 0.018_053_97;
+const VIDEO_GAMMA: f32 = 1.961;
 
 pub fn rec709_to_linear(value: f32) -> f32 {
-    if value < 4.5 * REC709_BETA {
-        value / 4.5
-    } else {
-        ((value + REC709_ALPHA - 1.0) / REC709_ALPHA).powf(1.0 / 0.45)
-    }
+    value.max(0.0).powf(VIDEO_GAMMA)
 }
 
 pub fn linear_to_rec709(value: f32) -> f32 {
-    if value < REC709_BETA {
-        value * 4.5
-    } else {
-        REC709_ALPHA * value.powf(0.45) - (REC709_ALPHA - 1.0)
-    }
+    value.max(0.0).powf(1.0 / VIDEO_GAMMA)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

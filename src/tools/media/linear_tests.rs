@@ -57,7 +57,7 @@ fn srgb_overlay_colours_take_the_output_curve() {
     let pixel = canvas.to_rgb8().unwrap().get_pixel(0, 0).0[0];
     let expected = (linear_to_rec709(srgb_to_linear(dark)) * 255.0).round() as u8;
     assert_eq!(pixel, expected);
-    assert_eq!(expected, 8);
+    assert_eq!(expected, 20);
 }
 
 #[test]
