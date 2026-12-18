@@ -101,7 +101,7 @@ Every tool's input schema is generated from the same parameter declarations that
 - Defaults: `default` shows what is used when an argument is left out.
 - `required` lists the arguments without defaults, and `additionalProperties` is always false.
 
-The server checks every call against the schema before the tool runs: types, required fields, ranges, lengths, enumerations, and that input files and folders exist (files up to 2 GiB). Unknown keys are rejected rather than ignored, so a misspelled argument never silently falls back to a default.
+The server checks every call against the schema before the tool runs: types, required fields, ranges, lengths, enumerations, and that input files and folders exist. Unknown keys are rejected rather than ignored, so a misspelled argument never silently falls back to a default.
 
 A few obvious forms are accepted and converted rather than rejected: numbers and booleans sent as strings (`"7"`, `"true"`), whole floats for integers, numbers for numeric choices (`90` for `"90"`), choices in another case or by a common synonym (`jpg`, `tif`, `yml`), and times such as `90`, `1:30`, `00:01:30.5` or `1.5s` for arguments measured in seconds.
 

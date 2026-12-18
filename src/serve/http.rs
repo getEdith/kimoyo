@@ -1,6 +1,7 @@
 use std::fs::File;
-use std::io::{self, BufRead as _, BufReader, Read, Write as _};
+use std::io::{self, BufRead as _, BufReader, Read, Seek as _, SeekFrom, Write as _};
 use std::net::TcpStream;
+use std::path::Path;
 
 use anyhow::{Context, Result, bail};
 use flate2::Compression;
@@ -202,10 +203,72 @@ impl Response {
     }
 }
 
+#[derive(Debug, PartialEq, Eq)]
+enum Span {
+    Whole,
+    Part(u64, u64),
+    Unsatisfiable,
+}
+
+fn byte_range(header: Option<&str>, length: u64) -> Span {
+    let Some(spec) = header.and_then(|header| header.trim().strip_prefix("bytes=")) else {
+        return Span::Whole;
+    };
+    let Some((start, end)) = spec.split_once('-').filter(|_| !spec.contains(',')) else {
+        return Span::Whole;
+    };
+    let (start, end) = (start.trim(), end.trim());
+    let parsed = if start.is_empty() {
+        end.parse::<u64>().ok().map(|suffix| {
+            (suffix > 0 && length > 0).then(|| (length.saturating_sub(suffix), length - 1))
+        })
+    } else {
+        start.parse::<u64>().ok().and_then(|start| {
+            let end = if end.is_empty() {
+                Some(length.saturating_sub(1))
+            } else {
+                end.parse::<u64>()
+                    .ok()
+                    .map(|end| end.min(length.saturating_sub(1)))
+            };
+            end.map(|end| (start < length && start <= end).then_some((start, end)))
+        })
+    };
+    match parsed {
+        None => Span::Whole,
+        Some(None) => Span::Unsatisfiable,
+        Some(Some((start, end))) => Span::Part(start, end),
+    }
+}
+
+pub fn file(path: &Path, content_type: &str, range: Option<&str>) -> Result<Response> {
+    let mut file = File::open(path).with_context(|| format!("cannot read {}", path.display()))?;
+    let length = file
+        .metadata()
+        .with_context(|| format!("cannot read {}", path.display()))?
+        .len();
+    let response = match byte_range(range, length) {
+        Span::Whole => Response::new(200, content_type, Body::File(file, length)),
+        Span::Unsatisfiable => Response::new(416, content_type, Body::Bytes(Vec::new()))
+            .header("Content-Range", format!("bytes */{length}")),
+        Span::Part(start, end) => {
+            file.seek(SeekFrom::Start(start))
+                .with_context(|| format!("cannot read {}", path.display()))?;
+            Response::new(206, content_type, Body::File(file, end - start + 1))
+                .header("Content-Range", format!("bytes {start}-{end}/{length}"))
+        }
+    };
+    Ok(response
+        .header("Accept-Ranges", "bytes".to_owned())
+        .header("Cache-Control", "no-store".to_owned()))
+}
+
 const fn reason(status: u16) -> &'static str {
     match status {
         200 => "OK",
         204 => "No Content",
+        206 => "Partial Content",
+        416 => "Range Not Satisfiable",
         400 => "Bad Request",
         403 => "Forbidden",
         404 => "Not Found",
@@ -236,4 +299,21 @@ pub fn write_response(stream: &mut TcpStream, response: Response) -> io::Result<
     stream.write_all(head.as_bytes())?;
     response.body.write(stream)?;
     stream.flush()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn byte_ranges_follow_the_http_rules() {
+        assert_eq!(byte_range(None, 100), Span::Whole);
+        assert_eq!(byte_range(Some("bytes=0-9"), 100), Span::Part(0, 9));
+        assert_eq!(byte_range(Some("bytes=90-"), 100), Span::Part(90, 99));
+        assert_eq!(byte_range(Some("bytes=-10"), 100), Span::Part(90, 99));
+        assert_eq!(byte_range(Some("bytes=50-500"), 100), Span::Part(50, 99));
+        assert_eq!(byte_range(Some("bytes=100-"), 100), Span::Unsatisfiable);
+        assert_eq!(byte_range(Some("bytes=0-1,5-6"), 100), Span::Whole);
+        assert_eq!(byte_range(Some("items=0-1"), 100), Span::Whole);
+    }
 }

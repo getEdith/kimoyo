@@ -19,11 +19,13 @@ use crate::spec::{self, Kind, Param};
 
 mod copy;
 mod editors;
+mod history;
 mod http;
 mod job;
 pub(crate) mod page;
 mod save;
 pub(crate) mod shapes;
+mod store;
 pub(crate) mod workspace;
 
 use http::{Body, Request, Response};
@@ -35,6 +37,7 @@ const LOCAL_NAMES: [&str; 4] = [HOST, "localhost", "127.0.0.1", "[::1]"];
 const JSON_MAX: u64 = 64 * 1024 * 1024;
 const WORKSPACE_PREFIX: &str = "kimoyo-serve-";
 const DRAIN_MAX: u64 = 64 * 1024 * 1024;
+const CLEAN_EVERY: Duration = Duration::from_hours(1);
 
 const STYLE: &str = include_str!("serve/ui/app.css");
 const SCRIPT: &str = include_str!("serve/ui/app.js");
@@ -135,10 +138,18 @@ pub fn run(matches: &ArgMatches, json: bool) -> Result<()> {
     fs::create_dir_all(&workspace)
         .with_context(|| format!("failed to create {}", workspace.display()))?;
     crate::cli::ISOLATE.store(true, Ordering::Relaxed);
+    let jobs = job::Jobs::open(store::Store::open(store::Store::locate()?)?);
+    let sweeper = jobs.clone();
+    drop(thread::spawn(move || {
+        loop {
+            sweeper.clean();
+            thread::sleep(CLEAN_EVERY);
+        }
+    }));
     let server = Arc::new(Server {
         port,
         workspace,
-        jobs: job::Jobs::default(),
+        jobs,
         saved: save::Saved::default(),
         background: detached,
     });
@@ -577,11 +588,11 @@ fn route(server: &Server, request: &Request, reader: &mut BufReader<TcpStream>) 
             } else {
                 page::results(query)
             };
-            html_page(request, "", query, None, "home", &main)
+            html_page(server, request, "", query, None, "home", &main)
         }
         ("GET", "/api") => {
             let base = format!("http://{}", request.header("host").unwrap_or(HOST));
-            html_page(request, "API", "", None, "api", &page::api(&base))
+            html_page(server, request, "API", "", None, "api", &page::api(&base))
         }
         ("GET", "/api/health") => Response::json(
             200,
@@ -590,6 +601,7 @@ fn route(server: &Server, request: &Request, reader: &mut BufReader<TcpStream>) 
                 "version": env!("CARGO_PKG_VERSION"),
                 "pid": std::process::id(),
                 "background": server.background,
+                "running": server.jobs.running(),
             }),
         ),
         ("POST", "/api/shutdown") => Response::json(200, &json!({ "stopping": true })),
@@ -611,9 +623,59 @@ fn route(server: &Server, request: &Request, reader: &mut BufReader<TcpStream>) 
         ("POST", "/reveal") => {
             save::reveal(&server.saved, request, reader).unwrap_or_else(|error| failure(&error))
         }
-        ("POST", "/pages") => {
-            job::pages(&server.workspace, request, reader).unwrap_or_else(|error| failure(&error))
+        ("POST", "/pages") => job::pages(&server.workspace, &server.jobs, request, reader)
+            .unwrap_or_else(|error| failure(&error)),
+        ("GET", "/jobs") => {
+            let filter = history::Filter::from_request(request);
+            let main = history::list(&server.jobs, &filter);
+            html_page(server, request, "Jobs", "", None, "jobs", &main)
         }
+        ("GET", _) if path.starts_with("/jobs/") => {
+            let id = &path["/jobs/".len()..];
+            if let Some(record) = server.jobs.load(id) {
+                let title = format!("{} job", page::title(&record.tool));
+                let main = history::detail(&server.jobs, &record);
+                html_page(server, request, &title, "", None, "job", &main)
+            } else {
+                let mut response = html_page(
+                    server,
+                    request,
+                    "Not found",
+                    "",
+                    None,
+                    "jobs",
+                    &history::missing(),
+                );
+                response.status = 404;
+                response
+            }
+        }
+        ("GET", "/api/jobs") => Response::json(200, &history::listing(&server.jobs, request)),
+        ("POST", "/api/jobs/reveal") => save::show(&server.jobs.store().jobs()).map_or_else(
+            |error| failure(&error),
+            |()| Response::json(200, &json!({ "revealed": true })),
+        ),
+        ("POST", "/api/jobs/clean") => {
+            let cleaned = server.jobs.clean();
+            Response::json(
+                200,
+                &json!({ "removed": cleaned.removed, "freed": cleaned.freed }),
+            )
+        }
+        ("POST", "/api/jobs/clear") => {
+            history::clear(&server.jobs, request, reader).unwrap_or_else(|error| failure(&error))
+        }
+        ("GET", "/api/settings") => Response::json(200, &json!(server.jobs.store().settings())),
+        ("POST", "/api/settings") => history::update_settings(&server.jobs, request, reader)
+            .unwrap_or_else(|error| failure(&error)),
+        (_, _) if path.starts_with("/api/jobs/") => history::api(
+            &server.jobs,
+            &server.saved,
+            method,
+            &path["/api/jobs/".len()..],
+            request,
+            reader,
+        ),
         ("POST", _) if path.starts_with("/run/") => {
             let name = path.trim_start_matches("/run/");
             match find(name) {
@@ -622,11 +684,11 @@ fn route(server: &Server, request: &Request, reader: &mut BufReader<TcpStream>) 
                 None => Response::error(404, &format!("no tool named `{name}`")),
             }
         }
-        (_, _) if path.starts_with("/jobs/") => jobs(server, method, &path["/jobs/".len()..]),
         ("GET", _) if !path.starts_with("/api/") && path[1..].find('/').is_none() => {
             let name = &path[1..];
             if let Some(found) = find(name) {
                 html_page(
+                    server,
                     request,
                     &page::title(found.alias.map_or(found.tool.name, |alias| alias.name)),
                     "",
@@ -635,8 +697,15 @@ fn route(server: &Server, request: &Request, reader: &mut BufReader<TcpStream>) 
                     &workspace::render(&found),
                 )
             } else {
-                let mut response =
-                    html_page(request, "Not found", "", None, "home", &page::not_found());
+                let mut response = html_page(
+                    server,
+                    request,
+                    "Not found",
+                    "",
+                    None,
+                    "home",
+                    &page::not_found(),
+                );
                 response.status = 404;
                 response
             }
@@ -656,6 +725,7 @@ fn html(text: String) -> Response {
 }
 
 fn html_page(
+    server: &Server,
     request: &Request,
     title: &str,
     query: &str,
@@ -672,6 +742,7 @@ fn html_page(
         query,
         current,
         page: kind,
+        running: server.jobs.running(),
     };
     html(page::layout(&frame, main))
 }
@@ -791,7 +862,10 @@ pub(crate) fn field(param: &Param) -> Value {
     value
 }
 
-fn read_json(request: &Request, reader: &mut BufReader<TcpStream>) -> Result<Map<String, Value>> {
+pub(crate) fn read_json(
+    request: &Request,
+    reader: &mut BufReader<TcpStream>,
+) -> Result<Map<String, Value>> {
     if request.length > JSON_MAX {
         return Err(spec::invalid("the request body is too large"));
     }
@@ -812,7 +886,7 @@ fn read_json(request: &Request, reader: &mut BufReader<TcpStream>) -> Result<Map
     }
 }
 
-fn failure_body(error: &anyhow::Error) -> (u16, Value) {
+pub(crate) fn failure_body(error: &anyhow::Error) -> (u16, Value) {
     let kind = spec::ErrorKind::of(error);
     let status = match kind {
         spec::ErrorKind::Invalid | spec::ErrorKind::Unsupported => 422,
@@ -824,41 +898,9 @@ fn failure_body(error: &anyhow::Error) -> (u16, Value) {
     )
 }
 
-fn failure(error: &anyhow::Error) -> Response {
+pub(crate) fn failure(error: &anyhow::Error) -> Response {
     let (status, body) = failure_body(error);
     Response::json(status, &body)
-}
-
-fn jobs(server: &Server, method: &str, rest: &str) -> Response {
-    let mut parts = rest.split('/');
-    let id = parts.next().unwrap_or_default();
-    let tail: Vec<&str> = parts.collect();
-    if method == "DELETE" && tail.is_empty() {
-        let cancelled = server.jobs.cancel(id);
-        return Response::json(200, &json!({ "removed": cancelled }));
-    }
-    if method != "GET" {
-        return Response::error(405, "method not allowed");
-    }
-    let Some(job) = server.jobs.get(id) else {
-        return Response::error(
-            404,
-            "no such job; it may have finished long ago or the server restarted",
-        );
-    };
-    match tail.as_slice() {
-        [] => Response::json(200, &job.status()),
-        ["result"] => {
-            job.wait();
-            job.response()
-        }
-        ["inputs", index] => index
-            .parse()
-            .ok()
-            .and_then(|index| job.input(index))
-            .unwrap_or_else(|| Response::error(404, "no such input")),
-        _ => Response::error(404, "no such endpoint"),
-    }
 }
 
 fn execute(name: &str, request: &Request, reader: &mut BufReader<TcpStream>) -> Response {

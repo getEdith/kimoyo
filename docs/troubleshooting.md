@@ -1,6 +1,6 @@
 # Troubleshooting
 
-This page lists problems people actually run into with Kimoyo and how to fix them: installation and `PATH` issues, error messages and exit codes, MCP connections, output files and input limits. The error texts below are copied from real runs. If your problem is not here, see [Report a bug](#report-a-bug).
+This page lists problems people actually run into with Kimoyo and how to fix them: installation and `PATH` issues, error messages and exit codes, MCP connections, and output files. The error texts below are copied from real runs. If your problem is not here, see [Report a bug](#report-a-bug).
 
 ## `kimoyo: command not found`
 
@@ -196,14 +196,6 @@ kimoyo image-resize q.png --width 50 -o q-small.png
 ```
 
 If `-o` names an existing folder, or ends with `/`, the derived name is used inside that folder and the `-2` rule still applies. With several inputs, `-o` is always treated as a folder.
-
-## File too large
-
-```text
-error: `input`: big.mov is larger than the 2 GiB limit
-```
-
-Every input file is limited to 2 GiB, checked before the tool runs. Split the file first with another program, or work on a smaller export. See [Limitations](limitations.md#input-limits).
 
 ## Text is not UTF-8
 

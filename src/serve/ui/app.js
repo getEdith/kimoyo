@@ -12,6 +12,8 @@ const TEXT_TYPES = /^(text\/|application\/(json|xml|x-yaml|yaml|toml|javascript|
 const TEXT_PREVIEW = 512 * 1024;
 const TEXT_COPY_MAX = 8 * 1024 * 1024;
 const SVG = "http://www.w3.org/2000/svg";
+const RESTORE_MAX = 256 * 1024 * 1024;
+const stored = new WeakMap();
 let results = [];
 
 function bytes(size) {
@@ -115,14 +117,6 @@ function post(url, body, onProgress) {
   return send("POST", url, body, onProgress);
 }
 
-function forget(key) {
-  try {
-    localStorage.removeItem(key);
-  } catch {
-    return;
-  }
-}
-
 function units(seconds, smallest) {
   const parts = [[Math.floor(seconds / 86400), "d"], [Math.floor(seconds / 3600) % 24, "h"], [Math.floor(seconds / 60) % 60, "m"], [seconds % 60, "s"]];
   const last = smallest === "m" ? 3 : 4;
@@ -144,12 +138,94 @@ function remaining(ms) {
 function bundle(manifest, files) {
   const head = new TextEncoder().encode(JSON.stringify({
     ...manifest,
-    files: files.map(({ field, file }) => ({ field, name: file.name, size: file.size })),
+    files: files.map(({ field, file }) => {
+      const ref = stored.get(file);
+      const entry = { field, name: file.name, size: file.size };
+      return ref ? { ...entry, from: { job: ref.job, input: ref.input } } : entry;
+    }),
   }));
   const length = new Uint8Array(4);
   new DataView(length.buffer).setUint32(0, head.length);
-  return new Blob([length, head, ...files.map(({ file }) => file)]);
+  return new Blob([length, head, ...files.filter(({ file }) => !stored.has(file)).map(({ file }) => file)]);
 }
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function blobOf(file) {
+  if (file instanceof Blob) return file;
+  if (file.blob) return file.blob;
+  const response = await fetch(file.url, { cache: "no-store" });
+  if (!response.ok) throw new Error(`Could not read ${file.name}`);
+  return response.blob();
+}
+
+async function textOf(file, limit) {
+  if (file instanceof Blob || file.blob) return (file.blob || file).slice(0, limit).text();
+  const response = await fetch(file.url, { cache: "no-store", headers: { Range: `bytes=0-${limit - 1}` } });
+  if (!response.ok) throw new Error(`Could not read ${file.name}`);
+  return response.text();
+}
+
+function pagesOf(file, limit) {
+  const params = new URLSearchParams();
+  if (limit) params.set("limit", String(limit));
+  const ref = file instanceof Blob ? stored.get(file) : file;
+  if (ref && ref.job) {
+    params.set("job", ref.job);
+    if (ref.input != null) params.set("input", String(ref.input));
+    else params.set("output", String(ref.index));
+    return post(`/pages?${params}`, null);
+  }
+  return post(`/pages?${params}`, file instanceof Blob ? file : file.blob);
+}
+
+async function getJob(id) {
+  const response = await fetch(`/api/jobs/${encodeURIComponent(id)}`, { cache: "no-store" });
+  const reply = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const failure = new Error(reply.error || "This job no longer exists");
+    failure.status = response.status;
+    throw failure;
+  }
+  return reply;
+}
+
+function jobAction(id, action, body) {
+  return send("POST", `/api/jobs/${encodeURIComponent(id)}/${action}`, JSON.stringify(body || {})).then((blob) => blob.text()).then((text) => JSON.parse(text || "{}"));
+}
+
+function fromJob(info) {
+  return {
+    html: info.html || "",
+    files: info.outputs.map((output) => ({
+      name: output.name,
+      size: output.size,
+      type: output.type,
+      kind: output.view,
+      url: output.url,
+      preview: output.preview,
+      job: info.id,
+      index: output.index,
+    })),
+  };
+}
+
+const runningBadge = document.querySelector("[data-running-badge]");
+function setRunning(count) {
+  if (!runningBadge) return;
+  runningBadge.textContent = String(count);
+  runningBadge.hidden = !count;
+}
+
+async function refreshRunning() {
+  if (document.hidden) return;
+  const reply = await fetch("/api/health", { cache: "no-store" }).then((response) => response.json()).catch(() => null);
+  if (reply && typeof reply.running === "number") setRunning(reply.running);
+}
+setInterval(refreshRunning, 5000);
+document.addEventListener("visibilitychange", refreshRunning);
 
 const drawer = matchMedia("(max-width: 1100px)");
 const openNav = (focusSearch) => {
@@ -295,7 +371,7 @@ function setupPicker(box) {
     announceFiles(box.dataset.name);
   };
   const drop = (item) => {
-    if (item.url) URL.revokeObjectURL(item.url);
+    if (item.url && item.url.startsWith("blob:")) URL.revokeObjectURL(item.url);
     item.row.remove();
   };
   const add = (files) => {
@@ -304,7 +380,8 @@ function setupPicker(box) {
       const row = template.content.firstElementChild.cloneNode(true);
       const badge = row.querySelector(".ext");
       const name = row.querySelector(".name");
-      const item = { row, file, url: URL.createObjectURL(file), kind: kindOf(file.type, file.name) };
+      const ref = stored.get(file);
+      const item = { row, file, url: ref && ref.placeholder ? ref.url : URL.createObjectURL(file), kind: kindOf(file.type, file.name) };
       row._item = item;
       if (!multiple) row.draggable = false;
       badge.textContent = extension(file.name);
@@ -313,7 +390,7 @@ function setupPicker(box) {
       row.querySelector(".size").textContent = bytes(file.size);
       if (item.kind) {
         name.disabled = false;
-        name.addEventListener("click", () => openViewer({ name: file.name, size: file.size, kind: item.kind === "pdf" ? "pdf" : item.kind, url: item.url, blob: file }));
+        name.addEventListener("click", () => openViewer({ name: file.name, size: file.size, kind: item.kind === "pdf" ? "pdf" : item.kind, url: item.url, blob: ref && ref.placeholder ? null : file }));
         if (item.kind === "image") badge.replaceWith(make("img", { className: "mini", alt: "", src: item.url }));
       }
       const remove = row.querySelector(".x");
@@ -609,7 +686,7 @@ function setupFormFields(box) {
     empty.hidden = false;
     empty.textContent = "Reading the form…";
     try {
-      const blob = await post(`/run/${encodeURIComponent(form.dataset.tool)}`, bundle({ args: {} }, [{ field: picker.box.dataset.name, file }]));
+      const blob = await post(`/run/${encodeURIComponent(form.dataset.tool)}?ephemeral=1`, bundle({ args: {} }, [{ field: picker.box.dataset.name, file }]));
       if (mine !== token) return;
       const { head } = await framedHead(blob);
       const listed = (head.data && head.data.fields) || [];
@@ -791,6 +868,8 @@ async function unpack(blob) {
       blob: data,
       url: URL.createObjectURL(data),
       preview: preview ? URL.createObjectURL(preview) : null,
+      job: null,
+      index: file.index,
     };
   });
   return { html: head.html, data: head.data, files };
@@ -798,8 +877,8 @@ async function unpack(blob) {
 
 function release() {
   for (const file of results) {
-    URL.revokeObjectURL(file.url);
-    if (file.preview) URL.revokeObjectURL(file.preview);
+    if (file.url && file.url.startsWith("blob:")) URL.revokeObjectURL(file.url);
+    if (file.preview && file.preview.startsWith("blob:")) URL.revokeObjectURL(file.preview);
   }
   results = [];
 }
@@ -916,7 +995,7 @@ function createDocView(view, options = {}) {
     pagesBox.replaceChildren();
     if (thumbs) thumbs.replaceChildren();
     try {
-      const blob = await post("/pages", file);
+      const blob = await pagesOf(file);
       if (mine !== token) return false;
       const { head, base } = await framedHead(blob);
       state.units = "pt";
@@ -1100,7 +1179,7 @@ function setupPdfWorkspace() {
     async showResult(file) {
       if (file && file.kind === "pdf") {
         view.hidden = false;
-        await doc.loadPdf(file.blob, "Rendering the result…");
+        await doc.loadPdf(file, "Rendering the result…");
         return true;
       }
       return false;
@@ -1137,7 +1216,7 @@ function setupMultiFile() {
       card.dataset.index = index;
       if (item.kind === "pdf") {
         if (!item.cover) {
-          item.cover = post("/pages?limit=1", item.file).then(async (blob) => {
+          item.cover = pagesOf(item.file, 1).then(async (blob) => {
             const { head, base } = await framedHead(blob);
             const page = head.pages[0];
             return page ? URL.createObjectURL(blob.slice(base + page.offset, base + page.offset + page.size, "image/jpeg")) : null;
@@ -1469,7 +1548,7 @@ function setupMediaWorkspace() {
     try {
       const AudioContextClass = window.AudioContext || window.webkitAudioContext;
       const context = new AudioContextClass();
-      const buffer = await context.decodeAudioData(await file.arrayBuffer());
+      const buffer = await context.decodeAudioData(await (await blobOf(file)).arrayBuffer());
       context.close();
       if (mine !== token) return;
       const data = buffer.getChannelData(0);
@@ -1599,7 +1678,7 @@ function setupMediaWorkspace() {
   return {
     async showResult(file) {
       if (!file || (file.kind !== "video" && file.kind !== "audio")) return false;
-      load(file.url, file.blob, file.kind === "video");
+      load(file.url, file, file.kind === "video");
       return true;
     },
     async showOriginal() {
@@ -2228,7 +2307,7 @@ function setupEditorWorkspace() {
       viewingResult = true;
       form.classList.add("viewing-result");
       hint.textContent = "Showing the exported result. Switch to Original to keep editing.";
-      if (file.kind === "pdf") await doc.loadPdf(file.blob, "Rendering the result…");
+      if (file.kind === "pdf") await doc.loadPdf(file, "Rendering the result…");
       else await doc.loadImage(file.url);
       draw();
       return true;
@@ -2338,7 +2417,6 @@ if (form) {
   const switcher = form.querySelector(".view-switch");
   const live = form.hasAttribute("data-live");
   const cancel = form.querySelector("[data-cancel]");
-  const jobKey = `kimoyo-job:${form.dataset.tool}`;
   let running = 0;
   let activeJob = null;
 
@@ -2360,7 +2438,8 @@ if (form) {
 
   const showProgress = (info) => {
     if (info.state !== "running") return;
-    const share = info.total ? Math.min(info.done / info.total, 1) : null;
+    const progress = info.progress || {};
+    const share = progress.total ? Math.min(progress.done / progress.total, 1) : null;
     const parts = [];
     if (share != null) {
       const percent = `${Math.floor(share * 100)}%`;
@@ -2369,52 +2448,31 @@ if (form) {
       run.textContent = percent;
       parts.push(percent);
     }
-    if (info.message) parts.push(info.message.replace(/\d+/g, (digits) => Number(digits).toLocaleString()));
-    if (!parts.length) parts.push("Working on it\u2026");
+    if (progress.message) parts.push(progress.message.replace(/\d+/g, (digits) => Number(digits).toLocaleString()));
+    if (!parts.length) parts.push("Working on it…");
     const left = share && share > 0.01 && info.elapsed_ms > 3000 ? remaining(info.elapsed_ms * (1 - share) / share) : null;
     parts.push(left || span(info.elapsed_ms));
-    status(null, parts.join(" \u00b7 "));
+    status(null, parts.join(" · "));
     if (cancel) cancel.hidden = false;
   };
 
-  const watch = (id) => {
-    let stopped = false;
-    let timer = null;
-    const tick = async () => {
-      if (stopped) return;
-      const response = await fetch(`/jobs/${id}`, { cache: "no-store" }).catch(() => null);
-      const info = response && response.ok ? await response.json().catch(() => null) : null;
-      if (info && !stopped) showProgress(info);
-      if (!stopped) timer = setTimeout(tick, 700);
-    };
-    return {
-      start() {
-        if (timer == null && !stopped) tick();
-      },
-      stop() {
-        stopped = true;
-        clearTimeout(timer);
-      },
-    };
-  };
-
-  const settle = (id) => {
-    forget(jobKey);
-    activeJob = null;
-    fetch(`/jobs/${id}`, { method: "DELETE", headers: { "X-Kimoyo": "1" } }).catch(() => null);
+  const pointAt = (id) => {
+    const url = new URL(location.href);
+    if (id) url.searchParams.set("job", id);
+    else url.searchParams.delete("job");
+    history.replaceState(null, "", url);
   };
 
   if (cancel) {
     cancel.addEventListener("click", () => {
       if (!activeJob) return;
       cancel.hidden = true;
-      status(null, "Cancelling\u2026");
-      fetch(`/jobs/${activeJob}`, { method: "DELETE", headers: { "X-Kimoyo": "1" } }).catch(() => null);
+      status(null, "Stopping…");
+      jobAction(activeJob, "cancel").catch(() => null);
     });
   }
 
-  const present = async (blob, quiet) => {
-    const unpacked = await unpack(blob);
+  const present = async (unpacked, quiet) => {
     release();
     results = unpacked.files;
     resultFile = results[0] || null;
@@ -2447,7 +2505,7 @@ if (form) {
 
   const failed = (failure, quiet) => {
     if (failure.kind === "Cancelled") {
-      status(null, "Cancelled");
+      status(null, "Stopped");
       return;
     }
     if (quiet && output) {
@@ -2455,6 +2513,45 @@ if (form) {
       output.append(make("p", { className: "placeholder", textContent: failure.message }));
     } else showError(failure.message);
     status(null, "Something went wrong");
+  };
+
+  const jobLink = form.querySelector("[data-job-link]");
+  const showJob = (id) => {
+    if (!jobLink) return;
+    jobLink.hidden = !id;
+    if (id) jobLink.href = `/jobs/${encodeURIComponent(id)}`;
+  };
+
+  const follow = async (id, mine) => {
+    activeJob = id;
+    pointAt(id);
+    showJob(id);
+    busy(true);
+    setRunning(Math.max(Number(runningBadge ? runningBadge.textContent : 0), 1));
+    try {
+      let info = await getJob(id);
+      while (info.state === "running") {
+        if (mine !== running) return;
+        showProgress(info);
+        await sleep(600);
+        info = await getJob(id);
+      }
+      if (mine !== running) return;
+      if (info.state === "done") {
+        await present(fromJob(info), false);
+        status(null, `Done in ${span(info.elapsed_ms)}`);
+      } else if (info.state === "cancelled") status(null, "Stopped");
+      else {
+        showError(info.error || "The job failed");
+        status(null, "Something went wrong");
+      }
+    } catch (failure) {
+      if (mine === running) failed(failure, false);
+    } finally {
+      if (activeJob === id) activeJob = null;
+      if (mine === running) busy(false);
+      refreshRunning();
+    }
   };
 
   const execute = async (quiet) => {
@@ -2474,48 +2571,42 @@ if (form) {
       if (!quiet) showError(failure.message);
       return;
     }
+    const keep = !(quiet || live);
     if (!quiet) busy(true);
     if (liveState) {
       liveState.textContent = "Working";
       liveState.classList.add("busy");
     }
     if (output) output.classList.add("stale");
-    const total = request.files.reduce((sum, { file }) => sum + file.size, 0);
+    const total = request.files.reduce((sum, { file }) => sum + (stored.has(file) ? 0 : file.size), 0);
     const started = performance.now();
-    const id = quiet || live ? null : crypto.randomUUID();
-    const watcher = id ? watch(id) : null;
-    if (id) {
-      activeJob = id;
-      remember(jobKey, id);
-    }
     try {
-      const url = `/run/${encodeURIComponent(form.dataset.tool)}${id ? `?job=${id}` : ""}`;
-      const blob = await post(url, bundle(request.manifest, request.files), (share) => {
+      const url = `/run/${encodeURIComponent(form.dataset.tool)}${keep ? "" : "?ephemeral=1"}`;
+      const reply = await post(url, bundle(request.manifest, request.files), (share) => {
         if (quiet) return;
-        if (total > 1024 * 1024 && share < 1) status(null, `Sending files, ${Math.round(share * 100)}%`);
-        else {
-          status(null, "Working on it\u2026");
-          if (watcher) watcher.start();
-        }
+        if (total > 1024 * 1024 && share < 1) status(null, `Sending files, ${Math.round(share * 100)}% of ${bytes(total)}`);
+        else status(null, "Working on it…");
       });
-      if (watcher) watcher.stop();
       if (mine !== running) return;
-      await present(blob, quiet);
+      if (keep) {
+        const { id } = JSON.parse(await reply.text());
+        await follow(id, mine);
+        return;
+      }
+      await present(await unpack(reply), quiet);
       status(null, `Done in ${span(performance.now() - started)}`);
     } catch (failure) {
-      if (watcher) watcher.stop();
       if (mine !== running) return;
       failed(failure, quiet);
     } finally {
-      if (id) settle(id);
       if (mine === running) {
         if (output) output.classList.remove("stale");
         if (liveState) {
           liveState.textContent = live ? "Live" : "";
           liveState.classList.remove("busy");
         }
+        if (!keep) busy(false);
       }
-      busy(false);
     }
   };
 
@@ -2534,61 +2625,62 @@ if (form) {
     }
   };
 
+  const restoreFile = async (id, input) => {
+    if (input.size > RESTORE_MAX) {
+      const file = new File([], input.name, { type: input.type });
+      Object.defineProperty(file, "size", { value: input.size });
+      stored.set(file, { job: id, input: input.index, url: input.url, placeholder: true });
+      return file;
+    }
+    const response = await fetch(input.url, { cache: "no-store" });
+    if (!response.ok) return null;
+    const file = new File([await response.blob()], input.name, { type: input.type });
+    stored.set(file, { job: id, input: input.index, url: input.url });
+    return file;
+  };
+
   const restoreInputs = async (id, inputs) => {
     const grouped = new Map();
-    await Promise.all(inputs.map(async (input, index) => {
+    await Promise.all(inputs.map(async (input) => {
       const picker = pickerNamed(input.field);
-      if (!picker || picker.count()) return;
-      const response = await fetch(`/jobs/${id}/inputs/${index}`, { cache: "no-store" });
-      if (!response.ok) return;
-      const file = new File([await response.blob()], input.name, { type: input.type });
+      if (!picker) return;
+      const file = await restoreFile(id, input);
+      if (!file) return;
       if (!grouped.has(picker)) grouped.set(picker, []);
-      grouped.get(picker)[index] = file;
+      grouped.get(picker)[input.index] = file;
     }));
     for (const [picker, files] of grouped) picker.add(files.filter(Boolean));
   };
 
-  const reattach = async () => {
-    const id = remember(jobKey);
-    if (!id || live) return;
+  const reopen = async (id) => {
     let info;
     try {
-      const response = await fetch(`/jobs/${id}`, { cache: "no-store" });
-      if (!response.ok) {
-        forget(jobKey);
-        return;
-      }
-      info = await response.json();
-    } catch {
+      info = await getJob(id);
+    } catch (failure) {
+      pointAt(null);
+      status(null, failure.status === 404 ? "That job was deleted" : failure.message);
       return;
     }
-    const mine = ++running;
-    activeJob = id;
-    busy(true);
+    if (info.tool !== form.dataset.tool) return;
+    showJob(id);
     restoreForm(info.form);
-    const names = info.inputs.map((input) => input.name).join(", ");
-    status(names ? `Restored the run on <b>${names.replace(/[<>&]/g, "")}</b>` : null, "Working on it\u2026");
-    showProgress(info);
-    restoreInputs(id, info.inputs).catch(() => null);
-    const watcher = watch(id);
-    watcher.start();
-    try {
-      const blob = await send("GET", `/jobs/${id}/result`);
-      watcher.stop();
-      if (mine !== running) return;
-      const final = await fetch(`/jobs/${id}`, { cache: "no-store" }).then((response) => (response.ok ? response.json() : null)).catch(() => null);
-      await present(blob, false);
-      status(null, final ? `Done in ${span(final.elapsed_ms)}` : "Done");
-    } catch (failure) {
-      watcher.stop();
-      if (mine !== running) return;
-      failed(failure, false);
-    } finally {
-      settle(id);
-      busy(false);
+    const names = info.inputs.map((input) => input.name).join(", ").replace(/[<>&]/g, "");
+    status(names ? `Reopened the job on <b>${names}</b>` : null, "Loading…");
+    await restoreInputs(id, info.inputs).catch(() => null);
+    if (info.state === "running") {
+      await follow(id, ++running);
+      return;
     }
+    if (info.state === "done") {
+      await present(fromJob(info), true);
+      status(null, `Done in ${span(info.elapsed_ms)}`);
+      return;
+    }
+    if (info.error) showError(info.error);
+    status(null, info.state === "cancelled" ? "Stopped" : "Something went wrong");
   };
-  reattach();
+  const reopenId = new URLSearchParams(location.search).get("job");
+  if (reopenId && !live) reopen(reopenId);
 
   form.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -2658,19 +2750,23 @@ async function asPng(blob) {
 
 async function copyInBrowser(file) {
   if (file.kind === "text" && file.size <= TEXT_COPY_MAX) {
-    await navigator.clipboard.writeText(await file.blob.text());
+    await navigator.clipboard.writeText(await (await blobOf(file)).text());
     return `Copied the text of ${file.name}`;
   }
   if (file.kind === "image") {
-    await navigator.clipboard.write([new ClipboardItem({ "image/png": asPng(file.blob) })]);
+    await navigator.clipboard.write([new ClipboardItem({ "image/png": blobOf(file).then(asPng) })]);
     return `Copied ${file.name} as an image`;
   }
   return null;
 }
 
 async function copyFiles(files) {
-  const parts = files.map((file) => ({ field: "file", file: new File([file.blob], file.name, { type: file.type }) }));
-  await send("POST", "/copy", bundle({}, parts));
+  const job = files[0] && files[0].job;
+  if (job && files.every((file) => file.job === job)) await jobAction(job, "copy", { outputs: files.map((file) => file.index) });
+  else {
+    const parts = files.map((file) => ({ field: "file", file: new File([file.blob], file.name, { type: file.type }) }));
+    await send("POST", "/copy", bundle({}, parts));
+  }
   const what = files.length === 1 ? files[0].name : `${files.length} files`;
   return `Copied ${what}, paste into a folder, an email or a chat`;
 }
@@ -2702,7 +2798,9 @@ async function saveResult(button) {
   button.disabled = true;
   button.textContent = "Saving\u2026";
   try {
-    const reply = JSON.parse(await (await send("POST", `/save?name=${encodeURIComponent(file.name)}`, file.blob)).text());
+    const reply = file.job
+      ? (await jobAction(file.job, "save", { outputs: [file.index] })).saved[0]
+      : JSON.parse(await (await send("POST", `/save?name=${encodeURIComponent(file.name)}`, file.blob)).text());
     const reveal = button.parentElement.querySelector("[data-reveal-file]");
     reveal.dataset.path = reply.path;
     reveal.title = reply.path;
@@ -2764,7 +2862,7 @@ async function openViewer(file) {
   else if (file.kind === "video" || file.kind === "audio") content = make(file.kind, { src: file.url, controls: true });
   else if (file.kind === "text") {
     content = make("pre", { className: "viewer-text" });
-    const text = await file.blob.slice(0, TEXT_PREVIEW).text();
+    const text = await textOf(file, TEXT_PREVIEW).catch((failure) => failure.message);
     content.textContent = file.size > TEXT_PREVIEW ? `${text}\n… showing the first 512 KB of ${bytes(file.size)}` : text;
   } else content = make("p", { className: "empty", textContent: "There is no preview for this kind of file." });
   body.append(content);
@@ -2808,4 +2906,120 @@ document.addEventListener("click", async (event) => {
     copy.textContent = "Copied";
     setTimeout(() => { copy.textContent = label; }, 1400);
   }
+});
+
+const jobsMain = document.querySelector("[data-jobs-page], [data-job-page]") ? main : null;
+
+async function loadJobResults() {
+  const box = document.querySelector("[data-job-result]");
+  if (!box) return;
+  const info = await getJob(box.dataset.jobResult).catch(() => null);
+  if (info) results = fromJob(info).files;
+}
+
+async function refreshJobs() {
+  if (!jobsMain) return;
+  const response = await fetch(location.href, { cache: "no-store", headers: { "X-Fragment": "1" } }).catch(() => null);
+  if (!response) return;
+  if (response.status === 404) {
+    location.href = "/jobs";
+    return;
+  }
+  if (!response.ok) return;
+  const html = await response.text();
+  const scroll = main.scrollTop;
+  const focused = document.activeElement && document.activeElement.name === "q" ? document.activeElement : null;
+  if (focused) return;
+  main.innerHTML = html;
+  main.scrollTop = scroll;
+  await loadJobResults();
+  refreshRunning();
+}
+
+function pollJobs() {
+  if (!jobsMain) return;
+  setTimeout(async () => {
+    if (!document.hidden && main.querySelector("[data-poll]")) await refreshJobs();
+    pollJobs();
+  }, 1000);
+}
+
+if (jobsMain) {
+  loadJobResults();
+  pollJobs();
+}
+
+document.addEventListener("error", (event) => {
+  const image = event.target;
+  if (!(image instanceof HTMLImageElement) || !image.closest(".job-thumb, .out .thumb")) return;
+  const name = image.closest(".out") ? (image.closest(".out").querySelector(".meta strong") || {}).textContent || "" : "";
+  image.replaceWith(make("span", { className: "broken", textContent: extension(name) }));
+}, true);
+
+async function jobsRequest(work) {
+  try {
+    await work();
+    await refreshJobs();
+  } catch (failure) {
+    alert(failure.message);
+  }
+}
+
+document.addEventListener("click", (event) => {
+  const pin = event.target.closest("[data-job-pin]");
+  if (pin) {
+    event.preventDefault();
+    jobsRequest(() => jobAction(pin.dataset.jobPin, "pin", { pinned: pin.getAttribute("aria-pressed") !== "true" }));
+    return;
+  }
+  const reveal = event.target.closest("[data-job-reveal]");
+  if (reveal) {
+    event.preventDefault();
+    const body = {};
+    if (reveal.dataset.input != null) body.input = Number(reveal.dataset.input);
+    if (reveal.dataset.output != null) body.output = Number(reveal.dataset.output);
+    jobAction(reveal.dataset.jobReveal, "reveal", body).catch((failure) => alert(failure.message));
+    return;
+  }
+  const stop = event.target.closest("[data-job-cancel]");
+  if (stop) {
+    event.preventDefault();
+    stop.disabled = true;
+    jobsRequest(() => jobAction(stop.dataset.jobCancel, "cancel"));
+    return;
+  }
+  const remove = event.target.closest("[data-job-delete]");
+  if (remove) {
+    event.preventDefault();
+    if (!confirm("Delete this job and every file it keeps?")) return;
+    jobsRequest(async () => {
+      await send("DELETE", `/api/jobs/${encodeURIComponent(remove.dataset.jobDelete)}`);
+      if (remove.dataset.then) location.href = remove.dataset.then;
+    });
+    return;
+  }
+  const clear = event.target.closest("[data-clear]");
+  if (clear) {
+    if (!confirm("Delete every job that is not pinned or running?")) return;
+    jobsRequest(() => send("POST", "/api/jobs/clear", JSON.stringify({ scope: clear.dataset.clear })));
+    return;
+  }
+  const clean = event.target.closest("[data-clean]");
+  if (clean) {
+    clean.disabled = true;
+    jobsRequest(async () => {
+      const reply = JSON.parse(await (await send("POST", "/api/jobs/clean", "{}")).text());
+      clean.textContent = reply.removed ? `Removed ${reply.removed}, freed ${bytes(reply.freed)}` : "Nothing to clean";
+    });
+    return;
+  }
+  const storeReveal = event.target.closest("[data-store-reveal]");
+  if (storeReveal) send("POST", "/api/jobs/reveal", "{}").catch((failure) => alert(failure.message));
+});
+
+document.addEventListener("change", (event) => {
+  const select = event.target.closest("[data-retention] select");
+  if (!select) return;
+  const body = { [select.name]: Number(select.value) };
+  jobsRequest(() => send("POST", "/api/settings", JSON.stringify(body)));
 });

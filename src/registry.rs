@@ -968,6 +968,8 @@ mod tests {
                             | "update"
                             | "docs"
                             | "help"
+                            | "jobs"
+                            | "api"
                     ),
                     "tool name {name} clashes with a built-in command"
                 );

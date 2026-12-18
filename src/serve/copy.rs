@@ -68,6 +68,12 @@ fn manifest(reader: &mut BufReader<TcpStream>) -> Result<(u64, Vec<Item>)> {
     Ok((4 + u64::from(length), items))
 }
 
+pub fn put_on_clipboard(paths: &[PathBuf]) -> Result<()> {
+    arboard::Clipboard::new()
+        .and_then(|mut clipboard| clipboard.set().file_list(paths))
+        .map_err(|error| anyhow!("could not put the files on the clipboard: {error}"))
+}
+
 pub fn copy(request: &Request, reader: &mut BufReader<TcpStream>) -> Result<Response> {
     let (head, items) = manifest(reader)?;
     let total = items
@@ -77,9 +83,6 @@ pub fn copy(request: &Request, reader: &mut BufReader<TcpStream>) -> Result<Resp
         return Err(spec::invalid(
             "the request size does not match its manifest",
         ));
-    }
-    if items.iter().any(|item| item.size > spec::FILE_MAX) {
-        return Err(spec::invalid("files larger than 2 GB are not supported"));
     }
     let folder = fresh_folder(&std::env::temp_dir().join(FOLDER))?;
     let mut paths = Vec::with_capacity(items.len());
@@ -97,9 +100,7 @@ pub fn copy(request: &Request, reader: &mut BufReader<TcpStream>) -> Result<Resp
         }
         paths.push(path);
     }
-    arboard::Clipboard::new()
-        .and_then(|mut clipboard| clipboard.set().file_list(&paths))
-        .map_err(|error| anyhow!("could not put the files on the clipboard: {error}"))?;
+    put_on_clipboard(&paths)?;
     let names: Vec<&str> = items.iter().map(|item| item.name.as_str()).collect();
     Ok(Response::json(200, &json!({ "copied": names })))
 }

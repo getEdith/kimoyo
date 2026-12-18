@@ -56,7 +56,7 @@ Every parameter has one of these kinds. `kimoyo <tool> --help` prints the kind a
 | Number | `--gamma 1.8` | Decimal number within a range |
 | Boolean | `--landscape` | A switch: present means true. Booleans default to false |
 | Choice | `--format webp` | One of a fixed set of values, listed in `--help` and completed by the shell |
-| File | `report.pdf` | Path to an existing file, at most 2 GiB |
+| File | `report.pdf` | Path to an existing file |
 | Files | `a.pdf b.pdf c.pdf` | One or more existing files, with a minimum and maximum count (`pdf-merge` needs 2 to 500) |
 | Folder | `./project` | Path to an existing folder |
 | Output | `-o out/` | Path to write to: a file, or a folder for several results |
@@ -232,7 +232,7 @@ kimoyo completions fish > ~/.config/fish/completions/kimoyo.fish
 
 ## Limits
 
-- Input files: at most 2 GiB each.
+- Input files: no size limit. Tools that read the whole file need that much free memory; see [Limitations](limitations.md#input-limits).
 - Batch inputs: at most 1,000 files per run.
 - Text: each parameter declares its own limit. General text accepts up to 16 MiB, data tools such as the CSV converters up to 1 GiB, and short fields such as titles a few hundred characters.
 - Paths: at most 4,096 bytes.

@@ -188,7 +188,7 @@ rusty_h264-accel = "0.17.4"
 rusty_h264-common = { version = "0.17", default-features = false, features = ["asm", "std"] }
 rusty_mp3 = { version = "1.2", default-features = false }
 ruzstd = { version = "0.9", default-features = false, features = ["hash", "std"] }
-serde = "1.0"
+serde = { version = "1.0", features = ["derive"] }
 serde_json = { version = "1.0", features = ["preserve_order"] }
 serde_json_path = "0.7"
 sha1 = "0.11"
