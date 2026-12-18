@@ -213,7 +213,7 @@ jobs:
           TAG: ${{ needs.version.outputs.tag }}
         run: |
           version="${TAG#v}"
-          .github/scripts/publish-retry.sh "npm view kimoyo@$version version" 'cannot publish over|EPUBLISHCONFLICT|previously published' \
+          .github/scripts/publish-retry.sh "npm view kimoyo@$version version" 'EPUBLISHCONFLICT|previously published' \
             ./scripts/publish-npm.sh "$version"
 
   crates:
