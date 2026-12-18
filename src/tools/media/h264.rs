@@ -12,6 +12,8 @@ use super::h264_decoder::nal::{
 };
 use super::h264_encoder::{Encoder, EncoderConfig, Preset};
 use super::media_reader::MediaReader;
+use super::picture_format::PictureFormat;
+use super::wide_picture::{Delivered, Depth, Image, Images, Subsampling, WidePicture, eight};
 use anyhow::{Context, Result, anyhow};
 use image::imageops::{self, FilterType};
 use image::{GrayImage, RgbImage};
@@ -74,7 +76,11 @@ impl Orient {
         }
     }
 
-    fn plane(self, source: &[u8], width: usize, height: usize) -> Vec<u8> {
+    pub const fn turns(self) -> bool {
+        self.a == 0
+    }
+
+    pub fn plane<T: Copy + Default>(self, source: &[T], width: usize, height: usize) -> Vec<T> {
         if self == Self::IDENTITY || width == 0 || height == 0 {
             return source.to_vec();
         }
@@ -82,7 +88,7 @@ impl Orient {
         let (w, h) = ((width - 1) as i64, (height - 1) as i64);
         let x0 = (self.a * w).min(0) + (self.c * h).min(0);
         let y0 = (self.b * w).min(0) + (self.d * h).min(0);
-        let mut out = vec![0u8; source.len()];
+        let mut out = vec![T::default(); source.len()];
         for (y, row) in source.chunks_exact(width).enumerate() {
             let y = y as i64;
             for (x, value) in row.iter().enumerate() {
@@ -125,6 +131,18 @@ pub struct Signal {
     pub primaries: u8,
     pub transfer: u8,
     pub matrix: u8,
+    pub full_range: bool,
+}
+
+impl Signal {
+    pub fn from_format(format: PictureFormat) -> Self {
+        Self {
+            primaries: format.primaries.unwrap_or(2),
+            transfer: format.transfer.unwrap_or(2),
+            matrix: format.matrix.unwrap_or(2),
+            full_range: format.full_range.unwrap_or(false),
+        }
+    }
 }
 
 enum Stream {
@@ -148,14 +166,14 @@ enum Stream {
 }
 
 enum Engine {
-    H264(Box<OrderedDecoder<usize>>, usize),
+    H264(Box<OrderedDecoder<usize>>, usize, Depth),
     Hevc(Box<super::codecs::Hevc>),
     Av1(Box<super::codecs::Av1>),
     Vp8(Box<super::codecs::Vp8>),
     Vp9(Box<super::codecs::Vp9>),
     Mpeg2(Box<super::codecs::Mpeg2>),
     Mpeg4(Box<super::codecs::Mpeg4>),
-    ProRes,
+    ProRes(Depth),
     Mjpeg,
     Dv,
     Uncompressed([u8; 4], (usize, usize)),
@@ -390,6 +408,33 @@ impl Picture {
         })
     }
 
+    fn image(frame: Frame, depth: Depth) -> Result<Image> {
+        if depth == Depth::Eight || frame.bit_depth <= 8 {
+            return Ok(Image::Eight(Self::from_frame(frame)?));
+        }
+        let width = frame.width as usize;
+        let height = frame.height as usize;
+        let subsampling = match frame.chroma_format {
+            ChromaFormat::Yuv420 => Subsampling::Yuv420,
+            ChromaFormat::Yuv422 => Subsampling::Yuv422,
+            ChromaFormat::Yuv444 => Subsampling::Yuv444,
+        };
+        let widen = |plane: &[u8]| -> Vec<u16> {
+            plane
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|pair| u16::from_le_bytes(*pair))
+                .collect()
+        };
+        Ok(Image::Wide(WidePicture::new(
+            (width, height),
+            frame.bit_depth,
+            subsampling,
+            [widen(&frame.y), widen(&frame.u), widen(&frame.v)],
+        )?))
+    }
+
     pub fn oriented(self, orient: Orient) -> Self {
         if orient == Orient::IDENTITY {
             return self;
@@ -560,14 +605,14 @@ impl Picture {
     }
 }
 
-struct Reorder {
+struct Reorder<P> {
     emit: Vec<usize>,
     wanted: HashMap<usize, usize>,
     next: usize,
-    pending: HashMap<usize, Picture>,
+    pending: HashMap<usize, P>,
 }
 
-impl Reorder {
+impl<P> Reorder<P> {
     fn new(emit: &[usize]) -> Self {
         Self {
             emit: emit.to_vec(),
@@ -585,7 +630,7 @@ impl Reorder {
         self.next >= self.emit.len()
     }
 
-    fn push(&mut self, index: usize, picture: Picture) -> Vec<(usize, Picture)> {
+    fn push(&mut self, index: usize, picture: P) -> Vec<(usize, P)> {
         let mut out = Vec::new();
         match self.wanted.get(&index) {
             Some(position) if *position >= self.next => {
@@ -606,7 +651,7 @@ impl Reorder {
         out
     }
 
-    fn drain(&mut self) -> Vec<(usize, Picture)> {
+    fn drain(&mut self) -> Vec<(usize, P)> {
         let mut out = Vec::new();
         while let Some(&index) = self.emit.get(self.next) {
             if let Some(picture) = self.pending.remove(&index) {
@@ -625,13 +670,13 @@ pub struct Job {
     pub lead: usize,
 }
 
-pub struct Frames<'a> {
-    rx: Receiver<Result<(usize, Picture)>>,
+pub struct Frames<'a, P = Picture> {
+    rx: Receiver<Result<(usize, P)>>,
     tracker: &'a crate::progress::Tracker,
 }
 
-impl Frames<'_> {
-    pub fn next(&mut self) -> Result<Option<(usize, Picture)>> {
+impl<P> Frames<'_, P> {
+    pub fn next(&mut self) -> Result<Option<(usize, P)>> {
         match self.rx.recv() {
             Ok(Ok(item)) => {
                 self.tracker.advance(1)?;
@@ -861,6 +906,7 @@ fn open_h264(path: &Path, video: &Track) -> Result<Opened> {
             primaries: info.primaries,
             transfer: info.transfer,
             matrix: info.matrix,
+            full_range: info.full_range,
         },
         color: Color::new(info.matrix, info.full_range, coded.1),
         stream: Stream::H264 { avcc, length_size },
@@ -870,7 +916,7 @@ fn open_h264(path: &Path, video: &Track) -> Result<Opened> {
 fn probe(path: &Path, video: &Track, stream: Stream) -> Result<Opened> {
     let mut file = MediaReader::for_track(path, video)?;
     let mut bytes = Vec::new();
-    let mut engine = engine(&stream)?;
+    let mut engine = engine(&stream, Depth::Eight)?;
     let mut first = None;
     for (index, sample) in video.samples.iter().enumerate().take(64) {
         read_sample(&mut file, sample, &mut bytes)?;
@@ -892,7 +938,7 @@ fn probe(path: &Path, video: &Track, stream: Stream) -> Result<Opened> {
                     break;
                 }
             }
-            engine = self::engine(&stream)?;
+            engine = self::engine(&stream, Depth::Eight)?;
             read_sample(&mut file, sample, &mut bytes)?;
             drop(feed(&mut engine, &bytes, index));
         }
@@ -903,16 +949,11 @@ fn probe(path: &Path, video: &Track, stream: Stream) -> Result<Opened> {
             stream_name(&stream)
         ))
     })?;
-    let (width, height) = (picture.width, picture.height);
+    let (width, height) = picture.size();
     check_size(width, height)?;
-    let (signal, full, profile) = match (&stream, &engine) {
+    let (signal, profile) = match (&stream, &engine) {
         (Stream::Hevc(config), _) => (
-            Signal {
-                primaries: 2,
-                transfer: 2,
-                matrix: 2,
-            },
-            false,
+            Signal::from_format(PictureFormat::of_track(path, video)),
             format!("HEVC {}", super::codecs::hevc_profile(config.profile)),
         ),
         (_, Engine::Av1(decoder)) => {
@@ -928,8 +969,8 @@ fn probe(path: &Path, video: &Track, stream: Stream) -> Result<Opened> {
                     primaries,
                     transfer,
                     matrix,
+                    full_range: full,
                 },
-                full,
                 format!("AV1 {name}"),
             )
         }
@@ -943,8 +984,8 @@ fn probe(path: &Path, video: &Track, stream: Stream) -> Result<Opened> {
                     primaries: 2,
                     transfer: 2,
                     matrix: 2,
+                    full_range: false,
                 },
-                false,
                 match level {
                     _ if is_h263(video.codec) => "H.263".to_owned(),
                     Some(0xf0..=0xf7) => "MPEG-4 Part 2 Advanced Simple".to_owned(),
@@ -970,8 +1011,8 @@ fn probe(path: &Path, video: &Track, stream: Stream) -> Result<Opened> {
                     primaries,
                     transfer,
                     matrix,
+                    full_range: false,
                 },
-                false,
                 sequence.map_or_else(
                     || "MPEG-2 Video".to_owned(),
                     filmcraft_mpeg2v::SequenceInfo::codec_name,
@@ -983,8 +1024,8 @@ fn probe(path: &Path, video: &Track, stream: Stream) -> Result<Opened> {
                 primaries: 2,
                 transfer: 2,
                 matrix: 6,
+                full_range: false,
             },
-            false,
             "VP8".to_owned(),
         ),
         (Stream::Vp9, _) => {
@@ -998,8 +1039,8 @@ fn probe(path: &Path, video: &Track, stream: Stream) -> Result<Opened> {
                     primaries: 2,
                     transfer: 2,
                     matrix,
+                    full_range: info.as_ref().is_some_and(|info| info.color.full_range),
                 },
-                info.as_ref().is_some_and(|info| info.color.full_range),
                 format!(
                     "VP9 Profile {}",
                     info.as_ref().map_or(0, |info| info.profile)
@@ -1015,8 +1056,8 @@ fn probe(path: &Path, video: &Track, stream: Stream) -> Result<Opened> {
                     primaries,
                     transfer,
                     matrix,
+                    full_range: false,
                 },
-                false,
                 super::codecs::prores_name(*codec).to_owned(),
             )
         }
@@ -1025,8 +1066,8 @@ fn probe(path: &Path, video: &Track, stream: Stream) -> Result<Opened> {
                 primaries: 2,
                 transfer: 2,
                 matrix: 6,
+                full_range: true,
             },
-            true,
             "Motion JPEG".to_owned(),
         ),
         (Stream::Uncompressed(codec, _), _) => (
@@ -1034,8 +1075,8 @@ fn probe(path: &Path, video: &Track, stream: Stream) -> Result<Opened> {
                 primaries: 2,
                 transfer: 2,
                 matrix: 2,
+                full_range: false,
             },
-            false,
             if codec == b"v210" {
                 "Uncompressed 10-bit 4:2:2 (v210)".to_owned()
             } else {
@@ -1047,8 +1088,8 @@ fn probe(path: &Path, video: &Track, stream: Stream) -> Result<Opened> {
                 primaries: 2,
                 transfer: 2,
                 matrix: if decoder.is_rgb() { 1 } else { 2 },
+                full_range: decoder.is_full_range(),
             },
-            decoder.is_full_range(),
             decoder.layout(),
         ),
         (Stream::Animation(depth, _, _), _) => (
@@ -1056,8 +1097,8 @@ fn probe(path: &Path, video: &Track, stream: Stream) -> Result<Opened> {
                 primaries: 2,
                 transfer: 2,
                 matrix: 1,
+                full_range: true,
             },
-            true,
             match *depth {
                 32 => "32-bit with alpha".to_owned(),
                 1 => "1-bit black and white".to_owned(),
@@ -1071,8 +1112,8 @@ fn probe(path: &Path, video: &Track, stream: Stream) -> Result<Opened> {
                 primaries: 2,
                 transfer: 2,
                 matrix: 1,
+                full_range: true,
             },
-            true,
             String::new(),
         ),
         (Stream::UtVideo(codec, ..), _) => {
@@ -1082,8 +1123,8 @@ fn probe(path: &Path, video: &Track, stream: Stream) -> Result<Opened> {
                     primaries: 2,
                     transfer: 2,
                     matrix: if rgb { 1 } else { 6 },
+                    full_range: rgb,
                 },
-                rgb,
                 super::lossless::ut_video_layout(*codec).to_owned(),
             )
         }
@@ -1092,8 +1133,8 @@ fn probe(path: &Path, video: &Track, stream: Stream) -> Result<Opened> {
                 primaries: 2,
                 transfer: 2,
                 matrix: 6,
+                full_range: false,
             },
-            false,
             decoder.layout().to_owned(),
         ),
         (Stream::Dv, _) => {
@@ -1105,8 +1146,8 @@ fn probe(path: &Path, video: &Track, stream: Stream) -> Result<Opened> {
                     primaries: 2,
                     transfer: 2,
                     matrix: 6,
+                    full_range: false,
                 },
-                false,
                 format.name().to_owned(),
             )
         }
@@ -1115,8 +1156,8 @@ fn probe(path: &Path, video: &Track, stream: Stream) -> Result<Opened> {
                 primaries: 2,
                 transfer: 2,
                 matrix: 2,
+                full_range: false,
             },
-            false,
             String::new(),
         ),
     };
@@ -1127,16 +1168,16 @@ fn probe(path: &Path, video: &Track, stream: Stream) -> Result<Opened> {
             PROBED_REFERENCES,
         ),
         profile,
-        color: Color::new(signal.matrix, full, height),
+        color: Color::new(signal.matrix, signal.full_range, height),
         signal,
         stream,
     })
 }
 
-fn convert(ready: Vec<(Frame, usize)>, out: &mut Vec<(Picture, usize)>) -> Result<()> {
+fn convert(ready: Vec<(Frame, usize)>, depth: Depth, out: &mut Images) -> Result<()> {
     for (frame, index) in ready {
         if index != usize::MAX {
-            out.push((Picture::from_frame(frame)?, index));
+            out.push((Picture::image(frame, depth)?, index));
         }
     }
     Ok(())
@@ -1164,7 +1205,7 @@ fn stream_name(stream: &Stream) -> &'static str {
     }
 }
 
-fn engine(stream: &Stream) -> Result<Engine> {
+fn engine(stream: &Stream, depth: Depth) -> Result<Engine> {
     Ok(match stream {
         Stream::H264 { avcc, length_size } => {
             let mut decoder: OrderedDecoder<usize> = OrderedDecoder::with_max_depth(1);
@@ -1187,25 +1228,24 @@ fn engine(stream: &Stream) -> Result<Engine> {
                         })?,
                 );
             }
-            Engine::H264(Box::new(decoder), *length_size)
+            Engine::H264(Box::new(decoder), *length_size, depth)
         }
         Stream::Hevc(config) => {
-            Engine::Hevc(Box::new(super::codecs::Hevc::new(config).map_err(
+            Engine::Hevc(Box::new(super::codecs::Hevc::new(config, depth).map_err(
                 |error| unsupported(format!("the HEVC parameters are damaged: {error}")),
             )?))
         }
-        Stream::Av1 => {
-            Engine::Av1(Box::new(super::codecs::Av1::new().map_err(|error| {
-                anyhow!("the AV1 decoder could not start: {error}")
-            })?))
-        }
+        Stream::Av1 => Engine::Av1(Box::new(
+            super::codecs::Av1::new(depth)
+                .map_err(|error| anyhow!("the AV1 decoder could not start: {error}"))?,
+        )),
         Stream::Vp8 => Engine::Vp8(Box::new(super::codecs::Vp8::new())),
-        Stream::Vp9 => Engine::Vp9(Box::new(super::codecs::Vp9::new())),
+        Stream::Vp9 => Engine::Vp9(Box::new(super::codecs::Vp9::new(depth))),
         Stream::Mpeg2(header) => Engine::Mpeg2(Box::new(super::codecs::Mpeg2::new(header))),
         Stream::Mpeg4(config, resolution) => {
             Engine::Mpeg4(Box::new(super::codecs::Mpeg4::new(config, *resolution)))
         }
-        Stream::ProRes(_) => Engine::ProRes,
+        Stream::ProRes(_) => Engine::ProRes(depth),
         Stream::Mjpeg => Engine::Mjpeg,
         Stream::Dv => Engine::Dv,
         Stream::Uncompressed(codec, size) => Engine::Uncompressed(*codec, *size),
@@ -1235,18 +1275,14 @@ fn engine(stream: &Stream) -> Result<Engine> {
     })
 }
 
-fn feed(
-    engine: &mut Engine,
-    bytes: &[u8],
-    index: usize,
-) -> (Vec<(Picture, usize)>, Option<String>) {
+fn feed(engine: &mut Engine, bytes: &[u8], index: usize) -> (Images, Option<String>) {
     match engine {
-        Engine::H264(decoder, length_size) => {
+        Engine::H264(decoder, length_size, depth) => {
             let mut out = Vec::new();
             for nal in h264_nals(bytes, *length_size) {
                 match decoder.decode_nal_with_meta(&nal, index) {
                     Ok(ready) => {
-                        if let Err(error) = convert(ready, &mut out) {
+                        if let Err(error) = convert(ready, *depth, &mut out) {
                             return (out, Some(error.to_string()));
                         }
                     }
@@ -1264,68 +1300,68 @@ fn feed(
             Err(error) => (Vec::new(), Some(error.to_string())),
         },
         Engine::Vp8(decoder) => match decoder.feed(bytes, index) {
-            Ok(out) => (out, None),
+            Ok(out) => (eight(out), None),
             Err(error) => (Vec::new(), Some(error.to_string())),
         },
         Engine::Mpeg4(decoder) => match decoder.feed(bytes, index) {
-            Ok(out) => (out, None),
+            Ok(out) => (eight(out), None),
             Err(error) => (Vec::new(), Some(error)),
         },
         Engine::Mpeg2(decoder) => match decoder.feed(bytes, index) {
-            Ok(out) => (out, None),
+            Ok(out) => (eight(out), None),
             Err(error) => (Vec::new(), Some(error.to_string())),
         },
         Engine::Vp9(decoder) => match decoder.feed(bytes, index) {
             Ok(out) => (out, None),
             Err(error) => (Vec::new(), Some(error.to_string())),
         },
-        Engine::ProRes => match super::codecs::prores(bytes, index) {
+        Engine::ProRes(depth) => match super::codecs::prores(bytes, index, *depth) {
             Ok(picture) => (vec![picture], None),
             Err(error) => (Vec::new(), Some(error.to_string())),
         },
         Engine::Mjpeg => match super::codecs::mjpeg(bytes, index) {
-            Ok(picture) => (vec![picture], None),
+            Ok(picture) => (eight(vec![picture]), None),
             Err(error) => (Vec::new(), Some(error.to_string())),
         },
         Engine::Uncompressed(codec, size) => {
             match super::codecs::uncompressed(*codec, bytes, *size, index) {
-                Ok(picture) => (vec![picture], None),
+                Ok(picture) => (eight(vec![picture]), None),
                 Err(error) => (Vec::new(), Some(error.to_string())),
             }
         }
         Engine::Dv => match super::codecs::dv(bytes, index) {
-            Ok(picture) => (vec![picture], None),
+            Ok(picture) => (eight(vec![picture]), None),
             Err(error) => (Vec::new(), Some(error.to_string())),
         },
         Engine::Ffv1(decoder) => match decoder.feed(bytes, index) {
-            Ok(out) => (out, None),
+            Ok(out) => (eight(out), None),
             Err(error) => (Vec::new(), Some(error)),
         },
         Engine::Theora(decoder) => match decoder.feed(bytes, index) {
-            Ok(out) => (out, None),
+            Ok(out) => (eight(out), None),
             Err(error) => (Vec::new(), Some(error)),
         },
         Engine::Animation(decoder) => match decoder.feed(bytes, index) {
-            Ok(out) => (out, None),
+            Ok(out) => (eight(out), None),
             Err(error) => (Vec::new(), Some(error)),
         },
-        Engine::Retro(decoder) => (decoder.feed(bytes, index), None),
+        Engine::Retro(decoder) => (eight(decoder.feed(bytes, index)), None),
         Engine::Png => match super::lossless::png(bytes, index) {
-            Ok(out) => (out, None),
+            Ok(out) => (eight(out), None),
             Err(error) => (Vec::new(), Some(error)),
         },
         Engine::UtVideo(decoder) => match decoder.feed(bytes, index) {
-            Ok(out) => (out, None),
+            Ok(out) => (eight(out), None),
             Err(error) => (Vec::new(), Some(error)),
         },
     }
 }
 
-fn finish(engine: &mut Engine) -> Result<Vec<(Picture, usize)>> {
+fn finish(engine: &mut Engine) -> Result<Images> {
     match engine {
-        Engine::H264(decoder, _) => {
+        Engine::H264(decoder, _, depth) => {
             let mut out = Vec::new();
-            convert(decoder.flush_with_meta(), &mut out)?;
+            convert(decoder.flush_with_meta(), *depth, &mut out)?;
             Ok(out)
         }
         Engine::Hevc(decoder) => decoder.flush(),
@@ -1333,10 +1369,10 @@ fn finish(engine: &mut Engine) -> Result<Vec<(Picture, usize)>> {
             .flush()
             .map_err(|error| unsupported(format!("the AV1 video could not be decoded: {error}"))),
         Engine::Vp9(decoder) => Ok(decoder.flush()),
-        Engine::Mpeg2(decoder) => Ok(decoder.flush()),
-        Engine::Mpeg4(decoder) => Ok(decoder.flush()),
+        Engine::Mpeg2(decoder) => Ok(eight(decoder.flush())),
+        Engine::Mpeg4(decoder) => Ok(eight(decoder.flush())),
         Engine::Vp8(_)
-        | Engine::ProRes
+        | Engine::ProRes(_)
         | Engine::Mjpeg
         | Engine::Dv
         | Engine::Uncompressed(..)
@@ -2233,9 +2269,13 @@ impl Clip {
         ))
     }
 
-    fn decode_job(&self, job: &Job, tx: &SyncSender<Result<(usize, Picture)>>) -> Result<()> {
+    fn decode_job<P: Delivered>(
+        &self,
+        job: &Job,
+        tx: &SyncSender<Result<(usize, P)>>,
+    ) -> Result<()> {
         let mut file = self.reader()?;
-        let mut engine = engine(&self.stream)?;
+        let mut engine = engine(&self.stream, P::DEPTH)?;
         let mut queue = Reorder::new(&job.emit);
         let samples = &self.video().samples;
         let mut bytes = Vec::new();
@@ -2264,16 +2304,16 @@ impl Clip {
         Ok(())
     }
 
-    fn deliver(
+    fn deliver<P: Delivered>(
         &self,
-        ready: Vec<(Picture, usize)>,
-        queue: &mut Reorder,
-        tx: &SyncSender<Result<(usize, Picture)>>,
+        ready: Images,
+        queue: &mut Reorder<P>,
+        tx: &SyncSender<Result<(usize, P)>>,
     ) -> Result<bool> {
-        for (picture, index) in ready {
-            let picture = picture.fitted(self.coded.0, self.coded.1)?;
+        for (image, index) in ready {
+            let picture = P::fit(image, self.coded)?;
             for (index, picture) in queue.push(index, picture) {
-                if tx.send(Ok((index, picture.oriented(self.orient)))).is_err() {
+                if tx.send(Ok((index, picture.turn(self.orient)?))).is_err() {
                     return Ok(false);
                 }
             }
@@ -2290,11 +2330,21 @@ impl Clip {
         self.run_with(jobs, workers, work, &available_memory)
     }
 
-    pub(super) fn run_with<R: Send>(
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn run_full_depth<R: Send>(
         &self,
         jobs: &[Job],
         workers: usize,
-        work: &(dyn Fn(usize, &mut Frames<'_>) -> Result<R> + Sync),
+        work: &(dyn Fn(usize, &mut Frames<'_, Image>) -> Result<R> + Sync),
+    ) -> Result<Vec<R>> {
+        self.run_with(jobs, workers, work, &available_memory)
+    }
+
+    pub(super) fn run_with<R: Send, P: Delivered>(
+        &self,
+        jobs: &[Job],
+        workers: usize,
+        work: &(dyn Fn(usize, &mut Frames<'_, P>) -> Result<R> + Sync),
         memory: &(dyn Fn() -> Option<u64> + Sync),
     ) -> Result<Vec<R>> {
         let next = AtomicUsize::new(0);
@@ -2688,6 +2738,7 @@ const BT709: Signal = Signal {
     primaries: 1,
     transfer: 1,
     matrix: 1,
+    full_range: false,
 };
 
 pub fn bt709_colr() -> Option<Vec<u8>> {
