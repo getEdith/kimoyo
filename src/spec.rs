@@ -492,10 +492,13 @@ pub fn memory_guard() -> u64 {
 
 fn too_large(name: &str, path: &str, size: u64, tool: Option<&str>) -> anyhow::Error {
     let who = tool.map_or_else(|| "this tool".to_owned(), |tool| format!("`{tool}`"));
+    let (mut shown, mut limit) = (size_text(size), size_text(memory_guard()));
+    if shown == limit {
+        shown = format!("{size} bytes");
+        limit = format!("{} bytes", memory_guard());
+    }
     invalid(format!(
-        "`{name}`: {path} is {}, but {who} reads the whole file into memory and this computer allows it at most {}, half of its {} of RAM",
-        size_text(size),
-        size_text(memory_guard()),
+        "`{name}`: {path} is {shown}, but {who} reads the whole file into memory and this computer allows it at most {limit}, half of its {} of RAM",
         size_text(installed_memory())
     ))
 }
@@ -1189,6 +1192,7 @@ mod tests {
         assert!(
             error.contains("`image`")
                 && error.contains("`demo` reads the whole file into memory")
+                && error.contains(&format!("{} bytes", memory_guard() + 1))
                 && error.contains("half of its"),
             "{error}"
         );
