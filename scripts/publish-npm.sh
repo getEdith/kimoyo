@@ -59,14 +59,14 @@ TABLE
 
 wait_visible() {
   local name="$1"
-  for attempt in $(seq 1 40); do
+  for attempt in $(seq 1 80); do
     if npm view "$name@$version" version --prefer-online >/dev/null 2>&1; then
       return
     fi
-    echo "waiting for $name@$version to be served ($attempt/40)"
+    echo "waiting for $name@$version to be served ($attempt/80)"
     sleep 15
   done
-  echo "$name@$version is still not served after 10 minutes" >&2
+  echo "timed out after 20 minutes waiting for the registry to serve $name@$version" >&2
   return 1
 }
 
