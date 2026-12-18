@@ -1636,22 +1636,22 @@ Aliases: `audio-reverser`.
 
 Render an edit plan of video, picture and sound clips laid out on a timeline into a video, still frames or the mixed sound
 
-Picture in picture with music:
+A two-second colour card:
 
 ```bash
-kimoyo timeline-render --plan '{"version":1,"canvas":{"width":160,"height":90,"fps":{"num":10,"den":1}},"sources":[{"id":"clip","path":"clip.mp4","kind":"video"},{"id":"logo","path":"photo.png","kind":"image"},{"id":"music","path":"voice.wav","kind":"audio"}],"clips":[{"source":"clip","start":0,"end":20},{"source":"logo","start":5,"end":20,"rect":{"x":100,"y":10,"width":50,"height":30},"fade_in":5,"mute":true}],"audio":[{"source":"music","start":0,"gain_db":-6}]}' -o out/edit.mp4
+kimoyo timeline-render --plan '{"version":1,"canvas":{"width":160,"height":90,"fps":{"num":25,"den":1},"frames":50,"background":"#203040"},"sources":[]}' -o out/card.mp4
 ```
 
 Stills of chosen frames:
 
 ```bash
-kimoyo timeline-render --plan '{"version":1,"canvas":{"width":160,"height":90,"fps":{"num":10,"den":1}},"sources":[{"id":"logo","path":"photo.png","kind":"image"}],"clips":[{"source":"logo","start":0,"end":10,"fit":"fill"}]}' --mode frames --frames 0 9 -o out/stills
+kimoyo timeline-render --plan '{"version":1,"canvas":{"width":160,"height":90,"fps":{"num":25,"den":1},"frames":50,"background":"#203040"},"sources":[]}' --mode frames --frames 0 49 -o out/stills
 ```
 
 Only the mixed sound:
 
 ```bash
-kimoyo timeline-render --plan '{"version":1,"canvas":{"width":16,"height":16,"fps":{"num":25,"den":1},"frames":50},"sources":[{"id":"music","path":"voice.wav","kind":"audio"}],"audio":[{"source":"music","start":0,"fade_in":0.5}]}' --mode audio -o out/mix.wav
+kimoyo timeline-render --plan '{"version":1,"canvas":{"width":160,"height":90,"fps":{"num":25,"den":1},"frames":50,"background":"#203040"},"sources":[]}' --mode audio -o out/mix.wav
 ```
 
 Over MCP (`run_tool`):
@@ -1660,8 +1660,8 @@ Over MCP (`run_tool`):
 {
   "name": "timeline-render",
   "arguments": {
-    "plan": "{\"version\":1,\"canvas\":{\"width\":160,\"height\":90,\"fps\":{\"num\":10,\"den\":1}},\"sources\":[{\"id\":\"clip\",\"path\":\"clip.mp4\",\"kind\":\"video\"},{\"id\":\"logo\",\"path\":\"photo.png\",\"kind\":\"image\"},{\"id\":\"music\",\"path\":\"voice.wav\",\"kind\":\"audio\"}],\"clips\":[{\"source\":\"clip\",\"start\":0,\"end\":20},{\"source\":\"logo\",\"start\":5,\"end\":20,\"rect\":{\"x\":100,\"y\":10,\"width\":50,\"height\":30},\"fade_in\":5,\"mute\":true}],\"audio\":[{\"source\":\"music\",\"start\":0,\"gain_db\":-6}]}",
-    "output": "out/edit.mp4"
+    "plan": "{\"version\":1,\"canvas\":{\"width\":160,\"height\":90,\"fps\":{\"num\":25,\"den\":1},\"frames\":50,\"background\":\"#203040\"},\"sources\":[]}",
+    "output": "out/card.mp4"
   }
 }
 ```

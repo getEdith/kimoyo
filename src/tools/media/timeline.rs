@@ -54,9 +54,9 @@ pub fn tools() -> Vec<Tool> {
             timeline_render,
         )
         .examples(examples![
-            example("Picture in picture with music", r##"{"plan":"{\"version\":1,\"canvas\":{\"width\":160,\"height\":90,\"fps\":{\"num\":10,\"den\":1}},\"sources\":[{\"id\":\"clip\",\"path\":\"{h264}\",\"kind\":\"video\"},{\"id\":\"logo\",\"path\":\"{image}\",\"kind\":\"image\"},{\"id\":\"music\",\"path\":\"{wav}\",\"kind\":\"audio\"}],\"clips\":[{\"source\":\"clip\",\"start\":0,\"end\":20},{\"source\":\"logo\",\"start\":5,\"end\":20,\"rect\":{\"x\":100,\"y\":10,\"width\":50,\"height\":30},\"fade_in\":5,\"mute\":true}],\"audio\":[{\"source\":\"music\",\"start\":0,\"gain_db\":-6}]}","output":"{out}/edit.mp4"}"##).expect("frames: 20"),
-            example("Stills of chosen frames", r##"{"plan":"{\"version\":1,\"canvas\":{\"width\":160,\"height\":90,\"fps\":{\"num\":10,\"den\":1}},\"sources\":[{\"id\":\"logo\",\"path\":\"{image}\",\"kind\":\"image\"}],\"clips\":[{\"source\":\"logo\",\"start\":0,\"end\":10,\"fit\":\"fill\"}]}","mode":"frames","frames":["0","9"],"output":"{out}/stills"}"##).expect("mode: frames"),
-            example("Only the mixed sound", r##"{"plan":"{\"version\":1,\"canvas\":{\"width\":16,\"height\":16,\"fps\":{\"num\":25,\"den\":1},\"frames\":50},\"sources\":[{\"id\":\"music\",\"path\":\"{wav}\",\"kind\":\"audio\"}],\"audio\":[{\"source\":\"music\",\"start\":0,\"fade_in\":0.5}]}","mode":"audio","output":"{out}/mix.wav"}"##).expect("samples: 96000"),
+            example("A two-second colour card", r##"{"plan":"{\"version\":1,\"canvas\":{\"width\":160,\"height\":90,\"fps\":{\"num\":25,\"den\":1},\"frames\":50,\"background\":\"#203040\"},\"sources\":[]}","output":"{out}/card.mp4"}"##).expect("frames: 50"),
+            example("Stills of chosen frames", r##"{"plan":"{\"version\":1,\"canvas\":{\"width\":160,\"height\":90,\"fps\":{\"num\":25,\"den\":1},\"frames\":50,\"background\":\"#203040\"},\"sources\":[]}","mode":"frames","frames":["0","49"],"output":"{out}/stills"}"##).expect("mode: frames"),
+            example("Only the mixed sound", r##"{"plan":"{\"version\":1,\"canvas\":{\"width\":160,\"height\":90,\"fps\":{\"num\":25,\"den\":1},\"frames\":50,\"background\":\"#203040\"},\"sources\":[]}","mode":"audio","output":"{out}/mix.wav"}"##).expect("samples: 96000"),
         ])
         .writes()
         .aliases(aliases![
