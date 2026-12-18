@@ -115,6 +115,9 @@ mod video_denoise;
 #[cfg(target_os = "macos")]
 mod videotoolbox;
 mod waveform;
+mod wide_picture;
+#[cfg(test)]
+mod wide_picture_tests;
 
 use crate::registry::Tool;
 

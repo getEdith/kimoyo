@@ -4,6 +4,7 @@ use super::h265_decoder::{NalUnit, NalUnitType, PixelData, parse_annex_b, parse_
 use anyhow::{Result, anyhow, bail};
 
 use super::h264::Picture;
+use super::wide_picture::{Depth, Image, Images, Subsampling, WidePicture};
 
 pub enum Samples<'a> {
     Bytes(&'a [u8]),
@@ -85,6 +86,36 @@ pub fn picture(
         u: chroma_plane(chroma.map(|pair| pair.0), target, depth),
         v: chroma_plane(chroma.map(|pair| pair.1), target, depth),
     }
+}
+
+fn widen(plane: &Plane<'_>, (width, height): (usize, usize)) -> Vec<u16> {
+    let mut out = Vec::with_capacity(width * height);
+    for row in 0..height {
+        for column in 0..width {
+            out.push(plane.at(column, row) as u16);
+        }
+    }
+    out
+}
+
+fn wide_picture(
+    (width, height): (usize, usize),
+    depth: u8,
+    subsampling: Subsampling,
+    luma: &Plane<'_>,
+    (u, v): (&Plane<'_>, &Plane<'_>),
+) -> Result<WidePicture> {
+    let chroma = subsampling.chroma(width, height);
+    WidePicture::new(
+        (width, height),
+        depth,
+        subsampling,
+        [
+            widen(luma, (width, height)),
+            widen(u, chroma),
+            widen(v, chroma),
+        ],
+    )
 }
 
 pub struct HevcConfig {
@@ -295,6 +326,7 @@ pub type Decoded = Vec<(Picture, usize)>;
 
 pub struct Hevc {
     decoder: super::h265_decoder::Decoder,
+    depth: Depth,
     length_size: u8,
     queue: VecDeque<usize>,
     skipping: bool,
@@ -347,8 +379,40 @@ fn hevc_picture(frame: &super::h265_decoder::Frame) -> Result<Picture> {
     ))
 }
 
+fn hevc_image(frame: super::h265_decoder::Frame, depth: Depth) -> Result<Image> {
+    let subsampling = match frame.chroma_format_idc {
+        1 => Some(Subsampling::Yuv420),
+        2 => Some(Subsampling::Yuv422),
+        3 => Some(Subsampling::Yuv444),
+        _ => None,
+    };
+    match (depth, subsampling, frame.y, frame.u, frame.v) {
+        (
+            Depth::Full,
+            Some(subsampling),
+            PixelData::U16(y),
+            PixelData::U16(u),
+            PixelData::U16(v),
+        ) if frame.bit_depth > 8 => Ok(Image::Wide(WidePicture::new(
+            (frame.width as usize, frame.height as usize),
+            frame.bit_depth,
+            subsampling,
+            [y, u, v],
+        )?)),
+        (_, _, y, u, v) => Ok(Image::Eight(hevc_picture(&super::h265_decoder::Frame {
+            y,
+            u,
+            v,
+            ..frame
+        })?)),
+    }
+}
+
 impl Hevc {
-    pub fn new(config: &HevcConfig) -> Result<Self, super::h265_decoder::DecodeError> {
+    pub fn new(
+        config: &HevcConfig,
+        depth: Depth,
+    ) -> Result<Self, super::h265_decoder::DecodeError> {
         let mut decoder = super::h265_decoder::Decoder::new();
         for nal in &config.nals {
             if let Some(unit) = parse_nal(nal) {
@@ -357,6 +421,7 @@ impl Hevc {
         }
         Ok(Self {
             decoder,
+            depth,
             length_size: config.length_size,
             queue: VecDeque::new(),
             skipping: false,
@@ -364,14 +429,10 @@ impl Hevc {
         })
     }
 
-    fn take(
-        &mut self,
-        frame: Option<super::h265_decoder::Frame>,
-        out: &mut Vec<(Picture, usize)>,
-    ) -> Result<()> {
+    fn take(&mut self, frame: Option<super::h265_decoder::Frame>, out: &mut Images) -> Result<()> {
         if let Some(frame) = frame {
             if let Some(index) = self.queue.pop_front() {
-                out.push((hevc_picture(&frame)?, index));
+                out.push((hevc_image(frame, self.depth)?, index));
             }
         }
         Ok(())
@@ -381,7 +442,7 @@ impl Hevc {
         &mut self,
         sample: &[u8],
         index: usize,
-    ) -> Result<Decoded, (super::h265_decoder::DecodeError, Decoded)> {
+    ) -> Result<Images, (super::h265_decoder::DecodeError, Images)> {
         let mut out = Vec::new();
         let units = hevc_units(sample, self.length_size);
         if let Some(kind) = units
@@ -416,7 +477,7 @@ impl Hevc {
         Ok(out)
     }
 
-    pub fn flush(&mut self) -> Result<Vec<(Picture, usize)>> {
+    pub fn flush(&mut self) -> Result<Images> {
         let mut out = Vec::new();
         while let Some(frame) = self.decoder.flush() {
             self.take(Some(frame), &mut out)?;
@@ -427,9 +488,10 @@ impl Hevc {
 
 pub struct Av1 {
     decoder: av1oxide::Decoder,
+    depth: Depth,
 }
 
-fn av1_picture(frame: &av1oxide::Frame) -> Result<Picture> {
+fn av1_picture(frame: &av1oxide::Frame, wanted: Depth) -> Result<Image> {
     use av1oxide::{BitDepth, PlaneType};
     let depth = match frame.bit_depth() {
         BitDepth::Eight => 8,
@@ -457,17 +519,32 @@ fn av1_picture(frame: &av1oxide::Frame) -> Result<Picture> {
         (Some(u), Some(v)) => Some((u, v)),
         _ => None,
     };
-    Ok(picture(
-        frame.width(),
-        frame.height(),
+    let size = (frame.width(), frame.height());
+    let subsampling = chroma
+        .as_ref()
+        .and_then(|(u, _)| Subsampling::detect(size, (u.width, u.height)));
+    if let (Depth::Full, Some(subsampling), Some((u, v))) = (wanted, subsampling, &chroma) {
+        if depth > 8 {
+            return Ok(Image::Wide(wide_picture(
+                size,
+                depth as u8,
+                subsampling,
+                &luma,
+                (u, v),
+            )?));
+        }
+    }
+    Ok(Image::Eight(picture(
+        size.0,
+        size.1,
         depth,
         &luma,
         chroma.as_ref().map(|(u, v)| (u, v)),
-    ))
+    )))
 }
 
 impl Av1 {
-    pub fn new() -> Result<Self, av1oxide::Error> {
+    pub fn new(depth: Depth) -> Result<Self, av1oxide::Error> {
         let config = av1oxide::Config {
             n_threads: 1,
             max_frame_delay: 1,
@@ -475,13 +552,14 @@ impl Av1 {
         };
         Ok(Self {
             decoder: av1oxide::Decoder::new(config)?,
+            depth,
         })
     }
 
-    fn drain(&mut self, out: &mut Vec<(Picture, usize)>) -> Result<(), av1oxide::Error> {
+    fn drain(&mut self, out: &mut Images) -> Result<(), av1oxide::Error> {
         while let Some(frame) = self.decoder.receive_frame()? {
             if let Some(index) = frame.metadata().timestamp {
-                if let Ok(picture) = av1_picture(&frame) {
+                if let Ok(picture) = av1_picture(&frame, self.depth) {
                     out.push((picture, index as usize));
                 }
             }
@@ -489,11 +567,7 @@ impl Av1 {
         Ok(())
     }
 
-    pub fn feed(
-        &mut self,
-        sample: &[u8],
-        index: usize,
-    ) -> Result<Vec<(Picture, usize)>, av1oxide::Error> {
+    pub fn feed(&mut self, sample: &[u8], index: usize) -> Result<Images, av1oxide::Error> {
         let mut out = Vec::new();
         self.decoder
             .send_packet(&av1oxide::Packet::with_timestamp(sample, index as i64))?;
@@ -501,7 +575,7 @@ impl Av1 {
         Ok(out)
     }
 
-    pub fn flush(&mut self) -> Result<Vec<(Picture, usize)>, av1oxide::Error> {
+    pub fn flush(&mut self) -> Result<Images, av1oxide::Error> {
         let mut out = Vec::new();
         self.decoder.flush();
         self.drain(&mut out)?;
@@ -768,6 +842,7 @@ impl Vp8 {
 
 pub struct Vp9 {
     decoder: filmcraft_vp9::Decoder,
+    depth: Depth,
 }
 
 fn vp9_plane(
@@ -789,7 +864,7 @@ fn vp9_plane(
     })
 }
 
-fn vp9_picture(frame: &filmcraft_vp9::Picture) -> Option<Picture> {
+fn vp9_picture(frame: &filmcraft_vp9::Picture, depth: Depth) -> Option<Image> {
     let plane = vp9_plane;
     let luma = plane(&frame.y, frame.width, frame.height, frame.y_stride)?;
     let u = plane(
@@ -804,13 +879,27 @@ fn vp9_picture(frame: &filmcraft_vp9::Picture) -> Option<Picture> {
         frame.chroma_height,
         frame.uv_stride,
     )?;
-    Some(picture(
-        frame.width as usize,
-        frame.height as usize,
+    let size = (frame.width as usize, frame.height as usize);
+    let subsampling = match (frame.subsampling_x, frame.subsampling_y) {
+        (true, true) => Some(Subsampling::Yuv420),
+        (true, false) => Some(Subsampling::Yuv422),
+        (false, false) => Some(Subsampling::Yuv444),
+        (false, true) => None,
+    };
+    if let (Depth::Full, Some(subsampling)) = (depth, subsampling) {
+        if frame.bit_depth > 8 {
+            return wide_picture(size, frame.bit_depth as u8, subsampling, &luma, (&u, &v))
+                .ok()
+                .map(Image::Wide);
+        }
+    }
+    Some(Image::Eight(picture(
+        size.0,
+        size.1,
         frame.bit_depth,
         &luma,
         Some((&u, &v)),
-    ))
+    )))
 }
 
 pub fn vp9_matrix(color_space: u8) -> u8 {
@@ -824,25 +913,33 @@ pub fn vp9_matrix(color_space: u8) -> u8 {
 }
 
 impl Vp9 {
-    pub fn new() -> Self {
+    pub fn new(depth: Depth) -> Self {
         Self {
             decoder: filmcraft_vp9::Decoder::with_threads(1),
+            depth,
         }
     }
 
-    fn convert(pictures: Vec<filmcraft_vp9::Picture>) -> Decoded {
+    fn convert(&self, pictures: Vec<filmcraft_vp9::Picture>) -> Images {
         pictures
             .iter()
-            .filter_map(|frame| Some((vp9_picture(frame)?, usize::try_from(frame.pts).ok()?)))
+            .filter_map(|frame| {
+                Some((
+                    vp9_picture(frame, self.depth)?,
+                    usize::try_from(frame.pts).ok()?,
+                ))
+            })
             .collect()
     }
 
-    pub fn feed(&mut self, sample: &[u8], index: usize) -> Result<Decoded, filmcraft_vp9::Error> {
-        Ok(Self::convert(self.decoder.decode(sample, index as i64)?))
+    pub fn feed(&mut self, sample: &[u8], index: usize) -> Result<Images, filmcraft_vp9::Error> {
+        let pictures = self.decoder.decode(sample, index as i64)?;
+        Ok(self.convert(pictures))
     }
 
-    pub fn flush(&mut self) -> Decoded {
-        Self::convert(self.decoder.flush())
+    pub fn flush(&mut self) -> Images {
+        let pictures = self.decoder.flush();
+        self.convert(pictures)
     }
 }
 
@@ -855,24 +952,33 @@ fn wide_plane(data: &[u16], width: usize, height: usize) -> Plane<'_> {
     }
 }
 
-pub fn prores(sample: &[u8], index: usize) -> Result<(Picture, usize), filmcraft_prores::Error> {
+pub fn prores(sample: &[u8], index: usize, depth: Depth) -> Result<(Image, usize)> {
     let frame = filmcraft_prores::decode_frame(sample)?;
     let (width, height) = (frame.width as usize, frame.height as usize);
-    let chroma_width = match frame.chroma {
-        filmcraft_prores::ChromaFormat::Yuv444 => width,
-        filmcraft_prores::ChromaFormat::Yuv422 => width.div_ceil(2),
+    let (chroma_width, subsampling) = match frame.chroma {
+        filmcraft_prores::ChromaFormat::Yuv444 => (width, Subsampling::Yuv444),
+        filmcraft_prores::ChromaFormat::Yuv422 => (width.div_ceil(2), Subsampling::Yuv422),
     };
+    if depth == Depth::Full && frame.bit_depth > 8 {
+        let wide = WidePicture::new(
+            (width, height),
+            frame.bit_depth,
+            subsampling,
+            [frame.y, frame.cb, frame.cr],
+        )?;
+        return Ok((Image::Wide(wide), index));
+    }
     let luma = wide_plane(&frame.y, width, height);
     let u = wide_plane(&frame.cb, chroma_width, height);
     let v = wide_plane(&frame.cr, chroma_width, height);
     Ok((
-        picture(
+        Image::Eight(picture(
             width,
             height,
             u32::from(frame.bit_depth),
             &luma,
             Some((&u, &v)),
-        ),
+        )),
         index,
     ))
 }
