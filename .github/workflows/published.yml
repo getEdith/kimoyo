@@ -43,16 +43,17 @@ jobs:
           .github/scripts/channel-version.sh "Shell installer" "$version"
       - name: npm
         run: |
-          for attempt in 1 2 3 4 5 6 7 8; do
+          for attempt in $(seq 1 20); do
             if npm i -g kimoyo@latest --prefer-online && kimoyo --version; then
               break
             fi
-            if [ "$attempt" = 8 ]; then
+            if [ "$attempt" = 20 ]; then
               exit 1
             fi
-            echo "::notice::npm has not served every kimoyo package yet; retrying in $((attempt * 20)) s"
+            echo "::notice::npm has not served every kimoyo package yet; retrying in 60 s ($attempt/20)"
             npm uninstall -g kimoyo || true
-            sleep $((attempt * 20))
+            npm cache clean --force
+            sleep 60
           done
           version="$(kimoyo --version)"
           .github/scripts/channel-version.sh npm "$version"
