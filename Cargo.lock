@@ -2958,7 +2958,7 @@ dependencies = [
 
 [[package]]
 name = "kimoyo"
-version = "0.7.7"
+version = "0.7.8"
 dependencies = [
  "ab_glyph",
  "aes-gcm",
