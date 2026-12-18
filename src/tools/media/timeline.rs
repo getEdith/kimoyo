@@ -24,6 +24,7 @@ use super::mp4::{self, Layout, Node, OutTrack, Sample};
 use super::out_codec::{Codec as VideoCodec, PRORES_PROFILES};
 use super::reencode::{QUALITY, SPEED, qp_of};
 use super::soundtrack::{Temp, aac_track, planes};
+use super::tonemap::{ToSdr, is_hdr};
 use crate::output::{self, Output};
 use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, int, list, out, text};
@@ -885,6 +886,14 @@ pub(super) fn render_frames(
     sink: &mut dyn FnMut(u64, Picture) -> Result<()>,
 ) -> Result<()> {
     let clips = &media.clips;
+    let sdr: Vec<Option<ToSdr>> = clips
+        .iter()
+        .map(|clip| {
+            clip.as_ref()
+                .filter(|clip| is_hdr(clip.signal.transfer))
+                .map(|clip| ToSdr::new(clip.signal.transfer))
+        })
+        .collect();
     let background = solid(timeline.width, timeline.height, timeline.background);
     let count = timeline.layers.len();
     std::thread::scope(|scope| -> Result<()> {
@@ -916,7 +925,11 @@ pub(super) fn render_frames(
                         _ => still(&timeline.sources[layer.source].path)?,
                     };
                     let placement = place((picture.width, picture.height), layer.rect, layer.fit);
-                    ready[index] = Some((key, shaped(picture, placement)?, placement.at));
+                    let mut picture = shaped(picture, placement)?;
+                    if let Some(map) = &sdr[index] {
+                        map.apply(&mut picture);
+                    }
+                    ready[index] = Some((key, picture, placement.at));
                 }
                 if let Some((_, picture, at)) = &ready[index] {
                     paint(&mut canvas, picture, *at, layer.alpha(frame));

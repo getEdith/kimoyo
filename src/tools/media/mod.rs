@@ -112,6 +112,7 @@ mod tests;
 #[cfg(test)]
 mod theora_tests;
 mod timeline;
+mod tonemap;
 #[cfg(test)]
 mod truncated_tests;
 #[cfg(test)]
