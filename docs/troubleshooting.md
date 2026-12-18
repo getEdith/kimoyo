@@ -197,6 +197,14 @@ kimoyo image-resize q.png --width 50 -o q-small.png
 
 If `-o` names an existing folder, or ends with `/`, the derived name is used inside that folder and the `-2` rule still applies. With several inputs, `-o` is always treated as a folder.
 
+## File too large for memory
+
+```text
+error: `input`: scan.pdf is 9.1 GiB, but `pdf-merge` reads the whole file into memory and this computer allows it at most 8.0 GiB, half of its 16.0 GiB of RAM
+```
+
+Tools that read the whole input into memory, such as image, PDF and data tools, refuse a file larger than half of the computer's RAM before they start, rather than running out of memory. Split or export a smaller file, or run the tool on a computer with more memory. Video, audio, archive, hash and encryption tools read their input as a stream and have no size limit. See [Limitations](limitations.md#input-limits).
+
 ## Text is not UTF-8
 
 Text read with a `--<name>-file` flag (or `<name>_file` over MCP) must be valid UTF-8:

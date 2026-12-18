@@ -86,7 +86,8 @@ Kimoyo checks every argument before a tool runs, on the CLI and over MCP alike. 
 
 | Input | Limit |
 | --- | --- |
-| Size of one input file | No limit |
+| Size of one input file read as a stream (video, audio, archives, hashing, encryption, compare, inspect) | No limit |
+| Size of one input file read whole into memory (images, PDFs, documents, data, fonts, subtitles, certificates, `--<name>-file` text) | Half of the computer's RAM |
 | Input files per call | 1,000 |
 | Long text arguments (and files read with `--<name>-file`) | 16,777,216 characters |
 | Short text arguments, such as names, colors and passwords | 2,000 characters |
@@ -95,7 +96,9 @@ Kimoyo checks every argument before a tool runs, on the CLI and over MCP alike. 
 
 Many tools set tighter bounds where they make sense, for example 1 to 2,900 characters for `qr-generator` text or 1 to 20,000 pixels for `image-resize`. `kimoyo <tool> --help` and `kimoyo describe <tool>` show each argument's range, and the [tool reference](tools/README.md) lists them all.
 
-Text read from a file must be UTF-8. Most tools read the whole input into memory, so a large file needs that much free RAM, and more for formats that are decoded (an image is held as raw pixels, audio as samples).
+Video and audio tools read their input as a stream, so a recording of any size works with bounded memory; their output goes through temporary files on disk, so a large input needs about as much free disk space as its output. Tools that read the whole input into memory, such as image, PDF and data tools, refuse a file larger than half of the computer's RAM before reading it, with an error that names the tool, instead of running out of memory. A file that fits still needs that much free RAM, and more for formats that are decoded (an image is held as raw pixels). Text read from a file must be UTF-8.
+
+A few formats have limits of their own: WAV and AIFF hold at most 4 GiB of audio (write FLAC or ALAC for longer recordings), the uncompressed (PCM) audio track of an AVI is read up to 4 GiB, and WavPack, Monkey's Audio, TTA and AMR-NB files are decoded whole, up to 1 GiB.
 
 ## CLI and MCP
 
