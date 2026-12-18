@@ -1,4 +1,4 @@
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::fs::{self, File, OpenOptions};
 use std::io::{BufRead, Write};
 use std::os::unix::fs::{DirBuilderExt, FileExt, OpenOptionsExt};
@@ -38,6 +38,7 @@ const AUDIO_AHEAD: f64 = 0.5;
 const AUDIO_PREROLL: f64 = 0.1;
 const PREROLL_WAIT: Duration = Duration::from_millis(300);
 const REFINE_AFTER: Duration = Duration::from_millis(120);
+const CACHE_BYTES: usize = 256 << 20;
 const RING_FOLDER: &str = "kimoyo-preview";
 
 static RINGS: AtomicU64 = AtomicU64::new(0);
@@ -233,6 +234,59 @@ struct Shared {
     media: Media,
 }
 
+#[derive(Default)]
+struct Cache {
+    pictures: HashMap<u64, Picture>,
+    order: VecDeque<u64>,
+    bytes: usize,
+}
+
+impl Cache {
+    fn get(&mut self, frame: u64) -> Option<Picture> {
+        let picture = self.pictures.get(&frame)?.clone();
+        self.order.retain(|kept| *kept != frame);
+        self.order.push_back(frame);
+        Some(picture)
+    }
+
+    fn put(&mut self, frame: u64, picture: Picture) {
+        if let Some(old) = self.pictures.remove(&frame) {
+            self.bytes -= size_of_picture(&old);
+            self.order.retain(|kept| *kept != frame);
+        }
+        self.bytes += size_of_picture(&picture);
+        self.pictures.insert(frame, picture);
+        self.order.push_back(frame);
+        while self.bytes > CACHE_BYTES {
+            let Some(oldest) = self.order.pop_front() else {
+                break;
+            };
+            if let Some(old) = self.pictures.remove(&oldest) {
+                self.bytes -= size_of_picture(&old);
+            }
+        }
+    }
+
+    fn keep(&mut self, unchanged: impl Fn(u64) -> bool) {
+        let dropped: Vec<u64> = self
+            .pictures
+            .keys()
+            .copied()
+            .filter(|frame| !unchanged(*frame))
+            .collect();
+        for frame in dropped {
+            if let Some(old) = self.pictures.remove(&frame) {
+                self.bytes -= size_of_picture(&old);
+            }
+        }
+        self.order.retain(|frame| unchanged(*frame));
+    }
+}
+
+const fn size_of_picture(picture: &Picture) -> usize {
+    picture.y.len() + picture.u.len() + picture.v.len()
+}
+
 #[derive(Clone, Copy)]
 struct Course {
     from: u64,
@@ -316,6 +370,7 @@ struct State {
     audio: bool,
     gain: f32,
     refine: Option<u64>,
+    cache: Cache,
 }
 
 fn frame_ns(timeline: &Timeline, rate: f64) -> f64 {
@@ -380,33 +435,41 @@ fn open_media(full: &Timeline, max: (usize, usize)) -> Result<Arc<Shared>> {
 }
 
 fn show(
-    shared: &Shared,
-    ring: &Ring,
+    session: &mut State,
     out: &Mutex<dyn Write + Send>,
     frame: u64,
     exact: bool,
-    stop: &AtomicBool,
-) -> Result<()> {
-    let mut picture = None;
-    let mut keep = |_, rendered| {
-        picture = Some(rendered);
-        Ok(())
-    };
-    if exact {
-        render_frames(&shared.timeline, &shared.media, &[frame], &mut keep)?;
+) -> Result<bool> {
+    let shared = &session.shared;
+    let (picture, exact) = if let Some(cached) = session.cache.get(frame) {
+        (cached, true)
     } else {
-        render_snapped(&shared.timeline, &shared.media, frame, &mut keep)?;
-    }
-    let picture = picture.ok_or_else(|| anyhow!("internal error: no frame was rendered"))?;
-    let Some(slot) = ring.acquire(stop)? else {
-        return Ok(());
+        let mut picture = None;
+        let mut keep = |_, rendered| {
+            picture = Some(rendered);
+            Ok(())
+        };
+        if exact {
+            render_frames(&shared.timeline, &shared.media, &[frame], &mut keep)?;
+        } else {
+            render_snapped(&shared.timeline, &shared.media, frame, &mut keep)?;
+        }
+        let picture = picture.ok_or_else(|| anyhow!("internal error: no frame was rendered"))?;
+        if exact {
+            session.cache.put(frame, picture.clone());
+        }
+        (picture, exact)
+    };
+    let ring = &session.ring;
+    let Some(slot) = ring.acquire(&AtomicBool::new(false))? else {
+        return Ok(exact);
     };
     let sequence = ring.write(slot, frame, &picture)?;
     send(
         out,
         &json!({ "event": "frame", "slot": slot, "frame": frame, "sequence": sequence, "presented_at": now_ns(), "exact": exact }),
     );
-    Ok(())
+    Ok(exact)
 }
 
 fn sound_thread(
@@ -654,6 +717,7 @@ fn handle(
             audio,
             gain: 1.0,
             refine: None,
+            cache: Cache::default(),
         });
         return Ok(reply);
     }
@@ -668,6 +732,13 @@ fn handle(
             let shared = open_media(&full, session.max)?;
             let playing = session.player.as_ref().map(|player| player.rate);
             pause(session, out);
+            let length = full.length;
+            session.cache.keep(|frame| {
+                frame < length
+                    && changed
+                        .iter()
+                        .all(|[first, last]| frame < *first || frame > *last)
+            });
             session.full = full;
             session.shared = shared;
             session.playhead = session.playhead.min(session.full.length.saturating_sub(1));
@@ -688,14 +759,7 @@ fn handle(
                 session.player = Some(player);
                 return Ok(json!({ "frame": frame }));
             }
-            show(
-                &session.shared,
-                &session.ring,
-                out,
-                frame,
-                exact,
-                &AtomicBool::new(false),
-            )?;
+            let exact = show(session, out, frame, exact)?;
             if !exact {
                 session.refine = Some(frame);
             }
@@ -862,14 +926,7 @@ fn refine(state: Option<&mut State>, out: &Arc<Mutex<dyn Write + Send>>) {
     if session.player.is_some() || session.playhead != frame {
         return;
     }
-    if let Err(error) = show(
-        &session.shared,
-        &session.ring,
-        out,
-        frame,
-        true,
-        &AtomicBool::new(false),
-    ) {
+    if let Err(error) = show(session, out, frame, true) {
         send(out, &json!({ "event": "error", "error": failure(&error) }));
     }
 }

@@ -409,3 +409,34 @@ fn scrub_seeks_show_the_keyframe_then_refine_to_the_exact_frame() {
     assert!(!shown.contains(&(40, true)), "{shown:?}");
     driver.finish();
 }
+
+fn seek(driver: &mut Driver, id: u64, frame: u64, exact: bool) -> bool {
+    driver.send(json!({ "id": id, "command": "seek", "frame": frame, "exact": exact }));
+    let shown = driver.event("frame");
+    driver.send(json!({ "command": "release", "slot": shown["slot"] }));
+    let reply = driver.reply(id);
+    assert_eq!(reply["frame"], json!(frame));
+    reply["exact"] == json!(true)
+}
+
+#[test]
+fn cached_frames_answer_scrubs_exactly_and_updates_drop_only_changed_ranges() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut driver = Driver::start(&dir.path().join("tmp"));
+    let first = plan(dir.path(), 20);
+    driver
+        .send(json!({ "id": 1, "command": "open", "plan": first, "audio": { "device": "none" } }));
+    assert_eq!(driver.reply(1)["ok"], json!(true));
+    assert!(seek(&mut driver, 2, 3, true));
+    assert!(seek(&mut driver, 3, 15, true));
+    assert!(seek(&mut driver, 4, 3, false));
+    assert!(seek(&mut driver, 5, 15, false));
+    let mut second = plan(dir.path(), 20);
+    second["clips"][1]["fit"] = json!("fit");
+    driver.send(json!({ "id": 6, "command": "update", "plan": second }));
+    let updated = driver.reply(6);
+    assert_eq!(updated["changed"], json!([[10, 20]]), "{updated}");
+    assert!(seek(&mut driver, 7, 3, false));
+    assert!(!seek(&mut driver, 8, 15, false));
+    driver.finish();
+}
