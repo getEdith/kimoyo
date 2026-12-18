@@ -125,6 +125,8 @@ pub(crate) mod video;
 mod video_denoise;
 #[cfg(target_os = "macos")]
 mod videotoolbox;
+#[cfg(target_os = "macos")]
+mod vt_decode;
 mod waveform;
 mod wide_ops;
 mod wide_picture;
