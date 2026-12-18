@@ -1280,7 +1280,7 @@
     {
       "name": "audio-inspector",
       "category": "media",
-      "summary": "Show an audio file's format, codec, duration, sample rate, channels, bit depth, bitrate, peak, true peak, RMS, loudness, loudness range and tags",
+      "summary": "Show an audio file's format, codec, duration, sample rate, channels, bit depth, bitrate, peak, true peak, RMS, loudness, loudness range and tags; `measure` false gives a fast header-only probe",
       "writesFiles": false,
       "terminal": false,
       "device": false,
@@ -1804,7 +1804,7 @@
     {
       "name": "video-inspector",
       "category": "media",
-      "summary": "Show a video's (MP4, MOV, MKV, WebM, AVI, MPEG-TS, MPEG-PS) duration, tracks, codecs, resolution, frame rate, bitrate, rotation and creation time",
+      "summary": "Show a video's (MP4, MOV, MKV, WebM, AVI, MPEG-TS, MPEG-PS) duration, tracks, codecs, resolution, frame rate (also as a fraction), bitrate, rotation, creation time, pixel format, bit depth, chroma subsampling, colour primaries, transfer, matrix, range and HDR; audio-only files are read from their headers without decoding",
       "writesFiles": false,
       "terminal": false,
       "device": false,

@@ -8,7 +8,7 @@
 - [`audio-denoise`](#audio-denoise): Reduce steady background noise like hiss, hum and fan noise with a spectral noise gate that learns the noise floor
 - [`audio-fade`](#audio-fade): Add a fade-in and/or fade-out to an audio file
 - [`audio-filter`](#audio-filter): Filter or equalize audio: low-pass, high-pass, band-pass, notch, peaking and shelving EQ
-- [`audio-inspector`](#audio-inspector): Show an audio file's format, codec, duration, sample rate, channels, bit depth, bitrate, peak, true peak, RMS, loudness, loudness range and tags
+- [`audio-inspector`](#audio-inspector): Show an audio file's format, codec, duration, sample rate, channels, bit depth, bitrate, peak, true peak, RMS, loudness, loudness range and tags; `measure` false gives a fast header-only probe
 - [`audio-joiner`](#audio-joiner): Join several audio files into one, with gaps or crossfades, resampling to a common rate
 - [`audio-loop`](#audio-loop): Repeat audio a number of times or until it fills a length, with optional gaps
 - [`audio-mix`](#audio-mix): Mix several audio files on top of each other, with a gain and start time for each
@@ -45,7 +45,7 @@
 - [`video-fade`](#video-fade): Fade a video's picture in from black and out to black, fade its sound in and out at the sound's own ends, and re-encode it as H.264
 - [`video-fps`](#video-fps): Change a video's frame rate by repeating or dropping frames, keeping its length and sound
 - [`video-frames`](#video-frames): Save frames of a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263, Theora, Apple Animation, PNG, Ut Video, Cinepak, Microsoft Video 1 or Microsoft RLE) as PNG, JPEG or WebP images: every N seconds, at given times, or every Nth frame
-- [`video-inspector`](#video-inspector): Show a video's (MP4, MOV, MKV, WebM, AVI, MPEG-TS, MPEG-PS) duration, tracks, codecs, resolution, frame rate, bitrate, rotation and creation time
+- [`video-inspector`](#video-inspector): Show a video's (MP4, MOV, MKV, WebM, AVI, MPEG-TS, MPEG-PS) duration, tracks, codecs, resolution, frame rate (also as a fraction), bitrate, rotation, creation time, pixel format, bit depth, chroma subsampling, colour primaries, transfer, matrix, range and HDR; audio-only files are read from their headers without decoding
 - [`video-loop`](#video-loop): Repeat a video several times end to end, losslessly into MP4 or MOV
 - [`video-mux`](#video-mux): Put one file's picture and another file's sound together without re-encoding either: every packet, its timing, the encoder delay and the end padding are copied as they are
 - [`video-remux`](#video-remux): Rewrap a video into MP4 or MOV without re-encoding: H.264 or HEVC from MPEG-TS (.ts, .m2ts, .mts), MKV, WebM or another MP4/MOV, with its audio copied
@@ -369,7 +369,7 @@ Aliases: `low-pass-filter`, `high-pass-filter`, `band-pass-filter`, `notch-filte
 
 ## audio-inspector
 
-Show an audio file's format, codec, duration, sample rate, channels, bit depth, bitrate, peak, true peak, RMS, loudness, loudness range and tags
+Show an audio file's format, codec, duration, sample rate, channels, bit depth, bitrate, peak, true peak, RMS, loudness, loudness range and tags; `measure` false gives a fast header-only probe
 
 Inspect a WAV file:
 
@@ -381,6 +381,12 @@ Inspect a mono recording:
 
 ```bash
 kimoyo audio-inspector intro.wav
+```
+
+Fast probe without measuring:
+
+```bash
+kimoyo audio-inspector voice.wav --measure=false
 ```
 
 Over MCP (`run_tool`):
@@ -397,6 +403,7 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AMR-NB, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/3GP/AVI video |
+| `measure` | boolean | no | `true` | Decode the whole file to measure peak, true peak, RMS, loudness, loudness range and clipping; false skips that pass for a fast probe that reads only the format, duration and tags |
 | `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -2057,12 +2064,18 @@ Aliases: `extract-frames`, `video-to-images`, `video-to-jpg`, `video-to-png`, `v
 
 ## video-inspector
 
-Show a video's (MP4, MOV, MKV, WebM, AVI, MPEG-TS, MPEG-PS) duration, tracks, codecs, resolution, frame rate, bitrate, rotation and creation time
+Show a video's (MP4, MOV, MKV, WebM, AVI, MPEG-TS, MPEG-PS) duration, tracks, codecs, resolution, frame rate (also as a fraction), bitrate, rotation, creation time, pixel format, bit depth, chroma subsampling, colour primaries, transfer, matrix, range and HDR; audio-only files are read from their headers without decoding
 
 Inspect a MOV file:
 
 ```bash
 kimoyo video-inspector clip.mov
+```
+
+Inspect an audio-only file:
+
+```bash
+kimoyo video-inspector voice.wav
 ```
 
 Over MCP (`run_tool`):
@@ -2078,7 +2091,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM, AVI, MPEG-TS or MPEG-PS |
+| `input` | path to an existing file | yes |  | Video or audio file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM, AVI, MPEG-TS, MPEG-PS, Ogg or DV video, or an audio-only file such as MP3, WAV, FLAC, AIFF, M4A (AAC or ALAC), Opus, Ogg Vorbis, WavPack, APE, TTA, AC-3, DTS, AMR, CAF or MKA |
 | `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
