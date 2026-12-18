@@ -63,6 +63,15 @@ jobs:
             echo "::error::latest moved from $latest to $after"
             exit 1
           fi
+          for _ in $(seq 1 40); do
+            if npm view "kimoyo@$VERSION" version --prefer-online > /dev/null 2>&1; then
+              echo "kimoyo@$VERSION is served"
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "::error::npm accepted kimoyo@$VERSION but has not served it after 10 minutes; it is probably staged for maintainer approval (npm stage list, then npm stage approve)"
+          exit 1
 
   crates:
     name: Publish an older version to crates.io
