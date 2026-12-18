@@ -121,7 +121,7 @@ pub(super) enum Kind {
     Audio,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct SourceSpec {
     id: String,
@@ -190,7 +190,7 @@ struct AudioSpec {
     fade_out: f64,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub(super) struct Layer {
     pub source: usize,
     pub start: u64,
@@ -204,7 +204,7 @@ pub(super) struct Layer {
     pub fade_out: u64,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub(super) struct Sound {
     pub source: usize,
     pub start: f64,
@@ -216,7 +216,7 @@ pub(super) struct Sound {
     pub implicit: bool,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq)]
 pub(super) struct Timeline {
     pub width: usize,
     pub height: usize,
@@ -660,7 +660,7 @@ fn solid(width: usize, height: usize, color: Rgb<u8>) -> Picture {
     }
 }
 
-fn to_rgb(picture: &Picture) -> Result<RgbImage> {
+pub(super) fn to_rgb(picture: &Picture) -> Result<RgbImage> {
     let chroma_w = picture.width.div_ceil(2);
     let mut raw = Vec::with_capacity(picture.width * picture.height * 3);
     for row in 0..picture.height {
@@ -749,25 +749,142 @@ fn still(path: &Path) -> Result<Picture> {
     Ok(planes(&image))
 }
 
-fn render_frames(
+pub(super) struct Media {
+    clips: Vec<Option<Clip>>,
+}
+
+impl Media {
+    pub(super) fn open(timeline: &Timeline, frames: Option<&[u64]>) -> Result<Self> {
+        let clips = timeline
+            .layers
+            .iter()
+            .map(|layer| {
+                let source = &timeline.sources[layer.source];
+                let shown =
+                    frames.is_none_or(|frames| frames.iter().any(|frame| layer.covers(*frame)));
+                match source.kind {
+                    Kind::Video if shown => Clip::open(&source.path)
+                        .with_context(|| format!("cannot read the video {}", source.path.display()))
+                        .map(Some),
+                    _ => Ok(None),
+                }
+            })
+            .collect::<Result<_>>()?;
+        Ok(Self { clips })
+    }
+}
+
+impl Timeline {
+    pub(super) fn fitted(&self, (max_width, max_height): (usize, usize)) -> Self {
+        let scale = (max_width as f64 / self.width as f64)
+            .min(max_height as f64 / self.height as f64)
+            .min(1.0);
+        let mut out = self.clone();
+        out.width = even(self.width as f64 * scale).max(SIDE_MIN as usize);
+        out.height = even(self.height as f64 * scale).max(SIDE_MIN as usize);
+        for layer in &mut out.layers {
+            let rect = layer.rect;
+            layer.rect = Rect {
+                x: (rect.x as f64 * scale).round() as i64,
+                y: (rect.y as f64 * scale).round() as i64,
+                width: ((f64::from(rect.width) * scale).round() as u32).max(2),
+                height: ((f64::from(rect.height) * scale).round() as u32).max(2),
+            };
+        }
+        out
+    }
+}
+
+fn sound_frames(sound: &Sound, (num, den): (u32, u32), length: u64) -> [u64; 2] {
+    let fps = f64::from(num) / f64::from(den);
+    let start = (sound.start * fps).floor().max(0.0) as u64;
+    let end = sound.duration.map_or(length, |duration| {
+        ((sound.start + duration) * fps).ceil() as u64
+    });
+    [start.min(length), end.min(length).max(start.min(length))]
+}
+
+pub(super) fn changed_ranges(old: &Timeline, new: &Timeline) -> Vec<[u64; 2]> {
+    let length = old.length.max(new.length);
+    if (old.width, old.height, old.rate, old.background)
+        != (new.width, new.height, new.rate, new.background)
+    {
+        return vec![[0, length]];
+    }
+    let pictures = |timeline: &Timeline| -> Vec<(Layer, PathBuf)> {
+        timeline
+            .layers
+            .iter()
+            .map(|layer| {
+                let path = timeline.sources[layer.source].path.clone();
+                (
+                    Layer {
+                        source: 0,
+                        ..layer.clone()
+                    },
+                    path,
+                )
+            })
+            .collect()
+    };
+    let sounds = |timeline: &Timeline| -> Vec<(Sound, PathBuf)> {
+        timeline
+            .sounds
+            .iter()
+            .map(|sound| {
+                let path = timeline.sources[sound.source].path.clone();
+                (
+                    Sound {
+                        source: 0,
+                        ..sound.clone()
+                    },
+                    path,
+                )
+            })
+            .collect()
+    };
+    let mut ranges = Vec::new();
+    let (before, after) = (pictures(old), pictures(new));
+    for index in 0..before.len().max(after.len()) {
+        if before.get(index) != after.get(index) {
+            for (layer, _) in [before.get(index), after.get(index)].into_iter().flatten() {
+                ranges.push([layer.start, layer.end.min(length)]);
+            }
+        }
+    }
+    let (before, after) = (sounds(old), sounds(new));
+    for index in 0..before.len().max(after.len()) {
+        if before.get(index) != after.get(index) {
+            if let Some((sound, _)) = before.get(index) {
+                ranges.push(sound_frames(sound, old.rate, length));
+            }
+            if let Some((sound, _)) = after.get(index) {
+                ranges.push(sound_frames(sound, new.rate, length));
+            }
+        }
+    }
+    if old.length != new.length {
+        ranges.push([old.length.min(new.length), length]);
+    }
+    ranges.retain(|range| range[0] < range[1]);
+    ranges.sort_unstable();
+    let mut merged: Vec<[u64; 2]> = Vec::new();
+    for range in ranges {
+        match merged.last_mut() {
+            Some(last) if range[0] <= last[1] => last[1] = last[1].max(range[1]),
+            _ => merged.push(range),
+        }
+    }
+    merged
+}
+
+pub(super) fn render_frames(
     timeline: &Timeline,
+    media: &Media,
     frames: &[u64],
     sink: &mut dyn FnMut(u64, Picture) -> Result<()>,
 ) -> Result<()> {
-    let clips: Vec<Option<Clip>> = timeline
-        .layers
-        .iter()
-        .map(|layer| {
-            let source = &timeline.sources[layer.source];
-            let shown = frames.iter().any(|frame| layer.covers(*frame));
-            match source.kind {
-                Kind::Video if shown => Clip::open(&source.path)
-                    .with_context(|| format!("cannot read the video {}", source.path.display()))
-                    .map(Some),
-                _ => Ok(None),
-            }
-        })
-        .collect::<Result<_>>()?;
+    let clips = &media.clips;
     let background = solid(timeline.width, timeline.height, timeline.background);
     let count = timeline.layers.len();
     std::thread::scope(|scope| -> Result<()> {
@@ -1097,6 +1214,8 @@ fn encode_parallel(
     settings: &Settings,
     parts: &Parts,
 ) -> Result<Vec<Segment>> {
+    let media = Media::open(timeline, None)?;
+    let media = &media;
     let tracker = crate::progress::Tracker::new(frames as u64, "frames");
     let tracker = &tracker;
     let stop = AtomicBool::new(false);
@@ -1111,10 +1230,11 @@ fn encode_parallel(
                     let (tx, rx) = sync_channel::<Result<(usize, Picture)>>(2);
                     std::thread::scope(|inner| {
                         inner.spawn(move || {
-                            let outcome = render_frames(timeline, piece, &mut |frame, picture| {
-                                tx.send(Ok((frame as usize, picture)))
-                                    .map_err(|_| anyhow!("the encoder stopped"))
-                            });
+                            let outcome =
+                                render_frames(timeline, media, piece, &mut |frame, picture| {
+                                    tx.send(Ok((frame as usize, picture)))
+                                        .map_err(|_| anyhow!("the encoder stopped"))
+                                });
                             if let Err(error) = outcome {
                                 drop(tx.send(Err(error)));
                             }
@@ -1458,7 +1578,8 @@ fn render_stills(args: &Args, timeline: &Timeline) -> Result<Output> {
         check_inputs(timeline, &path)?;
     }
     let mut written = Vec::new();
-    render_frames(timeline, &frames, &mut |frame, picture| {
+    let media = Media::open(timeline, Some(&frames))?;
+    render_frames(timeline, &media, &frames, &mut |frame, picture| {
         let path = target(frame);
         to_rgb(&picture)?
             .save(&path)

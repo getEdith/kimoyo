@@ -152,6 +152,7 @@ fn base() -> Command {
         .subcommand(host::catalog_command())
         .subcommand(mcp::command())
         .subcommand(serve::command())
+        .subcommand(preview_command())
         .subcommand(
             Command::new("completions")
                 .about("Print a shell completion script")
@@ -176,6 +177,28 @@ fn base() -> Command {
                 .about("Write the generated tool reference")
                 .arg(Arg::new("out").required(true)),
         )
+}
+
+#[cfg(unix)]
+fn preview_command() -> Command {
+    crate::tools::media::preview::command()
+}
+
+#[cfg(not(unix))]
+fn preview_command() -> Command {
+    Command::new(PREVIEW).hide(true)
+}
+
+#[cfg(unix)]
+fn preview_run(matches: &ArgMatches) -> Result<()> {
+    crate::tools::media::preview::run(matches)
+}
+
+#[cfg(not(unix))]
+fn preview_run(_matches: &ArgMatches) -> Result<()> {
+    Err(crate::spec::unsupported(
+        "timeline-preview needs macOS or Linux",
+    ))
 }
 
 fn alias_command(tool: &Tool, alias: &Alias) -> Command {
@@ -203,9 +226,12 @@ fn root() -> Command {
     command
 }
 
-const BUILTINS: [&str; 10] = [
+const BUILTINS: [&str; 11] = [
     "list", "search", "describe", "run", "catalog", "mcp", "serve", "update", "docs", CHILD,
+    PREVIEW,
 ];
+
+const PREVIEW: &str = "timeline-preview";
 
 fn root_for(args: &[OsString]) -> Command {
     let mut words = args.iter().skip(1).map(|arg| arg.to_str());
@@ -671,6 +697,7 @@ fn dispatch(matches: &ArgMatches) -> Result<()> {
         "catalog" => print(&serde_json::to_string(&host::catalog())?),
         "mcp" => mcp::run(sub, json),
         "serve" => serve::run(sub, json),
+        PREVIEW => preview_run(sub),
         "completions" => {
             let shell = sub
                 .get_one::<Shell>("shell")

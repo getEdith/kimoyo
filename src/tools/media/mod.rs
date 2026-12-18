@@ -80,6 +80,8 @@ mod peaks_tests;
 mod phone_tests;
 mod picture_format;
 mod planar;
+#[cfg(unix)]
+pub(crate) mod preview;
 #[cfg(test)]
 mod probe_tests;
 mod recode;
