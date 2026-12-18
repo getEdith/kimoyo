@@ -12,6 +12,7 @@ Every Kimoyo tool is a subcommand of one binary: `kimoyo <tool> [arguments]`. Al
 | `kimoyo <tool> --help` | Shows the arguments of one tool, with types, ranges and choices |
 | `kimoyo run <tool>` | Runs a tool with JSON arguments and streams progress and the result as JSON lines; see [Apps that run Kimoyo](#apps-that-run-kimoyo) |
 | `kimoyo catalog` | Prints every tool with its parameters as one JSON document; see [Apps that run Kimoyo](#apps-that-run-kimoyo) |
+| `kimoyo timeline-preview` | Plays a [timeline plan](timeline-plan.md) for an editor: commands as JSON lines on stdin, frames in a shared file and sound on the output device; see [Timeline preview](timeline-preview.md). macOS and Linux |
 | `kimoyo mcp` | Serves the tools to an AI agent over MCP; see [MCP server](mcp.md) |
 | `kimoyo mcp install` | Connects the AI agents installed on this machine; see [Agent setup](agents.md) |
 | `kimoyo completions <shell>` | Prints a completion script for `bash`, `elvish`, `fish`, `powershell` or `zsh` |

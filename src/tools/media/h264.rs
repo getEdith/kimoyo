@@ -2155,6 +2155,11 @@ impl Clip {
             .with_context(|| format!("failed to open {}", self.path.display()))
     }
 
+    pub fn keyframe_at(&self, index: usize) -> Result<usize> {
+        let mut file = self.reader()?;
+        self.entry_point(&mut file, index)
+    }
+
     pub fn sparse_jobs(&self, wanted: &[usize]) -> Result<Vec<Job>> {
         let mut file = self.reader()?;
         let mut by_decode: Vec<usize> = wanted.to_vec();
