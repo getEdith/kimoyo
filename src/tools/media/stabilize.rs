@@ -539,6 +539,7 @@ fn video_stabilize(args: &Args) -> Result<Output> {
         codec: super::out_codec::Codec::H264,
         depth: 8,
         signal: clip.signal.limited(),
+        hdr_metadata: clip.hdr_metadata,
     };
     let segments = clip.run(&jobs, workers, &|index, frames: &mut Frames<'_>| {
         let mut next = || -> Result<Option<(usize, Picture)>> {

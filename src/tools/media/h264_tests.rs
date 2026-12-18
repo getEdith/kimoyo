@@ -150,7 +150,7 @@ fn write(
             WIDTH,
             HEIGHT,
             (super::out_codec::Codec::H264, avcc),
-            None,
+            Default::default(),
             mov,
         ),
         samples,

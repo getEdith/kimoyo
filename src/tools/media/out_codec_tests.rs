@@ -330,6 +330,7 @@ fn eight_bit_hevc_output_is_byte_identical_to_the_8_bit_path() {
         codec: Codec::Hevc,
         depth: 8,
         signal: super::videotoolbox::UNTAGGED,
+        hdr_metadata: super::picture_format::HdrMetadata::default(),
     };
     let color = clip.color;
     let shape = |picture: Picture| picture.limited(color).scaled(size.0, size.1);
@@ -390,7 +391,12 @@ fn hdr_planes(
 }
 
 #[cfg(target_os = "macos")]
-fn hdr_source(dir: &Path, name: &str, transfer: rav1e::color::TransferCharacteristics) -> PathBuf {
+fn hdr_source(
+    dir: &Path,
+    name: &str,
+    transfer: rav1e::color::TransferCharacteristics,
+    hdr: super::picture_format::HdrMetadata,
+) -> PathBuf {
     use super::mkv_writer::{Block, Kind, Payload, TrackSpec, write};
     use rav1e::color::{ColorDescription, ColorPrimaries, MatrixCoefficients, PixelRange};
     let size = (192, 108);
@@ -408,6 +414,7 @@ fn hdr_source(dir: &Path, name: &str, transfer: rav1e::color::TransferCharacteri
             width: size.0,
             height: size.1,
             colour: Some((9, transfer as u8, 9)),
+            hdr,
         },
         codec_id: "V_AV1",
         private: config,
@@ -508,7 +515,12 @@ fn hlg_and_pq_sources_stay_10_bit_hdr_through_hevc_and_prores() {
         ("hlg", TransferCharacteristics::HLG, 18u8, "arib-std-b67"),
         ("pq", TransferCharacteristics::SMPTE2084, 16u8, "smpte2084"),
     ] {
-        let input = hdr_source(dir.path(), name, transfer);
+        let input = hdr_source(
+            dir.path(),
+            name,
+            transfer,
+            super::picture_format::HdrMetadata::default(),
+        );
         let source = wide_frames(&input);
         assert_eq!(source.len(), 12, "{name}");
         let hevc = dir.path().join(format!("{name}.mp4"));
@@ -589,6 +601,7 @@ fn hdr_sources_narrow_to_8_bits_only_when_asked_or_for_h264() {
         dir.path(),
         "hlg",
         rav1e::color::TransferCharacteristics::HLG,
+        super::picture_format::HdrMetadata::default(),
     );
     let forced = dir.path().join("forced.mp4");
     let data = run(
@@ -616,4 +629,108 @@ fn hdr_sources_narrow_to_8_bits_only_when_asked_or_for_h264() {
         warning.contains("HLG") && warning.contains("8 bits"),
         "{warning}"
     );
+}
+
+#[cfg(target_os = "macos")]
+fn mastered() -> super::picture_format::HdrMetadata {
+    use super::picture_format::{ContentLight, HdrMetadata, MasteringDisplay};
+    HdrMetadata {
+        mastering: Some(MasteringDisplay {
+            primaries: [[13250, 34500], [7500, 3000], [34000, 16000]],
+            white_point: [15635, 16450],
+            max_luminance: 40_000_000,
+            min_luminance: 50,
+        }),
+        light: Some(ContentLight {
+            max_cll: 1100,
+            max_fall: 180,
+        }),
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn entry_box(path: &Path, kind: [u8; 4]) -> Option<Vec<u8>> {
+    let movie = super::mp4::read(path).unwrap();
+    let track = movie.tracks.iter().find(|track| track.is_video()).unwrap();
+    let entry = super::h264::sample_entry(track).unwrap();
+    super::h264::child_box(&entry[78..], kind).map(<[u8]>::to_vec)
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn pq_static_hdr_metadata_reaches_hevc_and_prores_output() {
+    use super::picture_format::{HdrMetadata, PictureFormat};
+    use rav1e::color::TransferCharacteristics;
+    let dir = tempfile::tempdir().unwrap();
+    let hdr = mastered();
+    let expected = json!({
+        "primaries": {
+            "red": [0.68, 0.32],
+            "green": [0.265, 0.69],
+            "blue": [0.15, 0.06],
+        },
+        "white_point": [0.3127, 0.329],
+        "max_luminance": 4000.0,
+        "min_luminance": 0.005,
+    });
+    let input = hdr_source(
+        dir.path(),
+        "mastered",
+        TransferCharacteristics::SMPTE2084,
+        hdr,
+    );
+    let plain = hdr_source(
+        dir.path(),
+        "plain",
+        TransferCharacteristics::SMPTE2084,
+        HdrMetadata::default(),
+    );
+    let source = &inspect(&input)["tracks"][0];
+    assert_eq!(source["mastering_display"], expected, "{source}");
+    assert_eq!(source["max_cll"], 1100, "{source}");
+    assert_eq!(source["max_fall"], 180, "{source}");
+    for (codec, file) in [("hevc", "hevc.mp4"), ("prores", "prores.mov")] {
+        let output = dir.path().join(file);
+        let data = run(
+            "video-converter",
+            json!({ "input": input, "codec": codec, "output": output }),
+        )
+        .unwrap()
+        .data;
+        assert_eq!(data["bit_depth"], 10, "{data}");
+        let report = inspect(&output);
+        let video = &report["tracks"][0];
+        assert_eq!(video["hdr"], "pq", "{codec}: {report}");
+        assert_eq!(video["mastering_display"], expected, "{codec}: {report}");
+        assert_eq!(video["max_cll"], 1100, "{codec}: {report}");
+        assert_eq!(video["max_fall"], 180, "{codec}: {report}");
+        let mastering = hdr.mastering.unwrap();
+        let light = hdr.light.unwrap();
+        assert_eq!(
+            entry_box(&output, *b"mdcv"),
+            Some(mastering.st2086().to_vec()),
+            "{codec}"
+        );
+        assert_eq!(
+            entry_box(&output, *b"clli"),
+            Some(light.bytes().to_vec()),
+            "{codec}"
+        );
+        let movie = super::mp4::read(&output).unwrap();
+        let track = movie.tracks.iter().find(|track| track.is_video()).unwrap();
+        assert_eq!(PictureFormat::of_track(&output, track).hdr_metadata, hdr);
+        let bare = dir.path().join(format!("plain-{file}"));
+        run(
+            "video-converter",
+            json!({ "input": plain, "codec": codec, "output": bare }),
+        )
+        .unwrap();
+        let video = &inspect(&bare)["tracks"][0];
+        assert_eq!(video["hdr"], "pq", "{codec}: {video}");
+        for key in ["mastering_display", "max_cll", "max_fall"] {
+            assert_eq!(video[key], Value::Null, "{codec} {key}: {video}");
+        }
+        assert_eq!(entry_box(&bare, *b"mdcv"), None, "{codec}");
+        assert_eq!(entry_box(&bare, *b"clli"), None, "{codec}");
+    }
 }

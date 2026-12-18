@@ -249,6 +249,7 @@ fn settings(args: &Args, clip: &Clip, size: (usize, usize), fps: f64) -> Result<
         codec: super::out_codec::Codec::H264,
         depth: 8,
         signal: clip.signal.limited(),
+        hdr_metadata: clip.hdr_metadata,
     })
 }
 

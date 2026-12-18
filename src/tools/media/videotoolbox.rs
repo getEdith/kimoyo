@@ -9,7 +9,9 @@ use std::ptr::{self, NonNull};
 use std::sync::Mutex;
 
 use anyhow::{Context as _, Result, anyhow};
-use objc2_core_foundation::{CFBoolean, CFDictionary, CFNumber, CFRetained, CFString, CFType};
+use objc2_core_foundation::{
+    CFBoolean, CFData, CFDictionary, CFNumber, CFRetained, CFString, CFType,
+};
 use objc2_core_media::{
     CMFormatDescription, CMSampleBuffer, CMTime, CMVideoCodecType,
     CMVideoFormatDescriptionGetH264ParameterSetAtIndex,
@@ -35,7 +37,9 @@ use objc2_core_video::{
 use objc2_video_toolbox::{
     VTCompressionSession, VTEncodeInfoFlags, VTSessionSetProperty,
     kVTCompressionPropertyKey_AllowFrameReordering, kVTCompressionPropertyKey_AverageBitRate,
-    kVTCompressionPropertyKey_ColorPrimaries, kVTCompressionPropertyKey_ExpectedFrameRate,
+    kVTCompressionPropertyKey_ColorPrimaries, kVTCompressionPropertyKey_ContentLightLevelInfo,
+    kVTCompressionPropertyKey_ExpectedFrameRate,
+    kVTCompressionPropertyKey_MasteringDisplayColorVolume,
     kVTCompressionPropertyKey_MaxKeyFrameInterval, kVTCompressionPropertyKey_ProfileLevel,
     kVTCompressionPropertyKey_Quality, kVTCompressionPropertyKey_RealTime,
     kVTCompressionPropertyKey_TransferFunction, kVTCompressionPropertyKey_YCbCrMatrix,
@@ -46,6 +50,7 @@ use objc2_video_toolbox::{
 
 use super::h264::{GOP_SECONDS, Picture, Segment, Settings, Signal, encoded_size};
 use super::out_codec::{Codec, ProRes};
+use super::picture_format::HdrMetadata;
 use super::wide_ops::Planar as _;
 use super::wide_picture::{Subsampling, WidePicture};
 
@@ -249,6 +254,7 @@ pub fn available(width: usize, height: usize) -> bool {
         codec: Codec::H264,
         depth: 8,
         signal: UNTAGGED,
+        hdr_metadata: HdrMetadata::default(),
     };
     Session::open(&settings).is_ok()
 }
@@ -266,6 +272,7 @@ pub fn support(codec: Codec, width: usize, height: usize) -> Result<()> {
         codec,
         depth: 8,
         signal: UNTAGGED,
+        hdr_metadata: HdrMetadata::default(),
     };
     Session::open(&settings).map(drop)
 }
@@ -430,6 +437,9 @@ impl Session {
         for (key, _, value) in &session.tags {
             session.set(key, value)?;
         }
+        if codec != Codec::H264 {
+            session.describe_hdr(settings.hdr_metadata)?;
+        }
         check(
             unsafe { session.compressor.prepare_to_encode_frames() },
             "prepare to encode",
@@ -472,6 +482,22 @@ impl Session {
             self.set(
                 unsafe { kVTCompressionPropertyKey_Quality },
                 &CFNumber::new_f32(quality(settings.qp)),
+            )?;
+        }
+        Ok(())
+    }
+
+    fn describe_hdr(&self, hdr: HdrMetadata) -> Result<()> {
+        if let Some(mastering) = hdr.mastering {
+            self.set(
+                unsafe { kVTCompressionPropertyKey_MasteringDisplayColorVolume },
+                &CFData::from_bytes(&mastering.st2086()),
+            )?;
+        }
+        if let Some(light) = hdr.light {
+            self.set(
+                unsafe { kVTCompressionPropertyKey_ContentLightLevelInfo },
+                &CFData::from_bytes(&light.bytes()),
             )?;
         }
         Ok(())

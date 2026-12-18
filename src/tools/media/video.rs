@@ -47,7 +47,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "video-inspector",
             Category::Media,
-            "Show a video's (MP4, MOV, MKV, WebM, AVI, MPEG-TS, MPEG-PS) duration, tracks, codecs, resolution, frame rate (also as a fraction), bitrate, rotation, creation time, pixel format, bit depth, chroma subsampling, colour primaries, transfer, matrix, range and HDR; audio-only files are read from their headers without decoding",
+            "Show a video's (MP4, MOV, MKV, WebM, AVI, MPEG-TS, MPEG-PS) duration, tracks, codecs, resolution, frame rate (also as a fraction), bitrate, rotation, creation time, pixel format, bit depth, chroma subsampling, colour primaries, transfer, matrix, range, HDR and its mastering display and light levels; audio-only files are read from their headers without decoding",
             params![INSPECTED_MEDIA],
             video_inspector,
         )

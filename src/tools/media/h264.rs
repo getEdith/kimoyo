@@ -12,7 +12,7 @@ use super::h264_decoder::nal::{
 };
 use super::h264_encoder::{Encoder, EncoderConfig, Preset};
 use super::media_reader::MediaReader;
-use super::picture_format::PictureFormat;
+use super::picture_format::{HdrMetadata, PictureFormat};
 use super::wide_ops::Component;
 use super::wide_picture::{Delivered, Depth, Image, Images, Subsampling, WidePicture, eight};
 use anyhow::{Context, Result, anyhow};
@@ -727,6 +727,7 @@ pub struct Clip {
     decode_bytes: usize,
     profile: String,
     pub signal: Signal,
+    pub hdr_metadata: HdrMetadata,
     pub pts: Vec<f64>,
     pub order: Vec<usize>,
     pub end: f64,
@@ -1899,6 +1900,7 @@ impl Clip {
             decode_bytes: opened.decode_bytes,
             profile: opened.profile,
             signal: opened.signal,
+            hdr_metadata: PictureFormat::of_track(path, video).hdr_metadata,
             color: opened.color,
             pts,
             order,
@@ -2462,6 +2464,8 @@ pub struct Settings {
     pub depth: u8,
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     pub signal: Signal,
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    pub hdr_metadata: HdrMetadata,
 }
 
 pub struct Segment {
@@ -2716,7 +2720,7 @@ pub fn video_trak(
     width: usize,
     height: usize,
     (codec, config): (Codec, Vec<u8>),
-    colr: Option<Vec<u8>>,
+    (colr, hdr): (Option<Vec<u8>>, HdrMetadata),
     mov: bool,
 ) -> Node {
     let identity = mp4::matrix_bytes(&[0x0001_0000, 0, 0, 0, 0x0001_0000, 0, 0, 0, 0x4000_0000]);
@@ -2760,6 +2764,9 @@ pub fn video_trak(
     }
     if let Some(colr) = colr {
         entry.extend_from_slice(&leaf(*b"colr", colr));
+    }
+    for (kind, payload) in hdr.mp4_boxes() {
+        entry.extend_from_slice(&leaf(kind, payload));
     }
     entry.extend_from_slice(&leaf(
         *b"pasp",
@@ -3076,13 +3083,16 @@ pub fn write_timed(
             size.0,
             size.1,
             (first.codec, config),
-            colr_box(clip.signal.limited(), mov).or_else(|| {
-                first
-                    .codec
-                    .is_prores()
-                    .then(|| colr_box(BT709, mov))
-                    .flatten()
-            }),
+            (
+                colr_box(clip.signal.limited(), mov).or_else(|| {
+                    first
+                        .codec
+                        .is_prores()
+                        .then(|| colr_box(BT709, mov))
+                        .flatten()
+                }),
+                clip.hdr_metadata,
+            ),
             mov,
         ),
         samples,
