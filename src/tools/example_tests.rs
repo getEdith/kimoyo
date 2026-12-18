@@ -185,6 +185,13 @@ impl Fixtures {
             "wav" => tone(&path, 2, &[(440.0, 1.0), (0.0, 0.6), (440.0, 1.0)]),
             "wav2" => tone(&path, 1, &[(660.0, 1.0)]),
             "h264" => crate::tools::media::h264_fixture(&path),
+            "hevc" => drop(
+                fs::copy(
+                    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tiny-hevc.mp4"),
+                    &path,
+                )
+                .unwrap(),
+            ),
             "srt" => fs::write(
                 &path,
                 "1\n00:00:00,200 --> 00:00:01,000\nHello there\n\n2\n00:00:01,400 --> 00:00:02,200\nSecond line\n",

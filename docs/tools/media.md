@@ -39,7 +39,7 @@
 - [`video-add-audio`](#video-add-audio): Put an audio file on a video, replacing its sound or mixed with it; the picture is copied
 - [`video-adjust`](#video-adjust): Change a video's brightness, contrast, saturation and gamma, and re-encode it as H.264
 - [`video-compress`](#video-compress): Shrink a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263, Theora, Apple Animation, PNG, Ut Video, Cinepak, Microsoft Video 1 or Microsoft RLE) by re-encoding it as H.264, or HEVC on macOS, at a lower quality or bitrate, optionally at a smaller size
-- [`video-concat`](#video-concat): Join videos end to end losslessly into MP4 or MOV; every file must share the same codecs and encoding settings
+- [`video-concat`](#video-concat): Join videos end to end into MP4 or MOV: losslessly when every file shares the same codecs and encoding settings, or re-encoded to H.264 and AAC so any clips fit together
 - [`video-converter`](#video-converter): Convert a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263, Theora, Apple Animation, PNG, Ut Video, Cinepak, Microsoft Video 1 or Microsoft RLE in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS, MPEG-PS, Ogg or raw DV) to H.264 MP4 or MOV (copying the audio losslessly, or re-encoding it to AAC when an MP4 cannot hold it), HEVC MP4 or MOV and ProRes MOV on macOS, AV1 WebM with Opus sound, H.264 or AV1 MKV, or an animated GIF or WebP
 - [`video-crop`](#video-crop): Crop a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263, Theora, Apple Animation, PNG, Ut Video, Cinepak, Microsoft Video 1 or Microsoft RLE) to a rectangle or an aspect ratio (1:1, 9:16, 4:5, 16:9) and re-encode it as H.264 MP4
 - [`video-denoise`](#video-denoise): Clean up grain and sensor noise in a video with a spatial and temporal denoiser that keeps edges, and re-encode it as H.264
@@ -53,14 +53,14 @@
 - [`video-repair`](#video-repair): Repair an MP4 or MOV recording that will not open because it was cut off by a crash, a full disk or a dropped connection: copies every complete frame into a new MP4 or MOV, rebuilding a missing index from the H.264 or HEVC video and AAC sound, without re-encoding
 - [`video-resize`](#video-resize): Scale a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263, Theora, Apple Animation, PNG, Ut Video, Cinepak, Microsoft Video 1 or Microsoft RLE) to a new width, height or percentage and re-encode it as H.264 MP4
 - [`video-reverse`](#video-reverse): Play a video backwards, re-encoded to H.264 MP4, with its sound reversed too
-- [`video-rotate`](#video-rotate): Rotate or mirror a video losslessly by setting its display matrix (MP4 or MOV output)
-- [`video-speed`](#video-speed): Speed up or slow down a video by rescaling its timestamps (MP4 or MOV output); the audio is time-stretched with its pitch kept
+- [`video-rotate`](#video-rotate): Rotate or mirror a video (MP4 or MOV output): losslessly by setting its display matrix, or by turning the pixels themselves and re-encoding as H.264
+- [`video-speed`](#video-speed): Speed up or slow down a video (MP4 or MOV output) by rescaling its timestamps, re-encoding only when the frame rate would pass `max_fps` or `upright` is set; the audio is time-stretched with its pitch kept
 - [`video-split`](#video-split): Split a video into parts of a fixed length or a set number of parts, losslessly into MP4 or MOV
 - [`video-stabilize`](#video-stabilize): Smooth out shaky handheld video: measures the camera's motion, smooths its path and moves each frame back onto it, like FFmpeg's deshake and vidstab
 - [`video-subtitles`](#video-subtitles): Burn SRT or WebVTT captions into a video's picture, or add them as a soft mov\_text subtitle track
 - [`video-thumbnails`](#video-thumbnails): Make a contact sheet: a grid of evenly spaced frames from a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263, Theora, Apple Animation, PNG, Ut Video, Cinepak, Microsoft Video 1 or Microsoft RLE), with their times
 - [`video-to-gif`](#video-to-gif): Turn a clip of a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263, Theora, Apple Animation, PNG, Ut Video, Cinepak, Microsoft Video 1 or Microsoft RLE) into an animated GIF with an optimized palette, dithering and frame differencing
-- [`video-trim`](#video-trim): Cut a clip out of a video (MP4, MOV, MKV, WebM, AVI) losslessly into MP4 or MOV, without re-encoding
+- [`video-trim`](#video-trim): Cut a clip out of a video (MP4, MOV, MKV, WebM, AVI) into MP4 or MOV, losslessly without re-encoding, or re-encoded upright with even dimensions
 - [`video-volume`](#video-volume): Make a video's sound louder or quieter; the picture is copied and the audio re-encoded to AAC
 - [`video-watermark`](#video-watermark): Burn a text or image watermark into every frame of a video
 
@@ -1807,12 +1807,18 @@ Aliases: `compress-video`, `video-compressor`, `reduce-video-size`, `mp4-compres
 
 ## video-concat
 
-Join videos end to end losslessly into MP4 or MOV; every file must share the same codecs and encoding settings
+Join videos end to end into MP4 or MOV: losslessly when every file shares the same codecs and encoding settings, or re-encoded to H.264 and AAC so any clips fit together
 
 Join two clips:
 
 ```bash
 kimoyo video-concat clip.mov clip.mov -o out/joined.mov
+```
+
+Re-encode clips into one:
+
+```bash
+kimoyo video-concat clip.mp4 clip.mp4 --mode reencode -o out/merged.mp4
 ```
 
 Over MCP (`run_tool`):
@@ -1833,6 +1839,7 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `input` | 2 to 100 paths to existing files | yes |  | Videos to join, in order |
+| `mode` | one of: copy, reencode | no | `copy` | copy joins without re-encoding and needs identical encoding settings; reencode scales and pads every clip upright to the first clip's size (rounded down to even), keeping its shape, and cuts or pads each clip's sound with silence to the length of its picture |
 | `output` | output path | no |  | Output video file, or a folder |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -1868,6 +1875,12 @@ To animated WebP:
 kimoyo video-converter clip.mp4 --format webp --width 96 --fps 5 -o out/clip.webp
 ```
 
+Keep HEVC as HEVC:
+
+```bash
+kimoyo video-converter clip-hevc.mp4 --format mp4 -o out/kept.mp4
+```
+
 Over MCP (`run_tool`):
 
 ```json
@@ -1884,7 +1897,7 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263, Theora, Apple Animation, PNG, Ut Video, Cinepak, Microsoft Video 1 or Microsoft RLE) in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS, MPEG-PS, Ogg or raw DV |
 | `format` | one of: mp4, mov, webm, mkv, gif, webp | no |  | Output format (default: from the output name, else mp4, or mov for ProRes) |
-| `codec` | one of: auto, h264, av1, hevc, prores | no | `auto` | Video codec: auto picks AV1 for WebM and H.264 otherwise; av1 also works for MKV; hevc (MP4 or MOV) and prores (MOV) are encoded by Apple's VideoToolbox and work only on macOS |
+| `codec` | one of: auto, h264, av1, hevc, prores | no | `auto` | Video codec: auto picks AV1 for WebM; for MP4 and MOV it keeps an HEVC source as HEVC, copying the stream when it can and otherwise re-encoding it through VideoToolbox on macOS (H.264 elsewhere, noted in the result), and picks H.264 for everything else; av1 also works for MKV; hevc (MP4 or MOV) and prores (MOV) are encoded by Apple's VideoToolbox and work only on macOS |
 | `prores_profile` | one of: 422-proxy, 422-lt, 422, 422-hq, 4444 | no |  | ProRes flavour with `codec` prores (default 422-hq) |
 | `quality` | one of: best, high, medium, low | no | `high` | Picture quality; higher keeps more detail and makes larger files |
 | `speed` | one of: fast, balanced, quality, hardware | no | `balanced` | Encoder effort: fast, balanced, quality (slowest, smallest files), or hardware (the GPU video encoder on macOS: much faster, larger files; other systems use balanced) |
@@ -2386,7 +2399,7 @@ Aliases: `reverse-video`, `rewind-video`.
 
 ## video-rotate
 
-Rotate or mirror a video losslessly by setting its display matrix (MP4 or MOV output)
+Rotate or mirror a video (MP4 or MOV output): losslessly by setting its display matrix, or by turning the pixels themselves and re-encoding as H.264
 
 Rotate 90 degrees clockwise:
 
@@ -2398,6 +2411,12 @@ Mirror horizontally:
 
 ```bash
 kimoyo video-rotate clip.mov --rotate 0 --flip horizontal -o out/mirrored.mov
+```
+
+Turn the pixels a quarter turn:
+
+```bash
+kimoyo video-rotate clip.mp4 --rotate 90 --mode pixels -o out/turned.mp4
 ```
 
 Over MCP (`run_tool`):
@@ -2419,6 +2438,7 @@ Over MCP (`run_tool`):
 | `rotate` | one of: 0, 90, 180, 270 | no | `90` | Clockwise rotation in degrees |
 | `flip` | one of: none, horizontal, vertical | no | `none` | Mirror the picture |
 | `absolute` | boolean | no | `false` | Replace the current orientation instead of adding to it |
+| `mode` | one of: metadata, pixels | no | `metadata` | metadata sets the display matrix without re-encoding; pixels turns the picture itself, applying any rotation the file already has, and re-encodes it as H.264 with even dimensions and rotation 0 |
 | `output` | output path | no |  | Output video file, or a folder |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -2428,7 +2448,7 @@ Aliases: `rotate-video`, `flip-video`, `mirror-video`.
 
 ## video-speed
 
-Speed up or slow down a video by rescaling its timestamps (MP4 or MOV output); the audio is time-stretched with its pitch kept
+Speed up or slow down a video (MP4 or MOV output) by rescaling its timestamps, re-encoding only when the frame rate would pass `max_fps` or `upright` is set; the audio is time-stretched with its pitch kept
 
 Twice as fast without sound:
 
@@ -2440,6 +2460,12 @@ Half speed, pitch kept:
 
 ```bash
 kimoyo video-speed clip.mov --speed 0.5 -o out/slow.mov
+```
+
+Four times as fast at 60 fps at most:
+
+```bash
+kimoyo video-speed clip.mp4 --speed 4 --audio drop -o out/quick.mp4
 ```
 
 Over MCP (`run_tool`):
@@ -2461,6 +2487,8 @@ Over MCP (`run_tool`):
 | `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM, AVI, MPEG-TS or MPEG-PS |
 | `speed` | number, 0.25 to 4 | yes |  | Speed factor; 2 is twice as fast |
 | `audio` | one of: keep, drop | no | `keep` | keep time-stretches the soundtrack (pitch kept) into 16-bit PCM in a .mov file; drop removes it |
+| `max_fps` | number, 1 to 240 | no | `60` | Highest output frame rate; a speed-up that would pass it re-encodes the video as H.264 at this rate, keeping evenly spaced frames |
+| `upright` | boolean | no | `false` | Re-encode the video as H.264 with any rotation or mirroring applied to the pixels and the size rounded down to even numbers, so it plays upright with rotation 0 |
 | `output` | output path | no |  | Output video file, or a folder |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -2694,7 +2722,7 @@ Aliases: `mp4-to-gif`, `mov-to-gif`, `gif-from-video`.
 
 ## video-trim
 
-Cut a clip out of a video (MP4, MOV, MKV, WebM, AVI) losslessly into MP4 or MOV, without re-encoding
+Cut a clip out of a video (MP4, MOV, MKV, WebM, AVI) into MP4 or MOV, losslessly without re-encoding, or re-encoded upright with even dimensions
 
 Cut from 1.5 s to 2.5 s:
 
@@ -2706,6 +2734,12 @@ Start on the previous keyframe:
 
 ```bash
 kimoyo video-trim clip.mov --start 1.5 --duration 1 --start-mode keyframe -o out/keyframe.mov
+```
+
+Cut upright with even dimensions:
+
+```bash
+kimoyo video-trim clip.mp4 --start 0.4 --end 1.4 --upright -o out/upright.mp4
 ```
 
 Over MCP (`run_tool`):
@@ -2729,6 +2763,7 @@ Over MCP (`run_tool`):
 | `end` | number, 0.001 to 86400 | no |  | End time in seconds; defaults to the end |
 | `duration` | number, 0.001 to 86400 | no |  | Length to keep in seconds, instead of `end` |
 | `start_mode` | one of: exact, keyframe | no | `exact` | exact starts at `start` using an edit list (frames back to the previous keyframe are stored but hidden, and the result reports them); keyframe moves the start back to that keyframe |
+| `upright` | boolean | no | `false` | Re-encode the video as H.264 with any rotation or mirroring applied to the pixels and the size rounded down to even numbers, so it plays upright with rotation 0 |
 | `output` | output path | no |  | Output video file, or a folder |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 

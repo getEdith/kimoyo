@@ -43,14 +43,14 @@ pub struct Orient {
 }
 
 impl Orient {
-    const IDENTITY: Self = Self {
+    pub const IDENTITY: Self = Self {
         a: 1,
         b: 0,
         c: 0,
         d: 1,
     };
 
-    fn from_matrix(matrix: &[i32; 9]) -> Self {
+    pub fn from_matrix(matrix: &[i32; 9]) -> Self {
         let orient = Self {
             a: i64::from(matrix[0].signum()),
             b: i64::from(matrix[1].signum()),
@@ -390,7 +390,7 @@ impl Picture {
         })
     }
 
-    fn oriented(self, orient: Orient) -> Self {
+    pub fn oriented(self, orient: Orient) -> Self {
         if orient == Orient::IDENTITY {
             return self;
         }
@@ -2774,9 +2774,23 @@ pub fn write_movie(
     target: &Path,
     mov: bool,
 ) -> Result<Written> {
-    write_timed(clip, segments, size, audio, target, mov, &|index| {
-        (clip.pts[index], clip.sample_seconds(index))
-    })
+    write_timed(
+        clip,
+        segments,
+        size,
+        audio,
+        target,
+        mov,
+        &Timing {
+            timescale: None,
+            at: &|index| (clip.pts[index], clip.sample_seconds(index)),
+        },
+    )
+}
+
+pub struct Timing<'a> {
+    pub timescale: Option<u32>,
+    pub at: &'a (dyn Fn(usize) -> (f64, f64) + Sync),
 }
 
 fn out_track_id(track: &OutTrack) -> Option<u32> {
@@ -2837,8 +2851,10 @@ pub fn write_timed(
     audio: Vec<OutTrack>,
     target: &Path,
     mov: bool,
-    timing: &dyn Fn(usize) -> (f64, f64),
+    timing: &Timing<'_>,
 ) -> Result<Written> {
+    let timescale_override = timing.timescale;
+    let timing = timing.at;
     let size = encoded_size(size.0, size.1);
     let first = segments
         .iter()
@@ -2865,11 +2881,12 @@ pub fn write_timed(
         Codec::ProRes(_) => Vec::new(),
     };
     let source = clip.video();
-    let timescale = if (600..=1_000_000).contains(&source.timescale) {
-        source.timescale
-    } else {
-        90_000
-    };
+    let timescale =
+        timescale_override.unwrap_or(if (600..=1_000_000).contains(&source.timescale) {
+            source.timescale
+        } else {
+            90_000
+        });
     let mut entries: Vec<(f64, u32, bool, u64)> = Vec::new();
     for (part, segment) in segments.iter().enumerate() {
         let mut offset = 0u64;

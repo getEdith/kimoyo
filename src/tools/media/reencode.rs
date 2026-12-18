@@ -183,7 +183,7 @@ pub fn tools() -> Vec<Tool> {
             params![
                 VIDEO,
                 choice("format", "Output format (default: from the output name, else mp4, or mov for ProRes)", &["mp4", "mov", "webm", "mkv", "gif", "webp"]).optional(),
-                choice("codec", "Video codec: auto picks AV1 for WebM and H.264 otherwise; av1 also works for MKV; hevc (MP4 or MOV) and prores (MOV) are encoded by Apple's VideoToolbox and work only on macOS", &["auto", "h264", "av1", "hevc", "prores"]).default("auto"),
+                choice("codec", "Video codec: auto picks AV1 for WebM; for MP4 and MOV it keeps an HEVC source as HEVC, copying the stream when it can and otherwise re-encoding it through VideoToolbox on macOS (H.264 elsewhere, noted in the result), and picks H.264 for everything else; av1 also works for MKV; hevc (MP4 or MOV) and prores (MOV) are encoded by Apple's VideoToolbox and work only on macOS", &["auto", "h264", "av1", "hevc", "prores"]).default("auto"),
                 choice("prores_profile", "ProRes flavour with `codec` prores (default 422-hq)", PRORES_PROFILES).optional(),
                 QUALITY,
                 SPEED,
@@ -199,6 +199,7 @@ pub fn tools() -> Vec<Tool> {
             example("To QuickTime MOV", r##"{"input":"{h264}","format":"mov","speed":"fast","output":"{out}/converted.mov"}"##).expect("container: mov"),
             example("To AV1 WebM", r##"{"input":"{h264}","format":"webm","speed":"fast","output":"{out}/clip.webm"}"##).expect("video_codec: AV1 Main"),
             example("To animated WebP", r##"{"input":"{h264}","format":"webp","width":96,"fps":5,"output":"{out}/clip.webp"}"##).expect("frames: 13"),
+            example("Keep HEVC as HEVC", r##"{"input":"{hevc}","format":"mp4","output":"{out}/kept.mp4"}"##).expect("video_codec: HEVC"),
         ])
         .writes()
         .aliases(aliases![
@@ -885,6 +886,129 @@ fn video_compress(args: &Args) -> Result<Output> {
     )
 }
 
+fn copyable_hevc(args: &Args, clip: &Clip, format: &str) -> Result<bool> {
+    let video = clip.video();
+    if &video.codec != b"hvc1" || !(video.copyable || video.scattered.is_some()) {
+        return Ok(false);
+    }
+    let sound: Vec<&super::mp4::Track> = clip
+        .movie
+        .tracks
+        .iter()
+        .filter(|track| track.is_audio() && !track.samples.is_empty())
+        .collect();
+    if sound.is_empty() {
+        return Ok(true);
+    }
+    let fits = |track: &&super::mp4::Track| {
+        (track.copyable || track.scattered.is_some())
+            && (format == "mov"
+                || (h264::mp4_audio(track)
+                    && super::mp4::sound_entry(track).is_none_or(|entry| {
+                        entry.version == 0
+                            || (&track.codec == b"mp4a" && entry.decoder_config().is_some())
+                    })))
+    };
+    Ok(args.str("audio")? == "keep" && sound.iter().all(fits))
+}
+
+fn keep_hevc(args: &Args, clip: &Clip, format: &str) -> Result<Option<Output>> {
+    if !matches!(&clip.video().codec, b"hvc1" | b"hev1") {
+        return Ok(None);
+    }
+    if copyable_hevc(args, clip, format)? {
+        check_output_ext(args, &VIDEO_OUTS)?;
+        let ext = if format == "m4v" { "m4v" } else { format };
+        let target = output::target(args, Some(&clip.path), "video", "converted", ext);
+        if same_file(&clip.path, &target) || target == clip.path {
+            return Err(invalid("`output` must not be the input file"));
+        }
+        let mov = format == "mov";
+        let rewritten: Vec<(Vec<u8>, Vec<u8>)> = clip
+            .movie
+            .tracks
+            .iter()
+            .filter(|track| track.is_audio() && !mov)
+            .filter_map(|track| {
+                let entry = super::mp4::sound_entry(track).filter(|entry| entry.version != 0)?;
+                Some((
+                    super::video::stsd_of(track)?.to_vec(),
+                    entry.iso_stsd(track.codec),
+                ))
+            })
+            .collect();
+        let (tracks, _) = super::remux::copy_into(&clip.path, &clip.movie, &target, mov, &|out| {
+            if let Some(node) = out.node.find_mut(&[b"mdia", b"minf", b"stbl", b"stsd"]) {
+                if let Some((_, iso)) = rewritten
+                    .iter()
+                    .find(|(quicktime, _)| *quicktime == node.payload)
+                {
+                    node.payload.clone_from(iso);
+                }
+            }
+        })?;
+        let input_bytes = fs::metadata(&clip.path).map_or(0, |meta| meta.len());
+        let output_bytes = fs::metadata(&target).map_or(0, |meta| meta.len());
+        return Ok(Some(Output::written(
+            &[target],
+            json!({
+                "width": clip.width,
+                "height": clip.height,
+                "frames": clip.order.len(),
+                "duration": (clip.duration() * 1000.0).round() / 1000.0,
+                "fps": (clip.fps() * 1000.0).round() / 1000.0,
+                "video_codec": "HEVC",
+                "video_encoder": "copy",
+                "codec_choice": "kept HEVC by copying the stream",
+                "container": ext,
+                "audio": if tracks.len() > 1 { "copied" } else { "none" },
+                "source": format!("{}x{} {}", clip.width, clip.height, clip.profile()),
+                "input_bytes": input_bytes,
+                "output_bytes": output_bytes,
+                "re_encoded": false,
+            }),
+        )));
+    }
+    let (width, height) = ((clip.width & !1).max(2), (clip.height & !1).max(2));
+    let hevc = Codec::Hevc.require(width, height).is_ok();
+    let chosen = if hevc {
+        args.with("codec", json!("hevc"))
+    } else {
+        args.clone()
+    };
+    let geometry = Geometry {
+        crop: None,
+        pad: None,
+        fade: None,
+        tone: None,
+        captions: None,
+        denoise: None,
+        width,
+        height,
+        overlay: None,
+    };
+    let qp = qp_of(args.str("quality")?);
+    let (path, mut extra) = reencode(&chosen, clip, &geometry, "converted", (qp, 0), format)?;
+    if let Some(map) = extra.as_object_mut() {
+        let choice = if hevc {
+            "kept HEVC by re-encoding through VideoToolbox"
+        } else {
+            "H.264, because this system cannot encode HEVC"
+        };
+        drop(map.insert("codec_choice".to_owned(), json!(choice)));
+        if !hevc {
+            drop(map.insert(
+                "warnings".to_owned(),
+                json!([format!(
+                    "the source is HEVC, which cannot be copied here and can be encoded only on macOS through VideoToolbox, so the video was re-encoded as H.264 on {}",
+                    std::env::consts::OS
+                )]),
+            ));
+        }
+    }
+    Ok(Some(Output::written(&[path], extra)))
+}
+
 fn video_converter(args: &Args) -> Result<Output> {
     let input = args.path("input")?;
     let clip = Clip::open(&input)?;
@@ -933,6 +1057,11 @@ fn video_converter(args: &Args) -> Result<Output> {
         "webm" | "mkv" => finish(super::matroska_out::convert(args, &clip, &format)),
         "mp4" | "mov" | "m4v" => {
             super::matroska_out::video_codec(args, &format)?;
+            if args.str("codec")? == "auto" {
+                if let Some(output) = keep_hevc(args, &clip, &format)? {
+                    return Ok(output);
+                }
+            }
             let geometry = Geometry {
                 crop: None,
                 pad: None,

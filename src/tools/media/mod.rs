@@ -82,6 +82,7 @@ mod picture_format;
 mod planar;
 #[cfg(test)]
 mod probe_tests;
+mod recode;
 mod reencode;
 mod remux;
 mod repair;
@@ -96,6 +97,8 @@ mod sequence;
 mod slideshow;
 mod soundtrack;
 mod stabilize;
+#[cfg(test)]
+mod studio_tests;
 mod synth;
 mod tags;
 #[cfg(test)]

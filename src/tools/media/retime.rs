@@ -455,9 +455,18 @@ fn video_fps(args: &Args) -> Result<Output> {
         Vec::new()
     };
     let step = 1.0 / rate;
-    let written = write_timed(&clip, &segments, size, audio, &path, mov, &|slot| {
-        (start + slot as f64 * step, step)
-    })?;
+    let written = write_timed(
+        &clip,
+        &segments,
+        size,
+        audio,
+        &path,
+        mov,
+        &h264::Timing {
+            timescale: None,
+            at: &|slot| (start + slot as f64 * step, step),
+        },
+    )?;
     drop(parts);
     Ok(Output::written(
         &[path],
