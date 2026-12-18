@@ -1,5 +1,5 @@
 use std::fs::{self, File};
-use std::io::{BufWriter, Seek as _, SeekFrom, Write as _};
+use std::io::{BufWriter, Read as _, Seek as _, SeekFrom, Write as _};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, anyhow};
@@ -454,6 +454,27 @@ impl AiffSink {
     }
 }
 
+fn set_channel_mask(path: &Path, channels: usize) -> Result<()> {
+    let Some(mask) = super::channel_order::wave_mask(channels) else {
+        return Ok(());
+    };
+    let failed = || format!("failed to write the channel layout of {}", path.display());
+    let mut file = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(path)
+        .with_context(failed)?;
+    let mut header = [0u8; 40];
+    if file.read_exact(&mut header).is_err()
+        || &header[12..16] != b"fmt "
+        || header[20..22] != [0xFE, 0xFF]
+    {
+        return Ok(());
+    }
+    file.seek(SeekFrom::Start(40)).with_context(failed)?;
+    file.write_all(&mask.to_le_bytes()).with_context(failed)
+}
+
 enum Sink {
     Wav(hound::WavWriter<BufWriter<File>>),
     Flac(Box<FlacSink>),
@@ -706,6 +727,7 @@ impl Writer {
             Some(Sink::Wav(wav)) => {
                 wav.finalize()
                     .with_context(|| format!("failed to finish {}", self.path.display()))?;
+                set_channel_mask(&self.path, self.channels)?;
             }
             Some(Sink::Flac(flac)) => flac.finish()?,
             Some(Sink::Aiff(aiff)) => aiff.finish()?,

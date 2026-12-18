@@ -68,9 +68,13 @@ impl AlacSink {
     }
 
     pub fn push(&mut self, samples: &[i32]) -> Result<()> {
-        for &sample in samples {
-            self.pending
-                .extend_from_slice(&(sample.clamp(-32_768, 32_767) as i16).to_le_bytes());
+        let order = super::channel_order::alac_from_wave(self.channels);
+        for frame in samples.chunks_exact(self.channels) {
+            for index in 0..self.channels {
+                let sample = frame[order.map_or(index, |order| order[index])];
+                self.pending
+                    .extend_from_slice(&(sample.clamp(-32_768, 32_767) as i16).to_le_bytes());
+            }
             if self.pending.len() == self.packet_bytes() {
                 self.encode(self.packet_bytes())?;
             }

@@ -9,6 +9,7 @@ mod av1_encoder;
 mod avi;
 mod avi_movie;
 mod captions;
+mod channel_order;
 mod codec_table;
 #[cfg(test)]
 mod codec_tests;

@@ -155,7 +155,7 @@ The output format comes from `--format` (`wav`, `flac`, `aiff`, `alac`, `mp3`, `
 
 [`audio-peaks`](tools/media.md#audio-peaks) reads any of these and gives the waveform as numbers instead of an image: the min, max and optional RMS of each bin, as JSON or a little-endian `f32` or `i16` file.
 
-Not supported: decoding WMA, Musepack, hybrid WavPack and the other formats in the last row of the decoding table. MP3 holds at most 2 channels, AAC at most 6, and Opus and ALAC at most 8. FLAC and AIFF cannot hold 32-bit float samples, and ALAC output is 16-bit only. Writing CAF is not supported.
+Not supported: decoding WMA, Musepack, hybrid WavPack and the other formats in the last row of the decoding table. MP3 holds at most 2 channels, AAC 1 to 6 channels or 7.1 (8 channels), and Opus and ALAC at most 8. Surround audio keeps the standard WAVE channel order (front left, front right, centre, LFE, back left, back right, side left, side right) and each format's own speaker order on disk; ALAC stores 7.1 as its 8-channel layout, which other tools label 7.1(wide). FLAC and AIFF cannot hold 32-bit float samples, and ALAC output is 16-bit only. Writing CAF is not supported.
 
 ## Video
 
