@@ -158,8 +158,12 @@ fn rejects_bad_arguments_with_exit_code_two() {
     std::fs::write(&bogus, b"this is not audio").unwrap();
     let (code, _, err) = run(&["audio-inspector", text(&bogus)]);
     assert_eq!(code, 3, "{err}");
-    let (code, _, err) = run(&["video-inspector", text(&input)]);
+    let (code, _, err) = run(&["video-inspector", text(&bogus)]);
     assert_eq!(code, 3, "{err}");
+    let (code, out, err) = run(&["video-inspector", text(&input), "--json"]);
+    assert_eq!(code, 0, "{err}");
+    let value: Value = serde_json::from_str(&out).unwrap();
+    assert!(value["audio_codec"].is_string(), "{out}");
     let (code, _, err) = run(&[
         "audio-converter",
         text(&input),
