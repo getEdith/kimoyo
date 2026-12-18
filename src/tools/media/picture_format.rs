@@ -694,7 +694,29 @@ impl PictureFormat {
             hdr_metadata: HdrMetadata::from_sample_entry(children),
             ..config(*b"colr").map_or_else(Self::default, Self::from_colr)
         };
-        let coded = match &track.codec {
+        let format = declared
+            .or(Self::coded(path, track))
+            .or(track.container_format.unwrap_or_default());
+        if format.hdr_metadata.is_complete() || format.hdr().is_none() {
+            return format;
+        }
+        let sampled = match &track.codec {
+            b"hvc1" | b"hev1" => Self::from_hevc_sample(&first_sample(path, track)).hdr_metadata,
+            b"av01" => HdrMetadata::from_av1_obus(&first_sample(path, track)),
+            _ => HdrMetadata::default(),
+        };
+        Self {
+            hdr_metadata: format.hdr_metadata.or(sampled),
+            ..format
+        }
+    }
+
+    pub fn coded(path: &Path, track: &Track) -> Self {
+        let children = super::h264::sample_entry(track)
+            .and_then(|entry| entry.get(78..))
+            .unwrap_or_default();
+        let config = |kind: [u8; 4]| super::h264::child_box(children, kind);
+        match &track.codec {
             b"avc1" | b"avc3" => config(*b"avcC")
                 .map(Self::from_avcc)
                 .filter(|format| *format != Self::default())
@@ -725,22 +747,67 @@ impl PictureFormat {
                 Self::from_mpeg_video(&first_sample(path, track))
             }
             codec => Self::from_fourcc(*codec),
-        };
-        let format = declared
-            .or(coded)
-            .or(track.container_format.unwrap_or_default());
-        if format.hdr_metadata.is_complete() || format.hdr().is_none() {
-            return format;
         }
-        let sampled = match &track.codec {
-            b"hvc1" | b"hev1" => Self::from_hevc_sample(&first_sample(path, track)).hdr_metadata,
-            b"av01" => HdrMetadata::from_av1_obus(&first_sample(path, track)),
-            _ => HdrMetadata::default(),
+    }
+
+    fn signal(&self) -> [Option<u8>; 4] {
+        [
+            self.primaries,
+            self.transfer,
+            self.matrix,
+            self.full_range.map(u8::from),
+        ]
+    }
+
+    fn signal_text(&self) -> String {
+        let name = |code: Option<u8>, names: fn(u8) -> Option<&'static str>| {
+            code.and_then(names).unwrap_or("unspecified")
         };
-        Self {
-            hdr_metadata: format.hdr_metadata.or(sampled),
-            ..format
+        let range = match self.full_range {
+            Some(true) => "pc",
+            Some(false) => "tv",
+            None => "unspecified",
+        };
+        format!(
+            "primaries {}, transfer {}, matrix {}, range {}",
+            name(self.primaries, primaries_name),
+            name(self.transfer, transfer_name),
+            name(self.matrix, matrix_name),
+            range
+        )
+    }
+
+    pub fn nclx(&self) -> Vec<u8> {
+        let mut out = b"nclx".to_vec();
+        for code in [self.primaries, self.transfer, self.matrix] {
+            out.extend_from_slice(&u16::from(code.unwrap_or(2)).to_be_bytes());
         }
+        out.push(u8::from(self.full_range.unwrap_or(false)) << 7);
+        out
+    }
+
+    pub fn container_colr(&self, coded: &Self) -> Result<Option<Vec<u8>>, String> {
+        if self.primaries.is_none() && self.transfer.is_none() && self.matrix.is_none() {
+            return Ok(None);
+        }
+        let pairs: Vec<_> = self.signal().into_iter().zip(coded.signal()).collect();
+        if pairs
+            .iter()
+            .any(|pair| matches!(pair, (Some(tagged), Some(stream)) if tagged != stream))
+        {
+            return Err(format!(
+                "the video stream signals {} but the Matroska Colour element says {}; the copy keeps the stream's values",
+                coded.signal_text(),
+                self.signal_text()
+            ));
+        }
+        if pairs
+            .iter()
+            .all(|(tagged, stream)| tagged.is_none() || stream.is_some())
+        {
+            return Ok(None);
+        }
+        Ok(Some(coded.or(*self).nclx()))
     }
 
     pub fn pixel_format(&self) -> Option<String> {

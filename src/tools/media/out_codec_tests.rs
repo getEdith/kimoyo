@@ -394,23 +394,34 @@ fn hdr_source(
     transfer: rav1e::color::TransferCharacteristics,
     hdr: super::picture_format::HdrMetadata,
 ) -> PathBuf {
-    use super::mkv_writer::{Block, Kind, Payload, TrackSpec, write};
-    use rav1e::color::{ColorDescription, ColorPrimaries, MatrixCoefficients, PixelRange};
-    let size = (192, 108);
-    let frames: Vec<_> = (0..12).map(|frame| hdr_planes(size, frame)).collect();
-    let colour = ColorDescription {
+    use rav1e::color::{ColorDescription, ColorPrimaries, MatrixCoefficients};
+    let stream = ColorDescription {
         color_primaries: ColorPrimaries::BT2020,
         transfer_characteristics: transfer,
         matrix_coefficients: MatrixCoefficients::BT2020NCL,
     };
+    tagged_source(dir, name, Some(stream), Some((9, transfer as u8, 9)), hdr)
+}
+
+fn tagged_source(
+    dir: &Path,
+    name: &str,
+    stream: Option<rav1e::color::ColorDescription>,
+    colour: Option<(u8, u8, u8)>,
+    hdr: super::picture_format::HdrMetadata,
+) -> PathBuf {
+    use super::mkv_writer::{Block, Kind, Payload, TrackSpec, write};
+    use rav1e::color::PixelRange;
+    let size = (192, 108);
+    let frames: Vec<_> = (0..12).map(|frame| hdr_planes(size, frame)).collect();
     let (packets, config) =
-        super::wide_picture_tests::av1_10bit_stream(size, (colour, PixelRange::Limited), &frames);
+        super::wide_picture_tests::av1_10bit_stream(size, (stream, PixelRange::Limited), &frames);
     let path = dir.join(format!("{name}.mkv"));
     let spec = TrackSpec {
         kind: Kind::Video {
             width: size.0,
             height: size.1,
-            colour: Some((9, transfer as u8, 9)),
+            colour,
             hdr,
         },
         codec_id: "V_AV1",
@@ -1225,4 +1236,106 @@ fn eight_bit_studio_reencodes_are_byte_identical_to_the_h264_path() {
         zero_times(&mut expected);
         assert!(whole == expected, "{} changed", output.display());
     }
+}
+
+fn colr_count(path: &Path) -> usize {
+    entry_kinds(path)
+        .iter()
+        .filter(|kind| **kind == *b"colr")
+        .count()
+}
+
+#[test]
+fn matroska_colour_tags_reach_stream_copies_without_stream_vui() {
+    use super::picture_format::HdrMetadata;
+    let dir = tempfile::tempdir().unwrap();
+    for (name, transfer, transfer_name) in [("pq", 16u8, "smpte2084"), ("hlg", 18, "arib-std-b67")]
+    {
+        let input = tagged_source(
+            dir.path(),
+            name,
+            None,
+            Some((9, transfer, 9)),
+            HdrMetadata::default(),
+        );
+        let remuxed = dir.path().join(format!("{name}.mp4"));
+        let data = run("video-remux", json!({ "input": input, "output": remuxed }))
+            .unwrap()
+            .data;
+        assert!(data.get("warnings").is_none(), "{data}");
+        let video = &inspect(&remuxed)["tracks"][0];
+        assert_eq!(video["color_primaries"], "bt2020", "{video}");
+        assert_eq!(video["color_transfer"], transfer_name, "{video}");
+        assert_eq!(video["color_matrix"], "bt2020nc", "{video}");
+        assert_eq!(video["color_range"], "tv", "{video}");
+        assert_eq!(video["hdr"], name, "{video}");
+        let expected = [b'n', b'c', b'l', b'x', 0, 9, 0, transfer, 0, 9, 0].to_vec();
+        assert_eq!(
+            entry_box(&remuxed, *b"colr"),
+            Some(expected.clone()),
+            "{name}"
+        );
+        assert_eq!(colr_count(&remuxed), 1, "{name}");
+        let cut = dir.path().join(format!("{name}-cut.mp4"));
+        run(
+            "video-trim",
+            json!({ "input": input, "start": 0.2, "end": 0.4, "start_mode": "keyframe", "output": cut }),
+        )
+        .unwrap();
+        assert_eq!(entry_box(&cut, *b"colr"), Some(expected), "{name}");
+        assert_eq!(colr_count(&cut), 1, "{name}");
+    }
+}
+
+#[test]
+fn stream_vui_wins_over_a_disagreeing_matroska_colour() {
+    use super::picture_format::HdrMetadata;
+    use rav1e::color::{
+        ColorDescription, ColorPrimaries, MatrixCoefficients, TransferCharacteristics,
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let stream = ColorDescription {
+        color_primaries: ColorPrimaries::BT709,
+        transfer_characteristics: TransferCharacteristics::BT709,
+        matrix_coefficients: MatrixCoefficients::BT709,
+    };
+    let input = tagged_source(
+        dir.path(),
+        "clash",
+        Some(stream),
+        Some((9, 16, 9)),
+        HdrMetadata::default(),
+    );
+    let remuxed = dir.path().join("clash.mp4");
+    let data = run("video-remux", json!({ "input": input, "output": remuxed }))
+        .unwrap()
+        .data;
+    let warning = data["warnings"][0].as_str().unwrap_or_default();
+    assert!(
+        warning.contains("primaries bt709, transfer bt709, matrix bt709, range tv")
+            && warning.contains("primaries bt2020, transfer smpte2084, matrix bt2020nc, range tv"),
+        "{data}"
+    );
+    let video = &inspect(&remuxed)["tracks"][0];
+    assert_eq!(video["color_primaries"], "bt709", "{video}");
+    assert_eq!(video["color_transfer"], "bt709", "{video}");
+    assert_eq!(video["color_matrix"], "bt709", "{video}");
+    assert_eq!(video["hdr"], Value::Null, "{video}");
+    assert_eq!(colr_count(&remuxed), 0);
+}
+
+#[test]
+fn matroska_without_colour_adds_no_colr() {
+    use super::picture_format::HdrMetadata;
+    let dir = tempfile::tempdir().unwrap();
+    let input = tagged_source(dir.path(), "bare", None, None, HdrMetadata::default());
+    let remuxed = dir.path().join("bare.mp4");
+    let data = run("video-remux", json!({ "input": input, "output": remuxed }))
+        .unwrap()
+        .data;
+    assert!(data.get("warnings").is_none(), "{data}");
+    assert_eq!(colr_count(&remuxed), 0);
+    let video = &inspect(&remuxed)["tracks"][0];
+    assert_eq!(video["color_primaries"], Value::Null, "{video}");
+    assert_eq!(video["hdr"], Value::Null, "{video}");
 }

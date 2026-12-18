@@ -13,7 +13,7 @@ use super::mp4::{self, Movie, OutTrack, Sample, Track};
 use super::picture_format::PictureFormat;
 use super::soundtrack::Temp;
 use super::synth::{self, Entry, Spec};
-use super::video::{VIDEO, VIDEO_OUT, open_movie, remux, video_target};
+use super::video::{VIDEO, VIDEO_OUT, open_movie, remux, video_target, with_source_warnings};
 use crate::output::Output;
 use crate::registry::{Category, Tool, alias, example};
 use crate::spec::Args;
@@ -296,12 +296,15 @@ fn video_remux(args: &Args) -> Result<Output> {
     let (outs, dropped) = copy_into(&input, &movie, &target, ext == "mov", &|_| {})?;
     Ok(Output::written(
         &[target],
-        json!({
-            "tracks": outs.len(),
-            "source": movie.container.unwrap_or("MP4"),
-            "re_encoded": false,
-            "audio_dropped": dropped,
-        }),
+        with_source_warnings(
+            json!({
+                "tracks": outs.len(),
+                "source": movie.container.unwrap_or("MP4"),
+                "re_encoded": false,
+                "audio_dropped": dropped,
+            }),
+            std::slice::from_ref(&movie),
+        ),
     ))
 }
 

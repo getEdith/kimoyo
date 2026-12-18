@@ -228,6 +228,25 @@ pub(super) fn open_movie(path: &Path) -> Result<Movie> {
     super::demux::open(path)
 }
 
+pub(super) fn with_source_warnings(mut extra: Value, movies: &[Movie]) -> Value {
+    let mut notes: Vec<&String> = Vec::new();
+    for note in movies.iter().flat_map(|movie| &movie.warnings) {
+        if !notes.contains(&note) {
+            notes.push(note);
+        }
+    }
+    if let (false, Some(object)) = (notes.is_empty(), extra.as_object_mut()) {
+        if let Some(list) = object
+            .entry("warnings")
+            .or_insert_with(|| json!([]))
+            .as_array_mut()
+        {
+            list.extend(notes.into_iter().map(|note| json!(note)));
+        }
+    }
+    extra
+}
+
 fn check_copyable(movie: &Movie, tracks: &[OutTrack]) -> Result<()> {
     let stsd = |node: &Node| {
         node.find(&[b"mdia", b"minf", b"stbl", b"stsd"])
@@ -732,7 +751,10 @@ fn mute_video(args: &Args) -> Result<Output> {
     let removed = movie.tracks.iter().filter(|track| track.is_audio()).count();
     Ok(Output::written(
         &[path],
-        json!({ "audio_tracks_removed": removed, "tracks": kept.len(), "re_encoded": false }),
+        with_source_warnings(
+            json!({ "audio_tracks_removed": removed, "tracks": kept.len(), "re_encoded": false }),
+            std::slice::from_ref(&movie),
+        ),
     ))
 }
 
@@ -919,7 +941,10 @@ fn video_rotate(args: &Args) -> Result<Output> {
         super::remux::copy_into(&input, &movie, &path, ext == "mov", &|out| {
             set_matrix(out, &matrices);
         })?;
-        return Ok(Output::written(&[path], data));
+        return Ok(Output::written(
+            &[path],
+            with_source_warnings(data, std::slice::from_ref(&movie)),
+        ));
     };
     let ext = input_ext(&input);
     let path = video_target(args, &input, "rotated", &ext, &VIDEO_EXTS)?;
@@ -1361,7 +1386,10 @@ fn video_trim(args: &Args) -> Result<Output> {
             ));
         }
     }
-    Ok(Output::written(&[path], extra))
+    Ok(Output::written(
+        &[path],
+        with_source_warnings(extra, std::slice::from_ref(&movie)),
+    ))
 }
 
 fn extract_audio(args: &Args) -> Result<Output> {
@@ -1808,13 +1836,16 @@ fn video_speed(args: &Args) -> Result<Output> {
     let fps = natural.map_or(Value::Null, |(num, den)| round(num as f64 / den as f64, 3));
     Ok(Output::written(
         &[path],
-        json!({
-            "speed": round(speed, 5),
-            "duration": seconds(duration),
-            "fps": fps,
-            "audio": audio_facts,
-            "video_re_encoded": false,
-        }),
+        with_source_warnings(
+            json!({
+                "speed": round(speed, 5),
+                "duration": seconds(duration),
+                "fps": fps,
+                "audio": audio_facts,
+                "video_re_encoded": false,
+            }),
+            std::slice::from_ref(&movie),
+        ),
     ))
 }
 
@@ -2207,13 +2238,16 @@ fn video_concat(args: &Args) -> Result<Output> {
     let joined = join(&inputs, &movies, &path)?;
     Ok(Output::written(
         &[path],
-        json!({
-            "input_count": inputs.len(),
-            "duration": joined.duration,
-            "input_durations": Value::Array(joined.durations),
-            "tracks": joined.tracks,
-            "re_encoded": false,
-        }),
+        with_source_warnings(
+            json!({
+                "input_count": inputs.len(),
+                "duration": joined.duration,
+                "input_durations": Value::Array(joined.durations),
+                "tracks": joined.tracks,
+                "re_encoded": false,
+            }),
+            &movies,
+        ),
     ))
 }
 
