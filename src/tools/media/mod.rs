@@ -1,3 +1,4 @@
+mod aac;
 mod ac3;
 mod alac;
 mod amr;

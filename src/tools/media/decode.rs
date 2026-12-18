@@ -45,6 +45,7 @@ static CODECS: LazyLock<CodecRegistry> = LazyLock::new(|| {
     registry.register_audio_decoder::<super::ima4::Ima4Decoder>();
     registry.register_audio_decoder::<super::ac3::Ac3Decoder>();
     registry.register_audio_decoder::<super::dts::DtsDecoder>();
+    registry.register_audio_decoder::<super::aac::AacDecoder>();
     registry.register_audio_decoder::<super::amr::AmrNbDecoder>();
     registry
 });
