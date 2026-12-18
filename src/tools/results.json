@@ -8711,6 +8711,57 @@
       "array"
     ]
   },
+  "timeline-render": {
+    "audio": [
+      "boolean"
+    ],
+    "channels": [
+      "number"
+    ],
+    "duration": [
+      "number"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "fps": [
+      "object"
+    ],
+    "frames": [
+      "array",
+      "number"
+    ],
+    "height": [
+      "number"
+    ],
+    "mode": [
+      "string"
+    ],
+    "sample_rate": [
+      "number"
+    ],
+    "samples": [
+      "number"
+    ],
+    "sha256": [
+      "string"
+    ],
+    "start_frame": [
+      "number"
+    ],
+    "video_codec": [
+      "string"
+    ],
+    "width": [
+      "number"
+    ]
+  },
   "timestamp": {
     "day_of_year": [
       "number"
