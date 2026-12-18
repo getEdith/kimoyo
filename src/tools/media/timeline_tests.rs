@@ -649,3 +649,55 @@ fn prores_goes_into_a_mov_inside_a_folder_named_like_a_file() {
         written.display()
     );
 }
+
+#[test]
+fn layers_crop_then_scale_each_plane() {
+    let (width, height) = (8usize, 4usize);
+    let picture = Picture {
+        width,
+        height,
+        y: (0..width * height)
+            .map(|at| if at % width < 4 { 50 } else { 200 })
+            .collect(),
+        u: (0..4 * 2)
+            .map(|at| if at % 4 < 2 { 90 } else { 160 })
+            .collect(),
+        v: vec![128; 4 * 2],
+    };
+    let right = super::shaped(
+        picture.clone(),
+        Placement {
+            scaled: (2, 2),
+            crop: (4, 0, 4, 4),
+            at: (0, 0),
+        },
+    )
+    .unwrap();
+    assert_eq!((right.width, right.height), (2, 2));
+    assert!(
+        right
+            .y
+            .iter()
+            .all(|value| (i16::from(*value) - 200).abs() <= 2),
+        "{:?}",
+        right.y
+    );
+    assert!(
+        right
+            .u
+            .iter()
+            .all(|value| (i16::from(*value) - 160).abs() <= 2),
+        "{:?}",
+        right.u
+    );
+    let whole = super::shaped(
+        picture.clone(),
+        Placement {
+            scaled: (8, 4),
+            crop: (0, 0, 8, 4),
+            at: (0, 0),
+        },
+    )
+    .unwrap();
+    assert_eq!(whole.y, picture.y);
+}
