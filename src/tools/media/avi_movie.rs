@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::fs::File;
 use std::io::{BufReader, Read as _, Seek as _, SeekFrom};
 use std::path::Path;
@@ -8,6 +9,7 @@ use super::mp4::{Edit, Movie, Sample};
 use super::synth::{self, Entry, Spec};
 
 const LIST_MAX: u32 = 16 << 20;
+const INDEX_MAX: u64 = 64 << 20;
 
 pub fn is_avi(head: &[u8]) -> bool {
     head.len() >= 12 && &head[..4] == b"RIFF" && &head[8..12] == b"AVI "
@@ -52,6 +54,8 @@ struct Stream {
     sample_size: u32,
     format: Vec<u8>,
     frames: Vec<(u64, u32, u64)>,
+    super_index: Vec<u64>,
+    odml_keys: Vec<u64>,
     clock: u64,
 }
 
@@ -61,11 +65,73 @@ fn stream_index(id: [u8; 4]) -> Option<usize> {
     Some((tens * 10 + ones) as usize)
 }
 
+fn le64(data: &[u8], at: usize) -> u64 {
+    data.get(at..at + 8).map_or(0, |bytes| {
+        let mut word = [0u8; 8];
+        word.copy_from_slice(bytes);
+        u64::from_le_bytes(word)
+    })
+}
+
+fn super_index(body: &[u8]) -> Vec<u64> {
+    if body.len() < 24 || le16(body, 0) != 4 || body[3] != 0 {
+        return Vec::new();
+    }
+    let count = le32(body, 4) as usize;
+    body[24..]
+        .as_chunks::<16>()
+        .0
+        .iter()
+        .take(count)
+        .map(|entry| le64(entry.as_slice(), 0))
+        .filter(|offset| *offset > 0)
+        .collect()
+}
+
+fn standard_index(body: &[u8], streams: &mut [Stream]) {
+    if body.len() < 24 || le16(body, 0) != 2 || body[3] != 1 {
+        return;
+    }
+    let count = le32(body, 4) as usize;
+    let mut id = [0u8; 4];
+    id.copy_from_slice(&body[8..12]);
+    let Some(stream) = stream_index(id).and_then(|number| streams.get_mut(number)) else {
+        return;
+    };
+    let base = le64(body, 12);
+    for entry in body[24..].as_chunks::<8>().0.iter().take(count) {
+        if le32(entry.as_slice(), 4) & 0x8000_0000 == 0 {
+            stream
+                .odml_keys
+                .push(base + u64::from(le32(entry.as_slice(), 0)));
+        }
+    }
+}
+
+fn read_index_chunk(
+    file: &mut BufReader<File>,
+    position: u64,
+    size: u64,
+    streams: &mut [Stream],
+    parsed: &mut HashSet<u64>,
+) -> Result<()> {
+    if size > INDEX_MAX || !parsed.insert(position) {
+        return Ok(());
+    }
+    file.seek(SeekFrom::Start(position + 8))?;
+    let mut body = vec![0u8; size as usize];
+    file.read_exact(&mut body)
+        .map_err(|_| bad("the AVI OpenDML index is truncated"))?;
+    standard_index(&body, streams);
+    Ok(())
+}
+
 fn scan_movi(
     file: &mut BufReader<File>,
     start: u64,
     end: u64,
     streams: &mut [Stream],
+    parsed: &mut HashSet<u64>,
 ) -> Result<()> {
     let mut position = start;
     let mut header = [0u8; 12];
@@ -79,9 +145,17 @@ fn scan_movi(
         let size = u64::from(le32(&header, 4));
         if &id == b"LIST" {
             file.read_exact(&mut header[8..12])?;
-            scan_movi(file, position + 12, (position + 8 + size).min(end), streams)?;
+            scan_movi(
+                file,
+                position + 12,
+                (position + 8 + size).min(end),
+                streams,
+                parsed,
+            )?;
         } else if position + 8 + size > end {
             break;
+        } else if id[..2] == *b"ix" {
+            read_index_chunk(file, position, size, streams, parsed)?;
         } else if let Some(stream) = stream_index(id).and_then(|index| streams.get_mut(index)) {
             let duration = if stream.kind == *b"auds" && stream.sample_size > 0 {
                 size / u64::from(stream.sample_size.max(1))
@@ -255,6 +329,7 @@ pub fn read(path: &Path) -> Result<Movie> {
     let mut streams: Vec<Stream> = Vec::new();
     let mut movi = None;
     let mut index = Vec::new();
+    let mut parsed = HashSet::new();
     let mut position = 12u64;
     let mut riff_end = {
         let mut head = [0u8; 12];
@@ -292,7 +367,7 @@ pub fn read(path: &Path) -> Result<Movie> {
                 if movi.is_none() {
                     movi = Some(body);
                 }
-                scan_movi(&mut file, body + 4, end, &mut streams)?;
+                scan_movi(&mut file, body + 4, end, &mut streams, &mut parsed)?;
             } else if &list == b"hdrl" && chunk_size <= LIST_MAX {
                 let mut data = vec![0u8; chunk_size.saturating_sub(4) as usize];
                 file.read_exact(&mut data)
@@ -316,6 +391,7 @@ pub fn read(path: &Path) -> Result<Movie> {
                                 stream.sample_size = le32(body, 44);
                             }
                             b"strf" => stream.format = body.to_vec(),
+                            b"indx" => stream.super_index = super_index(body),
                             _ => {}
                         }
                     }
@@ -333,7 +409,39 @@ pub fn read(path: &Path) -> Result<Movie> {
     if streams.is_empty() {
         return Err(bad(format!("{} has no AVI streams", path.display())));
     }
-    let keys = keyframes(&index, movi, &streams);
+    let pending: Vec<u64> = streams
+        .iter()
+        .flat_map(|stream| stream.super_index.iter().copied())
+        .collect();
+    for at in pending {
+        if at + 8 > size {
+            continue;
+        }
+        let mut head = [0u8; 8];
+        file.seek(SeekFrom::Start(at))?;
+        if file.read_exact(&mut head).is_ok() && head[..2] == *b"ix" {
+            read_index_chunk(
+                &mut file,
+                at,
+                u64::from(le32(&head, 4)),
+                &mut streams,
+                &mut parsed,
+            )?;
+        }
+    }
+    let keys = if streams.iter().any(|stream| !stream.odml_keys.is_empty()) {
+        streams
+            .iter()
+            .map(|stream| {
+                let mut list = stream.odml_keys.clone();
+                list.sort_unstable();
+                list.dedup();
+                list
+            })
+            .collect()
+    } else {
+        keyframes(&index, movi, &streams)
+    };
     let mut tracks = Vec::new();
     let mut longest = 0f64;
     for (number, stream) in streams.iter().enumerate() {
@@ -418,4 +526,120 @@ pub fn read(path: &Path) -> Result<Movie> {
         0,
         size,
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn chunk(id: [u8; 4], payload: &[u8]) -> Vec<u8> {
+        let mut out = id.to_vec();
+        out.extend_from_slice(&(payload.len() as u32).to_le_bytes());
+        out.extend_from_slice(payload);
+        if payload.len() % 2 == 1 {
+            out.push(0);
+        }
+        out
+    }
+
+    fn list(kind: [u8; 4], children: &[Vec<u8>]) -> Vec<u8> {
+        let mut payload = kind.to_vec();
+        for child in children {
+            payload.extend_from_slice(child);
+        }
+        chunk(*b"LIST", &payload)
+    }
+
+    fn opendml_avi(frames: &[&[u8]], keys: &[bool], via_super_index: bool) -> Vec<u8> {
+        let mut strh = vec![0u8; 56];
+        strh[..4].copy_from_slice(b"vids");
+        strh[4..8].copy_from_slice(b"MJPG");
+        strh[20..24].copy_from_slice(&1u32.to_le_bytes());
+        strh[24..28].copy_from_slice(&25u32.to_le_bytes());
+        let mut strf = vec![0u8; 40];
+        strf[..4].copy_from_slice(&40u32.to_le_bytes());
+        strf[4..8].copy_from_slice(&16u32.to_le_bytes());
+        strf[8..12].copy_from_slice(&16u32.to_le_bytes());
+        strf[16..20].copy_from_slice(b"MJPG");
+        let indx_len = 8 + 24 + 16;
+        let strl_len = 12 + (8 + 56) + (8 + 40) + if via_super_index { indx_len } else { 0 };
+        let hdrl_len = 12 + (8 + 56) + strl_len;
+        let movi_start = 12 + hdrl_len as u64 + 12;
+        let mut at = movi_start;
+        let mut chunks = Vec::new();
+        let mut entries = Vec::new();
+        for (frame, key) in frames.iter().zip(keys) {
+            let mut size = frame.len() as u32;
+            if !key {
+                size |= 0x8000_0000;
+            }
+            entries.extend_from_slice(&((at + 8) as u32).to_le_bytes());
+            entries.extend_from_slice(&size.to_le_bytes());
+            let data = chunk(*b"00dc", frame);
+            at += data.len() as u64;
+            chunks.push(data);
+        }
+        let mut ix = Vec::new();
+        ix.extend_from_slice(&2u16.to_le_bytes());
+        ix.push(0);
+        ix.push(1);
+        ix.extend_from_slice(&(frames.len() as u32).to_le_bytes());
+        ix.extend_from_slice(b"00dc");
+        ix.extend_from_slice(&0u64.to_le_bytes());
+        ix.extend_from_slice(&0u32.to_le_bytes());
+        ix.extend_from_slice(&entries);
+        let ix_at = at;
+        let ix_chunk = chunk(*b"ix00", &ix);
+        let mut strl = vec![chunk(*b"strh", &strh), chunk(*b"strf", &strf)];
+        if via_super_index {
+            let mut indx = Vec::new();
+            indx.extend_from_slice(&4u16.to_le_bytes());
+            indx.push(0);
+            indx.push(0);
+            indx.extend_from_slice(&1u32.to_le_bytes());
+            indx.extend_from_slice(b"00dc");
+            indx.extend_from_slice(&[0u8; 12]);
+            indx.extend_from_slice(&ix_at.to_le_bytes());
+            indx.extend_from_slice(&(ix_chunk.len() as u32).to_le_bytes());
+            indx.extend_from_slice(&(frames.len() as u32).to_le_bytes());
+            strl.push(chunk(*b"indx", &indx));
+        }
+        let hdrl = list(
+            *b"hdrl",
+            &[chunk(*b"avih", &[0u8; 56]), list(*b"strl", &strl)],
+        );
+        assert_eq!(hdrl.len(), hdrl_len);
+        let mut movi = chunks;
+        if via_super_index {
+            let movi_list = list(*b"movi", &movi);
+            let mut body = b"AVI ".to_vec();
+            body.extend_from_slice(&hdrl);
+            body.extend_from_slice(&movi_list);
+            body.extend_from_slice(&ix_chunk);
+            return chunk(*b"RIFF", &body);
+        }
+        movi.push(ix_chunk);
+        let mut body = b"AVI ".to_vec();
+        body.extend_from_slice(&hdrl);
+        body.extend_from_slice(&list(*b"movi", &movi));
+        chunk(*b"RIFF", &body)
+    }
+
+    #[test]
+    fn keyframes_come_from_the_opendml_index_without_idx1() {
+        let dir = tempfile::tempdir().unwrap();
+        let frames: [&[u8]; 4] = [b"frame one!", b"frame two", b"frame three", b"frame four"];
+        let keys = [true, false, true, false];
+        for via_super_index in [false, true] {
+            let path = dir.path().join(format!("odml-{via_super_index}.avi"));
+            std::fs::write(&path, opendml_avi(&frames, &keys, via_super_index)).unwrap();
+            let movie = read(&path).unwrap();
+            let sync: Vec<bool> = movie.tracks[0]
+                .samples
+                .iter()
+                .map(|sample| sample.sync)
+                .collect();
+            assert_eq!(sync, keys, "super index: {via_super_index}");
+        }
+    }
 }
