@@ -1,5 +1,7 @@
 #![allow(dead_code)]
 
+use std::sync::OnceLock;
+
 use anyhow::{Result, anyhow};
 use image::RgbImage;
 
@@ -25,6 +27,126 @@ impl Output {
             Self::DisplayP3 => linear_to_srgb(linear),
         }
     }
+
+    fn curves(self) -> &'static Curves {
+        static REC709: OnceLock<Curves> = OnceLock::new();
+        static P3: OnceLock<Curves> = OnceLock::new();
+        let cell = match self {
+            Self::Rec709 => &REC709,
+            Self::DisplayP3 => &P3,
+        };
+        cell.get_or_init(|| Curves {
+            to_linear: Curve::build(|value| self.to_linear(value)),
+            encode: Curve::build(|value| self.encode(value)),
+            codes: Codes::build(|value| self.encode(value)),
+        })
+    }
+}
+
+const CURVE_STEPS: usize = 65_536;
+
+struct Curve {
+    table: Vec<f32>,
+}
+
+impl Curve {
+    fn build(curve: impl Fn(f32) -> f32) -> Self {
+        Self {
+            table: (0..=CURVE_STEPS)
+                .map(|step| curve(step as f32 / CURVE_STEPS as f32))
+                .collect(),
+        }
+    }
+
+    fn at(&self, value: f32) -> f32 {
+        let position = value.clamp(0.0, 1.0) * CURVE_STEPS as f32;
+        let index = (position as usize).min(CURVE_STEPS - 1);
+        let fraction = position - index as f32;
+        let low = self.table[index];
+        low + (self.table[index + 1] - low) * fraction
+    }
+}
+
+struct Curves {
+    to_linear: Curve,
+    encode: Curve,
+    codes: Codes,
+}
+
+struct Codes {
+    thresholds: [f32; 255],
+}
+
+impl Codes {
+    fn build(encode: impl Fn(f32) -> f32) -> Self {
+        let code = |bits: u32| code_value(encode(f32::from_bits(bits)));
+        let mut thresholds = [0.0; 255];
+        for (index, threshold) in thresholds.iter_mut().enumerate() {
+            let wanted = index as u8 + 1;
+            let (mut low, mut high) = (0u32, 1.0f32.to_bits());
+            while low < high {
+                let middle = low + (high - low) / 2;
+                if code(middle) >= wanted {
+                    high = middle;
+                } else {
+                    low = middle + 1;
+                }
+            }
+            *threshold = f32::from_bits(low);
+        }
+        Self { thresholds }
+    }
+
+    fn at(&self, linear: f32) -> u8 {
+        let linear = linear.clamp(0.0, 1.0);
+        self.thresholds
+            .partition_point(|threshold| *threshold <= linear) as u8
+    }
+}
+
+fn srgb_curve() -> &'static Curve {
+    static SRGB: OnceLock<Curve> = OnceLock::new();
+    SRGB.get_or_init(|| Curve::build(srgb_to_linear))
+}
+
+thread_local! {
+    static BUDGET: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+}
+
+pub fn cores() -> usize {
+    std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get)
+}
+
+pub fn with_thread_budget<R>(threads: usize, work: impl FnOnce() -> R) -> R {
+    let before = BUDGET.replace(Some(threads.max(1)));
+    let result = work();
+    BUDGET.set(before);
+    result
+}
+
+fn default_threads() -> usize {
+    BUDGET.get().unwrap_or_else(cores)
+}
+
+fn split_rows<T: Send>(
+    data: &mut [T],
+    row_len: usize,
+    threads: usize,
+    work: impl Fn(usize, &mut [T]) + Sync,
+) {
+    let rows = data.len() / row_len.max(1);
+    let threads = threads.min(rows.div_ceil(ROWS_PER_THREAD)).max(1);
+    if threads == 1 || row_len == 0 {
+        work(0, data);
+        return;
+    }
+    let band = rows.div_ceil(threads);
+    std::thread::scope(|scope| {
+        for (index, chunk) in data.chunks_mut(band * row_len).enumerate() {
+            let work = &work;
+            scope.spawn(move || work(index * band, chunk));
+        }
+    });
 }
 
 pub fn srgb_to_linear(value: f32) -> f32 {
@@ -269,10 +391,11 @@ fn linearize(output: Output, sample: [f32; 4], encoding: Encoding) -> [f32; 4] {
     if alpha <= 0.0 {
         return [0.0; 4];
     }
-    let curve = |value: f32| match encoding {
-        Encoding::Srgb => srgb_to_linear(value),
-        Encoding::Output => output.to_linear(value),
+    let table = match encoding {
+        Encoding::Srgb => srgb_curve(),
+        Encoding::Output => &output.curves().to_linear,
     };
+    let curve = |value: f32| table.at(value);
     [
         curve(sample[0] / alpha) * alpha,
         curve(sample[1] / alpha) * alpha,
@@ -326,6 +449,7 @@ pub struct LinearCanvas {
     pub width: usize,
     pub height: usize,
     pub output: Output,
+    threads: usize,
     pixels: Vec<[f32; 4]>,
 }
 
@@ -341,8 +465,37 @@ impl LinearCanvas {
             width,
             height,
             output,
+            threads: default_threads(),
             pixels: vec![pixel; width * height],
         }
+    }
+
+    #[must_use]
+    pub fn with_threads(mut self, threads: usize) -> Self {
+        self.threads = threads.max(1);
+        self
+    }
+
+    pub fn paint_picture(&mut self, picture: &Picture, at: (i64, i64), opacity: f32) {
+        if opacity <= 0.0 {
+            return;
+        }
+        let span = |origin: i64, length: usize, limit: usize| {
+            let start = origin.clamp(0, limit as i64) as usize;
+            let end = (origin + length as i64).clamp(0, limit as i64) as usize;
+            start..end
+        };
+        let columns = span(at.0, picture.width, self.width);
+        let lines = span(at.1, picture.height, self.height);
+        let curve = &self.output.curves().to_linear;
+        self.rows(lines, |y, row| {
+            let source_row = (y as i64 - at.1) as usize;
+            for x in columns.clone() {
+                let encoded = ycbcr_at(picture, (x as i64 - at.0) as usize, source_row);
+                let [r, g, b] = encoded.map(|value| curve.at(value) * opacity);
+                blend(&mut row[x], [r, g, b, opacity]);
+            }
+        });
     }
 
     pub fn from_picture(picture: &Picture, output: Output) -> Self {
@@ -362,6 +515,7 @@ impl LinearCanvas {
             width: picture.width,
             height: picture.height,
             output,
+            threads: default_threads(),
             pixels,
         }
     }
@@ -389,8 +543,8 @@ impl LinearCanvas {
         }
         let width = self.width;
         let pixels = &mut self.pixels[range.start * width..range.end * width];
-        let threads = std::thread::available_parallelism()
-            .map_or(1, std::num::NonZeroUsize::get)
+        let threads = self
+            .threads
             .min(range.len().div_ceil(ROWS_PER_THREAD))
             .max(1);
         if threads == 1 {
@@ -500,59 +654,88 @@ impl LinearCanvas {
         });
     }
 
-    fn encoded(&self, pixel: [f32; 4]) -> [f32; 3] {
+    fn encoded(curve: &Curve, pixel: [f32; 4]) -> [f32; 3] {
         let alpha = pixel[3].max(f32::EPSILON);
         [
-            self.output.encode((pixel[0] / alpha).clamp(0.0, 1.0)),
-            self.output.encode((pixel[1] / alpha).clamp(0.0, 1.0)),
-            self.output.encode((pixel[2] / alpha).clamp(0.0, 1.0)),
+            curve.at(pixel[0] / alpha),
+            curve.at(pixel[1] / alpha),
+            curve.at(pixel[2] / alpha),
         ]
     }
 
     pub fn to_rgb8(&self) -> Result<RgbImage> {
-        let mut raw = Vec::with_capacity(self.width * self.height * 3);
-        for &pixel in &self.pixels {
-            for value in self.encoded(pixel) {
-                raw.push(code_value(value));
+        let width = self.width;
+        let codes = &self.output.curves().codes;
+        let mut raw = vec![0u8; width * self.height * 3];
+        split_rows(&mut raw, width * 3, self.threads, |first, chunk| {
+            for (offset, out) in chunk.as_chunks_mut::<3>().0.iter_mut().enumerate() {
+                let pixel = self.pixels[first * width + offset];
+                let alpha = pixel[3].max(f32::EPSILON);
+                *out = [0, 1, 2].map(|channel| codes.at(pixel[channel] / alpha));
             }
-        }
-        RgbImage::from_raw(self.width as u32, self.height as u32, raw)
+        });
+        RgbImage::from_raw(width as u32, self.height as u32, raw)
             .ok_or_else(|| anyhow!("internal error: the frame has the wrong size"))
     }
 
     pub fn to_picture(&self) -> Picture {
         let (width, height) = (self.width, self.height);
         let (chroma_w, chroma_h) = (width.div_ceil(2), height.div_ceil(2));
+        let curve = &self.output.curves().encode;
         let mut y = vec![0u8; width * height];
-        let mut cb = vec![0f32; chroma_w * chroma_h];
-        let mut cr = vec![0f32; chroma_w * chroma_h];
-        let mut count = vec![0f32; chroma_w * chroma_h];
-        for row in 0..height {
-            for column in 0..width {
-                let [r, g, b] = self.encoded(self.pixels[row * width + column]);
-                let luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-                y[row * width + column] = (16.0 + 219.0 * luma).round().clamp(0.0, 255.0) as u8;
-                let at = row / 2 * chroma_w + column / 2;
-                cb[at] += (b - luma) / 1.8556;
-                cr[at] += (r - luma) / 1.5748;
-                count[at] += 1.0;
+        let mut u = vec![0u8; chroma_w * chroma_h];
+        let mut v = vec![0u8; chroma_w * chroma_h];
+        let pairs = chroma_h;
+        let threads = self.threads.min(pairs.div_ceil(ROWS_PER_THREAD / 2)).max(1);
+        let band = pairs.div_ceil(threads);
+        let encode_band = |first_pair: usize, y: &mut [u8], u: &mut [u8], v: &mut [u8]| {
+            for (pair, (u_row, v_row)) in u
+                .chunks_mut(chroma_w)
+                .zip(v.chunks_mut(chroma_w))
+                .enumerate()
+            {
+                let mut cb = vec![0f32; chroma_w];
+                let mut cr = vec![0f32; chroma_w];
+                let mut count = vec![0f32; chroma_w];
+                for line in 0..2 {
+                    let row = (first_pair + pair) * 2 + line;
+                    if row >= height {
+                        break;
+                    }
+                    let local = (pair * 2 + line) * width;
+                    for column in 0..width {
+                        let [r, g, b] = Self::encoded(curve, self.pixels[row * width + column]);
+                        let luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+                        y[local + column] = (16.0 + 219.0 * luma).round().clamp(0.0, 255.0) as u8;
+                        cb[column / 2] += (b - luma) / 1.8556;
+                        cr[column / 2] += (r - luma) / 1.5748;
+                        count[column / 2] += 1.0;
+                    }
+                }
+                for at in 0..chroma_w {
+                    let n = count[at].max(1.0);
+                    u_row[at] = (128.0 + 224.0 * cb[at] / n).round().clamp(0.0, 255.0) as u8;
+                    v_row[at] = (128.0 + 224.0 * cr[at] / n).round().clamp(0.0, 255.0) as u8;
+                }
             }
-        }
-        let quantize = |sum: f32, n: f32| (128.0 + 224.0 * sum / n).round().clamp(0.0, 255.0) as u8;
+        };
+        std::thread::scope(|scope| {
+            for (index, ((y, u), v)) in y
+                .chunks_mut(band * 2 * width)
+                .zip(u.chunks_mut(band * chroma_w))
+                .zip(v.chunks_mut(band * chroma_w))
+                .enumerate()
+            {
+                let encode_band = &encode_band;
+                scope.spawn(move || encode_band(index * band, y, u, v));
+            }
+        });
         Picture {
             width,
             height,
             y,
-            u: cb
-                .iter()
-                .zip(&count)
-                .map(|(s, n)| quantize(*s, *n))
-                .collect(),
-            v: cr
-                .iter()
-                .zip(&count)
-                .map(|(s, n)| quantize(*s, *n))
-                .collect(),
+            u,
+            v,
         }
     }
 }

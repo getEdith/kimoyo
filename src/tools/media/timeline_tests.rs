@@ -701,3 +701,23 @@ fn layers_crop_then_scale_each_plane() {
     .unwrap();
     assert_eq!(whole.y, picture.y);
 }
+
+#[test]
+fn backgrounds_are_srgb_colours_taken_through_the_output_curve() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = dir.path().join("dark");
+    ok(
+        "timeline-render",
+        json!({
+            "plan": {
+                "version": 1,
+                "canvas": { "width": 16, "height": 16, "fps": { "num": 10, "den": 1 }, "frames": 1, "background": "#101014" },
+                "sources": [],
+            },
+            "mode": "frames",
+            "frames": ["0"],
+            "output": out,
+        }),
+    );
+    assert_eq!(pixel(&out.join("frame-000000.png"), 8, 8), [6, 6, 8]);
+}

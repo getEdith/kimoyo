@@ -147,3 +147,45 @@ fn parallel_rows_match_a_serial_pass() {
         }
     }
 }
+
+#[test]
+fn curve_tables_round_to_the_same_code_values_as_the_exact_curves() {
+    for output in [Output::Rec709, Output::DisplayP3] {
+        let curves = output.curves();
+        let steps = 1 << 20;
+        for step in 0..=steps {
+            let value = step as f32 / steps as f32;
+            assert_eq!(
+                curves.codes.at(value),
+                code_value(output.encode(value)),
+                "{output:?} codes at {value}"
+            );
+            assert!(
+                (curves.encode.at(value) - output.encode(value)).abs() < 2e-5,
+                "{output:?} encode at {value}"
+            );
+            assert!(
+                (curves.to_linear.at(value) - output.to_linear(value)).abs() < 2e-6,
+                "{output:?} to_linear at {value}"
+            );
+        }
+    }
+}
+
+#[test]
+fn painting_a_picture_matches_converting_it_whole() {
+    let mut picture = flat(10, 6, 120, 110, 150);
+    for (index, sample) in picture.y.iter_mut().enumerate() {
+        *sample = 30 + (index * 13 % 190) as u8;
+    }
+    let whole = LinearCanvas::from_picture(&picture, Output::Rec709);
+    let mut painted = LinearCanvas::filled(10, 6, Output::Rec709, [0.0; 3]);
+    painted.paint_picture(&picture, (0, 0), 1.0);
+    assert_eq!(whole.to_rgb8().unwrap(), painted.to_rgb8().unwrap());
+}
+
+#[test]
+fn a_thread_budget_bounds_the_canvas_threads() {
+    let canvas = with_thread_budget(1, || LinearCanvas::filled(4, 4, Output::Rec709, [0.0; 3]));
+    assert_eq!(canvas.threads, 1);
+}

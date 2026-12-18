@@ -19,9 +19,7 @@ use super::decode::Source;
 use super::dsp::{Chain, Channels, Mapping, Resample, Stage};
 use super::encode::{Container, Depth, Spec, Writer};
 use super::h264::{self, Clip, Frames, Parts, Picture, Segment, Settings, avcc_record, video_trak};
-use super::linear::{
-    Affine, LinearCanvas, Output as Space, Texture, code_value, srgb_to_linear, ycbcr_at,
-};
+use super::linear::{self, LinearCanvas, Output as Space, code_value, srgb_to_linear, ycbcr_at};
 use super::lossy::Codec;
 use super::mp4::{self, Layout, Node, OutTrack, Sample};
 use super::out_codec::{Codec as VideoCodec, PRORES_PROFILE};
@@ -707,15 +705,7 @@ fn linear_composite(timeline: &Timeline, painted: &[(&Picture, (i64, i64), f32)]
         color.map(|channel| f32::from(channel) / 255.0),
     );
     for (picture, at, alpha) in painted {
-        let texture = Texture::from_picture(picture);
-        let place = Affine::placing(
-            at.0 as f32,
-            at.1 as f32,
-            picture.width as f32,
-            picture.height as f32,
-            (picture.width, picture.height),
-        );
-        canvas.draw(&texture, place, *alpha);
+        canvas.paint_picture(picture, *at, *alpha);
     }
     canvas
 }
@@ -1353,11 +1343,13 @@ fn encode_parallel(
                     let (tx, rx) = sync_channel::<Result<(usize, Picture)>>(2);
                     std::thread::scope(|inner| {
                         inner.spawn(move || {
-                            let outcome =
+                            let budget = (linear::cores() / pieces.len()).max(1);
+                            let outcome = linear::with_thread_budget(budget, || {
                                 render_frames(timeline, media, piece, &mut |frame, picture| {
                                     tx.send(Ok((frame as usize, picture)))
                                         .map_err(|_| anyhow!("the encoder stopped"))
-                                });
+                                })
+                            });
                             if let Err(error) = outcome {
                                 drop(tx.send(Err(error)));
                             }
