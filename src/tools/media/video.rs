@@ -74,6 +74,7 @@ pub fn tools() -> Vec<Tool> {
                 float("end", "End time in seconds; defaults to the end", 0.001, SECONDS_MAX).optional(),
                 float("fade_in", "Fade-in length in seconds (forces re-encoding)", 0.0, 60.0).default("0"),
                 float("fade_out", "Fade-out length in seconds (forces re-encoding)", 0.0, 60.0).default("0"),
+                choice("channels", "Channel layout of the output; mono or stereo downmixes surround sound (forces re-encoding)", &["keep", "mono", "stereo"]).default("keep"),
                 out("Output audio file (.wav, .flac, .aiff, .mp3, .m4a, .aac, .opus or .ogg), or a folder"),
             ],
             extract_audio,
@@ -1385,7 +1386,9 @@ fn extract_audio(args: &Args) -> Result<Output> {
             .clone()
             .filter(|ext| AUDIO_EXTS.contains(&ext.as_str())))
         .unwrap_or_else(|| "wav".to_owned());
-    let reencode = args.f64("fade_in")? > 0.0
+    let layout = args.str("channels")?;
+    let reencode = layout != "keep"
+        || args.f64("fade_in")? > 0.0
         || args.f64("fade_out")? > 0.0
         || args.opt_int("bitrate").is_some()
         || from_ext.as_deref() == Some("aac");
@@ -1436,7 +1439,23 @@ fn extract_audio(args: &Args) -> Result<Output> {
                 Curve::Linear,
             )));
         }
-        Ok(super::common::Plan::same(source, stages))
+        let channels = match layout {
+            "mono" => 1,
+            "stereo" => 2,
+            _ => source.channels,
+        };
+        if channels != source.channels {
+            stages.push(Box::new(super::dsp::Channels::new(
+                source.channels,
+                channels,
+                super::dsp::Mapping::Fit,
+            )));
+        }
+        Ok(super::common::Plan {
+            stages,
+            rate,
+            channels,
+        })
     })?;
     if result.summary.frames == 0 {
         drop(fs::remove_file(&result.summary.path));

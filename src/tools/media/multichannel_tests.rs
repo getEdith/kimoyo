@@ -583,3 +583,41 @@ fn joining_surround_files_to_stereo_keeps_the_centre() {
         "joined centre right",
     );
 }
+
+#[test]
+fn surround_soundtracks_extract_downmixed_for_stereo_formats() {
+    let dir = tempfile::tempdir().unwrap();
+    let picture = dir.path().join("picture.mp4");
+    super::h264_fixture(&picture);
+    let scored = dir.path().join("scored.mp4");
+    run(
+        "video-add-audio",
+        json!({ "input": picture, "audio": wav_fixture(dir.path(), 6), "output": scored }),
+    )
+    .unwrap();
+    let refused = run(
+        "extract-audio",
+        json!({ "input": scored, "format": "mp3", "output": dir.path().join("six.mp3") }),
+    )
+    .unwrap_err();
+    assert!(format!("{refused:#}").contains("MP3 holds at most 2 channels"));
+    let mp3 = run(
+        "extract-audio",
+        json!({ "input": scored, "format": "mp3", "channels": "stereo", "output": dir.path().join("pair.mp3") }),
+    )
+    .unwrap();
+    assert_eq!(decode(&mp3.files[0]).0.channels, 2);
+    let wav = run(
+        "extract-audio",
+        json!({ "input": scored, "format": "wav", "bits": "32f", "channels": "stereo", "output": dir.path().join("pair.wav") }),
+    )
+    .unwrap();
+    let (source, samples) = decode(&wav.files[0]);
+    assert_eq!(source.channels, 2);
+    let pair = lanes(&samples, 2);
+    let centre = 0.25 * std::f64::consts::FRAC_1_SQRT_2;
+    for lane in &pair {
+        let level = 20.0 * (amplitude(lane, TONES[2]) / centre).log10();
+        assert!(level.abs() < 1.0, "centre {level:.2} dB off");
+    }
+}
