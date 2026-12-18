@@ -774,7 +774,8 @@ fn trial_decode(window: &mut Window, found: &Found, sets: &[(u8, Vec<u8>)], hevc
         else {
             return false;
         };
-        let Ok(mut decoder) = super::codecs::Hevc::new(&config) else {
+        let Ok(mut decoder) = super::codecs::Hevc::new(&config, super::wide_picture::Depth::Eight)
+        else {
             return false;
         };
         return units
