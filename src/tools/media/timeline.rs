@@ -39,7 +39,7 @@ const SPEED_MIN: f64 = 0.0625;
 const SPEED_MAX: f64 = 16.0;
 const DIGITS: &[u8; 16] = b"0123456789abcdef";
 const DURATION_MAX: f64 = 172_800.0;
-const PRORES_SESSIONS: usize = 4;
+const PRORES_SESSIONS: usize = 2;
 
 pub fn tools() -> Vec<Tool> {
     vec![

@@ -122,10 +122,13 @@ Pictures are composited in 8-bit 4:2:0 BT.709. HDR video sources (PQ or HLG)
 are tone-mapped to SDR, with 203-nit reference white and highlights rolled off
 up to 1000 nits, so they look right in the 8-bit output.
 Video renders split the frames into segments that render and encode in
-parallel, as many as the cores and a quarter of the memory allow, and join
-them into one track. The result reports the frame count, the exact frame rate,
-the duration, the codec, the encoder, the segment count and the output's
-sha256.
+parallel and join them into one track. Hardware H.264 and HEVC encode as one
+segment, because the shared hardware encoder sets the pace and more segments
+only hold more frames in memory. ProRes uses at most two segments. Software
+encodes use as many segments as the cores and a quarter of the memory allow.
+The sound is mixed while the picture encodes. The result reports the frame
+count, the exact frame rate, the duration, the codec, the encoder, the segment
+count and the output's sha256.
 
 ## Not in version 1
 
