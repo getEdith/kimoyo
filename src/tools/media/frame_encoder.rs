@@ -106,7 +106,10 @@ impl FrameEncoder {
                 timescale,
                 self.width,
                 self.height,
-                avcc_record(&self.sps, &self.pps)?,
+                (
+                    super::out_codec::Codec::H264,
+                    avcc_record(&self.sps, &self.pps)?,
+                ),
                 bt709_colr(),
                 false,
             ),

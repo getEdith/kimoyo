@@ -117,7 +117,10 @@ fn shaky(path: &Path) {
             12_800,
             WIDTH,
             HEIGHT,
-            avcc_record(&sps, &pps).unwrap(),
+            (
+                super::super::out_codec::Codec::H264,
+                avcc_record(&sps, &pps).unwrap(),
+            ),
             None,
             true,
         ),

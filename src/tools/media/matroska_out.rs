@@ -36,6 +36,9 @@ pub(super) fn video_codec(args: &Args, format: &str) -> Result<&'static str> {
         (_, "av1") => Err(invalid(
             "AV1 video is written to .webm or .mkv files; pick one of those as the output",
         )),
+        ("mkv", "hevc" | "prores") => Err(invalid(
+            "HEVC is written to .mp4 or .mov files and ProRes to .mov files; pick one of those as the output",
+        )),
         _ => Ok("h264"),
     }
 }
@@ -319,6 +322,7 @@ pub(super) fn convert(args: &Args, clip: &Clip, format: &str) -> Result<(PathBuf
         preset: h264::preset(speed),
         fps,
         hardware: h264::hardware(speed, width, height),
+        codec: super::out_codec::Codec::H264,
     };
     let av1_settings = av1_encoder::Settings {
         width,

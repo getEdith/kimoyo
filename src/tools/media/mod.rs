@@ -70,6 +70,9 @@ mod mux;
 mod ogg_movie;
 #[cfg(test)]
 mod old_quicktime_tests;
+mod out_codec;
+#[cfg(test)]
+mod out_codec_tests;
 mod overlay;
 #[cfg(test)]
 mod peaks_tests;
