@@ -434,13 +434,17 @@ pub fn run_tool(found: &Found, map: Map<String, Value>) -> Result<Output> {
     if found.tool.isolated && ISOLATE.load(std::sync::atomic::Ordering::Relaxed) {
         let mut checked = map.clone();
         found.apply_preset(&mut checked);
-        drop(spec::validate(found.tool.params, checked)?);
+        drop(spec::validate_tool(
+            found.tool.name,
+            found.tool.params,
+            checked,
+        )?);
         return isolated_call(found, &map);
     }
     let started = std::time::Instant::now();
     let mut map = map;
     found.apply_preset(&mut map);
-    let args = spec::validate(found.tool.params, map)?;
+    let args = spec::validate_tool(found.tool.name, found.tool.params, map)?;
     let target = args.opt_path("output");
     if let Some(target) = target.as_ref().filter(|target| target.is_file()) {
         if !args.bool("overwrite") {

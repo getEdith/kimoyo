@@ -76,6 +76,7 @@ pub struct Param {
     pub required: bool,
     pub default: Option<&'static str>,
     pub positional: bool,
+    pub streamed: bool,
 }
 
 const fn param(name: &'static str, help: &'static str, kind: Kind) -> Param {
@@ -86,6 +87,7 @@ const fn param(name: &'static str, help: &'static str, kind: Kind) -> Param {
         required: true,
         default: None,
         positional: false,
+        streamed: false,
     }
 }
 
@@ -218,6 +220,13 @@ impl Param {
             other => other,
         };
         Self { kind, ..self }
+    }
+
+    pub const fn streamed(self) -> Self {
+        Self {
+            streamed: true,
+            ..self
+        }
     }
 
     pub const fn no_file(self) -> Self {
@@ -453,7 +462,45 @@ fn located(path: &str) -> String {
     )
 }
 
-fn check_file(name: &str, path: &str) -> Result<()> {
+pub fn size_text(bytes: u64) -> String {
+    const GIB: u64 = 1 << 30;
+    const MIB: u64 = 1 << 20;
+    if bytes >= GIB {
+        format!("{:.1} GiB", bytes as f64 / GIB as f64)
+    } else {
+        format!("{:.1} MiB", bytes as f64 / MIB as f64)
+    }
+}
+
+fn installed_memory() -> u64 {
+    static TOTAL: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+    *TOTAL.get_or_init(|| {
+        use sysinfo::{MemoryRefreshKind, RefreshKind, System};
+        System::new_with_specifics(
+            RefreshKind::nothing().with_memory(MemoryRefreshKind::nothing().with_ram()),
+        )
+        .map_or(0, |system| system.total_memory())
+    })
+}
+
+pub fn memory_guard() -> u64 {
+    match installed_memory() {
+        0 => u64::MAX,
+        total => total / 2,
+    }
+}
+
+fn too_large(name: &str, path: &str, size: u64, tool: Option<&str>) -> anyhow::Error {
+    let who = tool.map_or_else(|| "this tool".to_owned(), |tool| format!("`{tool}`"));
+    invalid(format!(
+        "`{name}`: {path} is {}, but {who} reads the whole file into memory and this computer allows it at most {}, half of its {} of RAM",
+        size_text(size),
+        size_text(memory_guard()),
+        size_text(installed_memory())
+    ))
+}
+
+fn check_file(name: &str, path: &str, whole: bool, tool: Option<&str>) -> Result<u64> {
     let metadata = fs::metadata(path).map_err(|error| {
         invalid(format!(
             "`{name}`: cannot read {path}{}: {error}",
@@ -463,7 +510,10 @@ fn check_file(name: &str, path: &str) -> Result<()> {
     if !metadata.is_file() {
         return Err(invalid(format!("`{name}`: {path} is not a file")));
     }
-    Ok(())
+    if whole && metadata.len() > memory_guard() {
+        return Err(too_large(name, path, metadata.len(), tool));
+    }
+    Ok(metadata.len())
 }
 
 fn check_path_text(name: &str, value: &Value) -> Result<String> {
@@ -485,8 +535,9 @@ fn check_path_text(name: &str, value: &Value) -> Result<String> {
     Ok(text.to_owned())
 }
 
-fn check(param: &Param, value: &Value) -> Result<()> {
+fn check(param: &Param, value: &Value, tool: Option<&str>) -> Result<()> {
     let name = param.name;
+    let whole = !param.streamed;
     match param.kind {
         Kind::Text { min, max, .. } => {
             let text = value.as_str().ok_or_else(|| {
@@ -546,7 +597,12 @@ fn check(param: &Param, value: &Value) -> Result<()> {
                 )));
             }
         }
-        Kind::File => check_file(name, &check_path_text(name, value)?)?,
+        Kind::File => drop(check_file(
+            name,
+            &check_path_text(name, value)?,
+            whole,
+            tool,
+        )?),
         Kind::Files { min, max } => {
             let items = value.as_array().ok_or_else(|| {
                 invalid(format!(
@@ -561,7 +617,7 @@ fn check(param: &Param, value: &Value) -> Result<()> {
                 )));
             }
             for item in items {
-                check_file(name, &check_path_text(name, item)?)?;
+                check_file(name, &check_path_text(name, item)?, whole, tool)?;
             }
         }
         Kind::Dir => {
@@ -875,7 +931,19 @@ fn path_note(param: &Param, value: &Value) -> Option<String> {
     ))
 }
 
-pub fn validate(params: &[Param], mut raw: Map<String, Value>) -> Result<Args> {
+pub fn validate(params: &[Param], raw: Map<String, Value>) -> Result<Args> {
+    validate_with(None, params, raw)
+}
+
+pub fn validate_tool(tool: &str, params: &[Param], raw: Map<String, Value>) -> Result<Args> {
+    validate_with(Some(tool), params, raw)
+}
+
+fn validate_with(
+    tool: Option<&str>,
+    params: &[Param],
+    mut raw: Map<String, Value>,
+) -> Result<Args> {
     let mut known: Vec<String> = Vec::new();
     for param in params {
         known.push(param.name.to_owned());
@@ -911,7 +979,16 @@ pub fn validate(params: &[Param], mut raw: Map<String, Value>) -> Result<Args> {
                 }
                 let key = param.file_key();
                 let path = check_path_text(&key, &normalize_value(path))?;
-                check_file(&key, &path)?;
+                let size = check_file(&key, &path, true, tool)?;
+                if let Kind::Text { max, .. } = param.kind
+                    && size > max as u64 * 4
+                {
+                    return Err(invalid(format!(
+                        "`{key}`: {path} is {}, more than the {max} characters `{}` accepts",
+                        size_text(size),
+                        param.name
+                    )));
+                }
                 let bytes = fs::read(&path).with_context(|| format!("failed to read {path}"))?;
                 let text = String::from_utf8(bytes)
                     .map_err(|_| invalid(format!("`{key}`: {path} is not UTF-8 text")))?;
@@ -942,7 +1019,7 @@ pub fn validate(params: &[Param], mut raw: Map<String, Value>) -> Result<Args> {
             && matches!(param.kind, Kind::Files { .. } | Kind::List { .. })
             && value.as_array().is_some_and(Vec::is_empty);
         if !skip {
-            check(param, &value)?;
+            check(param, &value, tool)?;
         }
         drop(map.insert(param.name.to_owned(), value));
     }
@@ -1089,6 +1166,47 @@ mod tests {
         fs::write(&path, "from file").unwrap();
         let args = validate(PARAMS, map(json!({ "text_file": path.to_string_lossy() }))).unwrap();
         assert_eq!(args.str("text").unwrap(), "from file");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn whole_file_inputs_are_guarded_by_memory_and_streamed_ones_are_not() {
+        const SIZED: &[Param] = &[
+            file("video", "Video").streamed(),
+            file("image", "Image").optional(),
+        ];
+        let dir = tempfile::tempdir().unwrap();
+        let big = dir.path().join("big.bin");
+        fs::File::create(&big)
+            .unwrap()
+            .set_len(memory_guard() + 1)
+            .unwrap();
+        let path = big.to_string_lossy();
+        assert!(validate_tool("demo", SIZED, map(json!({ "video": path }))).is_ok());
+        let error = validate_tool("demo", SIZED, map(json!({ "video": path, "image": path })))
+            .unwrap_err()
+            .to_string();
+        assert!(
+            error.contains("`image`")
+                && error.contains("`demo` reads the whole file into memory")
+                && error.contains("half of its"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn text_files_longer_than_the_argument_allows_are_refused_before_reading() {
+        const SHORT: &[Param] = &[text("text", "Some text").len(1, 10)];
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("long.txt");
+        fs::write(&path, "x".repeat(41)).unwrap();
+        let error = validate(SHORT, map(json!({ "text_file": path.to_string_lossy() })))
+            .unwrap_err()
+            .to_string();
+        assert!(
+            error.contains("more than the 10 characters `text` accepts"),
+            "{error}"
+        );
     }
 
     #[test]

@@ -136,5 +136,9 @@ pub fn run_tool(name: &str, args: Value) -> Result<Output> {
         .unwrap();
     let mut map = args.as_object().cloned().unwrap_or_default();
     found.apply_preset(&mut map);
-    (found.tool.run)(&crate::spec::validate(found.tool.params, map)?)
+    (found.tool.run)(&crate::spec::validate_tool(
+        found.tool.name,
+        found.tool.params,
+        map,
+    )?)
 }

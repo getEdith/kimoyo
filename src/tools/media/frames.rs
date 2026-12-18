@@ -30,7 +30,8 @@ pub const VIDEO: Param = file(
         containers!(one_of)
     ),
 )
-.pos();
+.pos()
+.streamed();
 const IMAGE_EXTS: [&str; 4] = ["png", "jpg", "jpeg", "webp"];
 const CANVAS_SIDE_MAX: u32 = 16_384;
 const ANIMATION_BYTES_MAX: usize = 1 << 30;

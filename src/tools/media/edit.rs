@@ -331,7 +331,7 @@ pub fn tools() -> Vec<Tool> {
             Category::Media,
             "Join several audio files into one, with gaps or crossfades, resampling to a common rate",
             params![
-                files("input", "Audio files to join, in order").len(2, 100).pos(),
+                files("input", "Audio files to join, in order").len(2, 100).pos().streamed(),
                 float("gap", "Silence between files in seconds", 0.0, 60.0).default("0"),
                 float("crossfade", "Overlap between files in seconds, with an equal-power crossfade", 0.0, 30.0).default("0"),
                 int("rate", "Output sample rate in Hz; defaults to the highest input rate", 8_000, 192_000).optional(),

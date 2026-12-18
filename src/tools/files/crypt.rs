@@ -19,7 +19,7 @@ pub fn tools() -> Vec<Tool> {
             Category::Files,
             "Encrypt a file with a password using AES-256-GCM and Argon2id, streaming in chunks",
             params![
-                file("input", "File to encrypt").pos(),
+                file("input", "File to encrypt").pos().streamed(),
                 ENCRYPT_PASSWORD,
                 out("Encrypted file to write (default: the input name plus .enc)"),
             ],
@@ -39,7 +39,7 @@ pub fn tools() -> Vec<Tool> {
             Category::Files,
             "Decrypt a file made by encrypt-file; a wrong password is reported and nothing is written",
             params![
-                file("input", "Encrypted file").pos(),
+                file("input", "Encrypted file").pos().streamed(),
                 DECRYPT_PASSWORD,
                 out("Decrypted file to write (default: the input name without .enc)"),
             ],

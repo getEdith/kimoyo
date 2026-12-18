@@ -956,6 +956,20 @@ fn stored_output(jobs: &Jobs, request: &Request) -> Option<PathBuf> {
     jobs.path(id, &target)
 }
 
+fn fits_in_memory(path: &Path) -> Result<()> {
+    let size = fs::metadata(path)
+        .with_context(|| format!("failed to read {}", path.display()))?
+        .len();
+    if size > spec::memory_guard() {
+        return Err(spec::invalid(format!(
+            "this file is {}, more than the {} a preview can load into memory on this computer",
+            spec::size_text(size),
+            spec::size_text(spec::memory_guard())
+        )));
+    }
+    Ok(())
+}
+
 pub fn pages(
     workspace: &Path,
     jobs: &Jobs,
@@ -968,6 +982,7 @@ pub fn pages(
         let (folder, path) = receive_one(workspace, "pages-", "document.pdf", request, reader)?;
         (Some(folder), path)
     };
+    fits_in_memory(&path)?;
     let limit = request
         .param("limit")
         .and_then(|raw| raw.parse::<usize>().ok())
@@ -1001,6 +1016,7 @@ pub fn preview(
         request,
         reader,
     )?;
+    fits_in_memory(&path)?;
     let (bytes, mime) = crate::tools::preview::encode(&path)?;
     Ok(Response::new(200, mime, Body::Bytes(bytes)).header("Cache-Control", "no-store".to_owned()))
 }

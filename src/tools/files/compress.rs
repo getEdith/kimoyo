@@ -91,7 +91,7 @@ pub fn tools() -> Vec<Tool> {
             Category::Files,
             "Compress single files with gzip, xz, bzip2 or zstd, streaming with bounded memory",
             params![
-                files("input", "Files to compress; each becomes its own compressed file").pos(),
+                files("input", "Files to compress; each becomes its own compressed file").pos().streamed(),
                 choice("format", "Compression format", &["gzip", "xz", "bzip2", "zstd"]).default("gzip"),
                 int("level", "Level from 1 (fastest) to 9 (smallest); xz stops at preset 6 to stay under 100 MB of memory and zstd always uses its fast level", 1, 9).default("6"),
                 out("Compressed file to write, or a folder when several inputs are given (default: the input name plus .gz, .xz, .bz2 or .zst)"),
@@ -119,7 +119,7 @@ pub fn tools() -> Vec<Tool> {
             Category::Files,
             "Decompress gzip, xz, bzip2 or zstd files, detecting the format from the content; a corrupt or truncated stream is reported and nothing is written",
             params![
-                files("input", "Compressed files (.gz, .tgz, .xz, .bz2, .zst and so on)").pos(),
+                files("input", "Compressed files (.gz, .tgz, .xz, .bz2, .zst and so on)").pos().streamed(),
                 out("File to write, or a folder when several inputs are given (default: the input name without its compression extension)"),
             ],
             decompress_file,

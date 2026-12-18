@@ -34,7 +34,7 @@ pub fn tools() -> Vec<Tool> {
                 int("height", "Video height in pixels", 64, SIZE_MAX).default("1080"),
                 choice("fit", "fit shows each whole picture on the background; fill crops it to fill the frame", &["fit", "fill"]).default("fit"),
                 short("background", "Color behind fitted pictures, as a name or hex code").len(1, 32).default("#000000"),
-                file("audio", "Music to play under the pictures; padded or trimmed to fit and faded out at the end").optional(),
+                file("audio", "Music to play under the pictures; padded or trimmed to fit and faded out at the end").optional().streamed(),
                 int("fps", "Frames per second", 1, 60).default("30"),
                 int("bitrate", "AAC bitrate in kbps for the music", 32, 320).default("192"),
                 VIDEO_OUT,

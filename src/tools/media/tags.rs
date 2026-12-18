@@ -33,7 +33,7 @@ pub fn tools() -> Vec<Tool> {
             Category::Media,
             "Read, write or clear the tags of MP3 (ID3v2), M4A/AAC (iTunes), FLAC, Ogg Vorbis, Opus, WAV, AIFF and WavPack files: title, artist, album, year, track, genre, comment and cover art",
             params![
-                file("input", "Audio file: MP3, M4A/AAC, FLAC, Ogg Vorbis, Opus, WAV, AIFF, WavPack or APE").pos(),
+                file("input", "Audio file: MP3, M4A/AAC, FLAC, Ogg Vorbis, Opus, WAV, AIFF, WavPack or APE").pos().streamed(),
                 short("title", "Title; an empty string removes it").len(0, 1_000).optional(),
                 short("artist", "Artist; an empty string removes it").len(0, 1_000).optional(),
                 short("album", "Album; an empty string removes it").len(0, 1_000).optional(),
