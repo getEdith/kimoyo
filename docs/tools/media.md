@@ -1673,9 +1673,12 @@ Over MCP (`run_tool`):
 | `frames` | list of 1 to 10000 strings | no |  | Frame numbers to write as PNG pictures (mode frames) |
 | `start_frame` | integer, 0 to 20736000 | no |  | First timeline frame to render (mode video or audio) |
 | `end_frame` | integer, 1 to 20736000 | no |  | Timeline frame to stop before (mode video or audio) |
+| `codec` | one of: h264, hevc, prores | no | `h264` | Video codec for mode video: h264 works everywhere; hevc (MP4 or MOV) and prores (MOV) are encoded by Apple's VideoToolbox and work only on macOS |
+| `prores_profile` | one of: 422-proxy, 422-lt, 422, 422-hq, 4444 | no |  | ProRes flavour with `codec` prores (default 422-hq) |
 | `quality` | one of: best, high, medium, low | no | `high` | Picture quality; higher keeps more detail and makes larger files |
+| `speed` | one of: fast, balanced, quality, hardware | no | `balanced` | Encoder effort: fast, balanced, quality (slowest, smallest files), or hardware (the GPU video encoder on macOS: much faster, larger files; other systems use balanced) |
 | `bitrate` | integer, 32 to 320 | no | `192` | AAC bitrate in kbps for the sound |
-| `output` | output path | no |  | Output video (.mp4), sound (.wav or .m4a) or, for frames, a folder |
+| `output` | output path | no |  | Output video (.mp4 or .mov), sound (.wav or .m4a) or, for frames, a folder |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.

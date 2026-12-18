@@ -114,17 +114,19 @@ Sound clips play on top of the clips' own sound and are mixed to 48 kHz stereo.
 
 | `mode` | writes | notes |
 |---|---|---|
-| `video` | `.mp4`, H.264 with AAC | `quality` sets the encoder quality, `bitrate` the AAC bitrate, `start_frame`/`end_frame` a range |
+| `video` | `.mp4` or `.mov` with AAC sound | `codec` is h264, hevc or prores (hevc and prores through VideoToolbox on macOS), `speed` picks the encoder effort or `hardware`, `quality` the picture quality, `bitrate` the AAC bitrate, `start_frame`/`end_frame` a range |
 | `frames` | `frame-NNNNNN.png` in the `output` folder | `frames` lists the frame numbers |
 | `audio` | `.wav` (24-bit) or `.m4a` (AAC) | `start_frame`/`end_frame` a range |
 
-The result reports the frame count, the exact frame rate, the duration and the
-output's sha256.
+Video renders split the frames into segments that render and encode in
+parallel, as many as the cores and a quarter of the memory allow, and join
+them into one track. The result reports the frame count, the exact frame rate,
+the duration, the codec, the encoder, the segment count and the output's
+sha256.
 
 ## Not in version 1
 
 Clip sound at a speed other than 1, keyframed transforms, zooms, cursor and
 webcam layers, captions and other annotations, transitions other than fades,
-colour grading, rounded corners and shadows, HEVC and ProRes output, and GIF
-output. Each arrives as optional fields, so version 1 plans keep rendering the
-same way.
+colour grading, rounded corners and shadows, and GIF output. Each arrives as
+optional fields, so version 1 plans keep rendering the same way.

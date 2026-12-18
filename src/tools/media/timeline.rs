@@ -15,11 +15,12 @@ use super::common::{check_output_ext, invalid, same_file, seconds};
 use super::decode::Source;
 use super::dsp::{Chain, Channels, Mapping, Resample, Stage};
 use super::encode::{Container, Depth, Spec, Writer};
-use super::frame_encoder::{FrameEncoder, write_mp4};
-use super::h264::{Clip, Frames, Picture};
+use super::h264::{self, Clip, Frames, Parts, Picture, Segment, Settings, avcc_record, video_trak};
 use super::lossy::Codec;
-use super::reencode::{QUALITY, qp_of};
-use super::soundtrack::{Temp, planes};
+use super::mp4::{self, Layout, Node, OutTrack, Sample};
+use super::out_codec::{Codec as VideoCodec, PRORES_PROFILES};
+use super::reencode::{QUALITY, SPEED, qp_of};
+use super::soundtrack::{Temp, aac_track, planes};
 use crate::output::{self, Output};
 use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, int, list, out, text};
@@ -47,9 +48,12 @@ pub fn tools() -> Vec<Tool> {
                 list("frames", "Frame numbers to write as PNG pictures (mode frames)").optional(),
                 int("start_frame", "First timeline frame to render (mode video or audio)", 0, FRAMES_MAX as i64).optional(),
                 int("end_frame", "Timeline frame to stop before (mode video or audio)", 1, FRAMES_MAX as i64).optional(),
+                choice("codec", "Video codec for mode video: h264 works everywhere; hevc (MP4 or MOV) and prores (MOV) are encoded by Apple's VideoToolbox and work only on macOS", &["h264", "hevc", "prores"]).default("h264"),
+                choice("prores_profile", "ProRes flavour with `codec` prores (default 422-hq)", PRORES_PROFILES).optional(),
                 QUALITY,
+                SPEED,
                 int("bitrate", "AAC bitrate in kbps for the sound", 32, 320).default("192"),
-                out("Output video (.mp4), sound (.wav or .m4a) or, for frames, a folder"),
+                out("Output video (.mp4 or .mov), sound (.wav or .m4a) or, for frames, a folder"),
             ],
             timeline_render,
         )
@@ -704,7 +708,7 @@ fn wanted(layer: &Layer, clip: &Clip, frames: &[u64], rate: (u32, u32)) -> Vec<u
 fn render_frames(
     timeline: &Timeline,
     frames: &[u64],
-    sink: &mut dyn FnMut(u64, &Picture) -> Result<()>,
+    sink: &mut dyn FnMut(u64, Picture) -> Result<()>,
 ) -> Result<()> {
     let clips: Vec<Option<Clip>> = timeline
         .layers
@@ -769,7 +773,7 @@ fn render_frames(
                     paint(&mut canvas, picture, *at, layer.alpha(frame));
                 }
             }
-            sink(frame, &canvas)?;
+            sink(frame, canvas)?;
         }
         Ok(())
     })
@@ -1011,10 +1015,231 @@ fn rate_json(timeline: &Timeline) -> Value {
     json!({ "num": timeline.rate.0, "den": timeline.rate.1 })
 }
 
+pub(super) fn chunks(frames: &[u64], workers: usize, least: usize) -> Vec<&[u64]> {
+    let count = (frames.len() / least.max(1)).clamp(1, workers.max(1));
+    let size = frames.len().div_ceil(count).max(1);
+    frames.chunks(size).collect()
+}
+
+pub(super) fn overlap(layers: &[&Layer]) -> usize {
+    let mut edges: Vec<(u64, i64)> = layers
+        .iter()
+        .flat_map(|layer| [(layer.start, 1), (layer.end, -1)])
+        .collect();
+    edges.sort_unstable();
+    let mut active = 0i64;
+    let mut most = 0i64;
+    for (_, step) in edges {
+        active += step;
+        most = most.max(active);
+    }
+    most.max(1) as usize
+}
+
+fn segment_workers(timeline: &Timeline) -> usize {
+    let videos: Vec<&Layer> = timeline
+        .layers
+        .iter()
+        .filter(|layer| timeline.sources[layer.source].kind == Kind::Video)
+        .collect();
+    let output = (timeline.width, timeline.height);
+    let by_memory = videos
+        .iter()
+        .filter_map(|layer| Clip::open(&timeline.sources[layer.source].path).ok())
+        .map(|clip| clip.workers(usize::MAX, output))
+        .min();
+    by_memory.map_or_else(h264::workers_cap, |workers| {
+        (workers / overlap(&videos)).max(1)
+    })
+}
+
+fn encode_parallel(
+    timeline: &Timeline,
+    pieces: &[&[u64]],
+    frames: usize,
+    settings: &Settings,
+    parts: &Parts,
+) -> Result<Vec<Segment>> {
+    let tracker = crate::progress::Tracker::new(frames as u64, "frames");
+    let tracker = &tracker;
+    std::thread::scope(|scope| {
+        let workers: Vec<_> = pieces
+            .iter()
+            .enumerate()
+            .map(|(index, piece)| {
+                scope.spawn(move || -> Result<Segment> {
+                    let part = parts.path(index)?;
+                    let (tx, rx) = sync_channel::<Result<(usize, Picture)>>(2);
+                    std::thread::scope(|inner| {
+                        inner.spawn(move || {
+                            let outcome = render_frames(timeline, piece, &mut |frame, picture| {
+                                tx.send(Ok((frame as usize, picture)))
+                                    .map_err(|_| anyhow!("the encoder stopped"))
+                            });
+                            if let Err(error) = outcome {
+                                drop(tx.send(Err(error)));
+                            }
+                        });
+                        let segment = h264::encode_pictures(
+                            &mut || match rx.recv() {
+                                Ok(Ok(item)) => {
+                                    tracker.advance(1)?;
+                                    Ok(Some(item))
+                                }
+                                Ok(Err(error)) => Err(error),
+                                Err(_) => Ok(None),
+                            },
+                            settings,
+                            part,
+                            &Ok,
+                        );
+                        drop(rx);
+                        segment
+                    })
+                })
+            })
+            .collect();
+        workers
+            .into_iter()
+            .map(|worker| {
+                worker
+                    .join()
+                    .map_err(|_| anyhow!("a render worker stopped unexpectedly"))?
+            })
+            .collect()
+    })
+}
+
+fn write_segments(
+    path: &Path,
+    segments: &[Segment],
+    timeline: &Timeline,
+    first: u64,
+    sound: Option<&Path>,
+    mov: bool,
+) -> Result<f64> {
+    let lead = segments
+        .iter()
+        .find(|segment| !segment.samples.is_empty())
+        .ok_or_else(|| anyhow!("no frames were encoded"))?;
+    if segments.iter().any(|segment| {
+        !segment.samples.is_empty()
+            && (segment.codec != lead.codec
+                || segment.vps != lead.vps
+                || segment.sps != lead.sps
+                || segment.pps != lead.pps)
+    }) {
+        return Err(anyhow!(
+            "internal error: encoded segments disagree on their parameters"
+        ));
+    }
+    let config = match lead.codec {
+        VideoCodec::H264 => avcc_record(&lead.sps, &lead.pps)?,
+        VideoCodec::Hevc => super::codecs::hvcc_record(&lead.vps, &lead.sps, &lead.pps)
+            .ok_or_else(|| anyhow!("the HEVC encoder wrote no usable parameter sets"))?,
+        VideoCodec::ProRes(_) => Vec::new(),
+    };
+    let (num, den) = timeline.rate;
+    let tick = if den == 1 { 600 } else { 1 };
+    let timescale = num * tick;
+    let step = u64::from(den * tick);
+    let base = usize::from(sound.is_some());
+    let mut entries: Vec<(u64, u32, bool, u64)> = Vec::new();
+    for (part, segment) in segments.iter().enumerate() {
+        let mut offset = 0u64;
+        for &(bytes, sync, index) in &segment.samples {
+            entries.push((
+                (index as u64).saturating_sub(first) * step,
+                bytes,
+                sync,
+                mp4::from_source(base + part, offset),
+            ));
+            offset += u64::from(bytes);
+        }
+    }
+    let presented: Vec<u64> = entries.iter().map(|entry| entry.0).collect();
+    let mut decoded = presented.clone();
+    decoded.sort_unstable();
+    let shift = presented
+        .iter()
+        .zip(&decoded)
+        .map(|(&shown, &decode)| decode.saturating_sub(shown))
+        .max()
+        .unwrap_or(0);
+    let mut samples = Vec::with_capacity(entries.len());
+    for (position, entry) in entries.iter().enumerate() {
+        let decode = decoded[position];
+        let duration = decoded
+            .get(position + 1)
+            .map_or(step, |next| next.saturating_sub(decode))
+            .max(1);
+        samples.push(Sample {
+            offset: entry.3,
+            size: entry.1,
+            duration: duration.min(u64::from(u32::MAX)) as u32,
+            cts: (presented[position] + shift - decode).min(i32::MAX as u64) as i32,
+            sync: entry.2,
+        });
+    }
+    let media: u64 = samples
+        .iter()
+        .map(|sample| u64::from(sample.duration))
+        .sum();
+    let (width, height) = h264::encoded_size(timeline.width, timeline.height);
+    let mut tracks = vec![OutTrack {
+        node: video_trak(
+            1,
+            timescale,
+            width,
+            height,
+            (lead.codec, config),
+            h264::bt709_colr_box(mov),
+            mov,
+        ),
+        samples,
+        timescale,
+        pcm_frame: None,
+        edits: vec![(mp4::scale(media, timescale, 1000), shift as i64)],
+        ctts_signed: false,
+    }];
+    if let Some(sound) = sound {
+        tracks.push(aac_track(sound, 0, 2, 1000)?);
+    }
+    let ftyp = if mov {
+        mp4::ftyp_box(*b"qt  ", &[b"qt  "])
+    } else if lead.codec == VideoCodec::H264 {
+        mp4::ftyp_box(*b"isom", &[b"isom", b"iso2", b"avc1", b"mp41"])
+    } else {
+        mp4::ftyp_box(*b"isom", &[b"isom", b"iso2", b"mp41"])
+    };
+    let layout = Layout {
+        ftyp,
+        moov: Node::parent(*b"moov", vec![super::lossy::mvhd(1000, 3)]),
+        timescale: 1000,
+        duration: None,
+    };
+    let mut sources: Vec<&Path> = sound.into_iter().collect();
+    sources.extend(segments.iter().map(|segment| segment.part.as_path()));
+    mp4::write(&sources, path, &layout, &tracks, &[])?;
+    Ok(media as f64 / f64::from(timescale))
+}
+
 fn render_video(args: &Args, timeline: &Timeline) -> Result<Output> {
-    check_output_ext(args, &["mp4"])?;
+    check_output_ext(args, &["mp4", "mov"])?;
+    let codec = VideoCodec::from_args(args)?;
+    let ext = args
+        .opt_path("output")
+        .and_then(|path| {
+            path.extension()
+                .map(|ext| ext.to_string_lossy().to_ascii_lowercase())
+        })
+        .filter(|ext| ext == "mov" || ext == "mp4")
+        .unwrap_or_else(|| if codec.is_prores() { "mov" } else { "mp4" }.to_owned());
+    codec.check_container(&ext)?;
+    codec.require(timeline.width, timeline.height)?;
+    let mov = ext == "mov";
     let (first, last) = range(args, timeline.length)?;
-    let path = output::target(args, None, "timeline", "", "mp4");
+    let path = output::target(args, None, "timeline", "", &ext);
     check_inputs(timeline, &path)?;
     if let Some(parent) = path
         .parent()
@@ -1023,9 +1248,6 @@ fn render_video(args: &Args, timeline: &Timeline) -> Result<Output> {
         fs::create_dir_all(parent)
             .with_context(|| format!("failed to create {}", parent.display()))?;
     }
-    let (num, den) = timeline.rate;
-    let seconds_of = |frames: u64| frames as f64 * f64::from(den) / f64::from(num);
-    let length = seconds_of(last - first);
     let sound = if timeline.sounds.is_empty() {
         None
     } else {
@@ -1040,25 +1262,32 @@ fn render_video(args: &Args, timeline: &Timeline) -> Result<Output> {
         writer.finish()?;
         Some(temp)
     };
-    let mut encoder = FrameEncoder::with_rate(
-        timeline.width,
-        timeline.height,
-        timeline.rate,
-        qp_of(args.str("quality")?),
-    )?;
+    let speed = args.str("speed")?;
+    let settings = Settings {
+        width: timeline.width,
+        height: timeline.height,
+        qp: qp_of(args.str("quality")?),
+        bitrate: 0,
+        preset: h264::preset(speed),
+        fps: f64::from(timeline.rate.0) / f64::from(timeline.rate.1),
+        hardware: codec == VideoCodec::H264
+            && h264::hardware(speed, timeline.width, timeline.height),
+        codec,
+    };
     let frames: Vec<u64> = (first..last).collect();
-    let tracker = crate::progress::Tracker::new(frames.len() as u64, "frames");
-    render_frames(timeline, &frames, &mut |_, picture| {
-        encoder.push(picture)?;
-        tracker.advance(1)
-    })?;
-    let (video, data) = encoder.finish(length)?;
-    write_mp4(
+    let least = (settings.fps * 2.0).ceil() as usize;
+    let pieces = chunks(&frames, segment_workers(timeline), least);
+    let parts = Parts::new(&path, pieces.len());
+    let segments = encode_parallel(timeline, &pieces, frames.len(), &settings, &parts)?;
+    let length = write_segments(
         &path,
-        video,
-        &data,
+        &segments,
+        timeline,
+        first,
         sound.as_ref().map(|temp| temp.0.as_path()),
+        mov,
     )?;
+    drop(parts);
     let digest = sha256(&path)?;
     Ok(Output::written(
         &[path],
@@ -1070,7 +1299,10 @@ fn render_video(args: &Args, timeline: &Timeline) -> Result<Output> {
             "frames": last - first,
             "start_frame": first,
             "duration": seconds(length),
-            "video_codec": "h264",
+            "video_codec": codec.name(),
+            "video_encoder": if codec != VideoCodec::H264 { "videotoolbox" } else if settings.hardware { "hardware" } else { "software" },
+            "segments": segments.len(),
+            "container": ext,
             "audio": sound.is_some(),
             "sha256": digest,
         }),
@@ -1175,7 +1407,7 @@ fn render_stills(args: &Args, timeline: &Timeline) -> Result<Output> {
     let mut written = Vec::new();
     render_frames(timeline, &frames, &mut |frame, picture| {
         let path = target(frame);
-        to_rgb(picture)?
+        to_rgb(&picture)?
             .save(&path)
             .with_context(|| format!("failed to write {}", path.display()))?;
         written.push(path);
