@@ -1,6 +1,6 @@
 # Kimoyo
 
-> 467 local tools (plus 1074 aliases) for images, PDFs, audio, video containers, data, text, encoding, hashing, keys, colors, QR codes and calculators in one native binary, with a built-in MCP server.
+> 468 local tools (plus 1076 aliases) for images, PDFs, audio, video containers, data, text, encoding, hashing, keys, colors, QR codes and calculators in one native binary, with a built-in MCP server.
 
 Install with `npm i -g kimoyo` or `curl -fsSL https://kimoyo.pulkit.page/install.sh | sh`. Run `kimoyo <tool> --help`, `kimoyo describe <tool> --json` for the JSON Schema, and `kimoyo mcp install` to connect Claude Code, Codex, Cursor, VS Code, Windsurf and Gemini CLI. Over MCP the default tools are search_tools, describe_tool and run_tool; `kimoyo mcp --tools all` exposes every tool directly.
 
@@ -136,6 +136,7 @@ Install with `npm i -g kimoyo` or `curl -fsSL https://kimoyo.pulkit.page/install
 - `normalize-audio`: Set the level so the loudest peak or the integrated loudness (LUFS) hits a target, or even out the loudness over time
 - `remove-silence`: Cut long pauses and silent starts and ends out of audio
 - `reverse-audio`: Reverse audio so it plays backwards
+- `timeline-render`: Render an edit plan of video, picture and sound clips laid out on a timeline into a video, still frames or the mixed sound
 - `tone-generator`: Generate a sine, square, sawtooth or triangle tone at any frequency
 - `video-add-audio`: Put an audio file on a video, replacing its sound or mixed with it; the picture is copied
 - `video-adjust`: Change a video's brightness, contrast, saturation and gamma, and re-encode it as H.264
