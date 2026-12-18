@@ -1051,6 +1051,13 @@ impl Args {
         &self.notes
     }
 
+    #[must_use]
+    pub fn with(&self, key: &str, value: Value) -> Self {
+        let mut args = self.clone();
+        drop(args.map.insert(key.to_owned(), value));
+        args
+    }
+
     pub fn has(&self, key: &str) -> bool {
         self.map.contains_key(key)
     }

@@ -9332,6 +9332,9 @@
     ]
   },
   "video-concat": {
+    "audio": [
+      "string"
+    ],
     "duration": [
       "number"
     ],
@@ -9340,6 +9343,9 @@
     ],
     "files": [
       "array"
+    ],
+    "height": [
+      "number"
     ],
     "input_count": [
       "number"
@@ -9352,10 +9358,16 @@
     ],
     "tracks": [
       "number"
+    ],
+    "width": [
+      "number"
     ]
   },
   "video-converter": {
     "audio": [
+      "string"
+    ],
+    "codec_choice": [
       "string"
     ],
     "container": [
@@ -9402,6 +9414,9 @@
     ],
     "video_kbps": [
       "number"
+    ],
+    "warnings": [
+      "array"
     ],
     "width": [
       "number"
@@ -9874,11 +9889,20 @@
     ]
   },
   "video-rotate": {
+    "duration": [
+      "number"
+    ],
     "elapsed_ms": [
       "number"
     ],
     "files": [
       "array"
+    ],
+    "frames": [
+      "number"
+    ],
+    "height": [
+      "number"
     ],
     "mirrored": [
       "boolean"
@@ -9887,6 +9911,9 @@
       "boolean"
     ],
     "rotation": [
+      "number"
+    ],
+    "width": [
       "number"
     ]
   },
@@ -9903,11 +9930,23 @@
     "files": [
       "array"
     ],
+    "fps": [
+      "number"
+    ],
+    "frames": [
+      "number"
+    ],
+    "height": [
+      "number"
+    ],
     "speed": [
       "number"
     ],
     "video_re_encoded": [
       "boolean"
+    ],
+    "width": [
+      "number"
     ]
   },
   "video-split": {
@@ -10098,6 +10137,12 @@
     "files": [
       "array"
     ],
+    "frames": [
+      "number"
+    ],
+    "height": [
+      "number"
+    ],
     "hidden_frames": [
       "number"
     ],
@@ -10118,6 +10163,9 @@
     ],
     "warnings": [
       "array"
+    ],
+    "width": [
+      "number"
     ]
   },
   "video-volume": {
