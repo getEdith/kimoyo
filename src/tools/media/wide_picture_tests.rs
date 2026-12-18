@@ -144,7 +144,7 @@ pub(super) type Planes10 = [Vec<u16>; 3];
 
 pub(super) fn av1_10bit_stream(
     (width, height): (usize, usize),
-    (colour, pixel_range): (ColorDescription, PixelRange),
+    (colour, pixel_range): (Option<ColorDescription>, PixelRange),
     frames: &[Planes10],
 ) -> (Vec<Vec<u8>>, Vec<u8>) {
     let config = EncoderConfig {
@@ -153,7 +153,7 @@ pub(super) fn av1_10bit_stream(
         bit_depth: 10,
         chroma_sampling: ChromaSampling::Cs420,
         pixel_range,
-        color_description: Some(colour),
+        color_description: colour,
         quantizer: 20,
         low_latency: true,
         speed_settings: SpeedSettings::from_preset(10),
@@ -207,7 +207,7 @@ fn av1_10bit(width: usize, height: usize, count: usize) -> Vec<Vec<u8>> {
         transfer_characteristics: TransferCharacteristics::SMPTE2084,
         matrix_coefficients: MatrixCoefficients::BT2020NCL,
     };
-    av1_10bit_stream((width, height), (colour, PixelRange::Full), &frames).0
+    av1_10bit_stream((width, height), (Some(colour), PixelRange::Full), &frames).0
 }
 
 type Sequence = Option<(u8, u8, u8, bool, u8)>;
