@@ -767,3 +767,19 @@ fn video_mode_mixes_the_same_sound_as_audio_mode() {
     assert!(rms(&from_audio) > 0.05);
     assert_eq!(from_video, from_audio);
 }
+
+#[test]
+fn silent_plans_never_read_the_sound_bitrate() {
+    let dir = tempfile::tempdir().unwrap();
+    let tool = crate::registry::find("timeline-render").unwrap().tool;
+    let render = |plan: &Value, name: &str| {
+        let map = json!({ "plan": plan.to_string(), "output": dir.path().join(name) });
+        let args = validate(tool.params, map.as_object().cloned().unwrap()).unwrap();
+        (tool.run)(&args.with("bitrate", json!(-1)))
+    };
+    let mut plan = picture_and_music_plan(dir.path());
+    assert!(render(&plan, "loud.mp4").is_err());
+    plan["audio"] = json!([]);
+    let report = render(&plan, "silent.mp4").unwrap();
+    assert_eq!(report.data["audio"], json!(false));
+}

@@ -1473,7 +1473,6 @@ fn render_video(args: &Args, timeline: &Timeline) -> Result<Output> {
         fs::create_dir_all(parent)
             .with_context(|| format!("failed to create {}", parent.display()))?;
     }
-    let kbps = args.uint("bitrate")?;
     let sound = || -> Result<Option<Temp>> {
         if timeline.sounds.is_empty() {
             return Ok(None);
@@ -1482,7 +1481,7 @@ fn render_video(args: &Args, timeline: &Timeline) -> Result<Output> {
         let spec = Spec {
             container: Container::Lossy(Codec::M4a),
             depth: Depth::I16,
-            kbps: Some(kbps),
+            kbps: Some(args.uint("bitrate")?),
         };
         let mut writer = Writer::create(&temp.0, spec, RATE, 2)?;
         mix(timeline, (first, last), &mut writer)?;
