@@ -142,6 +142,7 @@ pub struct Sps {
     pub frame_crop_bottom_offset: u32,
 
     pub vui_parameters_present_flag: bool,
+    pub video_signal_type_present_flag: bool,
     pub video_full_range_flag: bool,
     pub colour_primaries: u8,
     pub transfer_characteristics: u8,
@@ -361,6 +362,7 @@ pub fn parse_sps(rbsp: &[u8]) -> Result<Sps, &'static str> {
     let mut num_units_in_tick: Option<u32> = None;
     let mut time_scale: Option<u32> = None;
     let mut fixed_frame_rate_flag = false;
+    let mut video_signal_type_present_flag = false;
     let mut video_full_range_flag = false;
     let mut colour_primaries = 2;
     let mut transfer_characteristics = 2;
@@ -380,7 +382,7 @@ pub fn parse_sps(rbsp: &[u8]) -> Result<Sps, &'static str> {
         if overscan_info_present_flag {
             r.skip_bits(1);
         }
-        let video_signal_type_present_flag = r.read_bit()? != 0;
+        video_signal_type_present_flag = r.read_bit()? != 0;
         if video_signal_type_present_flag {
             r.skip_bits(3);
             video_full_range_flag = r.read_bit()? != 0;
@@ -448,6 +450,7 @@ pub fn parse_sps(rbsp: &[u8]) -> Result<Sps, &'static str> {
         frame_crop_top_offset,
         frame_crop_bottom_offset,
         vui_parameters_present_flag,
+        video_signal_type_present_flag,
         video_full_range_flag,
         colour_primaries,
         transfer_characteristics,

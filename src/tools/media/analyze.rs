@@ -9,12 +9,12 @@ use rustfft::num_complex::Complex;
 use serde_json::{Map, Value, json};
 
 use super::common::{INPUT, check_output_ext, invalid, same_file, seconds};
-use super::decode::Source;
+use super::decode::{AudioFormat, Source};
 use super::encode::{db, round};
 use super::loudness::Meter;
 use crate::output::{self, Output};
 use crate::registry::{Category, Tool, alias, example};
-use crate::spec::{Args, choice, float, int, out, short};
+use crate::spec::{Args, choice, flag, float, int, out, short};
 use crate::{aliases, examples, params};
 
 pub fn tools() -> Vec<Tool> {
@@ -22,13 +22,17 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "audio-inspector",
             Category::Media,
-            "Show an audio file's format, codec, duration, sample rate, channels, bit depth, bitrate, peak, true peak, RMS, loudness, loudness range and tags",
-            params![INPUT],
+            "Show an audio file's format, codec, duration, sample rate, channels, bit depth, bitrate, peak, true peak, RMS, loudness, loudness range and tags; `measure` false gives a fast header-only probe",
+            params![
+                INPUT,
+                flag("measure", "Decode the whole file to measure peak, true peak, RMS, loudness, loudness range and clipping; false skips that pass for a fast probe that reads only the format, duration and tags").default("true"),
+            ],
             audio_inspector,
         )
         .examples(examples![
             example("Inspect a WAV file", r##"{"input":"{wav}"}"##).expect("sample_rate: 44100"),
             example("Inspect a mono recording", r##"{"input":"{wav2}"}"##).expect("channels: 1"),
+            example("Fast probe without measuring", r##"{"input":"{wav}","measure":false}"##).expect("duration: 2.6"),
         ])
         .aliases(aliases![
             alias("audio-info", "Technical details of an audio file"),
@@ -94,11 +98,66 @@ pub fn tools() -> Vec<Tool> {
     ]
 }
 
+fn inspector_output(data: Map<String, Value>) -> Output {
+    let mut text = String::new();
+    for (key, value) in &data {
+        let shown = match value {
+            Value::String(text) => text.clone(),
+            Value::Null => "unknown".to_owned(),
+            Value::Object(map) if map.is_empty() => "none".to_owned(),
+            Value::Object(map) => map.iter().fold(String::new(), |mut lines, (key, value)| {
+                let _ = write!(lines, "\n  {key}: {}", value.as_str().unwrap_or_default());
+                lines
+            }),
+            other => other.to_string(),
+        };
+        let _ = writeln!(text, "{key}: {shown}");
+    }
+    Output::with(text.trim_end().to_owned(), Value::Object(data))
+}
+
+fn probe_audio(input: &Path, size: u64) -> Result<Output> {
+    let mut format = AudioFormat::probe(input)?;
+    let mut tags = super::tags::summary(input);
+    if tags.is_empty() {
+        tags = std::mem::take(&mut format.tags);
+    }
+    let duration = format.seconds();
+    let bitrate = duration
+        .filter(|seconds| *seconds > 0.0)
+        .map_or(Value::Null, |seconds| {
+            round(size as f64 * 8.0 / seconds / 1000.0, 1)
+        });
+    let mut data = Map::new();
+    let mut put = |key: &str, value: Value| drop(data.insert(key.to_owned(), value));
+    put("file", json!(input.display().to_string()));
+    put("size_bytes", json!(size));
+    put("container", json!(format.container));
+    put("codec", json!(format.codec));
+    put("duration", duration.map_or(Value::Null, seconds));
+    put(
+        "frames",
+        format.frames.map_or(Value::Null, |frames| json!(frames)),
+    );
+    put("sample_rate", json!(format.rate));
+    put("channels", json!(format.channels));
+    put(
+        "bits_per_sample",
+        format.bits.map_or(Value::Null, |bits| json!(bits)),
+    );
+    put("bitrate_kbps", bitrate);
+    put("tags", Value::Object(tags));
+    Ok(inspector_output(data))
+}
+
 fn audio_inspector(args: &Args) -> Result<Output> {
     let input = args.path("input")?;
     let size = fs::metadata(&input)
         .with_context(|| format!("failed to read {}", input.display()))?
         .len();
+    if !args.bool("measure") {
+        return probe_audio(&input, size);
+    }
     let mut source = Source::open(&input)?;
     let mut tags = super::tags::summary(&input);
     if tags.is_empty() {
@@ -196,24 +255,7 @@ fn audio_inspector(args: &Args) -> Result<Output> {
         put("damaged_packets", json!(source.skipped_packets));
     }
     put("tags", Value::Object(tags));
-    let mut text = String::new();
-    for (key, value) in &data {
-        let shown = match value {
-            Value::String(text) => text.clone(),
-            Value::Null => "unknown".to_owned(),
-            Value::Object(map) if map.is_empty() => "none".to_owned(),
-            Value::Object(map) => map.iter().fold(String::new(), |mut lines, (key, value)| {
-                let _ = write!(lines, "\n  {key}: {}", value.as_str().unwrap_or_default());
-                lines
-            }),
-            other => other.to_string(),
-        };
-        let _ = writeln!(text, "{key}: {shown}");
-    }
-    Ok(Output::with(
-        text.trim_end().to_owned(),
-        Value::Object(data),
-    ))
+    Ok(inspector_output(data))
 }
 
 fn color(args: &Args, key: &str) -> Result<[u8; 4]> {

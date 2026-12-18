@@ -10,10 +10,11 @@ use super::common::{
     seconds, transform, written,
 };
 use super::copy::{self as stream_copy, CopyAs};
-use super::decode::{Packets, Source};
+use super::decode::{AudioFormat, Packets, Source};
 use super::dsp::{Chain, Curve, Fade, Resample, Stage, Stretch, Trim};
 use super::encode::round;
 use super::mp4::{self, GENERATED, Layout, Movie, Node, OutTrack, Sample, Track};
+use super::picture_format::PictureFormat;
 use crate::output::{self, Output};
 use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, Param, choice, file, files, flag, float, out};
@@ -25,6 +26,12 @@ pub(super) const VIDEO: Param = file(
 )
 .pos()
 .streamed();
+const INSPECTED_MEDIA: Param = file(
+    "input",
+    "Video or audio file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM, AVI, MPEG-TS, MPEG-PS, Ogg or DV video, or an audio-only file such as MP3, WAV, FLAC, AIFF, M4A (AAC or ALAC), Opus, Ogg Vorbis, WavPack, APE, TTA, AC-3, DTS, AMR, CAF or MKA",
+)
+.pos()
+.streamed();
 pub(super) const VIDEO_OUT: Param = out("Output video file, or a folder");
 pub(super) const VIDEO_EXTS: [&str; 4] = ["mp4", "mov", "m4v", "3gp"];
 
@@ -33,12 +40,13 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "video-inspector",
             Category::Media,
-            "Show a video's (MP4, MOV, MKV, WebM, AVI, MPEG-TS, MPEG-PS) duration, tracks, codecs, resolution, frame rate, bitrate, rotation and creation time",
-            params![VIDEO],
+            "Show a video's (MP4, MOV, MKV, WebM, AVI, MPEG-TS, MPEG-PS) duration, tracks, codecs, resolution, frame rate (also as a fraction), bitrate, rotation, creation time, pixel format, bit depth, chroma subsampling, colour primaries, transfer, matrix, range and HDR; audio-only files are read from their headers without decoding",
+            params![INSPECTED_MEDIA],
             video_inspector,
         )
         .examples(examples![
             example("Inspect a MOV file", r##"{"input":"{video}"}"##).expect("frame_rate: 30.0"),
+            example("Inspect an audio-only file", r##"{"input":"{wav}"}"##).expect("audio_codec: PCM"),
         ])
         .aliases(aliases![
             alias("video-info", "Technical details of a video file"),
@@ -307,9 +315,120 @@ pub(super) fn track_kind(track: &Track) -> &'static str {
     }
 }
 
+const STANDARD_FRAME_RATES: [(u32, u32); 15] = [
+    (24_000, 1001),
+    (24, 1),
+    (25, 1),
+    (30_000, 1001),
+    (30, 1),
+    (48_000, 1001),
+    (48, 1),
+    (50, 1),
+    (60_000, 1001),
+    (60, 1),
+    (100, 1),
+    (120_000, 1001),
+    (120, 1),
+    (15, 1),
+    (12, 1),
+];
+const COARSE_TIMESCALE: u32 = 1000;
+const SNAP_TOLERANCE: f64 = 0.005;
+
+fn greatest_common_divisor(mut a: u32, mut b: u32) -> u32 {
+    while b != 0 {
+        (a, b) = (b, a % b);
+    }
+    a
+}
+
+pub(super) fn rational_frame_rate(timescale: u32, durations: &[u32]) -> Option<(u32, u32)> {
+    let counted = &durations[..durations
+        .len()
+        .saturating_sub(1)
+        .max(1)
+        .min(durations.len())];
+    let mut tally: Vec<(u32, usize)> = Vec::new();
+    for &duration in counted.iter().filter(|duration| **duration > 0) {
+        match tally.iter_mut().find(|(seen, _)| *seen == duration) {
+            Some((_, count)) => *count += 1,
+            None => tally.push((duration, 1)),
+        }
+    }
+    let &(dominant, _) = tally
+        .iter()
+        .max_by_key(|(duration, count)| (*count, std::cmp::Reverse(*duration)))?;
+    if timescale == 0 {
+        return None;
+    }
+    if tally.len() > 1 && timescale <= COARSE_TIMESCALE {
+        let total: u64 = counted.iter().map(|duration| u64::from(*duration)).sum();
+        let mean = counted.len() as f64 * f64::from(timescale) / total as f64;
+        let nearest = STANDARD_FRAME_RATES
+            .iter()
+            .map(|&(num, den)| {
+                (
+                    (num, den),
+                    (f64::from(num) / f64::from(den) - mean).abs() / mean,
+                )
+            })
+            .filter(|(_, distance)| *distance <= SNAP_TOLERANCE)
+            .min_by(|a, b| a.1.total_cmp(&b.1));
+        if let Some((rate, _)) = nearest {
+            return Some(rate);
+        }
+    }
+    let divisor = greatest_common_divisor(timescale, dominant).max(1);
+    Some((timescale / divisor, dominant / divisor))
+}
+
 fn video_inspector(args: &Args) -> Result<Output> {
     let input = args.path("input")?;
-    let movie = open_movie(&input)?;
+    match open_movie(&input) {
+        Ok(movie) if movie.tracks.iter().any(Track::is_video) => Ok(movie_report(&input, &movie)),
+        Ok(movie) => Ok(audio_report(&input).unwrap_or_else(|_| movie_report(&input, &movie))),
+        Err(error) => audio_report(&input).map_err(|_| error),
+    }
+}
+
+fn audio_report(input: &Path) -> Result<Output> {
+    let format = AudioFormat::probe(input)?;
+    let size = fs::metadata(input)
+        .with_context(|| format!("failed to read {}", input.display()))?
+        .len();
+    let duration = format.seconds().filter(|seconds| *seconds > 0.0);
+    let bitrate = duration.map_or(Value::Null, |seconds| {
+        round(size as f64 * 8.0 / seconds / 1000.0, 1)
+    });
+    let duration_value = duration.map_or(Value::Null, seconds);
+    let mut track = Map::new();
+    let mut add = |key: &str, value: Value| drop(track.insert(key.to_owned(), value));
+    add("id", json!(1));
+    add("type", json!("audio"));
+    add("codec", json!(format.codec_id));
+    add("codec_name", json!(format.codec));
+    add("duration", duration_value.clone());
+    add("bitrate_kbps", bitrate.clone());
+    add("channels", json!(format.channels));
+    add("sample_rate", json!(format.rate));
+    add(
+        "bit_depth",
+        format.bits.map_or(Value::Null, |bits| json!(bits)),
+    );
+    let mut data = Map::new();
+    let mut put = |key: &str, value: Value| drop(data.insert(key.to_owned(), value));
+    put("file", json!(input.display().to_string()));
+    put("size_bytes", json!(size));
+    put("container", json!(format.container));
+    put("duration", duration_value);
+    put("bitrate_kbps", bitrate);
+    put("created", Value::Null);
+    put("audio_codec", json!(format.codec));
+    put("tracks", json!([Value::Object(track)]));
+    Ok(report(data))
+}
+
+fn movie_report(input: &Path, movie: &Movie) -> Output {
     let mut duration = movie.duration as f64 / f64::from(movie.timescale);
     if duration <= 0.0 {
         duration = movie
@@ -325,7 +444,7 @@ fn video_inspector(args: &Args) -> Result<Output> {
     };
     put(&mut data, "file", json!(input.display().to_string()));
     put(&mut data, "size_bytes", json!(movie.file_size));
-    put(&mut data, "container", json!(container_name(&movie)));
+    put(&mut data, "container", json!(container_name(movie)));
     put(&mut data, "duration", seconds(duration));
     put(
         &mut data,
@@ -396,6 +515,15 @@ fn video_inspector(args: &Args) -> Result<Output> {
             if let Some((fps, constant)) = frame_rate(track) {
                 add("frame_rate", round(fps, 3));
                 add("constant_frame_rate", json!(constant));
+                let durations: Vec<u32> =
+                    track.samples.iter().map(|sample| sample.duration).collect();
+                if let Some((num, den)) = rational_frame_rate(track.timescale, &durations) {
+                    add("frame_rate_num", json!(num));
+                    add("frame_rate_den", json!(den));
+                }
+            }
+            for (key, value) in PictureFormat::of_track(input, track).fields() {
+                add(key, value);
             }
             let first_cts = track.samples.first().map_or(0, |sample| sample.cts);
             add(
@@ -437,7 +565,16 @@ fn video_inspector(args: &Args) -> Result<Output> {
     for (key, value) in summary {
         put(&mut data, &key, value);
     }
-    put(&mut data, "tracks", Value::Array(tracks.clone()));
+    put(&mut data, "tracks", Value::Array(tracks));
+    report(data)
+}
+
+fn report(data: Map<String, Value>) -> Output {
+    let tracks = data
+        .get("tracks")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
     let mut text = String::new();
     for (key, value) in &data {
         if key == "tracks" {
@@ -467,10 +604,7 @@ fn video_inspector(args: &Args) -> Result<Output> {
             ));
         }
     }
-    Ok(Output::with(
-        text.trim_end().to_owned(),
-        Value::Object(data),
-    ))
+    Output::with(text.trim_end().to_owned(), Value::Object(data))
 }
 
 pub(super) fn source_ftyp(movie: &Movie) -> Vec<u8> {
