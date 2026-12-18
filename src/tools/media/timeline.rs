@@ -558,16 +558,16 @@ pub(super) fn place(source: (usize, usize), rect: Rect, fit: Scaling) -> Placeme
 fn resample(
     plane: &[u8],
     size: (usize, usize),
-    (x, y, width, height): (usize, usize, usize, usize),
     target: (usize, usize),
     resizer: &mut Resizer,
 ) -> Result<Vec<u8>> {
+    if size == target {
+        return Ok(plane.to_vec());
+    }
     let source = ImageRef::new(size.0 as u32, size.1 as u32, plane, PixelType::U8)
         .map_err(|error| anyhow!("internal error: a picture plane has the wrong size: {error}"))?;
     let mut out = Image::new(target.0 as u32, target.1 as u32, PixelType::U8);
-    let options = ResizeOptions::new()
-        .resize_alg(ResizeAlg::Convolution(FilterType::CatmullRom))
-        .crop(x as f64, y as f64, width as f64, height as f64);
+    let options = ResizeOptions::new().resize_alg(ResizeAlg::Convolution(FilterType::CatmullRom));
     resizer
         .resize(&source, &mut out, &options)
         .map_err(|error| anyhow!("internal error: a picture could not be scaled: {error}"))?;
@@ -576,27 +576,25 @@ fn resample(
 
 pub(super) fn shaped(picture: Picture, placement: Placement) -> Result<Picture> {
     let (x, y, width, height) = placement.crop;
-    let (target_w, target_h) = placement.scaled;
-    let whole = (x, y, width, height) == (0, 0, picture.width, picture.height);
-    if whole && (target_w, target_h) == (width, height) {
+    let picture = if (x, y, width, height) == (0, 0, picture.width, picture.height) {
+        picture
+    } else {
+        picture.crop(x, y, width, height)
+    };
+    let target = placement.scaled;
+    if (picture.width, picture.height) == target {
         return Ok(picture);
     }
     let mut resizer = Resizer::new();
+    let size = (picture.width, picture.height);
     let chroma = picture.chroma();
-    let chroma_crop = (x / 2, y / 2, width.div_ceil(2), height.div_ceil(2));
-    let chroma_target = (target_w.div_ceil(2), target_h.div_ceil(2));
+    let chroma_target = (target.0.div_ceil(2), target.1.div_ceil(2));
     Ok(Picture {
-        width: target_w,
-        height: target_h,
-        y: resample(
-            &picture.y,
-            (picture.width, picture.height),
-            placement.crop,
-            placement.scaled,
-            &mut resizer,
-        )?,
-        u: resample(&picture.u, chroma, chroma_crop, chroma_target, &mut resizer)?,
-        v: resample(&picture.v, chroma, chroma_crop, chroma_target, &mut resizer)?,
+        width: target.0,
+        height: target.1,
+        y: resample(&picture.y, size, target, &mut resizer)?,
+        u: resample(&picture.u, chroma, chroma_target, &mut resizer)?,
+        v: resample(&picture.v, chroma, chroma_target, &mut resizer)?,
     })
 }
 
