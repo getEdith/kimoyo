@@ -50,7 +50,6 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           NPM_PROVENANCE: '1'
           VERSION: ${{ inputs.version }}
-          npm_config_tag: backfill
         run: |
           latest="$(npm view kimoyo dist-tags.latest)"
           if [ "$VERSION" = "$latest" ]; then
@@ -58,7 +57,7 @@ jobs:
             exit 1
           fi
           test "$(node -p "require('./npm/kimoyo/package.json').name")" = kimoyo
-          ./scripts/publish-npm.sh "$VERSION"
+          npm_config_tag=backfill ./scripts/publish-npm.sh "$VERSION"
           after="$(npm view kimoyo dist-tags.latest --prefer-online)"
           if [ "$after" != "$latest" ]; then
             echo "::error::latest moved from $latest to $after"
