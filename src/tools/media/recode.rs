@@ -10,6 +10,7 @@ use super::h264::{
 use super::mp4::OutTrack;
 use super::out_codec::Codec;
 use super::reencode::qp_of;
+use super::wide_ops::{Op, Ops, Picks};
 
 const PACE_TIMESCALE: u64 = 90_000;
 const MIN_TIMESCALE: u64 = 10_000;
@@ -21,6 +22,20 @@ pub(super) struct Recode<'a> {
     pub turn: Orient,
     pub letterbox: bool,
     pub fps: f64,
+}
+
+impl Recode<'_> {
+    pub(super) fn ops(&self) -> Ops {
+        let (width, height) = self.size;
+        Ops::new()
+            .then(Op::Orient(self.turn))
+            .then(Op::Limit(self.clip.color))
+            .then(if self.letterbox {
+                Op::Fit(width, height)
+            } else {
+                Op::Scale(width, height)
+            })
+    }
 }
 
 pub(super) fn even_size((width, height): (usize, usize)) -> (usize, usize) {
@@ -97,36 +112,11 @@ pub(super) fn recode(
         hardware: false,
         codec: Codec::H264,
     };
-    let color = clip.color;
-    let (turn, letterbox) = (plan.turn, plan.letterbox);
-    let shape = move |picture: Picture| -> Result<Picture> {
-        let picture = picture.oriented(turn).limited(color);
-        if letterbox {
-            picture.fitted(size.0, size.1)
-        } else {
-            picture.scaled(size.0, size.1)
-        }
-    };
+    let ops = plan.ops();
+    let shape = move |picture: Picture| ops.apply(picture);
     let segments = clip.run(&jobs, workers, &|index, frames: &mut Frames<'_>| {
-        let mut pending: Vec<(usize, Picture)> = Vec::new();
-        let mut next = || -> Result<Option<(usize, Picture)>> {
-            loop {
-                if let Some(frame) = pending.pop() {
-                    return Ok(Some(frame));
-                }
-                let Some((source, picture)) = frames.next()? else {
-                    return Ok(None);
-                };
-                if let Some((first, rest)) =
-                    wanted.get(&source).and_then(|slots| slots.split_first())
-                {
-                    for slot in rest.iter().rev() {
-                        pending.push((*slot, picture.clone()));
-                    }
-                    pending.push((*first, picture));
-                }
-            }
-        };
+        let mut picks = Picks::new(&wanted);
+        let mut next = || picks.next(&mut || frames.next());
         encode_pictures(&mut next, &settings, parts.path(index)?, &shape)
     })?;
     let written = write_timed(clip, &segments, size, audio, target, mov, timing)?;

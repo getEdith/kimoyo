@@ -19,6 +19,7 @@ use super::overlay::Overlay;
 use super::reencode::{AUDIO, Geometry, QUALITY, SPEED, container, even, finish, qp_of, reencode};
 use super::soundtrack::{Temp, aac_track, spec};
 use super::video::{VIDEO, VIDEO_OUT, remux, source_ftyp};
+use super::wide_ops::{Op, Ops, Picks};
 use crate::output::{self, Output};
 use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, Param, choice, file, float, int, short};
@@ -109,6 +110,12 @@ pub fn tools() -> Vec<Tool> {
             alias("video-frame-rate", "Set a video's frames per second"),
         ]),
     ]
+}
+
+fn scaled_to(clip: &Clip, (width, height): (usize, usize)) -> Ops {
+    Ops::new()
+        .then(Op::Limit(clip.color))
+        .then(Op::Scale(width, height))
 }
 
 fn frame_size(clip: &Clip) -> (usize, usize) {
@@ -328,10 +335,8 @@ fn video_reverse(args: &Args) -> Result<Output> {
     let video_temp = Temp(video_only.clone());
     let parts = Parts::new(&video_only, jobs.len());
     let encode = settings(args, &clip, size, 0.0)?;
-    let color = clip.color;
-    let shape = move |picture: Picture| -> Result<Picture> {
-        picture.limited(color).scaled(size.0, size.1)
-    };
+    let ops = scaled_to(&clip, size);
+    let shape = move |picture: Picture| ops.apply(picture);
     let mut segments = clip.run(&jobs, workers, &|index, frames: &mut Frames<'_>| {
         let mut pictures = Vec::new();
         while let Some(frame) = frames.next()? {
@@ -426,27 +431,11 @@ fn video_fps(args: &Args) -> Result<Output> {
     let (jobs, workers) = clip.segments(0, size)?;
     let parts = Parts::new(&path, jobs.len());
     let encode = settings(args, &clip, size, rate)?;
-    let color = clip.color;
-    let shape = move |picture: Picture| -> Result<Picture> {
-        picture.limited(color).scaled(size.0, size.1)
-    };
+    let ops = scaled_to(&clip, size);
+    let shape = move |picture: Picture| ops.apply(picture);
     let segments = clip.run(&jobs, workers, &|index, frames: &mut Frames<'_>| {
-        let mut pending: Vec<(usize, Picture)> = Vec::new();
-        let mut next = || -> Result<Option<(usize, Picture)>> {
-            loop {
-                if let Some(frame) = pending.pop() {
-                    return Ok(Some(frame));
-                }
-                let Some((source, picture)) = frames.next()? else {
-                    return Ok(None);
-                };
-                if let Some(slots) = wanted.get(&source) {
-                    for slot in slots.iter().rev() {
-                        pending.push((*slot, picture.clone()));
-                    }
-                }
-            }
-        };
+        let mut picks = Picks::new(&wanted);
+        let mut next = || picks.next(&mut || frames.next());
         encode_pictures(&mut next, &encode, parts.path(index)?, &shape)
     })?;
     let audio = if args.str("audio")? == "keep" {
