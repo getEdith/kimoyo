@@ -59,7 +59,7 @@ fn pattern(time: usize) -> Picture {
     }
 }
 
-fn mvhd(timescale: u32) -> Node {
+pub(super) fn mvhd(timescale: u32) -> Node {
     let mut payload = vec![0; 12];
     payload.extend_from_slice(&timescale.to_be_bytes());
     payload.extend_from_slice(&[0; 4]);

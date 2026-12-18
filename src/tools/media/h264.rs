@@ -3,7 +3,7 @@ use std::fs::{self, File};
 use std::io::{BufWriter, Read as _, Seek as _, SeekFrom, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
 
 use super::h264_decoder::decoder::{ChromaFormat, Frame, OrderedDecoder};
@@ -162,7 +162,11 @@ impl Signal {
 }
 
 enum Stream {
-    H264 { avcc: Vec<u8>, length_size: usize },
+    H264 {
+        avcc: Vec<u8>,
+        length_size: usize,
+        accelerated: bool,
+    },
     Hevc(super::codecs::HevcConfig),
     Av1,
     Vp8,
@@ -199,7 +203,90 @@ enum Engine {
     Png,
     UtVideo(Box<super::lossless::UtVideo>),
     Retro(Box<super::retro::Decoder>),
+    #[cfg(target_os = "macos")]
+    Hardware(Box<super::vt_decode::Decoder>),
 }
+
+#[cfg(target_os = "macos")]
+const fn on_hardware(engine: &Engine) -> bool {
+    matches!(engine, Engine::Hardware(_))
+}
+
+#[cfg(not(target_os = "macos"))]
+const fn on_hardware(_engine: &Engine) -> bool {
+    false
+}
+
+#[cfg(target_os = "macos")]
+fn accelerated(stream: &Stream, depth: Depth, force: bool) -> Option<Engine> {
+    let decoder = match stream {
+        Stream::H264 {
+            avcc, length_size, ..
+        } => super::vt_decode::Decoder::h264(avcc, *length_size, depth, force),
+        Stream::Hevc(config) => super::vt_decode::Decoder::hevc(
+            &config.nals,
+            config.length_size,
+            config.depth > 8,
+            depth,
+            force,
+        ),
+        _ => None,
+    };
+    decoder.map(|decoder| Engine::Hardware(Box::new(decoder)))
+}
+
+#[cfg(not(target_os = "macos"))]
+const fn accelerated(_stream: &Stream, _depth: Depth, _force: bool) -> Option<Engine> {
+    None
+}
+
+fn accelerable(stream: &Stream) -> bool {
+    match stream {
+        Stream::H264 { accelerated, .. } => *accelerated,
+        Stream::Hevc(config) => config.chroma == 1 && (8..=10).contains(&config.depth),
+        _ => false,
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Decoding {
+    Software,
+    Auto,
+    Hardware,
+}
+
+impl Decoding {
+    pub fn parse(setting: Option<&str>) -> Self {
+        match setting.map(str::trim) {
+            Some("0" | "off" | "false" | "no") => Self::Software,
+            _ => Self::Auto,
+        }
+    }
+
+    fn from_env() -> Self {
+        Self::parse(std::env::var("KIMOYO_HW_DECODE").ok().as_deref())
+    }
+
+    const fn code(self) -> u8 {
+        match self {
+            Self::Software => 0,
+            Self::Auto => 1,
+            Self::Hardware => 2,
+        }
+    }
+
+    const fn from_code(code: u8) -> Self {
+        match code {
+            0 => Self::Software,
+            2 => Self::Hardware,
+            _ => Self::Auto,
+        }
+    }
+}
+
+const RAN_HARDWARE: u8 = 1;
+const RAN_SOFTWARE: u8 = 2;
+const FELL_BACK: u8 = 4;
 
 pub const DECODABLE: &str = super::codec_table::DECODED;
 
@@ -660,6 +747,10 @@ impl<P> Reorder<P> {
         self.next >= self.emit.len()
     }
 
+    fn remaining(&self) -> &[usize] {
+        self.emit.get(self.next..).unwrap_or_default()
+    }
+
     fn push(&mut self, index: usize, picture: P) -> Vec<(usize, P)> {
         let mut out = Vec::new();
         match self.wanted.get(&index) {
@@ -736,6 +827,10 @@ pub struct Clip {
     pub height: usize,
     pub color: Color,
     idr: Mutex<HashMap<usize, bool>>,
+    decoding: AtomicU8,
+    ran: AtomicU8,
+    #[cfg(test)]
+    pub(super) fail_hardware_at: AtomicUsize,
 }
 
 fn profile_name(profile: u8) -> String {
@@ -940,7 +1035,13 @@ fn open_h264(path: &Path, video: &Track) -> Result<Opened> {
             full_range: info.full_range,
         },
         color: Color::new(info.matrix, info.full_range, coded.1),
-        stream: Stream::H264 { avcc, length_size },
+        stream: Stream::H264 {
+            avcc,
+            length_size,
+            accelerated: info.chroma_format == 1
+                && info.bit_depth_luma == 8
+                && info.bit_depth_chroma == 8,
+        },
     })
 }
 
@@ -1238,7 +1339,9 @@ fn stream_name(stream: &Stream) -> &'static str {
 
 fn engine(stream: &Stream, depth: Depth) -> Result<Engine> {
     Ok(match stream {
-        Stream::H264 { avcc, length_size } => {
+        Stream::H264 {
+            avcc, length_size, ..
+        } => {
             let mut decoder: OrderedDecoder<usize> = OrderedDecoder::with_max_depth(1);
             let config = if avcc.is_empty() {
                 None
@@ -1385,6 +1488,11 @@ fn feed(engine: &mut Engine, bytes: &[u8], index: usize) -> (Images, Option<Stri
             Ok(out) => (eight(out), None),
             Err(error) => (Vec::new(), Some(error)),
         },
+        #[cfg(target_os = "macos")]
+        Engine::Hardware(decoder) => match decoder.feed(bytes, index) {
+            Ok(out) => (out, None),
+            Err(error) => (Vec::new(), Some(error)),
+        },
     }
 }
 
@@ -1402,6 +1510,8 @@ fn finish(engine: &mut Engine) -> Result<Images> {
         Engine::Vp9(decoder) => Ok(decoder.flush()),
         Engine::Mpeg2(decoder) => Ok(eight(decoder.flush())),
         Engine::Mpeg4(decoder) => Ok(eight(decoder.flush())),
+        #[cfg(target_os = "macos")]
+        Engine::Hardware(decoder) => decoder.finish().map_err(|error| anyhow!(error)),
         Engine::Vp8(_)
         | Engine::ProRes(_)
         | Engine::Mjpeg
@@ -1911,6 +2021,10 @@ impl Clip {
             track,
             movie,
             idr: Mutex::new(HashMap::new()),
+            decoding: AtomicU8::new(Decoding::from_env().code()),
+            ran: AtomicU8::new(0),
+            #[cfg(test)]
+            fail_hardware_at: AtomicUsize::new(usize::MAX),
         })
     }
 
@@ -2316,39 +2430,127 @@ impl Clip {
         ))
     }
 
+    #[cfg(test)]
+    pub(super) fn set_decoding(&self, decoding: Decoding) {
+        self.decoding.store(decoding.code(), Ordering::SeqCst);
+    }
+
+    pub fn decoding(&self) -> Decoding {
+        Decoding::from_code(self.decoding.load(Ordering::SeqCst))
+    }
+
+    pub fn decoder(&self) -> &'static str {
+        let ran = self.ran.load(Ordering::SeqCst);
+        match (ran & RAN_HARDWARE != 0, ran & RAN_SOFTWARE != 0) {
+            (true, true) => "videotoolbox and software",
+            (true, false) => "videotoolbox",
+            (false, true) => "software",
+            (false, false) => "none",
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn fell_back(&self) -> bool {
+        self.ran.load(Ordering::SeqCst) & FELL_BACK != 0
+    }
+
+    fn hardware_engine(&self, depth: Depth) -> Option<Engine> {
+        let decoding = self.decoding();
+        if decoding == Decoding::Software || !accelerable(&self.stream) {
+            return None;
+        }
+        accelerated(&self.stream, depth, decoding == Decoding::Hardware)
+    }
+
+    fn resume_point<P>(
+        &self,
+        file: &mut MediaReader,
+        job: &Job,
+        queue: &Reorder<P>,
+    ) -> Result<usize> {
+        let mut first = job.last;
+        for &index in queue.remaining() {
+            first = first.min(self.entry_point(file, index)?);
+        }
+        Ok(first.max(job.first))
+    }
+
     fn decode_job<P: Delivered>(
         &self,
         job: &Job,
         tx: &SyncSender<Result<(usize, P)>>,
     ) -> Result<()> {
         let mut file = self.reader()?;
-        let mut engine = engine(&self.stream, P::DEPTH)?;
+        let mut engine = match self.hardware_engine(P::DEPTH) {
+            Some(engine) => engine,
+            None => engine(&self.stream, P::DEPTH)?,
+        };
         let mut queue = Reorder::new(&job.emit);
+        let mut first = job.first;
+        loop {
+            self.ran.fetch_or(
+                if on_hardware(&engine) {
+                    RAN_HARDWARE
+                } else {
+                    RAN_SOFTWARE
+                },
+                Ordering::SeqCst,
+            );
+            let Some((error, index)) =
+                self.decode_span(&mut file, &mut engine, (first, job.last), &mut queue, tx)?
+            else {
+                return Ok(());
+            };
+            if !on_hardware(&engine) {
+                return Err(self.damaged(&error, index));
+            }
+            self.ran.fetch_or(FELL_BACK, Ordering::SeqCst);
+            engine = self::engine(&self.stream, P::DEPTH)?;
+            first = self.resume_point(&mut file, job, &queue)?;
+        }
+    }
+
+    fn decode_span<P: Delivered>(
+        &self,
+        file: &mut MediaReader,
+        engine: &mut Engine,
+        (first, last): (usize, usize),
+        queue: &mut Reorder<P>,
+        tx: &SyncSender<Result<(usize, P)>>,
+    ) -> Result<Option<(String, Option<usize>)>> {
         let samples = &self.video().samples;
         let mut bytes = Vec::new();
-        let last = job.last.min(samples.len().saturating_sub(1));
-        for (index, sample) in samples.iter().enumerate().take(last + 1).skip(job.first) {
-            read_sample(&mut file, sample, &mut bytes)?;
-            let (pictures, error) = feed(&mut engine, &bytes, index);
-            if !self.deliver(pictures, &mut queue, tx)? {
-                return Ok(());
+        let last = last.min(samples.len().saturating_sub(1));
+        for (index, sample) in samples.iter().enumerate().take(last + 1).skip(first) {
+            read_sample(file, sample, &mut bytes)?;
+            let (pictures, error) = feed(engine, &bytes, index);
+            if !self.deliver(pictures, queue, tx)? {
+                return Ok(None);
             }
             if let Some(error) = error {
-                return Err(self.damaged(&error, Some(index)));
+                return Ok(Some((error, Some(index))));
+            }
+            #[cfg(test)]
+            if on_hardware(engine) && index == self.fail_hardware_at.load(Ordering::SeqCst) {
+                return Ok(Some(("injected failure".to_owned(), Some(index))));
             }
             if queue.done() {
-                return Ok(());
+                return Ok(None);
             }
         }
-        let rest = finish(&mut engine)?;
-        if self.deliver(rest, &mut queue, tx)? {
+        let rest = match finish(engine) {
+            Ok(rest) => rest,
+            Err(error) if on_hardware(engine) => return Ok(Some((error.to_string(), None))),
+            Err(error) => return Err(error),
+        };
+        if self.deliver(rest, queue, tx)? {
             for (index, picture) in queue.drain() {
                 if tx.send(Ok((index, picture))).is_err() {
                     break;
                 }
             }
         }
-        Ok(())
+        Ok(None)
     }
 
     fn deliver<P: Delivered>(

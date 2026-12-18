@@ -123,6 +123,7 @@ pub struct HevcConfig {
     pub nals: Vec<Vec<u8>>,
     pub profile: u8,
     pub chroma: u8,
+    pub depth: u8,
 }
 
 pub fn hevc_config(record: &[u8]) -> Option<HevcConfig> {
@@ -145,6 +146,7 @@ pub fn hevc_config(record: &[u8]) -> Option<HevcConfig> {
         nals,
         profile: record[1] & 0x1f,
         chroma: record[16] & 3,
+        depth: (record[17] & 7) + 8,
     })
 }
 
@@ -308,6 +310,7 @@ pub fn hevc_annex_b_config(sample: &[u8]) -> Option<HevcConfig> {
         nals: Vec::new(),
         profile: sps.profile,
         chroma: sps.chroma,
+        depth: sps.luma_depth.saturating_add(8),
     })
 }
 
