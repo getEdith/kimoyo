@@ -105,6 +105,7 @@ mod tags;
 mod tests;
 #[cfg(test)]
 mod theora_tests;
+mod timeline;
 #[cfg(test)]
 mod truncated_tests;
 #[cfg(test)]
@@ -144,6 +145,7 @@ pub fn tools() -> Vec<Tool> {
     tools.extend(soundtrack::tools());
     tools.extend(stabilize::tools());
     tools.extend(tags::tools());
+    tools.extend(timeline::tools());
     tools.extend(video::tools());
     tools.extend(remux::tools());
     tools.extend(repair::tools());

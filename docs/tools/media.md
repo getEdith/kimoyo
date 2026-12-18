@@ -1,6 +1,6 @@
 # Audio and video
 
-61 tools.
+62 tools.
 
 - [`audio-bpm`](#audio-bpm): Estimate the tempo of music in beats per minute
 - [`audio-channels`](#audio-channels): Mix to mono, duplicate to stereo, swap left and right, or extract one channel
@@ -35,6 +35,7 @@
 - [`normalize-audio`](#normalize-audio): Set the level so the loudest peak or the integrated loudness (LUFS) hits a target, or even out the loudness over time
 - [`remove-silence`](#remove-silence): Cut long pauses and silent starts and ends out of audio
 - [`reverse-audio`](#reverse-audio): Reverse audio so it plays backwards
+- [`timeline-render`](#timeline-render): Render an edit plan of video, picture and sound clips laid out on a timeline into a video, still frames or the mixed sound
 - [`tone-generator`](#tone-generator): Generate a sine, square, sawtooth or triangle tone at any frequency
 - [`video-add-audio`](#video-add-audio): Put an audio file on a video, replacing its sound or mixed with it; the picture is copied
 - [`video-adjust`](#video-adjust): Change a video's brightness, contrast, saturation and gamma, and re-encode it as H.264
@@ -1630,6 +1631,56 @@ Over MCP (`run_tool`):
 Writes files.
 
 Aliases: `audio-reverser`.
+
+## timeline-render
+
+Render an edit plan of video, picture and sound clips laid out on a timeline into a video, still frames or the mixed sound
+
+A two-second colour card:
+
+```bash
+kimoyo timeline-render --plan '{"version":1,"canvas":{"width":160,"height":90,"fps":{"num":25,"den":1},"frames":50,"background":"#203040"},"sources":[]}' -o out/card.mp4
+```
+
+Stills of chosen frames:
+
+```bash
+kimoyo timeline-render --plan '{"version":1,"canvas":{"width":160,"height":90,"fps":{"num":25,"den":1},"frames":50,"background":"#203040"},"sources":[]}' --mode frames --frames 0 49 -o out/stills
+```
+
+Only the mixed sound:
+
+```bash
+kimoyo timeline-render --plan '{"version":1,"canvas":{"width":160,"height":90,"fps":{"num":25,"den":1},"frames":50,"background":"#203040"},"sources":[]}' --mode audio -o out/mix.wav
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "timeline-render",
+  "arguments": {
+    "plan": "{\"version\":1,\"canvas\":{\"width\":160,\"height\":90,\"fps\":{\"num\":25,\"den\":1},\"frames\":50,\"background\":\"#203040\"},\"sources\":[]}",
+    "output": "out/card.mp4"
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `plan` or `plan_file` | text, 1 to 16777216 characters | yes |  | Edit plan as JSON: {version: 1, canvas: {width, height, fps: {num, den}, frames, background}, sources: \[{id, path, kind: video\|image\|audio}\], clips: \[{source, start, end, in, speed, fit: fit\|fill\|stretch, rect: {x, y, width, height}, opacity, fade\_in, fade\_out, gain\_db, mute}\], audio: \[{source, start, in, duration, gain\_db, fade\_in, fade\_out}\]}. Clip start, end and fades are output frame numbers and later clips draw on top; audio start is an output frame number; `in`, `duration` and audio fades are seconds |
+| `mode` | one of: video, frames, audio | no | `video` | video writes the whole timeline as H.264 MP4, frames writes PNG pictures of chosen frames, audio writes only the mixed sound |
+| `frames` | list of 1 to 10000 strings | no |  | Frame numbers to write as PNG pictures (mode frames) |
+| `start_frame` | integer, 0 to 20736000 | no |  | First timeline frame to render (mode video or audio) |
+| `end_frame` | integer, 1 to 20736000 | no |  | Timeline frame to stop before (mode video or audio) |
+| `quality` | one of: best, high, medium, low | no | `high` | Picture quality; higher keeps more detail and makes larger files |
+| `bitrate` | integer, 32 to 320 | no | `192` | AAC bitrate in kbps for the sound |
+| `output` | output path | no |  | Output video (.mp4), sound (.wav or .m4a) or, for frames, a folder |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
+
+Writes files.
+
+Aliases: `render-timeline`, `edit-render`.
 
 ## tone-generator
 

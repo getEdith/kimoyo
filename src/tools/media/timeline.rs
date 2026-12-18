@@ -1,0 +1,1198 @@
+use std::collections::HashMap;
+use std::fs::{self, File};
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{Receiver, sync_channel};
+use std::thread::Scope;
+
+use anyhow::{Context, Result, anyhow};
+use image::{Rgb, RgbImage};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+
+use super::common::{check_output_ext, invalid, same_file, seconds};
+use super::decode::Source;
+use super::dsp::{Chain, Channels, Mapping, Resample, Stage};
+use super::encode::{Container, Depth, Spec, Writer};
+use super::frame_encoder::{FrameEncoder, write_mp4};
+use super::h264::{Clip, Frames, Picture};
+use super::lossy::Codec;
+use super::reencode::{QUALITY, qp_of};
+use super::soundtrack::{Temp, planes};
+use crate::output::{self, Output};
+use crate::registry::{Category, Tool, alias, example};
+use crate::spec::{Args, choice, int, list, out, text};
+use crate::{aliases, examples, params};
+
+const SIDE_MIN: u32 = 16;
+const SIDE_MAX: u32 = 8192;
+const RATE: u32 = 48_000;
+const BLOCK: u64 = 4_800;
+const FRAMES_MAX: u64 = 24 * 3600 * 240;
+const SPEED_MIN: f64 = 0.0625;
+const SPEED_MAX: f64 = 16.0;
+const DIGITS: &[u8; 16] = b"0123456789abcdef";
+const DURATION_MAX: f64 = 172_800.0;
+
+pub fn tools() -> Vec<Tool> {
+    vec![
+        Tool::new(
+            "timeline-render",
+            Category::Media,
+            "Render an edit plan of video, picture and sound clips laid out on a timeline into a video, still frames or the mixed sound",
+            params![
+                text("plan", "Edit plan as JSON: {version: 1, canvas: {width, height, fps: {num, den}, frames, background}, sources: [{id, path, kind: video|image|audio}], clips: [{source, start, end, in, speed, fit: fit|fill|stretch, rect: {x, y, width, height}, opacity, fade_in, fade_out, gain_db, mute}], audio: [{source, start, in, duration, gain_db, fade_in, fade_out}]}. Clip start, end and fades are output frame numbers and later clips draw on top; audio start is an output frame number; `in`, `duration` and audio fades are seconds"),
+                choice("mode", "video writes the whole timeline as H.264 MP4, frames writes PNG pictures of chosen frames, audio writes only the mixed sound", &["video", "frames", "audio"]).default("video"),
+                list("frames", "Frame numbers to write as PNG pictures (mode frames)").optional(),
+                int("start_frame", "First timeline frame to render (mode video or audio)", 0, FRAMES_MAX as i64).optional(),
+                int("end_frame", "Timeline frame to stop before (mode video or audio)", 1, FRAMES_MAX as i64).optional(),
+                QUALITY,
+                int("bitrate", "AAC bitrate in kbps for the sound", 32, 320).default("192"),
+                out("Output video (.mp4), sound (.wav or .m4a) or, for frames, a folder"),
+            ],
+            timeline_render,
+        )
+        .examples(examples![
+            example("A two-second colour card", r##"{"plan":"{\"version\":1,\"canvas\":{\"width\":160,\"height\":90,\"fps\":{\"num\":25,\"den\":1},\"frames\":50,\"background\":\"#203040\"},\"sources\":[]}","output":"{out}/card.mp4"}"##).expect("frames: 50"),
+            example("Stills of chosen frames", r##"{"plan":"{\"version\":1,\"canvas\":{\"width\":160,\"height\":90,\"fps\":{\"num\":25,\"den\":1},\"frames\":50,\"background\":\"#203040\"},\"sources\":[]}","mode":"frames","frames":["0","49"],"output":"{out}/stills"}"##).expect("mode: frames"),
+            example("Only the mixed sound", r##"{"plan":"{\"version\":1,\"canvas\":{\"width\":160,\"height\":90,\"fps\":{\"num\":25,\"den\":1},\"frames\":50,\"background\":\"#203040\"},\"sources\":[]}","mode":"audio","output":"{out}/mix.wav"}"##).expect("samples: 96000"),
+        ])
+        .writes()
+        .aliases(aliases![
+            alias("render-timeline", "Render an edit plan to a video"),
+            alias("edit-render", "Render a timeline edit"),
+        ]),
+    ]
+}
+
+fn one() -> f64 {
+    1.0
+}
+
+fn black() -> String {
+    "#000000".to_owned()
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Plan {
+    version: u32,
+    canvas: Canvas,
+    sources: Vec<SourceSpec>,
+    #[serde(default)]
+    clips: Vec<ClipSpec>,
+    #[serde(default)]
+    audio: Vec<AudioSpec>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Canvas {
+    width: u32,
+    height: u32,
+    fps: FrameRate,
+    #[serde(default)]
+    frames: Option<u64>,
+    #[serde(default = "black")]
+    background: String,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FrameRate {
+    num: u32,
+    den: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(super) enum Kind {
+    Video,
+    Image,
+    Audio,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct SourceSpec {
+    id: String,
+    path: PathBuf,
+    kind: Kind,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(super) enum Scaling {
+    #[default]
+    Fit,
+    Fill,
+    Stretch,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Rect {
+    pub x: i64,
+    pub y: i64,
+    pub width: u32,
+    pub height: u32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ClipSpec {
+    source: String,
+    start: u64,
+    end: u64,
+    #[serde(default, rename = "in")]
+    from: f64,
+    #[serde(default = "one")]
+    speed: f64,
+    #[serde(default)]
+    fit: Scaling,
+    #[serde(default)]
+    rect: Option<Rect>,
+    #[serde(default = "one")]
+    opacity: f64,
+    #[serde(default)]
+    fade_in: u64,
+    #[serde(default)]
+    fade_out: u64,
+    #[serde(default)]
+    gain_db: f64,
+    #[serde(default)]
+    mute: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AudioSpec {
+    source: String,
+    start: u64,
+    #[serde(default, rename = "in")]
+    from: f64,
+    #[serde(default)]
+    duration: Option<f64>,
+    #[serde(default)]
+    gain_db: f64,
+    #[serde(default)]
+    fade_in: f64,
+    #[serde(default)]
+    fade_out: f64,
+}
+
+#[derive(Debug, Clone)]
+pub(super) struct Layer {
+    pub source: usize,
+    pub start: u64,
+    pub end: u64,
+    pub from: f64,
+    pub speed: f64,
+    pub fit: Scaling,
+    pub rect: Rect,
+    pub opacity: f32,
+    pub fade_in: u64,
+    pub fade_out: u64,
+}
+
+#[derive(Debug, Clone)]
+pub(super) struct Sound {
+    pub source: usize,
+    pub start: f64,
+    pub from: f64,
+    pub duration: Option<f64>,
+    pub gain: f32,
+    pub fade_in: f64,
+    pub fade_out: f64,
+    pub implicit: bool,
+}
+
+#[derive(Debug)]
+pub(super) struct Timeline {
+    pub width: usize,
+    pub height: usize,
+    pub rate: (u32, u32),
+    pub length: u64,
+    pub background: Rgb<u8>,
+    pub sources: Vec<SourceSpec>,
+    pub layers: Vec<Layer>,
+    pub sounds: Vec<Sound>,
+}
+
+pub(super) const fn reduced((num, den): (u32, u32)) -> (u32, u32) {
+    let (mut a, mut b) = (num, den);
+    while b != 0 {
+        (a, b) = (b, a % b);
+    }
+    match (num.checked_div(a), den.checked_div(a)) {
+        (Some(num), Some(den)) => (num, den),
+        _ => (num, den),
+    }
+}
+
+fn finite(value: f64, what: &str) -> Result<f64> {
+    if value.is_finite() {
+        Ok(value)
+    } else {
+        Err(invalid(format!("{what} must be a finite number")))
+    }
+}
+
+fn decibels(gain_db: f64, what: &str) -> Result<f32> {
+    let gain_db = finite(gain_db, what)?;
+    if !(-60.0..=30.0).contains(&gain_db) {
+        return Err(invalid(format!("{what} must be between -60 and 30 dB")));
+    }
+    Ok(10f64.powf(gain_db / 20.0) as f32)
+}
+
+impl Plan {
+    pub(super) fn parse(value: &Value) -> Result<Self> {
+        serde_json::from_value(value.clone())
+            .map_err(|error| invalid(format!("`plan` is not a valid edit plan: {error}")))
+    }
+
+    pub(super) fn read(text: &str) -> Result<Self> {
+        let value: Value = serde_json::from_str(text)
+            .map_err(|error| invalid(format!("`plan` is not JSON: {error}")))?;
+        Self::parse(&value)
+    }
+
+    pub(super) fn resolve(self) -> Result<Timeline> {
+        if self.version != 1 {
+            return Err(invalid("`plan.version` must be 1"));
+        }
+        let Canvas {
+            width,
+            height,
+            fps,
+            frames,
+            background,
+        } = self.canvas;
+        for (side, name) in [(width, "width"), (height, "height")] {
+            if !(SIDE_MIN..=SIDE_MAX).contains(&side) || side % 2 != 0 {
+                return Err(invalid(format!(
+                    "`canvas.{name}` must be an even number from {SIDE_MIN} to {SIDE_MAX}"
+                )));
+            }
+        }
+        if fps.num == 0
+            || fps.den == 0
+            || u64::from(fps.num) > 240 * u64::from(fps.den)
+            || fps.num < fps.den
+        {
+            return Err(invalid(
+                "`canvas.fps` must be num/den frames per second, from 1 to 240",
+            ));
+        }
+        let rate = reduced((fps.num, fps.den));
+        let color = crate::tools::image::parse_color(&background)
+            .map_err(|_| invalid(format!("`canvas.background` {background:?} is not a color")))?;
+        let background = Rgb([color[0], color[1], color[2]]);
+        let mut ids = HashMap::new();
+        for (index, source) in self.sources.iter().enumerate() {
+            if ids.insert(source.id.clone(), index).is_some() {
+                return Err(invalid(format!("two sources share the id `{}`", source.id)));
+            }
+        }
+        let lookup = |id: &str, owner: &str| {
+            ids.get(id)
+                .copied()
+                .ok_or_else(|| invalid(format!("{owner}: no source has the id `{id}`")))
+        };
+        let frame_seconds = f64::from(rate.1) / f64::from(rate.0);
+        let mut layers = Vec::new();
+        let mut sounds = Vec::new();
+        for (index, clip) in self.clips.into_iter().enumerate() {
+            let owner = format!("clip {index}");
+            let source = lookup(&clip.source, &owner)?;
+            let kind = self.sources[source].kind;
+            if kind == Kind::Audio {
+                return Err(invalid(format!(
+                    "{owner}: source `{}` is audio; put it in `audio`",
+                    clip.source
+                )));
+            }
+            if clip.end <= clip.start {
+                return Err(invalid(format!("{owner}: `end` must be after `start`")));
+            }
+            let from = finite(clip.from, &format!("{owner}: `in`"))?;
+            if from < 0.0 {
+                return Err(invalid(format!("{owner}: `in` must not be negative")));
+            }
+            let speed = finite(clip.speed, &format!("{owner}: `speed`"))?;
+            if !(SPEED_MIN..=SPEED_MAX).contains(&speed) {
+                return Err(invalid(format!(
+                    "{owner}: `speed` must be from {SPEED_MIN} to {SPEED_MAX}"
+                )));
+            }
+            let opacity = finite(clip.opacity, &format!("{owner}: `opacity`"))?;
+            if !(0.0..=1.0).contains(&opacity) {
+                return Err(invalid(format!("{owner}: `opacity` must be from 0 to 1")));
+            }
+            if clip
+                .fade_in
+                .checked_add(clip.fade_out)
+                .is_none_or(|fades| fades > clip.end - clip.start)
+            {
+                return Err(invalid(format!(
+                    "{owner}: `fade_in` and `fade_out` together must fit inside the clip"
+                )));
+            }
+            let rect = clip.rect.unwrap_or(Rect {
+                x: 0,
+                y: 0,
+                width,
+                height,
+            });
+            let reach = 4 * i64::from(SIDE_MAX);
+            if rect.width < 2
+                || rect.height < 2
+                || rect.width > SIDE_MAX
+                || rect.height > SIDE_MAX
+                || rect.x.abs() > reach
+                || rect.y.abs() > reach
+            {
+                return Err(invalid(format!(
+                    "{owner}: `rect` width and height must be from 2 to {SIDE_MAX}, and x and y within {reach} of the canvas"
+                )));
+            }
+            let gain = decibels(clip.gain_db, &format!("{owner}: `gain_db`"))?;
+            if kind == Kind::Video && !clip.mute {
+                if (speed - 1.0).abs() > f64::EPSILON {
+                    return Err(invalid(format!(
+                        "{owner}: sound at a speed other than 1 is not supported yet; set `mute`"
+                    )));
+                }
+                sounds.push(Sound {
+                    source,
+                    start: clip.start as f64 * frame_seconds,
+                    from,
+                    duration: Some((clip.end - clip.start) as f64 * frame_seconds),
+                    gain,
+                    fade_in: clip.fade_in as f64 * frame_seconds,
+                    fade_out: clip.fade_out as f64 * frame_seconds,
+                    implicit: true,
+                });
+            }
+            layers.push(Layer {
+                source,
+                start: clip.start,
+                end: clip.end,
+                from,
+                speed,
+                fit: clip.fit,
+                rect,
+                opacity: opacity as f32,
+                fade_in: clip.fade_in,
+                fade_out: clip.fade_out,
+            });
+        }
+        let length = frames
+            .or_else(|| layers.iter().map(|layer| layer.end).max())
+            .unwrap_or(0);
+        if length == 0 {
+            return Err(invalid(
+                "the timeline is empty; add clips or set `canvas.frames`",
+            ));
+        }
+        if length > FRAMES_MAX {
+            return Err(invalid(format!(
+                "the timeline is {length} frames long; at most {FRAMES_MAX}"
+            )));
+        }
+        for (index, sound) in self.audio.into_iter().enumerate() {
+            let owner = format!("audio {index}");
+            let source = lookup(&sound.source, &owner)?;
+            if self.sources[source].kind == Kind::Image {
+                return Err(invalid(format!(
+                    "{owner}: source `{}` is a picture and has no sound",
+                    sound.source
+                )));
+            }
+            let from = finite(sound.from, &format!("{owner}: `in`"))?;
+            let fade_in = finite(sound.fade_in, &format!("{owner}: `fade_in`"))?;
+            let fade_out = finite(sound.fade_out, &format!("{owner}: `fade_out`"))?;
+            if from < 0.0 || fade_in < 0.0 || fade_out < 0.0 {
+                return Err(invalid(format!(
+                    "{owner}: `in`, `fade_in` and `fade_out` must not be negative"
+                )));
+            }
+            if sound.start >= length {
+                return Err(invalid(format!(
+                    "{owner}: `start` must be before the timeline's last frame {length}"
+                )));
+            }
+            let duration = match sound.duration {
+                Some(duration) => {
+                    let duration = finite(duration, &format!("{owner}: `duration`"))?;
+                    if duration <= 0.0 || duration > DURATION_MAX {
+                        return Err(invalid(format!(
+                            "{owner}: `duration` must be more than 0 and at most {DURATION_MAX} seconds"
+                        )));
+                    }
+                    Some(duration)
+                }
+                None if fade_out > 0.0 => {
+                    return Err(invalid(format!("{owner}: `fade_out` needs `duration`")));
+                }
+                None => None,
+            };
+            sounds.push(Sound {
+                source,
+                start: sound.start as f64 * frame_seconds,
+                from,
+                duration,
+                gain: decibels(sound.gain_db, &format!("{owner}: `gain_db`"))?,
+                fade_in,
+                fade_out,
+                implicit: false,
+            });
+        }
+        Ok(Timeline {
+            width: width as usize,
+            height: height as usize,
+            rate,
+            length,
+            background,
+            sources: self.sources,
+            layers,
+            sounds,
+        })
+    }
+}
+
+impl Layer {
+    pub(super) const fn covers(&self, frame: u64) -> bool {
+        frame >= self.start && frame < self.end
+    }
+
+    pub(super) fn source_time(&self, frame: u64, (num, den): (u32, u32)) -> f64 {
+        self.from + (frame - self.start) as f64 * f64::from(den) / f64::from(num) * self.speed
+    }
+
+    pub(super) fn alpha(&self, frame: u64) -> f32 {
+        let mut alpha = self.opacity;
+        let into = frame - self.start;
+        if into < self.fade_in {
+            alpha *= into as f32 / self.fade_in as f32;
+        }
+        let left = self.end - 1 - frame;
+        if left < self.fade_out {
+            alpha *= left as f32 / self.fade_out as f32;
+        }
+        alpha
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Placement {
+    pub scaled: (usize, usize),
+    pub crop: (usize, usize, usize, usize),
+    pub at: (i64, i64),
+}
+
+fn even(value: f64) -> usize {
+    ((value / 2.0).round().max(1.0) as usize) * 2
+}
+
+const fn floor_even(value: i64) -> i64 {
+    value.div_euclid(2) * 2
+}
+
+pub(super) fn place(source: (usize, usize), rect: Rect, fit: Scaling) -> Placement {
+    let (source_w, source_h) = (source.0.max(1) as f64, source.1.max(1) as f64);
+    let (rect_w, rect_h) = (f64::from(rect.width), f64::from(rect.height));
+    let whole = (0, 0, source.0, source.1);
+    match fit {
+        Scaling::Stretch => Placement {
+            scaled: (even(rect_w), even(rect_h)),
+            crop: whole,
+            at: (floor_even(rect.x), floor_even(rect.y)),
+        },
+        Scaling::Fit => {
+            let scale = (rect_w / source_w).min(rect_h / source_h);
+            let size = (even(source_w * scale), even(source_h * scale));
+            Placement {
+                scaled: size,
+                crop: whole,
+                at: (
+                    floor_even(rect.x + (i64::from(rect.width) - size.0 as i64) / 2),
+                    floor_even(rect.y + (i64::from(rect.height) - size.1 as i64) / 2),
+                ),
+            }
+        }
+        Scaling::Fill => {
+            let (want_w, want_h) = (even(rect_w), even(rect_h));
+            let aspect = want_w as f64 / want_h as f64;
+            let (crop_w, crop_h) = if source_w / source_h > aspect {
+                (source_h * aspect, source_h)
+            } else {
+                (source_w, source_w / aspect)
+            };
+            let crop_w = even(crop_w).min((source.0 & !1).max(2));
+            let crop_h = even(crop_h).min((source.1 & !1).max(2));
+            Placement {
+                scaled: (want_w, want_h),
+                crop: (
+                    (source.0.saturating_sub(crop_w) / 2) & !1,
+                    (source.1.saturating_sub(crop_h) / 2) & !1,
+                    crop_w,
+                    crop_h,
+                ),
+                at: (floor_even(rect.x), floor_even(rect.y)),
+            }
+        }
+    }
+}
+
+fn shaped(picture: Picture, placement: Placement) -> Result<Picture> {
+    let (x, y, width, height) = placement.crop;
+    let picture = if (x, y, width, height) == (0, 0, picture.width, picture.height) {
+        picture
+    } else {
+        picture.crop(x, y, width, height)
+    };
+    picture.scaled(placement.scaled.0, placement.scaled.1)
+}
+
+fn blend_plane(
+    target: &mut [u8],
+    (target_w, target_h): (usize, usize),
+    layer: &[u8],
+    (layer_w, layer_h): (usize, usize),
+    (x, y): (i64, i64),
+    alpha: f32,
+) {
+    let left = x.max(0);
+    let top = y.max(0);
+    let right = (x + layer_w as i64).min(target_w as i64);
+    let bottom = (y + layer_h as i64).min(target_h as i64);
+    if left >= right || top >= bottom {
+        return;
+    }
+    let width = (right - left) as usize;
+    for row in top..bottom {
+        let to = row as usize * target_w + left as usize;
+        let from = (row - y) as usize * layer_w + (left - x) as usize;
+        let (out, over) = (&mut target[to..to + width], &layer[from..from + width]);
+        if alpha >= 1.0 {
+            out.copy_from_slice(over);
+        } else {
+            for (under, over) in out.iter_mut().zip(over) {
+                *under =
+                    (f32::from(*under) * (1.0 - alpha) + f32::from(*over) * alpha).round() as u8;
+            }
+        }
+    }
+}
+
+pub(super) fn paint(canvas: &mut Picture, layer: &Picture, at: (i64, i64), alpha: f32) {
+    if alpha <= 0.0 {
+        return;
+    }
+    let size = (canvas.width, canvas.height);
+    blend_plane(
+        &mut canvas.y,
+        size,
+        &layer.y,
+        (layer.width, layer.height),
+        at,
+        alpha,
+    );
+    let (chroma, layer_chroma) = (canvas.chroma(), layer.chroma());
+    let half = (at.0.div_euclid(2), at.1.div_euclid(2));
+    blend_plane(&mut canvas.u, chroma, &layer.u, layer_chroma, half, alpha);
+    blend_plane(&mut canvas.v, chroma, &layer.v, layer_chroma, half, alpha);
+}
+
+fn solid(width: usize, height: usize, color: Rgb<u8>) -> Picture {
+    let sample = planes(&RgbImage::from_pixel(2, 2, color));
+    let (chroma_w, chroma_h) = (width.div_ceil(2), height.div_ceil(2));
+    Picture {
+        width,
+        height,
+        y: vec![sample.y[0]; width * height],
+        u: vec![sample.u[0]; chroma_w * chroma_h],
+        v: vec![sample.v[0]; chroma_w * chroma_h],
+    }
+}
+
+fn to_rgb(picture: &Picture) -> Result<RgbImage> {
+    let chroma_w = picture.width.div_ceil(2);
+    let mut raw = Vec::with_capacity(picture.width * picture.height * 3);
+    for row in 0..picture.height {
+        for column in 0..picture.width {
+            let luma = (f32::from(picture.y[row * picture.width + column]) - 16.0) * 255.0 / 219.0;
+            let at = row / 2 * chroma_w + column / 2;
+            let cb = (f32::from(picture.u[at]) - 128.0) * 255.0 / 224.0;
+            let cr = (f32::from(picture.v[at]) - 128.0) * 255.0 / 224.0;
+            let clamp = |value: f32| value.round().clamp(0.0, 255.0) as u8;
+            raw.push(clamp(luma + 1.5748 * cr));
+            raw.push(clamp(luma - 0.1873 * cb - 0.4681 * cr));
+            raw.push(clamp(luma + 1.8556 * cb));
+        }
+    }
+    RgbImage::from_raw(picture.width as u32, picture.height as u32, raw)
+        .ok_or_else(|| anyhow!("internal error: the frame has the wrong size"))
+}
+
+type Ready = (usize, Picture, (i64, i64));
+
+struct Reel {
+    rx: Receiver<Result<(usize, Picture)>>,
+    current: Option<(usize, Picture)>,
+}
+
+impl Reel {
+    fn start<'scope>(
+        scope: &'scope Scope<'scope, '_>,
+        clip: &'scope Clip,
+        wanted: &[usize],
+    ) -> Result<Self> {
+        let jobs = clip.sparse_jobs(wanted)?;
+        let (tx, rx) = sync_channel(2);
+        scope.spawn(move || {
+            let outcome = clip.run(&jobs, 1, &|_, frames: &mut Frames<'_>| {
+                while let Some(item) = frames.next()? {
+                    if tx.send(Ok(item)).is_err() {
+                        break;
+                    }
+                }
+                Ok(())
+            });
+            if let Err(error) = outcome {
+                drop(tx.send(Err(error)));
+            }
+        });
+        Ok(Self { rx, current: None })
+    }
+
+    fn picture(&mut self, wanted: usize) -> Result<&Picture> {
+        while self
+            .current
+            .as_ref()
+            .is_none_or(|(index, _)| *index != wanted)
+        {
+            let next = self.rx.recv().map_err(|_| {
+                anyhow!("the video decoder stopped before the frame the timeline needs")
+            })??;
+            self.current = Some(next);
+        }
+        self.current
+            .as_ref()
+            .map(|(_, picture)| picture)
+            .context("a decoded frame went missing")
+    }
+}
+
+fn sample_of(layer: &Layer, clip: &Clip, frame: u64, rate: (u32, u32)) -> usize {
+    clip.frame_at(clip.first_pts() + layer.source_time(frame, rate))
+}
+
+fn wanted(layer: &Layer, clip: &Clip, frames: &[u64], rate: (u32, u32)) -> Vec<usize> {
+    let mut list: Vec<usize> = frames
+        .iter()
+        .filter(|frame| layer.covers(**frame))
+        .map(|frame| sample_of(layer, clip, *frame, rate))
+        .collect();
+    list.dedup();
+    list
+}
+
+fn render_frames(
+    timeline: &Timeline,
+    frames: &[u64],
+    sink: &mut dyn FnMut(u64, &Picture) -> Result<()>,
+) -> Result<()> {
+    let clips: Vec<Option<Clip>> = timeline
+        .layers
+        .iter()
+        .map(|layer| {
+            let source = &timeline.sources[layer.source];
+            match source.kind {
+                Kind::Video => Clip::open(&source.path)
+                    .with_context(|| format!("cannot read the video {}", source.path.display()))
+                    .map(Some),
+                _ => Ok(None),
+            }
+        })
+        .collect::<Result<_>>()?;
+    let mut pictures: HashMap<usize, Picture> = HashMap::new();
+    for layer in &timeline.layers {
+        let source = &timeline.sources[layer.source];
+        if source.kind == Kind::Image && !pictures.contains_key(&layer.source) {
+            let image = crate::tools::image::load(&source.path)
+                .with_context(|| format!("cannot read the picture {}", source.path.display()))?
+                .to_rgb8();
+            pictures.insert(layer.source, planes(&image));
+        }
+    }
+    let background = solid(timeline.width, timeline.height, timeline.background);
+    let count = timeline.layers.len();
+    std::thread::scope(|scope| -> Result<()> {
+        let mut reels: Vec<Option<Reel>> = (0..count).map(|_| None).collect();
+        let mut ready: Vec<Option<Ready>> = (0..count).map(|_| None).collect();
+        for &frame in frames {
+            let mut canvas = background.clone();
+            for (index, layer) in timeline.layers.iter().enumerate() {
+                if !layer.covers(frame) {
+                    if frame >= layer.end {
+                        reels[index] = None;
+                        ready[index] = None;
+                    }
+                    continue;
+                }
+                let key = match &clips[index] {
+                    Some(clip) => {
+                        if reels[index].is_none() {
+                            let list = wanted(layer, clip, frames, timeline.rate);
+                            reels[index] = Some(Reel::start(scope, clip, &list)?);
+                        }
+                        sample_of(layer, clip, frame, timeline.rate)
+                    }
+                    None => 0,
+                };
+                if ready[index].as_ref().is_none_or(|(at, _, _)| *at != key) {
+                    let picture = match (&clips[index], reels[index].as_mut()) {
+                        (Some(clip), Some(reel)) => reel.picture(key)?.clone().limited(clip.color),
+                        _ => pictures
+                            .get(&layer.source)
+                            .cloned()
+                            .context("a picture went missing")?,
+                    };
+                    let placement = place((picture.width, picture.height), layer.rect, layer.fit);
+                    ready[index] = Some((key, shaped(picture, placement)?, placement.at));
+                }
+                if let Some((_, picture, at)) = &ready[index] {
+                    paint(&mut canvas, picture, *at, layer.alpha(frame));
+                }
+            }
+            sink(frame, &canvas)?;
+        }
+        Ok(())
+    })
+}
+
+fn sound_lead(path: &Path) -> Option<f64> {
+    let clip = Clip::open(path).ok()?;
+    let audio = clip.movie.tracks.iter().find(|track| track.is_audio())?;
+    let start = audio.edit.empty as f64 / f64::from(clip.movie.timescale.max(1));
+    Some(clip.first_pts() - start)
+}
+
+fn aligned(sound: &Sound, path: &Path) -> Option<Sound> {
+    if !sound.implicit {
+        return Some(sound.clone());
+    }
+    shifted(sound, sound_lead(path)?)
+}
+
+pub(super) fn shifted(sound: &Sound, lead: f64) -> Option<Sound> {
+    let mut sound = sound.clone();
+    let from = sound.from + lead;
+    if from < 0.0 {
+        sound.start -= from;
+        let left = sound.duration? + from;
+        if left <= 0.0 {
+            return None;
+        }
+        sound.duration = Some(left);
+        sound.from = 0.0;
+    } else {
+        sound.from = from;
+    }
+    Some(sound)
+}
+
+struct Voice {
+    source: Source,
+    chain: Chain,
+    pending: Vec<f32>,
+    read: usize,
+    done: bool,
+}
+
+impl Voice {
+    fn open(path: &Path, skip_seconds: f64) -> Result<Self> {
+        let mut source = Source::open(path)
+            .with_context(|| format!("cannot read the sound in {}", path.display()))?;
+        let channels = source.channels.max(1);
+        let mut stages: Vec<Box<dyn Stage>> =
+            vec![Box::new(Channels::new(channels, 2, Mapping::Fit))];
+        if source.rate != RATE {
+            stages.push(Box::new(Resample::new(
+                2,
+                f64::from(RATE) / f64::from(source.rate),
+            )?));
+        }
+        let mut skip = (skip_seconds * f64::from(source.rate)).round() as usize * channels;
+        let mut pending = Vec::new();
+        let mut chain = Chain::new(stages);
+        let mut done = false;
+        while skip > 0 {
+            let Some(block) = source.next_block()? else {
+                done = true;
+                break;
+            };
+            if block.len() <= skip {
+                skip -= block.len();
+                continue;
+            }
+            let rest = block[skip..].to_vec();
+            skip = 0;
+            pending.extend_from_slice(chain.push(&rest)?);
+        }
+        Ok(Self {
+            source,
+            chain,
+            pending,
+            read: 0,
+            done,
+        })
+    }
+
+    fn take(&mut self, frames: usize, out: &mut Vec<f32>) -> Result<()> {
+        out.clear();
+        let wanted = frames * 2;
+        while self.pending.len() - self.read < wanted && !self.done {
+            self.pending.drain(..self.read);
+            self.read = 0;
+            if let Some(block) = self.source.next_block()? {
+                let block = block.to_vec();
+                let processed = self.chain.push(&block)?.to_vec();
+                self.pending.extend_from_slice(&processed);
+            } else {
+                let rest = self.chain.finish()?.to_vec();
+                self.pending.extend_from_slice(&rest);
+                self.done = true;
+            }
+        }
+        let available = (self.pending.len() - self.read).min(wanted);
+        out.extend_from_slice(&self.pending[self.read..self.read + available]);
+        self.read += available;
+        out.resize(wanted, 0.0);
+        Ok(())
+    }
+}
+
+pub(super) fn envelope(sound: &Sound, local: f64, span: Option<f64>) -> f32 {
+    let mut gain = sound.gain;
+    if sound.fade_in > 0.0 && local < sound.fade_in {
+        gain *= (local / sound.fade_in).clamp(0.0, 1.0) as f32;
+    }
+    if let Some(span) = span
+        && sound.fade_out > 0.0
+        && local > span - sound.fade_out
+    {
+        gain *= ((span - local) / sound.fade_out).clamp(0.0, 1.0) as f32;
+    }
+    gain
+}
+
+fn mix(timeline: &Timeline, (first, last): (u64, u64), writer: &mut Writer) -> Result<u64> {
+    let (num, den) = timeline.rate;
+    let at = |frame: u64| {
+        (frame as f64 * f64::from(den) / f64::from(num) * f64::from(RATE)).round() as u64
+    };
+    let (begin, finish) = (at(first), at(last));
+    let mut sounds: Vec<(Sound, u64, Option<u64>)> = Vec::new();
+    for sound in &timeline.sounds {
+        let Some(sound) = aligned(sound, &timeline.sources[sound.source].path) else {
+            continue;
+        };
+        let start = (sound.start * f64::from(RATE)).round() as u64;
+        let span = sound
+            .duration
+            .map(|duration| (duration * f64::from(RATE)).round() as u64);
+        sounds.push((sound, start, span));
+    }
+    let mut voices: Vec<Option<Voice>> = (0..sounds.len()).map(|_| None).collect();
+    let mut mixed = Vec::new();
+    let mut part = Vec::new();
+    let mut position = begin;
+    while position < finish {
+        let length = (finish - position).min(BLOCK);
+        mixed.clear();
+        mixed.resize(length as usize * 2, 0.0f32);
+        for (index, (sound, start, span)) in sounds.iter().enumerate() {
+            let stop = span.map_or(u64::MAX, |span| start.saturating_add(span));
+            let (from, to) = (position.max(*start), (position + length).min(stop));
+            if from >= to {
+                if position >= stop {
+                    voices[index] = None;
+                }
+                continue;
+            }
+            if voices[index].is_none() {
+                let skip = sound.from + (from - start) as f64 / f64::from(RATE);
+                voices[index] = Some(Voice::open(&timeline.sources[sound.source].path, skip)?);
+            }
+            let Some(voice) = voices[index].as_mut() else {
+                continue;
+            };
+            voice.take((to - from) as usize, &mut part)?;
+            let span_seconds = span.map(|span| span as f64 / f64::from(RATE));
+            for (offset, pair) in part.as_chunks::<2>().0.iter().enumerate() {
+                let local = (from - start + offset as u64) as f64 / f64::from(RATE);
+                let gain = envelope(sound, local, span_seconds);
+                let slot = ((from - position) as usize + offset) * 2;
+                mixed[slot] += pair[0] * gain;
+                mixed[slot + 1] += pair[1] * gain;
+            }
+        }
+        for sample in &mut mixed {
+            *sample = sample.clamp(-1.0, 1.0);
+        }
+        writer.write(&mixed)?;
+        position += length;
+    }
+    Ok(finish - begin)
+}
+
+fn sha256(path: &Path) -> Result<String> {
+    let mut file = File::open(path).with_context(|| format!("cannot read {}", path.display()))?;
+    let mut hasher = Sha256::new();
+    let mut buffer = vec![0u8; 1 << 20];
+    loop {
+        let read = file.read(&mut buffer)?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buffer[..read]);
+    }
+    Ok(hasher
+        .finalize()
+        .iter()
+        .flat_map(|byte| {
+            [
+                char::from(DIGITS[usize::from(byte >> 4)]),
+                char::from(DIGITS[usize::from(byte & 15)]),
+            ]
+        })
+        .collect())
+}
+
+fn range(args: &Args, length: u64) -> Result<(u64, u64)> {
+    let first = args.opt_int("start_frame").map_or(0, |value| value as u64);
+    let last = args
+        .opt_int("end_frame")
+        .map_or(length, |value| value as u64);
+    if first >= last || last > length {
+        return Err(invalid(format!(
+            "`start_frame` and `end_frame` must pick a non-empty range inside the {length} timeline frames"
+        )));
+    }
+    Ok((first, last))
+}
+
+fn check_inputs(timeline: &Timeline, target: &Path) -> Result<()> {
+    if timeline
+        .sources
+        .iter()
+        .any(|source| same_file(&source.path, target))
+    {
+        return Err(invalid("`output` must not be one of the plan's sources"));
+    }
+    Ok(())
+}
+
+fn timeline_render(args: &Args) -> Result<Output> {
+    let timeline = Plan::read(args.str("plan")?)?.resolve()?;
+    match args.str("mode")? {
+        "frames" => render_stills(args, &timeline),
+        "audio" => render_audio(args, &timeline),
+        _ => render_video(args, &timeline),
+    }
+}
+
+fn rate_json(timeline: &Timeline) -> Value {
+    json!({ "num": timeline.rate.0, "den": timeline.rate.1 })
+}
+
+fn render_video(args: &Args, timeline: &Timeline) -> Result<Output> {
+    check_output_ext(args, &["mp4"])?;
+    let (first, last) = range(args, timeline.length)?;
+    let path = output::target(args, None, "timeline", "", "mp4");
+    check_inputs(timeline, &path)?;
+    if let Some(parent) = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+    {
+        fs::create_dir_all(parent)
+            .with_context(|| format!("failed to create {}", parent.display()))?;
+    }
+    let (num, den) = timeline.rate;
+    let seconds_of = |frames: u64| frames as f64 * f64::from(den) / f64::from(num);
+    let length = seconds_of(last - first);
+    let sound = if timeline.sounds.is_empty() {
+        None
+    } else {
+        let temp = Temp::near(&path);
+        let spec = Spec {
+            container: Container::Lossy(Codec::M4a),
+            depth: Depth::I16,
+            kbps: Some(args.uint("bitrate")?),
+        };
+        let mut writer = Writer::create(&temp.0, spec, RATE, 2)?;
+        mix(timeline, (first, last), &mut writer)?;
+        writer.finish()?;
+        Some(temp)
+    };
+    let mut encoder = FrameEncoder::with_rate(
+        timeline.width,
+        timeline.height,
+        timeline.rate,
+        qp_of(args.str("quality")?),
+    )?;
+    let frames: Vec<u64> = (first..last).collect();
+    let tracker = crate::progress::Tracker::new(frames.len() as u64, "frames");
+    render_frames(timeline, &frames, &mut |_, picture| {
+        encoder.push(picture)?;
+        tracker.advance(1)
+    })?;
+    let (video, data) = encoder.finish(length)?;
+    write_mp4(
+        &path,
+        video,
+        &data,
+        sound.as_ref().map(|temp| temp.0.as_path()),
+    )?;
+    let digest = sha256(&path)?;
+    Ok(Output::written(
+        &[path],
+        json!({
+            "mode": "video",
+            "width": timeline.width,
+            "height": timeline.height,
+            "fps": rate_json(timeline),
+            "frames": last - first,
+            "start_frame": first,
+            "duration": seconds(length),
+            "video_codec": "h264",
+            "audio": sound.is_some(),
+            "sha256": digest,
+        }),
+    ))
+}
+
+fn render_audio(args: &Args, timeline: &Timeline) -> Result<Output> {
+    check_output_ext(args, &["wav", "m4a"])?;
+    let (first, last) = range(args, timeline.length)?;
+    let ext = args
+        .opt_path("output")
+        .and_then(|path| {
+            path.extension()
+                .map(|ext| ext.to_string_lossy().to_ascii_lowercase())
+        })
+        .filter(|ext| ext == "m4a")
+        .unwrap_or_else(|| "wav".to_owned());
+    let path = output::target(args, None, "timeline", "", &ext);
+    check_inputs(timeline, &path)?;
+    if let Some(parent) = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+    {
+        fs::create_dir_all(parent)
+            .with_context(|| format!("failed to create {}", parent.display()))?;
+    }
+    let spec = if ext == "m4a" {
+        Spec {
+            container: Container::Lossy(Codec::M4a),
+            depth: Depth::I16,
+            kbps: Some(args.uint("bitrate")?),
+        }
+    } else {
+        Spec {
+            container: Container::Wav,
+            depth: Depth::I24,
+            kbps: None,
+        }
+    };
+    let mut writer = Writer::create(&path, spec, RATE, 2)?;
+    let samples = mix(timeline, (first, last), &mut writer)?;
+    writer.finish()?;
+    let digest = sha256(&path)?;
+    Ok(Output::written(
+        &[path],
+        json!({
+            "mode": "audio",
+            "format": ext,
+            "sample_rate": RATE,
+            "channels": 2,
+            "samples": samples,
+            "duration": seconds(samples as f64 / f64::from(RATE)),
+            "start_frame": first,
+            "frames": last - first,
+            "sha256": digest,
+        }),
+    ))
+}
+
+fn render_stills(args: &Args, timeline: &Timeline) -> Result<Output> {
+    let mut frames = Vec::new();
+    for raw in args.strings("frames") {
+        let frame: u64 = raw
+            .trim()
+            .parse()
+            .map_err(|_| invalid(format!("`frames` entry {raw:?} is not a frame number")))?;
+        if frame >= timeline.length {
+            return Err(invalid(format!(
+                "frame {frame} is past the end of the {} frame timeline",
+                timeline.length
+            )));
+        }
+        frames.push(frame);
+    }
+    if frames.is_empty() {
+        return Err(invalid(
+            "mode frames needs `frames`, a list of frame numbers",
+        ));
+    }
+    frames.sort_unstable();
+    frames.dedup();
+    let folder = args
+        .opt_path("output")
+        .unwrap_or_else(|| PathBuf::from("timeline-frames"));
+    if folder.extension().is_some() && !folder.is_dir() {
+        return Err(invalid("for mode frames `output` must be a folder"));
+    }
+    fs::create_dir_all(&folder)
+        .with_context(|| format!("failed to create {}", folder.display()))?;
+    let target = |frame: u64| folder.join(format!("frame-{frame:06}.png"));
+    let overwrite = args.bool("overwrite");
+    for &frame in &frames {
+        let path = target(frame);
+        if path.exists() && !overwrite {
+            return Err(invalid(format!(
+                "{} already exists; set `overwrite` to replace it",
+                path.display()
+            )));
+        }
+        check_inputs(timeline, &path)?;
+    }
+    let mut written = Vec::new();
+    render_frames(timeline, &frames, &mut |frame, picture| {
+        let path = target(frame);
+        to_rgb(picture)?
+            .save(&path)
+            .with_context(|| format!("failed to write {}", path.display()))?;
+        written.push(path);
+        Ok(())
+    })?;
+    Ok(Output::written(
+        &written,
+        json!({
+            "mode": "frames",
+            "width": timeline.width,
+            "height": timeline.height,
+            "fps": rate_json(timeline),
+            "frames": frames,
+        }),
+    ))
+}
+
+#[cfg(test)]
+#[path = "timeline_tests.rs"]
+mod tests;

@@ -1,0 +1,472 @@
+use std::path::{Path, PathBuf};
+
+use serde_json::{Map, Value, json};
+
+use super::super::decode::Source;
+use super::super::h264::Picture;
+use super::{Placement, Plan, Rect, Scaling, Sound, envelope, paint, place, reduced, shifted};
+use crate::output::Output;
+use crate::spec::validate;
+
+fn run(name: &str, args: Value) -> anyhow::Result<Output> {
+    let tool = crate::registry::find(name).unwrap().tool;
+    let mut map: Map<String, Value> = args.as_object().cloned().unwrap();
+    if let Some(plan) = map.get("plan").filter(|plan| plan.is_object()) {
+        let text = Value::String(plan.to_string());
+        map.insert("plan".to_owned(), text);
+    }
+    (tool.run)(&validate(tool.params, map)?)
+}
+
+fn ok(name: &str, args: Value) -> Output {
+    run(name, args).unwrap_or_else(|error| panic!("{name}: {error:#}"))
+}
+
+fn error(args: Value) -> String {
+    format!("{:#}", run("timeline-render", args).unwrap_err())
+}
+
+fn picture(path: &Path, width: u32, height: u32, color: [u8; 3]) -> PathBuf {
+    image::RgbImage::from_pixel(width, height, image::Rgb(color))
+        .save(path)
+        .unwrap();
+    path.to_path_buf()
+}
+
+fn tone(path: &Path, seconds: f64) -> PathBuf {
+    let rate = 44_100u32;
+    let spec = hound::WavSpec {
+        channels: 1,
+        sample_rate: rate,
+        bits_per_sample: 16,
+        sample_format: hound::SampleFormat::Int,
+    };
+    let mut writer = hound::WavWriter::create(path, spec).unwrap();
+    for index in 0..(seconds * f64::from(rate)) as usize {
+        let value = (std::f64::consts::TAU * 440.0 * index as f64 / f64::from(rate)).sin() * 0.5;
+        writer.write_sample((value * 32_767.0) as i16).unwrap();
+    }
+    writer.finalize().unwrap();
+    path.to_path_buf()
+}
+
+fn sound(path: &Path) -> (u32, usize, Vec<f32>) {
+    let mut source = Source::open(path).unwrap();
+    let mut samples = Vec::new();
+    while let Some(block) = source.next_block().unwrap() {
+        samples.extend_from_slice(block);
+    }
+    (source.rate, source.channels, samples)
+}
+
+fn rms(samples: &[f32]) -> f64 {
+    (samples
+        .iter()
+        .map(|sample| f64::from(*sample).powi(2))
+        .sum::<f64>()
+        / samples.len().max(1) as f64)
+        .sqrt()
+}
+
+fn canvas(width: u32, height: u32) -> Value {
+    json!({ "width": width, "height": height, "fps": { "num": 10, "den": 1 } })
+}
+
+fn pixel(path: &Path, x: u32, y: u32) -> [u8; 3] {
+    image::open(path).unwrap().to_rgb8().get_pixel(x, y).0
+}
+
+fn close(actual: [u8; 3], expected: [u8; 3]) -> bool {
+    actual
+        .iter()
+        .zip(expected)
+        .all(|(a, b)| (i16::from(*a) - i16::from(b)).abs() <= 12)
+}
+
+const RECT: Rect = Rect {
+    x: 10,
+    y: 20,
+    width: 100,
+    height: 50,
+};
+
+#[test]
+fn fit_letterboxes_inside_the_rect() {
+    assert_eq!(
+        place((200, 200), RECT, Scaling::Fit),
+        Placement {
+            scaled: (50, 50),
+            crop: (0, 0, 200, 200),
+            at: (34, 20),
+        }
+    );
+}
+
+#[test]
+fn fill_covers_the_rect_and_crops_the_middle() {
+    assert_eq!(
+        place((200, 200), RECT, Scaling::Fill),
+        Placement {
+            scaled: (100, 50),
+            crop: (0, 50, 200, 100),
+            at: (10, 20),
+        }
+    );
+}
+
+#[test]
+fn fill_of_an_extreme_aspect_crops_before_scaling() {
+    let rect = Rect {
+        x: 0,
+        y: 0,
+        width: 2,
+        height: 2000,
+    };
+    assert_eq!(
+        place((4000, 2), rect, Scaling::Fill),
+        Placement {
+            scaled: (2, 2000),
+            crop: (1998, 0, 2, 2),
+            at: (0, 0),
+        }
+    );
+}
+
+#[test]
+fn frame_rates_are_reduced() {
+    assert_eq!(reduced((60_000, 2_002)), (30_000, 1_001));
+    assert_eq!(reduced((50, 2)), (25, 1));
+    assert_eq!(reduced((24, 1)), (24, 1));
+}
+
+#[test]
+fn clip_sound_follows_the_first_video_frame() {
+    let sound = Sound {
+        source: 0,
+        start: 1.0,
+        from: 0.2,
+        duration: Some(2.0),
+        gain: 1.0,
+        fade_in: 0.0,
+        fade_out: 0.0,
+        implicit: true,
+    };
+    let later = shifted(&sound, 0.5).unwrap();
+    assert!((later.from - 0.7).abs() < 1e-9 && (later.start - 1.0).abs() < 1e-9);
+    let earlier = shifted(&sound, -0.5).unwrap();
+    assert!(earlier.from.abs() < 1e-9);
+    assert!((earlier.start - 1.3).abs() < 1e-9);
+    assert!((earlier.duration.unwrap() - 1.7).abs() < 1e-9);
+    assert!(shifted(&sound, -3.0).is_none());
+}
+
+#[test]
+fn stretch_scales_to_the_rect_on_even_pixels() {
+    let rect = Rect {
+        x: -3,
+        y: 5,
+        width: 31,
+        height: 17,
+    };
+    assert_eq!(
+        place((640, 480), rect, Scaling::Stretch),
+        Placement {
+            scaled: (32, 18),
+            crop: (0, 0, 640, 480),
+            at: (-4, 4),
+        }
+    );
+}
+
+#[test]
+fn paint_clips_layers_that_leave_the_canvas() {
+    let solid = |width: usize, height: usize, value: u8| Picture {
+        width,
+        height,
+        y: vec![value; width * height],
+        u: vec![128; width.div_ceil(2) * height.div_ceil(2)],
+        v: vec![128; width.div_ceil(2) * height.div_ceil(2)],
+    };
+    let mut canvas = solid(8, 8, 16);
+    paint(&mut canvas, &solid(4, 4, 235), (-2, 6), 1.0);
+    assert_eq!(canvas.y[6 * 8], 235);
+    assert_eq!(canvas.y[6 * 8 + 1], 235);
+    assert_eq!(canvas.y[6 * 8 + 2], 16);
+    assert_eq!(canvas.y[5 * 8], 16);
+    paint(&mut canvas, &solid(2, 2, 116), (4, 0), 0.5);
+    assert_eq!(canvas.y[4], 66);
+}
+
+#[test]
+fn clip_fades_ramp_opacity_over_whole_frames() {
+    let plan = Plan::parse(&json!({
+        "version": 1,
+        "canvas": canvas(16, 16),
+        "sources": [{ "id": "a", "path": "a.png", "kind": "image" }],
+        "clips": [{ "source": "a", "start": 10, "end": 20, "fade_in": 4, "fade_out": 2, "opacity": 0.5 }],
+    }))
+    .unwrap()
+    .resolve()
+    .unwrap();
+    let layer = &plan.layers[0];
+    let alphas: Vec<f32> = (10..20).map(|frame| layer.alpha(frame)).collect();
+    assert_eq!(
+        alphas,
+        [0.0, 0.125, 0.25, 0.375, 0.5, 0.5, 0.5, 0.5, 0.25, 0.0]
+    );
+    assert!((layer.source_time(15, (10, 1)) - 0.5).abs() < 1e-9);
+    assert_eq!(plan.length, 20);
+}
+
+#[test]
+fn sound_envelopes_fade_in_and_out() {
+    let sound = Sound {
+        source: 0,
+        start: 0.0,
+        from: 0.0,
+        duration: Some(4.0),
+        gain: 0.5,
+        fade_in: 1.0,
+        fade_out: 2.0,
+        implicit: false,
+    };
+    assert!((envelope(&sound, 0.5, Some(4.0)) - 0.25).abs() < 1e-6);
+    assert!((envelope(&sound, 1.5, Some(4.0)) - 0.5).abs() < 1e-6);
+    assert!((envelope(&sound, 3.0, Some(4.0)) - 0.25).abs() < 1e-6);
+}
+
+#[test]
+fn plans_are_checked_before_rendering() {
+    let source = json!([{ "id": "a", "path": "a.png", "kind": "image" }, { "id": "v", "path": "v.mp4", "kind": "video" }]);
+    let cases = [
+        (
+            json!({ "version": 2, "canvas": canvas(16, 16), "sources": source }),
+            "version",
+        ),
+        (
+            json!({ "version": 1, "canvas": canvas(15, 16), "sources": source }),
+            "even",
+        ),
+        (
+            json!({ "version": 1, "canvas": canvas(16, 16), "sources": source }),
+            "empty",
+        ),
+        (
+            json!({ "version": 1, "canvas": canvas(16, 16), "sources": source, "clips": [{ "source": "b", "start": 0, "end": 1 }] }),
+            "no source has the id `b`",
+        ),
+        (
+            json!({ "version": 1, "canvas": canvas(16, 16), "sources": source, "clips": [{ "source": "a", "start": 3, "end": 3 }] }),
+            "after `start`",
+        ),
+        (
+            json!({ "version": 1, "canvas": canvas(16, 16), "sources": source, "clips": [{ "source": "v", "start": 0, "end": 5, "speed": 2 }] }),
+            "set `mute`",
+        ),
+        (
+            json!({ "version": 1, "canvas": canvas(16, 16), "sources": source, "clips": [{ "source": "a", "start": 0, "end": 5, "zoom": 2 }] }),
+            "unknown field `zoom`",
+        ),
+        (
+            json!({ "version": 1, "canvas": canvas(16, 16), "sources": source, "audio": [{ "source": "a", "start": 0 }], "clips": [{ "source": "a", "start": 0, "end": 5 }] }),
+            "has no sound",
+        ),
+        (
+            json!({ "version": 1, "canvas": canvas(16, 16), "sources": source, "clips": [{ "source": "a", "start": 0, "end": 5, "fade_in": u64::MAX, "fade_out": 1 }] }),
+            "fit inside the clip",
+        ),
+        (
+            json!({ "version": 1, "canvas": canvas(16, 16), "sources": source, "clips": [{ "source": "a", "start": 0, "end": 5, "rect": { "x": i64::MAX, "y": 0, "width": 4, "height": 4 } }] }),
+            "within",
+        ),
+        (
+            json!({ "version": 1, "canvas": canvas(16, 16), "sources": source, "audio": [{ "source": "v", "start": 0, "duration": 1e15 }], "clips": [{ "source": "a", "start": 0, "end": 5 }] }),
+            "at most",
+        ),
+        (
+            json!({ "version": 1, "canvas": canvas(16, 16), "sources": source, "audio": [{ "source": "v", "start": 9 }], "clips": [{ "source": "a", "start": 0, "end": 5 }] }),
+            "before the timeline",
+        ),
+        (
+            json!({ "version": 1, "canvas": canvas(16, 16), "sources": source, "audio": [{ "source": "v", "start": 0, "fade_out": 1 }], "clips": [{ "source": "a", "start": 0, "end": 5 }] }),
+            "needs `duration`",
+        ),
+    ];
+    for (plan, expected) in cases {
+        let message = format!(
+            "{:#}",
+            Plan::parse(&plan).and_then(Plan::resolve).unwrap_err()
+        );
+        assert!(message.contains(expected), "{message}");
+    }
+    let whole = 1u32 << 31;
+    let exact = Plan::parse(&json!({
+        "version": 1,
+        "canvas": { "width": 16, "height": 16, "fps": { "num": whole, "den": whole }, "frames": 2 },
+        "sources": source,
+    }))
+    .and_then(Plan::resolve)
+    .unwrap();
+    assert_eq!(exact.rate, (1, 1));
+    let message = error(json!({
+        "plan": { "version": 1, "canvas": canvas(16, 16), "sources": source, "clips": [{ "source": "a", "start": 0, "end": 5 }] },
+        "mode": "frames",
+        "frames": ["7"],
+    }));
+    assert!(message.contains("past the end"), "{message}");
+}
+
+#[test]
+fn frames_layer_later_clips_over_earlier_ones() {
+    let dir = tempfile::tempdir().unwrap();
+    let red = picture(&dir.path().join("red.png"), 40, 40, [220, 30, 30]);
+    let blue = picture(&dir.path().join("blue.png"), 20, 20, [30, 30, 220]);
+    let out = dir.path().join("stills");
+    let report = ok(
+        "timeline-render",
+        json!({
+            "plan": {
+                "version": 1,
+                "canvas": { "width": 64, "height": 48, "fps": { "num": 10, "den": 1 }, "background": "#00ff00" },
+                "sources": [
+                    { "id": "red", "path": red, "kind": "image" },
+                    { "id": "blue", "path": blue, "kind": "image" },
+                ],
+                "clips": [
+                    { "source": "red", "start": 0, "end": 10, "fit": "fit" },
+                    { "source": "blue", "start": 5, "end": 10, "fit": "stretch", "rect": { "x": 0, "y": 0, "width": 32, "height": 24 } },
+                ],
+            },
+            "mode": "frames",
+            "frames": ["2", "7"],
+            "output": out,
+        }),
+    );
+    assert_eq!(report.data["frames"], json!([2, 7]));
+    let early = out.join("frame-000002.png");
+    let late = out.join("frame-000007.png");
+    assert!(
+        close(pixel(&early, 2, 24), [0, 255, 0]),
+        "{:?}",
+        pixel(&early, 2, 24)
+    );
+    assert!(close(pixel(&early, 32, 24), [220, 30, 30]));
+    assert!(close(pixel(&late, 10, 10), [30, 30, 220]));
+    assert!(close(pixel(&late, 50, 40), [220, 30, 30]));
+    std::fs::remove_file(&early).unwrap();
+    let message = error(json!({
+        "plan": {
+            "version": 1,
+            "canvas": { "width": 64, "height": 48, "fps": { "num": 10, "den": 1 } },
+            "sources": [{ "id": "red", "path": red, "kind": "image" }],
+            "clips": [{ "source": "red", "start": 0, "end": 10 }],
+        },
+        "mode": "frames",
+        "frames": ["2", "7"],
+        "output": out,
+    }));
+    assert!(message.contains("already exists"), "{message}");
+    assert!(!early.exists());
+}
+
+#[test]
+fn video_mode_renders_video_clips_at_a_fractional_rate_with_mixed_sound() {
+    let dir = tempfile::tempdir().unwrap();
+    let still = picture(&dir.path().join("still.png"), 96, 64, [40, 160, 220]);
+    let source = dir.path().join("source.mp4");
+    ok(
+        "images-to-video",
+        json!({ "input": [still], "seconds": 2, "width": 96, "height": 64, "fps": 10, "output": source }),
+    );
+    let music = tone(&dir.path().join("tone.wav"), 3.0);
+    let out = dir.path().join("timeline.mp4");
+    let report = ok(
+        "timeline-render",
+        json!({
+            "plan": {
+                "version": 1,
+                "canvas": { "width": 96, "height": 64, "fps": { "num": 30000, "den": 1001 } },
+                "sources": [
+                    { "id": "clip", "path": source, "kind": "video" },
+                    { "id": "music", "path": music, "kind": "audio" },
+                ],
+                "clips": [{ "source": "clip", "start": 0, "end": 30, "in": 0.5, "fit": "fill" }],
+                "audio": [{ "source": "music", "start": 15, "duration": 2.0, "gain_db": -6, "fade_out": 0.2 }],
+            },
+            "output": out,
+        }),
+    );
+    assert_eq!(report.data["frames"], json!(30));
+    assert_eq!(report.data["audio"], json!(true));
+    assert_eq!(report.data["sha256"].as_str().unwrap().len(), 64);
+    let inspected = ok("video-inspector", json!({ "input": out })).data;
+    let video = inspected["tracks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|track| track["type"] == "video")
+        .unwrap()
+        .clone();
+    assert_eq!(video["frames"], json!(30));
+    assert_eq!(video["frame_rate_num"], json!(30000));
+    assert_eq!(video["frame_rate_den"], json!(1001));
+    assert_eq!(video["width"], json!(96));
+    let frames = dir.path().join("frames");
+    ok(
+        "video-frames",
+        json!({ "input": out, "at": ["0.5"], "format": "png", "output": frames }),
+    );
+    let shot = std::fs::read_dir(&frames)
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    assert!(
+        close(pixel(&shot, 48, 32), [40, 160, 220]),
+        "{:?}",
+        pixel(&shot, 48, 32)
+    );
+    let (rate, channels, samples) = sound(&out);
+    assert_eq!((rate, channels), (48_000, 2));
+    let at = |seconds: f64| (seconds * 48_000.0) as usize * 2;
+    assert!(rms(&samples[at(0.0)..at(0.4)]) < 0.01);
+    assert!(rms(&samples[at(0.6)..at(0.75)]) > 0.1);
+}
+
+#[test]
+fn audio_mode_mixes_only_the_sound_for_a_frame_range() {
+    let dir = tempfile::tempdir().unwrap();
+    let music = tone(&dir.path().join("tone.wav"), 2.0);
+    let out = dir.path().join("mix.wav");
+    let plan = dir.path().join("plan.json");
+    std::fs::write(
+        &plan,
+        json!({
+            "version": 1,
+            "canvas": { "width": 16, "height": 16, "fps": { "num": 10, "den": 1 }, "frames": 30 },
+            "sources": [{ "id": "music", "path": music, "kind": "audio" }],
+            "audio": [{ "source": "music", "start": 10, "in": 0.5, "duration": 1.0, "fade_in": 0.25 }],
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let report = ok(
+        "timeline-render",
+        json!({
+            "plan_file": plan,
+            "mode": "audio",
+            "start_frame": 5,
+            "end_frame": 25,
+            "output": out,
+        }),
+    );
+    assert_eq!(report.data["samples"], json!(96_000));
+    let (rate, channels, samples) = sound(&out);
+    assert_eq!((rate, channels, samples.len()), (48_000, 2, 192_000));
+    let at = |seconds: f64| (seconds * 48_000.0) as usize * 2;
+    assert!(rms(&samples[at(0.0)..at(0.5)]) < 0.001);
+    assert!(rms(&samples[at(0.5)..at(0.6)]) < rms(&samples[at(1.0)..at(1.4)]));
+    assert!(rms(&samples[at(1.0)..at(1.4)]) > 0.3);
+    assert!(rms(&samples[at(1.55)..at(2.0)]) < 0.001);
+}

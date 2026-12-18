@@ -1652,6 +1652,19 @@
       ]
     },
     {
+      "name": "timeline-render",
+      "category": "media",
+      "summary": "Render an edit plan of video, picture and sound clips laid out on a timeline into a video, still frames or the mixed sound",
+      "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
+      "aliases": [
+        "render-timeline",
+        "edit-render"
+      ]
+    },
+    {
       "name": "tone-generator",
       "category": "media",
       "summary": "Generate a sine, square, sawtooth or triangle tone at any frequency",

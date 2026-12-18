@@ -14,7 +14,7 @@ pub(super) struct FrameEncoder {
     encoder: Encoder,
     width: usize,
     height: usize,
-    fps: u32,
+    rate: (u32, u32),
     data: Vec<u8>,
     samples: Vec<Sample>,
     sps: Vec<u8>,
@@ -23,14 +23,22 @@ pub(super) struct FrameEncoder {
 
 impl FrameEncoder {
     pub(super) fn new(width: usize, height: usize, fps: u32) -> Result<Self> {
+        Self::with_rate(width, height, (fps, 1), 22)
+    }
+
+    pub(super) fn with_rate(width: usize, height: usize, rate: (u32, u32), qp: u8) -> Result<Self> {
+        if rate.0 == 0 || rate.1 == 0 {
+            anyhow::bail!("the frame rate {}/{} is not usable", rate.0, rate.1);
+        }
+        let (num, den) = super::timeline::reduced(rate);
         let (width, height) = encoded_size(width, height);
         let mut config = EncoderConfig::new(width, height);
-        config.qp = 22;
+        config.qp = qp;
         config.bframes = 0;
         config.mbtree = false;
         config.preset = Preset::Fast;
-        config.framerate = f64::from(fps) as _;
-        config.gop_size = (fps * 10) as _;
+        config.framerate = (f64::from(num) / f64::from(den)) as _;
+        config.gop_size = (num.div_ceil(den) * 10) as _;
         config.tune_rd_skip = true;
         config.tune_rd_skip_min_free = Some(0);
         config.tune_intra_penalty = super::h264::INTRA_PENALTY;
@@ -38,12 +46,16 @@ impl FrameEncoder {
             encoder: Encoder::new(config).context("failed to start the H.264 encoder")?,
             width,
             height,
-            fps,
+            rate: (num, den),
             data: Vec::new(),
             samples: Vec::new(),
             sps: Vec::new(),
             pps: Vec::new(),
         })
+    }
+
+    fn tick(&self) -> u32 {
+        if self.rate.1 == 1 { TICK } else { 1 }
     }
 
     pub(super) fn frames(&self) -> usize {
@@ -91,7 +103,7 @@ impl FrameEncoder {
         self.samples.push(Sample {
             offset: GENERATED,
             size,
-            duration: TICK,
+            duration: self.tick() * self.rate.1,
             cts: 0,
             sync,
         });
@@ -99,7 +111,7 @@ impl FrameEncoder {
     }
 
     pub(super) fn finish(self, seconds: f64) -> Result<(OutTrack, Vec<u8>)> {
-        let timescale = TICK * self.fps;
+        let timescale = self.tick() * self.rate.0;
         let track = OutTrack {
             node: video_trak(
                 1,
