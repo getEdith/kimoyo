@@ -69,6 +69,10 @@ pub struct FrameTime {
 }
 
 pub trait Layer: Send + Sync {
+    fn active(&self, _time: FrameTime) -> bool {
+        true
+    }
+
     fn draw(&self, time: FrameTime, canvas: &mut LinearCanvas) -> Result<()>;
 }
 
