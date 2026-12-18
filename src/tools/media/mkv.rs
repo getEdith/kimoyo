@@ -879,6 +879,9 @@ fn build_track(
         copyable: copyable && !info.encoded,
         pcm_frame,
     });
+    if let Some(colour) = info.colour {
+        synth::add_entry_boxes(&mut track, &colour.hdr_metadata.mp4_boxes());
+    }
     track.container_format = info.colour;
     Some(track)
 }

@@ -105,7 +105,6 @@ fn luma_psnr(a: &super::h264::Picture, b: &super::h264::Picture) -> f64 {
     10.0 * (255.0 * 255.0 / mse.max(1e-9)).log10()
 }
 
-#[cfg(target_os = "macos")]
 fn inspect(path: &Path) -> Value {
     run("video-inspector", json!({ "input": path }))
         .unwrap()
@@ -364,7 +363,6 @@ fn eight_bit_hevc_output_is_byte_identical_to_the_8_bit_path() {
     assert!(whole == expected, "the 8-bit HEVC file changed");
 }
 
-#[cfg(target_os = "macos")]
 fn hdr_planes(
     (width, height): (usize, usize),
     frame: usize,
@@ -390,7 +388,6 @@ fn hdr_planes(
     ]
 }
 
-#[cfg(target_os = "macos")]
 fn hdr_source(
     dir: &Path,
     name: &str,
@@ -631,7 +628,6 @@ fn hdr_sources_narrow_to_8_bits_only_when_asked_or_for_h264() {
     );
 }
 
-#[cfg(target_os = "macos")]
 fn mastered() -> super::picture_format::HdrMetadata {
     use super::picture_format::{ContentLight, HdrMetadata, MasteringDisplay};
     HdrMetadata {
@@ -648,7 +644,6 @@ fn mastered() -> super::picture_format::HdrMetadata {
     }
 }
 
-#[cfg(target_os = "macos")]
 fn entry_box(path: &Path, kind: [u8; 4]) -> Option<Vec<u8>> {
     let movie = super::mp4::read(path).unwrap();
     let track = movie.tracks.iter().find(|track| track.is_video()).unwrap();
@@ -663,16 +658,7 @@ fn pq_static_hdr_metadata_reaches_hevc_and_prores_output() {
     use rav1e::color::TransferCharacteristics;
     let dir = tempfile::tempdir().unwrap();
     let hdr = mastered();
-    let expected = json!({
-        "primaries": {
-            "red": [0.68, 0.32],
-            "green": [0.265, 0.69],
-            "blue": [0.15, 0.06],
-        },
-        "white_point": [0.3127, 0.329],
-        "max_luminance": 4000.0,
-        "min_luminance": 0.005,
-    });
+    let expected = mastered_json();
     let input = hdr_source(
         dir.path(),
         "mastered",
@@ -733,4 +719,136 @@ fn pq_static_hdr_metadata_reaches_hevc_and_prores_output() {
         assert_eq!(entry_box(&bare, *b"mdcv"), None, "{codec}");
         assert_eq!(entry_box(&bare, *b"clli"), None, "{codec}");
     }
+}
+
+fn entry_kinds(path: &Path) -> Vec<[u8; 4]> {
+    let movie = super::mp4::read(path).unwrap();
+    let track = movie.tracks.iter().find(|track| track.is_video()).unwrap();
+    let entry = super::h264::sample_entry(track).unwrap();
+    let mut rest = &entry[78..];
+    let mut kinds = Vec::new();
+    while rest.len() >= 8 {
+        let size = u32::from_be_bytes(rest[..4].try_into().unwrap()) as usize;
+        kinds.push(rest[4..8].try_into().unwrap());
+        rest = &rest[size.clamp(8, rest.len())..];
+    }
+    kinds
+}
+
+fn mastered_json() -> Value {
+    json!({
+        "primaries": {
+            "red": [0.68, 0.32],
+            "green": [0.265, 0.69],
+            "blue": [0.15, 0.06],
+        },
+        "white_point": [0.3127, 0.329],
+        "max_luminance": 4000.0,
+        "min_luminance": 0.005,
+    })
+}
+
+fn assert_mastered_boxes(path: &Path) {
+    let hdr = mastered();
+    let video = &inspect(path)["tracks"][0];
+    assert_eq!(video["mastering_display"], mastered_json(), "{video}");
+    assert_eq!(video["max_cll"], 1100, "{video}");
+    assert_eq!(video["max_fall"], 180, "{video}");
+    assert_eq!(
+        entry_box(path, *b"mdcv"),
+        Some(hdr.mastering.unwrap().st2086().to_vec())
+    );
+    assert_eq!(
+        entry_box(path, *b"clli"),
+        Some(hdr.light.unwrap().bytes().to_vec())
+    );
+    let kinds = entry_kinds(path);
+    for kind in [*b"mdcv", *b"clli"] {
+        assert_eq!(
+            kinds.iter().filter(|found| **found == kind).count(),
+            1,
+            "{kinds:?}"
+        );
+    }
+}
+
+#[test]
+fn stream_copies_keep_static_hdr_metadata() {
+    use super::picture_format::HdrMetadata;
+    use rav1e::color::TransferCharacteristics;
+    let dir = tempfile::tempdir().unwrap();
+    let input = hdr_source(
+        dir.path(),
+        "mastered",
+        TransferCharacteristics::SMPTE2084,
+        mastered(),
+    );
+    let remuxed = dir.path().join("remuxed.mp4");
+    let data = run("video-remux", json!({ "input": input, "output": remuxed }))
+        .unwrap()
+        .data;
+    assert_eq!(data["re_encoded"], false, "{data}");
+    assert_mastered_boxes(&remuxed);
+    let again = dir.path().join("again.mov");
+    run("video-remux", json!({ "input": remuxed, "output": again })).unwrap();
+    assert_mastered_boxes(&again);
+    for (source, name) in [(&input, "trim-mkv.mp4"), (&remuxed, "trim-mp4.mp4")] {
+        let cut = dir.path().join(name);
+        run(
+            "video-trim",
+            json!({ "input": source, "start": 0.2, "end": 0.4, "start_mode": "keyframe", "output": cut }),
+        )
+        .unwrap();
+        assert_mastered_boxes(&cut);
+    }
+    let plain = hdr_source(
+        dir.path(),
+        "plain",
+        TransferCharacteristics::SMPTE2084,
+        HdrMetadata::default(),
+    );
+    let bare = dir.path().join("bare.mp4");
+    run("video-remux", json!({ "input": plain, "output": bare })).unwrap();
+    let video = &inspect(&bare)["tracks"][0];
+    assert_eq!(video["hdr"], "pq", "{video}");
+    for key in ["mastering_display", "max_cll", "max_fall"] {
+        assert_eq!(video[key], Value::Null, "{key}: {video}");
+    }
+    let kinds = entry_kinds(&bare);
+    assert!(
+        !kinds.contains(b"mdcv") && !kinds.contains(b"clli"),
+        "{kinds:?}"
+    );
+}
+
+#[test]
+fn mp4_hdr_boxes_reach_matroska_output() {
+    use rav1e::color::TransferCharacteristics;
+    let dir = tempfile::tempdir().unwrap();
+    let input = hdr_source(
+        dir.path(),
+        "mastered",
+        TransferCharacteristics::SMPTE2084,
+        mastered(),
+    );
+    let mp4 = dir.path().join("boxed.mp4");
+    run("video-remux", json!({ "input": input, "output": mp4 })).unwrap();
+    assert_mastered_boxes(&mp4);
+    let mkv = dir.path().join("out.mkv");
+    run(
+        "video-converter",
+        json!({ "input": mp4, "format": "mkv", "codec": "h264", "speed": "fast", "output": mkv }),
+    )
+    .unwrap();
+    let movie = super::demux::open(&mkv).unwrap();
+    let track = movie.tracks.iter().find(|track| track.is_video()).unwrap();
+    assert_eq!(
+        track.container_format.unwrap().hdr_metadata,
+        mastered(),
+        "the Matroska Colour element"
+    );
+    let video = &inspect(&mkv)["tracks"][0];
+    assert_eq!(video["mastering_display"], mastered_json(), "{video}");
+    assert_eq!(video["max_cll"], 1100, "{video}");
+    assert_eq!(video["max_fall"], 180, "{video}");
 }

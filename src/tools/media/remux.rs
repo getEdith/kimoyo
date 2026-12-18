@@ -10,6 +10,7 @@ use super::h264::{annexb_nals, mp4_audio};
 use super::h264_decoder::nal::{parse_annex_b, parse_sps_info};
 use super::media_reader::MediaReader;
 use super::mp4::{self, Movie, OutTrack, Sample, Track};
+use super::picture_format::PictureFormat;
 use super::soundtrack::Temp;
 use super::synth::{self, Entry, Spec};
 use super::video::{VIDEO, VIDEO_OUT, open_movie, remux, video_target};
@@ -230,6 +231,12 @@ fn rewrapped_video(
         pcm_frame: None,
     });
     rewrapped.ctts_signed = track.ctts_signed;
+    synth::add_entry_boxes(
+        &mut rewrapped,
+        &PictureFormat::of_track(path, track)
+            .hdr_metadata
+            .mp4_boxes(),
+    );
     Ok(rewrapped)
 }
 
