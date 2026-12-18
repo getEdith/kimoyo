@@ -31,7 +31,7 @@ use crate::{aliases, examples, params};
 
 const SIDE_MIN: u32 = 16;
 const SIDE_MAX: u32 = 8192;
-const RATE: u32 = 48_000;
+pub(super) const RATE: u32 = 48_000;
 const BLOCK: u64 = 4_800;
 const FRAMES_MAX: u64 = 24 * 3600 * 240;
 const SPEED_MIN: f64 = 0.0625;
@@ -1044,7 +1044,15 @@ pub(super) fn envelope(sound: &Sound, local: f64, span: Option<f64>) -> f32 {
     gain
 }
 
-fn mix(timeline: &Timeline, (first, last): (u64, u64), writer: &mut Writer) -> Result<u64> {
+fn mix(timeline: &Timeline, range: (u64, u64), writer: &mut Writer) -> Result<u64> {
+    mix_blocks(timeline, range, &mut |block| writer.write(block))
+}
+
+pub(super) fn mix_blocks(
+    timeline: &Timeline,
+    (first, last): (u64, u64),
+    sink: &mut dyn FnMut(&[f32]) -> Result<()>,
+) -> Result<u64> {
     let (num, den) = timeline.rate;
     let at = |frame: u64| {
         (frame as f64 * f64::from(den) / f64::from(num) * f64::from(RATE)).round() as u64
@@ -1098,7 +1106,7 @@ fn mix(timeline: &Timeline, (first, last): (u64, u64), writer: &mut Writer) -> R
         for sample in &mut mixed {
             *sample = sample.clamp(-1.0, 1.0);
         }
-        writer.write(&mixed)?;
+        sink(&mixed)?;
         position += length;
     }
     Ok(finish - begin)

@@ -265,7 +265,7 @@ fn opening_removes_rings_left_by_dead_sessions() {
     driver.send(json!({ "id": 1, "command": "open", "plan": plan(dir.path(), 4), "audio": { "device": "none" } }));
     assert_eq!(driver.reply(1)["ok"], json!(true));
     assert!(!stale.exists());
-    driver.send(json!({ "id": 2, "command": "open", "plan": plan(dir.path(), 4), "audio": { "device": "default" } }));
+    driver.send(json!({ "id": 2, "command": "open", "plan": plan(dir.path(), 4), "audio": { "device": "speakers" } }));
     assert_eq!(driver.reply(2)["error"]["kind"], json!("unsupported"));
     driver.finish();
 }
@@ -288,4 +288,55 @@ fn updates_report_only_the_frames_that_changed() {
     wider["canvas"]["width"] = json!(640);
     let wider = Plan::parse(&wider).unwrap().resolve().unwrap();
     assert_eq!(changed_ranges(&old, &wider), vec![[0, 20]]);
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn playback_with_sound_follows_the_audio_device() {
+    let dir = tempfile::tempdir().unwrap();
+    let tone = dir.path().join("tone.wav");
+    let spec = hound::WavSpec {
+        channels: 2,
+        sample_rate: 48_000,
+        bits_per_sample: 16,
+        sample_format: hound::SampleFormat::Int,
+    };
+    let mut writer = hound::WavWriter::create(&tone, spec).unwrap();
+    for index in 0..48_000 {
+        let value = (std::f64::consts::TAU * 440.0 * f64::from(index) / 48_000.0).sin() * 0.2;
+        writer.write_sample((value * 32_767.0) as i16).unwrap();
+        writer.write_sample((value * 32_767.0) as i16).unwrap();
+    }
+    writer.finalize().unwrap();
+    let mut plan = plan(dir.path(), 10);
+    plan["sources"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({ "id": "tone", "path": tone, "kind": "audio" }));
+    plan["audio"] = json!([{ "source": "tone", "start": 0 }]);
+    let mut driver = Driver::start(&dir.path().join("tmp"));
+    driver.send(
+        json!({ "id": 1, "command": "open", "plan": plan, "audio": { "device": "default" } }),
+    );
+    assert_eq!(driver.reply(1)["ok"], json!(true));
+    driver.send(json!({ "id": 2, "command": "volume", "gain_db": -12 }));
+    assert_eq!(driver.reply(2)["ok"], json!(true));
+    let started = super::now_ns();
+    driver.send(json!({ "id": 3, "command": "play" }));
+    let mut frames = Vec::new();
+    loop {
+        let message = driver.next();
+        match message["event"].as_str() {
+            Some("frame") => {
+                frames.push(message["frame"].as_u64().unwrap());
+                driver.send(json!({ "command": "release", "slot": message["slot"] }));
+            }
+            Some("ended") => break,
+            _ => {}
+        }
+    }
+    let elapsed = (super::now_ns() - started) as f64 / 1e9;
+    assert!(elapsed > 0.8 && elapsed < 3.0, "{elapsed}");
+    assert!(frames.len() >= 8, "{frames:?}");
+    driver.finish();
 }

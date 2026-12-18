@@ -82,6 +82,10 @@ mod picture_format;
 mod planar;
 #[cfg(unix)]
 pub(crate) mod preview;
+#[cfg(target_os = "macos")]
+mod preview_audio;
+#[cfg(all(unix, not(target_os = "macos")))]
+mod preview_no_audio;
 #[cfg(test)]
 mod probe_tests;
 mod recode;

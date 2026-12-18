@@ -14,8 +14,15 @@ use clap::{ArgMatches, Command};
 use serde_json::{Map, Value, json};
 
 use super::common::invalid;
+use super::dsp::{Chain, Stage, Stretch};
 use super::h264::Picture;
-use super::timeline::{Media, Plan, Timeline, changed_ranges, render_frames, to_rgb};
+#[cfg(target_os = "macos")]
+use super::preview_audio::{Feed, Output};
+#[cfg(not(target_os = "macos"))]
+use super::preview_no_audio::{Feed, Output};
+use super::timeline::{
+    Media, Plan, RATE, Timeline, changed_ranges, mix_blocks, render_frames, to_rgb,
+};
 use crate::spec::ErrorKind;
 
 const PROTOCOL: u32 = 1;
@@ -27,6 +34,9 @@ const PREVIEW_MAX: (usize, usize) = (1280, 1280);
 const SIDE_LIMIT: usize = 8192;
 const CHUNK: usize = 15;
 const CLOCK_TICK: Duration = Duration::from_millis(33);
+const AUDIO_AHEAD: f64 = 0.5;
+const AUDIO_PREROLL: f64 = 0.1;
+const PREROLL_WAIT: Duration = Duration::from_millis(300);
 const RING_FOLDER: &str = "kimoyo-preview";
 
 static RINGS: AtomicU64 = AtomicU64::new(0);
@@ -222,25 +232,74 @@ struct Shared {
     media: Media,
 }
 
+#[derive(Clone, Copy)]
+struct Course {
+    from: u64,
+    end: u64,
+    looped: Option<(u64, u64)>,
+}
+
+impl Course {
+    fn new(from: u64, length: u64, looped: Option<(u64, u64)>) -> Self {
+        let end = looped
+            .map_or(length, |(_, last)| last.min(length))
+            .max(from);
+        Self { from, end, looped }
+    }
+
+    fn frame(self, index: u64) -> Option<u64> {
+        let lead = self.end - self.from;
+        if index < lead {
+            return Some(self.from + index);
+        }
+        let (first, last) = self.looped?;
+        (last > first).then(|| first + (index - lead) % (last - first))
+    }
+
+    fn runs(self) -> impl Iterator<Item = (u64, u64)> {
+        let lead = (self.from < self.end).then_some((self.from, self.end));
+        let rest = self
+            .looped
+            .filter(|(first, last)| last > first)
+            .map(std::iter::repeat);
+        lead.into_iter().chain(rest.into_iter().flatten())
+    }
+}
+
 struct Player {
     stop: Arc<AtomicBool>,
     threads: Vec<JoinHandle<()>>,
-    from: u64,
-    started: u64,
+    course: Course,
+    anchor: Arc<AtomicU64>,
     rate: f64,
-    frame_ns: f64,
+    step: f64,
+    output: Arc<Mutex<Option<Output>>>,
 }
 
 impl Player {
     fn position(&self, length: u64) -> u64 {
-        let elapsed = now_ns().saturating_sub(self.started) as f64;
-        (self.from + (elapsed / self.frame_ns) as u64).min(length.saturating_sub(1))
+        let elapsed = now_ns().saturating_sub(self.anchor.load(Ordering::Relaxed)) as f64;
+        self.course
+            .frame((elapsed / self.step) as u64)
+            .unwrap_or_else(|| length.saturating_sub(1))
+            .min(length.saturating_sub(1))
+    }
+
+    fn set_gain(&self, gain: f32) {
+        if let Ok(output) = self.output.lock()
+            && let Some(output) = output.as_ref()
+        {
+            output.set_gain(gain);
+        }
     }
 
     fn halt(mut self) {
         self.stop.store(true, Ordering::Relaxed);
         for thread in self.threads.drain(..) {
             drop(thread.join());
+        }
+        if let Ok(mut output) = self.output.lock() {
+            output.take();
         }
     }
 }
@@ -253,6 +312,8 @@ struct State {
     playhead: u64,
     looped: Option<(u64, u64)>,
     player: Option<Player>,
+    audio: bool,
+    gain: f32,
 }
 
 fn frame_ns(timeline: &Timeline, rate: f64) -> f64 {
@@ -345,86 +406,163 @@ fn show(
     Ok(())
 }
 
+fn sound_thread(
+    shared: Arc<Shared>,
+    course: Course,
+    rate: f64,
+    feed: Arc<Feed>,
+    stop: Arc<AtomicBool>,
+) -> JoinHandle<()> {
+    std::thread::spawn(move || {
+        let mut chain = ((rate - 1.0).abs() > f64::EPSILON)
+            .then(|| Chain::new(vec![Box::new(Stretch::new(2, RATE, rate)) as Box<dyn Stage>]));
+        for (first, last) in course.runs() {
+            let outcome = mix_blocks(&shared.timeline, (first, last), &mut |block| {
+                while feed.buffered_seconds(RATE) > AUDIO_AHEAD {
+                    if stop.load(Ordering::Relaxed) {
+                        return Err(anyhow!("stopped"));
+                    }
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                if stop.load(Ordering::Relaxed) {
+                    return Err(anyhow!("stopped"));
+                }
+                match chain.as_mut() {
+                    Some(chain) => feed.push(chain.push(block)?),
+                    None => feed.push(block),
+                }
+                Ok(())
+            });
+            if outcome.is_err() || stop.load(Ordering::Relaxed) {
+                return;
+            }
+        }
+        if let Some(chain) = chain.as_mut()
+            && let Ok(rest) = chain.finish()
+        {
+            feed.push(rest);
+        }
+        feed.finish();
+    })
+}
+
 fn start(state: &mut State, out: &Arc<Mutex<dyn Write + Send>>, from: u64, rate: f64) -> Player {
     let stop = Arc::new(AtomicBool::new(false));
     let shared = Arc::clone(&state.shared);
     let ring = Arc::clone(&state.ring);
     let length = shared.timeline.length;
     let step = frame_ns(&shared.timeline, rate);
-    let started = now_ns();
-    let looped = state.looped;
+    let course = Course::new(from, length, state.looped);
+    let anchor = Arc::new(AtomicU64::new(now_ns()));
+    let output: Arc<Mutex<Option<Output>>> = Arc::new(Mutex::new(None));
+    let mut threads = Vec::new();
+    if state.audio && !shared.timeline.sounds.is_empty() {
+        let feed = Feed::new();
+        threads.push(sound_thread(
+            Arc::clone(&shared),
+            course,
+            rate,
+            Arc::clone(&feed),
+            Arc::clone(&stop),
+        ));
+        let started = now_ns();
+        while feed.buffered_seconds(RATE) < AUDIO_PREROLL
+            && now_ns().saturating_sub(started) < PREROLL_WAIT.as_nanos() as u64
+        {
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        match Output::start(feed, RATE, state.gain) {
+            Ok(started) => {
+                anchor.store(now_ns(), Ordering::Relaxed);
+                if let Ok(mut slot) = output.lock() {
+                    *slot = Some(started);
+                }
+            }
+            Err(error) => send(out, &json!({ "event": "error", "error": failure(&error) })),
+        }
+    }
     let render = {
-        let (stop, out) = (Arc::clone(&stop), Arc::clone(out));
+        let (stop, out, anchor) = (Arc::clone(&stop), Arc::clone(out), Arc::clone(&anchor));
         std::thread::spawn(move || {
-            let mut from = from;
-            let mut started = started;
-            loop {
-                let end = looped.map_or(length, |(_, last)| last.min(length));
-                let frames: Vec<u64> = (from..end).collect();
-                for chunk in frames.chunks(CHUNK) {
-                    if stop.load(Ordering::Relaxed) {
-                        return;
-                    }
-                    let outcome = render_frames(
-                        &shared.timeline,
-                        &shared.media,
-                        chunk,
-                        &mut |frame, picture| {
-                            if stop.load(Ordering::Relaxed) {
-                                return Err(anyhow!("stopped"));
-                            }
-                            let due = started + ((frame - from) as f64 * step) as u64;
-                            if now_ns() > due + step as u64 {
-                                return Ok(());
-                            }
-                            let Some(slot) = ring.acquire(&stop)? else {
-                                return Err(anyhow!("stopped"));
-                            };
-                            let sequence = ring.write(slot, frame, &picture)?;
-                            send(
-                                &out,
-                                &json!({ "event": "frame", "slot": slot, "frame": frame, "sequence": sequence, "presented_at": due }),
-                            );
-                            Ok(())
-                        },
-                    );
-                    if let Err(error) = outcome {
-                        if !stop.load(Ordering::Relaxed) {
-                            send(&out, &json!({ "event": "error", "error": failure(&error) }));
-                        }
-                        return;
-                    }
+            let mut index = 0u64;
+            while let Some(first) = course.frame(index) {
+                let mut chunk = vec![first];
+                while chunk.len() < CHUNK
+                    && course.frame(index + chunk.len() as u64) == Some(first + chunk.len() as u64)
+                {
+                    chunk.push(first + chunk.len() as u64);
                 }
-                match looped {
-                    Some((first, _)) if !stop.load(Ordering::Relaxed) => {
-                        let until = started + ((end - from) as f64 * step) as u64;
-                        while now_ns() < until && !stop.load(Ordering::Relaxed) {
-                            std::thread::sleep(Duration::from_millis(2));
+                let base = index;
+                let outcome = render_frames(
+                    &shared.timeline,
+                    &shared.media,
+                    &chunk,
+                    &mut |frame, picture| {
+                        if stop.load(Ordering::Relaxed) {
+                            return Err(anyhow!("stopped"));
                         }
-                        from = first;
-                        started = now_ns();
+                        let position = base + (frame - first);
+                        let due = anchor.load(Ordering::Relaxed) + (position as f64 * step) as u64;
+                        if now_ns() > due + step as u64 {
+                            return Ok(());
+                        }
+                        let Some(slot) = ring.acquire(&stop)? else {
+                            return Err(anyhow!("stopped"));
+                        };
+                        let sequence = ring.write(slot, frame, &picture)?;
+                        send(
+                            &out,
+                            &json!({ "event": "frame", "slot": slot, "frame": frame, "sequence": sequence, "presented_at": due }),
+                        );
+                        Ok(())
+                    },
+                );
+                if let Err(error) = outcome {
+                    if !stop.load(Ordering::Relaxed) {
+                        send(&out, &json!({ "event": "error", "error": failure(&error) }));
                     }
-                    _ => return,
+                    return;
                 }
+                index += chunk.len() as u64;
             }
         })
     };
+    threads.push(render);
     let clock = {
-        let (stop, out) = (Arc::clone(&stop), Arc::clone(out));
+        let (stop, out, anchor, output) = (
+            Arc::clone(&stop),
+            Arc::clone(out),
+            Arc::clone(&anchor),
+            Arc::clone(&output),
+        );
         let (num, den) = state.shared.timeline.rate;
         std::thread::spawn(move || {
+            let mut starved = 0u32;
             while !stop.load(Ordering::Relaxed) {
                 let host = now_ns();
-                let ticks = host.saturating_sub(started) as f64 / step;
-                let frame = from + ticks as u64;
-                if frame >= length && looped.is_none() {
+                let (played, now_starved) = output.lock().ok().map_or((None, 0), |output| {
+                    output.as_ref().map_or((None, 0), |output| {
+                        (output.played_seconds(), output.starved())
+                    })
+                });
+                if now_starved > starved {
+                    starved = now_starved;
+                    send(&out, &json!({ "event": "waiting", "starved": starved }));
+                }
+                if let Some(played) = played {
+                    anchor.store(
+                        host.saturating_sub((played * 1e9) as u64),
+                        Ordering::Relaxed,
+                    );
+                }
+                let index = host.saturating_sub(anchor.load(Ordering::Relaxed)) as f64 / step;
+                let Some(frame) = course.frame(index as u64) else {
                     send(
                         &out,
                         &json!({ "event": "ended", "frame": length.saturating_sub(1) }),
                     );
                     return;
-                }
-                let frame = frame.min(length.saturating_sub(1));
+                };
                 let seconds = frame as f64 * f64::from(den) / f64::from(num);
                 send(
                     &out,
@@ -434,13 +572,15 @@ fn start(state: &mut State, out: &Arc<Mutex<dyn Write + Send>>, from: u64, rate:
             }
         })
     };
+    threads.push(clock);
     Player {
         stop,
-        threads: vec![render, clock],
-        from,
-        started,
+        threads,
+        course,
+        anchor,
         rate,
-        frame_ns: step,
+        step,
+        output,
     }
 }
 
@@ -467,16 +607,27 @@ fn handle(
         if let Some(mut old) = state.take() {
             pause(&mut old, out);
         }
-        if let Some(device) = fields
+        let audio = match fields
             .get("audio")
             .and_then(|audio| audio.get("device"))
             .and_then(Value::as_str)
-            && device != "none"
         {
-            return Err(crate::spec::unsupported(
-                "audio output is not available yet; open with `audio.device` none",
-            ));
-        }
+            Some("none") => false,
+            None | Some("default") => {
+                if cfg!(not(target_os = "macos")) {
+                    return Err(crate::spec::unsupported(format!(
+                        "audio output is not available on {}; open with `audio.device` none",
+                        std::env::consts::OS
+                    )));
+                }
+                true
+            }
+            Some(other) => {
+                return Err(crate::spec::unsupported(format!(
+                    "the audio device {other:?} is not available; use default or none"
+                )));
+            }
+        };
         let max = preview_size(fields)?;
         let full = plan_of(fields)?.resolve()?;
         let shared = open_media(&full, max)?;
@@ -497,6 +648,8 @@ fn handle(
             playhead: 0,
             looped: None,
             player: None,
+            audio,
+            gain: 1.0,
         });
         return Ok(reply);
     }
@@ -584,6 +737,15 @@ fn handle(
             let gain = number(fields, "gain_db").unwrap_or(0.0);
             if !(-60.0..=12.0).contains(&gain) {
                 return Err(invalid("`gain_db` must be from -60 to 12"));
+            }
+            let mute = fields.get("mute").and_then(Value::as_bool).unwrap_or(false);
+            session.gain = if mute {
+                0.0
+            } else {
+                10f64.powf(gain / 20.0) as f32
+            };
+            if let Some(player) = session.player.as_ref() {
+                player.set_gain(session.gain);
             }
             Ok(json!({}))
         }
