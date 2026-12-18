@@ -209,7 +209,7 @@ fn in_order(order: &[usize]) -> Vec<f64> {
 #[test]
 fn surround_aac_round_trips_with_every_channel_in_place() {
     let dir = tempfile::tempdir().unwrap();
-    for (channels, configuration) in [(6, 6), (8, 7)] {
+    for (channels, configuration) in [(6, 6), (7, 0), (8, 7)] {
         let wav = wav_fixture(dir.path(), channels);
         let m4a = dir.path().join(format!("surround-{channels}.m4a"));
         convert(&wav, "aac", &m4a);
@@ -375,15 +375,211 @@ fn alac_and_opus_store_their_native_channel_order() {
 }
 
 #[test]
-fn seven_channel_aac_output_is_refused_with_the_reason() {
+fn six_one_aac_is_described_by_a_program_config_element() {
     let dir = tempfile::tempdir().unwrap();
     let wav = wav_fixture(dir.path(), 7);
+    let m4a = dir.path().join("six-one.m4a");
+    convert(&wav, "m4a", &m4a);
+    let movie = super::mp4::read(&m4a).unwrap();
+    let track = movie.tracks.iter().find(|track| track.is_audio()).unwrap();
+    let config = super::mp4::sound_entry(track)
+        .and_then(|entry| entry.decoder_config())
+        .unwrap();
+    let stream = rusty_aac::config::parse(&config).unwrap();
+    assert_eq!(stream.channel_config, 0);
+    let pce = stream.pce.unwrap();
+    assert_eq!(pce.channels(), 7);
+    assert_eq!(pce.lfe.len(), 1);
+    assert_layout(&m4a, 7);
+}
+
+#[test]
+fn more_than_eight_channels_of_aac_are_refused_with_the_reason() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("nine.wav");
+    let spec = hound::WavSpec {
+        channels: 9,
+        sample_rate: RATE,
+        bits_per_sample: 16,
+        sample_format: hound::SampleFormat::Int,
+    };
+    let mut writer = hound::WavWriter::create(&path, spec).unwrap();
+    for _ in 0..9 * 4_800 {
+        writer.write_sample(0i16).unwrap();
+    }
+    writer.finalize().unwrap();
     let error = run(
         "audio-converter",
-        json!({ "input": wav, "format": "m4a", "output": dir.path().join("seven.m4a") }),
+        json!({ "input": path, "format": "m4a", "output": dir.path().join("nine.m4a") }),
     )
     .err()
     .unwrap();
     assert_eq!(ErrorKind::of(&error), ErrorKind::Invalid);
-    assert!(format!("{error:#}").contains("7.1 (8 channels)"));
+    assert!(format!("{error:#}").contains("AAC output holds at most 8 channels (7.1)"));
+}
+
+fn amplitude(lane: &[f32], freq: f64) -> f64 {
+    2.0 * goertzel(lane, freq).sqrt() / lane.len() as f64
+}
+
+fn lanes(samples: &[f32], channels: usize) -> Vec<Vec<f32>> {
+    let frames = samples.len() / channels;
+    (0..channels)
+        .map(|channel| {
+            (frames / 4..frames * 3 / 4)
+                .map(|frame| samples[frame * channels + channel])
+                .collect()
+        })
+        .collect()
+}
+
+fn expected_downmix(channels: usize) -> Vec<[f64; 3]> {
+    let h = std::f64::consts::FRAC_1_SQRT_2;
+    let (left, right, centre, lfe) = ([1.0, 0.0, h], [0.0, 1.0, h], [h, h, 1.0], [0.0; 3]);
+    let (left_surround, right_surround) = ([h, 0.0, 0.5], [0.0, h, 0.5]);
+    let gains: Vec<[f64; 3]> = match channels {
+        6 => vec![left, right, centre, lfe, left_surround, right_surround],
+        7 => vec![
+            left,
+            right,
+            centre,
+            lfe,
+            [0.5, 0.5, 0.5],
+            left_surround,
+            right_surround,
+        ],
+        _ => vec![
+            left,
+            right,
+            centre,
+            lfe,
+            left_surround,
+            right_surround,
+            left_surround,
+            right_surround,
+        ],
+    };
+    let totals: Vec<f64> = (0..3)
+        .map(|index| gains.iter().map(|gain| gain[index]).sum())
+        .collect();
+    gains
+        .into_iter()
+        .map(|gain| {
+            [
+                gain[0] / totals[0],
+                gain[1] / totals[1],
+                gain[2] / totals[2],
+            ]
+        })
+        .collect()
+}
+
+fn downmixed(dir: &Path, input: &Path, channels: &str) -> Vec<f32> {
+    let name = input.file_stem().unwrap().to_string_lossy().into_owned();
+    let output = dir.join(format!("{name}-{channels}.wav"));
+    run(
+        "audio-converter",
+        json!({ "input": input, "format": "wav", "bits": "32f", "channels": channels, "output": output }),
+    )
+    .unwrap();
+    decode(&output).1
+}
+
+fn assert_gain(measured: f64, expected: f64, what: &str) {
+    if expected == 0.0 {
+        assert!(
+            measured < 0.25 * 0.01,
+            "{what}: {measured} should be silent"
+        );
+    } else {
+        let difference = 20.0 * (measured / (0.25 * expected)).log10();
+        assert!(difference.abs() < 0.1, "{what}: {difference:.2} dB off");
+    }
+}
+
+#[test]
+fn surround_downmix_keeps_every_speaker_at_the_standard_gain() {
+    let dir = tempfile::tempdir().unwrap();
+    for channels in [6, 7, 8] {
+        let wav = wav_fixture(dir.path(), channels);
+        let gains = expected_downmix(channels);
+        assert!(gains[2][0] > 0.2, "the centre reaches the stereo pair");
+        let stereo = lanes(&downmixed(dir.path(), &wav, "stereo"), 2);
+        let mono = lanes(&downmixed(dir.path(), &wav, "mono"), 1);
+        for (index, gain) in gains.iter().enumerate() {
+            let tone = TONES[index];
+            assert_gain(
+                amplitude(&stereo[0], tone),
+                gain[0],
+                &format!("{channels}ch {tone} Hz left"),
+            );
+            assert_gain(
+                amplitude(&stereo[1], tone),
+                gain[1],
+                &format!("{channels}ch {tone} Hz right"),
+            );
+            assert_gain(
+                amplitude(&mono[0], tone),
+                gain[2],
+                &format!("{channels}ch {tone} Hz mono"),
+            );
+        }
+    }
+}
+
+#[test]
+fn full_scale_surround_downmix_never_clips() {
+    let dir = tempfile::tempdir().unwrap();
+    for channels in [6usize, 7, 8] {
+        let path = dir.path().join(format!("loud-{channels}.wav"));
+        let spec = hound::WavSpec {
+            channels: channels as u16,
+            sample_rate: RATE,
+            bits_per_sample: 32,
+            sample_format: hound::SampleFormat::Float,
+        };
+        let mut writer = hound::WavWriter::create(&path, spec).unwrap();
+        for index in 0..RATE as usize / 2 {
+            let value = (2.0 * std::f64::consts::PI * 1_000.0 * index as f64 / f64::from(RATE))
+                .sin() as f32;
+            for _ in 0..channels {
+                writer.write_sample(value).unwrap();
+            }
+        }
+        writer.finalize().unwrap();
+        for target in ["stereo", "mono"] {
+            let samples = downmixed(dir.path(), &path, target);
+            let peak = samples
+                .iter()
+                .fold(0.0f32, |peak, sample| peak.max(sample.abs()));
+            assert!(peak <= 1.0, "{channels}ch to {target} peaks at {peak}");
+            assert!(peak > 0.5, "{channels}ch to {target} keeps its level");
+        }
+    }
+}
+
+#[test]
+fn joining_surround_files_to_stereo_keeps_the_centre() {
+    let dir = tempfile::tempdir().unwrap();
+    let wav = wav_fixture(dir.path(), 6);
+    let output = dir.path().join("joined.wav");
+    run(
+        "audio-joiner",
+        json!({ "input": [wav, wav], "channels": "stereo", "bits": "32f", "output": output }),
+    )
+    .unwrap();
+    let (source, samples) = decode(&output);
+    assert_eq!(source.channels, 2);
+    let stereo = lanes(&samples, 2);
+    let gains = expected_downmix(6);
+    assert_gain(
+        amplitude(&stereo[0], TONES[2]),
+        gains[2][0],
+        "joined centre left",
+    );
+    assert_gain(
+        amplitude(&stereo[1], TONES[2]),
+        gains[2][1],
+        "joined centre right",
+    );
 }

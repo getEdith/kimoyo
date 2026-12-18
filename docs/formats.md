@@ -155,7 +155,7 @@ The output format comes from `--format` (`wav`, `flac`, `aiff`, `alac`, `mp3`, `
 
 [`audio-peaks`](tools/media.md#audio-peaks) reads any of these and gives the waveform as numbers instead of an image: the min, max and optional RMS of each bin, as JSON or a little-endian `f32` or `i16` file.
 
-Not supported: decoding WMA, Musepack, hybrid WavPack and the other formats in the last row of the decoding table. MP3 holds at most 2 channels, AAC 1 to 6 channels or 7.1 (8 channels), and Opus and ALAC at most 8. Surround audio keeps the standard WAVE channel order (front left, front right, centre, LFE, back left, back right, side left, side right) and each format's own speaker order on disk; ALAC stores 7.1 as its 8-channel layout, which other tools label 7.1(wide). FLAC and AIFF cannot hold 32-bit float samples, and ALAC output is 16-bit only. Writing CAF is not supported.
+Not supported: decoding WMA, Musepack, hybrid WavPack and the other formats in the last row of the decoding table. MP3 holds at most 2 channels, AAC at most 8 (7 channels are written as 6.1 with a program config element, 8 as 7.1), and Opus and ALAC at most 8. Surround audio keeps the standard WAVE channel order (front left, front right, centre, LFE, back left, back right, side left, side right) and each format's own speaker order on disk; ALAC stores 7.1 as its 8-channel layout, which other tools label 7.1(wide). Turning surround audio into stereo or mono (`--channels`, and the joiner) uses the ITU-R BS.775 downmix FFmpeg uses by default: centre and surrounds at -3 dB, a back centre at -6 dB on each side, the LFE dropped, and the result scaled so it cannot clip. FLAC and AIFF cannot hold 32-bit float samples, and ALAC output is 16-bit only. Writing CAF is not supported.
 
 ## Video
 
