@@ -1,3 +1,4 @@
+use std::collections::VecDeque;
 use std::fs::{self, File};
 use std::io::{BufWriter, Seek as _, SeekFrom, Write as _};
 use std::path::{Path, PathBuf};
@@ -92,7 +93,7 @@ impl Codec {
     pub fn check_channels(self, channels: usize) -> Result<()> {
         let (limit, hint) = match self {
             Self::Mp3 => (2, "MP3 holds at most 2 channels"),
-            Self::M4a | Self::Adts => (6, "AAC output holds at most 6 channels"),
+            Self::M4a | Self::Adts => (8, "AAC output holds at most 8 channels (7.1)"),
             Self::Opus => (8, "Opus output holds at most 8 channels"),
             Self::Vorbis => (255, "Vorbis holds at most 255 channels"),
         };
@@ -172,8 +173,162 @@ impl Mp3Sink {
     }
 }
 
+const AAC_FRAME: usize = 1024;
+
+struct Surround {
+    encoder: oxideav_aac::encoder::StreamEncoder,
+    order: &'static [usize],
+    pending: Vec<f64>,
+    packets: VecDeque<Vec<u8>>,
+}
+
+impl Surround {
+    fn new(rate: u32, channels: usize, kbps: u32, adts: bool) -> Result<Self> {
+        let failed = |error: oxideav_aac::Error| anyhow!("AAC encoding failed: {error}");
+        let config = oxideav_aac::encoder::EncoderConfig::new(rate, channels as u8, kbps * 1000);
+        let (mut encoder, order) = match channels {
+            7 => (
+                oxideav_aac::encoder::StreamEncoder::with_layout(
+                    config,
+                    super::channel_order::SIX_ONE_POSITIONS,
+                )
+                .map_err(failed)?,
+                super::channel_order::identity(7),
+            ),
+            _ => (
+                oxideav_aac::encoder::StreamEncoder::new(config).map_err(failed)?,
+                super::channel_order::aac_seven_one_from_wave(),
+            ),
+        };
+        encoder.set_raw(!adts);
+        Ok(Self {
+            encoder,
+            order,
+            pending: Vec::with_capacity(AAC_FRAME * channels * 2),
+            packets: VecDeque::new(),
+        })
+    }
+
+    fn encode(&mut self, length: usize) -> Result<()> {
+        let frame = self
+            .encoder
+            .encode_frame_f64(&self.pending[..length])
+            .map_err(|error| anyhow!("AAC encoding failed: {error}"))?;
+        drop(self.pending.drain(..length));
+        self.packets.push_back(frame);
+        Ok(())
+    }
+
+    fn push(&mut self, samples: &[f32]) -> Result<()> {
+        let channels = self.order.len();
+        for frame in samples.chunks_exact(channels) {
+            self.pending
+                .extend(self.order.iter().map(|&index| f64::from(frame[index])));
+            if self.pending.len() == AAC_FRAME * channels {
+                self.encode(AAC_FRAME * channels)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn finish(&mut self) -> Result<()> {
+        if !self.pending.is_empty() {
+            self.encode(self.pending.len())?;
+        }
+        let frame = self
+            .encoder
+            .finish()
+            .map_err(|error| anyhow!("AAC encoding failed: {error}"))?;
+        self.packets.push_back(frame);
+        Ok(())
+    }
+}
+
+enum AacEncoder {
+    Standard(Box<rusty_aac::AacEncoder>),
+    Surround(Box<Surround>),
+}
+
+impl AacEncoder {
+    fn new(rate: u32, channels: u16, kbps: u32, adts: bool) -> Result<Self> {
+        if channels > 6 {
+            return Ok(Self::Surround(Box::new(Surround::new(
+                rate,
+                usize::from(channels),
+                kbps,
+                adts,
+            )?)));
+        }
+        let mut encoder = rusty_aac::AacEncoder::new(rusty_aac::AacEncoderConfig {
+            bitrate_bps: kbps * 1000,
+            ..rusty_aac::AacEncoderConfig::default()
+        });
+        encoder.set_streaming(true);
+        Ok(Self::Standard(Box::new(encoder)))
+    }
+
+    fn push(&mut self, samples: &[f32], channels: u16, rate: u32) -> Result<()> {
+        match self {
+            Self::Standard(encoder) => encoder
+                .push_pcm(samples, channels, rate)
+                .map_err(|error| anyhow!("AAC encoding failed: {error}")),
+            Self::Surround(encoder) => encoder.push(samples),
+        }
+    }
+
+    fn finish(&mut self) -> Result<()> {
+        match self {
+            Self::Standard(encoder) => {
+                encoder.finish();
+                Ok(())
+            }
+            Self::Surround(encoder) => encoder.finish(),
+        }
+    }
+
+    fn next_packet(&mut self) -> Option<(Vec<u8>, u32)> {
+        match self {
+            Self::Standard(encoder) => encoder
+                .next_packet()
+                .ok()
+                .map(|packet| (packet.data, packet.duration)),
+            Self::Surround(encoder) => encoder
+                .packets
+                .pop_front()
+                .map(|packet| (packet, AAC_FRAME as u32)),
+        }
+    }
+
+    fn framed(&self) -> bool {
+        matches!(self, Self::Surround(_))
+    }
+
+    fn priming(&self) -> u32 {
+        match self {
+            Self::Standard(encoder) => encoder.priming_samples(),
+            Self::Surround(_) => AAC_FRAME as u32,
+        }
+    }
+
+    fn config(&self, rate: u32, channels: u16) -> Result<Vec<u8>> {
+        match self {
+            Self::Standard(_) => Ok(rusty_aac::write_audio_specific_config(
+                &rusty_aac::AudioSpecificConfig {
+                    object_type: 2,
+                    sample_rate: rate,
+                    channels,
+                },
+            )),
+            Self::Surround(encoder) => encoder
+                .encoder
+                .audio_specific_config()
+                .map_err(|error| anyhow!("AAC encoding failed: {error}")),
+        }
+    }
+}
+
 struct AacSink {
-    encoder: rusty_aac::AacEncoder,
+    encoder: AacEncoder,
     data: BufWriter<File>,
     data_path: PathBuf,
     path: PathBuf,
@@ -188,11 +343,8 @@ struct AacSink {
 
 impl AacSink {
     fn create(path: &Path, rate: u32, channels: usize, kbps: u32, adts: bool) -> Result<Self> {
-        let mut encoder = rusty_aac::AacEncoder::new(rusty_aac::AacEncoderConfig {
-            bitrate_bps: kbps * 1000,
-            ..rusty_aac::AacEncoderConfig::default()
-        });
-        encoder.set_streaming(true);
+        let channels = u16::try_from(channels).context("too many channels")?;
+        let encoder = AacEncoder::new(rate, channels, kbps, adts)?;
         let data_path = if adts {
             path.to_path_buf()
         } else {
@@ -206,7 +358,7 @@ impl AacSink {
             adts,
             samples: Vec::new(),
             offset: 0,
-            channels: channels as u16,
+            channels,
             rate,
             kbps,
             frames: 0,
@@ -214,21 +366,21 @@ impl AacSink {
     }
 
     fn drain(&mut self) -> Result<()> {
-        while let Ok(packet) = self.encoder.next_packet() {
-            if self.adts {
-                let length = packet.data.len() + 7;
+        while let Some((data, duration)) = self.encoder.next_packet() {
+            if self.adts && !self.encoder.framed() {
+                let length = data.len() + 7;
                 self.data
                     .write_all(&adts_header(self.rate, self.channels, length)?)
                     .context("failed to write AAC data")?;
             }
             self.data
-                .write_all(&packet.data)
+                .write_all(&data)
                 .context("failed to write AAC data")?;
-            let size = u32::try_from(packet.data.len()).context("an AAC frame is too large")?;
+            let size = u32::try_from(data.len()).context("an AAC frame is too large")?;
             self.samples.push(Sample {
                 offset: mp4::from_source(0, self.offset),
                 size,
-                duration: packet.duration,
+                duration,
                 cts: 0,
                 sync: true,
             });
@@ -239,26 +391,22 @@ impl AacSink {
 
     fn push(&mut self, samples: &[f32]) -> Result<()> {
         self.frames += (samples.len() / usize::from(self.channels.max(1))) as u64;
-        self.encoder
-            .push_pcm(samples, self.channels, self.rate)
-            .map_err(|error| anyhow!("AAC encoding failed: {error}"))?;
+        self.encoder.push(samples, self.channels, self.rate)?;
         self.drain()
     }
 
     fn finish(mut self) -> Result<()> {
         if self.frames == 0 {
-            self.encoder
-                .push_pcm(&[], self.channels, self.rate)
-                .map_err(|error| anyhow!("AAC encoding failed: {error}"))?;
+            self.encoder.push(&[], self.channels, self.rate)?;
         }
-        self.encoder.finish();
+        self.encoder.finish()?;
         self.drain()?;
         self.data.flush().context("failed to write AAC data")?;
         if self.adts {
             return Ok(());
         }
-        let config = rusty_aac::audio_specific_config_bytes(self.rate, self.channels);
-        let priming = i64::from(self.encoder.priming_samples());
+        let config = self.encoder.config(self.rate, self.channels)?;
+        let priming = i64::from(self.encoder.priming());
         mux_m4a(
             &self.data_path,
             &self.path,
@@ -466,6 +614,8 @@ struct OpusSink {
     rate: u32,
     pre_skip: u64,
     frames: u64,
+    order: Option<&'static [usize]>,
+    reordered: Vec<f32>,
 }
 
 fn opus_error(error: opus_pure::Error) -> anyhow::Error {
@@ -503,6 +653,8 @@ impl OpusSink {
             rate,
             pre_skip,
             frames: 0,
+            order: super::channel_order::vorbis_from_wave(channels),
+            reordered: Vec::new(),
         })
     }
 
@@ -521,6 +673,19 @@ impl OpusSink {
     }
 
     fn push(&mut self, samples: &[f32]) -> Result<()> {
+        let Some(order) = self.order else {
+            return self.push_ordered(samples);
+        };
+        let mut reordered = std::mem::take(&mut self.reordered);
+        reordered.clear();
+        reordered.extend_from_slice(samples);
+        super::channel_order::permute(&mut reordered, order);
+        let pushed = self.push_ordered(&reordered);
+        self.reordered = reordered;
+        pushed
+    }
+
+    fn push_ordered(&mut self, samples: &[f32]) -> Result<()> {
         self.frames += (samples.len() / self.channels) as u64;
         let size = self.frame * self.channels;
         let mut rest = samples;

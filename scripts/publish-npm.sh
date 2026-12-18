@@ -57,6 +57,25 @@ kimoyo-linux-x64 kimoyo-linux-x86_64 linux x64
 kimoyo-win32-x64 kimoyo-windows-x86_64.exe win32 x64 .exe
 TABLE
 
+wait_visible() {
+  local name="$1"
+  for attempt in $(seq 1 40); do
+    if npm view "$name@$version" version --prefer-online >/dev/null 2>&1; then
+      return
+    fi
+    echo "waiting for $name@$version to be served ($attempt/40)"
+    sleep 15
+  done
+  echo "$name@$version is still not served after 10 minutes" >&2
+  return 1
+}
+
+if [ "$dry_run" != "--dry-run" ]; then
+  for platform in kimoyo-darwin-arm64 kimoyo-darwin-x64 kimoyo-linux-arm64 kimoyo-linux-x64 kimoyo-win32-x64; do
+    wait_visible "$platform"
+  done
+fi
+
 main="$work/kimoyo"
 cp -R "$root/npm/kimoyo" "$main"
 cp "$root/README.md" "$main/README.md"

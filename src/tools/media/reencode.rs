@@ -12,7 +12,7 @@ use super::h264::{
     self, Clip, Color, Frames, Parts, Picture, SIDE_MAX, Settings, audio_tracks, encode_segment,
     write_movie,
 };
-use super::out_codec::{BIT_DEPTH, Codec, PRORES_PROFILES, eight_bit_only};
+use super::out_codec::{BIT_DEPTH, Codec, PRORES_PROFILE, eight_bit_only, narrowed};
 use super::video_denoise::Denoiser;
 use super::wide_ops::{Op, Ops, Planar};
 use super::wide_picture::Image;
@@ -189,7 +189,7 @@ pub fn tools() -> Vec<Tool> {
                 VIDEO,
                 choice("format", "Output format (default: from the output name, else mp4, or mov for ProRes)", &["mp4", "mov", "webm", "mkv", "gif", "webp"]).optional(),
                 choice("codec", "Video codec: auto picks AV1 for WebM; for MP4 and MOV it keeps an HEVC source as HEVC, copying the stream when it can and otherwise re-encoding it through VideoToolbox on macOS (H.264 elsewhere, noted in the result), and picks H.264 for everything else; av1 also works for MKV; hevc (MP4 or MOV) and prores (MOV) are encoded by Apple's VideoToolbox and work only on macOS", &["auto", "h264", "av1", "hevc", "prores"]).default("auto"),
-                choice("prores_profile", "ProRes flavour with `codec` prores (default 422-hq)", PRORES_PROFILES).optional(),
+                PRORES_PROFILE,
                 BIT_DEPTH,
                 QUALITY,
                 SPEED,
@@ -321,7 +321,7 @@ fn check_size(width: usize, height: usize) -> Result<()> {
     Ok(())
 }
 
-fn output_ext(args: &Args) -> Option<String> {
+pub(super) fn output_ext(args: &Args) -> Option<String> {
     let raw = args.opt_str("output")?;
     let path = Path::new(raw);
     if raw.ends_with('/') || path.is_dir() {
@@ -524,24 +524,6 @@ pub(super) fn reencode(
         extra["warnings"] = json!([narrowed(clip, codec)]);
     }
     Ok((target, extra))
-}
-
-fn narrowed(clip: &Clip, codec: Codec) -> String {
-    let source = match clip.signal.transfer {
-        16 => "an HDR (PQ)".to_owned(),
-        18 => "an HDR (HLG)".to_owned(),
-        _ if clip.signal.primaries == 9 => "a BT.2020".to_owned(),
-        _ => format!("a {}-bit", clip.bit_depth()),
-    };
-    let fix = if cfg!(target_os = "macos") {
-        "set `codec` to hevc or prores to keep 10 bits"
-    } else {
-        "10-bit HEVC and ProRes are encoded only on macOS"
-    };
-    format!(
-        "the source is {source} video and {} is written at 8 bits, so the picture was narrowed to 8 bits; {fix}",
-        codec.short_name()
-    )
 }
 
 fn fade_gain((fade_in, fade_out, length): (f64, f64, f64), time: f64) -> f64 {

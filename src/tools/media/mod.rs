@@ -1,3 +1,4 @@
+mod aac;
 mod ac3;
 mod alac;
 mod amr;
@@ -8,6 +9,7 @@ mod av1_encoder;
 mod avi;
 mod avi_movie;
 mod captions;
+mod channel_order;
 mod codec_table;
 #[cfg(test)]
 mod codec_tests;
@@ -66,6 +68,8 @@ mod mpeg_frames;
 mod mpeg_movie;
 mod mpegps;
 mod mpegts;
+#[cfg(test)]
+mod multichannel_tests;
 mod mux;
 mod ogg_movie;
 #[cfg(test)]

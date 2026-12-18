@@ -45,6 +45,7 @@ static CODECS: LazyLock<CodecRegistry> = LazyLock::new(|| {
     registry.register_audio_decoder::<super::ima4::Ima4Decoder>();
     registry.register_audio_decoder::<super::ac3::Ac3Decoder>();
     registry.register_audio_decoder::<super::dts::DtsDecoder>();
+    registry.register_audio_decoder::<super::aac::AacDecoder>();
     registry.register_audio_decoder::<super::amr::AmrNbDecoder>();
     registry
 });
@@ -105,6 +106,7 @@ pub struct Source {
     pub codec: String,
     pub bits: Option<u32>,
     pub float: bool,
+    audio_codec: Option<AudioCodecId>,
     primed: bool,
     buffer: Vec<f32>,
     raw: Vec<f32>,
@@ -113,6 +115,14 @@ pub struct Source {
     remaining: Option<u64>,
     tracker: Tracker,
     trim_packets: bool,
+}
+
+fn wave_order(codec: Option<AudioCodecId>, channels: usize) -> Option<&'static [usize]> {
+    match codec? {
+        CODEC_ID_OPUS => super::channel_order::wave_from_vorbis(channels),
+        CODEC_ID_ALAC => super::channel_order::wave_from_symphonia_alac(channels),
+        _ => None,
+    }
 }
 
 fn invalid(path: &Path, error: impl std::fmt::Display) -> anyhow::Error {
@@ -1010,6 +1020,7 @@ impl Source {
             codec: label.to_owned(),
             bits,
             float,
+            audio_codec: None,
             primed: false,
             buffer: Vec::new(),
             raw: Vec::new(),
@@ -1200,6 +1211,7 @@ impl Source {
             codec,
             bits: params.bits_per_sample,
             float,
+            audio_codec: Some(params.codec),
             primed: false,
             buffer: Vec::new(),
             raw: Vec::new(),
@@ -1456,6 +1468,9 @@ impl Source {
                             .push(frame.get(channel.min(channels - 1)).copied().unwrap_or(0.0));
                     }
                 }
+            }
+            if let Some(order) = wave_order(self.audio_codec, self.channels) {
+                super::channel_order::permute(&mut self.buffer, order);
             }
             if self.trim_packets {
                 let total = self.buffer.len() / self.channels;

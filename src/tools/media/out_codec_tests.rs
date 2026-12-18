@@ -852,3 +852,377 @@ fn mp4_hdr_boxes_reach_matroska_output() {
     assert_eq!(video["max_cll"], 1100, "{video}");
     assert_eq!(video["max_fall"], 180, "{video}");
 }
+
+#[cfg(target_os = "macos")]
+fn assert_studio_hdr(path: &Path, data: &Value, name: &str, transfer: &str, mastered: bool) {
+    assert_eq!(data["video_codec"], "HEVC Main 10", "{name}: {data}");
+    assert_eq!(data["bit_depth"], 10, "{name}: {data}");
+    assert!(data.get("warnings").is_none(), "{name}: {data}");
+    assert_eq!(sample_entry(path), *b"hvc1", "{name}");
+    assert_eq!(
+        super::h264::Clip::open(path).unwrap().profile(),
+        "HEVC Main 10",
+        "{name}"
+    );
+    let report = inspect(path);
+    assert_eq!(report["rotation"], 0, "{name}: {report}");
+    let video = &report["tracks"][0];
+    for (key, value) in [
+        ("codec", "hvc1"),
+        ("pixel_format", "yuv420p10le"),
+        ("color_primaries", "bt2020"),
+        ("color_transfer", transfer),
+        ("color_matrix", "bt2020nc"),
+        ("color_range", "tv"),
+    ] {
+        assert_eq!(video[key], value, "{name} {key}: {report}");
+    }
+    assert_eq!(video["bit_depth"], 10, "{name}: {report}");
+    assert_eq!(video["width"], 108, "{name}: {report}");
+    assert_eq!(video["height"], 192, "{name}: {report}");
+    if mastered {
+        assert_eq!(video["hdr"], "pq", "{name}: {report}");
+        assert_mastered_boxes(path);
+    } else {
+        assert_eq!(video["hdr"], "hlg", "{name}: {report}");
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn assert_full_depth(path: &Path, expected: &[super::wide_picture::WidePicture], name: &str) {
+    let frames = wide_frames(path);
+    assert_eq!(frames.len(), expected.len(), "{name}");
+    let [y, u, v] = psnr_10bit(&frames, expected);
+    eprintln!("{name} PSNR: Y {y:.1} dB, Cb {u:.1} dB, Cr {v:.1} dB");
+    assert!(y > 40.0 && u > 40.0 && v > 40.0, "{name}: {y} {u} {v}");
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn studio_reencodes_keep_hdr_as_10_bit_hevc() {
+    use rav1e::color::TransferCharacteristics;
+    let dir = tempfile::tempdir().unwrap();
+    for (name, transfer, transfer_name, hdr) in [
+        (
+            "hlg",
+            TransferCharacteristics::HLG,
+            "arib-std-b67",
+            super::picture_format::HdrMetadata::default(),
+        ),
+        (
+            "pq",
+            TransferCharacteristics::SMPTE2084,
+            "smpte2084",
+            mastered(),
+        ),
+    ] {
+        let mastered = hdr.mastering.is_some();
+        let input = hdr_source(dir.path(), name, transfer, hdr);
+        let turned = dir.path().join(format!("{name}-turned.mp4"));
+        run(
+            "video-rotate",
+            json!({ "input": input, "rotate": "90", "output": turned }),
+        )
+        .unwrap();
+        assert_eq!(inspect(&turned)["rotation"], 90, "{name}");
+        let expected = wide_frames(&turned);
+        assert_eq!(expected.len(), 12, "{name}");
+        assert_eq!((expected[0].width, expected[0].height), (108, 192));
+
+        let trimmed = dir.path().join(format!("{name}-trimmed.mp4"));
+        let data = run(
+            "video-trim",
+            json!({ "input": turned, "start": 0.18, "end": 0.38, "upright": true, "output": trimmed }),
+        )
+        .unwrap()
+        .data;
+        assert_eq!(data["frames"], 6, "{name}: {data}");
+        assert_studio_hdr(
+            &trimmed,
+            &data,
+            &format!("{name} trim"),
+            transfer_name,
+            mastered,
+        );
+        assert_full_depth(&trimmed, &expected[4..10], &format!("{name} trim"));
+
+        let rotated = dir.path().join(format!("{name}-rotated.mp4"));
+        let data = run(
+            "video-rotate",
+            json!({ "input": input, "rotate": "90", "mode": "pixels", "output": rotated }),
+        )
+        .unwrap()
+        .data;
+        assert_eq!(data["frames"], 12, "{name}: {data}");
+        assert_studio_hdr(
+            &rotated,
+            &data,
+            &format!("{name} rotate"),
+            transfer_name,
+            mastered,
+        );
+        assert_full_depth(&rotated, &expected, &format!("{name} rotate"));
+
+        let sped = dir.path().join(format!("{name}-speed.mp4"));
+        let data = run(
+            "video-speed",
+            json!({ "input": turned, "speed": 2, "upright": true, "output": sped }),
+        )
+        .unwrap()
+        .data;
+        assert_eq!(data["frames"], 12, "{name}: {data}");
+        assert_eq!(data["fps"], 50.0, "{name}: {data}");
+        assert_studio_hdr(
+            &sped,
+            &data,
+            &format!("{name} speed"),
+            transfer_name,
+            mastered,
+        );
+        assert_full_depth(&sped, &expected, &format!("{name} speed"));
+
+        let joined = dir.path().join(format!("{name}-joined.mp4"));
+        let data = run(
+            "video-concat",
+            json!({ "input": [turned, turned], "mode": "reencode", "output": joined }),
+        )
+        .unwrap()
+        .data;
+        assert_studio_hdr(
+            &joined,
+            &data,
+            &format!("{name} concat"),
+            transfer_name,
+            mastered,
+        );
+        let twice: Vec<_> = expected.iter().chain(&expected).cloned().collect();
+        assert_full_depth(&joined, &twice, &format!("{name} concat"));
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn studio_reencodes_narrow_hdr_to_h264_off_macos_with_a_warning() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = hdr_source(
+        dir.path(),
+        "hlg",
+        rav1e::color::TransferCharacteristics::HLG,
+        super::picture_format::HdrMetadata::default(),
+    );
+    for (tool, args) in [
+        ("video-trim", json!({ "upright": true })),
+        ("video-rotate", json!({ "rotate": "90", "mode": "pixels" })),
+        ("video-speed", json!({ "speed": 2, "upright": true })),
+        ("video-concat", json!({ "mode": "reencode" })),
+    ] {
+        let mut args = args;
+        args["input"] = if tool == "video-concat" {
+            json!([input, input])
+        } else {
+            json!(input)
+        };
+        args["output"] = json!(dir.path().join(format!("{tool}.mp4")));
+        let data = run(tool, args).unwrap().data;
+        assert_eq!(data["video_codec"], "H.264 High", "{tool}: {data}");
+        assert_eq!(data["bit_depth"], 8, "{tool}: {data}");
+        let warning = data["warnings"][0].as_str().unwrap();
+        assert!(
+            warning.contains("HLG") && warning.contains("8 bits") && warning.contains("macOS"),
+            "{tool}: {warning}"
+        );
+    }
+    let target = dir.path().join("hevc.mp4");
+    let message = invalid_message(
+        "video-trim",
+        json!({ "input": input, "upright": true, "codec": "hevc", "output": target }),
+    );
+    assert!(
+        message.contains("HEVC") && message.contains("macOS"),
+        "{message}"
+    );
+    assert!(!target.exists());
+}
+
+#[test]
+fn studio_codec_options_need_a_reencode_and_a_fitting_container() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = clip_in(dir.path());
+    for (tool, args, hint) in [
+        ("video-trim", json!({ "codec": "hevc" }), "upright"),
+        ("video-trim", json!({ "bit_depth": 10 }), "upright"),
+        ("video-rotate", json!({ "codec": "h264" }), "pixels"),
+        (
+            "video-speed",
+            json!({ "speed": 2, "prores_profile": "422" }),
+            "max_fps",
+        ),
+        ("video-concat", json!({ "codec": "prores" }), "reencode"),
+    ] {
+        let mut args = args;
+        args["input"] = if tool == "video-concat" {
+            json!([input, input])
+        } else {
+            json!(input)
+        };
+        let message = invalid_message(tool, args);
+        assert!(
+            message.contains("re-encoded") && message.contains(hint),
+            "{tool}: {message}"
+        );
+    }
+    let message = invalid_message(
+        "video-trim",
+        json!({ "input": input, "upright": true, "codec": "prores", "output": dir.path().join("cut.mp4") }),
+    );
+    assert!(
+        message.contains("ProRes") && message.contains(".mov"),
+        "{message}"
+    );
+    let message = invalid_message(
+        "video-rotate",
+        json!({ "input": input, "mode": "pixels", "codec": "h264", "bit_depth": 10 }),
+    );
+    assert!(message.contains("bit_depth"), "{message}");
+    let message = invalid_message(
+        "video-trim",
+        json!({ "input": input, "upright": true, "codec": "hevc", "prores_profile": "422" }),
+    );
+    assert!(message.contains("prores_profile"), "{message}");
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+}
+
+fn zero_times(bytes: &mut [u8]) {
+    for kind in [*b"tkhd", *b"mdhd"] {
+        let spots: Vec<usize> = bytes
+            .windows(4)
+            .enumerate()
+            .filter(|(_, window)| *window == kind)
+            .map(|(at, _)| at)
+            .collect();
+        for at in spots {
+            bytes[at + 8..at + 16].fill(0);
+        }
+    }
+}
+
+fn h264_recode_reference(
+    clip: &super::h264::Clip,
+    picks: &[usize],
+    turn: super::h264::Orient,
+    target: &Path,
+    timing: &super::h264::Timing<'_>,
+) {
+    use super::h264::{self, Frames, Parts, Picture, Settings};
+    use super::out_codec::Codec;
+    use super::wide_ops::{Op, Ops, Picks};
+    use std::collections::HashMap;
+    let size = super::recode::even_size(turn.size(clip.width, clip.height));
+    let mut wanted: HashMap<usize, Vec<usize>> = HashMap::new();
+    for (slot, &source) in picks.iter().enumerate() {
+        wanted.entry(source).or_default().push(slot);
+    }
+    let rank: HashMap<usize, usize> = clip
+        .order
+        .iter()
+        .enumerate()
+        .map(|(rank, &index)| (index, rank))
+        .collect();
+    let mut sources: Vec<usize> = wanted.keys().copied().collect();
+    sources.sort_by_key(|index| rank[index]);
+    let workers = clip.workers(usize::MAX, size);
+    let jobs = clip.range_jobs(&sources, workers * 3, false).unwrap();
+    let workers = clip.workers(jobs.len(), size);
+    let parts = Parts::new(target, jobs.len());
+    let settings = Settings {
+        width: size.0,
+        height: size.1,
+        qp: super::reencode::qp_of("high"),
+        bitrate: 0,
+        preset: h264::preset("balanced"),
+        fps: clip.fps(),
+        hardware: false,
+        codec: Codec::H264,
+        depth: 8,
+        signal: clip.signal.limited(),
+        hdr_metadata: clip.hdr_metadata,
+    };
+    let ops = Ops::new()
+        .then(Op::Orient(turn))
+        .then(Op::Limit(clip.color))
+        .then(Op::Scale(size.0, size.1));
+    let shape = move |picture: Picture| ops.apply(picture);
+    let segments = clip
+        .run(&jobs, workers, &|index, frames: &mut Frames<'_>| {
+            let mut picks = Picks::new(&wanted);
+            let mut next = || picks.next(&mut || frames.next());
+            h264::encode_pictures(&mut next, &settings, parts.path(index)?, &shape)
+        })
+        .unwrap();
+    h264::write_timed(clip, &segments, size, Vec::new(), target, false, timing).unwrap();
+}
+
+#[test]
+fn eight_bit_studio_reencodes_are_byte_identical_to_the_h264_path() {
+    use super::h264::{Clip, Orient, Timing};
+    let dir = tempfile::tempdir().unwrap();
+    let input = clip_in(dir.path());
+    let clip = Clip::open(&input).unwrap();
+    let trimmed = dir.path().join("trimmed.mp4");
+    let data = run(
+        "video-trim",
+        json!({ "input": input, "start": 0.4, "end": 1.4, "upright": true, "output": trimmed }),
+    )
+    .unwrap()
+    .data;
+    assert_eq!(data["video_codec"], "H.264 High", "{data}");
+    assert_eq!(data["bit_depth"], 8, "{data}");
+    assert!(data.get("warnings").is_none(), "{data}");
+    let (start, finish) = (0.4, 1.4f64.min(clip.end));
+    let picks = super::recode::display_order(&clip, start, finish);
+    let trim_reference = dir.path().join("trim-reference.mp4");
+    h264_recode_reference(
+        &clip,
+        &picks,
+        Orient::IDENTITY,
+        &trim_reference,
+        &Timing {
+            timescale: None,
+            at: &|slot| {
+                let index = picks[slot];
+                let at = clip.pts[index];
+                let length = clip.sample_seconds(index).min(finish - at);
+                ((at - start).max(0.0), length.max(1e-3))
+            },
+        },
+    );
+    let rotated = dir.path().join("rotated.mp4");
+    let data = run(
+        "video-rotate",
+        json!({ "input": input, "rotate": "90", "mode": "pixels", "output": rotated }),
+    )
+    .unwrap()
+    .data;
+    assert_eq!(data["video_codec"], "H.264 High", "{data}");
+    let quarter = Orient::from_matrix(&[0, 65_536, 0, -65_536, 0, 0, 0, 0, 0x4000_0000]);
+    let rotate_reference = dir.path().join("rotate-reference.mp4");
+    let order = clip.order.clone();
+    h264_recode_reference(
+        &clip,
+        &order,
+        quarter,
+        &rotate_reference,
+        &Timing {
+            timescale: None,
+            at: &|slot| (clip.pts[order[slot]], clip.sample_seconds(order[slot])),
+        },
+    );
+    for (output, reference) in [(&trimmed, &trim_reference), (&rotated, &rotate_reference)] {
+        let mut whole = std::fs::read(output).unwrap();
+        let mut expected = std::fs::read(reference).unwrap();
+        assert_eq!(whole.len(), expected.len(), "{}", output.display());
+        zero_times(&mut whole);
+        zero_times(&mut expected);
+        assert!(whole == expected, "{} changed", output.display());
+    }
+}

@@ -208,17 +208,44 @@ pub struct Channels {
     from: usize,
     to: usize,
     mapping: Mapping,
+    downmix: Option<Vec<Vec<f32>>>,
 }
 
 impl Channels {
     pub fn new(from: usize, to: usize, mapping: Mapping) -> Self {
-        Self { from, to, mapping }
+        let downmix = (to <= 2
+            && matches!(mapping, Mapping::Mix | Mapping::Duplicate | Mapping::Fit))
+        .then(|| super::channel_order::downmix(from, to))
+        .flatten();
+        Self {
+            from,
+            to,
+            mapping,
+            downmix,
+        }
     }
 }
 
 impl Stage for Channels {
     fn push(&mut self, input: &[f32], out: &mut Vec<f32>) -> Result<()> {
         let from = self.from;
+        if let Some(rows) = &self.downmix {
+            for frame in input.chunks_exact(from) {
+                let mixed = rows.iter().map(|row| {
+                    row.iter()
+                        .zip(frame)
+                        .map(|(gain, sample)| gain * sample)
+                        .sum::<f32>()
+                });
+                if rows.len() == 1 {
+                    let mono = mixed.sum::<f32>();
+                    out.extend(std::iter::repeat_n(mono, self.to));
+                } else {
+                    out.extend(mixed);
+                }
+            }
+            return Ok(());
+        }
         for frame in input.chunks_exact(from) {
             match self.mapping {
                 Mapping::Mix | Mapping::Duplicate => {

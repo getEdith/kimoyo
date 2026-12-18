@@ -1,6 +1,6 @@
 [package]
 name = "kimoyo"
-version = "0.7.8"
+version = "0.7.10"
 edition = "2024"
 description = "Hundreds of file, image, PDF, audio, data and developer tools in one small binary, with a built-in MCP server for AI agents"
 repository = "https://github.com/getEdith/kimoyo"
@@ -72,7 +72,7 @@ oxideav-mpeg4video = "=0.1.12"
 oxideav-ffv1 = "=0.0.11"
 oxideav-theora = "=0.0.13"
 oxideav-utvideo = { version = "=0.0.5", default-features = false }
-oxideav-aac = { version = "=0.1.7", default-features = false }
+oxideav-aac = { version = "=0.2.0", default-features = false }
 amr-nb = { version = "=0.2.4", default-features = false }
 oxideav-core = "=0.1.44"
 filmcraft-prores = { version = "0.9", default-features = false }
