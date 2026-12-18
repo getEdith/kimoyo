@@ -615,9 +615,11 @@ fn surround_soundtracks_extract_downmixed_for_stereo_formats() {
     let (source, samples) = decode(&wav.files[0]);
     assert_eq!(source.channels, 2);
     let pair = lanes(&samples, 2);
-    let centre = 0.25 * std::f64::consts::FRAC_1_SQRT_2;
-    for lane in &pair {
-        let level = 20.0 * (amplitude(lane, TONES[2]) / centre).log10();
+    let soundtrack = lanes(&decode(&scored).1, 6);
+    let centre = amplitude(&soundtrack[2], TONES[2]);
+    let gains = expected_downmix(6);
+    for (index, lane) in pair.iter().enumerate() {
+        let level = 20.0 * (amplitude(lane, TONES[2]) / (centre * gains[2][index])).log10();
         assert!(level.abs() < 1.0, "centre {level:.2} dB off");
     }
 }

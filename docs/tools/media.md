@@ -1261,6 +1261,7 @@ Over MCP (`run_tool`):
 | `end` | number, 0.001 to 86400 | no |  | End time in seconds; defaults to the end |
 | `fade_in` | number, 0 to 60 | no | `0` | Fade-in length in seconds (forces re-encoding) |
 | `fade_out` | number, 0 to 60 | no | `0` | Fade-out length in seconds (forces re-encoding) |
+| `channels` | one of: keep, mono, stereo | no | `keep` | Channel layout of the output; mono or stereo downmixes surround sound (forces re-encoding) |
 | `output` | output path | no |  | Output audio file (.wav, .flac, .aiff, .mp3, .m4a, .aac, .opus or .ogg), or a folder |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
