@@ -11,8 +11,12 @@ use std::sync::Mutex;
 use anyhow::{Context as _, Result, anyhow};
 use objc2_core_foundation::{CFBoolean, CFDictionary, CFNumber, CFRetained, CFString, CFType};
 use objc2_core_media::{
-    CMSampleBuffer, CMTime, CMVideoFormatDescriptionGetH264ParameterSetAtIndex, kCMTimeInvalid,
-    kCMVideoCodecType_H264,
+    CMFormatDescription, CMSampleBuffer, CMTime, CMVideoCodecType,
+    CMVideoFormatDescriptionGetH264ParameterSetAtIndex,
+    CMVideoFormatDescriptionGetHEVCParameterSetAtIndex, kCMTimeInvalid,
+    kCMVideoCodecType_AppleProRes422, kCMVideoCodecType_AppleProRes422HQ,
+    kCMVideoCodecType_AppleProRes422LT, kCMVideoCodecType_AppleProRes422Proxy,
+    kCMVideoCodecType_AppleProRes4444, kCMVideoCodecType_H264, kCMVideoCodecType_HEVC,
 };
 use objc2_core_video::{
     CVAttachmentMode, CVPixelBufferCreate, CVPixelBufferGetBaseAddressOfPlane,
@@ -29,18 +33,45 @@ use objc2_video_toolbox::{
     kVTCompressionPropertyKey_MaxKeyFrameInterval, kVTCompressionPropertyKey_ProfileLevel,
     kVTCompressionPropertyKey_Quality, kVTCompressionPropertyKey_RealTime,
     kVTCompressionPropertyKey_TransferFunction, kVTCompressionPropertyKey_YCbCrMatrix,
-    kVTProfileLevel_H264_High_AutoLevel,
+    kVTProfileLevel_H264_High_AutoLevel, kVTProfileLevel_HEVC_Main_AutoLevel,
     kVTVideoEncoderSpecification_RequireHardwareAcceleratedVideoEncoder,
 };
 
 use super::h264::{GOP_SECONDS, Picture, Segment, Settings, encoded_size};
+use super::out_codec::{Codec, ProRes};
 
-#[derive(Default)]
 struct Sink {
+    codec: Codec,
     frames: VecDeque<Vec<u8>>,
+    vps: Vec<u8>,
     sps: Vec<u8>,
     pps: Vec<u8>,
     failure: Option<String>,
+}
+
+impl Sink {
+    const fn new(codec: Codec) -> Self {
+        Self {
+            codec,
+            frames: VecDeque::new(),
+            vps: Vec::new(),
+            sps: Vec::new(),
+            pps: Vec::new(),
+            failure: None,
+        }
+    }
+}
+
+const fn codec_type(codec: Codec) -> CMVideoCodecType {
+    match codec {
+        Codec::H264 => kCMVideoCodecType_H264,
+        Codec::Hevc => kCMVideoCodecType_HEVC,
+        Codec::ProRes(ProRes::Proxy) => kCMVideoCodecType_AppleProRes422Proxy,
+        Codec::ProRes(ProRes::Lt) => kCMVideoCodecType_AppleProRes422LT,
+        Codec::ProRes(ProRes::Standard) => kCMVideoCodecType_AppleProRes422,
+        Codec::ProRes(ProRes::Hq) => kCMVideoCodecType_AppleProRes422HQ,
+        Codec::ProRes(ProRes::Full) => kCMVideoCodecType_AppleProRes4444,
+    }
 }
 
 struct Session {
@@ -78,8 +109,24 @@ pub fn available(width: usize, height: usize) -> bool {
         preset: super::h264_encoder::Preset::Balanced,
         fps: 30.0,
         hardware: true,
+        codec: Codec::H264,
     };
     Session::open(&settings).is_ok()
+}
+
+pub fn support(codec: Codec, width: usize, height: usize) -> Result<()> {
+    let (width, height) = encoded_size(width, height);
+    let settings = Settings {
+        width,
+        height,
+        qp: 26,
+        bitrate: 0,
+        preset: super::h264_encoder::Preset::Balanced,
+        fps: 30.0,
+        hardware: false,
+        codec,
+    };
+    Session::open(&settings).map(drop)
 }
 
 unsafe extern "C-unwind" fn delivered(
@@ -117,37 +164,69 @@ unsafe fn collect(sample: &CMSampleBuffer, sink: &mut Sink) -> Result<(), String
     if status != 0 {
         return Err(format!("could not read an encoded frame (status {status})"));
     }
-    if sink.sps.is_empty() {
+    if sink.sps.is_empty() && !sink.codec.is_prores() {
         let description = unsafe { sample.format_description() }
             .ok_or("the hardware encoder returned no parameter sets")?;
-        for index in 0..2 {
-            let mut start: *const u8 = ptr::null();
-            let mut size = 0usize;
-            let status = unsafe {
-                CMVideoFormatDescriptionGetH264ParameterSetAtIndex(
-                    &description,
-                    index,
-                    &raw mut start,
-                    &raw mut size,
-                    ptr::null_mut(),
-                    ptr::null_mut(),
-                )
-            };
-            if status != 0 || start.is_null() {
-                return Err(format!(
-                    "could not read parameter set {index} (status {status})"
-                ));
+        if sink.codec == Codec::Hevc {
+            let mut count = 0usize;
+            unsafe { parameter_set(&description, true, 0, Some(&mut count)) }?;
+            for index in 0..count {
+                let set = unsafe { parameter_set(&description, true, index, None) }?;
+                match set.first().map(|head| (head >> 1) & 0x3f) {
+                    Some(32) => sink.vps = set,
+                    Some(33) => sink.sps = set,
+                    Some(34) => sink.pps = set,
+                    _ => {}
+                }
             }
-            let set = unsafe { std::slice::from_raw_parts(start, size) }.to_vec();
-            if index == 0 {
-                sink.sps = set;
-            } else {
-                sink.pps = set;
+            if sink.vps.is_empty() || sink.sps.is_empty() || sink.pps.is_empty() {
+                return Err("the HEVC encoder returned incomplete parameter sets".to_owned());
             }
+        } else {
+            sink.sps = unsafe { parameter_set(&description, false, 0, None) }?;
+            sink.pps = unsafe { parameter_set(&description, false, 1, None) }?;
         }
     }
     sink.frames.push_back(bytes);
     Ok(())
+}
+
+unsafe fn parameter_set(
+    description: &CMFormatDescription,
+    hevc: bool,
+    index: usize,
+    count: Option<&mut usize>,
+) -> Result<Vec<u8>, String> {
+    let mut start: *const u8 = ptr::null();
+    let mut size = 0usize;
+    let count = count.map_or(ptr::null_mut(), ptr::from_mut);
+    let status = unsafe {
+        if hevc {
+            CMVideoFormatDescriptionGetHEVCParameterSetAtIndex(
+                description,
+                index,
+                &raw mut start,
+                &raw mut size,
+                count,
+                ptr::null_mut(),
+            )
+        } else {
+            CMVideoFormatDescriptionGetH264ParameterSetAtIndex(
+                description,
+                index,
+                &raw mut start,
+                &raw mut size,
+                count,
+                ptr::null_mut(),
+            )
+        }
+    };
+    if status != 0 || start.is_null() {
+        return Err(format!(
+            "could not read parameter set {index} (status {status})"
+        ));
+    }
+    Ok(unsafe { std::slice::from_raw_parts(start, size) }.to_vec())
 }
 
 fn check(status: i32, what: &str) -> Result<()> {
@@ -163,20 +242,23 @@ fn check(status: i32, what: &str) -> Result<()> {
 impl Session {
     fn open(settings: &Settings) -> Result<Self> {
         let (width, height) = encoded_size(settings.width, settings.height);
-        let sink = Box::new(Mutex::new(Sink::default()));
+        let codec = settings.codec;
+        let sink = Box::new(Mutex::new(Sink::new(codec)));
         let require: &CFType = CFBoolean::new(true);
-        let specification = CFDictionary::<CFString, CFType>::from_slices(
-            &[unsafe { kVTVideoEncoderSpecification_RequireHardwareAcceleratedVideoEncoder }],
-            &[require],
-        );
+        let specification = (codec == Codec::H264).then(|| {
+            CFDictionary::<CFString, CFType>::from_slices(
+                &[unsafe { kVTVideoEncoderSpecification_RequireHardwareAcceleratedVideoEncoder }],
+                &[require],
+            )
+        });
         let mut raw: *mut VTCompressionSession = ptr::null_mut();
         let status = unsafe {
             VTCompressionSession::create(
                 None,
                 i32::try_from(width)?,
                 i32::try_from(height)?,
-                kCMVideoCodecType_H264,
-                Some(specification.as_opaque()),
+                codec_type(codec),
+                specification.as_deref().map(CFDictionary::as_opaque),
                 None,
                 None,
                 Some(delivered),
@@ -198,36 +280,8 @@ impl Session {
             ticks: 90_000.0 / fps,
             frame: 0,
         };
-        let keyint = (fps * GOP_SECONDS).round().clamp(1.0, 600.0) as i32;
-        session.set(
-            unsafe { kVTCompressionPropertyKey_RealTime },
-            CFBoolean::new(false),
-        )?;
-        session.set(
-            unsafe { kVTCompressionPropertyKey_AllowFrameReordering },
-            CFBoolean::new(false),
-        )?;
-        session.set(unsafe { kVTCompressionPropertyKey_ProfileLevel }, unsafe {
-            kVTProfileLevel_H264_High_AutoLevel
-        })?;
-        session.set(
-            unsafe { kVTCompressionPropertyKey_MaxKeyFrameInterval },
-            &CFNumber::new_i32(keyint),
-        )?;
-        session.set(
-            unsafe { kVTCompressionPropertyKey_ExpectedFrameRate },
-            &CFNumber::new_f64(fps),
-        )?;
-        if settings.bitrate > 0 {
-            session.set(
-                unsafe { kVTCompressionPropertyKey_AverageBitRate },
-                &CFNumber::new_i64(i64::from(settings.bitrate)),
-            )?;
-        } else {
-            session.set(
-                unsafe { kVTCompressionPropertyKey_Quality },
-                &CFNumber::new_f32(quality(settings.qp)),
-            )?;
+        if !codec.is_prores() {
+            session.configure_rate(settings, fps)?;
         }
         for (key, value) in [
             (
@@ -249,6 +303,44 @@ impl Session {
             "prepare to encode",
         )?;
         Ok(session)
+    }
+
+    fn configure_rate(&self, settings: &Settings, fps: f64) -> Result<()> {
+        let keyint = (fps * GOP_SECONDS).round().clamp(1.0, 600.0) as i32;
+        self.set(
+            unsafe { kVTCompressionPropertyKey_RealTime },
+            CFBoolean::new(false),
+        )?;
+        self.set(
+            unsafe { kVTCompressionPropertyKey_AllowFrameReordering },
+            CFBoolean::new(false),
+        )?;
+        let profile = if settings.codec == Codec::Hevc {
+            unsafe { kVTProfileLevel_HEVC_Main_AutoLevel }
+        } else {
+            unsafe { kVTProfileLevel_H264_High_AutoLevel }
+        };
+        self.set(unsafe { kVTCompressionPropertyKey_ProfileLevel }, profile)?;
+        self.set(
+            unsafe { kVTCompressionPropertyKey_MaxKeyFrameInterval },
+            &CFNumber::new_i32(keyint),
+        )?;
+        self.set(
+            unsafe { kVTCompressionPropertyKey_ExpectedFrameRate },
+            &CFNumber::new_f64(fps),
+        )?;
+        if settings.bitrate > 0 {
+            self.set(
+                unsafe { kVTCompressionPropertyKey_AverageBitRate },
+                &CFNumber::new_i64(i64::from(settings.bitrate)),
+            )?;
+        } else {
+            self.set(
+                unsafe { kVTCompressionPropertyKey_Quality },
+                &CFNumber::new_f32(quality(settings.qp)),
+            )?;
+        }
+        Ok(())
     }
 
     fn set(&self, key: &CFString, value: &CFType) -> Result<()> {
@@ -376,6 +468,33 @@ fn length_prefixed(frame: &[u8]) -> impl Iterator<Item = &[u8]> {
     })
 }
 
+fn picture_nal(codec: Codec, nal: &[u8]) -> Option<bool> {
+    let head = *nal.first()?;
+    if codec == Codec::Hevc {
+        let kind = (head >> 1) & 0x3f;
+        (kind < 32).then_some((16..=21).contains(&kind))
+    } else {
+        let kind = head & 0x1f;
+        (kind == 1 || kind == 5).then_some(kind == 5)
+    }
+}
+
+fn write_nals(codec: Codec, frame: &[u8], out: &mut impl std::io::Write) -> Result<(u32, bool)> {
+    let mut bytes = 0u32;
+    let mut key = false;
+    for nal in length_prefixed(frame) {
+        let Some(sync) = picture_nal(codec, nal) else {
+            continue;
+        };
+        key |= sync;
+        let size = u32::try_from(nal.len())?;
+        out.write_all(&size.to_be_bytes())?;
+        out.write_all(nal)?;
+        bytes += 4 + size;
+    }
+    Ok((bytes, key))
+}
+
 fn write_frames(
     frames: Vec<Vec<u8>>,
     pending: &mut VecDeque<usize>,
@@ -386,19 +505,12 @@ fn write_frames(
         let index = pending.pop_front().ok_or_else(|| {
             anyhow!("internal error: the hardware encoder returned an extra picture")
         })?;
-        let mut bytes = 0u32;
-        let mut key = false;
-        for nal in length_prefixed(&frame) {
-            let kind = nal.first().map_or(0, |head| head & 0x1f);
-            if kind != 1 && kind != 5 {
-                continue;
-            }
-            key |= kind == 5;
-            let size = u32::try_from(nal.len())?;
-            out.write_all(&size.to_be_bytes())?;
-            out.write_all(nal)?;
-            bytes += 4 + size;
-        }
+        let (bytes, key) = if segment.codec.is_prores() {
+            out.write_all(&frame)?;
+            (u32::try_from(frame.len())?, true)
+        } else {
+            write_nals(segment.codec, &frame, out)?
+        };
         if bytes == 0 {
             return Err(anyhow!(
                 "internal error: the hardware encoder returned an empty picture"
@@ -431,6 +543,8 @@ pub fn encode_pictures(
     let mut segment = Segment {
         part: part.to_path_buf(),
         samples: Vec::new(),
+        codec: settings.codec,
+        vps: Vec::new(),
         sps: Vec::new(),
         pps: Vec::new(),
     };
@@ -450,6 +564,7 @@ pub fn encode_pictures(
         ));
     }
     let sink = session.sink()?;
+    segment.vps.clone_from(&sink.vps);
     segment.sps.clone_from(&sink.sps);
     segment.pps.clone_from(&sink.pps);
     drop(sink);

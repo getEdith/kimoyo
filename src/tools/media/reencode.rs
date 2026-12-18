@@ -11,6 +11,7 @@ use super::h264::{
     self, Clip, Frames, Parts, Picture, SIDE_MAX, Settings, audio_tracks, encode_segment,
     write_movie,
 };
+use super::out_codec::{Codec, PRORES_PROFILES};
 use crate::output::{self, Output};
 use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, Param, choice, float, int, out};
@@ -150,9 +151,10 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "video-compress",
             Category::Media,
-            concat!("Shrink a video (", decoders!(short_names), ") by re-encoding it at a lower quality or bitrate, optionally at a smaller size"),
+            concat!("Shrink a video (", decoders!(short_names), ") by re-encoding it as H.264, or HEVC on macOS, at a lower quality or bitrate, optionally at a smaller size"),
             params![
                 VIDEO,
+                choice("codec", "Video codec: h264 works everywhere; hevc makes smaller files and is encoded by Apple's VideoToolbox, so it works only on macOS", &["h264", "hevc"]).default("h264"),
                 choice("quality", "Picture quality: best, high, medium or low. Each level keeps a constant look and spends fewer bits on simple or static footage, such as screen recordings", &["best", "high", "medium", "low"]).default("medium"),
                 int("bitrate", "Target video bitrate in kbit/s, instead of a quality level", 100, 100_000).optional(),
                 choice("max_resolution", "Scale down so the shorter side is at most this many pixels", &["original", "2160", "1440", "1080", "720", "480", "360"]).default("original"),
@@ -172,15 +174,17 @@ pub fn tools() -> Vec<Tool> {
             alias("video-compressor", "Reduce the size of a video"),
             alias("reduce-video-size", "Shrink a video for sharing"),
             alias("mp4-compressor", "Compress an MP4 video"),
+            alias("compress-video-hevc", "Shrink a video as HEVC through VideoToolbox on macOS").preset(&[("codec", "hevc")]),
         ]),
         Tool::new(
             "video-converter",
             Category::Media,
-            concat!("Convert a video (", decoders!(short_names), " in ", containers!(one_of), ") to H.264 MP4 or MOV (copying the audio losslessly, or re-encoding it to AAC when an MP4 cannot hold it), AV1 WebM with Opus sound, H.264 or AV1 MKV, or an animated GIF or WebP"),
+            concat!("Convert a video (", decoders!(short_names), " in ", containers!(one_of), ") to H.264 MP4 or MOV (copying the audio losslessly, or re-encoding it to AAC when an MP4 cannot hold it), HEVC MP4 or MOV and ProRes MOV on macOS, AV1 WebM with Opus sound, H.264 or AV1 MKV, or an animated GIF or WebP"),
             params![
                 VIDEO,
-                choice("format", "Output format (default: from the output name, else mp4)", &["mp4", "mov", "webm", "mkv", "gif", "webp"]).optional(),
-                choice("codec", "Video codec: auto picks AV1 for WebM and H.264 otherwise; av1 also works for MKV", &["auto", "h264", "av1"]).default("auto"),
+                choice("format", "Output format (default: from the output name, else mp4, or mov for ProRes)", &["mp4", "mov", "webm", "mkv", "gif", "webp"]).optional(),
+                choice("codec", "Video codec: auto picks AV1 for WebM and H.264 otherwise; av1 also works for MKV; hevc (MP4 or MOV) and prores (MOV) are encoded by Apple's VideoToolbox and work only on macOS", &["auto", "h264", "av1", "hevc", "prores"]).default("auto"),
+                choice("prores_profile", "ProRes flavour with `codec` prores (default 422-hq)", PRORES_PROFILES).optional(),
                 QUALITY,
                 SPEED,
                 AUDIO,
@@ -208,6 +212,8 @@ pub fn tools() -> Vec<Tool> {
             alias("video-to-mkv", "Convert a video to Matroska MKV").preset(&[("format", "mkv")]),
             alias("mp4-to-mkv", "Convert an MP4 to Matroska MKV").preset(&[("format", "mkv")]),
             alias("video-to-av1", "Encode a video as AV1 in WebM").preset(&[("format", "webm"), ("codec", "av1")]),
+            alias("video-to-hevc", "Encode a video as HEVC through VideoToolbox on macOS").preset(&[("codec", "hevc")]),
+            alias("video-to-prores", "Encode a video as Apple ProRes in MOV through VideoToolbox on macOS").preset(&[("codec", "prores")]),
         ]),
     ]
 }
@@ -302,6 +308,9 @@ pub(super) fn reencode(
         "mp4"
     };
     let mov = ext == "mov";
+    let codec = Codec::from_args(args)?;
+    codec.check_container(ext)?;
+    codec.require(geometry.width, geometry.height)?;
     let target = output::target(args, Some(&input), "video", suffix, ext);
     if same_file(&input, &target) || target == input {
         return Err(invalid("`output` must not be the input file"));
@@ -341,7 +350,9 @@ pub(super) fn reencode(
         bitrate: settings.1,
         preset: h264::preset(args.str("speed")?),
         fps: clip.fps(),
-        hardware: h264::hardware(args.str("speed")?, geometry.width, geometry.height),
+        hardware: codec == Codec::H264
+            && h264::hardware(args.str("speed")?, geometry.width, geometry.height),
+        codec,
     };
     let color = clip.color;
     let crop = geometry.crop;
@@ -450,8 +461,8 @@ pub(super) fn reencode(
             "frames": written.frames,
             "duration": (written.duration * 1000.0).round() / 1000.0,
             "fps": (clip.fps() * 1000.0).round() / 1000.0,
-            "video_codec": "H.264 High",
-            "video_encoder": if encode.hardware { "hardware" } else { "software" },
+            "video_codec": codec.name(),
+            "video_encoder": if codec != Codec::H264 { "videotoolbox" } else if encode.hardware { "hardware" } else { "software" },
             "video_kbps": kbps,
             "container": ext,
             "audio": audio_note,
@@ -877,10 +888,17 @@ fn video_compress(args: &Args) -> Result<Output> {
 fn video_converter(args: &Args) -> Result<Output> {
     let input = args.path("input")?;
     let clip = Clip::open(&input)?;
-    let format = container(args, &clip, args.opt_str("format"))?;
+    let implied =
+        (args.opt_str("codec") == Some("prores") && output_ext(args).is_none()).then_some("mov");
+    let format = container(args, &clip, args.opt_str("format").or(implied))?;
     match format.as_str() {
         "gif" | "webp" => {
             check_output_ext(args, &[format.as_str()])?;
+            if let Some(codec) = args.opt_str("codec").filter(|codec| *codec != "auto") {
+                return Err(invalid(format!(
+                    "`codec` {codec} is for video files; {format} output has its own picture format, so leave `codec` at auto"
+                )));
+            }
             let target = output::target(args, Some(&input), "video", "", &format);
             if same_file(&input, &target) {
                 return Err(invalid("`output` must not be the input file"));

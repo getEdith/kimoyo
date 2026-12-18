@@ -144,7 +144,15 @@ fn write(
     mov: bool,
 ) {
     let mut tracks = vec![OutTrack {
-        node: video_trak(1, 12_800, WIDTH, HEIGHT, avcc, None, mov),
+        node: video_trak(
+            1,
+            12_800,
+            WIDTH,
+            HEIGHT,
+            (super::out_codec::Codec::H264, avcc),
+            None,
+            mov,
+        ),
         samples,
         timescale: 12_800,
         pcm_frame: None,

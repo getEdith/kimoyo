@@ -19,6 +19,7 @@ use rusty_h264_common::YuvPlanes;
 
 use super::common::invalid;
 use super::mp4::{self, Layout, Movie, Node, OutTrack, Sample, Track};
+use super::out_codec::Codec;
 
 pub const SIDE_MAX: usize = 8192;
 const PIXELS_MAX: usize = 8192 * 4352;
@@ -2368,11 +2369,14 @@ pub struct Settings {
     pub preset: Preset,
     pub fps: f64,
     pub hardware: bool,
+    pub codec: Codec,
 }
 
 pub struct Segment {
     pub part: PathBuf,
     pub samples: Vec<(u32, bool, usize)>,
+    pub codec: Codec,
+    pub vps: Vec<u8>,
     pub sps: Vec<u8>,
     pub pps: Vec<u8>,
 }
@@ -2460,9 +2464,11 @@ pub fn encode_pictures(
     shape: &(dyn Fn(Picture) -> Result<Picture> + Sync),
 ) -> Result<Segment> {
     #[cfg(target_os = "macos")]
-    if settings.hardware {
+    if settings.hardware || settings.codec != Codec::H264 {
         return super::videotoolbox::encode_pictures(next, settings, part, shape);
     }
+    #[cfg(not(target_os = "macos"))]
+    settings.codec.require(settings.width, settings.height)?;
     let (width, height) = encoded_size(settings.width, settings.height);
     let mut config = EncoderConfig::new(width, height);
     config.preset = settings.preset;
@@ -2493,6 +2499,8 @@ pub fn encode_pictures(
     let mut segment = Segment {
         part: part.to_path_buf(),
         samples: Vec::new(),
+        codec: Codec::H264,
+        vps: Vec::new(),
         sps: Vec::new(),
         pps: Vec::new(),
     };
@@ -2595,7 +2603,7 @@ pub fn video_trak(
     timescale: u32,
     width: usize,
     height: usize,
-    avcc: Vec<u8>,
+    (codec, config): (Codec, Vec<u8>),
     colr: Option<Vec<u8>>,
     mov: bool,
 ) -> Node {
@@ -2628,12 +2636,16 @@ pub fn video_trak(
     entry.extend_from_slice(&[0; 4]);
     entry.extend_from_slice(&1u16.to_be_bytes());
     let mut name = [0u8; 32];
-    let label = b"H.264";
+    let label = codec.label().as_bytes();
     name[0] = label.len() as u8;
     name[1..=label.len()].copy_from_slice(label);
     entry.extend_from_slice(&name);
     entry.extend_from_slice(&[0, 0x18, 0xff, 0xff]);
-    entry.extend_from_slice(&leaf(*b"avcC", avcc));
+    match codec {
+        Codec::H264 => entry.extend_from_slice(&leaf(*b"avcC", config)),
+        Codec::Hevc => entry.extend_from_slice(&leaf(*b"hvcC", config)),
+        Codec::ProRes(_) => entry.extend_from_slice(&leaf(*b"fiel", vec![1, 0])),
+    }
     if let Some(colr) = colr {
         entry.extend_from_slice(&leaf(*b"colr", colr));
     }
@@ -2642,7 +2654,7 @@ pub fn video_trak(
         [1u32.to_be_bytes(), 1u32.to_be_bytes()].concat(),
     ));
     let mut stsd = vec![0, 0, 0, 0, 0, 0, 0, 1];
-    stsd.extend_from_slice(&leaf(*b"avc1", entry));
+    stsd.extend_from_slice(&leaf(codec.fourcc(), entry));
     let dref = leaf(
         *b"dref",
         vec![
@@ -2672,15 +2684,14 @@ pub fn video_trak(
     )
 }
 
+const BT709: Signal = Signal {
+    primaries: 1,
+    transfer: 1,
+    matrix: 1,
+};
+
 pub fn bt709_colr() -> Option<Vec<u8>> {
-    colr_box(
-        Signal {
-            primaries: 1,
-            transfer: 1,
-            matrix: 1,
-        },
-        false,
-    )
+    colr_box(BT709, false)
 }
 
 fn colr_box(info: Signal, mov: bool) -> Option<Vec<u8>> {
@@ -2831,16 +2842,28 @@ pub fn write_timed(
     let size = encoded_size(size.0, size.1);
     let first = segments
         .iter()
-        .find(|segment| !segment.sps.is_empty())
+        .find(|segment| !segment.samples.is_empty())
         .ok_or_else(|| invalid("no frames were encoded"))?;
     if segments.iter().any(|segment| {
-        !segment.samples.is_empty() && (segment.sps != first.sps || segment.pps != first.pps)
+        !segment.samples.is_empty()
+            && (segment.codec != first.codec
+                || segment.vps != first.vps
+                || segment.sps != first.sps
+                || segment.pps != first.pps)
     }) {
         return Err(anyhow!(
             "internal error: encoded segments disagree on their parameters"
         ));
     }
-    let avcc = avcc_record(&first.sps, &first.pps)?;
+    let config = match first.codec {
+        Codec::H264 => avcc_record(&first.sps, &first.pps)?,
+        Codec::Hevc => {
+            super::codecs::hvcc_record(&first.vps, &first.sps, &first.pps).ok_or_else(|| {
+                anyhow!("internal error: the HEVC encoder wrote no usable parameter sets")
+            })?
+        }
+        Codec::ProRes(_) => Vec::new(),
+    };
     let source = clip.video();
     let timescale = if (600..=1_000_000).contains(&source.timescale) {
         source.timescale
@@ -2917,8 +2940,14 @@ pub fn write_timed(
             timescale,
             size.0,
             size.1,
-            avcc,
-            colr_box(clip.signal, mov),
+            (first.codec, config),
+            colr_box(clip.signal, mov).or_else(|| {
+                first
+                    .codec
+                    .is_prores()
+                    .then(|| colr_box(BT709, mov))
+                    .flatten()
+            }),
             mov,
         ),
         samples,
@@ -2950,8 +2979,10 @@ pub fn write_timed(
     kept.extend(clip.movie.moov.child(*b"udta").cloned());
     let ftyp = if mov {
         mp4::ftyp_box(*b"qt  ", &[b"qt  "])
-    } else {
+    } else if first.codec == Codec::H264 {
         mp4::ftyp_box(*b"isom", &[b"isom", b"iso2", b"avc1", b"mp41"])
+    } else {
+        mp4::ftyp_box(*b"isom", &[b"isom", b"iso2", b"mp41"])
     };
     let layout = Layout {
         ftyp,
