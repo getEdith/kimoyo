@@ -38,9 +38,9 @@
 - [`tone-generator`](#tone-generator): Generate a sine, square, sawtooth or triangle tone at any frequency
 - [`video-add-audio`](#video-add-audio): Put an audio file on a video, replacing its sound or mixed with it; the picture is copied
 - [`video-adjust`](#video-adjust): Change a video's brightness, contrast, saturation and gamma, and re-encode it as H.264
-- [`video-compress`](#video-compress): Shrink a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263, Theora, Apple Animation, PNG, Ut Video, Cinepak, Microsoft Video 1 or Microsoft RLE) by re-encoding it at a lower quality or bitrate, optionally at a smaller size
+- [`video-compress`](#video-compress): Shrink a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263, Theora, Apple Animation, PNG, Ut Video, Cinepak, Microsoft Video 1 or Microsoft RLE) by re-encoding it as H.264, or HEVC on macOS, at a lower quality or bitrate, optionally at a smaller size
 - [`video-concat`](#video-concat): Join videos end to end losslessly into MP4 or MOV; every file must share the same codecs and encoding settings
-- [`video-converter`](#video-converter): Convert a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263, Theora, Apple Animation, PNG, Ut Video, Cinepak, Microsoft Video 1 or Microsoft RLE in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS, MPEG-PS, Ogg or raw DV) to H.264 MP4 or MOV (copying the audio losslessly, or re-encoding it to AAC when an MP4 cannot hold it), AV1 WebM with Opus sound, H.264 or AV1 MKV, or an animated GIF or WebP
+- [`video-converter`](#video-converter): Convert a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263, Theora, Apple Animation, PNG, Ut Video, Cinepak, Microsoft Video 1 or Microsoft RLE in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS, MPEG-PS, Ogg or raw DV) to H.264 MP4 or MOV (copying the audio losslessly, or re-encoding it to AAC when an MP4 cannot hold it), HEVC MP4 or MOV and ProRes MOV on macOS, AV1 WebM with Opus sound, H.264 or AV1 MKV, or an animated GIF or WebP
 - [`video-crop`](#video-crop): Crop a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263, Theora, Apple Animation, PNG, Ut Video, Cinepak, Microsoft Video 1 or Microsoft RLE) to a rectangle or an aspect ratio (1:1, 9:16, 4:5, 16:9) and re-encode it as H.264 MP4
 - [`video-denoise`](#video-denoise): Clean up grain and sensor noise in a video with a spatial and temporal denoiser that keeps edges, and re-encode it as H.264
 - [`video-fade`](#video-fade): Fade a video's picture in from black and out to black, fade its sound in and out at the sound's own ends, and re-encode it as H.264
@@ -1763,7 +1763,7 @@ Aliases: `adjust-video-colors`, `video-color-correction`, `video-grayscale`.
 
 ## video-compress
 
-Shrink a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263, Theora, Apple Animation, PNG, Ut Video, Cinepak, Microsoft Video 1 or Microsoft RLE) by re-encoding it at a lower quality or bitrate, optionally at a smaller size
+Shrink a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263, Theora, Apple Animation, PNG, Ut Video, Cinepak, Microsoft Video 1 or Microsoft RLE) by re-encoding it as H.264, or HEVC on macOS, at a lower quality or bitrate, optionally at a smaller size
 
 Smaller at medium quality:
 
@@ -1792,6 +1792,7 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263, Theora, Apple Animation, PNG, Ut Video, Cinepak, Microsoft Video 1 or Microsoft RLE) in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS, MPEG-PS, Ogg or raw DV |
+| `codec` | one of: h264, hevc | no | `h264` | Video codec: h264 works everywhere; hevc makes smaller files and is encoded by Apple's VideoToolbox, so it works only on macOS |
 | `quality` | one of: best, high, medium, low | no | `medium` | Picture quality: best, high, medium or low. Each level keeps a constant look and spends fewer bits on simple or static footage, such as screen recordings |
 | `bitrate` | integer, 100 to 100000 | no |  | Target video bitrate in kbit/s, instead of a quality level |
 | `max_resolution` | one of: original, 2160, 1440, 1080, 720, 480, 360 | no | `original` | Scale down so the shorter side is at most this many pixels |
@@ -1802,7 +1803,7 @@ Over MCP (`run_tool`):
 
 Writes files.
 
-Aliases: `compress-video`, `video-compressor`, `reduce-video-size`, `mp4-compressor`.
+Aliases: `compress-video`, `video-compressor`, `reduce-video-size`, `mp4-compressor`, `compress-video-hevc`.
 
 ## video-concat
 
@@ -1841,7 +1842,7 @@ Aliases: `video-joiner`, `merge-videos`, `mp4-joiner`.
 
 ## video-converter
 
-Convert a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263, Theora, Apple Animation, PNG, Ut Video, Cinepak, Microsoft Video 1 or Microsoft RLE in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS, MPEG-PS, Ogg or raw DV) to H.264 MP4 or MOV (copying the audio losslessly, or re-encoding it to AAC when an MP4 cannot hold it), AV1 WebM with Opus sound, H.264 or AV1 MKV, or an animated GIF or WebP
+Convert a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263, Theora, Apple Animation, PNG, Ut Video, Cinepak, Microsoft Video 1 or Microsoft RLE in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS, MPEG-PS, Ogg or raw DV) to H.264 MP4 or MOV (copying the audio losslessly, or re-encoding it to AAC when an MP4 cannot hold it), HEVC MP4 or MOV and ProRes MOV on macOS, AV1 WebM with Opus sound, H.264 or AV1 MKV, or an animated GIF or WebP
 
 Re-encode to MP4:
 
@@ -1882,8 +1883,9 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263, Theora, Apple Animation, PNG, Ut Video, Cinepak, Microsoft Video 1 or Microsoft RLE) in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS, MPEG-PS, Ogg or raw DV |
-| `format` | one of: mp4, mov, webm, mkv, gif, webp | no |  | Output format (default: from the output name, else mp4) |
-| `codec` | one of: auto, h264, av1 | no | `auto` | Video codec: auto picks AV1 for WebM and H.264 otherwise; av1 also works for MKV |
+| `format` | one of: mp4, mov, webm, mkv, gif, webp | no |  | Output format (default: from the output name, else mp4, or mov for ProRes) |
+| `codec` | one of: auto, h264, av1, hevc, prores | no | `auto` | Video codec: auto picks AV1 for WebM and H.264 otherwise; av1 also works for MKV; hevc (MP4 or MOV) and prores (MOV) are encoded by Apple's VideoToolbox and work only on macOS |
+| `prores_profile` | one of: 422-proxy, 422-lt, 422, 422-hq, 4444 | no |  | ProRes flavour with `codec` prores (default 422-hq) |
 | `quality` | one of: best, high, medium, low | no | `high` | Picture quality; higher keeps more detail and makes larger files |
 | `speed` | one of: fast, balanced, quality, hardware | no | `balanced` | Encoder effort: fast, balanced, quality (slowest, smallest files), or hardware (the GPU video encoder on macOS: much faster, larger files; other systems use balanced) |
 | `audio` | one of: keep, drop | no | `keep` | keep copies the soundtrack without re-encoding; drop removes it |
@@ -1894,7 +1896,7 @@ Over MCP (`run_tool`):
 
 Writes files.
 
-Aliases: `mov-to-mp4`, `mp4-to-mov`, `video-to-webp`, `convert-video`, `video-to-mp4`, `video-to-webm`, `mp4-to-webm`, `video-to-mkv`, `mp4-to-mkv`, `video-to-av1`.
+Aliases: `mov-to-mp4`, `mp4-to-mov`, `video-to-webp`, `convert-video`, `video-to-mp4`, `video-to-webm`, `mp4-to-webm`, `video-to-mkv`, `mp4-to-mkv`, `video-to-av1`, `video-to-hevc`, `video-to-prores`.
 
 ## video-crop
 

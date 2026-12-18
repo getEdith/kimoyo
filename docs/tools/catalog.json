@@ -1698,7 +1698,7 @@
     {
       "name": "video-compress",
       "category": "media",
-      "summary": "Shrink a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263, Theora, Apple Animation, PNG, Ut Video, Cinepak, Microsoft Video 1 or Microsoft RLE) by re-encoding it at a lower quality or bitrate, optionally at a smaller size",
+      "summary": "Shrink a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263, Theora, Apple Animation, PNG, Ut Video, Cinepak, Microsoft Video 1 or Microsoft RLE) by re-encoding it as H.264, or HEVC on macOS, at a lower quality or bitrate, optionally at a smaller size",
       "writesFiles": true,
       "terminal": false,
       "device": false,
@@ -1707,7 +1707,8 @@
         "compress-video",
         "video-compressor",
         "reduce-video-size",
-        "mp4-compressor"
+        "mp4-compressor",
+        "compress-video-hevc"
       ]
     },
     {
@@ -1727,7 +1728,7 @@
     {
       "name": "video-converter",
       "category": "media",
-      "summary": "Convert a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263, Theora, Apple Animation, PNG, Ut Video, Cinepak, Microsoft Video 1 or Microsoft RLE in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS, MPEG-PS, Ogg or raw DV) to H.264 MP4 or MOV (copying the audio losslessly, or re-encoding it to AAC when an MP4 cannot hold it), AV1 WebM with Opus sound, H.264 or AV1 MKV, or an animated GIF or WebP",
+      "summary": "Convert a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263, Theora, Apple Animation, PNG, Ut Video, Cinepak, Microsoft Video 1 or Microsoft RLE in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS, MPEG-PS, Ogg or raw DV) to H.264 MP4 or MOV (copying the audio losslessly, or re-encoding it to AAC when an MP4 cannot hold it), HEVC MP4 or MOV and ProRes MOV on macOS, AV1 WebM with Opus sound, H.264 or AV1 MKV, or an animated GIF or WebP",
       "writesFiles": true,
       "terminal": false,
       "device": false,
@@ -1742,7 +1743,9 @@
         "mp4-to-webm",
         "video-to-mkv",
         "mp4-to-mkv",
-        "video-to-av1"
+        "video-to-av1",
+        "video-to-hevc",
+        "video-to-prores"
       ]
     },
     {
