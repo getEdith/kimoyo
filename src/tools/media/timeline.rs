@@ -7,6 +7,8 @@ use std::sync::mpsc::{Receiver, sync_channel};
 use std::thread::Scope;
 
 use anyhow::{Context, Result, anyhow};
+use fast_image_resize::images::{Image, ImageRef};
+use fast_image_resize::{FilterType, PixelType, ResizeAlg, ResizeOptions, Resizer};
 use image::{Rgb, RgbImage};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -36,6 +38,7 @@ const SPEED_MIN: f64 = 0.0625;
 const SPEED_MAX: f64 = 16.0;
 const DIGITS: &[u8; 16] = b"0123456789abcdef";
 const DURATION_MAX: f64 = 172_800.0;
+const ENCODER_SESSIONS: usize = 4;
 
 pub fn tools() -> Vec<Tool> {
     vec![
@@ -552,14 +555,49 @@ pub(super) fn place(source: (usize, usize), rect: Rect, fit: Scaling) -> Placeme
     }
 }
 
-fn shaped(picture: Picture, placement: Placement) -> Result<Picture> {
+fn resample(
+    plane: &[u8],
+    size: (usize, usize),
+    (x, y, width, height): (usize, usize, usize, usize),
+    target: (usize, usize),
+    resizer: &mut Resizer,
+) -> Result<Vec<u8>> {
+    let source = ImageRef::new(size.0 as u32, size.1 as u32, plane, PixelType::U8)
+        .map_err(|error| anyhow!("internal error: a picture plane has the wrong size: {error}"))?;
+    let mut out = Image::new(target.0 as u32, target.1 as u32, PixelType::U8);
+    let options = ResizeOptions::new()
+        .resize_alg(ResizeAlg::Convolution(FilterType::CatmullRom))
+        .crop(x as f64, y as f64, width as f64, height as f64);
+    resizer
+        .resize(&source, &mut out, &options)
+        .map_err(|error| anyhow!("internal error: a picture could not be scaled: {error}"))?;
+    Ok(out.into_vec())
+}
+
+pub(super) fn shaped(picture: Picture, placement: Placement) -> Result<Picture> {
     let (x, y, width, height) = placement.crop;
-    let picture = if (x, y, width, height) == (0, 0, picture.width, picture.height) {
-        picture
-    } else {
-        picture.crop(x, y, width, height)
-    };
-    picture.scaled(placement.scaled.0, placement.scaled.1)
+    let (target_w, target_h) = placement.scaled;
+    let whole = (x, y, width, height) == (0, 0, picture.width, picture.height);
+    if whole && (target_w, target_h) == (width, height) {
+        return Ok(picture);
+    }
+    let mut resizer = Resizer::new();
+    let chroma = picture.chroma();
+    let chroma_crop = (x / 2, y / 2, width.div_ceil(2), height.div_ceil(2));
+    let chroma_target = (target_w.div_ceil(2), target_h.div_ceil(2));
+    Ok(Picture {
+        width: target_w,
+        height: target_h,
+        y: resample(
+            &picture.y,
+            (picture.width, picture.height),
+            placement.crop,
+            placement.scaled,
+            &mut resizer,
+        )?,
+        u: resample(&picture.u, chroma, chroma_crop, chroma_target, &mut resizer)?,
+        v: resample(&picture.v, chroma, chroma_crop, chroma_target, &mut resizer)?,
+    })
 }
 
 fn blend_plane(
@@ -1032,7 +1070,7 @@ pub(super) fn overlap(layers: &[&Layer]) -> usize {
     most.max(1) as usize
 }
 
-fn segment_workers(timeline: &Timeline) -> usize {
+fn segment_workers(timeline: &Timeline, videotoolbox: bool) -> usize {
     let videos: Vec<&Layer> = timeline
         .layers
         .iter()
@@ -1044,9 +1082,14 @@ fn segment_workers(timeline: &Timeline) -> usize {
         .filter_map(|layer| Clip::open(&timeline.sources[layer.source].path).ok())
         .map(|clip| clip.workers(usize::MAX, output))
         .min();
-    by_memory.map_or_else(h264::workers_cap, |workers| {
+    let workers = by_memory.map_or_else(h264::workers_cap, |workers| {
         (workers / overlap(&videos)).max(1)
-    })
+    });
+    if videotoolbox {
+        workers.min(ENCODER_SESSIONS)
+    } else {
+        workers
+    }
 }
 
 fn encode_parallel(
@@ -1283,7 +1326,8 @@ fn render_video(args: &Args, timeline: &Timeline) -> Result<Output> {
     };
     let frames: Vec<u64> = (first..last).collect();
     let least = (settings.fps * 2.0).ceil() as usize;
-    let pieces = chunks(&frames, segment_workers(timeline), least);
+    let videotoolbox = settings.hardware || settings.codec != VideoCodec::H264;
+    let pieces = chunks(&frames, segment_workers(timeline, videotoolbox), least);
     let parts = Parts::new(&path, pieces.len());
     let segments = encode_parallel(timeline, &pieces, frames.len(), &settings, &parts)?;
     let length = write_segments(

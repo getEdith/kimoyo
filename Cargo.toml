@@ -1,6 +1,6 @@
 [package]
 name = "kimoyo"
-version = "0.7.7"
+version = "0.7.6"
 edition = "2024"
 description = "Hundreds of file, image, PDF, audio, data and developer tools in one small binary, with a built-in MCP server for AI agents"
 repository = "https://github.com/getEdith/kimoyo"
@@ -262,6 +262,7 @@ x509-cert = { version = "0.3", default-features = false, features = ["pem", "std
 yaml_serde = "0.10"
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 zxcvbn = { version = "3.1", default-features = false }
+fast_image_resize = "6.2"
 
 [dev-dependencies]
 wavicle = { version = "0.2", default-features = false, features = ["decode", "encode"] }
