@@ -52,7 +52,7 @@ if [ "$remuxed" -le "$wide" ]; then
   echo "the remuxed MP4 is not larger than 4 GiB, so 64-bit chunk offsets were not exercised" >&2
   exit 1
 fi
-if ! head -c $((64 * 1024 * 1024)) "$work/remuxed.mp4" | LC_ALL=C grep -aq co64; then
+if [ "$(head -c $((64 * 1024 * 1024)) "$work/remuxed.mp4" | LC_ALL=C grep -ac co64)" = 0 ]; then
   echo "the remuxed MP4 has no co64 box" >&2
   exit 1
 fi
