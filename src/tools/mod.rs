@@ -10,7 +10,7 @@ pub mod example_tests;
 mod files;
 pub mod fonts;
 pub(crate) mod image;
-mod media;
+pub(crate) mod media;
 mod pdf;
 pub mod preview;
 mod rtf;
