@@ -39,7 +39,7 @@ const SPEED_MIN: f64 = 0.0625;
 const SPEED_MAX: f64 = 16.0;
 const DIGITS: &[u8; 16] = b"0123456789abcdef";
 const DURATION_MAX: f64 = 172_800.0;
-const ENCODER_SESSIONS: usize = 4;
+const PRORES_SESSIONS: usize = 4;
 
 pub fn tools() -> Vec<Tool> {
     vec![
@@ -1235,7 +1235,17 @@ pub(super) fn overlap(layers: &[&Layer]) -> usize {
     most.max(1) as usize
 }
 
-fn segment_workers(timeline: &Timeline, videotoolbox: bool) -> usize {
+fn encoder_sessions(settings: &Settings) -> usize {
+    if settings.codec.is_prores() {
+        PRORES_SESSIONS
+    } else if settings.hardware || settings.codec != VideoCodec::H264 {
+        1
+    } else {
+        usize::MAX
+    }
+}
+
+fn segment_workers(timeline: &Timeline, sessions: usize) -> usize {
     let videos: Vec<&Layer> = timeline
         .layers
         .iter()
@@ -1250,11 +1260,7 @@ fn segment_workers(timeline: &Timeline, videotoolbox: bool) -> usize {
     let workers = by_memory.map_or_else(h264::workers_cap, |workers| {
         (workers / overlap(&videos)).max(1)
     });
-    if videotoolbox {
-        workers.min(ENCODER_SESSIONS)
-    } else {
-        workers
-    }
+    workers.min(sessions)
 }
 
 fn encode_parallel(
@@ -1467,19 +1473,21 @@ fn render_video(args: &Args, timeline: &Timeline) -> Result<Output> {
         fs::create_dir_all(parent)
             .with_context(|| format!("failed to create {}", parent.display()))?;
     }
-    let sound = if timeline.sounds.is_empty() {
-        None
-    } else {
+    let kbps = args.uint("bitrate")?;
+    let sound = || -> Result<Option<Temp>> {
+        if timeline.sounds.is_empty() {
+            return Ok(None);
+        }
         let temp = Temp::near(&path);
         let spec = Spec {
             container: Container::Lossy(Codec::M4a),
             depth: Depth::I16,
-            kbps: Some(args.uint("bitrate")?),
+            kbps: Some(kbps),
         };
         let mut writer = Writer::create(&temp.0, spec, RATE, 2)?;
         mix(timeline, (first, last), &mut writer)?;
         writer.finish()?;
-        Some(temp)
+        Ok(Some(temp))
     };
     let speed = args.str("speed")?;
     let settings = Settings {
@@ -1498,10 +1506,18 @@ fn render_video(args: &Args, timeline: &Timeline) -> Result<Output> {
     };
     let frames: Vec<u64> = (first..last).collect();
     let least = (settings.fps * 2.0).ceil() as usize;
-    let videotoolbox = settings.hardware || settings.codec != VideoCodec::H264;
-    let pieces = chunks(&frames, segment_workers(timeline, videotoolbox), least);
+    let workers = segment_workers(timeline, encoder_sessions(&settings));
+    let pieces = chunks(&frames, workers, least);
     let parts = Parts::new(&path, pieces.len());
-    let segments = encode_parallel(timeline, &pieces, frames.len(), &settings, &parts)?;
+    let quiet = crate::progress::muted();
+    let (segments, sound) = std::thread::scope(|scope| {
+        let sound = scope.spawn(|| crate::progress::scope(quiet, sound));
+        let segments = encode_parallel(timeline, &pieces, frames.len(), &settings, &parts);
+        let sound = sound
+            .join()
+            .map_err(|_| anyhow!("the sound mixer stopped unexpectedly"))?;
+        Ok::<_, anyhow::Error>((segments?, sound?))
+    })?;
     let length = write_segments(
         &path,
         &segments,
