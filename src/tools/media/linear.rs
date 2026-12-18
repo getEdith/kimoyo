@@ -217,17 +217,33 @@ impl Texture {
     }
 }
 
-fn ycbcr_at(picture: &Picture, column: usize, row: usize) -> [f32; 3] {
-    let chroma_w = picture.width.div_ceil(2);
+fn chroma_at(plane: &[u8], (width, height): (usize, usize), x: f32, y: f32) -> f32 {
+    let (x0, y0) = (x.floor(), y.floor());
+    let (fx, fy) = (x - x0, y - y0);
+    let at = |column: f32, row: f32| {
+        let column = (column as i64).clamp(0, width as i64 - 1) as usize;
+        let row = (row as i64).clamp(0, height as i64 - 1) as usize;
+        f32::from(plane[row * width + column])
+    };
+    at(x0, y0) * (1.0 - fx) * (1.0 - fy)
+        + at(x0 + 1.0, y0) * fx * (1.0 - fy)
+        + at(x0, y0 + 1.0) * (1.0 - fx) * fy
+        + at(x0 + 1.0, y0 + 1.0) * fx * fy
+}
+
+pub(super) fn ycbcr_at(picture: &Picture, column: usize, row: usize) -> [f32; 3] {
+    let chroma = picture.chroma();
     let luma = (f32::from(picture.y[row * picture.width + column]) - 16.0) / 219.0;
-    let at = row / 2 * chroma_w + column / 2;
-    let cb = (f32::from(picture.u[at]) - 128.0) / 224.0;
-    let cr = (f32::from(picture.v[at]) - 128.0) / 224.0;
-    [
-        luma + 1.5748 * cr,
-        luma - 0.187_324 * cb - 0.468_124 * cr,
-        luma + 1.8556 * cb,
-    ]
+    let (x, y) = (
+        (column as f32 + 0.5) / 2.0 - 0.5,
+        (row as f32 + 0.5) / 2.0 - 0.5,
+    );
+    let cb = (chroma_at(&picture.u, chroma, x, y) - 128.0) / 224.0;
+    let cr = (chroma_at(&picture.v, chroma, x, y) - 128.0) / 224.0;
+    let red = luma + 1.5748 * cr;
+    let blue = luma + 1.8556 * cb;
+    let green = (luma - 0.2126 * red - 0.0722 * blue) / 0.7152;
+    [red, green, blue]
 }
 
 const ROWS_PER_THREAD: usize = 32;
