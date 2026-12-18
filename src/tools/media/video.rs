@@ -387,6 +387,7 @@ fn video_inspector(args: &Args) -> Result<Output> {
     match open_movie(&input) {
         Ok(movie) if movie.tracks.iter().any(Track::is_video) => Ok(movie_report(&input, &movie)),
         Ok(movie) => Ok(audio_report(&input).unwrap_or_else(|_| movie_report(&input, &movie))),
+        Err(error) if mp4::is_truncation(&error) => Err(error),
         Err(error) => audio_report(&input).map_err(|_| error),
     }
 }

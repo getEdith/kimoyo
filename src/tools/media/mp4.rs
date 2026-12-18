@@ -807,17 +807,6 @@ fn read_with(path: &Path, tolerant: bool) -> Result<(Movie, usize)> {
                 Err(error) => return Err(unsupported(format!("damaged MP4 fragment: {error}"))),
             }
         }
-        if !tolerant {
-            for track in &tracks {
-                for sample in &track.samples {
-                    if sample.offset + u64::from(sample.size) > file_size {
-                        return Err(unsupported(
-                            "the video is truncated: a fragment's media data runs past the end of the file",
-                        ));
-                    }
-                }
-            }
-        }
         for track in &mut tracks {
             if track.edit.duration.is_none() && track.edit.media_time != 0 {
                 let media = track
@@ -855,22 +844,67 @@ fn read_with(path: &Path, tolerant: bool) -> Result<(Movie, usize)> {
             }
         }
     }
-    Ok((
-        Movie {
-            ftyp,
-            brand,
-            moov,
-            timescale: timescale.max(1),
-            duration,
-            created,
-            tracks,
-            file_size,
-            moov_start,
-            container: None,
-            fragmented,
-        },
-        dropped,
-    ))
+    let movie = Movie {
+        ftyp,
+        brand,
+        moov,
+        timescale: timescale.max(1),
+        duration,
+        created,
+        tracks,
+        file_size,
+        moov_start,
+        container: None,
+        fragmented,
+    };
+    if !tolerant {
+        ensure_complete(path, &movie)?;
+    }
+    Ok((movie, dropped))
+}
+
+pub const TRUNCATED: &str = "is truncated:";
+
+pub fn is_truncation(error: &anyhow::Error) -> bool {
+    error.to_string().contains(TRUNCATED)
+}
+
+pub fn ensure_complete(path: &Path, movie: &Movie) -> Result<()> {
+    for track in movie
+        .tracks
+        .iter()
+        .filter(|track| track.scattered.is_none())
+    {
+        let past = |sample: &&Sample| {
+            sample.offset.saturating_add(u64::from(sample.size)) > movie.file_size
+        };
+        let Some(first) = track.samples.iter().position(|sample| past(&sample)) else {
+            continue;
+        };
+        let sample = track.samples[first];
+        let incomplete = track.samples.iter().filter(past).count();
+        let kind = match &track.handler {
+            b"vide" => "video".to_owned(),
+            b"soun" => "audio".to_owned(),
+            other => kind_text(*other).trim().to_owned(),
+        };
+        let advice = if movie.container.is_none() {
+            "; run video-repair to keep the complete frames"
+        } else {
+            ""
+        };
+        return Err(unsupported(format!(
+            "{} {TRUNCATED} sample {} of track {} ({kind}) needs bytes {} to {}, but the file is {} bytes long ({incomplete} of {} samples in that track run past the end){advice}",
+            path.display(),
+            first + 1,
+            track.id,
+            sample.offset,
+            sample.offset.saturating_add(u64::from(sample.size)),
+            movie.file_size,
+            track.samples.len(),
+        )));
+    }
+    Ok(())
 }
 
 #[derive(Debug, Clone, Copy, Default)]

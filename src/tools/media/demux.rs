@@ -11,6 +11,12 @@ pub const CONTAINERS: &str = "MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM, AVI
 const HEAD: u64 = 2048;
 
 pub fn open(path: &Path) -> Result<Movie> {
+    let movie = read(path)?;
+    mp4::ensure_complete(path, &movie)?;
+    Ok(movie)
+}
+
+fn read(path: &Path) -> Result<Movie> {
     let mut head = Vec::with_capacity(HEAD as usize);
     File::open(path)
         .with_context(|| format!("failed to open {}", path.display()))?
