@@ -6,7 +6,7 @@ use std::path::Path;
 use anyhow::{Context, Result};
 
 use super::mp4::{self, Edit, Movie, Track};
-use super::picture_format::{Chroma, PictureFormat};
+use super::picture_format::{Chroma, ContentLight, HdrMetadata, MasteringDisplay, PictureFormat};
 use super::synth::{self, Entry, Spec, Timed};
 
 const EBML: u32 = 0x1A45_DFA3;
@@ -36,6 +36,11 @@ const CHROMA_SUBSAMPLING_VERT: u32 = 0x55B4;
 const RANGE: u32 = 0x55B9;
 const TRANSFER_CHARACTERISTICS: u32 = 0x55BA;
 const PRIMARIES: u32 = 0x55BB;
+const MAX_CLL: u32 = 0x55BC;
+const MAX_FALL: u32 = 0x55BD;
+const MASTERING_METADATA: u32 = 0x55D0;
+const PRIMARY_R_CHROMATICITY_X: u32 = 0x55D1;
+const LUMINANCE_MIN: u32 = 0x55DA;
 const AUDIO: u32 = 0xE1;
 const SAMPLING_FREQUENCY: u32 = 0xB5;
 const CHANNELS: u32 = 0x9F;
@@ -282,6 +287,8 @@ pub(super) fn matroska_colour(body: &[u8]) -> PictureFormat {
     let mut range = None;
     let mut depth = None;
     let mut subsampling = (None, None);
+    let mut light = (None, None);
+    let mut mastering = None;
     for (id, value) in children(body) {
         let number = uint(value);
         let code = number.min(255) as u8;
@@ -298,6 +305,9 @@ pub(super) fn matroska_colour(body: &[u8]) -> PictureFormat {
             BITS_PER_CHANNEL => depth = Some(code).filter(|bits| *bits > 0),
             CHROMA_SUBSAMPLING_HORZ => subsampling.0 = Some(number),
             CHROMA_SUBSAMPLING_VERT => subsampling.1 = Some(number),
+            MAX_CLL => light.0 = u16::try_from(number).ok(),
+            MAX_FALL => light.1 = u16::try_from(number).ok(),
+            MASTERING_METADATA => mastering = mastering_metadata(value),
             _ => {}
         }
     }
@@ -310,8 +320,33 @@ pub(super) fn matroska_colour(body: &[u8]) -> PictureFormat {
     PictureFormat {
         bit_depth: depth,
         chroma,
+        hdr_metadata: HdrMetadata {
+            mastering,
+            light: match light {
+                (Some(max_cll), Some(max_fall)) => Some(ContentLight { max_cll, max_fall }),
+                _ => None,
+            },
+        },
         ..PictureFormat::with_codes(codes[0], codes[1], codes[2], range)
     }
+}
+
+fn mastering_metadata(body: &[u8]) -> Option<MasteringDisplay> {
+    let mut values = [None; 10];
+    for (id, value) in children(body) {
+        if let Some(slot) = id
+            .checked_sub(PRIMARY_R_CHROMATICITY_X)
+            .filter(|_| id <= LUMINANCE_MIN)
+            .and_then(|index| values.get_mut(index as usize))
+        {
+            *slot = float(value);
+        }
+    }
+    if values.iter().any(Option::is_none) {
+        return None;
+    }
+    let [rx, ry, gx, gy, bx, by, wx, wy, max, min] = values.map(Option::unwrap_or_default);
+    MasteringDisplay::from_values([[rx, ry], [gx, gy], [bx, by]], [wx, wy], max, min)
 }
 
 struct Block {
@@ -844,6 +879,9 @@ fn build_track(
         copyable: copyable && !info.encoded,
         pcm_frame,
     });
+    if let Some(colour) = info.colour {
+        synth::add_entry_boxes(&mut track, &colour.hdr_metadata.mp4_boxes());
+    }
     track.container_format = info.colour;
     Some(track)
 }

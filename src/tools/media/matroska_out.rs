@@ -325,6 +325,7 @@ pub(super) fn convert(args: &Args, clip: &Clip, format: &str) -> Result<(PathBuf
         codec: super::out_codec::Codec::H264,
         depth: 8,
         signal: clip.signal.limited(),
+        hdr_metadata: clip.hdr_metadata,
     };
     let av1_settings = av1_encoder::Settings {
         width,
@@ -409,6 +410,7 @@ pub(super) fn convert(args: &Args, clip: &Clip, format: &str) -> Result<(PathBuf
             width,
             height,
             colour,
+            hdr: clip.hdr_metadata,
         },
         codec_id: match codec {
             VideoCodec::H264 => "V_MPEG4/ISO/AVC",

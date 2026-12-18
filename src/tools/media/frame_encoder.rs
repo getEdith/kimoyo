@@ -6,6 +6,7 @@ use rusty_h264_common::YuvPlanes;
 
 use super::h264::{Picture, annexb_nals, avcc_record, bt709_colr, encoded_size, video_trak};
 use super::mp4::{self, GENERATED, Layout, Node, OutTrack, Sample};
+use super::picture_format::HdrMetadata;
 use super::soundtrack::aac_track;
 
 const TICK: u32 = 600;
@@ -122,7 +123,7 @@ impl FrameEncoder {
                     super::out_codec::Codec::H264,
                     avcc_record(&self.sps, &self.pps)?,
                 ),
-                bt709_colr(),
+                (bt709_colr(), HdrMetadata::default()),
                 false,
             ),
             samples: self.samples,

@@ -4,6 +4,8 @@ use std::path::Path;
 
 use anyhow::{Context, Result, anyhow};
 
+use super::picture_format::HdrMetadata;
+
 const EBML: u32 = 0x1A45_DFA3;
 const SEGMENT: u32 = 0x1853_8067;
 const SEEK_HEAD: u32 = 0x114D_9B74;
@@ -23,6 +25,7 @@ pub enum Kind {
         width: usize,
         height: usize,
         colour: Option<(u8, u8, u8)>,
+        hdr: HdrMetadata,
     },
     Audio {
         rate: u32,
@@ -183,16 +186,12 @@ fn track_entry(out: &mut Vec<u8>, number: usize, spec: &TrackSpec) {
                 width,
                 height,
                 colour,
+                hdr,
             } => nested(body, 0xE0, |video| {
                 uint(video, 0xB0, width as u64);
                 uint(video, 0xBA, height as u64);
-                if let Some((primaries, transfer, matrix)) = colour {
-                    nested(video, 0x55B0, |colour| {
-                        uint(colour, 0x55B1, u64::from(matrix));
-                        uint(colour, 0x55B9, 1);
-                        uint(colour, 0x55BA, u64::from(transfer));
-                        uint(colour, 0x55BB, u64::from(primaries));
-                    });
+                if colour.is_some() || !hdr.is_empty() {
+                    nested(video, 0x55B0, |body| colour_elements(body, colour, hdr));
                 }
             }),
             Kind::Audio { rate, channels } => nested(body, 0xE1, |audio| {
@@ -201,6 +200,36 @@ fn track_entry(out: &mut Vec<u8>, number: usize, spec: &TrackSpec) {
             }),
         }
     });
+}
+
+fn colour_elements(body: &mut Vec<u8>, colour: Option<(u8, u8, u8)>, hdr: HdrMetadata) {
+    if let Some((primaries, transfer, matrix)) = colour {
+        uint(body, 0x55B1, u64::from(matrix));
+        uint(body, 0x55B9, 1);
+        uint(body, 0x55BA, u64::from(transfer));
+        uint(body, 0x55BB, u64::from(primaries));
+    }
+    if let Some(light) = hdr.light {
+        uint(body, 0x55BC, u64::from(light.max_cll));
+        uint(body, 0x55BD, u64::from(light.max_fall));
+    }
+    if let Some(display) = hdr.mastering {
+        nested(body, 0x55D0, |mastering| {
+            for (id, value) in (0x55D1..).zip(
+                [
+                    display.red(),
+                    display.green(),
+                    display.blue(),
+                    display.white(),
+                ]
+                .into_iter()
+                .flatten()
+                .chain([display.max_nits(), display.min_nits()]),
+            ) {
+                float(mastering, id, value);
+            }
+        });
+    }
 }
 
 fn tracks(specs: &[TrackSpec]) -> Vec<u8> {

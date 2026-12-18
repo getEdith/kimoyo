@@ -420,6 +420,7 @@ pub(super) fn reencode(
         codec,
         depth,
         signal: clip.signal.limited(),
+        hdr_metadata: clip.hdr_metadata,
     };
     let (width, height) = (geometry.width, geometry.height);
     let ops = geometry.ops(clip.color);

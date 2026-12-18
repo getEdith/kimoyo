@@ -1237,7 +1237,10 @@ fn write_segments(
             width,
             height,
             (lead.codec, config),
-            h264::bt709_colr_box(mov),
+            (
+                h264::bt709_colr_box(mov),
+                super::picture_format::HdrMetadata::default(),
+            ),
             mov,
         ),
         samples,
@@ -1321,6 +1324,7 @@ fn render_video(args: &Args, timeline: &Timeline) -> Result<Output> {
         codec,
         depth: 8,
         signal: h264::BT709,
+        hdr_metadata: super::picture_format::HdrMetadata::default(),
     };
     let frames: Vec<u64> = (first..last).collect();
     let least = (settings.fps * 2.0).ceil() as usize;

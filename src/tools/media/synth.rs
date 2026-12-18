@@ -246,6 +246,33 @@ pub fn track(spec: Spec) -> Track {
     }
 }
 
+pub fn add_entry_boxes(track: &mut Track, boxes: &[(Kind, Vec<u8>)]) {
+    let Some(stsd) = track.node.find_mut(&[b"mdia", b"minf", b"stbl", b"stsd"]) else {
+        return;
+    };
+    let Some(size) = stsd
+        .payload
+        .get(8..12)
+        .map(|head| u32::from_be_bytes([head[0], head[1], head[2], head[3]]) as usize)
+        .filter(|size| (86..=stsd.payload.len() - 8).contains(size))
+    else {
+        return;
+    };
+    let mut added = Vec::new();
+    for (kind, payload) in boxes {
+        let children = &stsd.payload[8 + 86..8 + size];
+        if super::h264::child_box(children, *kind).is_none() {
+            added.extend_from_slice(&encoded(*kind, payload.clone()));
+        }
+    }
+    let Ok(grown) = u32::try_from(size + added.len()) else {
+        return;
+    };
+    let end = 8 + size;
+    stsd.payload.splice(end..end, added);
+    stsd.payload[8..12].copy_from_slice(&grown.to_be_bytes());
+}
+
 pub fn movie(
     container: &'static str,
     tracks: Vec<Track>,

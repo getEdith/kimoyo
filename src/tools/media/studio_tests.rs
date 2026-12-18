@@ -151,7 +151,7 @@ fn movie(path: &Path, (width, height): (usize, usize), frames: usize, sound: Opt
             width,
             height,
             (Codec::H264, avcc_record(&sps, &pps).unwrap()),
-            None,
+            Default::default(),
             mov,
         ),
         samples,
