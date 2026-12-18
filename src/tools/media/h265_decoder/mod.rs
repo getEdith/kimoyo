@@ -70,3 +70,4 @@ pub use decoder::{Decoder, Frame};
 pub use error::DecodeError;
 pub use nal::{NalUnit, NalUnitType, parse_annex_b, parse_hvcc, parse_nal};
 pub use pixel::PixelData;
+pub use sps::parse_sps;

@@ -180,7 +180,7 @@ and Ut Video (the classic 8-bit ULY0, ULY2, ULY4, ULRG and ULRA forms, in AVI an
 
 | Tool | Input | Output |
 | --- | --- | --- |
-| [`video-inspector`](tools/media.md#video-inspector) | every container above, any codec | Report |
+| [`video-inspector`](tools/media.md#video-inspector) | every container above, any codec, and audio-only files in the formats of the audio table (read from their headers, not decoded) | Report with pixel format, bit depth, chroma subsampling, colour primaries, transfer, matrix, range, HDR (PQ or HLG) and the frame rate as a fraction |
 | [`video-frames`](tools/media.md#video-frames), [`video-thumbnails`](tools/media.md#video-thumbnails), [`video-to-gif`](tools/media.md#video-to-gif) | the decodable codecs, in every container | PNG, JPEG, WebP, GIF |
 | [`video-resize`](tools/media.md#video-resize), [`video-crop`](tools/media.md#video-crop), [`video-compress`](tools/media.md#video-compress), [`video-converter`](tools/media.md#video-converter) | the decodable codecs, in every container | H.264 MP4 or MOV (audio copied), GIF, WebP; `video-converter` also AV1 WebM and H.264 or AV1 MKV |
 | [`video-trim`](tools/media.md#video-trim), [`video-rotate`](tools/media.md#video-rotate), [`mute-video`](tools/media.md#mute-video) | every container, when MP4 can hold the codecs | MP4 or MOV, no re-encoding |

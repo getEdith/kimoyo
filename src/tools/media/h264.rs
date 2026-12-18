@@ -1389,14 +1389,14 @@ pub(super) fn global_config(track: &Track) -> Vec<u8> {
         .unwrap_or_default()
 }
 
-fn sample_entry(track: &Track) -> Option<&[u8]> {
+pub(super) fn sample_entry(track: &Track) -> Option<&[u8]> {
     let stsd = track.node.find(&[b"mdia", b"minf", b"stbl", b"stsd"])?;
     let entry = stsd.payload.get(8..)?;
     let size = u32::from_be_bytes(entry.get(..4)?.try_into().ok()?) as usize;
     entry.get(8..size.min(entry.len()))
 }
 
-fn child_box(mut data: &[u8], kind: [u8; 4]) -> Option<&[u8]> {
+pub(super) fn child_box(mut data: &[u8], kind: [u8; 4]) -> Option<&[u8]> {
     while data.len() >= 8 {
         let size = u32::from_be_bytes(data.get(..4)?.try_into().ok()?) as usize;
         if size < 8 || size > data.len() {

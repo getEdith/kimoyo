@@ -73,7 +73,10 @@ mod old_quicktime_tests;
 mod overlay;
 #[cfg(test)]
 mod phone_tests;
+mod picture_format;
 mod planar;
+#[cfg(test)]
+mod probe_tests;
 mod reencode;
 mod remux;
 mod repair;

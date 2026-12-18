@@ -243,6 +243,7 @@ pub struct Track {
     pub source_codec: Option<String>,
     pub copyable: bool,
     pub scattered: Option<std::sync::Arc<super::mpeg_movie::Source>>,
+    pub container_format: Option<super::picture_format::PictureFormat>,
 }
 
 #[derive(Debug, Clone)]
@@ -383,6 +384,7 @@ impl Track {
             source_codec: None,
             copyable: true,
             scattered: None,
+            container_format: None,
         })
     }
 

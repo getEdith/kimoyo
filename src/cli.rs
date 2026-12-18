@@ -42,6 +42,17 @@ fn tool_arg(param: &Param) -> Arg {
         arg = arg.short('o');
     }
     arg = match param.kind {
+        Kind::Bool if param.default == Some("true") => arg
+            .action(ArgAction::Set)
+            .num_args(0..=1)
+            .require_equals(true)
+            .default_missing_value("true")
+            .value_parser(value_parser!(bool))
+            .help(format!(
+                "{} [default: true; pass --{}=false to turn it off]",
+                param.help,
+                param.flag_name()
+            )),
         Kind::Bool => arg.action(ArgAction::SetTrue),
         Kind::Int { .. } => arg
             .value_parser(value_parser!(i64))
@@ -252,6 +263,9 @@ fn overview() -> String {
 
 fn value_of(param: &Param, matches: &ArgMatches, id: &str) -> Result<Option<Value>> {
     Ok(match param.kind {
+        Kind::Bool if param.default == Some("true") => {
+            matches.get_one::<bool>(id).copied().map(Value::Bool)
+        }
         Kind::Bool => matches.get_flag(id).then_some(Value::Bool(true)),
         Kind::Int { .. } => matches.get_one::<i64>(id).map(|value| Value::from(*value)),
         Kind::Float { .. } => matches.get_one::<f64>(id).map(|value| Value::from(*value)),

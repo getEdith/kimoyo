@@ -250,6 +250,7 @@ pub struct Sps {
     pub sps_max_num_reorder_pics: u32,
     pub sps_max_latency_increase_plus1: u32,
     pub range: SpsRangeExtension,
+    pub video_signal: Option<VideoSignal>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -399,9 +400,10 @@ pub fn peek_sps_id(rbsp: &[u8]) -> Option<u32> {
 fn parse_vui_and_extensions(
     r: &mut BitstreamReader,
     max_sub_layers_minus1: u8,
+    video_signal: &mut Option<VideoSignal>,
 ) -> Result<SpsRangeExtension, DecodeError> {
     if r.read_bit()? == 1 {
-        skip_vui(r, max_sub_layers_minus1)?;
+        read_vui(r, max_sub_layers_minus1, video_signal)?;
     }
     let mut ext = SpsRangeExtension::default();
     if r.read_bit()? == 0 {
@@ -430,7 +432,19 @@ fn parse_vui_and_extensions(
     Ok(ext)
 }
 
-fn skip_vui(r: &mut BitstreamReader, max_sub_layers_minus1: u8) -> Result<(), DecodeError> {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VideoSignal {
+    pub full_range: bool,
+    pub colour_primaries: u8,
+    pub transfer_characteristics: u8,
+    pub matrix_coefficients: u8,
+}
+
+fn read_vui(
+    r: &mut BitstreamReader,
+    max_sub_layers_minus1: u8,
+    video_signal: &mut Option<VideoSignal>,
+) -> Result<(), DecodeError> {
     if r.read_bit()? == 1 {
         if r.read_bits(8)? == 255 {
             r.read_bits(16)?;
@@ -441,10 +455,20 @@ fn skip_vui(r: &mut BitstreamReader, max_sub_layers_minus1: u8) -> Result<(), De
         r.read_bit()?;
     }
     if r.read_bit()? == 1 {
-        r.read_bits(4)?;
+        r.read_bits(3)?;
+        let full_range = r.read_bit()? == 1;
+        let mut signal = VideoSignal {
+            full_range,
+            colour_primaries: 2,
+            transfer_characteristics: 2,
+            matrix_coefficients: 2,
+        };
         if r.read_bit()? == 1 {
-            r.read_bits(24)?;
+            signal.colour_primaries = r.read_bits(8)? as u8;
+            signal.transfer_characteristics = r.read_bits(8)? as u8;
+            signal.matrix_coefficients = r.read_bits(8)? as u8;
         }
+        *video_signal = Some(signal);
     }
     if r.read_bit()? == 1 {
         r.read_ue()?;
@@ -783,7 +807,9 @@ pub fn parse_sps(rbsp: &[u8]) -> Result<Sps, DecodeError> {
     let sps_temporal_mvp_enabled_flag = r.read_bit()? == 1;
     let strong_intra_smoothing_enabled_flag = r.read_bit()? == 1;
 
-    let range = match parse_vui_and_extensions(&mut r, sps_max_sub_layers_minus1) {
+    let mut video_signal = None;
+    let range = match parse_vui_and_extensions(&mut r, sps_max_sub_layers_minus1, &mut video_signal)
+    {
         Ok(range) => range,
         Err(_) if ptl.general_profile_idc <= 3 => SpsRangeExtension::default(),
         Err(e @ DecodeError::Unsupported(_)) => return Err(e),
@@ -840,5 +866,6 @@ pub fn parse_sps(rbsp: &[u8]) -> Result<Sps, DecodeError> {
         sps_max_num_reorder_pics,
         sps_max_latency_increase_plus1,
         range,
+        video_signal,
     })
 }

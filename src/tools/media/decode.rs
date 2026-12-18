@@ -1250,6 +1250,74 @@ impl Source {
         Ok(source)
     }
 
+    pub fn codec_id(&self) -> String {
+        if let Some(decoder) = &self.decoder {
+            return decoder.codec_info().short_name.to_owned();
+        }
+        match self.codec.as_str() {
+            "Monkey's Audio" => "ape".to_owned(),
+            other => other.to_ascii_lowercase(),
+        }
+    }
+
+    pub fn stream_frames(&mut self) -> Option<u64> {
+        if let Some(frames) = self.frames_hint.filter(|frames| *frames > 0) {
+            return Some(frames);
+        }
+        let channels = self.channels.max(1);
+        let first_packet = (self.buffer.len() / channels) as u64;
+        let rate = u64::from(self.rate);
+        let track_id = self.track_id;
+        match &mut self.format {
+            Demuxer::Frames(frames) => {
+                let mut packets = 1u64;
+                while matches!(frames.next(track_id), Ok(Some(_))) {
+                    packets += 1;
+                }
+                Some(packets * first_packet).filter(|frames| *frames > 0)
+            }
+            Demuxer::Symphonia(format) => {
+                let base = format
+                    .tracks()
+                    .iter()
+                    .find(|track| track.id == track_id)
+                    .and_then(|track| track.time_base)
+                    .map(|base| (u64::from(base.numer.get()), u64::from(base.denom.get())));
+                let mut end = 0u64;
+                loop {
+                    match format.next_packet() {
+                        Ok(Some(packet)) if packet.track_id == track_id => {
+                            let start = packet.pts.get().max(0) as u64;
+                            end = end.max(start + packet.dur.get());
+                        }
+                        Ok(Some(_)) => {}
+                        _ => break,
+                    }
+                }
+                let frames = match base {
+                    Some((numer, denom)) => {
+                        (u128::from(end) * u128::from(numer) * u128::from(rate)
+                            / u128::from(denom.max(1))) as u64
+                    }
+                    None => end,
+                };
+                Some(frames).filter(|frames| *frames > 0)
+            }
+            Demuxer::Mp4(packets) => {
+                let first = packets.samples.first().map_or(0, |sample| sample.duration);
+                let ticks: u64 = packets
+                    .samples
+                    .iter()
+                    .map(|sample| u64::from(sample.duration))
+                    .sum();
+                (first > 0)
+                    .then(|| ticks * first_packet / u64::from(first))
+                    .filter(|frames| *frames > 0)
+            }
+            Demuxer::Ape(_) | Demuxer::Memory(_) => None,
+        }
+    }
+
     pub fn tags(&mut self) -> Map<String, Value> {
         let mut tags = Map::new();
         let Demuxer::Symphonia(format) = &mut self.format else {
@@ -1417,4 +1485,103 @@ impl Source {
             }
         }
     }
+}
+
+pub struct AudioFormat {
+    pub container: String,
+    pub codec: String,
+    pub codec_id: String,
+    pub rate: u32,
+    pub channels: usize,
+    pub bits: Option<u32>,
+    pub frames: Option<u64>,
+    pub tags: Map<String, Value>,
+}
+
+impl AudioFormat {
+    pub fn probe(path: &Path) -> Result<Self> {
+        match sniff(path) {
+            Some("WavPack") => return wavpack_format(path),
+            Some("TTA") => return tta_format(path),
+            _ => {}
+        }
+        let mut source = Source::open(path)?;
+        let tags = source.tags();
+        let frames = source.stream_frames();
+        Ok(Self {
+            container: source.container.clone(),
+            codec: source.codec.clone(),
+            codec_id: source.codec_id(),
+            rate: source.rate,
+            channels: source.channels,
+            bits: source.bits,
+            frames,
+            tags,
+        })
+    }
+
+    pub fn seconds(&self) -> Option<f64> {
+        self.frames
+            .filter(|_| self.rate > 0)
+            .map(|frames| frames as f64 / f64::from(self.rate))
+    }
+}
+
+const WAVPACK_BLOCK_MAX: usize = 16 << 20;
+
+fn wavpack_format(path: &Path) -> Result<AudioFormat> {
+    let damaged = || invalid(path, "the WavPack file is damaged");
+    let mut file =
+        File::open(path).with_context(|| format!("failed to open {}", path.display()))?;
+    let mut block = vec![0u8; wavicle::block::HEADER_LEN];
+    file.read_exact(&mut block).map_err(|_| damaged())?;
+    let header =
+        wavicle::BlockHeader::parse(&block).map_err(|error| wavpack_error(path, &error))?;
+    let length = header.block_len();
+    if length < block.len() || length > WAVPACK_BLOCK_MAX {
+        return Err(damaged());
+    }
+    block.resize(length, 0);
+    file.read_exact(&mut block[wavicle::block::HEADER_LEN..])
+        .map_err(|_| damaged())?;
+    let info = wavicle::StreamInfo::scan(&block).map_err(|error| wavpack_error(path, &error))?;
+    if info.channels == 0 || info.sample_rate == 0 {
+        return Err(damaged());
+    }
+    Ok(AudioFormat {
+        container: "WavPack".to_owned(),
+        codec: "WavPack".to_owned(),
+        codec_id: "wavpack".to_owned(),
+        rate: info.sample_rate,
+        channels: info.channels as usize,
+        bits: Some(info.bits_per_sample),
+        frames: info.total_samples,
+        tags: Map::new(),
+    })
+}
+
+fn tta_format(path: &Path) -> Result<AudioFormat> {
+    let mut header = [0u8; 18];
+    File::open(path)
+        .with_context(|| format!("failed to open {}", path.display()))?
+        .read_exact(&mut header)
+        .map_err(|_| invalid(path, "the TTA file is damaged"))?;
+    let half = |at: usize| u16::from_le_bytes([header[at], header[at + 1]]);
+    let word = |at: usize| {
+        u32::from_le_bytes([header[at], header[at + 1], header[at + 2], header[at + 3]])
+    };
+    let (channels, bits, rate, frames) = (half(6), half(8), word(10), word(14));
+    if &header[..4] != b"TTA1" || channels == 0 || rate == 0 {
+        return Err(invalid(path, "the TTA file is damaged"));
+    }
+    Ok(AudioFormat {
+        container: "TTA".to_owned(),
+        codec: "TTA".to_owned(),
+        codec_id: "tta".to_owned(),
+        rate,
+        channels: usize::from(channels),
+        bits: Some(u32::from(bits)),
+        frames: Some(u64::from(frames)).filter(|frames| *frames > 0),
+        tags: Map::new(),
+    })
 }

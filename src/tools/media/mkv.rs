@@ -6,6 +6,7 @@ use std::path::Path;
 use anyhow::{Context, Result};
 
 use super::mp4::{self, Edit, Movie, Track};
+use super::picture_format::{Chroma, PictureFormat};
 use super::synth::{self, Entry, Spec, Timed};
 
 const EBML: u32 = 0x1A45_DFA3;
@@ -27,6 +28,14 @@ const VIDEO: u32 = 0xE0;
 const PIXEL_WIDTH: u32 = 0xB0;
 const PIXEL_HEIGHT: u32 = 0xBA;
 const COLOUR_SPACE: u32 = 0x2E_B524;
+const COLOUR: u32 = 0x55B0;
+const MATRIX_COEFFICIENTS: u32 = 0x55B1;
+const BITS_PER_CHANNEL: u32 = 0x55B2;
+const CHROMA_SUBSAMPLING_HORZ: u32 = 0x55B3;
+const CHROMA_SUBSAMPLING_VERT: u32 = 0x55B4;
+const RANGE: u32 = 0x55B9;
+const TRANSFER_CHARACTERISTICS: u32 = 0x55BA;
+const PRIMARIES: u32 = 0x55BB;
 const AUDIO: u32 = 0xE1;
 const SAMPLING_FREQUENCY: u32 = 0xB5;
 const CHANNELS: u32 = 0x9F;
@@ -201,6 +210,7 @@ struct TrackInfo {
     width: u64,
     height: u64,
     colour_space: Option<[u8; 4]>,
+    colour: Option<PictureFormat>,
     rate: f64,
     channels: u64,
     bits: u64,
@@ -239,6 +249,7 @@ fn parse_track(data: &[u8]) -> TrackInfo {
                         PIXEL_WIDTH => info.width = uint(body),
                         PIXEL_HEIGHT => info.height = uint(body),
                         COLOUR_SPACE => info.colour_space = <[u8; 4]>::try_from(body).ok(),
+                        COLOUR => info.colour = Some(matroska_colour(body)),
                         _ => {}
                     }
                 }
@@ -257,6 +268,43 @@ fn parse_track(data: &[u8]) -> TrackInfo {
         }
     }
     info
+}
+
+pub(super) fn matroska_colour(body: &[u8]) -> PictureFormat {
+    let mut codes = [2u8; 3];
+    let mut range = None;
+    let mut depth = None;
+    let mut subsampling = (None, None);
+    for (id, value) in children(body) {
+        let number = uint(value);
+        let code = number.min(255) as u8;
+        match id {
+            PRIMARIES => codes[0] = code,
+            TRANSFER_CHARACTERISTICS => codes[1] = code,
+            MATRIX_COEFFICIENTS => codes[2] = code,
+            RANGE => {
+                range = [None, Some(false), Some(true)]
+                    .get(number as usize)
+                    .copied()
+                    .flatten();
+            }
+            BITS_PER_CHANNEL => depth = Some(code).filter(|bits| *bits > 0),
+            CHROMA_SUBSAMPLING_HORZ => subsampling.0 = Some(number),
+            CHROMA_SUBSAMPLING_VERT => subsampling.1 = Some(number),
+            _ => {}
+        }
+    }
+    let chroma = match subsampling {
+        (Some(1), Some(1)) => Some(Chroma::Yuv420),
+        (Some(1), Some(0)) => Some(Chroma::Yuv422),
+        (Some(0), Some(0)) => Some(Chroma::Yuv444),
+        _ => None,
+    };
+    PictureFormat {
+        bit_depth: depth,
+        chroma,
+        ..PictureFormat::with_codes(codes[0], codes[1], codes[2], range)
+    }
 }
 
 struct Block {
@@ -762,7 +810,7 @@ fn build_track(
         .clone()
         .filter(|code| code != "und")
         .unwrap_or_default();
-    Some(synth::track(Spec {
+    let mut track = synth::track(Spec {
         id: u32::try_from(info.number).ok()?,
         timescale,
         entry,
@@ -772,7 +820,9 @@ fn build_track(
         source_codec: info.codec.clone(),
         copyable: copyable && !info.encoded,
         pcm_frame,
-    }))
+    });
+    track.container_format = info.colour;
+    Some(track)
 }
 
 pub fn read(path: &Path) -> Result<Movie> {

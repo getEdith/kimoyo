@@ -157,6 +157,11 @@ pub fn cli(tool: &Tool, example: &Example) -> Result<String> {
             continue;
         };
         let rendered: Vec<String> = match (param.kind, value) {
+            (Kind::Bool, Value::Bool(false)) if param.default == Some("true") => {
+                flags.push(format!("--{}=false", param.flag_name()));
+                continue;
+            }
+            (Kind::Bool, Value::Bool(true)) if param.default == Some("true") => continue,
             (Kind::Bool, Value::Bool(true)) => {
                 flags.push(format!("--{}", param.flag_name()));
                 continue;

@@ -242,6 +242,7 @@ pub fn track(spec: Spec) -> Track {
         source_codec: Some(spec.source_codec),
         copyable: spec.copyable,
         scattered: None,
+        container_format: None,
     }
 }
 
