@@ -127,6 +127,8 @@ mod video_denoise;
 mod videotoolbox;
 #[cfg(target_os = "macos")]
 mod vt_decode;
+#[cfg(test)]
+mod vt_decode_tests;
 mod waveform;
 mod wide_ops;
 mod wide_picture;
