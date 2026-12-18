@@ -1,0 +1,130 @@
+# Timeline plans
+
+`timeline-render` takes one JSON edit plan and renders it to an H.264 MP4, PNG
+stills of chosen frames, or the mixed sound alone. A plan describes a canvas,
+the files it draws from, picture clips laid out in output frames and sound
+clips laid out under them. Nothing in a plan is relative to the current
+playhead, so the same plan always renders the same frames. Pass the plan inline
+as a JSON string in `plan`, or as the path of a JSON file in `plan_file`.
+
+```sh
+kimoyo run timeline-render --args '{"plan_file": "edit.json", "output": "edit.mp4"}'
+kimoyo run timeline-render --args '{"plan_file": "edit.json", "mode": "frames", "frames": ["0", "90"], "output": "stills/"}'
+kimoyo run timeline-render --args '{"plan_file": "edit.json", "mode": "audio", "output": "mix.wav"}'
+```
+
+## Units
+
+- Output positions (`start`, `end`, clip `fade_in` and `fade_out`,
+  `canvas.frames`, `start_frame`, `end_frame`, `frames`) are whole output frames
+  at `canvas.fps`. Frame `n` starts at `n * den / num` seconds.
+- Source positions (`in`, `duration`) and sound fades are seconds into the
+  source file.
+- Pixels are canvas pixels from the top-left corner. Positions and sizes are
+  rounded to even numbers so 4:2:0 chroma stays aligned.
+
+## Plan
+
+```json
+{
+  "version": 1,
+  "canvas": {
+    "width": 1920,
+    "height": 1080,
+    "fps": { "num": 30000, "den": 1001 },
+    "frames": 900,
+    "background": "#101014"
+  },
+  "sources": [
+    { "id": "screen", "path": "recording.mov", "kind": "video" },
+    { "id": "logo", "path": "logo.png", "kind": "image" },
+    { "id": "music", "path": "music.m4a", "kind": "audio" }
+  ],
+  "clips": [
+    { "source": "screen", "start": 0, "end": 900, "in": 12.5, "fit": "fit" },
+    {
+      "source": "logo",
+      "start": 30,
+      "end": 120,
+      "rect": { "x": 1600, "y": 40, "width": 280, "height": 120 },
+      "opacity": 0.9,
+      "fade_in": 15,
+      "fade_out": 15,
+      "mute": true
+    }
+  ],
+  "audio": [
+    { "source": "music", "start": 0, "in": 4, "duration": 30, "gain_db": -12, "fade_in": 1, "fade_out": 2 }
+  ]
+}
+```
+
+### canvas
+
+| field | type | meaning |
+|---|---|---|
+| `width`, `height` | even integer, 16 to 8192 | output size in pixels |
+| `fps` | `{num, den}` | exact output frame rate, 1 to 240 frames per second |
+| `frames` | integer, optional | timeline length; defaults to the latest clip `end` |
+| `background` | color, default `#000000` | fill behind and between clips |
+
+### sources
+
+Every clip names a source by `id`. `kind` is `video`, `image` or `audio`.
+Video sources use their first video track, display-oriented, and their first
+sound track when a clip plays their sound. Any file `video-inspector` or
+`audio-inspector` reads can be a source.
+
+### clips
+
+Clips are drawn in plan order, so a later clip covers an earlier one where they
+overlap. A clip is shown on frames `start` up to, not including, `end`.
+
+| field | default | meaning |
+|---|---|---|
+| `source` | | a video or image source id |
+| `start`, `end` | | output frames |
+| `in` | 0 | source second shown on the clip's first frame |
+| `speed` | 1 | source seconds per output second, 0.0625 to 16 |
+| `fit` | `fit` | `fit` shows the whole picture inside `rect`, `fill` covers `rect` and crops the middle, `stretch` scales to `rect` |
+| `rect` | whole canvas | `{x, y, width, height}`; may reach past the canvas edges |
+| `opacity` | 1 | 0 to 1 |
+| `fade_in`, `fade_out` | 0 | frames over which opacity ramps from and to zero; the clip's sound fades with it |
+| `gain_db` | 0 | gain for the clip's own sound, -60 to 30 dB |
+| `mute` | false | leave the clip's own sound out |
+
+The source frame for output frame `n` is the last source frame whose
+presentation time is at or before `in + (n - start) * den / num * speed`, so a
+slow or held clip repeats frames rather than blending them.
+
+### audio
+
+Sound clips play on top of the clips' own sound and are mixed to 48 kHz stereo.
+
+| field | default | meaning |
+|---|---|---|
+| `source` | | an audio or video source id |
+| `start` | | output frame the sound starts on |
+| `in` | 0 | source second to start from |
+| `duration` | rest of the source | seconds to play |
+| `gain_db` | 0 | -60 to 30 dB |
+| `fade_in`, `fade_out` | 0 | seconds; `fade_out` needs `duration` |
+
+## Outputs
+
+| `mode` | writes | notes |
+|---|---|---|
+| `video` | `.mp4`, H.264 with AAC | `quality` sets the encoder quality, `bitrate` the AAC bitrate, `start_frame`/`end_frame` a range |
+| `frames` | `frame-NNNNNN.png` in the `output` folder | `frames` lists the frame numbers |
+| `audio` | `.wav` (24-bit) or `.m4a` (AAC) | `start_frame`/`end_frame` a range |
+
+The result reports the frame count, the exact frame rate, the duration and the
+output's sha256.
+
+## Not in version 1
+
+Clip sound at a speed other than 1, keyframed transforms, zooms, cursor and
+webcam layers, captions and other annotations, transitions other than fades,
+colour grading, rounded corners and shadows, HEVC and ProRes output, and GIF
+output. Each arrives as optional fields, so version 1 plans keep rendering the
+same way.
