@@ -352,3 +352,47 @@ fn audio_inspector_probe_skips_the_measurement() {
         }
     }
 }
+
+#[test]
+fn audio_probes_report_the_playable_frames() {
+    let dir = tempfile::tempdir().unwrap();
+    let wav = dir.path().join("stereo.wav");
+    stereo_wav(&wav, 1.5);
+    let mut cases = Vec::new();
+    for (format, name) in [
+        ("opus", "stereo.opus"),
+        ("ogg", "stereo.ogg"),
+        ("aac", "stereo.m4a"),
+    ] {
+        let target = dir.path().join(name);
+        ok(
+            "audio-converter",
+            json!({
+                "input": wav.display().to_string(),
+                "format": format,
+                "rate": 48_000,
+                "output": target.display().to_string(),
+            }),
+        );
+        cases.push((target, 72_000));
+    }
+    let webm = dir.path().join("tone.webm");
+    std::fs::write(&webm, super::codec_tests::webm_opus(48_000, 1.25, true).0).unwrap();
+    cases.push((webm, 60_000));
+    for (path, frames) in cases {
+        let input = path.display().to_string();
+        let probed = ok(
+            "audio-inspector",
+            json!({ "input": input, "measure": false }),
+        )
+        .data;
+        let measured = ok("audio-inspector", json!({ "input": input })).data;
+        let seconds = json!(f64::from(frames) / 48_000.0);
+        assert_eq!(probed["frames"], json!(frames), "{input}: {probed}");
+        assert_eq!(measured["frames"], json!(frames), "{input}: {measured}");
+        assert_eq!(probed["duration"], seconds, "{input}: {probed}");
+        let inspected = inspect(&path);
+        assert_eq!(inspected["duration"], seconds, "{input}: {inspected}");
+        assert_eq!(inspected["tracks"][0]["duration"], seconds, "{input}");
+    }
+}
