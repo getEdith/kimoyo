@@ -48,6 +48,7 @@ mod h265_decoder;
 mod hevc_tests;
 mod ima4;
 mod leveler;
+mod linear;
 mod lossless;
 #[cfg(test)]
 mod lossless_tests;

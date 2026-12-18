@@ -1,0 +1,541 @@
+use anyhow::{Result, anyhow};
+use image::RgbImage;
+
+use super::h264::Picture;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Output {
+    Rec709,
+    DisplayP3,
+}
+
+impl Output {
+    pub fn to_linear(self, encoded: f32) -> f32 {
+        match self {
+            Self::Rec709 => rec709_to_linear(encoded),
+            Self::DisplayP3 => srgb_to_linear(encoded),
+        }
+    }
+
+    pub fn encode(self, linear: f32) -> f32 {
+        match self {
+            Self::Rec709 => linear_to_rec709(linear),
+            Self::DisplayP3 => linear_to_srgb(linear),
+        }
+    }
+}
+
+pub fn srgb_to_linear(value: f32) -> f32 {
+    if value <= 0.040_45 {
+        value / 12.92
+    } else {
+        ((value + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+pub fn linear_to_srgb(value: f32) -> f32 {
+    if value <= 0.003_130_8 {
+        value * 12.92
+    } else {
+        1.055 * value.powf(1.0 / 2.4) - 0.055
+    }
+}
+
+const REC709_ALPHA: f32 = 1.099_296_8;
+const REC709_BETA: f32 = 0.018_053_97;
+
+pub fn rec709_to_linear(value: f32) -> f32 {
+    if value < 4.5 * REC709_BETA {
+        value / 4.5
+    } else {
+        ((value + REC709_ALPHA - 1.0) / REC709_ALPHA).powf(1.0 / 0.45)
+    }
+}
+
+pub fn linear_to_rec709(value: f32) -> f32 {
+    if value < REC709_BETA {
+        value * 4.5
+    } else {
+        REC709_ALPHA * value.powf(0.45) - (REC709_ALPHA - 1.0)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FrameTime {
+    pub frame: u64,
+    pub seconds: f64,
+}
+
+pub trait Layer: Send + Sync {
+    fn draw(&self, time: FrameTime, canvas: &mut LinearCanvas) -> Result<()>;
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Affine {
+    pub a: f32,
+    pub b: f32,
+    pub c: f32,
+    pub d: f32,
+    pub tx: f32,
+    pub ty: f32,
+}
+
+impl Affine {
+    pub const IDENTITY: Self = Self {
+        a: 1.0,
+        b: 0.0,
+        c: 0.0,
+        d: 1.0,
+        tx: 0.0,
+        ty: 0.0,
+    };
+
+    pub fn placing(x: f32, y: f32, width: f32, height: f32, texture: (usize, usize)) -> Self {
+        let sx = texture.0 as f32 / width;
+        let sy = texture.1 as f32 / height;
+        Self {
+            a: sx,
+            b: 0.0,
+            c: 0.0,
+            d: sy,
+            tx: -x * sx,
+            ty: -y * sy,
+        }
+    }
+
+    pub fn apply(self, x: f32, y: f32) -> (f32, f32) {
+        (
+            self.a * x + self.c * y + self.tx,
+            self.b * x + self.d * y + self.ty,
+        )
+    }
+
+    pub fn inverse(self) -> Option<Self> {
+        let det = self.a * self.d - self.b * self.c;
+        if det.abs() < f32::EPSILON {
+            return None;
+        }
+        let (a, b, c, d) = (self.d / det, -self.b / det, -self.c / det, self.a / det);
+        Some(Self {
+            a,
+            b,
+            c,
+            d,
+            tx: -(a * self.tx + c * self.ty),
+            ty: -(b * self.tx + d * self.ty),
+        })
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Encoding {
+    Srgb,
+    Output,
+}
+
+#[derive(Clone, Debug)]
+pub struct Texture {
+    pub width: usize,
+    pub height: usize,
+    pub encoding: Encoding,
+    texels: Vec<[f32; 4]>,
+}
+
+impl Texture {
+    pub fn from_rgba8_premultiplied(
+        width: usize,
+        height: usize,
+        bytes: &[u8],
+        encoding: Encoding,
+    ) -> Result<Self> {
+        if bytes.len() != width * height * 4 {
+            return Err(anyhow!(
+                "internal error: a {width}x{height} texture needs {} bytes, got {}",
+                width * height * 4,
+                bytes.len()
+            ));
+        }
+        let texels = bytes
+            .chunks_exact(4)
+            .map(|px| {
+                [
+                    f32::from(px[0]) / 255.0,
+                    f32::from(px[1]) / 255.0,
+                    f32::from(px[2]) / 255.0,
+                    f32::from(px[3]) / 255.0,
+                ]
+            })
+            .collect();
+        Ok(Self {
+            width,
+            height,
+            encoding,
+            texels,
+        })
+    }
+
+    pub fn from_picture(picture: &Picture) -> Self {
+        let mut texels = Vec::with_capacity(picture.width * picture.height);
+        for row in 0..picture.height {
+            for column in 0..picture.width {
+                let [r, g, b] = ycbcr_at(picture, column, row);
+                texels.push([r, g, b, 1.0]);
+            }
+        }
+        Self {
+            width: picture.width,
+            height: picture.height,
+            encoding: Encoding::Output,
+            texels,
+        }
+    }
+
+    pub fn texel(&self, x: i64, y: i64) -> [f32; 4] {
+        if x < 0 || y < 0 || x >= self.width as i64 || y >= self.height as i64 {
+            return [0.0; 4];
+        }
+        self.texels[y as usize * self.width + x as usize]
+    }
+
+    pub fn sample(&self, u: f32, v: f32) -> [f32; 4] {
+        let (x0, y0) = (u.floor(), v.floor());
+        let (fx, fy) = (u - x0, v - y0);
+        let (x0, y0) = (x0 as i64, y0 as i64);
+        let corners = [
+            (self.texel(x0, y0), (1.0 - fx) * (1.0 - fy)),
+            (self.texel(x0 + 1, y0), fx * (1.0 - fy)),
+            (self.texel(x0, y0 + 1), (1.0 - fx) * fy),
+            (self.texel(x0 + 1, y0 + 1), fx * fy),
+        ];
+        let mut out = [0.0f32; 4];
+        for (texel, weight) in corners {
+            for channel in 0..4 {
+                out[channel] += texel[channel] * weight;
+            }
+        }
+        out
+    }
+}
+
+fn ycbcr_at(picture: &Picture, column: usize, row: usize) -> [f32; 3] {
+    let chroma_w = picture.width.div_ceil(2);
+    let luma = (f32::from(picture.y[row * picture.width + column]) - 16.0) / 219.0;
+    let at = row / 2 * chroma_w + column / 2;
+    let cb = (f32::from(picture.u[at]) - 128.0) / 224.0;
+    let cr = (f32::from(picture.v[at]) - 128.0) / 224.0;
+    [
+        luma + 1.5748 * cr,
+        luma - 0.187_324 * cb - 0.468_124 * cr,
+        luma + 1.8556 * cb,
+    ]
+}
+
+const ROWS_PER_THREAD: usize = 32;
+
+fn code_value(value: f32) -> u8 {
+    (value * 255.0 + 0.5).floor().clamp(0.0, 255.0) as u8
+}
+
+fn blend(under: &mut [f32; 4], over: [f32; 4]) {
+    let keep = 1.0 - over[3];
+    for channel in 0..4 {
+        under[channel] = over[channel] + under[channel] * keep;
+    }
+}
+
+fn linearize(output: Output, sample: [f32; 4], encoding: Encoding) -> [f32; 4] {
+    let alpha = sample[3];
+    if alpha <= 0.0 {
+        return [0.0; 4];
+    }
+    let curve = |value: f32| match encoding {
+        Encoding::Srgb => srgb_to_linear(value),
+        Encoding::Output => output.to_linear(value),
+    };
+    [
+        curve(sample[0] / alpha) * alpha,
+        curve(sample[1] / alpha) * alpha,
+        curve(sample[2] / alpha) * alpha,
+        alpha,
+    ]
+}
+
+fn clamp_span(low: f32, high: f32, limit: usize) -> std::ops::Range<usize> {
+    let start = (low.floor() - 1.0).max(0.0) as usize;
+    let end = ((high.ceil() + 1.0).max(0.0) as usize).min(limit);
+    start.min(end)..end
+}
+
+pub fn gaussian_alpha(mask: &[f32], (width, height): (usize, usize), sigma: f32) -> Vec<f32> {
+    if sigma <= 0.0 || mask.len() != width * height {
+        return mask.to_vec();
+    }
+    let radius = (sigma * 3.0).ceil() as i64;
+    let kernel: Vec<f32> = (-radius..=radius)
+        .map(|offset| (-(offset * offset) as f32 / (2.0 * sigma * sigma)).exp())
+        .collect();
+    let total: f32 = kernel.iter().sum();
+    let kernel: Vec<f32> = kernel.iter().map(|weight| weight / total).collect();
+    let pass = |source: &[f32], horizontal: bool| -> Vec<f32> {
+        let mut out = vec![0.0; source.len()];
+        for y in 0..height {
+            for x in 0..width {
+                let mut sum = 0.0;
+                for (tap, weight) in kernel.iter().enumerate() {
+                    let offset = tap as i64 - radius;
+                    let (sx, sy) = if horizontal {
+                        (x as i64 + offset, y as i64)
+                    } else {
+                        (x as i64, y as i64 + offset)
+                    };
+                    if sx >= 0 && sy >= 0 && (sx as usize) < width && (sy as usize) < height {
+                        sum += source[sy as usize * width + sx as usize] * weight;
+                    }
+                }
+                out[y * width + x] = sum;
+            }
+        }
+        out
+    };
+    pass(&pass(mask, true), false)
+}
+
+#[derive(Clone, Debug)]
+pub struct LinearCanvas {
+    pub width: usize,
+    pub height: usize,
+    pub output: Output,
+    pixels: Vec<[f32; 4]>,
+}
+
+impl LinearCanvas {
+    pub fn filled(width: usize, height: usize, output: Output, encoded: [f32; 3]) -> Self {
+        let pixel = [
+            output.to_linear(encoded[0]),
+            output.to_linear(encoded[1]),
+            output.to_linear(encoded[2]),
+            1.0,
+        ];
+        Self {
+            width,
+            height,
+            output,
+            pixels: vec![pixel; width * height],
+        }
+    }
+
+    pub fn from_picture(picture: &Picture, output: Output) -> Self {
+        let mut pixels = Vec::with_capacity(picture.width * picture.height);
+        for row in 0..picture.height {
+            for column in 0..picture.width {
+                let [r, g, b] = ycbcr_at(picture, column, row);
+                pixels.push([
+                    output.to_linear(r),
+                    output.to_linear(g),
+                    output.to_linear(b),
+                    1.0,
+                ]);
+            }
+        }
+        Self {
+            width: picture.width,
+            height: picture.height,
+            output,
+            pixels,
+        }
+    }
+
+    pub fn pixel(&self, x: usize, y: usize) -> [f32; 4] {
+        self.pixels[y * self.width + x]
+    }
+
+    pub fn over(&mut self, x: usize, y: usize, linear: [f32; 4]) {
+        blend(&mut self.pixels[y * self.width + x], linear);
+    }
+
+    pub fn linearize(&self, sample: [f32; 4], encoding: Encoding) -> [f32; 4] {
+        linearize(self.output, sample, encoding)
+    }
+
+    pub fn rows(
+        &mut self,
+        range: std::ops::Range<usize>,
+        paint: impl Fn(usize, &mut [[f32; 4]]) + Sync,
+    ) {
+        let range = range.start.min(self.height)..range.end.min(self.height);
+        if range.is_empty() {
+            return;
+        }
+        let width = self.width;
+        let pixels = &mut self.pixels[range.start * width..range.end * width];
+        let threads = std::thread::available_parallelism()
+            .map_or(1, std::num::NonZeroUsize::get)
+            .min(range.len().div_ceil(ROWS_PER_THREAD))
+            .max(1);
+        if threads == 1 {
+            for (offset, row) in pixels.chunks_mut(width).enumerate() {
+                paint(range.start + offset, row);
+            }
+            return;
+        }
+        let band = range.len().div_ceil(threads);
+        std::thread::scope(|scope| {
+            for (index, chunk) in pixels.chunks_mut(band * width).enumerate() {
+                let paint = &paint;
+                let first = range.start + index * band;
+                scope.spawn(move || {
+                    for (offset, row) in chunk.chunks_mut(width).enumerate() {
+                        paint(first + offset, row);
+                    }
+                });
+            }
+        });
+    }
+
+    pub fn draw(&mut self, texture: &Texture, canvas_to_texture: Affine, opacity: f32) {
+        self.draw_masked(texture, canvas_to_texture, opacity, |_, _| 1.0);
+    }
+
+    pub fn draw_masked(
+        &mut self,
+        texture: &Texture,
+        canvas_to_texture: Affine,
+        opacity: f32,
+        coverage: impl Fn(f32, f32) -> f32 + Sync,
+    ) {
+        if opacity <= 0.0 {
+            return;
+        }
+        let Some(texture_to_canvas) = canvas_to_texture.inverse() else {
+            return;
+        };
+        let (w, h) = (texture.width as f32, texture.height as f32);
+        let corners =
+            [(0.0, 0.0), (w, 0.0), (0.0, h), (w, h)].map(|(x, y)| texture_to_canvas.apply(x, y));
+        let (mut left, mut right) = (f32::INFINITY, f32::NEG_INFINITY);
+        let (mut top, mut bottom) = (f32::INFINITY, f32::NEG_INFINITY);
+        for (x, y) in corners {
+            left = left.min(x);
+            right = right.max(x);
+            top = top.min(y);
+            bottom = bottom.max(y);
+        }
+        let columns = clamp_span(left, right, self.width);
+        let lines = clamp_span(top, bottom, self.height);
+        let output = self.output;
+        self.rows(lines, |y, row| {
+            for x in columns.clone() {
+                let (cx, cy) = (x as f32 + 0.5, y as f32 + 0.5);
+                let (u, v) = canvas_to_texture.apply(cx, cy);
+                let sample = texture.sample(u - 0.5, v - 0.5);
+                if sample[3] <= 0.0 {
+                    continue;
+                }
+                let weight = opacity * coverage(cx, cy);
+                if weight <= 0.0 {
+                    continue;
+                }
+                let mut linear = linearize(output, sample, texture.encoding);
+                for channel in &mut linear {
+                    *channel *= weight;
+                }
+                blend(&mut row[x], linear);
+            }
+        });
+    }
+
+    pub fn fill(
+        &mut self,
+        coverage: &[f32],
+        (width, height): (usize, usize),
+        origin: (i64, i64),
+        linear_premultiplied: [f32; 4],
+    ) {
+        if coverage.len() != width * height {
+            return;
+        }
+        let span = |origin: i64, length: usize, limit: usize| {
+            let start = origin.clamp(0, limit as i64) as usize;
+            let end = (origin + length as i64).clamp(0, limit as i64) as usize;
+            start..end
+        };
+        let columns = span(origin.0, width, self.width);
+        let lines = span(origin.1, height, self.height);
+        self.rows(lines, |y, row| {
+            let mask_row = (y as i64 - origin.1) as usize;
+            for x in columns.clone() {
+                let mask_column = (x as i64 - origin.0) as usize;
+                let Some(&weight) = coverage.get(mask_row * width + mask_column) else {
+                    continue;
+                };
+                if weight <= 0.0 {
+                    continue;
+                }
+                blend(
+                    &mut row[x],
+                    linear_premultiplied.map(|channel| channel * weight),
+                );
+            }
+        });
+    }
+
+    fn encoded(&self, pixel: [f32; 4]) -> [f32; 3] {
+        let alpha = pixel[3].max(f32::EPSILON);
+        [
+            self.output.encode((pixel[0] / alpha).clamp(0.0, 1.0)),
+            self.output.encode((pixel[1] / alpha).clamp(0.0, 1.0)),
+            self.output.encode((pixel[2] / alpha).clamp(0.0, 1.0)),
+        ]
+    }
+
+    pub fn to_rgb8(&self) -> Result<RgbImage> {
+        let mut raw = Vec::with_capacity(self.width * self.height * 3);
+        for &pixel in &self.pixels {
+            for value in self.encoded(pixel) {
+                raw.push(code_value(value));
+            }
+        }
+        RgbImage::from_raw(self.width as u32, self.height as u32, raw)
+            .ok_or_else(|| anyhow!("internal error: the frame has the wrong size"))
+    }
+
+    pub fn to_picture(&self) -> Picture {
+        let (width, height) = (self.width, self.height);
+        let (chroma_w, chroma_h) = (width.div_ceil(2), height.div_ceil(2));
+        let mut y = vec![0u8; width * height];
+        let mut cb = vec![0f32; chroma_w * chroma_h];
+        let mut cr = vec![0f32; chroma_w * chroma_h];
+        let mut count = vec![0f32; chroma_w * chroma_h];
+        for row in 0..height {
+            for column in 0..width {
+                let [r, g, b] = self.encoded(self.pixels[row * width + column]);
+                let luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+                y[row * width + column] = (16.0 + 219.0 * luma).round().clamp(0.0, 255.0) as u8;
+                let at = row / 2 * chroma_w + column / 2;
+                cb[at] += (b - luma) / 1.8556;
+                cr[at] += (r - luma) / 1.5748;
+                count[at] += 1.0;
+            }
+        }
+        let quantize = |sum: f32, n: f32| (128.0 + 224.0 * sum / n).round().clamp(0.0, 255.0) as u8;
+        Picture {
+            width,
+            height,
+            y,
+            u: cb
+                .iter()
+                .zip(&count)
+                .map(|(s, n)| quantize(*s, *n))
+                .collect(),
+            v: cr
+                .iter()
+                .zip(&count)
+                .map(|(s, n)| quantize(*s, *n))
+                .collect(),
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "linear_tests.rs"]
+mod tests;
