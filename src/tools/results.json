@@ -9331,6 +9331,9 @@
     "video_codec": [
       "string"
     ],
+    "video_decoder": [
+      "string"
+    ],
     "video_encoder": [
       "string"
     ],
@@ -9388,6 +9391,9 @@
       "string"
     ],
     "video_codec": [
+      "string"
+    ],
+    "video_decoder": [
       "string"
     ],
     "video_encoder": [
@@ -9493,6 +9499,9 @@
     "video_codec": [
       "string"
     ],
+    "video_decoder": [
+      "string"
+    ],
     "video_encoder": [
       "string"
     ],
@@ -9547,6 +9556,9 @@
       "string"
     ],
     "video_codec": [
+      "string"
+    ],
+    "video_decoder": [
       "string"
     ],
     "video_encoder": [
@@ -9623,6 +9635,9 @@
     "video_codec": [
       "string"
     ],
+    "video_decoder": [
+      "string"
+    ],
     "video_encoder": [
       "string"
     ],
@@ -9683,6 +9698,9 @@
       "string"
     ],
     "video_codec": [
+      "string"
+    ],
+    "video_decoder": [
       "string"
     ],
     "video_encoder": [
@@ -9957,6 +9975,9 @@
     "video_codec": [
       "string"
     ],
+    "video_decoder": [
+      "string"
+    ],
     "video_encoder": [
       "string"
     ],
@@ -10188,6 +10209,9 @@
     "video_codec": [
       "string"
     ],
+    "video_decoder": [
+      "string"
+    ],
     "video_encoder": [
       "string"
     ],
@@ -10376,6 +10400,9 @@
       "string"
     ],
     "video_codec": [
+      "string"
+    ],
+    "video_decoder": [
       "string"
     ],
     "video_encoder": [

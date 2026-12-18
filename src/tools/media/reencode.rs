@@ -507,6 +507,7 @@ pub(super) fn reencode(
             "video_codec": codec.name(depth),
             "bit_depth": depth,
             "video_encoder": if codec != Codec::H264 { "videotoolbox" } else if encode.hardware { "hardware" } else { "software" },
+            "video_decoder": clip.decoder(),
             "video_kbps": kbps,
             "container": ext,
             "audio": audio_note,
