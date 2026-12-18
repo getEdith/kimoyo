@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, sync_channel};
 use std::thread::Scope;
 
@@ -705,6 +706,13 @@ fn wanted(layer: &Layer, clip: &Clip, frames: &[u64], rate: (u32, u32)) -> Vec<u
     list
 }
 
+fn still(path: &Path) -> Result<Picture> {
+    let image = crate::tools::image::load(path)
+        .with_context(|| format!("cannot read the picture {}", path.display()))?
+        .to_rgb8();
+    Ok(planes(&image))
+}
+
 fn render_frames(
     timeline: &Timeline,
     frames: &[u64],
@@ -715,24 +723,15 @@ fn render_frames(
         .iter()
         .map(|layer| {
             let source = &timeline.sources[layer.source];
+            let shown = frames.iter().any(|frame| layer.covers(*frame));
             match source.kind {
-                Kind::Video => Clip::open(&source.path)
+                Kind::Video if shown => Clip::open(&source.path)
                     .with_context(|| format!("cannot read the video {}", source.path.display()))
                     .map(Some),
                 _ => Ok(None),
             }
         })
         .collect::<Result<_>>()?;
-    let mut pictures: HashMap<usize, Picture> = HashMap::new();
-    for layer in &timeline.layers {
-        let source = &timeline.sources[layer.source];
-        if source.kind == Kind::Image && !pictures.contains_key(&layer.source) {
-            let image = crate::tools::image::load(&source.path)
-                .with_context(|| format!("cannot read the picture {}", source.path.display()))?
-                .to_rgb8();
-            pictures.insert(layer.source, planes(&image));
-        }
-    }
     let background = solid(timeline.width, timeline.height, timeline.background);
     let count = timeline.layers.len();
     std::thread::scope(|scope| -> Result<()> {
@@ -761,10 +760,7 @@ fn render_frames(
                 if ready[index].as_ref().is_none_or(|(at, _, _)| *at != key) {
                     let picture = match (&clips[index], reels[index].as_mut()) {
                         (Some(clip), Some(reel)) => reel.picture(key)?.clone().limited(clip.color),
-                        _ => pictures
-                            .get(&layer.source)
-                            .cloned()
-                            .context("a picture went missing")?,
+                        _ => still(&timeline.sources[layer.source].path)?,
                     };
                     let placement = place((picture.width, picture.height), layer.rect, layer.fit);
                     ready[index] = Some((key, shaped(picture, placement)?, placement.at));
@@ -1062,6 +1058,8 @@ fn encode_parallel(
 ) -> Result<Vec<Segment>> {
     let tracker = crate::progress::Tracker::new(frames as u64, "frames");
     let tracker = &tracker;
+    let stop = AtomicBool::new(false);
+    let stop = &stop;
     std::thread::scope(|scope| {
         let workers: Vec<_> = pieces
             .iter()
@@ -1082,6 +1080,7 @@ fn encode_parallel(
                         });
                         let segment = h264::encode_pictures(
                             &mut || match rx.recv() {
+                                _ if stop.load(Ordering::Relaxed) => Ok(None),
                                 Ok(Ok(item)) => {
                                     tracker.advance(1)?;
                                     Ok(Some(item))
@@ -1094,19 +1093,23 @@ fn encode_parallel(
                             &Ok,
                         );
                         drop(rx);
+                        if segment.is_err() {
+                            stop.store(true, Ordering::Relaxed);
+                        }
                         segment
                     })
                 })
             })
             .collect();
-        workers
+        let results: Vec<Result<Segment>> = workers
             .into_iter()
             .map(|worker| {
                 worker
                     .join()
                     .map_err(|_| anyhow!("a render worker stopped unexpectedly"))?
             })
-            .collect()
+            .collect();
+        results.into_iter().collect()
     })
 }
 
@@ -1228,9 +1231,11 @@ fn render_video(args: &Args, timeline: &Timeline) -> Result<Output> {
     check_output_ext(args, &["mp4", "mov"])?;
     let codec = VideoCodec::from_args(args)?;
     let ext = args
-        .opt_path("output")
-        .and_then(|path| {
-            path.extension()
+        .opt_str("output")
+        .filter(|raw| !raw.ends_with('/') && !raw.ends_with('\\') && !Path::new(raw).is_dir())
+        .and_then(|raw| {
+            Path::new(raw)
+                .extension()
                 .map(|ext| ext.to_string_lossy().to_ascii_lowercase())
         })
         .filter(|ext| ext == "mov" || ext == "mp4")
@@ -1273,6 +1278,8 @@ fn render_video(args: &Args, timeline: &Timeline) -> Result<Output> {
         hardware: codec == VideoCodec::H264
             && h264::hardware(speed, timeline.width, timeline.height),
         codec,
+        depth: 8,
+        signal: h264::BT709,
     };
     let frames: Vec<u64> = (first..last).collect();
     let least = (settings.fps * 2.0).ceil() as usize;
@@ -1299,7 +1306,7 @@ fn render_video(args: &Args, timeline: &Timeline) -> Result<Output> {
             "frames": last - first,
             "start_frame": first,
             "duration": seconds(length),
-            "video_codec": codec.name(),
+            "video_codec": codec.name(8),
             "video_encoder": if codec != VideoCodec::H264 { "videotoolbox" } else if settings.hardware { "hardware" } else { "software" },
             "segments": segments.len(),
             "container": ext,

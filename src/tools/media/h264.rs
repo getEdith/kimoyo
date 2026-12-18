@@ -2796,7 +2796,7 @@ pub fn video_trak(
     )
 }
 
-const BT709: Signal = Signal {
+pub const BT709: Signal = Signal {
     primaries: 1,
     transfer: 1,
     matrix: 1,

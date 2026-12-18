@@ -118,6 +118,7 @@ Sound clips play on top of the clips' own sound and are mixed to 48 kHz stereo.
 | `frames` | `frame-NNNNNN.png` in the `output` folder | `frames` lists the frame numbers |
 | `audio` | `.wav` (24-bit) or `.m4a` (AAC) | `start_frame`/`end_frame` a range |
 
+Pictures are composited in 8-bit 4:2:0, so a 10-bit source renders as 8-bit.
 Video renders split the frames into segments that render and encode in
 parallel, as many as the cores and a quarter of the memory allow, and join
 them into one track. The result reports the frame count, the exact frame rate,

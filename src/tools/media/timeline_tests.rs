@@ -619,3 +619,33 @@ fn segments_split_frames_and_count_overlapping_video_layers() {
     assert_eq!(overlap(&[&a]), 1);
     assert_eq!(overlap(&[]), 1);
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+fn prores_goes_into_a_mov_inside_a_folder_named_like_a_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let red = picture(&dir.path().join("red.png"), 64, 48, [220, 30, 30]);
+    let folder = dir.path().join("renders.mp4");
+    std::fs::create_dir(&folder).unwrap();
+    let report = ok(
+        "timeline-render",
+        json!({
+            "plan": {
+                "version": 1,
+                "canvas": { "width": 64, "height": 48, "fps": { "num": 25, "den": 1 } },
+                "sources": [{ "id": "red", "path": red, "kind": "image" }],
+                "clips": [{ "source": "red", "start": 0, "end": 10 }],
+            },
+            "codec": "prores",
+            "output": format!("{}/", folder.display()),
+        }),
+    );
+    assert_eq!(report.data["container"], json!("mov"));
+    let written = Path::new(report.data["files"][0]["path"].as_str().unwrap());
+    assert_eq!(written.extension().unwrap(), "mov");
+    assert!(
+        written.parent().unwrap().ends_with("renders.mp4"),
+        "{}",
+        written.display()
+    );
+}
