@@ -68,6 +68,8 @@ mod mpeg_frames;
 mod mpeg_movie;
 mod mpegps;
 mod mpegts;
+#[cfg(test)]
+mod multichannel_tests;
 mod mux;
 mod ogg_movie;
 #[cfg(test)]
