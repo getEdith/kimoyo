@@ -1,6 +1,6 @@
 # Kimoyo
 
-> 466 local tools (plus 1068 aliases) for images, PDFs, audio, video containers, data, text, encoding, hashing, keys, colors, QR codes and calculators in one native binary, with a built-in MCP server.
+> 467 local tools (plus 1071 aliases) for images, PDFs, audio, video containers, data, text, encoding, hashing, keys, colors, QR codes and calculators in one native binary, with a built-in MCP server.
 
 Install with `npm i -g kimoyo` or `curl -fsSL https://kimoyo.pulkit.page/install.sh | sh`. Run `kimoyo <tool> --help`, `kimoyo describe <tool> --json` for the JSON Schema, and `kimoyo mcp install` to connect Claude Code, Codex, Cursor, VS Code, Windsurf and Gemini CLI. Over MCP the default tools are search_tools, describe_tool and run_tool; `kimoyo mcp --tools all` exposes every tool directly.
 
@@ -113,6 +113,7 @@ Install with `npm i -g kimoyo` or `curl -fsSL https://kimoyo.pulkit.page/install
 - `audio-joiner`: Join several audio files into one, with gaps or crossfades, resampling to a common rate
 - `audio-loop`: Repeat audio a number of times or until it fills a length, with optional gaps
 - `audio-mix`: Mix several audio files on top of each other, with a gain and start time for each
+- `audio-peaks`: Measure waveform peak data of an audio file: the min, max and optionally RMS of every bin, mixed or per channel, as JSON or a little-endian f32 or i16 file, with sample-exact bins for drawing timelines
 - `audio-pitch`: Shift the pitch of audio by semitones while keeping its length
 - `audio-silence-detect`: Find the silent stretches of a recording and report where each starts and ends
 - `audio-spectrogram`: Render a spectrogram PNG and find the dominant frequency and its musical note

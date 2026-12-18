@@ -1,6 +1,6 @@
 # Audio and video
 
-60 tools.
+61 tools.
 
 - [`audio-bpm`](#audio-bpm): Estimate the tempo of music in beats per minute
 - [`audio-channels`](#audio-channels): Mix to mono, duplicate to stereo, swap left and right, or extract one channel
@@ -12,6 +12,7 @@
 - [`audio-joiner`](#audio-joiner): Join several audio files into one, with gaps or crossfades, resampling to a common rate
 - [`audio-loop`](#audio-loop): Repeat audio a number of times or until it fills a length, with optional gaps
 - [`audio-mix`](#audio-mix): Mix several audio files on top of each other, with a gain and start time for each
+- [`audio-peaks`](#audio-peaks): Measure waveform peak data of an audio file: the min, max and optionally RMS of every bin, mixed or per channel, as JSON or a little-endian f32 or i16 file, with sample-exact bins for drawing timelines
 - [`audio-pitch`](#audio-pitch): Shift the pitch of audio by semitones while keeping its length
 - [`audio-silence-detect`](#audio-silence-detect): Find the silent stretches of a recording and report where each starts and ends
 - [`audio-spectrogram`](#audio-spectrogram): Render a spectrogram PNG and find the dominant frequency and its musical note
@@ -561,6 +562,55 @@ Over MCP (`run_tool`):
 Writes files.
 
 Aliases: `audio-overlay`, `mix-audio`, `add-background-music`.
+
+## audio-peaks
+
+Measure waveform peak data of an audio file: the min, max and optionally RMS of every bin, mixed or per channel, as JSON or a little-endian f32 or i16 file, with sample-exact bins for drawing timelines
+
+Peaks of the whole file in 200 bins:
+
+```bash
+kimoyo audio-peaks voice.wav --bins 200
+```
+
+100 bins per second per channel with RMS, saved as JSON:
+
+```bash
+kimoyo audio-peaks voice.wav --per-second 100 --channels separate --rms -o out/peaks.json
+```
+
+Binary f32 peaks for a timeline:
+
+```bash
+kimoyo audio-peaks intro.wav --per-second 50 --format f32 -o out/peaks.f32
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "audio-peaks",
+  "arguments": {
+    "input": "voice.wav",
+    "bins": 200
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `input` | path to an existing file | yes |  | Audio file: WAV, MP3, M4A/AAC, ALAC, FLAC, Ogg Vorbis, Opus, WavPack, Monkey's Audio, TTA, AC-3, E-AC-3, DTS, AMR-NB, AIFF/AIFF-C, CAF, MKV/WebM audio, or the audio track of an MP4/MOV/3GP/AVI video |
+| `bins` | integer, 1 to 10000000 | no |  | Number of bins covering the whole file; 2000 when neither `bins` nor `per_second` is given |
+| `per_second` | number, 0.01 to 192000 | no |  | Bins per second of audio, for example 100; bin i covers frames floor(i\*rate/per\_second) up to floor((i+1)\*rate/per\_second); not with `bins` |
+| `channels` | one of: mixed, separate | no | `mixed` | One mixed lane that averages the channels, or one lane per channel |
+| `rms` | boolean | no | `false` | Also measure the RMS of every bin |
+| `format` | one of: json, f32, i16 | no | `json` | json returns the peaks inline or writes them as JSON; f32 and i16 write a little-endian binary file |
+| `output` | output path | no |  | Output file (.json, or .f32, .i16, .bin or .raw for the binary formats), or a folder; required for f32 and i16, and without it JSON is returned inline |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
+
+Writes files.
+
+Aliases: `waveform-data`, `audio-envelope`, `waveform-peaks`.
 
 ## audio-pitch
 

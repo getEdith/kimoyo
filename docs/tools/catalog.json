@@ -1334,6 +1334,20 @@
       ]
     },
     {
+      "name": "audio-peaks",
+      "category": "media",
+      "summary": "Measure waveform peak data of an audio file: the min, max and optionally RMS of every bin, mixed or per channel, as JSON or a little-endian f32 or i16 file, with sample-exact bins for drawing timelines",
+      "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
+      "aliases": [
+        "waveform-data",
+        "audio-envelope",
+        "waveform-peaks"
+      ]
+    },
+    {
       "name": "audio-pitch",
       "category": "media",
       "summary": "Shift the pitch of audio by semitones while keeping its length",
