@@ -22,6 +22,10 @@ for attempt in 1 2 3; do
   if "$@" 2>&1 | tee "$log"; then
     exit 0
   fi
+  if grep -qiE 'previously staged|staged version' "$log"; then
+    echo "::error::the registry is holding a staged version for maintainer approval; approve it (npm stage list, then npm stage approve) or reject it, then rerun this job"
+    exit 1
+  fi
   if grep -qiE "$already" "$log"; then
     echo "the registry already has this version"
     exit 0
