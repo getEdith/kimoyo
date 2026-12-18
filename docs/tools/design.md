@@ -786,6 +786,12 @@ With a specimen image:
 kimoyo font-inspector Geist-Regular.ttf --sample 'Sphinx of black quartz, judge my vow' -o out/specimen.png
 ```
 
+Specimen as a raw QOI image:
+
+```bash
+kimoyo font-inspector Geist-Regular.ttf -o out/specimen.qoi
+```
+
 Over MCP (`run_tool`):
 
 ```json
@@ -801,9 +807,9 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `input` | path to an existing file | yes |  | Font file (TTF, OTF, TTC or OTC) |
 | `index` | integer, 0 to 255 | no | `0` | Face index inside a collection |
-| `preview` | boolean | no | `false` | Also write a PNG specimen of the font |
+| `preview` | boolean | no | `false` | Also write a specimen image of the font (PNG unless `output` ends in .qoi, .ppm or .ff) |
 | `sample` | text, 1 to 200 characters | no | `The quick brown fox jumps over the lazy dog` | Sample sentence for the specimen |
-| `output` | output path | no |  | Specimen image file (implies preview) |
+| `output` | output path | no |  | Specimen image file (.png, or raw .qoi, .ppm or .ff); implies preview |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.

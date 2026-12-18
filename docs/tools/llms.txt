@@ -84,14 +84,14 @@ Install with `npm i -g kimoyo` or `curl -fsSL https://kimoyo.pulkit.page/install
 - `pdf-resize`: Change the paper size (A3, A4, A5, Letter, Legal, Tabloid), scaling content to fit
 - `pdf-reverse`: Reverse the page order
 - `pdf-rotate`: Rotate pages by 90, 180 or 270 degrees
-- `pdf-screenshot`: Render a region of a page to an image; coordinates start at the top-left corner
+- `pdf-screenshot`: Render a region of a page to a PNG, JPG, WebP, QOI, PNM or farbfeld image; coordinates start at the top-left corner
 - `pdf-search`: Find text in a PDF and list every match with its page and line
 - `pdf-sign`: Place a signature image and/or typed signature on pages (a visual signature, not a digital certificate)
 - `pdf-size-analyzer`: Break down what takes up space in a PDF: images, fonts, page content, metadata
 - `pdf-split`: Split a PDF into several files by page ranges, every page or every N pages
 - `pdf-structure`: Show the internal structure: object types, streams and filters, page tree, xref and revisions
 - `pdf-to-html`: Convert a PDF's text to a clean HTML page with headings and paragraphs
-- `pdf-to-image`: Render pages to PNG, JPG or WebP images at a chosen DPI
+- `pdf-to-image`: Render pages to PNG, JPG, WebP, QOI, PNM or farbfeld images at a chosen DPI
 - `pdf-to-markdown`: Convert a PDF's text to Markdown, turning large lines into headings and bullets into lists
 - `pdf-to-text`: Extract the text of a PDF, page by page
 - `pdf-unlock`: Remove the password and restrictions from a PDF you can open
@@ -124,7 +124,7 @@ Install with `npm i -g kimoyo` or `curl -fsSL https://kimoyo.pulkit.page/install
 - `audio-to-video`: Turn an audio file into an MP4 video with a still picture or a moving waveform
 - `audio-trimmer`: Cut a section out of an audio file by start and end time, with optional fades
 - `audio-volume`: Make audio louder or quieter by a gain in dB, with optional fades
-- `audio-waveform`: Render a waveform image (PNG or SVG) of an audio file
+- `audio-waveform`: Render a waveform image (PNG, SVG, QOI, PNM or farbfeld) of an audio file
 - `binaural-beats`: Generate stereo binaural beats: slightly different tones in each ear
 - `dtmf-generator`: Generate telephone keypad (DTMF) tones for a number; a comma is a half-second pause
 - `extract-audio`: Extract the audio from an MP4, MOV, MKV, WebM or AVI video as WAV, FLAC, AIFF, MP3, AAC (M4A), Opus or Ogg Vorbis, copying the original stream when it already has that codec
@@ -146,7 +146,7 @@ Install with `npm i -g kimoyo` or `curl -fsSL https://kimoyo.pulkit.page/install
 - `video-denoise`: Clean up grain and sensor noise in a video with a spatial and temporal denoiser that keeps edges, and re-encode it as H.264
 - `video-fade`: Fade a video's picture in from black and out to black, fade its sound in and out at the sound's own ends, and re-encode it as H.264
 - `video-fps`: Change a video's frame rate by repeating or dropping frames, keeping its length and sound
-- `video-frames`: Save frames of a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263, Theora, Apple Animation, PNG, Ut Video, Cinepak, Microsoft Video 1 or Microsoft RLE) as PNG, JPEG or WebP images: every N seconds, at given times, or every Nth frame
+- `video-frames`: Save frames of a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263, Theora, Apple Animation, PNG, Ut Video, Cinepak, Microsoft Video 1 or Microsoft RLE) as PNG, JPEG, WebP, QOI, PNM or farbfeld images: every N seconds, at given times, or every Nth frame
 - `video-inspector`: Show a video's (MP4, MOV, MKV, WebM, AVI, MPEG-TS, MPEG-PS) duration, tracks, codecs, resolution, frame rate (also as a fraction), bitrate, rotation, creation time, pixel format, bit depth, chroma subsampling, colour primaries, transfer, matrix, range and HDR; audio-only files are read from their headers without decoding
 - `video-loop`: Repeat a video several times end to end, losslessly into MP4 or MOV
 - `video-mux`: Put one file's picture and another file's sound together without re-encoding either: every packet, its timing, the encoder delay and the end padding are copied as they are

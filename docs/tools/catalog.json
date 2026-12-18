@@ -971,7 +971,7 @@
     {
       "name": "pdf-screenshot",
       "category": "pdf",
-      "summary": "Render a region of a page to an image; coordinates start at the top-left corner",
+      "summary": "Render a region of a page to a PNG, JPG, WebP, QOI, PNM or farbfeld image; coordinates start at the top-left corner",
       "writesFiles": true,
       "terminal": false,
       "device": false,
@@ -1052,7 +1052,7 @@
     {
       "name": "pdf-to-image",
       "category": "pdf",
-      "summary": "Render pages to PNG, JPG or WebP images at a chosen DPI",
+      "summary": "Render pages to PNG, JPG, WebP, QOI, PNM or farbfeld images at a chosen DPI",
       "writesFiles": true,
       "terminal": false,
       "device": false,
@@ -1491,7 +1491,7 @@
     {
       "name": "audio-waveform",
       "category": "media",
-      "summary": "Render a waveform image (PNG or SVG) of an audio file",
+      "summary": "Render a waveform image (PNG, SVG, QOI, PNM or farbfeld) of an audio file",
       "writesFiles": true,
       "terminal": false,
       "device": false,
@@ -1802,7 +1802,7 @@
     {
       "name": "video-frames",
       "category": "media",
-      "summary": "Save frames of a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263, Theora, Apple Animation, PNG, Ut Video, Cinepak, Microsoft Video 1 or Microsoft RLE) as PNG, JPEG or WebP images: every N seconds, at given times, or every Nth frame",
+      "summary": "Save frames of a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263, Theora, Apple Animation, PNG, Ut Video, Cinepak, Microsoft Video 1 or Microsoft RLE) as PNG, JPEG, WebP, QOI, PNM or farbfeld images: every N seconds, at given times, or every Nth frame",
       "writesFiles": true,
       "terminal": false,
       "device": false,
