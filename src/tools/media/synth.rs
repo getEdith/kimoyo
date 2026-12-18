@@ -305,6 +305,7 @@ pub fn movie(
         moov_start: None,
         container: Some(container),
         fragmented: false,
+        warnings: Vec::new(),
     }
 }
 
