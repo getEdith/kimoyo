@@ -130,6 +130,13 @@ impl Image {
             Self::Wide(picture) => (picture.width, picture.height),
         }
     }
+    pub fn into_wide(self, depth: u8, subsampling: Subsampling) -> WidePicture {
+        match self {
+            Self::Eight(picture) => WidePicture::from_8bit(picture, depth),
+            Self::Wide(picture) => picture.deepened(depth),
+        }
+        .resampled(subsampling)
+    }
 }
 
 pub type Images = Vec<(Image, usize)>;

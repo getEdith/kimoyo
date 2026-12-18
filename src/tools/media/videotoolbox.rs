@@ -1,7 +1,7 @@
 #![allow(unsafe_code)]
 
 use std::collections::VecDeque;
-use std::ffi::c_void;
+use std::ffi::{c_int, c_void};
 use std::fs::{self, File};
 use std::io::{BufWriter, Write as _};
 use std::path::Path;
@@ -19,12 +19,18 @@ use objc2_core_media::{
     kCMVideoCodecType_AppleProRes4444, kCMVideoCodecType_H264, kCMVideoCodecType_HEVC,
 };
 use objc2_core_video::{
-    CVAttachmentMode, CVPixelBufferCreate, CVPixelBufferGetBaseAddressOfPlane,
-    CVPixelBufferGetBytesPerRowOfPlane, CVPixelBufferLockBaseAddress, CVPixelBufferLockFlags,
-    CVPixelBufferUnlockBaseAddress, kCVImageBufferColorPrimaries_ITU_R_709_2,
-    kCVImageBufferColorPrimariesKey, kCVImageBufferTransferFunction_ITU_R_709_2,
-    kCVImageBufferTransferFunctionKey, kCVImageBufferYCbCrMatrix_ITU_R_709_2,
+    CVAttachmentMode, CVColorPrimariesGetStringForIntegerCodePoint, CVPixelBufferCreate,
+    CVPixelBufferGetBaseAddressOfPlane, CVPixelBufferGetBytesPerRowOfPlane,
+    CVPixelBufferLockBaseAddress, CVPixelBufferLockFlags, CVPixelBufferUnlockBaseAddress,
+    CVTransferFunctionGetStringForIntegerCodePoint, CVYCbCrMatrixGetStringForIntegerCodePoint,
+    kCVImageBufferColorPrimariesKey, kCVImageBufferTransferFunctionKey,
     kCVImageBufferYCbCrMatrixKey, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+    kCVPixelFormatType_420YpCbCr10BiPlanarFullRange,
+    kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange,
+    kCVPixelFormatType_422YpCbCr10BiPlanarFullRange,
+    kCVPixelFormatType_422YpCbCr10BiPlanarVideoRange,
+    kCVPixelFormatType_444YpCbCr10BiPlanarFullRange,
+    kCVPixelFormatType_444YpCbCr10BiPlanarVideoRange,
 };
 use objc2_video_toolbox::{
     VTCompressionSession, VTEncodeInfoFlags, VTSessionSetProperty,
@@ -34,11 +40,14 @@ use objc2_video_toolbox::{
     kVTCompressionPropertyKey_Quality, kVTCompressionPropertyKey_RealTime,
     kVTCompressionPropertyKey_TransferFunction, kVTCompressionPropertyKey_YCbCrMatrix,
     kVTProfileLevel_H264_High_AutoLevel, kVTProfileLevel_HEVC_Main_AutoLevel,
+    kVTProfileLevel_HEVC_Main10_AutoLevel,
     kVTVideoEncoderSpecification_RequireHardwareAcceleratedVideoEncoder,
 };
 
-use super::h264::{GOP_SECONDS, Picture, Segment, Settings, encoded_size};
+use super::h264::{GOP_SECONDS, Picture, Segment, Settings, Signal, encoded_size};
 use super::out_codec::{Codec, ProRes};
+use super::wide_ops::Planar as _;
+use super::wide_picture::{Subsampling, WidePicture};
 
 struct Sink {
     codec: Codec,
@@ -74,11 +83,139 @@ const fn codec_type(codec: Codec) -> CMVideoCodecType {
     }
 }
 
+pub(super) const UNTAGGED: Signal = Signal {
+    primaries: 2,
+    transfer: 2,
+    matrix: 2,
+    full_range: false,
+};
+
+type Tag = (&'static CFString, &'static CFString, CFRetained<CFString>);
+
+fn code(value: u8) -> c_int {
+    if value == 2 { 1 } else { c_int::from(value) }
+}
+
+fn tags(signal: Signal) -> Vec<Tag> {
+    let mut tags = Vec::new();
+    if let Some(name) = CVColorPrimariesGetStringForIntegerCodePoint(code(signal.primaries)) {
+        tags.push((
+            unsafe { kVTCompressionPropertyKey_ColorPrimaries },
+            unsafe { kCVImageBufferColorPrimariesKey },
+            name,
+        ));
+    }
+    if let Some(name) = CVTransferFunctionGetStringForIntegerCodePoint(code(signal.transfer)) {
+        tags.push((
+            unsafe { kVTCompressionPropertyKey_TransferFunction },
+            unsafe { kCVImageBufferTransferFunctionKey },
+            name,
+        ));
+    }
+    if let Some(name) = CVYCbCrMatrixGetStringForIntegerCodePoint(code(signal.matrix)) {
+        tags.push((
+            unsafe { kVTCompressionPropertyKey_YCbCrMatrix },
+            unsafe { kCVImageBufferYCbCrMatrixKey },
+            name,
+        ));
+    }
+    tags
+}
+
+fn pixel_format(settings: &Settings) -> Result<u32> {
+    let full = settings.signal.full_range;
+    match (settings.depth, settings.codec.subsampling()) {
+        (8, _) => Ok(kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange),
+        (10, _) if settings.codec == Codec::H264 => {
+            Err(anyhow!("VideoToolbox writes H.264 at 8 bits only"))
+        }
+        (10, Subsampling::Yuv420) if full => Ok(kCVPixelFormatType_420YpCbCr10BiPlanarFullRange),
+        (10, Subsampling::Yuv420) => Ok(kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange),
+        (10, Subsampling::Yuv422) if full => Ok(kCVPixelFormatType_422YpCbCr10BiPlanarFullRange),
+        (10, Subsampling::Yuv422) => Ok(kCVPixelFormatType_422YpCbCr10BiPlanarVideoRange),
+        (10, Subsampling::Yuv444) if full => Ok(kCVPixelFormatType_444YpCbCr10BiPlanarFullRange),
+        (10, Subsampling::Yuv444) => Ok(kCVPixelFormatType_444YpCbCr10BiPlanarVideoRange),
+        (depth, _) => Err(anyhow!(
+            "internal error: VideoToolbox was asked for {depth}-bit video"
+        )),
+    }
+}
+
+trait Raster {
+    unsafe fn fill(&self, size: (usize, usize), luma: (*mut u8, usize), chroma: (*mut u8, usize));
+}
+
+impl Raster for Picture {
+    unsafe fn fill(
+        &self,
+        (width, height): (usize, usize),
+        (luma, luma_stride): (*mut u8, usize),
+        (chroma, chroma_stride): (*mut u8, usize),
+    ) {
+        for (row, source) in self.y.chunks_exact(width).take(height).enumerate() {
+            let target =
+                unsafe { std::slice::from_raw_parts_mut(luma.add(row * luma_stride), width) };
+            target.copy_from_slice(source);
+        }
+        let half = width / 2;
+        for (row, (u, v)) in self
+            .u
+            .chunks_exact(half)
+            .zip(self.v.chunks_exact(half))
+            .take(height / 2)
+            .enumerate()
+        {
+            let target =
+                unsafe { std::slice::from_raw_parts_mut(chroma.add(row * chroma_stride), width) };
+            for ((pair, &u), &v) in target.as_chunks_mut::<2>().0.iter_mut().zip(u).zip(v) {
+                pair[0] = u;
+                pair[1] = v;
+            }
+        }
+    }
+}
+
+impl Raster for WidePicture {
+    unsafe fn fill(
+        &self,
+        (width, height): (usize, usize),
+        (luma, luma_stride): (*mut u8, usize),
+        (chroma, chroma_stride): (*mut u8, usize),
+    ) {
+        let shift = 16 - u32::from(self.depth);
+        for (row, source) in self.y.chunks_exact(width).take(height).enumerate() {
+            let target =
+                unsafe { std::slice::from_raw_parts_mut(luma.add(row * luma_stride), width * 2) };
+            for (pair, &sample) in target.as_chunks_mut::<2>().0.iter_mut().zip(source) {
+                *pair = (sample << shift).to_le_bytes();
+            }
+        }
+        let (chroma_width, chroma_height) = self.subsampling.chroma(width, height);
+        for (row, (u, v)) in self
+            .u
+            .chunks_exact(chroma_width)
+            .zip(self.v.chunks_exact(chroma_width))
+            .take(chroma_height)
+            .enumerate()
+        {
+            let target = unsafe {
+                std::slice::from_raw_parts_mut(chroma.add(row * chroma_stride), chroma_width * 4)
+            };
+            for ((quad, &u), &v) in target.as_chunks_mut::<4>().0.iter_mut().zip(u).zip(v) {
+                let ([u0, u1], [v0, v1]) = ((u << shift).to_le_bytes(), (v << shift).to_le_bytes());
+                *quad = [u0, u1, v0, v1];
+            }
+        }
+    }
+}
+
 struct Session {
     compressor: CFRetained<VTCompressionSession>,
     sink: Box<Mutex<Sink>>,
     width: usize,
     height: usize,
+    format: u32,
+    tags: Vec<Tag>,
     timescale: i32,
     ticks: f64,
     frame: i64,
@@ -110,6 +247,8 @@ pub fn available(width: usize, height: usize) -> bool {
         fps: 30.0,
         hardware: true,
         codec: Codec::H264,
+        depth: 8,
+        signal: UNTAGGED,
     };
     Session::open(&settings).is_ok()
 }
@@ -125,6 +264,8 @@ pub fn support(codec: Codec, width: usize, height: usize) -> Result<()> {
         fps: 30.0,
         hardware: false,
         codec,
+        depth: 8,
+        signal: UNTAGGED,
     };
     Session::open(&settings).map(drop)
 }
@@ -243,6 +384,7 @@ impl Session {
     fn open(settings: &Settings) -> Result<Self> {
         let (width, height) = encoded_size(settings.width, settings.height);
         let codec = settings.codec;
+        let format = pixel_format(settings)?;
         let sink = Box::new(Mutex::new(Sink::new(codec)));
         let require: &CFType = CFBoolean::new(true);
         let specification = (codec == Codec::H264).then(|| {
@@ -276,6 +418,8 @@ impl Session {
             sink,
             width,
             height,
+            format,
+            tags: tags(settings.signal),
             timescale: 90_000,
             ticks: 90_000.0 / fps,
             frame: 0,
@@ -283,19 +427,7 @@ impl Session {
         if !codec.is_prores() {
             session.configure_rate(settings, fps)?;
         }
-        for (key, value) in [
-            (
-                unsafe { kVTCompressionPropertyKey_ColorPrimaries },
-                unsafe { kCVImageBufferColorPrimaries_ITU_R_709_2 },
-            ),
-            (
-                unsafe { kVTCompressionPropertyKey_TransferFunction },
-                unsafe { kCVImageBufferTransferFunction_ITU_R_709_2 },
-            ),
-            (unsafe { kVTCompressionPropertyKey_YCbCrMatrix }, unsafe {
-                kCVImageBufferYCbCrMatrix_ITU_R_709_2
-            }),
-        ] {
+        for (key, _, value) in &session.tags {
             session.set(key, value)?;
         }
         check(
@@ -315,7 +447,9 @@ impl Session {
             unsafe { kVTCompressionPropertyKey_AllowFrameReordering },
             CFBoolean::new(false),
         )?;
-        let profile = if settings.codec == Codec::Hevc {
+        let profile = if settings.codec == Codec::Hevc && settings.depth > 8 {
+            unsafe { kVTProfileLevel_HEVC_Main10_AutoLevel }
+        } else if settings.codec == Codec::Hevc {
             unsafe { kVTProfileLevel_HEVC_Main_AutoLevel }
         } else {
             unsafe { kVTProfileLevel_H264_High_AutoLevel }
@@ -348,14 +482,14 @@ impl Session {
         check(status, "accept its settings")
     }
 
-    fn push(&mut self, picture: &Picture) -> Result<()> {
+    fn push(&mut self, picture: &impl Raster) -> Result<()> {
         let mut raw = ptr::null_mut();
         let status = unsafe {
             CVPixelBufferCreate(
                 None,
                 self.width,
                 self.height,
-                kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+                self.format,
                 None,
                 NonNull::from(&mut raw),
             )
@@ -375,43 +509,19 @@ impl Session {
         let chroma_stride = CVPixelBufferGetBytesPerRowOfPlane(&buffer, 1);
         let filled = !luma.is_null() && !chroma.is_null();
         if filled {
-            for (row, source) in picture.y.chunks_exact(width).take(height).enumerate() {
-                let target =
-                    unsafe { std::slice::from_raw_parts_mut(luma.add(row * luma_stride), width) };
-                target.copy_from_slice(source);
-            }
-            let half = width / 2;
-            for (row, (u, v)) in picture
-                .u
-                .chunks_exact(half)
-                .zip(picture.v.chunks_exact(half))
-                .take(height / 2)
-                .enumerate()
-            {
-                let target = unsafe {
-                    std::slice::from_raw_parts_mut(chroma.add(row * chroma_stride), width)
-                };
-                for ((pair, &u), &v) in target.as_chunks_mut::<2>().0.iter_mut().zip(u).zip(v) {
-                    pair[0] = u;
-                    pair[1] = v;
-                }
+            unsafe {
+                picture.fill(
+                    (width, height),
+                    (luma, luma_stride),
+                    (chroma, chroma_stride),
+                );
             }
         }
         unsafe { CVPixelBufferUnlockBaseAddress(&buffer, CVPixelBufferLockFlags::empty()) };
         if !filled {
             return Err(anyhow!("the hardware encoder gave a frame with no memory"));
         }
-        for (key, value) in [
-            (unsafe { kCVImageBufferColorPrimariesKey }, unsafe {
-                kCVImageBufferColorPrimaries_ITU_R_709_2
-            }),
-            (unsafe { kCVImageBufferTransferFunctionKey }, unsafe {
-                kCVImageBufferTransferFunction_ITU_R_709_2
-            }),
-            (unsafe { kCVImageBufferYCbCrMatrixKey }, unsafe {
-                kCVImageBufferYCbCrMatrix_ITU_R_709_2
-            }),
-        ] {
+        for (_, key, value) in &self.tags {
             unsafe { buffer.set_attachment(key, value, CVAttachmentMode::ShouldPropagate) };
         }
         let time = unsafe {
@@ -527,6 +637,27 @@ pub fn encode_pictures(
     part: &Path,
     shape: &(dyn Fn(Picture) -> Result<Picture> + Sync),
 ) -> Result<Segment> {
+    encode(next, settings, part, &|picture, (width, height)| {
+        shape(picture)?.scaled(width, height)
+    })
+}
+
+pub fn encode_wide(
+    next: &mut dyn FnMut() -> Result<Option<(usize, WidePicture)>>,
+    settings: &Settings,
+    part: &Path,
+) -> Result<Segment> {
+    encode(next, settings, part, &|picture, (width, height)| {
+        picture.scaled(width, height)
+    })
+}
+
+fn encode<P: Raster>(
+    next: &mut dyn FnMut() -> Result<Option<(usize, P)>>,
+    settings: &Settings,
+    part: &Path,
+    prepare: &dyn Fn(P, (usize, usize)) -> Result<P>,
+) -> Result<Segment> {
     let mut session = Session::open(settings)?;
     let (width, height) = (session.width, session.height);
     if let Some(parent) = part
@@ -550,7 +681,7 @@ pub fn encode_pictures(
     };
     let mut pending = VecDeque::new();
     while let Some((index, picture)) = next()? {
-        let picture = shape(picture)?.scaled(width, height)?;
+        let picture = prepare(picture, (width, height))?;
         pending.push_back(index);
         session.push(&picture)?;
         write_frames(session.take()?, &mut pending, &mut segment, &mut out)?;

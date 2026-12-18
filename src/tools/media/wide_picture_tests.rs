@@ -140,19 +140,22 @@ fn eight_bit_sources_stay_8_bit_when_full_depth_is_asked_for() {
     }
 }
 
-fn av1_10bit(width: usize, height: usize, count: usize) -> Vec<Vec<u8>> {
+pub(super) type Planes10 = [Vec<u16>; 3];
+
+pub(super) fn av1_10bit_stream(
+    (width, height): (usize, usize),
+    (colour, pixel_range): (ColorDescription, PixelRange),
+    frames: &[Planes10],
+) -> (Vec<Vec<u8>>, Vec<u8>) {
     let config = EncoderConfig {
         width,
         height,
         bit_depth: 10,
         chroma_sampling: ChromaSampling::Cs420,
-        pixel_range: PixelRange::Full,
-        color_description: Some(ColorDescription {
-            color_primaries: ColorPrimaries::BT2020,
-            transfer_characteristics: TransferCharacteristics::SMPTE2084,
-            matrix_coefficients: MatrixCoefficients::BT2020NCL,
-        }),
+        pixel_range,
+        color_description: Some(colour),
         quantizer: 20,
+        low_latency: true,
         speed_settings: SpeedSettings::from_preset(10),
         ..EncoderConfig::default()
     };
@@ -161,28 +164,13 @@ fn av1_10bit(width: usize, height: usize, count: usize) -> Vec<Vec<u8>> {
         .with_threads(1)
         .new_context()
         .unwrap();
-    let ramp = |width: usize, height: usize, offset: usize| -> Vec<u8> {
-        (0..width * height)
-            .flat_map(|at| {
-                let value = ((at * 1021 / (width * height)) + offset * 37) % 1024;
-                (value as u16).to_le_bytes()
-            })
-            .collect()
-    };
-    for index in 0..count {
+    let raw =
+        |plane: &[u16]| -> Vec<u8> { plane.iter().flat_map(|value| value.to_le_bytes()).collect() };
+    for [y, u, v] in frames {
         let mut frame = encoder.new_frame();
-        let (chroma_width, chroma_height) = (width / 2, height / 2);
-        frame.planes[0].copy_from_raw_u8(&ramp(width, height, index), width * 2, 2);
-        frame.planes[1].copy_from_raw_u8(
-            &ramp(chroma_width, chroma_height, index + 3),
-            chroma_width * 2,
-            2,
-        );
-        frame.planes[2].copy_from_raw_u8(
-            &ramp(chroma_width, chroma_height, index + 7),
-            chroma_width * 2,
-            2,
-        );
+        frame.planes[0].copy_from_raw_u8(&raw(y), width * 2, 2);
+        frame.planes[1].copy_from_raw_u8(&raw(u), width, 2);
+        frame.planes[2].copy_from_raw_u8(&raw(v), width, 2);
         encoder.send_frame(frame).unwrap();
     }
     encoder.flush();
@@ -195,7 +183,31 @@ fn av1_10bit(width: usize, height: usize, count: usize) -> Vec<Vec<u8>> {
             Err(error) => panic!("{error}"),
         }
     }
-    packets
+    (packets, encoder.container_sequence_header())
+}
+
+fn av1_10bit(width: usize, height: usize, count: usize) -> Vec<Vec<u8>> {
+    let ramp = |width: usize, height: usize, offset: usize| -> Vec<u16> {
+        (0..width * height)
+            .map(|at| (((at * 1021 / (width * height)) + offset * 37) % 1024) as u16)
+            .collect()
+    };
+    let (chroma_width, chroma_height) = (width / 2, height / 2);
+    let frames: Vec<Planes10> = (0..count)
+        .map(|index| {
+            [
+                ramp(width, height, index),
+                ramp(chroma_width, chroma_height, index + 3),
+                ramp(chroma_width, chroma_height, index + 7),
+            ]
+        })
+        .collect();
+    let colour = ColorDescription {
+        color_primaries: ColorPrimaries::BT2020,
+        transfer_characteristics: TransferCharacteristics::SMPTE2084,
+        matrix_coefficients: MatrixCoefficients::BT2020NCL,
+    };
+    av1_10bit_stream((width, height), (colour, PixelRange::Full), &frames).0
 }
 
 type Sequence = Option<(u8, u8, u8, bool, u8)>;
