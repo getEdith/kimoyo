@@ -1237,7 +1237,10 @@ pub(super) fn overlap(layers: &[&Layer]) -> usize {
 
 fn encoder_sessions(settings: &Settings) -> usize {
     if settings.codec.is_prores() {
-        PRORES_SESSIONS
+        std::env::var("KIMOYO_PRORES_SESSIONS")
+            .ok()
+            .and_then(|raw| raw.parse().ok())
+            .unwrap_or(PRORES_SESSIONS)
     } else if settings.hardware || settings.codec != VideoCodec::H264 {
         1
     } else {

@@ -21,12 +21,15 @@ use objc2_core_media::{
     kCMVideoCodecType_AppleProRes4444, kCMVideoCodecType_H264, kCMVideoCodecType_HEVC,
 };
 use objc2_core_video::{
-    CVAttachmentMode, CVColorPrimariesGetStringForIntegerCodePoint, CVPixelBufferCreate,
+    CVAttachmentMode, CVColorPrimariesGetStringForIntegerCodePoint, CVPixelBuffer,
+    CVPixelBufferCreate, CVPixelBufferPool,
     CVPixelBufferGetBaseAddressOfPlane, CVPixelBufferGetBytesPerRowOfPlane,
     CVPixelBufferLockBaseAddress, CVPixelBufferLockFlags, CVPixelBufferUnlockBaseAddress,
     CVTransferFunctionGetStringForIntegerCodePoint, CVYCbCrMatrixGetStringForIntegerCodePoint,
     kCVImageBufferColorPrimariesKey, kCVImageBufferTransferFunctionKey,
-    kCVImageBufferYCbCrMatrixKey, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+    kCVImageBufferYCbCrMatrixKey, kCVPixelBufferHeightKey, kCVPixelBufferPixelFormatTypeKey,
+    kCVPixelBufferPoolMaximumBufferAgeKey, kCVPixelBufferPoolMinimumBufferCountKey,
+    kCVPixelBufferWidthKey, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
     kCVPixelFormatType_420YpCbCr10BiPlanarFullRange,
     kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange,
     kCVPixelFormatType_422YpCbCr10BiPlanarFullRange,
@@ -40,6 +43,7 @@ use objc2_video_toolbox::{
     kVTCompressionPropertyKey_ColorPrimaries, kVTCompressionPropertyKey_ContentLightLevelInfo,
     kVTCompressionPropertyKey_ExpectedFrameRate,
     kVTCompressionPropertyKey_MasteringDisplayColorVolume,
+    kVTCompressionPropertyKey_MaxFrameDelayCount,
     kVTCompressionPropertyKey_MaxKeyFrameInterval, kVTCompressionPropertyKey_ProfileLevel,
     kVTCompressionPropertyKey_Quality, kVTCompressionPropertyKey_RealTime,
     kVTCompressionPropertyKey_TransferFunction, kVTCompressionPropertyKey_YCbCrMatrix,
@@ -217,6 +221,7 @@ impl Raster for WidePicture {
 struct Session {
     compressor: CFRetained<VTCompressionSession>,
     sink: Box<Mutex<Sink>>,
+    pool: Option<CFRetained<CVPixelBufferPool>>,
     width: usize,
     height: usize,
     format: u32,
@@ -377,6 +382,26 @@ unsafe fn parameter_set(
     Ok(unsafe { std::slice::from_raw_parts(start, size) }.to_vec())
 }
 
+fn source_attributes(
+    format: u32,
+    width: usize,
+    height: usize,
+) -> Result<CFRetained<CFDictionary<CFString, CFType>>> {
+    let keys: [&CFString; 3] = unsafe {
+        [
+            kCVPixelBufferPixelFormatTypeKey,
+            kCVPixelBufferWidthKey,
+            kCVPixelBufferHeightKey,
+        ]
+    };
+    let values: [&CFType; 3] = [
+        &CFNumber::new_i64(i64::from(format)),
+        &CFNumber::new_i64(i64::try_from(width)?),
+        &CFNumber::new_i64(i64::try_from(height)?),
+    ];
+    Ok(CFDictionary::from_slices(&keys, &values))
+}
+
 fn check(status: i32, what: &str) -> Result<()> {
     if status == 0 {
         Ok(())
@@ -400,6 +425,9 @@ impl Session {
                 &[require],
             )
         });
+        let source = (codec.is_prores() && std::env::var_os("KIMOYO_PRORES_POOL").is_some())
+            .then(|| source_attributes(format, width, height))
+            .transpose()?;
         let mut raw: *mut VTCompressionSession = ptr::null_mut();
         let status = unsafe {
             VTCompressionSession::create(
@@ -408,7 +436,7 @@ impl Session {
                 i32::try_from(height)?,
                 codec_type(codec),
                 specification.as_deref().map(CFDictionary::as_opaque),
-                None,
+                source.as_deref().map(CFDictionary::as_opaque),
                 None,
                 Some(delivered),
                 ptr::from_ref::<Mutex<Sink>>(&sink).cast_mut().cast(),
@@ -420,9 +448,10 @@ impl Session {
             .map(|raw| unsafe { CFRetained::from_raw(raw) })
             .ok_or_else(|| anyhow!("the hardware encoder could not start"))?;
         let fps = settings.fps.clamp(1.0, 240.0);
-        let session = Self {
+        let mut session = Self {
             compressor,
             sink,
+            pool: None,
             width,
             height,
             format,
@@ -431,7 +460,9 @@ impl Session {
             ticks: 90_000.0 / fps,
             frame: 0,
         };
-        if !codec.is_prores() {
+        if codec.is_prores() {
+            session.bound_prores()?;
+        } else {
             session.configure_rate(settings, fps)?;
         }
         for (key, _, value) in &session.tags {
@@ -444,7 +475,58 @@ impl Session {
             unsafe { session.compressor.prepare_to_encode_frames() },
             "prepare to encode",
         )?;
+        if codec.is_prores() {
+            session.pool = session.source_pool()?;
+        }
         Ok(session)
+    }
+
+    fn bound_prores(&self) -> Result<()> {
+        if let Some(delay) = std::env::var("KIMOYO_PRORES_DELAY")
+            .ok()
+            .and_then(|raw| raw.parse::<i32>().ok())
+        {
+            self.set(
+                unsafe { kVTCompressionPropertyKey_MaxFrameDelayCount },
+                &CFNumber::new_i32(delay),
+            )?;
+        }
+        Ok(())
+    }
+
+    fn source_pool(&self) -> Result<Option<CFRetained<CVPixelBufferPool>>> {
+        let Some(count) = std::env::var("KIMOYO_PRORES_POOL")
+            .ok()
+            .and_then(|raw| raw.parse::<i32>().ok())
+        else {
+            return Ok(None);
+        };
+        let Some(attributes) =
+            unsafe { self.compressor.pixel_buffer_pool() }.and_then(|pool| pool.pixel_buffer_attributes())
+        else {
+            return Ok(None);
+        };
+        let keys: [&CFString; 2] = unsafe {
+            [
+                kCVPixelBufferPoolMinimumBufferCountKey,
+                kCVPixelBufferPoolMaximumBufferAgeKey,
+            ]
+        };
+        let values: [&CFType; 2] = [&CFNumber::new_i32(count), &CFNumber::new_f64(1.0)];
+        let options = CFDictionary::<CFString, CFType>::from_slices(&keys, &values);
+        let mut raw: *mut CVPixelBufferPool = ptr::null_mut();
+        check(
+            unsafe {
+                CVPixelBufferPool::create(
+                    None,
+                    Some(options.as_opaque()),
+                    Some(&attributes),
+                    NonNull::from(&mut raw),
+                )
+            },
+            "allocate a frame pool",
+        )?;
+        Ok(NonNull::new(raw).map(|raw| unsafe { CFRetained::from_raw(raw) }))
     }
 
     fn configure_rate(&self, settings: &Settings, fps: f64) -> Result<()> {
@@ -509,16 +591,21 @@ impl Session {
     }
 
     fn push(&mut self, picture: &impl Raster) -> Result<()> {
-        let mut raw = ptr::null_mut();
-        let status = unsafe {
-            CVPixelBufferCreate(
-                None,
-                self.width,
-                self.height,
-                self.format,
-                None,
-                NonNull::from(&mut raw),
-            )
+        let mut raw: *mut CVPixelBuffer = ptr::null_mut();
+        let status = match &self.pool {
+            Some(pool) => unsafe {
+                CVPixelBufferPool::create_pixel_buffer(None, pool, NonNull::from(&mut raw))
+            },
+            None => unsafe {
+                CVPixelBufferCreate(
+                    None,
+                    self.width,
+                    self.height,
+                    self.format,
+                    None,
+                    NonNull::from(&mut raw),
+                )
+            },
         };
         check(status, "allocate a frame")?;
         let buffer = NonNull::new(raw)
