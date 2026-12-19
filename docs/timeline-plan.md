@@ -126,7 +126,7 @@ BT.709 curve. Frames where every picture is opaque are copied as Y'CbCr.
 Frames with any fade or partial opacity are blended in linear light, the way
 Core Image blends, then encoded back with the same gamma. Colours in a plan,
 such as `background`, are sRGB and are converted to that gamma, so `#101014`
-comes out as 17, 17, 20. Frames mode writes PNGs straight from the composite
+comes out as 17, 17, 20. Frames mode writes PNG files straight from the composite
 without chroma subsampling. HDR video sources (PQ or HLG) are tone-mapped to
 SDR with the broadcast BT.709 curve, with 203-nit reference white and
 highlights rolled off up to 1000 nits, so they look right in the 8-bit output.
