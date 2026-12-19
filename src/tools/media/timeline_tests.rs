@@ -741,7 +741,17 @@ fn region_blending_matches_blending_the_whole_canvas() {
     let base = textured(64, 48, 11);
     let inset = textured(20, 14, 13);
     let layers = [(&base, (0, 0), 1.0), (&inset, (30, 20), 0.6)];
-    let region = super::blend_region(&background, &layers, 1);
+    let region = super::blend_region(
+        &background,
+        &layers,
+        1,
+        &[],
+        linear::FrameTime {
+            frame: 0,
+            seconds: 0.0,
+        },
+    )
+    .unwrap();
     let mut whole = LinearCanvas::blank(64, 48, linear::Output::Rec709);
     whole.load(
         &base,
@@ -767,4 +777,53 @@ fn region_blending_matches_blending_the_whole_canvas() {
         !(30..50).contains(&x) || !(20..34).contains(&y)
     });
     assert!(untouched.clone().all(|i| region.y[i] == base.y[i]));
+}
+
+struct Square;
+
+impl linear::Layer for Square {
+    fn bounds(&self, _time: linear::FrameTime) -> Option<linear::Region> {
+        linear::Region::covering(10.0, 12.0, 8.0, 6.0, (64, 48))
+    }
+
+    fn draw(&self, _time: linear::FrameTime, canvas: &mut LinearCanvas) -> anyhow::Result<()> {
+        canvas.rows(12..18, |_, row| {
+            for pixel in &mut row[10..18] {
+                *pixel = [1.0, 0.0, 0.0, 1.0];
+            }
+        });
+        Ok(())
+    }
+}
+
+#[test]
+fn overlays_blend_only_inside_their_bounds() {
+    let flat = |y: u8| Picture {
+        width: 64,
+        height: 48,
+        y: vec![y; 64 * 48],
+        u: vec![128; 32 * 24],
+        v: vec![128; 32 * 24],
+    };
+    let background = flat(16);
+    let base = flat(120);
+    let layers = [(&base, (0, 0), 1.0)];
+    let time = linear::FrameTime {
+        frame: 0,
+        seconds: 0.0,
+    };
+    let made = super::blend_region(&background, &layers, 1, &[&Square], time).unwrap();
+    let red = [255, 0, 0];
+    let inside = super::to_rgb(&made).unwrap();
+    assert!(
+        close(inside.get_pixel(13, 14).0, red),
+        "{:?}",
+        inside.get_pixel(13, 14)
+    );
+    for (index, (&got, &was)) in made.y.iter().zip(&base.y).enumerate() {
+        let (x, y) = (index % 64, index / 64);
+        if !(10..18).contains(&x) || !(12..18).contains(&y) {
+            assert_eq!(got, was, "({x}, {y})");
+        }
+    }
 }

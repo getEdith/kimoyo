@@ -20,7 +20,8 @@ use super::dsp::{Chain, Channels, Mapping, Resample, Stage};
 use super::encode::{Container, Depth, Spec, Writer};
 use super::h264::{self, Clip, Frames, Parts, Picture, Segment, Settings, avcc_record, video_trak};
 use super::linear::{
-    self, LinearCanvas, Output as Space, Region, code_value, srgb_to_linear, ycbcr_at,
+    self, FrameTime, Layer as Overlay, LinearCanvas, Output as Space, Region, code_value,
+    srgb_to_linear, ycbcr_at,
 };
 use super::lossy::Codec;
 use super::mp4::{self, Layout, Node, OutTrack, Sample};
@@ -702,15 +703,18 @@ fn blend_region(
     background: &Picture,
     layers: &[(&Picture, (i64, i64), f32)],
     first: usize,
-) -> Picture {
+    overlays: &[&dyn Overlay],
+    time: FrameTime,
+) -> Result<Picture> {
     let mut canvas = background.clone();
     for (picture, at, alpha) in &layers[..first] {
         paint(&mut canvas, picture, *at, *alpha);
     }
     let size = (canvas.width, canvas.height);
+    let whole = Region::covering(0.0, 0.0, size.0 as f64, size.1 as f64, size);
     let region = layers[first..]
         .iter()
-        .filter_map(|(picture, at, _)| {
+        .map(|(picture, at, _)| {
             Region::covering(
                 at.0 as f64,
                 at.1 as f64,
@@ -719,20 +723,34 @@ fn blend_region(
                 size,
             )
         })
+        .chain(
+            overlays
+                .iter()
+                .map(|overlay| overlay.bounds(time).or(whole)),
+        )
+        .flatten()
         .reduce(Region::union);
     let Some(region) = region else {
-        return canvas;
+        return Ok(canvas);
     };
     let mut linear = LinearCanvas::blank(size.0, size.1, Space::Rec709);
     linear.load(&canvas, region);
     for (picture, at, alpha) in &layers[first..] {
         linear.paint_picture(picture, *at, *alpha);
     }
+    for overlay in overlays {
+        overlay.draw(time, &mut linear)?;
+    }
     linear.store(&mut canvas, region);
-    canvas
+    Ok(canvas)
 }
 
-fn linear_composite(timeline: &Timeline, painted: &[(&Picture, (i64, i64), f32)]) -> LinearCanvas {
+fn linear_composite(
+    timeline: &Timeline,
+    painted: &[(&Picture, (i64, i64), f32)],
+    overlays: &[&dyn Overlay],
+    time: FrameTime,
+) -> Result<LinearCanvas> {
     let Rgb(color) = timeline.background;
     let mut canvas = LinearCanvas::filled(
         timeline.width,
@@ -743,7 +761,10 @@ fn linear_composite(timeline: &Timeline, painted: &[(&Picture, (i64, i64), f32)]
     for (picture, at, alpha) in painted {
         canvas.paint_picture(picture, *at, *alpha);
     }
-    canvas
+    for overlay in overlays {
+        overlay.draw(time, &mut canvas)?;
+    }
+    Ok(canvas)
 }
 
 type Ready = (usize, Picture, (i64, i64));
@@ -818,6 +839,7 @@ fn still(path: &Path) -> Result<Picture> {
 
 pub(super) struct Media {
     clips: Vec<Option<Clip>>,
+    overlays: Vec<Box<dyn Overlay>>,
 }
 
 impl Media {
@@ -837,7 +859,10 @@ impl Media {
                 }
             })
             .collect::<Result<_>>()?;
-        Ok(Self { clips })
+        Ok(Self {
+            clips,
+            overlays: Vec::new(),
+        })
     }
 }
 
@@ -1060,10 +1085,28 @@ fn composite(
                         .map(|(_, picture, at)| (picture, *at, alpha))
                 })
                 .collect();
-            let translucent = layers.iter().position(|(_, _, alpha)| *alpha < 1.0);
+            let (num, den) = timeline.rate;
+            let time = FrameTime {
+                frame,
+                seconds: frame as f64 * f64::from(den) / f64::from(num),
+            };
+            let overlays: Vec<&dyn Overlay> = media
+                .overlays
+                .iter()
+                .map(AsRef::as_ref)
+                .filter(|overlay| overlay.active(time))
+                .collect();
+            let translucent = layers
+                .iter()
+                .position(|(_, _, alpha)| *alpha < 1.0)
+                .or_else(|| (!overlays.is_empty()).then_some(layers.len()));
             let made = match translucent {
-                Some(_) if rgb => Composite::Linear(linear_composite(timeline, &layers)),
-                Some(first) => Composite::Picture(blend_region(&background, &layers, first)),
+                Some(_) if rgb => {
+                    Composite::Linear(linear_composite(timeline, &layers, &overlays, time)?)
+                }
+                Some(first) => {
+                    Composite::Picture(blend_region(&background, &layers, first, &overlays, time)?)
+                }
                 None => {
                     let mut canvas = background.clone();
                     for (picture, at, alpha) in &layers {
