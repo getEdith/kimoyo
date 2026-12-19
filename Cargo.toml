@@ -17,6 +17,7 @@ exclude = [
   "npm/",
   "packaging/",
   "scripts/",
+  "tests/fixtures/plan-v2/",
   "install.sh",
   "install.ps1",
 ]

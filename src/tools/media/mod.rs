@@ -17,6 +17,8 @@ mod codecs;
 mod common;
 mod copy;
 mod cursor_layer;
+#[cfg(test)]
+mod cursor_parity_tests;
 mod decode;
 mod demux;
 mod denoise;
