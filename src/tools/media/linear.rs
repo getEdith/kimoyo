@@ -16,14 +16,14 @@ pub enum Output {
 impl Output {
     pub fn to_linear(self, encoded: f32) -> f32 {
         match self {
-            Self::Rec709 => rec709_to_linear(encoded),
+            Self::Rec709 => video_gamma_to_linear(encoded),
             Self::DisplayP3 => srgb_to_linear(encoded),
         }
     }
 
     pub fn encode(self, linear: f32) -> f32 {
         match self {
-            Self::Rec709 => linear_to_rec709(linear),
+            Self::Rec709 => linear_to_video_gamma(linear),
             Self::DisplayP3 => linear_to_srgb(linear),
         }
     }
@@ -183,11 +183,11 @@ pub fn linear_to_srgb(value: f32) -> f32 {
 
 const VIDEO_GAMMA: f32 = 1.961;
 
-pub fn rec709_to_linear(value: f32) -> f32 {
+pub fn video_gamma_to_linear(value: f32) -> f32 {
     value.max(0.0).powf(VIDEO_GAMMA)
 }
 
-pub fn linear_to_rec709(value: f32) -> f32 {
+pub fn linear_to_video_gamma(value: f32) -> f32 {
     value.max(0.0).powf(1.0 / VIDEO_GAMMA)
 }
 
@@ -197,9 +197,60 @@ pub struct FrameTime {
     pub seconds: f64,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Region {
+    pub x: usize,
+    pub y: usize,
+    pub width: usize,
+    pub height: usize,
+}
+
+impl Region {
+    pub fn covering(
+        x: f64,
+        y: f64,
+        width: f64,
+        height: f64,
+        canvas: (usize, usize),
+    ) -> Option<Self> {
+        let left = ((x.floor() as i64).div_euclid(2) * 2).clamp(0, canvas.0 as i64);
+        let top = ((y.floor() as i64).div_euclid(2) * 2).clamp(0, canvas.1 as i64);
+        let right = (((x + width).ceil() as i64 + 1).div_euclid(2) * 2).clamp(0, canvas.0 as i64);
+        let bottom = (((y + height).ceil() as i64 + 1).div_euclid(2) * 2).clamp(0, canvas.1 as i64);
+        (right > left && bottom > top).then(|| Self {
+            x: left as usize,
+            y: top as usize,
+            width: (right - left) as usize,
+            height: (bottom - top) as usize,
+        })
+    }
+
+    #[must_use]
+    pub fn union(self, other: Self) -> Self {
+        let left = self.x.min(other.x);
+        let top = self.y.min(other.y);
+        let right = (self.x + self.width).max(other.x + other.width);
+        let bottom = (self.y + self.height).max(other.y + other.height);
+        Self {
+            x: left,
+            y: top,
+            width: right - left,
+            height: bottom - top,
+        }
+    }
+
+    pub fn area(self) -> usize {
+        self.width * self.height
+    }
+}
+
 pub trait Layer: Send + Sync {
     fn active(&self, _time: FrameTime) -> bool {
         true
+    }
+
+    fn bounds(&self, _time: FrameTime) -> Option<Region> {
+        None
     }
 
     fn draw(&self, time: FrameTime, canvas: &mut LinearCanvas) -> Result<()>;
@@ -477,6 +528,39 @@ impl LinearCanvas {
         }
     }
 
+    pub fn blank(width: usize, height: usize, output: Output) -> Self {
+        Self {
+            width,
+            height,
+            output,
+            threads: default_threads(),
+            pixels: vec![[0.0; 4]; width * height],
+        }
+    }
+
+    pub fn load(&mut self, picture: &Picture, region: Region) {
+        let curve = &self.output.curves().to_linear;
+        let columns = region.x..(region.x + region.width).min(picture.width).min(self.width);
+        self.rows(region.y..region.y + region.height, |y, row| {
+            if y >= picture.height {
+                return;
+            }
+            for x in columns.clone() {
+                let [r, g, b] = ycbcr_at(picture, x, y).map(|value| curve.at(value));
+                row[x] = [r, g, b, 1.0];
+            }
+        });
+    }
+
+    pub fn store(&self, picture: &mut Picture, region: Region) {
+        let columns = region.x..(region.x + region.width).min(self.width).min(picture.width);
+        let pairs = region.y / 2
+            ..(region.y + region.height)
+                .div_ceil(2)
+                .min(picture.height.div_ceil(2));
+        self.encode_pairs(picture, columns, pairs);
+    }
+
     #[must_use]
     pub fn with_threads(mut self, threads: usize) -> Self {
         self.threads = threads.max(1);
@@ -687,15 +771,40 @@ impl LinearCanvas {
 
     pub fn to_picture(&self) -> Picture {
         let (width, height) = (self.width, self.height);
-        let (chroma_w, chroma_h) = (width.div_ceil(2), height.div_ceil(2));
+        let chroma = width.div_ceil(2) * height.div_ceil(2);
+        let mut picture = Picture {
+            width,
+            height,
+            y: vec![0; width * height],
+            u: vec![0; chroma],
+            v: vec![0; chroma],
+        };
+        self.encode_pairs(&mut picture, 0..width, 0..height.div_ceil(2));
+        picture
+    }
+
+    fn encode_pairs(
+        &self,
+        picture: &mut Picture,
+        columns: std::ops::Range<usize>,
+        pairs: std::ops::Range<usize>,
+    ) {
+        if columns.is_empty() || pairs.is_empty() {
+            return;
+        }
+        let (width, height) = (picture.width, picture.height);
+        let chroma_w = width.div_ceil(2);
         let curve = &self.output.curves().encode;
-        let mut y = vec![0u8; width * height];
-        let mut u = vec![0u8; chroma_w * chroma_h];
-        let mut v = vec![0u8; chroma_w * chroma_h];
-        let pairs = chroma_h;
-        let threads = self.threads.min(pairs.div_ceil(ROWS_PER_THREAD / 2)).max(1);
-        let band = pairs.div_ceil(threads);
-        let encode_band = |first_pair: usize, y: &mut [u8], u: &mut [u8], v: &mut [u8]| {
+        let threads = self
+            .threads
+            .min(pairs.len().div_ceil(ROWS_PER_THREAD / 2))
+            .max(1);
+        let band = pairs.len().div_ceil(threads);
+        let first_pair = pairs.start;
+        let y_rows = &mut picture.y[first_pair * 2 * width..(pairs.end * 2).min(height) * width];
+        let u_rows = &mut picture.u[first_pair * chroma_w..pairs.end * chroma_w];
+        let v_rows = &mut picture.v[first_pair * chroma_w..pairs.end * chroma_w];
+        let encode_band = |band_first: usize, y: &mut [u8], u: &mut [u8], v: &mut [u8]| {
             for (pair, (u_row, v_row)) in u
                 .chunks_mut(chroma_w)
                 .zip(v.chunks_mut(chroma_w))
@@ -705,13 +814,14 @@ impl LinearCanvas {
                 let mut cr = vec![0f32; chroma_w];
                 let mut count = vec![0f32; chroma_w];
                 for line in 0..2 {
-                    let row = (first_pair + pair) * 2 + line;
+                    let row = (band_first + pair) * 2 + line;
                     if row >= height {
                         break;
                     }
                     let local = (pair * 2 + line) * width;
-                    for column in 0..width {
-                        let [r, g, b] = Self::encoded(curve, self.pixels[row * width + column]);
+                    for column in columns.clone() {
+                        let [r, g, b] =
+                            Self::encoded(curve, self.pixels[row * self.width + column]);
                         let luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
                         y[local + column] = (16.0 + 219.0 * luma).round().clamp(0.0, 255.0) as u8;
                         cb[column / 2] += (b - luma) / 1.8556;
@@ -719,7 +829,7 @@ impl LinearCanvas {
                         count[column / 2] += 1.0;
                     }
                 }
-                for at in 0..chroma_w {
+                for at in columns.start / 2..columns.end.div_ceil(2) {
                     let n = count[at].max(1.0);
                     u_row[at] = (128.0 + 224.0 * cb[at] / n).round().clamp(0.0, 255.0) as u8;
                     v_row[at] = (128.0 + 224.0 * cr[at] / n).round().clamp(0.0, 255.0) as u8;
@@ -727,23 +837,16 @@ impl LinearCanvas {
             }
         };
         std::thread::scope(|scope| {
-            for (index, ((y, u), v)) in y
+            for (index, ((y, u), v)) in y_rows
                 .chunks_mut(band * 2 * width)
-                .zip(u.chunks_mut(band * chroma_w))
-                .zip(v.chunks_mut(band * chroma_w))
+                .zip(u_rows.chunks_mut(band * chroma_w))
+                .zip(v_rows.chunks_mut(band * chroma_w))
                 .enumerate()
             {
                 let encode_band = &encode_band;
-                scope.spawn(move || encode_band(index * band, y, u, v));
+                scope.spawn(move || encode_band(first_pair + index * band, y, u, v));
             }
         });
-        Picture {
-            width,
-            height,
-            y,
-            u,
-            v,
-        }
     }
 }
 

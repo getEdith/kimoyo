@@ -15,7 +15,7 @@ fn flat(width: usize, height: usize, y: u8, u: u8, v: u8) -> Picture {
 fn transfer_curves_invert_each_other() {
     for step in 0..=1000 {
         let value = step as f32 / 1000.0;
-        assert!((linear_to_rec709(rec709_to_linear(value)) - value).abs() < 1e-5);
+        assert!((linear_to_video_gamma(video_gamma_to_linear(value)) - value).abs() < 1e-5);
         assert!((linear_to_srgb(srgb_to_linear(value)) - value).abs() < 1e-5);
     }
 }
@@ -39,7 +39,7 @@ fn half_covered_white_over_black_blends_in_linear_light() {
     let mut canvas = LinearCanvas::filled(1, 1, Output::Rec709, [0.0; 3]);
     canvas.over(0, 0, [0.5, 0.5, 0.5, 0.5]);
     let pixel = canvas.to_rgb8().unwrap().get_pixel(0, 0).0;
-    let expected = (linear_to_rec709(0.5) * 255.0).round() as u8;
+    let expected = (linear_to_video_gamma(0.5) * 255.0).round() as u8;
     assert_eq!(pixel, [expected; 3]);
     assert!(
         expected > 170,
@@ -55,7 +55,7 @@ fn srgb_overlay_colours_take_the_output_curve() {
         Texture::from_rgba8_premultiplied(1, 1, &[20, 20, 20, 255], Encoding::Srgb).unwrap();
     canvas.draw(&texture, Affine::IDENTITY, 1.0);
     let pixel = canvas.to_rgb8().unwrap().get_pixel(0, 0).0[0];
-    let expected = (linear_to_rec709(srgb_to_linear(dark)) * 255.0).round() as u8;
+    let expected = (linear_to_video_gamma(srgb_to_linear(dark)) * 255.0).round() as u8;
     assert_eq!(pixel, expected);
     assert_eq!(expected, 20);
 }
@@ -141,7 +141,7 @@ fn parallel_rows_match_a_serial_pass() {
             let expected = if (3..299).contains(&y) {
                 (y * 1000 + x) as f32
             } else {
-                rec709_to_linear(0.2)
+                video_gamma_to_linear(0.2)
             };
             assert_eq!(canvas.pixel(x, y)[0], expected, "({x}, {y})");
         }

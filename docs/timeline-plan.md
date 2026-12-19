@@ -66,7 +66,7 @@ kimoyo run timeline-render --args '{"plan_file": "edit.json", "mode": "audio", "
 | `width`, `height` | even integer, 16 to 8192 | output size in pixels |
 | `fps` | `{num, den}` | exact output frame rate, 1 to 240 frames per second |
 | `frames` | integer, optional | timeline length; defaults to the latest clip `end` |
-| `background` | color, default `#000000` | fill behind and between clips |
+| `background` | sRGB color, default `#000000` | fill behind and between clips |
 
 ### sources
 
@@ -118,9 +118,18 @@ Sound clips play on top of the clips' own sound and are mixed to 48 kHz stereo.
 | `frames` | `frame-NNNNNN.png` in the `output` folder | `frames` lists the frame numbers |
 | `audio` | `.wav` (24-bit) or `.m4a` (AAC) | `start_frame`/`end_frame` a range |
 
-Pictures are composited in 8-bit 4:2:0 BT.709. HDR video sources (PQ or HLG)
-are tone-mapped to SDR, with 203-nit reference white and highlights rolled off
-up to 1000 nits, so they look right in the 8-bit output.
+Colour follows Apple's ITU-R 709 convention on every platform, so a plan
+renders the same pixels as a Core Image export of the same edit: video is read
+as BT.709 limited-range Y'CbCr with chroma interpolated from the centre of each
+2x2 block, and the 709 transfer is a pure 1.961 gamma, not the broadcast
+BT.709 curve. Frames where every picture is opaque are copied as Y'CbCr.
+Frames with any fade or partial opacity are blended in linear light, the way
+Core Image blends, then encoded back with the same gamma. Colours in a plan,
+such as `background`, are sRGB and are converted to that gamma, so `#101014`
+comes out as 17, 17, 20. Frames mode writes PNGs straight from the composite
+without chroma subsampling. HDR video sources (PQ or HLG) are tone-mapped to
+SDR with the broadcast BT.709 curve, with 203-nit reference white and
+highlights rolled off up to 1000 nits, so they look right in the 8-bit output.
 Video renders split the frames into segments that render and encode in
 parallel, as many as the cores and a quarter of the memory allow, and join
 them into one track. The result reports the frame count, the exact frame rate,

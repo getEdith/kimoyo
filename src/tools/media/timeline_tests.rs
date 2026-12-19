@@ -4,6 +4,7 @@ use serde_json::{Map, Value, json};
 
 use super::super::decode::Source;
 use super::super::h264::Picture;
+use super::super::linear::{self, LinearCanvas};
 use super::{
     Layer, Placement, Plan, Rect, Scaling, Sound, chunks, envelope, overlap, paint, place, reduced,
     shifted,
@@ -720,4 +721,50 @@ fn backgrounds_are_srgb_colours_taken_through_the_output_curve() {
         }),
     );
     assert_eq!(pixel(&out.join("frame-000000.png"), 8, 8), [17, 17, 20]);
+}
+
+#[test]
+fn region_blending_matches_blending_the_whole_canvas() {
+    let textured = |width: usize, height: usize, seed: usize| {
+        let chroma = width.div_ceil(2) * height.div_ceil(2);
+        Picture {
+            width,
+            height,
+            y: (0..width * height)
+                .map(|i| (40 + (i * seed) % 170) as u8)
+                .collect(),
+            u: (0..chroma).map(|i| (100 + (i * 3) % 50) as u8).collect(),
+            v: (0..chroma).map(|i| (110 + (i * 7) % 40) as u8).collect(),
+        }
+    };
+    let background = textured(64, 48, 7);
+    let base = textured(64, 48, 11);
+    let inset = textured(20, 14, 13);
+    let layers = [(&base, (0, 0), 1.0), (&inset, (30, 20), 0.6)];
+    let region = super::blend_region(&background, &layers, 1);
+    let mut whole = LinearCanvas::blank(64, 48, linear::Output::Rec709);
+    whole.load(
+        &base,
+        linear::Region::covering(0.0, 0.0, 64.0, 48.0, (64, 48)).unwrap(),
+    );
+    whole.paint_picture(&inset, (30, 20), 0.6);
+    let whole = whole.to_picture();
+    let worst = |a: &[u8],
+                 b: &[u8],
+                 width: usize,
+                 columns: std::ops::Range<usize>,
+                 rows: std::ops::Range<usize>| {
+        rows.flat_map(|y| columns.clone().map(move |x| y * width + x))
+            .map(|i| a[i].abs_diff(b[i]))
+            .max()
+            .unwrap()
+    };
+    assert!(worst(&region.y, &whole.y, 64, 30..50, 20..34) <= 1);
+    assert!(worst(&region.u, &whole.u, 32, 15..25, 10..17) <= 1);
+    assert!(worst(&region.v, &whole.v, 32, 15..25, 10..17) <= 1);
+    let untouched = (0..64 * 48).filter(|&i| {
+        let (x, y) = (i % 64, i / 64);
+        !(30..50).contains(&x) || !(20..34).contains(&y)
+    });
+    assert!(untouched.clone().all(|i| region.y[i] == base.y[i]));
 }

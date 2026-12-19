@@ -19,7 +19,9 @@ use super::decode::Source;
 use super::dsp::{Chain, Channels, Mapping, Resample, Stage};
 use super::encode::{Container, Depth, Spec, Writer};
 use super::h264::{self, Clip, Frames, Parts, Picture, Segment, Settings, avcc_record, video_trak};
-use super::linear::{self, LinearCanvas, Output as Space, code_value, srgb_to_linear, ycbcr_at};
+use super::linear::{
+    self, LinearCanvas, Output as Space, Region, code_value, srgb_to_linear, ycbcr_at,
+};
 use super::lossy::Codec;
 use super::mp4::{self, Layout, Node, OutTrack, Sample};
 use super::out_codec::{Codec as VideoCodec, PRORES_PROFILE};
@@ -696,6 +698,40 @@ impl Composite {
     }
 }
 
+fn blend_region(
+    background: &Picture,
+    layers: &[(&Picture, (i64, i64), f32)],
+    first: usize,
+) -> Picture {
+    let mut canvas = background.clone();
+    for (picture, at, alpha) in &layers[..first] {
+        paint(&mut canvas, picture, *at, *alpha);
+    }
+    let size = (canvas.width, canvas.height);
+    let region = layers[first..]
+        .iter()
+        .filter_map(|(picture, at, _)| {
+            Region::covering(
+                at.0 as f64,
+                at.1 as f64,
+                picture.width as f64,
+                picture.height as f64,
+                size,
+            )
+        })
+        .reduce(Region::union);
+    let Some(region) = region else {
+        return canvas;
+    };
+    let mut linear = LinearCanvas::blank(size.0, size.1, Space::Rec709);
+    linear.load(&canvas, region);
+    for (picture, at, alpha) in &layers[first..] {
+        linear.paint_picture(picture, *at, *alpha);
+    }
+    linear.store(&mut canvas, region);
+    canvas
+}
+
 fn linear_composite(timeline: &Timeline, painted: &[(&Picture, (i64, i64), f32)]) -> LinearCanvas {
     let Rgb(color) = timeline.background;
     let mut canvas = LinearCanvas::filled(
@@ -915,7 +951,7 @@ pub(super) fn render_frames(
     frames: &[u64],
     sink: &mut dyn FnMut(u64, Picture) -> Result<()>,
 ) -> Result<()> {
-    composite(timeline, media, frames, false, &mut |frame, made| {
+    composite(timeline, media, frames, false, false, &mut |frame, made| {
         sink(frame, made.into_picture())
     })
 }
@@ -926,7 +962,7 @@ pub(super) fn render_images(
     frames: &[u64],
     sink: &mut dyn FnMut(u64, RgbImage) -> Result<()>,
 ) -> Result<()> {
-    composite(timeline, media, frames, false, &mut |frame, made| {
+    composite(timeline, media, frames, false, true, &mut |frame, made| {
         sink(frame, made.to_rgb()?)
     })
 }
@@ -937,9 +973,14 @@ pub(super) fn render_snapped(
     frame: u64,
     sink: &mut dyn FnMut(u64, Picture) -> Result<()>,
 ) -> Result<()> {
-    composite(timeline, media, &[frame], true, &mut |frame, made| {
-        sink(frame, made.into_picture())
-    })
+    composite(
+        timeline,
+        media,
+        &[frame],
+        true,
+        false,
+        &mut |frame, made| sink(frame, made.into_picture()),
+    )
 }
 
 fn composite(
@@ -947,6 +988,7 @@ fn composite(
     media: &Media,
     frames: &[u64],
     snap: bool,
+    rgb: bool,
     sink: &mut dyn FnMut(u64, Composite) -> Result<()>,
 ) -> Result<()> {
     let clips = &media.clips;
@@ -1018,14 +1060,17 @@ fn composite(
                         .map(|(_, picture, at)| (picture, *at, alpha))
                 })
                 .collect();
-            let made = if layers.iter().all(|(_, _, alpha)| *alpha >= 1.0) {
-                let mut canvas = background.clone();
-                for (picture, at, alpha) in &layers {
-                    paint(&mut canvas, picture, *at, *alpha);
+            let translucent = layers.iter().position(|(_, _, alpha)| *alpha < 1.0);
+            let made = match translucent {
+                Some(_) if rgb => Composite::Linear(linear_composite(timeline, &layers)),
+                Some(first) => Composite::Picture(blend_region(&background, &layers, first)),
+                None => {
+                    let mut canvas = background.clone();
+                    for (picture, at, alpha) in &layers {
+                        paint(&mut canvas, picture, *at, *alpha);
+                    }
+                    Composite::Picture(canvas)
                 }
-                Composite::Picture(canvas)
-            } else {
-                Composite::Linear(linear_composite(timeline, &layers))
             };
             sink(frame, made)?;
         }
