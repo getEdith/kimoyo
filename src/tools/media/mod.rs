@@ -16,6 +16,7 @@ mod codec_tests;
 mod codecs;
 mod common;
 mod copy;
+mod cursor_layer;
 mod decode;
 mod demux;
 mod denoise;
