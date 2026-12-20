@@ -19,6 +19,10 @@ use super::decode::Source;
 use super::dsp::{Chain, Channels, Mapping, Resample, Stage};
 use super::encode::{Container, Depth, Spec, Writer};
 use super::h264::{self, Clip, Frames, Parts, Picture, Segment, Settings, avcc_record, video_trak};
+use super::linear::{
+    self, FrameTime, Layer as Overlay, LinearCanvas, Output as Space, Region, code_value,
+    srgb_to_linear, ycbcr_at,
+};
 use super::lossy::Codec;
 use super::mp4::{self, Layout, Node, OutTrack, Sample};
 use super::out_codec::{Codec as VideoCodec, PRORES_PROFILE};
@@ -298,7 +302,9 @@ impl Plan {
         let rate = reduced((fps.num, fps.den));
         let color = crate::tools::image::parse_color(&background)
             .map_err(|_| invalid(format!("`canvas.background` {background:?} is not a color")))?;
-        let background = Rgb([color[0], color[1], color[2]]);
+        let background = Rgb([0, 1, 2].map(|channel| {
+            code_value(Space::Rec709.encode(srgb_to_linear(f32::from(color[channel]) / 255.0)))
+        }));
         let mut ids = HashMap::new();
         for (index, source) in self.sources.iter().enumerate() {
             if ids.insert(source.id.clone(), index).is_some() {
@@ -662,22 +668,103 @@ fn solid(width: usize, height: usize, color: Rgb<u8>) -> Picture {
 }
 
 pub(super) fn to_rgb(picture: &Picture) -> Result<RgbImage> {
-    let chroma_w = picture.width.div_ceil(2);
     let mut raw = Vec::with_capacity(picture.width * picture.height * 3);
     for row in 0..picture.height {
         for column in 0..picture.width {
-            let luma = (f32::from(picture.y[row * picture.width + column]) - 16.0) * 255.0 / 219.0;
-            let at = row / 2 * chroma_w + column / 2;
-            let cb = (f32::from(picture.u[at]) - 128.0) * 255.0 / 224.0;
-            let cr = (f32::from(picture.v[at]) - 128.0) * 255.0 / 224.0;
-            let clamp = |value: f32| value.round().clamp(0.0, 255.0) as u8;
-            raw.push(clamp(luma + 1.5748 * cr));
-            raw.push(clamp(luma - 0.1873 * cb - 0.4681 * cr));
-            raw.push(clamp(luma + 1.8556 * cb));
+            raw.extend(ycbcr_at(picture, column, row).map(code_value));
         }
     }
     RgbImage::from_raw(picture.width as u32, picture.height as u32, raw)
         .ok_or_else(|| anyhow!("internal error: the frame has the wrong size"))
+}
+
+pub(super) enum Composite {
+    Picture(Picture),
+    Linear(LinearCanvas),
+}
+
+impl Composite {
+    pub(super) fn into_picture(self) -> Picture {
+        match self {
+            Self::Picture(picture) => picture,
+            Self::Linear(canvas) => canvas.to_picture(),
+        }
+    }
+
+    pub(super) fn to_rgb(&self) -> Result<RgbImage> {
+        match self {
+            Self::Picture(picture) => to_rgb(picture),
+            Self::Linear(canvas) => canvas.to_rgb8(),
+        }
+    }
+}
+
+fn blend_region(
+    background: &Picture,
+    layers: &[(&Picture, (i64, i64), f32)],
+    first: usize,
+    overlays: &[&dyn Overlay],
+    time: FrameTime,
+) -> Result<Picture> {
+    let mut canvas = background.clone();
+    for (picture, at, alpha) in &layers[..first] {
+        paint(&mut canvas, picture, *at, *alpha);
+    }
+    let size = (canvas.width, canvas.height);
+    let whole = Region::covering(0.0, 0.0, size.0 as f64, size.1 as f64, size);
+    let region = layers[first..]
+        .iter()
+        .map(|(picture, at, _)| {
+            Region::covering(
+                at.0 as f64,
+                at.1 as f64,
+                picture.width as f64,
+                picture.height as f64,
+                size,
+            )
+        })
+        .chain(
+            overlays
+                .iter()
+                .map(|overlay| overlay.bounds(time).or(whole)),
+        )
+        .flatten()
+        .reduce(Region::union);
+    let Some(region) = region else {
+        return Ok(canvas);
+    };
+    let mut linear = LinearCanvas::blank(size.0, size.1, Space::Rec709);
+    linear.load(&canvas, region);
+    for (picture, at, alpha) in &layers[first..] {
+        linear.paint_picture(picture, *at, *alpha);
+    }
+    for overlay in overlays {
+        overlay.draw(time, &mut linear)?;
+    }
+    linear.store(&mut canvas, region);
+    Ok(canvas)
+}
+
+fn linear_composite(
+    timeline: &Timeline,
+    painted: &[(&Picture, (i64, i64), f32)],
+    overlays: &[&dyn Overlay],
+    time: FrameTime,
+) -> Result<LinearCanvas> {
+    let Rgb(color) = timeline.background;
+    let mut canvas = LinearCanvas::filled(
+        timeline.width,
+        timeline.height,
+        Space::Rec709,
+        color.map(|channel| f32::from(channel) / 255.0),
+    );
+    for (picture, at, alpha) in painted {
+        canvas.paint_picture(picture, *at, *alpha);
+    }
+    for overlay in overlays {
+        overlay.draw(time, &mut canvas)?;
+    }
+    Ok(canvas)
 }
 
 type Ready = (usize, Picture, (i64, i64));
@@ -752,6 +839,7 @@ fn still(path: &Path) -> Result<Picture> {
 
 pub(super) struct Media {
     clips: Vec<Option<Clip>>,
+    overlays: Vec<Box<dyn Overlay>>,
 }
 
 impl Media {
@@ -771,7 +859,10 @@ impl Media {
                 }
             })
             .collect::<Result<_>>()?;
-        Ok(Self { clips })
+        Ok(Self {
+            clips,
+            overlays: Vec::new(),
+        })
     }
 }
 
@@ -885,7 +976,20 @@ pub(super) fn render_frames(
     frames: &[u64],
     sink: &mut dyn FnMut(u64, Picture) -> Result<()>,
 ) -> Result<()> {
-    composite(timeline, media, frames, false, sink)
+    composite(timeline, media, frames, false, false, &mut |frame, made| {
+        sink(frame, made.into_picture())
+    })
+}
+
+pub(super) fn render_images(
+    timeline: &Timeline,
+    media: &Media,
+    frames: &[u64],
+    sink: &mut dyn FnMut(u64, RgbImage) -> Result<()>,
+) -> Result<()> {
+    composite(timeline, media, frames, false, true, &mut |frame, made| {
+        sink(frame, made.to_rgb()?)
+    })
 }
 
 pub(super) fn render_snapped(
@@ -894,7 +998,14 @@ pub(super) fn render_snapped(
     frame: u64,
     sink: &mut dyn FnMut(u64, Picture) -> Result<()>,
 ) -> Result<()> {
-    composite(timeline, media, &[frame], true, sink)
+    composite(
+        timeline,
+        media,
+        &[frame],
+        true,
+        false,
+        &mut |frame, made| sink(frame, made.into_picture()),
+    )
 }
 
 fn composite(
@@ -902,7 +1013,8 @@ fn composite(
     media: &Media,
     frames: &[u64],
     snap: bool,
-    sink: &mut dyn FnMut(u64, Picture) -> Result<()>,
+    rgb: bool,
+    sink: &mut dyn FnMut(u64, Composite) -> Result<()>,
 ) -> Result<()> {
     let clips = &media.clips;
     let sdr: Vec<Option<ToSdr>> = clips
@@ -919,7 +1031,7 @@ fn composite(
         let mut reels: Vec<Option<Reel>> = (0..count).map(|_| None).collect();
         let mut ready: Vec<Option<Ready>> = (0..count).map(|_| None).collect();
         for &frame in frames {
-            let mut canvas = background.clone();
+            let mut painted: Vec<(usize, f32)> = Vec::new();
             for (index, layer) in timeline.layers.iter().enumerate() {
                 if !layer.covers(frame) {
                     if frame >= layer.end {
@@ -960,11 +1072,50 @@ fn composite(
                     }
                     ready[index] = Some((key, picture, placement.at));
                 }
-                if let Some((_, picture, at)) = &ready[index] {
-                    paint(&mut canvas, picture, *at, layer.alpha(frame));
+                let alpha = layer.alpha(frame);
+                if alpha > 0.0 && ready[index].is_some() {
+                    painted.push((index, alpha));
                 }
             }
-            sink(frame, canvas)?;
+            let layers: Vec<(&Picture, (i64, i64), f32)> = painted
+                .iter()
+                .filter_map(|&(index, alpha)| {
+                    ready[index]
+                        .as_ref()
+                        .map(|(_, picture, at)| (picture, *at, alpha))
+                })
+                .collect();
+            let (num, den) = timeline.rate;
+            let time = FrameTime {
+                frame,
+                seconds: frame as f64 * f64::from(den) / f64::from(num),
+            };
+            let overlays: Vec<&dyn Overlay> = media
+                .overlays
+                .iter()
+                .map(AsRef::as_ref)
+                .filter(|overlay| overlay.active(time))
+                .collect();
+            let translucent = layers
+                .iter()
+                .position(|(_, _, alpha)| *alpha < 1.0)
+                .or_else(|| (!overlays.is_empty()).then_some(layers.len()));
+            let made = match translucent {
+                Some(_) if rgb => {
+                    Composite::Linear(linear_composite(timeline, &layers, &overlays, time)?)
+                }
+                Some(first) => {
+                    Composite::Picture(blend_region(&background, &layers, first, &overlays, time)?)
+                }
+                None => {
+                    let mut canvas = background.clone();
+                    for (picture, at, alpha) in &layers {
+                        paint(&mut canvas, picture, *at, *alpha);
+                    }
+                    Composite::Picture(canvas)
+                }
+            };
+            sink(frame, made)?;
         }
         Ok(())
     })
@@ -1286,11 +1437,13 @@ fn encode_parallel(
                     let (tx, rx) = sync_channel::<Result<(usize, Picture)>>(2);
                     std::thread::scope(|inner| {
                         inner.spawn(move || {
-                            let outcome =
+                            let budget = (linear::cores() / pieces.len()).max(1);
+                            let outcome = linear::with_thread_budget(budget, || {
                                 render_frames(timeline, media, piece, &mut |frame, picture| {
                                     tx.send(Ok((frame as usize, picture)))
                                         .map_err(|_| anyhow!("the encoder stopped"))
-                                });
+                                })
+                            });
                             if let Err(error) = outcome {
                                 drop(tx.send(Err(error)));
                             }
@@ -1644,9 +1797,9 @@ fn render_stills(args: &Args, timeline: &Timeline) -> Result<Output> {
     }
     let mut written = Vec::new();
     let media = Media::open(timeline, Some(&frames))?;
-    render_frames(timeline, &media, &frames, &mut |frame, picture| {
+    render_images(timeline, &media, &frames, &mut |frame, image| {
         let path = target(frame);
-        to_rgb(&picture)?
+        image
             .save(&path)
             .with_context(|| format!("failed to write {}", path.display()))?;
         written.push(path);
