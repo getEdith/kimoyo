@@ -40,7 +40,7 @@ fn tone(relative: f64) -> f64 {
     (x * (1.0 + x / (white * white)) / (1.0 + x)).min(1.0)
 }
 
-fn bt709(linear: f64) -> f64 {
+fn bt709_oetf(linear: f64) -> f64 {
     let linear = linear.clamp(0.0, 1.0);
     if linear < 0.018 {
         4.5 * linear
@@ -70,7 +70,7 @@ impl ToSdr {
             .collect();
         let range = PEAK_NITS / REFERENCE_NITS;
         let output = (0..STEPS)
-            .map(|step| bt709(tone(step as f64 / (STEPS - 1) as f64 * range)))
+            .map(|step| bt709_oetf(tone(step as f64 / (STEPS - 1) as f64 * range)))
             .collect();
         Self {
             hlg,

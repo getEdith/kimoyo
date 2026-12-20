@@ -21,7 +21,8 @@ use super::preview_audio::{Feed, Output};
 #[cfg(not(target_os = "macos"))]
 use super::preview_no_audio::{Feed, Output};
 use super::timeline::{
-    Media, Plan, RATE, Timeline, changed_ranges, mix_blocks, render_frames, render_snapped, to_rgb,
+    Media, Plan, RATE, Timeline, changed_ranges, mix_blocks, render_frames, render_images,
+    render_snapped,
 };
 use crate::spec::ErrorKind;
 
@@ -848,8 +849,8 @@ fn handle(
             let timeline = session.full.fitted((width, height));
             let media = Media::open(&timeline, Some(&[frame]))?;
             let mut written = false;
-            render_frames(&timeline, &media, &[frame], &mut |_, picture| {
-                to_rgb(&picture)?
+            render_images(&timeline, &media, &[frame], &mut |_, image| {
+                image
                     .save(&output)
                     .with_context(|| format!("failed to write {}", output.display()))?;
                 written = true;
