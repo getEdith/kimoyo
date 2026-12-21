@@ -13,6 +13,7 @@ mod camera_layer;
 mod camera_parity_tests;
 mod captions;
 mod channel_order;
+mod clip_effects;
 mod codec_table;
 #[cfg(test)]
 mod codec_tests;
