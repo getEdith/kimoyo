@@ -660,6 +660,42 @@ impl LinearCanvas {
         });
     }
 
+    pub fn paint_canvas_through(&mut self, above: &Self, canvas_to_above: Affine) {
+        let (width, height) = (above.width as i64, above.height as i64);
+        let texel = |x: i64, y: i64| {
+            if x < 0 || y < 0 || x >= width || y >= height {
+                [0.0; 4]
+            } else {
+                above.pixels[y as usize * above.width + x as usize]
+            }
+        };
+        let lines = 0..self.height;
+        self.rows(lines, |y, row| {
+            for (x, pixel) in row.iter_mut().enumerate() {
+                let (u, v) = canvas_to_above.apply(x as f32 + 0.5, y as f32 + 0.5);
+                let (u, v) = (u - 0.5, v - 0.5);
+                let (left, top) = (u.floor(), v.floor());
+                let (fx, fy) = (u - left, v - top);
+                let (column, line) = (left as i64, top as i64);
+                let mut over = [0.0f32; 4];
+                for (dx, dy, weight) in [
+                    (0, 0, (1.0 - fx) * (1.0 - fy)),
+                    (1, 0, fx * (1.0 - fy)),
+                    (0, 1, (1.0 - fx) * fy),
+                    (1, 1, fx * fy),
+                ] {
+                    let sample = texel(column + dx, line + dy);
+                    for (total, value) in over.iter_mut().zip(sample) {
+                        *total += value * weight;
+                    }
+                }
+                if over[3] > 0.0 {
+                    blend(pixel, over);
+                }
+            }
+        });
+    }
+
     pub fn paint_picture_through(
         &mut self,
         picture: &Picture,

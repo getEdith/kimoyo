@@ -1,6 +1,5 @@
-#![allow(dead_code)]
-
 use std::collections::HashSet;
+use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, sync_channel};
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -232,6 +231,7 @@ pub(super) fn coverage(mask: FloatRect, radius: f64, x: f64, y: f64) -> f32 {
     (0.5 - distance).clamp(0.0, 1.0) as f32
 }
 
+#[cfg(test)]
 pub(super) fn studio_rect(
     (width, height): (f64, f64),
     (camera_width, camera_height): (f64, f64),
@@ -716,7 +716,14 @@ fn pip_rect(owner: &str, rect: Option<RectSpec>) -> Result<FloatRect> {
     })
 }
 
-pub fn layers(plan_camera: &Value, scene: &Scene) -> Result<Vec<Box<dyn Layer>>> {
+struct Checked {
+    spec: CameraSpec,
+    fullscreen: Vec<Fullscreen>,
+    pip_shown: bool,
+    feeds: Vec<(String, PathBuf, Option<Pip>)>,
+}
+
+fn checked(plan_camera: &Value, videos: &[(String, PathBuf)], rate: (u32, u32)) -> Result<Checked> {
     let spec: CameraSpec = serde_json::from_value(plan_camera.clone())
         .map_err(|error| invalid(format!("`camera` is not valid: {error}")))?;
     if spec.feeds.is_empty() {
@@ -736,12 +743,11 @@ pub fn layers(plan_camera: &Value, scene: &Scene) -> Result<Vec<Box<dyn Layer>>>
         .fullscreen
         .iter()
         .enumerate()
-        .map(|(index, entry)| fullscreen_entry(index, entry, scene.rate))
+        .map(|(index, entry)| fullscreen_entry(index, entry, rate))
         .collect::<Result<Vec<_>>>()?;
     let pip_shown = spec.layout == LayoutSpec::Pip;
     let video = |owner: &str, id: &str| {
-        scene
-            .videos
+        videos
             .iter()
             .find(|(source, _)| source == id)
             .map(|(_, path)| path.clone())
@@ -782,6 +788,40 @@ pub fn layers(plan_camera: &Value, scene: &Scene) -> Result<Vec<Box<dyn Layer>>>
         };
         checked.push((owner, path, pip));
     }
+    Ok(Checked {
+        spec,
+        fullscreen,
+        pip_shown,
+        feeds: checked,
+    })
+}
+
+pub fn scale_rects(plan_camera: &mut Value, scale: f64) {
+    let Some(feeds) = plan_camera.get_mut("feeds").and_then(Value::as_array_mut) else {
+        return;
+    };
+    for rect in feeds.iter_mut().filter_map(|feed| feed.get_mut("rect")) {
+        for key in ["x", "y", "width", "height"] {
+            if let Some(field) = rect.get_mut(key)
+                && let Some(number) = field.as_f64()
+            {
+                *field = Value::from(number * scale);
+            }
+        }
+    }
+}
+
+pub fn check(plan_camera: &Value, videos: &[(String, PathBuf)], rate: (u32, u32)) -> Result<()> {
+    checked(plan_camera, videos, rate).map(drop)
+}
+
+pub fn layers(plan_camera: &Value, scene: &Scene) -> Result<Vec<Box<dyn Layer>>> {
+    let Checked {
+        spec,
+        fullscreen,
+        pip_shown,
+        feeds: checked,
+    } = checked(plan_camera, &scene.videos, scene.rate)?;
     if !pip_shown && fullscreen.is_empty() {
         return Ok(Vec::new());
     }

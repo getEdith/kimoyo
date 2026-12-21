@@ -244,3 +244,27 @@ fn painting_through_skips_canvas_pixels_outside_the_picture() {
     assert_eq!(canvas.pixel(2, 2)[3], 1.0);
     assert_eq!(canvas.pixel(6, 2), [0.0; 4]);
 }
+
+#[test]
+fn painting_a_canvas_through_the_identity_blends_it_unchanged() {
+    let mut above = LinearCanvas::blank(6, 4, Output::Rec709);
+    above.rows(1..3, |_, row| {
+        for pixel in &mut row[2..5] {
+            *pixel = [0.2, 0.1, 0.05, 0.5];
+        }
+    });
+    let under = LinearCanvas::filled(6, 4, Output::Rec709, [0.3, 0.4, 0.5]);
+    let mut through = under.clone();
+    through.paint_canvas_through(&above, Affine::IDENTITY);
+    for y in 0..4 {
+        for x in 0..6 {
+            let (over, base) = (above.pixel(x, y), under.pixel(x, y));
+            let want: [f32; 4] = std::array::from_fn(|c| over[c] + base[c] * (1.0 - over[3]));
+            let got = through.pixel(x, y);
+            assert!(
+                want.iter().zip(got).all(|(a, b)| (a - b).abs() < 1e-6),
+                "{x},{y}: {want:?} {got:?}"
+            );
+        }
+    }
+}

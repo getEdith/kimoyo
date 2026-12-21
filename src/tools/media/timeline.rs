@@ -14,7 +14,9 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
+use super::camera_layer;
 use super::common::{check_output_ext, invalid, same_file, seconds};
+use super::cursor_layer::{self, FloatRect, Scene, SceneClip};
 use super::decode::Source;
 use super::dsp::{Chain, Channels, Mapping, Resample, Stage};
 use super::encode::{Container, Depth, Spec, Writer};
@@ -53,7 +55,7 @@ pub fn tools() -> Vec<Tool> {
             Category::Media,
             "Render an edit plan of video, picture and sound clips laid out on a timeline into a video, still frames or the mixed sound",
             params![
-                text("plan", "Edit plan as JSON: {version: 1, canvas: {width, height, fps: {num, den}, frames, background}, sources: [{id, path, kind: video|image|audio}], clips: [{source, start, end, in, speed, fit: fit|fill|stretch, rect: {x, y, width, height}, opacity, fade_in, fade_out, gain_db, mute}], audio: [{source, start, in, duration, gain_db, fade_in, fade_out}], transitions (version 2): [{at, kind: fade|flash|blur|zoom, duration}]}. Clip start, end and fades are output frame numbers and later clips draw on top; audio start is an output frame number; `in`, `duration` and audio fades are seconds"),
+                text("plan", "Edit plan as JSON: {version: 1, canvas: {width, height, fps: {num, den}, frames, background}, sources: [{id, path, kind: video|image|audio}], clips: [{source, start, end, in, speed, fit: fit|fill|stretch, rect: {x, y, width, height}, opacity, fade_in, fade_out, gain_db, mute}], audio: [{source, start, in, duration, gain_db, fade_in, fade_out}], transitions (version 2): [{at, kind: fade|flash|blur|zoom, duration}], cursor (version 2): {tracks: [{source, samples_file}], pointer, scale, smooth, highlight}, camera (version 2): {feeds: [{source, follows, offset, rect}], layout: pip|none, mask: {shape, radius}, mirror, shadow, fullscreen: [{start, end, ease_in, ease_out, window}]}}. Clip start, end and fades are output frame numbers and later clips draw on top; audio start is an output frame number; `in`, `duration` and audio fades are seconds"),
                 choice("mode", "video writes the whole timeline as H.264 MP4, frames writes PNG pictures of chosen frames, audio writes only the mixed sound", &["video", "frames", "audio"]).default("video"),
                 list("frames", "Frame numbers to write as PNG pictures (mode frames)").optional(),
                 int("start_frame", "First timeline frame to render (mode video or audio)", 0, FRAMES_MAX as i64).optional(),
@@ -100,6 +102,10 @@ pub(super) struct Plan {
     audio: Vec<AudioSpec>,
     #[serde(default)]
     transitions: Vec<TransitionSpec>,
+    #[serde(default)]
+    cursor: Option<Value>,
+    #[serde(default)]
+    camera: Option<Value>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -235,6 +241,8 @@ pub(super) struct Timeline {
     pub layers: Vec<Layer>,
     pub sounds: Vec<Sound>,
     pub transitions: Vec<Edge>,
+    pub cursor: Option<Value>,
+    pub camera: Option<Value>,
 }
 
 pub(super) const fn reduced((num, den): (u32, u32)) -> (u32, u32) {
@@ -280,8 +288,15 @@ impl Plan {
         if !(1..=2).contains(&self.version) {
             return Err(invalid("`plan.version` must be 1 or 2"));
         }
-        if self.version == 1 && !self.transitions.is_empty() {
-            return Err(invalid("`transitions` needs `plan.version` 2"));
+        if self.version == 1 {
+            let newer = [
+                ("transitions", !self.transitions.is_empty()),
+                ("cursor", self.cursor.is_some()),
+                ("camera", self.camera.is_some()),
+            ];
+            if let Some((key, _)) = newer.iter().find(|(_, used)| *used) {
+                return Err(invalid(format!("`{key}` needs `plan.version` 2")));
+            }
         }
         let Canvas {
             width,
@@ -473,6 +488,13 @@ impl Plan {
                 implicit: false,
             });
         }
+        let videos = video_sources(&self.sources);
+        if let Some(cursor) = &self.cursor {
+            cursor_layer::check(cursor, &videos)?;
+        }
+        if let Some(camera) = &self.camera {
+            camera_layer::check(camera, &videos, rate)?;
+        }
         Ok(Timeline {
             width: width as usize,
             height: height as usize,
@@ -483,8 +505,18 @@ impl Plan {
             layers,
             sounds,
             transitions,
+            cursor: self.cursor,
+            camera: self.camera,
         })
     }
+}
+
+fn video_sources(sources: &[SourceSpec]) -> Vec<(String, PathBuf)> {
+    sources
+        .iter()
+        .filter(|source| source.kind == Kind::Video)
+        .map(|source| (source.id.clone(), source.path.clone()))
+        .collect()
 }
 
 impl Layer {
@@ -772,9 +804,7 @@ fn blend_region(
     for (picture, at, alpha) in &layers[first..] {
         paint_viewed(&mut linear, picture, *at, *alpha, view);
     }
-    for overlay in overlays {
-        overlay.draw(time, &mut linear)?;
-    }
+    draw_overlays(&mut linear, overlays, time, view)?;
     linear.store(&mut canvas, region);
     Ok(canvas)
 }
@@ -796,10 +826,36 @@ fn linear_composite(
     for (picture, at, alpha) in painted {
         paint_viewed(&mut canvas, picture, *at, *alpha, view);
     }
-    for overlay in overlays {
-        overlay.draw(time, &mut canvas)?;
-    }
+    draw_overlays(&mut canvas, overlays, time, view)?;
     Ok(canvas)
+}
+
+pub(super) fn draw_overlays(
+    canvas: &mut LinearCanvas,
+    overlays: &[&dyn Overlay],
+    time: FrameTime,
+    view: Option<Affine>,
+) -> Result<()> {
+    let Some(view) = view else {
+        for overlay in overlays {
+            overlay.draw(time, canvas)?;
+        }
+        return Ok(());
+    };
+    let (zooming, drawn): (Vec<&dyn Overlay>, Vec<&dyn Overlay>) = overlays
+        .iter()
+        .partition(|overlay| overlay.view(time).is_some());
+    if !drawn.is_empty() {
+        let mut above = LinearCanvas::blank(canvas.width, canvas.height, canvas.output);
+        for overlay in drawn {
+            overlay.draw(time, &mut above)?;
+        }
+        canvas.paint_canvas_through(&above, view);
+    }
+    for overlay in zooming {
+        overlay.draw(time, canvas)?;
+    }
+    Ok(())
 }
 
 type Ready = (usize, Picture, (i64, i64));
@@ -893,15 +949,70 @@ impl Media {
                     _ => Ok(None),
                 }
             })
-            .collect::<Result<_>>()?;
-        let size = (timeline.width, timeline.height);
-        Ok(Self {
-            clips,
-            overlays: transition_layer::layer(&timeline.transitions, size)
-                .into_iter()
-                .collect(),
-        })
+            .collect::<Result<Vec<_>>>()?;
+        let overlays = overlays(timeline, &clips)?;
+        Ok(Self { clips, overlays })
     }
+}
+
+fn scene(timeline: &Timeline, clips: &[Option<Clip>]) -> Scene {
+    let clips = timeline
+        .layers
+        .iter()
+        .zip(clips)
+        .filter_map(|(layer, clip)| {
+            let clip = clip.as_ref()?;
+            let size = (clip.width.max(1) as f64, clip.height.max(1) as f64);
+            let placement = place((clip.width, clip.height), layer.rect, layer.fit);
+            let (left, top, width, height) = placement.crop;
+            Some(SceneClip {
+                source: timeline.sources[layer.source].id.clone(),
+                start: layer.start,
+                end: layer.end,
+                from: layer.from,
+                speed: layer.speed,
+                crop: FloatRect {
+                    x: left as f64 / size.0,
+                    y: top as f64 / size.1,
+                    width: width as f64 / size.0,
+                    height: height as f64 / size.1,
+                },
+                drawn: FloatRect {
+                    x: placement.at.0 as f64,
+                    y: placement.at.1 as f64,
+                    width: placement.scaled.0 as f64,
+                    height: placement.scaled.1 as f64,
+                },
+            })
+        })
+        .collect();
+    Scene {
+        width: timeline.width,
+        height: timeline.height,
+        rate: timeline.rate,
+        videos: video_sources(&timeline.sources),
+        clips,
+    }
+}
+
+fn overlays(timeline: &Timeline, clips: &[Option<Clip>]) -> Result<Vec<Box<dyn Overlay>>> {
+    let scene = scene(timeline, clips);
+    let (pointer, halo) = match &timeline.cursor {
+        Some(cursor) => cursor_layer::layers(cursor, &scene)?,
+        None => (None, None),
+    };
+    let camera = match &timeline.camera {
+        Some(camera) => camera_layer::layers(camera, &scene)?,
+        None => Vec::new(),
+    };
+    let size = (timeline.width, timeline.height);
+    let transitions = transition_layer::layer(&timeline.transitions, size);
+    Ok(pointer
+        .into_iter()
+        .chain(camera)
+        .chain(halo)
+        .chain(transitions)
+        .collect())
 }
 
 impl Timeline {
@@ -912,6 +1023,9 @@ impl Timeline {
         let mut out = self.clone();
         out.width = even(self.width as f64 * scale).max(SIDE_MIN as usize);
         out.height = even(self.height as f64 * scale).max(SIDE_MIN as usize);
+        if let Some(camera) = &mut out.camera {
+            camera_layer::scale_rects(camera, scale);
+        }
         for layer in &mut out.layers {
             let rect = layer.rect;
             layer.rect = Rect {
@@ -942,12 +1056,16 @@ pub(super) fn changed_ranges(old: &Timeline, new: &Timeline) -> Vec<[u64; 2]> {
         old.rate,
         old.background,
         &old.transitions,
+        &old.cursor,
+        &old.camera,
     ) != (
         new.width,
         new.height,
         new.rate,
         new.background,
         &new.transitions,
+        &new.cursor,
+        &new.camera,
     ) {
         return vec![[0, length]];
     }
