@@ -244,7 +244,7 @@ fn plans_are_checked_before_rendering() {
     let source = json!([{ "id": "a", "path": "a.png", "kind": "image" }, { "id": "v", "path": "v.mp4", "kind": "video" }]);
     let cases = [
         (
-            json!({ "version": 2, "canvas": canvas(16, 16), "sources": source }),
+            json!({ "version": 3, "canvas": canvas(16, 16), "sources": source }),
             "version",
         ),
         (
@@ -908,4 +908,58 @@ fn silent_plans_never_read_the_sound_bitrate() {
     plan["audio"] = json!([]);
     let report = render(&plan, "silent.mp4").unwrap();
     assert_eq!(report.data["audio"], json!(false));
+}
+
+fn card_with_transitions(version: u32, transitions: Value) -> Value {
+    json!({
+        "plan": {
+            "version": version,
+            "canvas": { "width": 64, "height": 36, "fps": { "num": 30, "den": 1 }, "frames": 60 },
+            "sources": [],
+            "transitions": transitions
+        },
+        "mode": "frames",
+        "frames": ["30"],
+        "output": "unused"
+    })
+}
+
+#[test]
+fn transitions_need_plan_version_two() {
+    let fade = json!([{ "at": 30, "kind": "fade", "duration": 0.6 }]);
+    assert!(error(card_with_transitions(1, fade)).contains("`transitions` needs `plan.version` 2"));
+    assert!(error(card_with_transitions(3, json!([]))).contains("must be 1 or 2"));
+}
+
+#[test]
+fn bad_transitions_in_a_plan_are_refused() {
+    let unknown = json!([{ "at": 30, "kind": "fade", "duration": 0.6, "ease": 1 }]);
+    assert!(error(card_with_transitions(2, unknown)).contains("unknown field `ease`"));
+    let wipe = json!([{ "at": 30, "kind": "wipe", "duration": 0.6 }]);
+    assert!(error(card_with_transitions(2, wipe)).contains("unknown variant `wipe`"));
+    let late = json!([{ "at": 60, "kind": "zoom", "duration": 0.6 }]);
+    assert!(
+        error(card_with_transitions(2, late)).contains("transition 0: `at` 60 is past the end")
+    );
+}
+
+#[test]
+fn a_fade_transition_dims_a_card_to_black_at_the_cut() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut args = card_with_transitions(2, json!([{ "at": 30, "kind": "fade", "duration": 0.6 }]));
+    args["plan"]["canvas"]["background"] = json!("#ffffff");
+    args["frames"] = json!(["10", "26", "30"]);
+    args["output"] = json!(dir.path());
+    ok("timeline-render", args);
+    let pixel = |frame: u64| {
+        image::open(dir.path().join(format!("frame-{frame:06}.png")))
+            .unwrap()
+            .to_rgb8()
+            .get_pixel(5, 5)
+            .0
+    };
+    assert_eq!(pixel(10), [255; 3]);
+    assert_eq!(pixel(30), [0; 3]);
+    let dimmed = pixel(26)[0];
+    assert!(dimmed > 100 && dimmed < 200, "{dimmed}");
 }

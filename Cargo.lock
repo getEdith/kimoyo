@@ -3028,6 +3028,7 @@ dependencies = [
  "jxl-oxide",
  "kamadak-exif",
  "latex-rust",
+ "libm",
  "lipsum",
  "lofty",
  "lopdf",

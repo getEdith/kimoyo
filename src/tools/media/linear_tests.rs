@@ -189,3 +189,58 @@ fn a_thread_budget_bounds_the_canvas_threads() {
     let canvas = with_thread_budget(1, || LinearCanvas::filled(4, 4, Output::Rec709, [0.0; 3]));
     assert_eq!(canvas.threads, 1);
 }
+
+#[test]
+fn the_video_curve_is_linear_near_black_and_below_zero() {
+    let toe = video_toe();
+    assert!((toe - 0.0559).abs() < 1e-3);
+    assert!((video_gamma_to_linear(toe / 2.0) - toe / 32.0).abs() < 1e-7);
+    assert!((video_gamma_to_linear(toe) - toe.powf(VIDEO_GAMMA)).abs() < 1e-6);
+    assert!((video_gamma_to_linear(-0.25) + 0.25 / 16.0).abs() < 1e-7);
+    assert!((linear_to_video_gamma(0.001) - 0.016).abs() < 1e-6);
+    assert_eq!(linear_to_video_gamma(-0.1), 0.0);
+    let curves = Output::Rec709.curves();
+    assert!((curves.to_linear.at(-0.25) - video_gamma_to_linear(-0.25)).abs() < 1e-7);
+    assert!((curves.to_linear.at(1.1) - video_gamma_to_linear(1.1)).abs() < 1e-6);
+}
+
+#[test]
+fn painting_through_the_identity_matches_converting_the_picture() {
+    let mut picture = flat(10, 6, 120, 110, 150);
+    for (index, sample) in picture.y.iter_mut().enumerate() {
+        *sample = 30 + (index * 13 % 190) as u8;
+    }
+    for (index, sample) in picture.u.iter_mut().enumerate() {
+        *sample = 60 + (index * 29 % 140) as u8;
+    }
+    let whole = LinearCanvas::from_picture(&picture, Output::Rec709);
+    let mut painted = LinearCanvas::blank(10, 6, Output::Rec709);
+    painted.paint_picture_through(&picture, Affine::IDENTITY, 1.0);
+    for y in 0..6 {
+        for x in 0..10 {
+            for (ours, theirs) in painted.pixel(x, y).iter().zip(whole.pixel(x, y)) {
+                assert!((ours - theirs).abs() < 1e-5, "({x},{y})");
+            }
+        }
+    }
+}
+
+#[test]
+fn sampling_between_texels_rounds_the_weights_to_a_grid_of_256_steps() {
+    let mut picture = flat(4, 2, 16, 128, 128);
+    picture.y[1] = 235;
+    picture.y[5] = 235;
+    let weight = |u: f32| (ycbcr_through(&picture, u + 0.5, 0.5)[1] * 256.0).round() / 256.0;
+    assert_eq!(weight(1.0 / 12.0), 21.0 / 256.0);
+    assert_eq!(weight(1.0 - 1.0 / 12.0), 235.0 / 256.0);
+    assert_eq!(weight(5.0 / 12.0), 107.0 / 256.0);
+}
+
+#[test]
+fn painting_through_skips_canvas_pixels_outside_the_picture() {
+    let picture = flat(4, 4, 235, 128, 128);
+    let mut canvas = LinearCanvas::blank(8, 4, Output::Rec709);
+    canvas.paint_picture_through(&picture, Affine::IDENTITY, 1.0);
+    assert_eq!(canvas.pixel(2, 2)[3], 1.0);
+    assert_eq!(canvas.pixel(6, 2), [0.0; 4]);
+}

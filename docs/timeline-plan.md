@@ -121,8 +121,11 @@ Sound clips play on top of the clips' own sound and are mixed to 48 kHz stereo.
 Colour follows Apple's ITU-R 709 convention on every platform, so a plan
 renders the same pixels as a Core Image export of the same edit: video is read
 as BT.709 limited-range Y'CbCr with chroma interpolated from the centre of each
-2x2 block, and the 709 transfer is a pure 1.961 gamma, not the broadcast
-BT.709 curve. Frames where every picture is opaque are copied as Y'CbCr.
+2x2 block, and the 709 transfer is a 1.961 gamma, not the broadcast BT.709
+curve, that turns into a straight line of slope 1/16 below code value 14, the
+way Apple's colour management limits the curve's slope near black. Values that
+Y'CbCr puts below zero stay negative through blends instead of clipping to
+black. Frames where every picture is opaque are copied as Y'CbCr.
 Frames with any fade or partial opacity are blended in linear light, the way
 Core Image blends, then encoded back with the same gamma. Colours in a plan,
 such as `background`, are sRGB and are converted to that gamma, so `#101014`
@@ -139,9 +142,57 @@ The sound is mixed while the picture encodes. The result reports the frame
 count, the exact frame rate, the duration, the codec, the encoder, the segment
 count and the output's sha256.
 
+## Transitions (plan version 2)
+
+A version 2 plan may add `transitions`: dips to black or white over the
+finished frame, drawn after the clips and every other layer. Nothing
+crossfades between clips. Version 1 plans refuse the field. Each kind is
+checked against frames Studio's own export renders, to within 2 code values
+per channel.
+
+```json
+{
+  "version": 2,
+  "canvas": { "width": 1920, "height": 1080, "fps": { "num": 30, "den": 1 } },
+  "sources": [{ "id": "screen", "path": "recording.mov", "kind": "video" }],
+  "clips": [
+    { "source": "screen", "start": 0, "end": 30, "in": 0 },
+    { "source": "screen", "start": 30, "end": 90, "in": 4 }
+  ],
+  "transitions": [{ "at": 30, "kind": "fade", "duration": 0.6 }]
+}
+```
+
+| field | meaning |
+|---|---|
+| `at` | output frame of the cut the transition sits on, before the timeline's end; one transition per frame |
+| `kind` | `fade` dips to black, `flash` to white, `blur` blurs and dips to black, `zoom` zooms in and dips to black |
+| `duration` | output seconds, more than 0 and at most 3600; the transition covers `duration / 2` on each side of the cut |
+
+A frame at `t` seconds is inside a transition when `|t - cut| < duration / 2`,
+so the frames exactly at either end are untouched. Its intensity is
+`1 - |t - cut| / (duration / 2)`, 1 on the cut, and its eased intensity is
+`x * x * (3 - 2 * x)` of that. `blur` first blurs the frame with a Gaussian
+whose standard deviation is `max(width, height) * 0.025 * eased` pixels,
+averaged over each pixel and repeating the edge pixels outwards. Core Image
+works out blurs wider than about 2 pixels on smaller copies of the frame, so
+the two can differ by a code value, and by a few more on canvases wide enough
+for radii past about 13 pixels. `zoom` first scales the frame by
+`1 + 0.2 * eased` about the canvas centre: every picture is drawn through that
+view, its Y'CbCr planes sampled between texels the way a GPU does, with weights
+rounded to 1/256. Every kind then mixes the frame with black, or white for
+`flash`, in linear light, by the plain intensity. Where two transitions
+overlap, the one with the earlier cut wins.
+
+Studio asks for 0.2 to 2 seconds and shortens a transition to the shorter of
+the two clips it joins: write `duration` as `min(requested, outgoing,
+incoming)`, where `outgoing` and `incoming` are the output lengths in seconds of
+the Studio clips that end and start at the cut, so a 2 second fade between two
+1 second clips is written as `"duration": 1`.
+
 ## Not in version 1
 
 Clip sound at a speed other than 1, keyframed transforms, zooms, cursor and
-webcam layers, captions and other annotations, transitions other than fades,
-colour grading, rounded corners and shadows, and GIF output. Each arrives as
+webcam layers, captions and other annotations, transitions other than clip
+fades (see plan version 2 above), colour grading, rounded corners and shadows, and GIF output. Each arrives as
 optional fields, so version 1 plans keep rendering the same way.

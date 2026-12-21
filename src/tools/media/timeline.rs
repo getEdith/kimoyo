@@ -20,7 +20,7 @@ use super::dsp::{Chain, Channels, Mapping, Resample, Stage};
 use super::encode::{Container, Depth, Spec, Writer};
 use super::h264::{self, Clip, Frames, Parts, Picture, Segment, Settings, avcc_record, video_trak};
 use super::linear::{
-    self, FrameTime, Layer as Overlay, LinearCanvas, Output as Space, Region, code_value,
+    self, Affine, FrameTime, Layer as Overlay, LinearCanvas, Output as Space, Region, code_value,
     srgb_to_linear, ycbcr_at,
 };
 use super::lossy::Codec;
@@ -29,6 +29,7 @@ use super::out_codec::{Codec as VideoCodec, PRORES_PROFILE};
 use super::reencode::{QUALITY, SPEED, qp_of};
 use super::soundtrack::{Temp, aac_track, planes};
 use super::tonemap::{ToSdr, is_hdr};
+use super::transition_layer::{self, Edge, TransitionSpec};
 use crate::output::{self, Output};
 use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, int, list, out, text};
@@ -52,7 +53,7 @@ pub fn tools() -> Vec<Tool> {
             Category::Media,
             "Render an edit plan of video, picture and sound clips laid out on a timeline into a video, still frames or the mixed sound",
             params![
-                text("plan", "Edit plan as JSON: {version: 1, canvas: {width, height, fps: {num, den}, frames, background}, sources: [{id, path, kind: video|image|audio}], clips: [{source, start, end, in, speed, fit: fit|fill|stretch, rect: {x, y, width, height}, opacity, fade_in, fade_out, gain_db, mute}], audio: [{source, start, in, duration, gain_db, fade_in, fade_out}]}. Clip start, end and fades are output frame numbers and later clips draw on top; audio start is an output frame number; `in`, `duration` and audio fades are seconds"),
+                text("plan", "Edit plan as JSON: {version: 1, canvas: {width, height, fps: {num, den}, frames, background}, sources: [{id, path, kind: video|image|audio}], clips: [{source, start, end, in, speed, fit: fit|fill|stretch, rect: {x, y, width, height}, opacity, fade_in, fade_out, gain_db, mute}], audio: [{source, start, in, duration, gain_db, fade_in, fade_out}], transitions (version 2): [{at, kind: fade|flash|blur|zoom, duration}]}. Clip start, end and fades are output frame numbers and later clips draw on top; audio start is an output frame number; `in`, `duration` and audio fades are seconds"),
                 choice("mode", "video writes the whole timeline as H.264 MP4, frames writes PNG pictures of chosen frames, audio writes only the mixed sound", &["video", "frames", "audio"]).default("video"),
                 list("frames", "Frame numbers to write as PNG pictures (mode frames)").optional(),
                 int("start_frame", "First timeline frame to render (mode video or audio)", 0, FRAMES_MAX as i64).optional(),
@@ -97,6 +98,8 @@ pub(super) struct Plan {
     clips: Vec<ClipSpec>,
     #[serde(default)]
     audio: Vec<AudioSpec>,
+    #[serde(default)]
+    transitions: Vec<TransitionSpec>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -231,6 +234,7 @@ pub(super) struct Timeline {
     pub sources: Vec<SourceSpec>,
     pub layers: Vec<Layer>,
     pub sounds: Vec<Sound>,
+    pub transitions: Vec<Edge>,
 }
 
 pub(super) const fn reduced((num, den): (u32, u32)) -> (u32, u32) {
@@ -273,8 +277,11 @@ impl Plan {
     }
 
     pub(super) fn resolve(self) -> Result<Timeline> {
-        if self.version != 1 {
-            return Err(invalid("`plan.version` must be 1"));
+        if !(1..=2).contains(&self.version) {
+            return Err(invalid("`plan.version` must be 1 or 2"));
+        }
+        if self.version == 1 && !self.transitions.is_empty() {
+            return Err(invalid("`transitions` needs `plan.version` 2"));
         }
         let Canvas {
             width,
@@ -417,6 +424,7 @@ impl Plan {
                 "the timeline is {length} frames long; at most {FRAMES_MAX}"
             )));
         }
+        let transitions = transition_layer::edges(&self.transitions, rate, length)?;
         for (index, sound) in self.audio.into_iter().enumerate() {
             let owner = format!("audio {index}");
             let source = lookup(&sound.source, &owner)?;
@@ -474,6 +482,7 @@ impl Plan {
             sources: self.sources,
             layers,
             sounds,
+            transitions,
         })
     }
 }
@@ -699,6 +708,30 @@ impl Composite {
     }
 }
 
+fn view_of(overlays: &[&dyn Overlay], time: FrameTime) -> Option<Affine> {
+    overlays.iter().find_map(|overlay| overlay.view(time))
+}
+
+fn paint_viewed(
+    canvas: &mut LinearCanvas,
+    picture: &Picture,
+    at: (i64, i64),
+    alpha: f32,
+    view: Option<Affine>,
+) {
+    match view {
+        Some(view) => {
+            let to_picture = Affine {
+                tx: view.tx - at.0 as f32,
+                ty: view.ty - at.1 as f32,
+                ..view
+            };
+            canvas.paint_picture_through(picture, to_picture, alpha);
+        }
+        None => canvas.paint_picture(picture, at, alpha),
+    }
+}
+
 fn blend_region(
     background: &Picture,
     layers: &[(&Picture, (i64, i64), f32)],
@@ -735,8 +768,9 @@ fn blend_region(
     };
     let mut linear = LinearCanvas::blank(size.0, size.1, Space::Rec709);
     linear.load(&canvas, region);
+    let view = view_of(overlays, time);
     for (picture, at, alpha) in &layers[first..] {
-        linear.paint_picture(picture, *at, *alpha);
+        paint_viewed(&mut linear, picture, *at, *alpha, view);
     }
     for overlay in overlays {
         overlay.draw(time, &mut linear)?;
@@ -758,8 +792,9 @@ fn linear_composite(
         Space::Rec709,
         color.map(|channel| f32::from(channel) / 255.0),
     );
+    let view = view_of(overlays, time);
     for (picture, at, alpha) in painted {
-        canvas.paint_picture(picture, *at, *alpha);
+        paint_viewed(&mut canvas, picture, *at, *alpha, view);
     }
     for overlay in overlays {
         overlay.draw(time, &mut canvas)?;
@@ -859,9 +894,12 @@ impl Media {
                 }
             })
             .collect::<Result<_>>()?;
+        let size = (timeline.width, timeline.height);
         Ok(Self {
             clips,
-            overlays: Vec::new(),
+            overlays: transition_layer::layer(&timeline.transitions, size)
+                .into_iter()
+                .collect(),
         })
     }
 }
@@ -898,9 +936,19 @@ fn sound_frames(sound: &Sound, (num, den): (u32, u32), length: u64) -> [u64; 2] 
 
 pub(super) fn changed_ranges(old: &Timeline, new: &Timeline) -> Vec<[u64; 2]> {
     let length = old.length.max(new.length);
-    if (old.width, old.height, old.rate, old.background)
-        != (new.width, new.height, new.rate, new.background)
-    {
+    if (
+        old.width,
+        old.height,
+        old.rate,
+        old.background,
+        &old.transitions,
+    ) != (
+        new.width,
+        new.height,
+        new.rate,
+        new.background,
+        &new.transitions,
+    ) {
         return vec![[0, length]];
     }
     let pictures = |timeline: &Timeline| -> Vec<(Layer, PathBuf)> {
@@ -1096,10 +1144,14 @@ fn composite(
                 .map(AsRef::as_ref)
                 .filter(|overlay| overlay.active(time))
                 .collect();
-            let translucent = layers
-                .iter()
-                .position(|(_, _, alpha)| *alpha < 1.0)
-                .or_else(|| (!overlays.is_empty()).then_some(layers.len()));
+            let translucent = if view_of(&overlays, time).is_some() {
+                Some(0)
+            } else {
+                layers
+                    .iter()
+                    .position(|(_, _, alpha)| *alpha < 1.0)
+                    .or_else(|| (!overlays.is_empty()).then_some(layers.len()))
+            };
             let made = match translucent {
                 Some(_) if rgb => {
                     Composite::Linear(linear_composite(timeline, &layers, &overlays, time)?)
