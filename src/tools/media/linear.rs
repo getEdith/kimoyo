@@ -502,6 +502,7 @@ pub(super) fn ycbcr_at(picture: &Picture, column: usize, row: usize) -> [f32; 3]
 }
 
 const ROWS_PER_THREAD: usize = 32;
+const OPAQUE: f32 = 1.0 - 1e-4;
 
 pub fn code_value(value: f32) -> u8 {
     (value * 255.0 + 0.5).floor().clamp(0.0, 255.0) as u8
@@ -842,22 +843,28 @@ impl LinearCanvas {
 
     fn encoded(curve: &Curve, pixel: [f32; 4]) -> [f32; 3] {
         let alpha = pixel[3].max(f32::EPSILON);
+        let shown = if alpha >= OPAQUE { 1.0 } else { alpha };
         [
-            curve.at(pixel[0] / alpha),
-            curve.at(pixel[1] / alpha),
-            curve.at(pixel[2] / alpha),
+            shown * curve.at(pixel[0] / alpha),
+            shown * curve.at(pixel[1] / alpha),
+            shown * curve.at(pixel[2] / alpha),
         ]
     }
 
     pub fn to_rgb8(&self) -> Result<RgbImage> {
         let width = self.width;
-        let codes = &self.output.curves().codes;
+        let curves = self.output.curves();
         let mut raw = vec![0u8; width * self.height * 3];
         split_rows(&mut raw, width * 3, self.threads, |first, chunk| {
             for (offset, out) in chunk.as_chunks_mut::<3>().0.iter_mut().enumerate() {
                 let pixel = self.pixels[first * width + offset];
                 let alpha = pixel[3].max(f32::EPSILON);
-                *out = [0, 1, 2].map(|channel| codes.at(pixel[channel] / alpha));
+                *out = if alpha >= OPAQUE {
+                    [0, 1, 2].map(|channel| curves.codes.at(pixel[channel] / alpha))
+                } else {
+                    [0, 1, 2]
+                        .map(|channel| code_value(alpha * curves.encode.at(pixel[channel] / alpha)))
+                };
             }
         });
         RgbImage::from_raw(width as u32, self.height as u32, raw)

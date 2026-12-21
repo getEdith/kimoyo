@@ -8,6 +8,7 @@ mod arrange;
 mod av1_encoder;
 mod avi;
 mod avi_movie;
+mod camera_layer;
 mod captions;
 mod channel_order;
 mod codec_table;
