@@ -226,7 +226,7 @@ fn painting_through_the_identity_matches_converting_the_picture() {
 }
 
 #[test]
-fn sampling_between_texels_rounds_the_weights_to_256ths() {
+fn sampling_between_texels_rounds_the_weights_to_a_grid_of_256_steps() {
     let mut picture = flat(4, 2, 16, 128, 128);
     picture.y[1] = 235;
     picture.y[5] = 235;
