@@ -1521,14 +1521,14 @@ pub(super) fn decoder(path: &Path, tail: Vec<Box<dyn Stage>>) -> Result<(Source,
 }
 
 enum Voice {
-    Decoded(Decoded),
+    Decoded(Box<Decoded>),
     Stretched { audio: Arc<Stretched>, at: u64 },
 }
 
 impl Voice {
     fn open(path: &Path, skip_seconds: f64, speed: f64) -> Result<Self> {
         if speed == 1.0 {
-            return Ok(Self::Decoded(Decoded::open(path, skip_seconds)?));
+            return Ok(Self::Decoded(Box::new(Decoded::open(path, skip_seconds)?)));
         }
         Ok(Self::Stretched {
             audio: speed_audio::stretched(path, speed)?,
