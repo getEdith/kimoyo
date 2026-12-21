@@ -612,6 +612,7 @@ fn segments_split_frames_and_count_overlapping_video_layers() {
             height: 16,
         },
         opacity: 1.0,
+        effects: None,
         fade_in: 0,
         fade_out: 0,
     };
@@ -740,7 +741,7 @@ fn region_blending_matches_blending_the_whole_canvas() {
     let background = textured(64, 48, 7);
     let base = textured(64, 48, 11);
     let inset = textured(20, 14, 13);
-    let layers = [(&base, (0, 0), 1.0), (&inset, (30, 20), 0.6)];
+    let layers = [painted(&base, (0, 0), 1.0), painted(&inset, (30, 20), 0.6)];
     let region = super::blend_region(
         &background,
         &layers,
@@ -750,6 +751,7 @@ fn region_blending_matches_blending_the_whole_canvas() {
             frame: 0,
             seconds: 0.0,
         },
+        super::ColorSpace::Rec709,
     )
     .unwrap();
     let mut whole = LinearCanvas::blank(64, 48, linear::Output::Rec709);
@@ -807,12 +809,20 @@ fn overlays_blend_only_inside_their_bounds() {
     };
     let background = flat(16);
     let base = flat(120);
-    let layers = [(&base, (0, 0), 1.0)];
+    let layers = [painted(&base, (0, 0), 1.0)];
     let time = linear::FrameTime {
         frame: 0,
         seconds: 0.0,
     };
-    let made = super::blend_region(&background, &layers, 1, &[&Square], time).unwrap();
+    let made = super::blend_region(
+        &background,
+        &layers,
+        1,
+        &[&Square],
+        time,
+        super::ColorSpace::Rec709,
+    )
+    .unwrap();
     let red = [255, 0, 0];
     let inside = super::to_rgb(&made).unwrap();
     assert!(
@@ -962,4 +972,64 @@ fn a_fade_transition_dims_a_card_to_black_at_the_cut() {
     assert_eq!(pixel(30), [0; 3]);
     let dimmed = pixel(26)[0];
     assert!(dimmed > 100 && dimmed < 200, "{dimmed}");
+}
+
+fn painted(picture: &Picture, at: (i64, i64), alpha: f32) -> super::Painted<'_> {
+    super::Painted {
+        picture,
+        at,
+        alpha,
+        effects: None,
+    }
+}
+
+fn clip_with(version: u32, color: &str, extra: Value) -> Value {
+    let mut clip = json!({ "source": "screen", "start": 0, "end": 30 });
+    for (key, value) in extra.as_object().unwrap() {
+        clip[key] = value.clone();
+    }
+    json!({
+        "plan": {
+            "version": version,
+            "canvas": { "width": 64, "height": 36, "fps": { "num": 30, "den": 1 }, "frames": 30, "color": color },
+            "sources": [{ "id": "screen", "path": "missing.mov", "kind": "video" }],
+            "clips": [clip]
+        },
+        "mode": "frames",
+        "frames": ["0"],
+        "output": "unused"
+    })
+}
+
+#[test]
+fn clip_effects_and_display_p3_need_plan_version_two() {
+    let grade = json!({ "grade": { "exposure": 0.5 } });
+    assert!(
+        error(clip_with(1, "rec709", grade)).contains("clip 0: `grade` needs `plan.version` 2")
+    );
+    let crop = json!({ "crop": { "x": 0, "y": 0, "width": 0.5, "height": 0.5 } });
+    assert!(error(clip_with(1, "rec709", crop)).contains("clip 0: `crop` needs `plan.version` 2"));
+    assert!(
+        error(clip_with(1, "display-p3", json!({})))
+            .contains("`canvas.color` needs `plan.version` 2")
+    );
+    assert!(error(clip_with(2, "adobe-rgb", json!({}))).contains("unknown variant `adobe-rgb`"));
+}
+
+#[test]
+fn bad_clip_effects_in_a_plan_are_refused() {
+    let refused = |extra: Value| error(clip_with(2, "rec709", extra));
+    assert!(refused(json!({ "grade": { "domain": "bt709" } })).contains("needs mode ffmpeg709"));
+    assert!(refused(json!({ "grade": { "tint": 1 } })).contains("unknown field `tint`"));
+    assert!(
+        refused(json!({ "keyframes": [{ "time": 1 }, { "time": 1 }] })).contains("must increase")
+    );
+    assert!(
+        refused(json!({ "crop": { "x": 0.75, "y": 0, "width": 0.5, "height": 0.5 } }))
+            .contains("must stay inside the picture")
+    );
+    assert!(
+        refused(json!({ "background": { "fit": "stretch" } }))
+            .contains("unknown variant `stretch`")
+    );
 }

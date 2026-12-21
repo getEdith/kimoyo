@@ -3021,11 +3021,7 @@ pub fn bt709_colr() -> Option<Vec<u8>> {
     colr_box(BT709, false)
 }
 
-pub fn bt709_colr_box(mov: bool) -> Option<Vec<u8>> {
-    colr_box(BT709, mov)
-}
-
-fn colr_box(info: Signal, mov: bool) -> Option<Vec<u8>> {
+pub fn colr_box(info: Signal, mov: bool) -> Option<Vec<u8>> {
     if info.matrix == 2 && info.primaries == 2 && info.transfer == 2 {
         return None;
     }
