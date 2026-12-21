@@ -348,8 +348,10 @@ algorithm, read through AVFoundation exactly as Studio reads it, so the levels
 and pitch match Studio's, including the slight pitch and level drift that
 algorithm shows at fast speeds. Apple's algorithm is not bit-stable: the last
 part of a stretched source, where it flushes, can differ a little from run to
-run, in Studio as in Kimoyo. On Linux and Windows the stretch is Kimoyo's own
-WSOLA, the one `audio-tempo` uses.
+run, in Studio as in Kimoyo, and now and then it ends the stretch early, which
+would leave silence at the end of the slice. Kimoyo then stretches again, up to
+four times, until the result covers the whole stretched length. On Linux and
+Windows the stretch is Kimoyo's own WSOLA, the one `audio-tempo` uses.
 
 ## Not in version 2
 

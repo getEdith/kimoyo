@@ -11,6 +11,8 @@ use super::timeline::decoder;
 
 const KEPT: usize = 4;
 const BYTES: u64 = 8;
+#[cfg(target_os = "macos")]
+const ATTEMPTS: usize = 4;
 
 type Key = (PathBuf, Option<SystemTime>, u64, u64);
 
@@ -80,21 +82,28 @@ pub(super) fn stretched(path: &Path, speed: f64) -> Result<Arc<Stretched>> {
 fn render(path: &Path, speed: f64) -> Result<Stretched> {
     let mut file =
         tempfile::tempfile().context("cannot create a temporary file for stretched sound")?;
-    let frames = {
-        let mut writer = BufWriter::new(&mut file);
-        let frames = stretch(path, speed, &mut |block| {
-            for sample in block {
-                writer.write_all(&sample.to_le_bytes())?;
-            }
-            Ok(())
-        })?;
-        writer.flush()?;
-        frames
-    };
+    let frames = stretch(path, speed, &mut file)?;
     Ok(Stretched {
         file: Mutex::new(file),
         frames,
     })
+}
+
+fn write_to(
+    file: &mut File,
+    fill: impl FnOnce(&mut dyn FnMut(&[f32]) -> Result<()>) -> Result<u64>,
+) -> Result<u64> {
+    file.set_len(0)?;
+    file.rewind()?;
+    let mut writer = BufWriter::new(file);
+    let frames = fill(&mut |block| {
+        for sample in block {
+            writer.write_all(&sample.to_le_bytes())?;
+        }
+        Ok(())
+    })?;
+    writer.flush()?;
+    Ok(frames)
 }
 
 fn decode(
@@ -116,7 +125,7 @@ fn decode(
 }
 
 #[cfg(target_os = "macos")]
-fn stretch(path: &Path, speed: f64, sink: &mut dyn FnMut(&[f32]) -> Result<()>) -> Result<u64> {
+fn stretch(path: &Path, speed: f64, file: &mut File) -> Result<u64> {
     let folder = tempfile::tempdir().context("cannot create a temporary folder for sound")?;
     let wav = folder.path().join("sound.wav");
     let spec = hound::WavSpec {
@@ -137,11 +146,19 @@ fn stretch(path: &Path, speed: f64, sink: &mut dyn FnMut(&[f32]) -> Result<()>) 
     if frames == 0 {
         return Ok(0);
     }
-    super::time_pitch::stretch(&wav, speed, sink)
+    let wanted = (frames as f64 / speed).round() as u64;
+    let mut made = 0;
+    for _ in 0..ATTEMPTS {
+        made = write_to(file, |sink| super::time_pitch::stretch(&wav, speed, sink))?;
+        if made >= wanted {
+            break;
+        }
+    }
+    Ok(made)
 }
 
 #[cfg(not(target_os = "macos"))]
-fn stretch(path: &Path, speed: f64, sink: &mut dyn FnMut(&[f32]) -> Result<()>) -> Result<u64> {
+fn stretch(path: &Path, speed: f64, file: &mut File) -> Result<u64> {
     let stretcher = super::dsp::Stretch::new(2, super::timeline::RATE, speed);
-    decode(path, vec![Box::new(stretcher)], sink)
+    write_to(file, |sink| decode(path, vec![Box::new(stretcher)], sink))
 }
