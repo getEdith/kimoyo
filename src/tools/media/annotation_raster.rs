@@ -105,6 +105,7 @@ pub fn arrow(job: &Arrow) -> Result<Raster> {
 }
 
 #[cfg(not(target_os = "macos"))]
+#[allow(clippy::unnecessary_wraps)]
 pub fn arrow(job: &Arrow) -> Result<Raster> {
     Ok(native::arrow(job))
 }
