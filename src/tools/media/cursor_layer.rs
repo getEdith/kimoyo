@@ -1,5 +1,3 @@
-#![allow(dead_code)]
-
 use std::collections::HashSet;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -36,6 +34,7 @@ pub struct FloatRect {
     pub height: f64,
 }
 
+#[cfg(test)]
 impl FloatRect {
     pub const WHOLE: Self = Self {
         x: 0.0,
@@ -276,7 +275,10 @@ pub struct HaloLayer {
 
 pub type CursorLayers = (Option<Box<dyn Layer>>, Option<Box<dyn Layer>>);
 
-pub fn layers(plan_cursor: &Value, scene: &Scene) -> Result<CursorLayers> {
+fn checked(
+    plan_cursor: &Value,
+    videos: &[(String, PathBuf)],
+) -> Result<(CursorSpec, Vec<PathBuf>)> {
     let spec: CursorSpec = serde_json::from_value(plan_cursor.clone())
         .map_err(|error| invalid(format!("`cursor` is not valid: {error}")))?;
     if spec.tracks.is_empty() {
@@ -287,15 +289,11 @@ pub fn layers(plan_cursor: &Value, scene: &Scene) -> Result<CursorLayers> {
             "`cursor.scale` must be from {SCALE_MIN} to {SCALE_MAX}"
         )));
     }
-    if !spec.pointer && !spec.highlight {
-        return Ok((None, None));
-    }
     let mut seen = HashSet::new();
-    let mut tracks = Vec::with_capacity(spec.tracks.len());
+    let mut samples_files = Vec::with_capacity(spec.tracks.len());
     for (index, track) in spec.tracks.iter().enumerate() {
         let owner = format!("cursor track {index}");
-        let path = scene
-            .videos
+        let path = videos
             .iter()
             .find(|(id, _)| *id == track.source)
             .map(|(_, path)| path)
@@ -311,7 +309,23 @@ pub fn layers(plan_cursor: &Value, scene: &Scene) -> Result<CursorLayers> {
                 track.source
             )));
         }
-        let samples_file = track.samples_file.clone().unwrap_or_else(|| sidecar(path));
+        samples_files.push(track.samples_file.clone().unwrap_or_else(|| sidecar(path)));
+    }
+    Ok((spec, samples_files))
+}
+
+pub fn check(plan_cursor: &Value, videos: &[(String, PathBuf)]) -> Result<()> {
+    checked(plan_cursor, videos).map(drop)
+}
+
+pub fn layers(plan_cursor: &Value, scene: &Scene) -> Result<CursorLayers> {
+    let (spec, samples_files) = checked(plan_cursor, &scene.videos)?;
+    if !spec.pointer && !spec.highlight {
+        return Ok((None, None));
+    }
+    let mut tracks = Vec::with_capacity(spec.tracks.len());
+    for (index, (track, samples_file)) in spec.tracks.iter().zip(&samples_files).enumerate() {
+        let owner = format!("cursor track {index}");
         let placements = scene
             .clips
             .iter()
@@ -327,7 +341,7 @@ pub fn layers(plan_cursor: &Value, scene: &Scene) -> Result<CursorLayers> {
             .collect();
         tracks.push(Track {
             placements,
-            samples: read_samples(&samples_file, &owner)?,
+            samples: read_samples(samples_file, &owner)?,
         });
     }
     let cursor = Arc::new(Cursor {

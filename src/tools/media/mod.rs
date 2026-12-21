@@ -8,6 +8,9 @@ mod arrange;
 mod av1_encoder;
 mod avi;
 mod avi_movie;
+mod camera_layer;
+#[cfg(test)]
+mod camera_parity_tests;
 mod captions;
 mod channel_order;
 mod codec_table;
@@ -83,6 +86,8 @@ mod out_codec;
 mod out_codec_tests;
 mod overlay;
 #[cfg(test)]
+mod parity_support;
+#[cfg(test)]
 mod peaks_tests;
 #[cfg(test)]
 mod phone_tests;
@@ -120,6 +125,8 @@ mod tests;
 #[cfg(test)]
 mod theora_tests;
 mod timeline;
+#[cfg(test)]
+mod timeline_layers_tests;
 mod tonemap;
 mod transition_layer;
 #[cfg(test)]

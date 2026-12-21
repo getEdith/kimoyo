@@ -190,9 +190,89 @@ incoming)`, where `outgoing` and `incoming` are the output lengths in seconds of
 the Studio clips that end and start at the cut, so a 2 second fade between two
 1 second clips is written as `"duration": 1`.
 
-## Not in version 1
+## Cursor and camera (plan version 2)
 
-Clip sound at a speed other than 1, keyframed transforms, zooms, cursor and
-webcam layers, captions and other annotations, transitions other than clip
-fades (see plan version 2 above), colour grading, rounded corners and shadows, and GIF output. Each arrives as
-optional fields, so version 1 plans keep rendering the same way.
+A version 2 plan may add a `cursor` and a `camera` object; version 1 plans
+refuse them. They draw on top of every clip in Studio's order: the pointer,
+then the picture-in-picture camera, then the fullscreen camera, then the click
+halo, and transitions come after all of them. A `zoom` transition scales them
+with the clips: they are drawn in canvas space and that layer is sampled
+through the same view, between pixels in linear light. Both follow the clips of the video
+source they name, so trims, speed changes and the clip's `rect` and `fit` move
+them with the picture, and they draw only on frames where such a clip is shown.
+
+```json
+{
+  "version": 2,
+  "canvas": { "width": 1920, "height": 1080, "fps": { "num": 30, "den": 1 }, "frames": 900 },
+  "sources": [
+    { "id": "screen", "path": "recording.mov", "kind": "video" },
+    { "id": "webcam", "path": "webcam.mov", "kind": "video" }
+  ],
+  "clips": [{ "source": "screen", "start": 0, "end": 900 }],
+  "cursor": {
+    "tracks": [{ "source": "screen" }],
+    "scale": 1.5,
+    "smooth": true,
+    "highlight": true
+  },
+  "camera": {
+    "feeds": [
+      {
+        "source": "webcam",
+        "follows": "screen",
+        "offset": 0.1,
+        "rect": { "x": 1372.8, "y": 685.2, "width": 480, "height": 360 }
+      }
+    ],
+    "mask": { "shape": "rounded", "radius": 30 },
+    "mirror": true,
+    "shadow": 40,
+    "fullscreen": [{ "start": 300, "end": 360 }]
+  }
+}
+```
+
+### cursor
+
+| field | default | meaning |
+|---|---|---|
+| `tracks` | | one or more `{source, samples_file}`; `source` is a video source id, and each source has at most one track |
+| `tracks[].samples_file` | `<video path>.cursor.json` | Studio's cursor samples: `{"samples": [{"timeMs", "cx", "cy", "visible", "interactionType"}]}`, with `cx` and `cy` from 0 to 1 across the source picture |
+| `pointer` | true | draw the arrow pointer |
+| `scale` | 1 | pointer size, 0.5 to 4; at 1 the pointer is `canvas.width / 1920` of its 64 by 96 sprite at half size |
+| `smooth` | false | ease between samples up to 150 ms apart |
+| `highlight` | false | draw the amber click halo for 300 ms after a click |
+
+The sample shown is the last one at or before the source time, and the pointer
+hides when that sample is more than 150 ms old or is not `visible`, or when it
+falls outside the part of the picture a clip shows.
+
+### camera
+
+| field | default | meaning |
+|---|---|---|
+| `feeds` | | one or more `{source, follows, offset, rect}` |
+| `feeds[].source` | | the camera's video source id |
+| `feeds[].follows` | | the screen video source the camera was recorded with; each screen source has at most one feed |
+| `feeds[].offset` | 0 | seconds into the screen source where the camera's first frame belongs |
+| `feeds[].rect` | | picture-in-picture box `{x, y, width, height}` in canvas pixels, fractions allowed; needed unless `layout` is `none` |
+| `layout` | `pip` | `pip` draws the picture-in-picture, `none` only the fullscreen moments |
+| `mask` | `{"shape": "rectangle", "radius": 12}` | `shape` is `rectangle`, `rounded`, `circle` or `square`; circle and square cut the centre square of `rect`; `radius` is the rounded corner in percent of the shorter side, 0 to 50 |
+| `mirror` | false | flip the camera left to right |
+| `shadow` | 0 | drop shadow strength, 0 to 100, blurred by `canvas.width / 70` and moved down by `canvas.height / 100` |
+| `fullscreen` | none | `{start, end, ease_in, ease_out, window}` moments where the camera fills the canvas; frames, eases default to a quarter second each side, `window` `{start, end}` limits the moment to those frames |
+
+The camera frame for output frame `n` is the screen clip's source time minus
+`offset`, rounded to 1/600 s, then the last camera frame at or before it, held
+after the camera ends. Camera pictures convert the way Apple's
+`AVAssetImageGenerator` hands them to Core Image: chroma taken from the
+top-left of each 2x2 block, Apple's measured Y'CbCr matrix and 8-bit RGB. The
+camera's fullscreen fade is a smoothstep, as in Studio.
+
+## Not in version 2
+
+Clip sound at a speed other than 1, keyframed transforms, zooms other than the
+zoom transition, captions and other annotations, colour grading, rounded
+corners and shadows on clips, and GIF output. Each arrives as new fields, so
+older plans keep rendering the same way.

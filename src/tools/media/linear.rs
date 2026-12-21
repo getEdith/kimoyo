@@ -502,6 +502,7 @@ pub(super) fn ycbcr_at(picture: &Picture, column: usize, row: usize) -> [f32; 3]
 }
 
 const ROWS_PER_THREAD: usize = 32;
+const OPAQUE: f32 = 1.0 - 1e-4;
 
 pub fn code_value(value: f32) -> u8 {
     (value * 255.0 + 0.5).floor().clamp(0.0, 255.0) as u8
@@ -655,6 +656,42 @@ impl LinearCanvas {
                 let encoded = ycbcr_at(picture, (x as i64 - at.0) as usize, source_row);
                 let [r, g, b] = encoded.map(|value| curve.at(value) * opacity);
                 blend(&mut row[x], [r, g, b, opacity]);
+            }
+        });
+    }
+
+    pub fn paint_canvas_through(&mut self, above: &Self, canvas_to_above: Affine) {
+        let (width, height) = (above.width as i64, above.height as i64);
+        let texel = |x: i64, y: i64| {
+            if x < 0 || y < 0 || x >= width || y >= height {
+                [0.0; 4]
+            } else {
+                above.pixels[y as usize * above.width + x as usize]
+            }
+        };
+        let lines = 0..self.height;
+        self.rows(lines, |y, row| {
+            for (x, pixel) in row.iter_mut().enumerate() {
+                let (u, v) = canvas_to_above.apply(x as f32 + 0.5, y as f32 + 0.5);
+                let (u, v) = (u - 0.5, v - 0.5);
+                let (left, top) = (u.floor(), v.floor());
+                let (fx, fy) = (u - left, v - top);
+                let (column, line) = (left as i64, top as i64);
+                let mut over = [0.0f32; 4];
+                for (dx, dy, weight) in [
+                    (0, 0, (1.0 - fx) * (1.0 - fy)),
+                    (1, 0, fx * (1.0 - fy)),
+                    (0, 1, (1.0 - fx) * fy),
+                    (1, 1, fx * fy),
+                ] {
+                    let sample = texel(column + dx, line + dy);
+                    for (total, value) in over.iter_mut().zip(sample) {
+                        *total += value * weight;
+                    }
+                }
+                if over[3] > 0.0 {
+                    blend(pixel, over);
+                }
             }
         });
     }
@@ -842,22 +879,28 @@ impl LinearCanvas {
 
     fn encoded(curve: &Curve, pixel: [f32; 4]) -> [f32; 3] {
         let alpha = pixel[3].max(f32::EPSILON);
+        let shown = if alpha >= OPAQUE { 1.0 } else { alpha };
         [
-            curve.at(pixel[0] / alpha),
-            curve.at(pixel[1] / alpha),
-            curve.at(pixel[2] / alpha),
+            shown * curve.at(pixel[0] / alpha),
+            shown * curve.at(pixel[1] / alpha),
+            shown * curve.at(pixel[2] / alpha),
         ]
     }
 
     pub fn to_rgb8(&self) -> Result<RgbImage> {
         let width = self.width;
-        let codes = &self.output.curves().codes;
+        let curves = self.output.curves();
         let mut raw = vec![0u8; width * self.height * 3];
         split_rows(&mut raw, width * 3, self.threads, |first, chunk| {
             for (offset, out) in chunk.as_chunks_mut::<3>().0.iter_mut().enumerate() {
                 let pixel = self.pixels[first * width + offset];
                 let alpha = pixel[3].max(f32::EPSILON);
-                *out = [0, 1, 2].map(|channel| codes.at(pixel[channel] / alpha));
+                *out = if alpha >= OPAQUE {
+                    [0, 1, 2].map(|channel| curves.codes.at(pixel[channel] / alpha))
+                } else {
+                    [0, 1, 2]
+                        .map(|channel| code_value(alpha * curves.encode.at(pixel[channel] / alpha)))
+                };
             }
         });
         RgbImage::from_raw(width as u32, self.height as u32, raw)
