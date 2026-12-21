@@ -520,7 +520,11 @@ impl Jobs {
         self.active().len()
     }
 
-    fn settle(&self, mut record: Record) -> Record {
+    fn settle(&self, record: Record) -> Record {
+        if record.state != State::Running || self.active().contains_key(&record.id) {
+            return record;
+        }
+        let mut record = self.0.store.load(&record.id).unwrap_or(record);
         let orphaned = record.state == State::Running
             && !self.active().contains_key(&record.id)
             && (record.pid == std::process::id() || !process_alive(record.pid));
@@ -1041,6 +1045,37 @@ mod tests {
             ("/tmp/job-1/".to_owned(), String::new()),
         ];
         assert_eq!(tidy("Wrote /tmp/job-1/out/a.png", &renames), "Wrote a.png");
+    }
+
+    #[test]
+    fn a_job_that_finishes_while_it_is_being_read_stays_done() {
+        let root = tempfile::tempdir().unwrap();
+        let store = Store::open(root.path().to_path_buf()).unwrap();
+        let (id, _) = store.create("file-hash").unwrap();
+        let running = Record {
+            id: id.clone(),
+            tool: "file-hash".to_owned(),
+            state: State::Running,
+            error: None,
+            created: store::now_ms(),
+            finished: None,
+            pid: std::process::id(),
+            pinned: false,
+            form: Value::Null,
+            inputs: Vec::new(),
+            outputs: Vec::new(),
+            text: String::new(),
+            data: Value::Null,
+            bytes: 0,
+        };
+        let mut done = running.clone();
+        done.state = State::Done;
+        done.finished = Some(store::now_ms());
+        store.write(&done).unwrap();
+        let jobs = Jobs::open(store);
+        let settled = jobs.settle(running);
+        assert_eq!(settled.state, State::Done);
+        assert_eq!(jobs.store().load(&id).unwrap().state, State::Done);
     }
 
     #[test]
