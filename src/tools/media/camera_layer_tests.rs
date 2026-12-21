@@ -292,7 +292,7 @@ fn every_drawn_pixel_lies_inside_the_bounds() {
                     let mut drawn = blank.clone();
                     paint_pip(&mut drawn, &picture, &pip, shade.as_ref());
                     let marks = touched(&blank, &drawn);
-                    assert!(!marks.is_empty());
+                    assert_ne!(marks.len(), 0);
                     let bounds = pip_region(canvas, &pip, shade.as_ref()).unwrap();
                     for (x, y) in marks {
                         assert!(
@@ -360,7 +360,7 @@ fn fullscreen_fills_and_crops_the_canvas_and_fades() {
     let mut half = blank.clone();
     paint_fullscreen(&mut half, &picture, false, 0.5);
     let (under, over, mixed) = (blank.pixel(16, 9), full.pixel(16, 9), half.pixel(16, 9));
-    assert!((mixed[1] - (under[1] + over[1]) / 2.0).abs() < 1e-5);
+    assert!((mixed[1] - f32::midpoint(under[1], over[1])).abs() < 1e-5);
 }
 
 fn run(name: &str, args: Value) -> crate::output::Output {
