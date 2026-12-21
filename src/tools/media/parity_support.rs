@@ -315,18 +315,13 @@ fn inside(region: Region, x: usize, y: usize) -> bool {
         && (region.y..region.y + region.height).contains(&y)
 }
 
-pub(super) struct Parity {
-    pub worst: u8,
-    pub above_two: usize,
-}
-
 pub(super) fn compare(
     name: &str,
     frames: &[(u64, RgbImage)],
     screens: &HashMap<u64, LinearCanvas>,
     rate: (u32, u32),
     layers: &[&dyn Layer],
-) -> Parity {
+) -> u8 {
     let mut tally = Tally::default();
     for (frame, golden) in frames {
         let screen = &screens[frame];
@@ -362,8 +357,23 @@ pub(super) fn compare(
     }
     tally.overlay.report("overlay pixels");
     tally.screen.report("screen-only pixels");
-    Parity {
-        worst: tally.overlay.worst.max(tally.screen.worst),
-        above_two: tally.overlay.above_two + tally.screen.above_two,
+    tally.overlay.worst.max(tally.screen.worst)
+}
+
+pub(super) fn compare_images(name: &str, pairs: &[(u64, RgbImage, &RgbImage)]) -> u8 {
+    let mut stats = Stats::default();
+    for (frame, ours, golden) in pairs {
+        assert_eq!(golden.dimensions(), ours.dimensions(), "{name} f{frame}");
+        for (x, y, want) in golden.enumerate_pixels() {
+            let got = ours.get_pixel(x, y);
+            let delta = (0..3)
+                .map(|channel| got.0[channel].abs_diff(want.0[channel]))
+                .max()
+                .unwrap_or(0);
+            stats.add(*frame, (x, y), delta, got.0, want.0);
+        }
     }
+    println!("{name}: {} frames", pairs.len());
+    stats.report("all pixels");
+    stats.worst
 }

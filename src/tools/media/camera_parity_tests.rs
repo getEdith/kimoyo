@@ -10,11 +10,9 @@ use super::parity_support::{compare, goldens, screens};
 
 const RATE: (u32, u32) = (30, 1);
 const OFFSET: f64 = 0.1;
-const FROZEN: &str = "KIMOYO_CAMERA_GOLDENS";
-const STRAY_MAX: u8 = 4;
-const STRAY_PIXELS: usize = 24;
+pub(super) const FROZEN: &str = "KIMOYO_CAMERA_GOLDENS";
 
-fn fixture() -> PathBuf {
+pub(super) fn fixture() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/plan-v2/camera")
 }
 
@@ -44,7 +42,7 @@ fn scene(root: &Path, width: usize, height: usize, length: u64) -> Scene {
     }
 }
 
-fn plan(name: &str, canvas: (f64, f64), camera: (f64, f64), length: u64) -> Value {
+pub(super) fn plan(name: &str, canvas: (f64, f64), camera: (f64, f64), length: u64) -> Value {
     let (size, position, margin) = match name {
         "circle" => (40.0, (0.2, 0.25), 2.0),
         "square-margin" => (25.0, (0.84, 0.8), 5.0),
@@ -98,12 +96,9 @@ fn camera_layers_match_studio_goldens() {
         let plan = plan(name, (width as f64, height as f64), camera_size, length);
         let drawn = layers(&plan, &scene).unwrap();
         let drawn: Vec<&dyn Layer> = drawn.iter().map(Box::as_ref).collect();
-        let parity = compare(name, frames, &screens, RATE, &drawn);
-        if parity.worst > STRAY_MAX || parity.above_two > STRAY_PIXELS {
-            failures.push(format!(
-                "{name} max {}, {} pixels over 2",
-                parity.worst, parity.above_two
-            ));
+        let worst = compare(name, frames, &screens, RATE, &drawn);
+        if worst > 2 {
+            failures.push(format!("{name} max {worst}"));
         }
     }
     assert!(failures.is_empty(), "{failures:?}");

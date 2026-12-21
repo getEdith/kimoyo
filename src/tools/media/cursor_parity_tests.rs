@@ -7,9 +7,9 @@ use super::linear::Layer;
 use super::parity_support::{compare, goldens, screens};
 
 const RATE: (u32, u32) = (30, 1);
-const FROZEN: &str = "KIMOYO_CURSOR_GOLDENS";
+pub(super) const FROZEN: &str = "KIMOYO_CURSOR_GOLDENS";
 
-fn fixture() -> PathBuf {
+pub(super) fn fixture() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/plan-v2/cursor")
 }
 
@@ -36,7 +36,7 @@ fn scene(root: &Path, width: usize, height: usize, length: u64) -> Scene {
     }
 }
 
-fn plan(name: &str) -> Value {
+pub(super) fn plan(name: &str) -> Value {
     let track = json!([{ "source": "screen" }]);
     match name {
         "pointer" => json!({"tracks": track, "scale": 1, "smooth": false, "highlight": true}),
@@ -79,7 +79,7 @@ fn cursor_layers_match_studio_goldens() {
             .flatten()
             .map(Box::as_ref)
             .collect();
-        let worst = compare(name, frames, &screens, RATE, &drawn).worst;
+        let worst = compare(name, frames, &screens, RATE, &drawn);
         if worst > 2 {
             failures.push(format!("{name} max {worst}"));
         }

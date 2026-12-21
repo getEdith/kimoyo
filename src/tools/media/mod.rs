@@ -125,6 +125,8 @@ mod tests;
 #[cfg(test)]
 mod theora_tests;
 mod timeline;
+#[cfg(test)]
+mod timeline_layers_tests;
 mod tonemap;
 mod transition_layer;
 #[cfg(test)]
