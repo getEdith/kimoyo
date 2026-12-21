@@ -1,0 +1,28 @@
+{
+  "format" : "float32 little-endian interleaved, 48000 Hz, 2 channels",
+  "frames" : 144000,
+  "segments" : [
+    {
+      "channels" : [
+        {
+          "peak" : 0.5,
+          "rms_dbfs" : -9.0310000000000006,
+          "zero_crossing_hz" : 439.79199999999997
+        },
+        {
+          "peak" : 0.59999999999999998,
+          "rms_dbfs" : -11.446999999999999,
+          "zero_crossing_hz" : 879.79200000000003
+        }
+      ],
+      "measured_from" : 0.29999999999999999,
+      "measured_to" : 2.7000000000000002,
+      "output_end" : 3,
+      "output_start" : 0,
+      "rate" : 1,
+      "source_end" : 3,
+      "source_start" : 0
+    }
+  ],
+  "sha256" : "13aa832ff262956c555f2bf36a6abbc4e1ff4b0789ef3e112c6f0894b46d453d"
+}

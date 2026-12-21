@@ -282,6 +282,28 @@ objc2-core-foundation = "0.3"
 objc2-core-media = "0.3"
 objc2-core-video = "0.3"
 objc2-video-toolbox = "0.3"
+objc2-av-foundation = { version = "0.3", default-features = false, features = [
+  "std",
+  "AVAsset",
+  "AVAssetReader",
+  "AVAssetReaderOutput",
+  "AVAssetTrack",
+  "AVAudioProcessingSettings",
+  "AVComposition",
+  "AVCompositionTrack",
+  "AVMediaFormat",
+  "objc2-core-media",
+] }
+objc2-foundation = { version = "0.3", default-features = false, features = [
+  "std",
+  "NSArray",
+  "NSDictionary",
+  "NSError",
+  "NSObject",
+  "NSString",
+  "NSURL",
+  "NSValue",
+] }
 objc2-audio-toolbox = { version = "0.3", default-features = false, features = [
   "std",
   "AudioQueue",

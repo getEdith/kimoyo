@@ -118,6 +118,9 @@ mod salvage;
 mod sequence;
 mod slideshow;
 mod soundtrack;
+mod speed_audio;
+#[cfg(test)]
+mod speed_audio_parity_tests;
 mod stabilize;
 #[cfg(test)]
 mod studio_tests;
@@ -127,6 +130,8 @@ mod tags;
 mod tests;
 #[cfg(test)]
 mod theora_tests;
+#[cfg(target_os = "macos")]
+mod time_pitch;
 mod timeline;
 #[cfg(test)]
 mod timeline_layers_tests;

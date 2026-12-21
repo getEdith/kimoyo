@@ -92,7 +92,7 @@ overlap. A clip is shown on frames `start` up to, not including, `end`.
 | `opacity` | 1 | 0 to 1 |
 | `fade_in`, `fade_out` | 0 | frames over which opacity ramps from and to zero; the clip's sound fades with it |
 | `gain_db` | 0 | gain for the clip's own sound, -60 to 30 dB |
-| `mute` | false | leave the clip's own sound out |
+| `mute` | false | leave the clip's own sound out; a version 1 plan must set it on a clip whose `speed` is not 1 |
 
 The source frame for output frame `n` is the last source frame whose
 presentation time is at or before `in + (n - start) * den / num * speed`, so a
@@ -110,6 +110,10 @@ Sound clips play on top of the clips' own sound and are mixed to 48 kHz stereo.
 | `duration` | rest of the source | seconds to play, at most 172800 |
 | `gain_db` | 0 | -60 to 30 dB |
 | `fade_in`, `fade_out` | 0 | seconds; `fade_out` needs `duration` |
+| `speed` | 1 | source seconds per output second, 0.0625 to 16, pitch kept; needs plan version 2 |
+
+`duration` and the fades count output seconds, so a sound at `speed` 2 plays
+`2 * duration` seconds of its source.
 
 ## Outputs
 
@@ -332,9 +336,27 @@ frames carry a `cICP` chunk 12, 13, 0, 1. Studio's Display P3 exports also
 resample the source chroma once more before grading, which Kimoyo does not
 copy, so its Display P3 frames differ from Studio's at sharp colour edges.
 
+## Sound at other speeds (plan version 2)
+
+In a version 2 plan a clip whose `speed` is not 1 keeps its sound, and an
+`audio` entry may set `speed`. The sound is time-stretched with its pitch kept,
+the way Studio's export renders a speed slice: the whole source sound is
+stretched once per speed and the clip plays the part of it that lines up with
+its `in`, so a sound starting at source second `in` begins `in / speed` seconds
+into the stretched sound. On macOS the stretch is Apple's spectral time-pitch
+algorithm, read through AVFoundation exactly as Studio reads it, so the levels
+and pitch match Studio's, including the slight pitch and level drift that
+algorithm shows at fast speeds. Apple's algorithm is not bit-stable where it
+flushes at the end of its input, so Studio's renders of the last part of a
+stretched source differ a little from run to run. Kimoyo stretches the sound
+followed by at least a second of silence and keeps the stretched sound's own
+length, so the flush lands in the silence and every run gives the same
+result, one of the results Studio gives. On Linux and Windows the stretch is
+Kimoyo's own WSOLA, the one `audio-tempo` uses.
+
 ## Not in version 2
 
-Clip sound at a speed other than 1, zooms other than the zoom transition,
+Zooms other than the zoom transition,
 captions and other annotations, rounded corners and shadows on clips, and GIF
 output. Each arrives as new fields, so
 older plans keep rendering the same way.

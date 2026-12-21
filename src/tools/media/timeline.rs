@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, sync_channel};
 use std::thread::Scope;
@@ -33,6 +34,7 @@ use super::mp4::{self, Layout, Node, OutTrack, Sample};
 use super::out_codec::{Codec as VideoCodec, PRORES_PROFILE};
 use super::reencode::{QUALITY, SPEED, qp_of};
 use super::soundtrack::{Temp, aac_track, planes};
+use super::speed_audio::{self, Stretched};
 use super::tonemap::{ToSdr, is_hdr};
 use super::transition_layer::{self, Edge, TransitionSpec};
 use crate::output::{self, Output};
@@ -58,7 +60,7 @@ pub fn tools() -> Vec<Tool> {
             Category::Media,
             "Render an edit plan of video, picture and sound clips laid out on a timeline into a video, still frames or the mixed sound",
             params![
-                text("plan", "Edit plan as JSON: {version: 1, canvas: {width, height, fps: {num, den}, frames, background, color (version 2): rec709|display-p3}, sources: [{id, path, kind: video|image|audio}], clips: [{source, start, end, in, speed, fit: fit|fill|stretch, rect: {x, y, width, height}, opacity, fade_in, fade_out, gain_db, mute, crop (version 2): {x, y, width, height}, keyframes (version 2): [{time, scale, x, y, rotation, ease: linear|smooth}], grade (version 2): {exposure, brightness, contrast, saturation, mode: native|ffmpeg709, domain: srgb|bt709|bt709-to-srgb}, background (version 2): {fit: fill|fit, blur}}], audio: [{source, start, in, duration, gain_db, fade_in, fade_out}], transitions (version 2): [{at, kind: fade|flash|blur|zoom, duration}], cursor (version 2): {tracks: [{source, samples_file}], pointer, scale, smooth, highlight}, camera (version 2): {feeds: [{source, follows, offset, rect}], layout: pip|none, mask: {shape, radius}, mirror, shadow, fullscreen: [{start, end, ease_in, ease_out, window}]}}. Clip start, end and fades are output frame numbers and later clips draw on top; audio start is an output frame number; `in`, `duration` and audio fades are seconds"),
+                text("plan", "Edit plan as JSON: {version: 1, canvas: {width, height, fps: {num, den}, frames, background, color (version 2): rec709|display-p3}, sources: [{id, path, kind: video|image|audio}], clips: [{source, start, end, in, speed, fit: fit|fill|stretch, rect: {x, y, width, height}, opacity, fade_in, fade_out, gain_db, mute, crop (version 2): {x, y, width, height}, keyframes (version 2): [{time, scale, x, y, rotation, ease: linear|smooth}], grade (version 2): {exposure, brightness, contrast, saturation, mode: native|ffmpeg709, domain: srgb|bt709|bt709-to-srgb}, background (version 2): {fit: fill|fit, blur}}], audio: [{source, start, in, duration, gain_db, fade_in, fade_out, speed (version 2)}], transitions (version 2): [{at, kind: fade|flash|blur|zoom, duration}], cursor (version 2): {tracks: [{source, samples_file}], pointer, scale, smooth, highlight}, camera (version 2): {feeds: [{source, follows, offset, rect}], layout: pip|none, mask: {shape, radius}, mirror, shadow, fullscreen: [{start, end, ease_in, ease_out, window}]}}. Clip start, end and fades are output frame numbers and later clips draw on top; audio start is an output frame number; `in`, `duration` and audio fades are seconds; sound at a speed other than 1 keeps its pitch (version 2)"),
                 choice("mode", "video writes the whole timeline as H.264 MP4, frames writes PNG pictures of chosen frames, audio writes only the mixed sound", &["video", "frames", "audio"]).default("video"),
                 list("frames", "Frame numbers to write as PNG pictures (mode frames)").optional(),
                 int("start_frame", "First timeline frame to render (mode video or audio)", 0, FRAMES_MAX as i64).optional(),
@@ -223,6 +225,8 @@ struct AudioSpec {
     fade_in: f64,
     #[serde(default)]
     fade_out: f64,
+    #[serde(default = "one")]
+    speed: f64,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -249,6 +253,7 @@ pub(super) struct Sound {
     pub gain: f32,
     pub fade_in: f64,
     pub fade_out: f64,
+    pub speed: f64,
     pub implicit: bool,
 }
 
@@ -424,9 +429,9 @@ impl Plan {
             }
             let gain = decibels(clip.gain_db, &format!("{owner}: `gain_db`"))?;
             if kind == Kind::Video && !clip.mute {
-                if (speed - 1.0).abs() > f64::EPSILON {
+                if self.version == 1 && speed != 1.0 {
                     return Err(invalid(format!(
-                        "{owner}: sound at a speed other than 1 is not supported yet; set `mute`"
+                        "{owner}: sound at a speed other than 1 needs `plan.version` 2; set `mute`"
                     )));
                 }
                 sounds.push(Sound {
@@ -437,6 +442,7 @@ impl Plan {
                     gain,
                     fade_in: clip.fade_in as f64 * frame_seconds,
                     fade_out: clip.fade_out as f64 * frame_seconds,
+                    speed,
                     implicit: true,
                 });
             }
@@ -479,6 +485,15 @@ impl Plan {
                 )));
             }
             let from = finite(sound.from, &format!("{owner}: `in`"))?;
+            let speed = finite(sound.speed, &format!("{owner}: `speed`"))?;
+            if self.version == 1 && speed != 1.0 {
+                return Err(invalid(format!("{owner}: `speed` needs `plan.version` 2")));
+            }
+            if !(SPEED_MIN..=SPEED_MAX).contains(&speed) {
+                return Err(invalid(format!(
+                    "{owner}: `speed` must be from {SPEED_MIN} to {SPEED_MAX}"
+                )));
+            }
             let fade_in = finite(sound.fade_in, &format!("{owner}: `fade_in`"))?;
             let fade_out = finite(sound.fade_out, &format!("{owner}: `fade_out`"))?;
             if from < 0.0 || fade_in < 0.0 || fade_out < 0.0 {
@@ -514,6 +529,7 @@ impl Plan {
                 gain: decibels(sound.gain_db, &format!("{owner}: `gain_db`"))?,
                 fade_in,
                 fade_out,
+                speed,
                 implicit: false,
             });
         }
@@ -1473,8 +1489,8 @@ pub(super) fn shifted(sound: &Sound, lead: f64) -> Option<Sound> {
     let mut sound = sound.clone();
     let from = sound.from + lead;
     if from < 0.0 {
-        sound.start -= from;
-        let left = sound.duration? + from;
+        sound.start -= from / sound.speed;
+        let left = sound.duration? + from / sound.speed;
         if left <= 0.0 {
             return None;
         }
@@ -1486,7 +1502,53 @@ pub(super) fn shifted(sound: &Sound, lead: f64) -> Option<Sound> {
     Some(sound)
 }
 
-struct Voice {
+pub(super) fn decoder(path: &Path, tail: Vec<Box<dyn Stage>>) -> Result<(Source, Chain)> {
+    let source = Source::open(path)
+        .with_context(|| format!("cannot read the sound in {}", path.display()))?;
+    let mut stages: Vec<Box<dyn Stage>> = vec![Box::new(Channels::new(
+        source.channels.max(1),
+        2,
+        Mapping::Fit,
+    ))];
+    if source.rate != RATE {
+        stages.push(Box::new(Resample::new(
+            2,
+            f64::from(RATE) / f64::from(source.rate),
+        )?));
+    }
+    stages.extend(tail);
+    Ok((source, Chain::new(stages)))
+}
+
+enum Voice {
+    Decoded(Box<Decoded>),
+    Stretched { audio: Arc<Stretched>, at: u64 },
+}
+
+impl Voice {
+    fn open(path: &Path, skip_seconds: f64, speed: f64) -> Result<Self> {
+        if speed == 1.0 {
+            return Ok(Self::Decoded(Box::new(Decoded::open(path, skip_seconds)?)));
+        }
+        Ok(Self::Stretched {
+            audio: speed_audio::stretched(path, speed)?,
+            at: (skip_seconds / speed * f64::from(RATE)).round().max(0.0) as u64,
+        })
+    }
+
+    fn take(&mut self, frames: usize, out: &mut Vec<f32>) -> Result<()> {
+        match self {
+            Self::Decoded(decoded) => decoded.take(frames, out),
+            Self::Stretched { audio, at } => {
+                audio.read(*at, frames, out)?;
+                *at += frames as u64;
+                Ok(())
+            }
+        }
+    }
+}
+
+struct Decoded {
     source: Source,
     chain: Chain,
     pending: Vec<f32>,
@@ -1494,22 +1556,12 @@ struct Voice {
     done: bool,
 }
 
-impl Voice {
+impl Decoded {
     fn open(path: &Path, skip_seconds: f64) -> Result<Self> {
-        let mut source = Source::open(path)
-            .with_context(|| format!("cannot read the sound in {}", path.display()))?;
+        let (mut source, mut chain) = decoder(path, Vec::new())?;
         let channels = source.channels.max(1);
-        let mut stages: Vec<Box<dyn Stage>> =
-            vec![Box::new(Channels::new(channels, 2, Mapping::Fit))];
-        if source.rate != RATE {
-            stages.push(Box::new(Resample::new(
-                2,
-                f64::from(RATE) / f64::from(source.rate),
-            )?));
-        }
         let mut skip = (skip_seconds * f64::from(source.rate)).round() as usize * channels;
         let mut pending = Vec::new();
-        let mut chain = Chain::new(stages);
         let mut done = false;
         while skip > 0 {
             let Some(block) = source.next_block()? else {
@@ -1614,8 +1666,12 @@ pub(super) fn mix_blocks(
                 continue;
             }
             if voices[index].is_none() {
-                let skip = sound.from + (from - start) as f64 / f64::from(RATE);
-                voices[index] = Some(Voice::open(&timeline.sources[sound.source].path, skip)?);
+                let skip = sound.from + (from - start) as f64 / f64::from(RATE) * sound.speed;
+                voices[index] = Some(Voice::open(
+                    &timeline.sources[sound.source].path,
+                    skip,
+                    sound.speed,
+                )?);
             }
             let Some(voice) = voices[index].as_mut() else {
                 continue;
