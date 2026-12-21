@@ -1,0 +1,70 @@
+{
+  "format" : "float32 little-endian interleaved, 48000 Hz, 2 channels",
+  "frames" : 177600,
+  "segments" : [
+    {
+      "channels" : [
+        {
+          "peak" : 0.5,
+          "rms_dbfs" : -9.0289999999999999,
+          "zero_crossing_hz" : 440
+        },
+        {
+          "peak" : 0.10000000000000001,
+          "rms_dbfs" : -23.007999999999999,
+          "zero_crossing_hz" : 880
+        }
+      ],
+      "measured_from" : 0.20000000000000001,
+      "measured_to" : 1.8,
+      "output_end" : 2,
+      "output_start" : 0,
+      "rate" : 0.25,
+      "source_end" : 0.5,
+      "source_start" : 0
+    },
+    {
+      "channels" : [
+        {
+          "peak" : 0.5,
+          "rms_dbfs" : -9.0310000000000006,
+          "zero_crossing_hz" : 439.58300000000003
+        },
+        {
+          "peak" : 0.40000000000000002,
+          "rms_dbfs" : -13.195,
+          "zero_crossing_hz" : 879.58299999999997
+        }
+      ],
+      "measured_from" : 2.1499999999999999,
+      "measured_to" : 3.3500000000000001,
+      "output_end" : 3.5,
+      "output_start" : 2,
+      "rate" : 1,
+      "source_end" : 2,
+      "source_start" : 0.5
+    },
+    {
+      "channels" : [
+        {
+          "peak" : 0.39000000000000001,
+          "rms_dbfs" : -11.272,
+          "zero_crossing_hz" : 453.125
+        },
+        {
+          "peak" : 0.59999999999999998,
+          "rms_dbfs" : -8.1959999999999997,
+          "zero_crossing_hz" : 881.25
+        }
+      ],
+      "measured_from" : 3.52,
+      "measured_to" : 3.6800000000000002,
+      "output_end" : 3.7000000000000002,
+      "output_start" : 3.5,
+      "rate" : 5,
+      "source_end" : 3,
+      "source_start" : 2
+    }
+  ],
+  "sha256" : "ea5663df25fea356c6830a13a491ca49b5616faea47380eb46b348deb8de38d8"
+}

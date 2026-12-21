@@ -119,6 +119,8 @@ mod sequence;
 mod slideshow;
 mod soundtrack;
 mod speed_audio;
+#[cfg(test)]
+mod speed_audio_parity_tests;
 mod stabilize;
 #[cfg(test)]
 mod studio_tests;
