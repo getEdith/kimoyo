@@ -1,0 +1,147 @@
+use std::fs::File;
+use std::io::{BufWriter, Read, Seek, SeekFrom, Write};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::SystemTime;
+
+use anyhow::{Context, Result, anyhow};
+
+use super::dsp::Stage;
+use super::timeline::decoder;
+
+const KEPT: usize = 4;
+const BYTES: u64 = 8;
+
+type Key = (PathBuf, Option<SystemTime>, u64, u64);
+
+static CACHE: Mutex<Vec<(Key, Arc<Stretched>)>> = Mutex::new(Vec::new());
+
+pub(super) struct Stretched {
+    file: Mutex<File>,
+    frames: u64,
+}
+
+impl Stretched {
+    pub(super) fn read(&self, at: u64, frames: usize, out: &mut Vec<f32>) -> Result<()> {
+        out.clear();
+        out.resize(frames * 2, 0.0);
+        if at >= self.frames {
+            return Ok(());
+        }
+        let count = (self.frames - at).min(frames as u64) as usize;
+        let mut bytes = vec![0u8; count * BYTES as usize];
+        {
+            let mut file = self
+                .file
+                .lock()
+                .map_err(|_| anyhow!("the stretched sound is unavailable"))?;
+            file.seek(SeekFrom::Start(at * BYTES))?;
+            file.read_exact(&mut bytes)
+                .context("cannot read the stretched sound")?;
+        }
+        for (slot, sample) in out.iter_mut().zip(bytes.as_chunks::<4>().0) {
+            *slot = f32::from_le_bytes(*sample);
+        }
+        Ok(())
+    }
+}
+
+pub(super) fn stretched(path: &Path, speed: f64) -> Result<Arc<Stretched>> {
+    let metadata =
+        std::fs::metadata(path).with_context(|| format!("cannot read {}", path.display()))?;
+    let key = (
+        path.to_path_buf(),
+        metadata.modified().ok(),
+        metadata.len(),
+        speed.to_bits(),
+    );
+    {
+        let mut cache = CACHE
+            .lock()
+            .map_err(|_| anyhow!("the stretched sound cache is unavailable"))?;
+        if let Some(index) = cache.iter().position(|(known, _)| *known == key) {
+            let entry = cache.remove(index);
+            let audio = Arc::clone(&entry.1);
+            cache.push(entry);
+            return Ok(audio);
+        }
+    }
+    let audio = Arc::new(render(path, speed)?);
+    let mut cache = CACHE
+        .lock()
+        .map_err(|_| anyhow!("the stretched sound cache is unavailable"))?;
+    cache.push((key, Arc::clone(&audio)));
+    if cache.len() > KEPT {
+        cache.remove(0);
+    }
+    Ok(audio)
+}
+
+fn render(path: &Path, speed: f64) -> Result<Stretched> {
+    let mut file =
+        tempfile::tempfile().context("cannot create a temporary file for stretched sound")?;
+    let frames = {
+        let mut writer = BufWriter::new(&mut file);
+        let frames = stretch(path, speed, &mut |block| {
+            for sample in block {
+                writer.write_all(&sample.to_le_bytes())?;
+            }
+            Ok(())
+        })?;
+        writer.flush()?;
+        frames
+    };
+    Ok(Stretched {
+        file: Mutex::new(file),
+        frames,
+    })
+}
+
+fn decode(
+    path: &Path,
+    tail: Vec<Box<dyn Stage>>,
+    sink: &mut dyn FnMut(&[f32]) -> Result<()>,
+) -> Result<u64> {
+    let (mut source, mut chain) = decoder(path, tail)?;
+    let mut frames = 0;
+    while let Some(block) = source.next_block()? {
+        let made = chain.push(block)?;
+        frames += (made.len() / 2) as u64;
+        sink(made)?;
+    }
+    let made = chain.finish()?;
+    frames += (made.len() / 2) as u64;
+    sink(made)?;
+    Ok(frames)
+}
+
+#[cfg(target_os = "macos")]
+fn stretch(path: &Path, speed: f64, sink: &mut dyn FnMut(&[f32]) -> Result<()>) -> Result<u64> {
+    let folder = tempfile::tempdir().context("cannot create a temporary folder for sound")?;
+    let wav = folder.path().join("sound.wav");
+    let spec = hound::WavSpec {
+        channels: 2,
+        sample_rate: super::timeline::RATE,
+        bits_per_sample: 32,
+        sample_format: hound::SampleFormat::Float,
+    };
+    let mut writer = hound::WavWriter::create(&wav, spec)
+        .with_context(|| format!("cannot write {}", wav.display()))?;
+    let frames = decode(path, Vec::new(), &mut |block| {
+        for sample in block {
+            writer.write_sample(*sample)?;
+        }
+        Ok(())
+    })?;
+    writer.finalize()?;
+    if frames == 0 {
+        return Ok(0);
+    }
+    super::time_pitch::stretch(&wav, speed, sink)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn stretch(path: &Path, speed: f64, sink: &mut dyn FnMut(&[f32]) -> Result<()>) -> Result<u64> {
+    let stretcher = super::dsp::Stretch::new(2, super::timeline::RATE, speed);
+    decode(path, vec![Box::new(stretcher)], sink)
+}

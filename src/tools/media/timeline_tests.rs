@@ -153,6 +153,7 @@ fn clip_sound_follows_the_first_video_frame() {
         gain: 1.0,
         fade_in: 0.0,
         fade_out: 0.0,
+        speed: 1.0,
         implicit: true,
     };
     let later = shifted(&sound, 0.5).unwrap();
@@ -162,6 +163,14 @@ fn clip_sound_follows_the_first_video_frame() {
     assert!((earlier.start - 1.3).abs() < 1e-9);
     assert!((earlier.duration.unwrap() - 1.7).abs() < 1e-9);
     assert!(shifted(&sound, -3.0).is_none());
+    let fast = Sound {
+        speed: 2.0,
+        ..sound
+    };
+    let earlier = shifted(&fast, -0.5).unwrap();
+    assert!(earlier.from.abs() < 1e-9);
+    assert!((earlier.start - 1.15).abs() < 1e-9);
+    assert!((earlier.duration.unwrap() - 1.85).abs() < 1e-9);
 }
 
 #[test]
@@ -232,6 +241,7 @@ fn sound_envelopes_fade_in_and_out() {
         gain: 0.5,
         fade_in: 1.0,
         fade_out: 2.0,
+        speed: 1.0,
         implicit: false,
     };
     assert!((envelope(&sound, 0.5, Some(4.0)) - 0.25).abs() < 1e-6);
@@ -274,6 +284,14 @@ fn plans_are_checked_before_rendering() {
         (
             json!({ "version": 1, "canvas": canvas(16, 16), "sources": source, "audio": [{ "source": "a", "start": 0 }], "clips": [{ "source": "a", "start": 0, "end": 5 }] }),
             "has no sound",
+        ),
+        (
+            json!({ "version": 1, "canvas": canvas(16, 16), "sources": source, "audio": [{ "source": "v", "start": 0, "speed": 2 }], "clips": [{ "source": "a", "start": 0, "end": 5 }] }),
+            "`speed` needs `plan.version` 2",
+        ),
+        (
+            json!({ "version": 2, "canvas": canvas(16, 16), "sources": source, "audio": [{ "source": "v", "start": 0, "speed": 40 }], "clips": [{ "source": "a", "start": 0, "end": 5 }] }),
+            "`speed` must be from",
         ),
         (
             json!({ "version": 1, "canvas": canvas(16, 16), "sources": source, "clips": [{ "source": "a", "start": 0, "end": 5, "fade_in": u64::MAX, "fade_out": 1 }] }),
