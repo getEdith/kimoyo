@@ -1,0 +1,128 @@
+use std::path::{Path, PathBuf};
+
+use image::RgbImage;
+use serde_json::{Map, Value, json};
+
+use super::parity_support::{compare_images, goldens};
+use crate::spec::validate;
+
+const FROZEN: &str = "KIMOYO_GRADING_GOLDENS";
+const LENGTH: u64 = 60;
+
+fn fixture() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/plan-v2/grading")
+}
+
+fn grade(name: &str) -> Value {
+    let ffmpeg = |domain: &str| json!({"mode": "ffmpeg709", "brightness": 0.1, "contrast": 1.2, "saturation": 1.4, "domain": domain});
+    match name {
+        "native" | "p3-native" => {
+            json!({"exposure": 0.5, "brightness": 0.05, "contrast": 1.3, "saturation": 1.6})
+        }
+        "ffmpeg709-srgb" => ffmpeg("srgb"),
+        "ffmpeg709-bt709" => ffmpeg("bt709"),
+        "ffmpeg709-bt709-to-srgb" => ffmpeg("bt709-to-srgb"),
+        _ => Value::Null,
+    }
+}
+
+pub(super) fn plan(name: &str, root: &Path, (width, height): (usize, usize)) -> Value {
+    let mut clip = json!({"source": "screen", "start": 0, "end": LENGTH, "mute": true});
+    let graded = grade(name);
+    if !graded.is_null() {
+        clip["grade"] = graded;
+    }
+    match name {
+        "keyframes-fill" => {
+            clip["fit"] = json!("fill");
+            clip["keyframes"] = json!([
+                {"time": 0, "scale": 1},
+                {"time": 1, "scale": 1.5, "x": 0.1, "y": -0.05, "rotation": 15, "ease": "smooth"},
+                {"time": 2, "scale": 1}
+            ]);
+        }
+        "original-background" => {
+            clip["keyframes"] = json!([{"time": 0, "scale": 0.6}]);
+            clip["background"] = json!({"fit": "fill", "blur": 30});
+        }
+        "crop" => clip["crop"] = json!({"x": 0.25, "y": 0.25, "width": 0.5, "height": 0.5}),
+        _ => {}
+    }
+    let color = if name.starts_with("p3-") {
+        "display-p3"
+    } else {
+        "rec709"
+    };
+    json!({
+        "version": 2,
+        "canvas": {
+            "width": width, "height": height, "fps": {"num": 30, "den": 1},
+            "frames": LENGTH, "background": "#171b25", "color": color
+        },
+        "sources": [{"id": "screen", "path": root.join("screen.mov"), "kind": "video"}],
+        "clips": [clip],
+    })
+}
+
+pub(super) fn render(plan: &Value, frames: &[u64], folder: &Path) {
+    let tool = crate::registry::find("timeline-render").unwrap().tool;
+    let args = json!({
+        "plan": plan.to_string(),
+        "mode": "frames",
+        "frames": frames.iter().map(u64::to_string).collect::<Vec<_>>(),
+        "output": folder,
+    });
+    let map: Map<String, Value> = args.as_object().cloned().unwrap();
+    (tool.run)(&validate(tool.params, map).unwrap()).unwrap();
+}
+
+fn cicp(path: &Path) -> Option<[u8; 4]> {
+    let decoder = png::Decoder::new(std::io::BufReader::new(std::fs::File::open(path).unwrap()));
+    let reader = decoder.read_info().unwrap();
+    reader.info().coding_independent_code_points.map(|points| {
+        [
+            points.color_primaries,
+            points.transfer_function,
+            points.matrix_coefficients,
+            u8::from(points.is_video_full_range_image),
+        ]
+    })
+}
+
+fn bar(name: &str) -> u8 {
+    match name {
+        "ffmpeg709-srgb" => 7,
+        "p3-plain" => 25,
+        "p3-native" => 96,
+        _ => 2,
+    }
+}
+
+#[test]
+fn timeline_render_grades_like_studio() {
+    let Some(goldens) = goldens(&fixture(), FROZEN, &["screen.mov"]) else {
+        return;
+    };
+    let folder = tempfile::tempdir().unwrap();
+    let mut failures = Vec::new();
+    for (name, frames) in &goldens.cases {
+        let numbers: Vec<u64> = frames.iter().map(|(frame, _)| *frame).collect();
+        let out = folder.path().join(name);
+        render(&plan(name, &goldens.root, goldens.size), &numbers, &out);
+        let pairs: Vec<(u64, RgbImage, &RgbImage)> = frames
+            .iter()
+            .map(|(frame, golden)| {
+                let path = out.join(format!("frame-{frame:06}.png"));
+                let tagged = cicp(&path);
+                let expected = name.starts_with("p3-").then_some([12, 13, 0, 1]);
+                assert_eq!(tagged, expected, "{name} f{frame} colour tag");
+                (*frame, image::open(&path).unwrap().to_rgb8(), golden)
+            })
+            .collect();
+        let worst = compare_images(name, &pairs);
+        if worst > bar(name) {
+            failures.push(format!("{name} max {worst}, allowed {}", bar(name)));
+        }
+    }
+    assert!(failures.is_empty(), "{failures:?}");
+}

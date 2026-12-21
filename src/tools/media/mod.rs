@@ -45,6 +45,8 @@ mod frame_encoder;
 mod frames;
 mod generate;
 mod grade;
+#[cfg(test)]
+mod grading_parity_tests;
 mod h264;
 mod h264_decoder;
 mod h264_encoder;
