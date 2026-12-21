@@ -176,7 +176,7 @@ fn timeline_render_cli_matches_studio_speed_goldens() {
                 ];
                 if deltas.iter().zip(bars).any(|(delta, bar)| *delta > bar) {
                     failures.push(format!(
-                        "{case} segment {index} ch{channel}: {deltas:?} beyond {bars:?}"
+                        "{case} segment {index} ch{channel}: {ours:?} against Studio's {golden}, off by {deltas:?}, beyond {bars:?}"
                     ));
                 }
             }
