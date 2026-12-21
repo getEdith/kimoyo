@@ -696,6 +696,62 @@ impl LinearCanvas {
         });
     }
 
+    pub fn paint_mapped(
+        &mut self,
+        picture: &Picture,
+        to_source: Affine,
+        (left, top, width, height): (f64, f64, f64, f64),
+        opacity: f32,
+        grade: &(dyn Fn([f32; 3]) -> [f32; 3] + Sync),
+    ) {
+        if opacity <= 0.0 {
+            return;
+        }
+        let Some(forward) = to_source.inverse() else {
+            return;
+        };
+        let across = forward.a.hypot(forward.b) * 2.0;
+        let down = forward.c.hypot(forward.d) * 2.0;
+        let (left, top, width, height) = (left as f32, top as f32, width as f32, height as f32);
+        let curve = &self.output.curves().to_linear;
+        let lines = 0..self.height;
+        self.rows(lines, |y, row| {
+            for (x, pixel) in row.iter_mut().enumerate() {
+                let (u, v) = to_source.apply(x as f32 + 0.5, y as f32 + 0.5);
+                if !(0.0..=width).contains(&u) || !(0.0..=height).contains(&v) {
+                    continue;
+                }
+                let coverage = (across * u.min(width - u)).clamp(0.0, 1.0)
+                    * (down * v.min(height - v)).clamp(0.0, 1.0);
+                let alpha = coverage * opacity;
+                if alpha <= 0.0 {
+                    continue;
+                }
+                let encoded = ycbcr_through(picture, u + left, v + top);
+                let [r, g, b] = grade(encoded.map(|value| curve.at(value)));
+                blend(pixel, [r * alpha, g * alpha, b * alpha, alpha]);
+            }
+        });
+    }
+
+    pub fn sample_mapped(
+        &mut self,
+        picture: &Picture,
+        to_source: Affine,
+        convert: &(dyn Fn([f32; 3]) -> [f32; 3] + Sync),
+    ) {
+        let curve = &self.output.curves().to_linear;
+        let lines = 0..self.height;
+        self.rows(lines, |y, row| {
+            for (x, pixel) in row.iter_mut().enumerate() {
+                let (u, v) = to_source.apply(x as f32 + 0.5, y as f32 + 0.5);
+                let encoded = ycbcr_through(picture, u, v);
+                let [r, g, b] = convert(encoded.map(|value| curve.at(value)));
+                *pixel = [r, g, b, 1.0];
+            }
+        });
+    }
+
     pub fn paint_picture_through(
         &mut self,
         picture: &Picture,

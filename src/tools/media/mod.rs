@@ -13,6 +13,7 @@ mod camera_layer;
 mod camera_parity_tests;
 mod captions;
 mod channel_order;
+mod clip_effects;
 mod codec_table;
 #[cfg(test)]
 mod codec_tests;
@@ -44,6 +45,8 @@ mod frame_encoder;
 mod frames;
 mod generate;
 mod grade;
+#[cfg(test)]
+mod grading_parity_tests;
 mod h264;
 mod h264_decoder;
 mod h264_encoder;
