@@ -346,12 +346,13 @@ its `in`, so a sound starting at source second `in` begins `in / speed` seconds
 into the stretched sound. On macOS the stretch is Apple's spectral time-pitch
 algorithm, read through AVFoundation exactly as Studio reads it, so the levels
 and pitch match Studio's, including the slight pitch and level drift that
-algorithm shows at fast speeds. Apple's algorithm is not bit-stable: the last
-part of a stretched source, where it flushes, can differ a little from run to
-run, in Studio as in Kimoyo, and now and then it ends the stretch early, which
-would leave silence at the end of the slice. Kimoyo then stretches again, up to
-four times, until the result covers the whole stretched length. On Linux and
-Windows the stretch is Kimoyo's own WSOLA, the one `audio-tempo` uses.
+algorithm shows at fast speeds. Apple's algorithm is not bit-stable where it
+flushes at the end of its input, so Studio's renders of the last part of a
+stretched source differ a little from run to run. Kimoyo stretches the sound
+followed by at least a second of silence and keeps the stretched sound's own
+length, so the flush lands in the silence and every run gives the same
+result, one of the results Studio gives. On Linux and Windows the stretch is
+Kimoyo's own WSOLA, the one `audio-tempo` uses.
 
 ## Not in version 2
 

@@ -11,8 +11,6 @@ use super::timeline::decoder;
 
 const KEPT: usize = 4;
 const BYTES: u64 = 8;
-#[cfg(target_os = "macos")]
-const ATTEMPTS: usize = 4;
 
 type Key = (PathBuf, Option<SystemTime>, u64, u64);
 
@@ -142,19 +140,25 @@ fn stretch(path: &Path, speed: f64, file: &mut File) -> Result<u64> {
         }
         Ok(())
     })?;
-    writer.finalize()?;
     if frames == 0 {
+        writer.finalize()?;
         return Ok(0);
     }
-    let wanted = (frames as f64 / speed).round() as u64;
-    let mut made = 0;
-    for _ in 0..ATTEMPTS {
-        made = write_to(file, |sink| super::time_pitch::stretch(&wav, speed, sink))?;
-        if made >= wanted {
-            break;
-        }
+    let padding = (f64::from(super::timeline::RATE) * speed.max(1.0)).round() as u64;
+    for _ in 0..padding * 2 {
+        writer.write_sample(0.0f32)?;
     }
-    Ok(made)
+    writer.finalize()?;
+    let wanted = (frames as f64 / speed).round() as u64;
+    write_to(file, |sink| {
+        let mut left = wanted;
+        super::time_pitch::stretch(&wav, speed, &mut |block| {
+            let kept = (block.len() / 2).min(left as usize);
+            left -= kept as u64;
+            sink(&block[..kept * 2])
+        })?;
+        Ok(wanted - left)
+    })
 }
 
 #[cfg(not(target_os = "macos"))]
