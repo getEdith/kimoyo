@@ -67,6 +67,7 @@ kimoyo run timeline-render --args '{"plan_file": "edit.json", "mode": "audio", "
 | `fps` | `{num, den}` | exact output frame rate, 1 to 240 frames per second |
 | `frames` | integer, optional | timeline length; defaults to the latest clip `end` |
 | `background` | sRGB color, default `#000000` | fill behind and between clips |
+| `color` | `rec709` or `display-p3`, default `rec709` | output colour space; `display-p3` needs plan version 2 |
 
 ### sources
 
@@ -270,9 +271,70 @@ after the camera ends. Camera pictures convert the way Apple's
 top-left of each 2x2 block, Apple's measured Y'CbCr matrix and 8-bit RGB. The
 camera's fullscreen fade is a smoothstep, as in Studio.
 
+## Clip effects and Display P3 (plan version 2)
+
+A version 2 clip may add `crop`, `keyframes`, `grade` and `background`, and the
+canvas may set `color` to `display-p3`; version 1 plans refuse them. A clip
+with any of these is placed the way Studio places a clip: the cropped picture
+is scaled into its `rect` by its `fit`, centred, then scaled, rotated and moved
+about its centre by the keyframes, and drawn between pixels in linear light
+with soft edges.
+
+```json
+{
+  "version": 2,
+  "canvas": { "width": 1920, "height": 1080, "fps": { "num": 30, "den": 1 }, "frames": 120, "color": "display-p3" },
+  "sources": [{ "id": "screen", "path": "recording.mov", "kind": "video" }],
+  "clips": [
+    {
+      "source": "screen",
+      "start": 0,
+      "end": 120,
+      "crop": { "x": 0.1, "y": 0, "width": 0.8, "height": 1 },
+      "keyframes": [
+        { "time": 0, "scale": 0.8 },
+        { "time": 2, "scale": 1, "x": 0.05, "rotation": 5, "ease": "smooth" }
+      ],
+      "grade": { "exposure": 0.3, "contrast": 1.1, "saturation": 1.2 },
+      "background": { "fit": "fill", "blur": 65 }
+    }
+  ]
+}
+```
+
+| field | default | meaning |
+|---|---|---|
+| `crop` | none | `{x, y, width, height}` from 0 to 1 of the source picture, from its top-left corner; sides at least 0.01 and inside the picture |
+| `keyframes` | none | `{time, scale, x, y, rotation, ease}` with strictly increasing `time` |
+| `keyframes[].time` | | seconds on the clip's source clock: `in` plus the seconds since the clip's `start`, not scaled by `speed` |
+| `keyframes[].scale` | 1 | size relative to the fitted picture, more than 0 and at most 100 |
+| `keyframes[].x`, `keyframes[].y` | 0 | move by this fraction of the canvas width to the right and of the canvas height downwards, -100 to 100 |
+| `keyframes[].rotation` | 0 | degrees counter-clockwise about the picture centre, -36000 to 36000 |
+| `keyframes[].ease` | `linear` | `linear` or `smooth` (a smoothstep) for the stretch to the next keyframe |
+| `grade.exposure` | 0 | stops, -10 to 10, applied in linear light |
+| `grade.brightness` | 0 | -1 to 1 |
+| `grade.contrast` | 1 | 0 to 4 |
+| `grade.saturation` | 1 | 0 to 4, at most 3 with `ffmpeg709` |
+| `grade.mode` | `native` | `native` grades the clip like Core Image's `CIColorControls` in linear light; `ffmpeg709` runs FFmpeg's `eq` filter in 8-bit fixed point BT.709 Y'CbCr over the whole composited frame, as Studio does |
+| `grade.domain` | `srgb` | with `ffmpeg709`: `srgb` grades sRGB-encoded values, `bt709` BT.709-encoded values, `bt709-to-srgb` encodes with BT.709 and decodes with sRGB |
+| `background` | none | draws the clip's own picture behind it: `{fit, blur}`, `fit` is `fill` (default) or `fit`, `blur` the Gaussian radius 0 to 1000 for a 1920 wide canvas (default 65), applied to sRGB-encoded values |
+
+Before the first keyframe the clip holds the first one, after the last it holds
+the last. Exposure always applies; brightness, contrast and saturation apply in
+the clip with `native` and to the finished frame with `ffmpeg709`, before the
+cursor, camera and transitions.
+
+With `canvas.color` `display-p3` every frame is converted from BT.709 to Display
+P3 primaries in linear light and stored with the sRGB transfer. Videos are
+tagged with colour primaries 12 (P3-D65), transfer 13 (sRGB) and matrix 1
+(BT.709), limited range, in both the H.264 VUI and the `colr` box, and PNG
+frames carry a `cICP` chunk 12, 13, 0, 1. Studio's Display P3 exports also
+resample the source chroma once more before grading, which Kimoyo does not
+copy, so its Display P3 frames differ from Studio's at sharp colour edges.
+
 ## Not in version 2
 
-Clip sound at a speed other than 1, keyframed transforms, zooms other than the
-zoom transition, captions and other annotations, colour grading, rounded
-corners and shadows on clips, and GIF output. Each arrives as new fields, so
+Clip sound at a speed other than 1, zooms other than the zoom transition,
+captions and other annotations, rounded corners and shadows on clips, and GIF
+output. Each arrives as new fields, so
 older plans keep rendering the same way.
