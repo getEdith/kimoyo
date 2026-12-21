@@ -35,8 +35,12 @@ impl Output {
             Self::Rec709 => &REC709,
             Self::DisplayP3 => &P3,
         };
+        let to_linear = match self {
+            Self::Rec709 => video_gamma_to_linear,
+            Self::DisplayP3 => srgb_to_linear,
+        };
         cell.get_or_init(|| Curves {
-            to_linear: Curve::build(|value| self.to_linear(value)),
+            to_linear: Curve::build(to_linear),
             encode: Curve::build_root(|value| self.encode(value)),
             codes: Codes::build(|value| self.encode(value)),
         })
@@ -48,15 +52,17 @@ const CURVE_STEPS: usize = 65_536;
 struct Curve {
     table: Vec<f32>,
     root: bool,
+    exact: Option<fn(f32) -> f32>,
 }
 
 impl Curve {
-    fn build(curve: impl Fn(f32) -> f32) -> Self {
+    fn build(curve: fn(f32) -> f32) -> Self {
         Self {
             table: (0..=CURVE_STEPS)
                 .map(|step| curve(step as f32 / CURVE_STEPS as f32))
                 .collect(),
             root: false,
+            exact: Some(curve),
         }
     }
 
@@ -69,10 +75,16 @@ impl Curve {
                 })
                 .collect(),
             root: true,
+            exact: None,
         }
     }
 
     fn at(&self, value: f32) -> f32 {
+        if let Some(exact) = self.exact {
+            if !(0.0..=1.0).contains(&value) {
+                return exact(value);
+            }
+        }
         let value = value.clamp(0.0, 1.0);
         let value = if self.root { value.sqrt() } else { value };
         let position = value * CURVE_STEPS as f32;
@@ -166,11 +178,13 @@ fn split_rows<T: Send>(
 }
 
 pub fn srgb_to_linear(value: f32) -> f32 {
-    if value <= 0.040_45 {
-        value / 12.92
+    let magnitude = value.abs();
+    let linear = if magnitude <= 0.040_45 {
+        magnitude / 12.92
     } else {
-        ((value + 0.055) / 1.055).powf(2.4)
-    }
+        ((magnitude + 0.055) / 1.055).powf(2.4)
+    };
+    linear.copysign(value)
 }
 
 pub fn linear_to_srgb(value: f32) -> f32 {
@@ -182,13 +196,35 @@ pub fn linear_to_srgb(value: f32) -> f32 {
 }
 
 const VIDEO_GAMMA: f32 = 1.961;
+const VIDEO_TOE_SLOPE: f32 = 1.0 / 16.0;
+
+fn video_toe() -> f32 {
+    static TOE: OnceLock<f32> = OnceLock::new();
+    *TOE.get_or_init(|| VIDEO_TOE_SLOPE.powf(1.0 / (VIDEO_GAMMA - 1.0)))
+}
 
 pub fn video_gamma_to_linear(value: f32) -> f32 {
-    value.max(0.0).powf(VIDEO_GAMMA)
+    if value < video_toe() {
+        value * VIDEO_TOE_SLOPE
+    } else {
+        value.powf(VIDEO_GAMMA)
+    }
 }
 
 pub fn linear_to_video_gamma(value: f32) -> f32 {
-    value.max(0.0).powf(1.0 / VIDEO_GAMMA)
+    if value < video_toe() * VIDEO_TOE_SLOPE {
+        value.max(0.0) / VIDEO_TOE_SLOPE
+    } else {
+        value.powf(1.0 / VIDEO_GAMMA)
+    }
+}
+
+pub fn linear_to_video_gamma_extended(value: f32) -> f32 {
+    if value < video_toe() * VIDEO_TOE_SLOPE {
+        value / VIDEO_TOE_SLOPE
+    } else {
+        value.powf(1.0 / VIDEO_GAMMA)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -250,6 +286,10 @@ pub trait Layer: Send + Sync {
     }
 
     fn bounds(&self, _time: FrameTime) -> Option<Region> {
+        None
+    }
+
+    fn view(&self, _time: FrameTime) -> Option<Affine> {
         None
     }
 
@@ -419,6 +459,36 @@ fn chroma_at(plane: &[u8], (width, height): (usize, usize), x: f32, y: f32) -> f
         + at(x0 + 1.0, y0 + 1.0) * fx * fy
 }
 
+const FILTER_STEPS: f32 = 256.0;
+
+fn filtered(plane: &[u8], (width, height): (usize, usize), x: f32, y: f32) -> f32 {
+    let (left, top) = (x.floor(), y.floor());
+    let fx = ((x - left) * FILTER_STEPS).round() / FILTER_STEPS;
+    let fy = ((y - top) * FILTER_STEPS).round() / FILTER_STEPS;
+    let at = |column: f32, row: f32| {
+        let column = (column as i64).clamp(0, width as i64 - 1) as usize;
+        let row = (row as i64).clamp(0, height as i64 - 1) as usize;
+        f32::from(plane[row * width + column])
+    };
+    at(left, top) * (1.0 - fx) * (1.0 - fy)
+        + at(left + 1.0, top) * fx * (1.0 - fy)
+        + at(left, top + 1.0) * (1.0 - fx) * fy
+        + at(left + 1.0, top + 1.0) * fx * fy
+}
+
+pub(super) fn ycbcr_through(picture: &Picture, u: f32, v: f32) -> [f32; 3] {
+    let chroma = picture.chroma();
+    let size = (picture.width, picture.height);
+    let luma = (filtered(&picture.y, size, u - 0.5, v - 0.5) - 16.0) / 219.0;
+    let (x, y) = (u / 2.0 - 0.5, v / 2.0 - 0.5);
+    let cb = (filtered(&picture.u, chroma, x, y) - 128.0) / 224.0;
+    let cr = (filtered(&picture.v, chroma, x, y) - 128.0) / 224.0;
+    let red = luma + 1.5748 * cr;
+    let blue = luma + 1.8556 * cb;
+    let green = (luma - 0.2126 * red - 0.0722 * blue) / 0.7152;
+    [red, green, blue]
+}
+
 pub(super) fn ycbcr_at(picture: &Picture, column: usize, row: usize) -> [f32; 3] {
     let chroma = picture.chroma();
     let luma = (f32::from(picture.y[row * picture.width + column]) - 16.0) / 219.0;
@@ -585,6 +655,31 @@ impl LinearCanvas {
                 let encoded = ycbcr_at(picture, (x as i64 - at.0) as usize, source_row);
                 let [r, g, b] = encoded.map(|value| curve.at(value) * opacity);
                 blend(&mut row[x], [r, g, b, opacity]);
+            }
+        });
+    }
+
+    pub fn paint_picture_through(
+        &mut self,
+        picture: &Picture,
+        canvas_to_picture: Affine,
+        opacity: f32,
+    ) {
+        if opacity <= 0.0 {
+            return;
+        }
+        let (width, height) = (picture.width as f32, picture.height as f32);
+        let curve = &self.output.curves().to_linear;
+        let lines = 0..self.height;
+        self.rows(lines, |y, row| {
+            for (x, pixel) in row.iter_mut().enumerate() {
+                let (u, v) = canvas_to_picture.apply(x as f32 + 0.5, y as f32 + 0.5);
+                if !(0.0..=width).contains(&u) || !(0.0..=height).contains(&v) {
+                    continue;
+                }
+                let encoded = ycbcr_through(picture, u, v);
+                let [r, g, b] = encoded.map(|value| curve.at(value) * opacity);
+                blend(pixel, [r, g, b, opacity]);
             }
         });
     }
