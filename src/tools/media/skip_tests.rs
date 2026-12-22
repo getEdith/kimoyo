@@ -76,6 +76,45 @@ fn light_over_color() -> Vec<Picture> {
         .collect()
 }
 
+fn color_change(moving: usize, still: usize) -> Vec<Picture> {
+    let light = Noise::new(10, 12, WIDTH);
+    let changed = |x: usize, y: usize| (100..220).contains(&x) && (50..130).contains(&y);
+    (0..moving + still)
+        .map(|time| {
+            let time = time.min(moving - 1);
+            let share = ((time as f64 - 10.0) / 40.0).clamp(0.0, 1.0);
+            let grain = Noise::new(time as u32 + 100, 1, WIDTH);
+            picture(
+                plane(WIDTH, HEIGHT, |x, y| {
+                    let bar = (300..330).contains(&y) && (time * 8..time * 8 + 80).contains(&x);
+                    let base = if bar {
+                        188.0
+                    } else {
+                        122.0 + light.at(x, y) * 0.43
+                    };
+                    base + grain.values[y * grain.columns + x] / 64.0
+                }),
+                plane(WIDTH / 2, HEIGHT / 2, |x, y| {
+                    128.0
+                        + if changed(x, y) {
+                            26.0 * share - 7.0
+                        } else {
+                            0.0
+                        }
+                }),
+                plane(WIDTH / 2, HEIGHT / 2, |x, y| {
+                    128.0
+                        + if changed(x, y) {
+                            25.0 - 51.0 * share
+                        } else {
+                            0.0
+                        }
+                }),
+            )
+        })
+        .collect()
+}
+
 fn decoded(path: &Path) -> Vec<Picture> {
     let clip = Clip::open(path).unwrap();
     let jobs = clip.range_jobs(&clip.order, 1, false).unwrap();
@@ -135,4 +174,13 @@ fn moving_light_keeps_the_colors_below_it() {
     let worst = worst_color_blocks(&light_over_color(), 30, "high");
     let top = worst.iter().copied().fold(0.0, f64::max);
     assert!(top <= 4.0, "a color block is {top:.1} off");
+}
+
+#[test]
+fn a_changed_color_is_right_while_it_changes_and_once_it_is_still() {
+    let moving = 45;
+    let worst = worst_color_blocks(&color_change(moving, 100 - moving), 10, "medium");
+    for (frame, &gap) in worst.iter().enumerate() {
+        assert!(gap <= 6.0, "a color block of frame {frame} is {gap:.1} off");
+    }
 }
