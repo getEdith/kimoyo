@@ -8,7 +8,7 @@ use anyhow::{Context, Result};
 use image::{Rgba, RgbaImage, imageops};
 use serde_json::json;
 
-use super::common::{invalid, same_file, unsupported};
+use super::common::{check_output_ext, invalid, same_file, unsupported};
 use super::decode::Source;
 use super::encode::Writer;
 use super::h264::{
@@ -261,6 +261,7 @@ fn settings(args: &Args, clip: &Clip, size: (usize, usize), fps: f64) -> Result<
 }
 
 fn target(args: &Args, input: &Path, suffix: &str) -> Result<std::path::PathBuf> {
+    check_output_ext(args, &["mp4", "mov", "m4v"])?;
     let path = output::target(args, Some(input), "video", suffix, "mp4");
     if same_file(input, &path) {
         return Err(invalid("`output` must not be the input file"));

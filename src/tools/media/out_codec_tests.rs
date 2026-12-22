@@ -1890,3 +1890,18 @@ fn copies_named_mov_are_quicktime_files() {
         }
     }
 }
+
+#[test]
+fn reversed_videos_are_written_to_mp4_and_mov_names_only() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = clip_in(dir.path());
+    for name in ["out.mkv", "out.webm", "out.avi", "out"] {
+        let target = dir.path().join(name);
+        let message = invalid_message("video-reverse", json!({ "input": input, "output": target }));
+        assert!(
+            message.contains("must end in .mp4 or .mov or .m4v"),
+            "{message}"
+        );
+        assert!(!target.exists());
+    }
+}
