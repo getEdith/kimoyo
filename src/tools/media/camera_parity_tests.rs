@@ -32,6 +32,7 @@ fn scene(root: &Path, width: usize, height: usize, length: u64) -> Scene {
             from: 0.0,
             speed: 1.0,
             crop: FloatRect::WHOLE,
+            layer: 0,
             drawn: FloatRect {
                 x: 0.0,
                 y: 0.0,

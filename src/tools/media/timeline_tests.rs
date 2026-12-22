@@ -999,6 +999,7 @@ fn painted(picture: &Picture, at: (i64, i64), alpha: f32) -> super::Painted<'_> 
         alpha,
         effects: None,
         display_p3: false,
+        through: None,
     }
 }
 
@@ -1051,4 +1052,86 @@ fn bad_clip_effects_in_a_plan_are_refused() {
         refused(json!({ "background": { "fit": "stretch" } }))
             .contains("unknown variant `stretch`")
     );
+}
+
+fn card_with_zooms(version: u32, zooms: Value) -> Value {
+    json!({
+        "plan": {
+            "version": version,
+            "canvas": { "width": 64, "height": 36, "fps": { "num": 30, "den": 1 }, "frames": 60 },
+            "sources": [],
+            "zooms": zooms
+        },
+        "mode": "frames",
+        "frames": ["30"],
+        "output": "unused"
+    })
+}
+
+#[test]
+fn zooms_need_plan_version_two() {
+    let zoom = json!([{ "start": 10, "end": 50, "scale": 2.0 }]);
+    assert!(error(card_with_zooms(1, zoom)).contains("`zooms` needs `plan.version` 2"));
+}
+
+#[test]
+fn bad_zooms_in_a_plan_are_refused() {
+    let cases = [
+        (
+            json!({ "start": 10, "end": 50, "scale": 2.0, "depth": 2 }),
+            "unknown field `depth`",
+        ),
+        (
+            json!({ "start": 50, "end": 50, "scale": 2.0 }),
+            "zoom 0: `start` must be before `end`",
+        ),
+        (
+            json!({ "start": 10, "end": 61, "scale": 2.0 }),
+            "zoom 0: `end` 61 is past the end",
+        ),
+        (
+            json!({ "start": 10, "end": 50, "scale": 0.5 }),
+            "zoom 0: `scale` must be from 1 to 16",
+        ),
+        (
+            json!({ "start": 10, "end": 50, "scale": 2.0, "focus": { "x": 1.5, "y": 0.5 } }),
+            "zoom 0: `focus.x` and `focus.y` must be from 0 to 1",
+        ),
+    ];
+    for (zoom, message) in cases {
+        let found = error(card_with_zooms(2, json!([zoom])));
+        assert!(found.contains(message), "{found}");
+    }
+}
+
+#[test]
+fn a_zoom_magnifies_a_picture_clip_about_its_focus() {
+    let dir = tempfile::tempdir().unwrap();
+    let picture = dir.path().join("halves.png");
+    image::RgbImage::from_fn(64, 36, |x, _| {
+        image::Rgb(if x < 32 { [0; 3] } else { [255; 3] })
+    })
+    .save(&picture)
+    .unwrap();
+    let stills = dir.path().join("stills");
+    let mut args = card_with_zooms(
+        2,
+        json!([{ "start": 10, "end": 50, "scale": 2.0, "focus": { "x": 0.75, "y": 0.5 } }]),
+    );
+    args["plan"]["sources"] = json!([{ "id": "halves", "path": picture, "kind": "image" }]);
+    args["plan"]["clips"] = json!([{ "source": "halves", "start": 0, "end": 60 }]);
+    args["frames"] = json!(["0", "30"]);
+    args["output"] = json!(stills);
+    ok("timeline-render", args);
+    let pixel = |frame: u64, x: u32| {
+        image::open(stills.join(format!("frame-{frame:06}.png")))
+            .unwrap()
+            .to_rgb8()
+            .get_pixel(x, 18)
+            .0
+    };
+    assert_eq!(pixel(0, 5), [0; 3]);
+    assert_eq!(pixel(0, 40), [255; 3]);
+    assert_eq!(pixel(30, 5), [255; 3]);
+    assert_eq!(pixel(30, 60), [255; 3]);
 }

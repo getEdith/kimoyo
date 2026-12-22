@@ -280,6 +280,30 @@ signal-hook = { version = "0.3", default-features = false }
 objc2 = "0.6.5"
 objc2-core-foundation = "0.3"
 objc2-core-media = "0.3"
+objc2-core-graphics = { version = "0.3", default-features = false, features = [
+  "std",
+  "CGBase",
+  "CGBitmapContext",
+  "CGColor",
+  "CGColorSpace",
+  "CGContext",
+  "CGFont",
+  "CGGradient",
+  "CGImage",
+  "CGPath",
+] }
+objc2-core-text = { version = "0.3", default-features = false, features = [
+  "std",
+  "CTFont",
+  "CTFontDescriptor",
+  "CTFrame",
+  "CTFramesetter",
+  "CTLine",
+  "CTRun",
+  "CTStringAttributes",
+  "CTTypesetter",
+  "objc2-core-graphics",
+] }
 objc2-core-video = "0.3"
 objc2-video-toolbox = "0.3"
 objc2-av-foundation = { version = "0.3", default-features = false, features = [

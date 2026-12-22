@@ -237,12 +237,21 @@ fn sampling_between_texels_rounds_the_weights_to_a_grid_of_256_steps() {
 }
 
 #[test]
-fn painting_through_skips_canvas_pixels_outside_the_picture() {
+fn painting_through_fades_the_picture_edge_over_one_texel() {
     let picture = flat(4, 4, 235, 128, 128);
     let mut canvas = LinearCanvas::blank(8, 4, Output::Rec709);
     canvas.paint_picture_through(&picture, Affine::IDENTITY, 1.0);
-    assert_eq!(canvas.pixel(2, 2)[3], 1.0);
+    assert_eq!(canvas.pixel(3, 2)[3], 1.0);
     assert_eq!(canvas.pixel(6, 2), [0.0; 4]);
+    let shifted = Affine {
+        tx: -0.25,
+        ..Affine::IDENTITY
+    };
+    let mut canvas = LinearCanvas::blank(8, 4, Output::Rec709);
+    canvas.paint_picture_through(&picture, shifted, 1.0);
+    assert!((canvas.pixel(0, 2)[3] - 0.75).abs() < 1e-6);
+    assert!((canvas.pixel(4, 2)[3] - 0.25).abs() < 1e-6);
+    assert_eq!(canvas.pixel(5, 2), [0.0; 4]);
 }
 
 #[test]

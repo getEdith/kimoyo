@@ -1,30 +1,14 @@
-use std::path::Path;
-
-use image::RgbImage;
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 
 use super::camera_parity_tests as camera;
 use super::cursor_parity_tests as cursor;
-use super::h264::Clip;
+use super::h264::{Clip, Picture};
 use super::linear::{Affine, FrameTime, Layer as Overlay, LinearCanvas, Output};
-use super::parity_support::{Goldens, compare_images, goldens};
-use super::timeline::{Plan, changed_ranges, draw_overlays};
+use super::parity_support::{Goldens, goldens, rendered};
+use super::timeline::{Painted, Plan, changed_ranges, compose};
 use super::transition_layer::zoom_view;
-use crate::spec::validate;
 
 const LENGTH: u64 = 90;
-
-fn render(plan: &Value, frames: &[u64], folder: &Path) {
-    let tool = crate::registry::find("timeline-render").unwrap().tool;
-    let args = json!({
-        "plan": plan.to_string(),
-        "mode": "frames",
-        "frames": frames.iter().map(u64::to_string).collect::<Vec<_>>(),
-        "output": folder,
-    });
-    let map: Map<String, Value> = args.as_object().cloned().unwrap();
-    (tool.run)(&validate(tool.params, map).unwrap()).unwrap();
-}
 
 fn base(goldens: &Goldens, sources: Value) -> Value {
     let (width, height) = goldens.size;
@@ -34,22 +18,6 @@ fn base(goldens: &Goldens, sources: Value) -> Value {
         "sources": sources,
         "clips": [{"source": "screen", "start": 0, "end": LENGTH, "mute": true}],
     })
-}
-
-fn rendered(name: &str, plan: &Value, frames: &[(u64, RgbImage)], folder: &Path) -> u8 {
-    let numbers: Vec<u64> = frames.iter().map(|(frame, _)| *frame).collect();
-    let out = folder.join(name);
-    render(plan, &numbers, &out);
-    let pairs: Vec<(u64, RgbImage, &RgbImage)> = frames
-        .iter()
-        .map(|(frame, golden)| {
-            let ours = image::open(out.join(format!("frame-{frame:06}.png")))
-                .unwrap()
-                .to_rgb8();
-            (*frame, ours, golden)
-        })
-        .collect();
-    compare_images(name, &pairs)
 }
 
 #[test]
@@ -183,7 +151,7 @@ impl Overlay for Square {
     }
 }
 
-struct Zoom;
+struct Zoom((usize, usize), f64);
 
 impl Overlay for Zoom {
     fn active(&self, _time: FrameTime) -> bool {
@@ -191,7 +159,7 @@ impl Overlay for Zoom {
     }
 
     fn view(&self, _time: FrameTime) -> Option<Affine> {
-        Some(zoom_view((10, 10), 2.0))
+        Some(zoom_view(self.0, self.1))
     }
 
     fn draw(&self, _time: FrameTime, _canvas: &mut LinearCanvas) -> anyhow::Result<()> {
@@ -205,9 +173,9 @@ fn overlays_draw_through_the_zoom_view() {
         frame: 0,
         seconds: 0.0,
     };
-    let overlays: [&dyn Overlay; 2] = [&Square, &Zoom];
+    let overlays: [&dyn Overlay; 2] = [&Square, &Zoom((10, 10), 2.0)];
     let mut plain = LinearCanvas::blank(10, 10, Output::Rec709);
-    draw_overlays(&mut plain, &overlays, time, None).unwrap();
+    compose(&mut plain, &[], &overlays[..1], time).unwrap();
     let lit = |canvas: &LinearCanvas| {
         (0..10)
             .flat_map(|y| (0..10).map(move |x| (x, y)))
@@ -216,7 +184,7 @@ fn overlays_draw_through_the_zoom_view() {
     };
     assert_eq!(lit(&plain), vec![(4, 4), (5, 4), (4, 5), (5, 5)]);
     let mut zoomed = LinearCanvas::blank(10, 10, Output::Rec709);
-    draw_overlays(&mut zoomed, &overlays, time, Some(zoom_view((10, 10), 2.0))).unwrap();
+    compose(&mut zoomed, &[], &overlays, time).unwrap();
     assert_eq!(lit(&zoomed).len(), 4);
     let covered = (0..10)
         .flat_map(|y| (0..10).map(move |x| (x, y)))
@@ -225,6 +193,125 @@ fn overlays_draw_through_the_zoom_view() {
     assert!(covered >= 16, "{covered}");
     let [x, y] = [3, 3];
     assert!(zoomed.pixel(x, y)[3] > 0.0 && plain.pixel(x, y)[3] == 0.0);
+}
+
+struct DrawnWithoutTheFrame<'a>(&'a dyn Overlay);
+
+impl Overlay for DrawnWithoutTheFrame<'_> {
+    fn draw(&self, time: FrameTime, canvas: &mut LinearCanvas) -> anyhow::Result<()> {
+        self.0.draw(time, canvas)
+    }
+}
+
+const STRIPED: (usize, usize) = (60, 60);
+const HIDDEN: f32 = 0.02;
+const VISIBLE: f32 = 0.3;
+const ZOOMS: [Option<f64>; 3] = [None, Some(1.05), Some(1.2)];
+
+fn blur_box(mode: &str, amount: u32, position: (u32, u32)) -> Box<dyn Overlay> {
+    super::annotation_layer::layer(
+        &json!([{
+            "start": 0, "end": 1, "position": {"x": position.0, "y": position.1},
+            "size": {"width": 50, "height": 50},
+            "blur": {"mode": mode, "amount": amount}
+        }]),
+        &[],
+        STRIPED,
+        (30, 1),
+        1,
+    )
+    .unwrap()
+    .unwrap()
+}
+
+fn stripes_left(position: (u32, u32), overlay: Option<&dyn Overlay>, zoom: Option<f64>) -> f32 {
+    let (width, height) = STRIPED;
+    let picture = Picture {
+        width,
+        height,
+        y: (0..height)
+            .flat_map(|_| (0..width).map(|x| if x % 2 == 0 { 16 } else { 235 }))
+            .collect(),
+        u: vec![128; width * height / 4],
+        v: vec![128; width * height / 4],
+    };
+    let painted = [Painted {
+        picture: &picture,
+        at: (0, 0),
+        alpha: 1.0,
+        effects: None,
+        through: None,
+        display_p3: false,
+    }];
+    let transition = zoom.map(|scale| Zoom(STRIPED, scale));
+    let overlays: Vec<&dyn Overlay> = overlay
+        .into_iter()
+        .chain(transition.iter().map(|zoom| zoom as &dyn Overlay))
+        .collect();
+    let time = FrameTime {
+        frame: 0,
+        seconds: 0.0,
+    };
+    let mut canvas = LinearCanvas::blank(width, height, Output::Rec709);
+    compose(&mut canvas, &painted, &overlays, time).unwrap();
+    let view = zoom_view(STRIPED, zoom.unwrap_or(1.0));
+    let within = |at: f32, centre: u32, length: usize| {
+        let centre = centre as f32 * length as f32 / 100.0;
+        (at - centre).abs() <= length as f32 / 4.0 - 0.5
+    };
+    let mut most = 0.0f32;
+    for y in 0..height {
+        let line: Vec<f32> = (0..width)
+            .filter(|&x| {
+                let (u, v) = view.apply(x as f32 + 0.5, y as f32 + 0.5);
+                within(u, position.0, width) && within(v, position.1, height)
+            })
+            .map(|x| canvas.pixel(x, y)[0])
+            .collect();
+        for near in line.windows(3) {
+            most = most.max((near[0] - near[1]).abs().min((near[1] - near[2]).abs()));
+        }
+    }
+    most
+}
+
+#[test]
+fn blurred_boxes_stay_blurred_while_a_zoom_transition_runs() {
+    let middle = (50, 50);
+    for zoom in ZOOMS {
+        let bare = stripes_left(middle, None, zoom);
+        assert!(bare > VISIBLE, "no box at {zoom:?}: {bare}");
+        for (mode, unfiltered) in [("mosaic", 1), ("gaussian", 0)] {
+            let filtered = blur_box(mode, 16, middle);
+            let left = stripes_left(middle, Some(filtered.as_ref()), zoom);
+            assert!(left < HIDDEN, "{mode} at {zoom:?}: {left}");
+            let clear = blur_box(mode, unfiltered, middle);
+            let clear = stripes_left(middle, Some(clear.as_ref()), zoom);
+            assert!(clear > VISIBLE, "{mode} unfiltered at {zoom:?}: {clear}");
+            if zoom.is_some() {
+                let lost = DrawnWithoutTheFrame(filtered.as_ref());
+                let lost = stripes_left(middle, Some(&lost), zoom);
+                assert!(lost > VISIBLE, "{mode} lost at {zoom:?}: {lost}");
+            }
+        }
+    }
+}
+
+#[test]
+fn blurred_boxes_hide_the_picture_up_to_the_frame_edge() {
+    let mut shown = Vec::new();
+    for zoom in ZOOMS {
+        for mode in ["mosaic", "gaussian"] {
+            for position in [(25, 50), (75, 50), (50, 25), (50, 75), (25, 25), (75, 75)] {
+                let filtered = blur_box(mode, 16, position);
+                let left = stripes_left(position, Some(filtered.as_ref()), zoom);
+                if left >= HIDDEN {
+                    shown.push(format!("{mode} at {position:?} zoom {zoom:?}: {left}"));
+                }
+            }
+        }
+    }
+    assert!(shown.is_empty(), "{shown:#?}");
 }
 
 #[test]

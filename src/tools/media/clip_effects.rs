@@ -9,6 +9,7 @@ use super::linear::{
 };
 use super::timeline::{Rect, Scaling};
 use super::transition_layer::blur;
+use super::zoom::State;
 
 const EXPOSURE_MAX: f64 = 10.0;
 const LEVEL_MAX: f64 = 4.0;
@@ -474,20 +475,25 @@ fn base_scale(fit: Scaling, source: (f64, f64), target: (f64, f64)) -> (f64, f64
     }
 }
 
-fn placing(source: (f64, f64), scale: (f64, f64), rotation: f64, centre: (f64, f64)) -> Affine {
+fn placing(
+    source: (f64, f64),
+    scale: (f64, f64),
+    rotation: f64,
+    (anchor, centre): ((f64, f64), (f64, f64)),
+) -> Affine {
     let (sin, cos) = rotation.to_radians().sin_cos();
     let a = cos * scale.0;
     let b = -sin * scale.0;
     let c = sin * scale.1;
     let d = cos * scale.1;
-    let (half_w, half_h) = (source.0 / 2.0, source.1 / 2.0);
+    let (anchor_x, anchor_y) = (source.0 * anchor.0, source.1 * anchor.1);
     Affine {
         a: a as f32,
         b: b as f32,
         c: c as f32,
         d: d as f32,
-        tx: (centre.0 - a * half_w - c * half_h) as f32,
-        ty: (centre.1 - b * half_w - d * half_h) as f32,
+        tx: (centre.0 - a * anchor_x - c * anchor_y) as f32,
+        ty: (centre.1 - b * anchor_x - d * anchor_y) as f32,
     }
 }
 
@@ -502,8 +508,7 @@ fn then(first: Affine, second: Affine) -> Affine {
     }
 }
 
-fn cropped(picture: &Picture, crop: Option<Crop>) -> (f64, f64, f64, f64) {
-    let (width, height) = (picture.width as f64, picture.height as f64);
+fn cropped((width, height): (f64, f64), crop: Option<Crop>) -> (f64, f64, f64, f64) {
     crop.map_or((0.0, 0.0, width, height), |crop| {
         (
             crop.x * width,
@@ -514,13 +519,25 @@ fn cropped(picture: &Picture, crop: Option<Crop>) -> (f64, f64, f64, f64) {
     })
 }
 
+#[cfg(test)]
 pub(super) fn clip_placement(
     picture: &Picture,
     effects: &Effects,
     place: Place,
     canvas: (usize, usize),
 ) -> (Affine, (f64, f64, f64, f64)) {
-    let source = cropped(picture, effects.crop);
+    let size = (picture.width as f64, picture.height as f64);
+    zoomed_placement(size, effects, place, canvas, State::IDENTITY)
+}
+
+pub(super) fn zoomed_placement(
+    size: (f64, f64),
+    effects: &Effects,
+    place: Place,
+    canvas: (usize, usize),
+    zoom: State,
+) -> (Affine, (f64, f64, f64, f64)) {
+    let source = cropped(size, effects.crop);
     let rect = place.rect;
     let target = (f64::from(rect.width), f64::from(rect.height));
     let shrink = effects.frame.map_or(1.0, |frame| frame.shrink());
@@ -533,9 +550,12 @@ pub(super) fn clip_placement(
     );
     let forward = placing(
         (source.2, source.3),
-        (base.0 * key.scale, base.1 * key.scale),
+        (
+            base.0 * key.scale * zoom.scale,
+            base.1 * key.scale * zoom.scale,
+        ),
         key.rotation,
-        centre,
+        ((zoom.x, zoom.y), centre),
     );
     (forward, source)
 }
@@ -546,12 +566,14 @@ pub(super) fn paint_clip(
     effects: &Effects,
     place: Place,
     view: Option<Affine>,
+    zoom: State,
 ) {
     let size = (canvas.width, canvas.height);
     if let Some(background) = effects.background {
         paint_background(canvas, picture, effects, background, view);
     }
-    let (forward, source) = clip_placement(picture, effects, place, size);
+    let picture_size = (picture.width as f64, picture.height as f64);
+    let (forward, source) = zoomed_placement(picture_size, effects, place, size, zoom);
     let grade = effects.grade.native();
     let graded = |rgb: [f32; 3]| grade.map_or(rgb, |grade| grade.apply(rgb));
     if let Some(to_source) = forward.inverse() {
@@ -588,7 +610,8 @@ fn paint_background(
         Framing::Fill => Scaling::Fill,
     };
     let base = base_scale(fit, source, (width as f64, height as f64));
-    let forward = placing(source, base, 0.0, (width as f64 / 2.0, height as f64 / 2.0));
+    let centre = (width as f64 / 2.0, height as f64 / 2.0);
+    let forward = placing(source, base, 0.0, ((0.5, 0.5), centre));
     let Some(to_source) = forward.inverse() else {
         return;
     };

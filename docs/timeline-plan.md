@@ -404,8 +404,177 @@ Core Image's soft edge: the edge pixel takes the coverage of the nearest source
 pixel, and its colour is scaled by that coverage in the video's gamma before it
 turns linear, which darkens the edge the way Studio's export does.
 
+## Zooms (plan version 2)
+
+A version 2 plan may add `zooms`: stretches of the timeline where every clip is
+magnified about a focus point, the way Studio's zoom regions are. Version 1
+plans refuse the field. The canvas background stays put; only the clips move.
+Every case is checked against frames Studio's own export renders, to within 2
+code values per channel.
+
+```json
+{
+  "version": 2,
+  "canvas": {
+    "width": 1920, "height": 1080, "fps": { "num": 30, "den": 1 },
+    "background": "#101014"
+  },
+  "sources": [{ "id": "screen", "path": "recording.mov", "kind": "video" }],
+  "clips": [
+    {
+      "source": "screen", "start": 0, "end": 300,
+      "rect": { "x": 192, "y": 108, "width": 1536, "height": 864 }
+    }
+  ],
+  "zooms": [
+    { "start": 30, "end": 120, "scale": 1.8, "focus": { "x": 0.3, "y": 0.3 } },
+    { "start": 126, "end": 210, "scale": 2.2, "focus": { "x": 0.7, "y": 0.7 } },
+    { "start": 240, "end": 290, "scale": 1.5, "follow_cursor": true }
+  ]
+}
+```
+
+| field | meaning |
+|---|---|
+| `start`, `end` | output frames; `start` before `end`, `end` at most the timeline's length |
+| `scale` | magnification, from 1 to 16; Studio's depths 1 to 6 are 1.25, 1.5, 1.8, 2.2, 3.5 and 5 |
+| `focus` | `{x, y}`, each from 0 to 1, the point of the clip's picture to zoom into, from its top-left corner; the centre by default |
+| `follow_cursor` | when true the focus is the recorded cursor of the clip's video instead, falling back to `focus` where there is no sample |
+
+Times are in milliseconds of output time, `frame * 1000 * den / num`. A zoom
+eases in over `ramp = min(250, (end - start) / 4)` milliseconds on each side of
+its start and eases out the same way around its end: inside a ramp the scale
+and the focus move from the whole picture (scale 1, focus at the centre) to the
+zoom's by `x * x * (3 - 2 * x)` of the fraction of the ramp gone by. Two zooms
+are connected when the gap between the first's end and the next's start is at
+most the sum of their ramps; connected zooms skip the return to the whole
+picture and glide from one to the next between `end - ramp` of the first and
+`start + ramp` of the next. Zooms are taken in order of `start`, and the first
+one a frame falls in, counting ramps, wins.
+
+The zoom moves the focus point of each clip's picture to the centre of the
+rectangle the picture fills unzoomed, and scales the picture about it by
+`scale` on top of its fitted size. Nothing keeps the picture inside its
+rectangle or the canvas, so a focus near an edge shows the background beside
+the picture, and a padded clip spills over its padding. While a zoom is
+changing the picture, each clip is drawn from its full-size decoded frame
+through that transform, its Y'CbCr planes sampled between texels the way a GPU
+does, with weights rounded to 1/256. A picture edge that falls inside the
+canvas fades out over one texel, as if the picture were transparent beyond it,
+with the fade applied to the encoded colour before it is linearized, as Core
+Image does; an edge on or past the canvas border is cut hard.
+
+`follow_cursor` reads the samples file of the plan's `cursor` track for the
+clip's source when there is one, and otherwise `<video>.cursor.json` next to
+the clip's video, the file
+Edith's recorder writes (`{"samples": [{"timeMs", "cx", "cy", "visible",
+"interactionType"}]}` with `cx` and `cy` from 0 to 1 of the frame). A frame
+takes the latest sample at or before its source time, ignoring samples older
+than 150 milliseconds, with no smoothing. Without the file, or without a fresh
+sample, the zoom keeps its `focus`.
+
+To write Studio's zoom regions, turn `startMs` and `endMs` into output frames
+(`ms * num / (1000 * den)`), the depth into `scale` from the table above,
+`focus.cx` and `focus.cy` into `focus`, and `focusMode: "auto"` into
+`follow_cursor: true`. Studio's padding of
+`p` percent is a clip `rect` inset by `p` percent of the canvas on every side.
+
+A clip with `crop`, `keyframes`, `grade` or `background`, and every clip of a
+plan with a `backdrop`, zooms through its own placement: the zoom moves the
+anchor of the keyframed scale and rotation from the picture centre to the focus
+and multiplies the scale, as Studio's export does, and the picture is drawn with
+the soft edges of clip effects.
+
+The cursor pointer and the click halo follow the zoom: their positions go
+through the same transform as the clip they belong to, and the pointer is drawn
+`scale` times larger, while the halo keeps its size. The picture-in-picture and
+fullscreen camera stay outside the zoom, at their own place and size. Studio's
+"shrink during zoom" camera option is not part of the plan. A `zoom`
+transition still scales everything, zoomed clips included, after the zoom.
+
+## Annotations (plan version 2)
+
+A version 2 plan may add `annotations`: captions, text, blurred or pixelated
+boxes, pictures and arrows drawn over the finished frame in plan order, after
+the cursor and camera and before transitions. Version 1 plans refuse the field.
+Each kind is checked against frames Studio's own export renders, to within 2
+code values per channel.
+
+```json
+{
+  "version": 2,
+  "canvas": { "width": 1920, "height": 1080, "fps": { "num": 30, "den": 1 }, "frames": 90 },
+  "sources": [
+    { "id": "screen", "path": "recording.mov", "kind": "video" },
+    { "id": "logo", "path": "logo.png", "kind": "image" }
+  ],
+  "clips": [{ "source": "screen", "start": 0, "end": 90 }],
+  "annotations": [
+    { "start": 9, "end": 52, "text": { "content": "Hello", "highlight": true } },
+    { "start": 0, "end": 90, "position": { "x": 75, "y": 30 }, "size": { "width": 25, "height": 16 }, "blur": { "mode": "mosaic", "amount": 16 } },
+    { "start": 0, "end": 90, "position": { "x": 75, "y": 75 }, "image": { "source": "logo" } },
+    { "start": 0, "end": 90, "position": { "x": 30, "y": 75 }, "arrow": { "color": "#34B27B" } }
+  ]
+}
+```
+
+| field | default | meaning |
+|---|---|---|
+| `start`, `end` | | output frames; drawn on `start` up to, not including, `end`. Studio also shows an annotation on the frame at its `endMs`, so its span is `start` = the first frame at or after `startMs` and `end` = the last frame at or before `endMs`, plus 1 |
+| `position` | `{"x": 50, "y": 80}` | centre of the annotation's box in percent of the canvas width and height, from the top-left corner |
+| `size` | `{"width": 30, "height": 20}` | the box in percent of the canvas width and height |
+| `text`, `blur`, `image`, `arrow` | | exactly one of them, below |
+
+### text
+
+| field | default | meaning |
+|---|---|---|
+| `content` | | the text, at most 10000 characters |
+| `color` | `#ffffff` | text colour |
+| `background` | none | fills the box with this colour behind the text |
+| `font_size` | 32 | size for a 1280 pixel wide canvas, at least 12 pixels once scaled |
+| `highlight` | false | colours the current word amber; the words advance evenly from the first frame to the last |
+| `words` | none | with `highlight`, `[{start, end}]` fractions of the caption's time for each word, as Studio's `captionWords` |
+| `style` | none | a styled caption, below; replaces the fields above except `content` |
+
+Text is Helvetica Neue Bold laid out by Core Text from the top-left of the box,
+inset 6 pixels across and 2 down, and wraps inside it. The text picture is the
+box's size in whole pixels, so it can sit a fraction of a pixel off the box,
+the way Studio places it.
+
+A `style` lays a caption out on a reference canvas and scales it to the output:
+
+| field | default | meaning |
+|---|---|---|
+| `canvas_width`, `canvas_height` | 2160, 3840 | the reference canvas, 2 to 16384 |
+| `font_family`, `font_style` | `Arial`, `Bold Italic` | an installed font; the style compares without case, spaces or hyphens |
+| `font_size`, `line_advance` | 104, 150 | reference pixels |
+| `alignment` | `center` | `left`, `center` or `right` about `x` |
+| `anchor` | `top` | `top`, `center` or `bottom` about `y` |
+| `metrics` | `typographic` | `font-bounds` places glyphs on whole-pixel advances without kerning or ligatures |
+| `x`, `y`, `width` | 1080, 2780, 2000 | reference pixels; the caption must fit the reference canvas |
+| `fill` | `#ffffff` | CSS colour, alpha allowed |
+| `outline` | none | `{width, color}`, stroked around the glyphs |
+| `shadow` | none | `{x, y, blur, stroke_width, color, stroke_color}`, blurred with a Gaussian of `blur` reference pixels |
+| `gradient` | none | `{start_y, end_y, stops: [{location, color}]}`, a vertical ramp across the whole canvas, 2 to 16 stops from 0 to 1 |
+
+The caption is rasterised once at the output size and blended over the frame
+in sRGB-encoded values, as Studio does.
+
+### blur, image and arrow
+
+| field | default | meaning |
+|---|---|---|
+| `blur.mode` | `gaussian` | `gaussian` blurs the frame under the box, `mosaic` pixelates it in blocks aligned to the point 150, 150 from the bottom-left corner; both cover the box up to the edge of the frame, treating the outermost pixels as if they carried on past it |
+| `blur.amount` | 16 | the Gaussian's radius or the block size in pixels, 0 to 1000; a mosaic needs at least 1 |
+| `image.source` | | an image source id, stretched to fill the box |
+| `arrow.color` | `#34B27B` | a right-pointing arrow across the box's middle, `max(2, canvas.width / 300)` pixels wide |
+
+On macOS, text, captions and arrows are drawn by Core Text and Core Graphics,
+the way Studio draws them. Elsewhere Kimoyo draws them with its bundled Geist
+Bold font and its own line drawing, so the shapes are close but not the same
+pixels.
+
 ## Not in version 2
 
-Zooms other than the zoom transition,
-captions and other annotations, and GIF output. Each arrives as new fields, so
-older plans keep rendering the same way.
+GIF output. It arrives as new fields, so older plans keep rendering the same way.

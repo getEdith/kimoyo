@@ -161,8 +161,11 @@ pub(super) fn dissolve(canvas: &mut LinearCanvas, target: f32, amount: f32) {
 }
 
 pub(super) fn blur_kernel(radius: f64) -> Vec<f32> {
-    let sigma = radius;
-    let reach = (sigma * 3.0).ceil() as i64;
+    blur_kernel_reaching(radius, 3.0)
+}
+
+pub(super) fn blur_kernel_reaching(sigma: f64, sigmas: f64) -> Vec<f32> {
+    let reach = (sigma * sigmas).ceil() as i64;
     let below = |x: f64| libm::erf(x / (sigma * std::f64::consts::SQRT_2));
     let weights: Vec<f64> = (-reach..=reach)
         .map(|offset| below(offset as f64 + 0.5) - below(offset as f64 - 0.5))

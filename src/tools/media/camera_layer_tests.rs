@@ -405,6 +405,7 @@ fn scene(camera: PathBuf) -> Scene {
             from: 0.0,
             speed: 1.0,
             crop: FloatRect::WHOLE,
+            layer: 0,
             drawn: rect(0.0, 0.0, 64.0, 48.0),
         }],
     }
