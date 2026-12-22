@@ -1414,10 +1414,12 @@ fn engine(stream: &Stream, depth: Depth) -> Result<Engine> {
                 |error| unsupported(format!("the HEVC parameters are damaged: {error}")),
             )?))
         }
-        Stream::Av1 => Engine::Av1(Box::new(
-            super::codecs::Av1::new(depth)
-                .map_err(|error| anyhow!("the AV1 decoder could not start: {error}"))?,
-        )),
+        Stream::Av1 => Engine::Av1(Box::new(super::codecs::Av1::new(depth).map_err(
+            |error| {
+                let reason = super::codecs::av1_trouble(&error);
+                anyhow!("the AV1 decoder could not start: {reason}")
+            },
+        )?)),
         Stream::Vp8 => Engine::Vp8(Box::new(super::codecs::Vp8::new())),
         Stream::Vp9 => Engine::Vp9(Box::new(super::codecs::Vp9::new(depth))),
         Stream::Mpeg2(header) => Engine::Mpeg2(Box::new(super::codecs::Mpeg2::new(header))),
@@ -1476,7 +1478,10 @@ fn feed(engine: &mut Engine, bytes: &[u8], index: usize) -> (Images, Option<Stri
         },
         Engine::Av1(decoder) => match decoder.feed(bytes, index) {
             Ok(out) => (out, None),
-            Err(error) => (Vec::new(), Some(error.to_string())),
+            Err(error) => (
+                Vec::new(),
+                Some(super::codecs::av1_trouble(&error).to_owned()),
+            ),
         },
         Engine::Vp8(decoder) => match decoder.feed(bytes, index) {
             Ok(out) => (eight(out), None),
@@ -1549,9 +1554,10 @@ fn finish(engine: &mut Engine) -> Result<Images> {
             Ok(out)
         }
         Engine::Hevc(decoder) => decoder.flush(),
-        Engine::Av1(decoder) => decoder
-            .flush()
-            .map_err(|error| unsupported(format!("the AV1 video could not be decoded: {error}"))),
+        Engine::Av1(decoder) => decoder.flush().map_err(|error| {
+            let reason = super::codecs::av1_trouble(&error);
+            unsupported(format!("the AV1 video could not be decoded: {reason}"))
+        }),
         Engine::Vp9(decoder) => Ok(decoder.flush()),
         Engine::Mpeg2(decoder) => Ok(eight(decoder.flush())),
         Engine::Mpeg4(decoder) => Ok(eight(decoder.flush())),

@@ -34,6 +34,7 @@ mod codecs;
 mod colour_tags_tests;
 #[cfg(test)]
 mod combos_parity_tests;
+pub(crate) use codecs::av1_trouble;
 mod common;
 mod copy;
 #[cfg(target_os = "macos")]

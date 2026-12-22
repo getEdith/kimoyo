@@ -1099,6 +1099,61 @@ fn avif_decodes_through_every_loader() {
     assert_quadrants(&super::common::load_rgba(&renamed).unwrap());
 }
 
+fn assert_fades(image: &RgbaImage, points: [(u32, u32, [u8; 4]); 4]) {
+    for (x, y, want) in points {
+        let got = image.get_pixel(x, y).0;
+        assert!(
+            got.iter().zip(want).all(|(a, b)| a.abs_diff(b) <= 4),
+            "pixel {x},{y} is {got:?}, wanted about {want:?}"
+        );
+    }
+}
+
+#[test]
+fn avif_keeps_transparency_stored_at_another_depth() {
+    let dir = tempfile::tempdir().unwrap();
+    let fixture =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/alpha-8-color-10.avif");
+    let bytes = fs::read(fixture).unwrap();
+    let source = dir.path().join("fade.avif");
+    fs::write(&source, &bytes).unwrap();
+    let image = super::common::load_rgba(&source).unwrap();
+    assert_eq!(image.dimensions(), (64, 48));
+    let corners = [
+        (5, 5, [229, 127, 25, 79]),
+        (58, 5, [229, 127, 25, 240]),
+        (5, 42, [25, 127, 228, 79]),
+        (58, 42, [25, 128, 229, 240]),
+    ];
+    assert_fades(&image, corners);
+    let meta = ok("image-metadata", json!({ "input": path_str(&source) }));
+    assert_eq!(meta.data["has_alpha"], true, "{}", meta.text);
+
+    let mut turned = bytes;
+    let turn = memchr::memmem::find(&turned, b"irot").unwrap() + 4;
+    turned[turn] = 1;
+    fs::write(&source, &turned).unwrap();
+    let image = super::common::load_rgba(&source).unwrap();
+    assert_eq!(image.dimensions(), (48, 64));
+    assert_fades(&image, corners.map(|(x, y, want)| (y, 63 - x, want)));
+}
+
+#[test]
+fn unreadable_avif_files_are_explained_in_english() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("broken.avif");
+    for name in ["quad.avif", "alpha-8-color-10.avif"] {
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+        let mut bytes = fs::read(fixture.join(name)).unwrap();
+        let data = memchr::memmem::find(&bytes, b"mdat").unwrap() + 4;
+        bytes[data..].fill(0xff);
+        fs::write(&source, bytes).unwrap();
+        let message = super::common::load_rgba(&source).unwrap_err().to_string();
+        assert!(message.contains("damaged"), "{message}");
+        assert!(message.is_ascii(), "{message}");
+    }
+}
+
 #[test]
 fn avif_aliases_convert_to_png_and_jpeg() {
     let dir = tempfile::tempdir().unwrap();

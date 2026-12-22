@@ -547,6 +547,19 @@ fn av1_picture(frame: &av1oxide::Frame, wanted: Depth) -> Result<Image> {
     )))
 }
 
+pub(crate) const fn av1_trouble(error: &av1oxide::Error) -> &'static str {
+    use av1oxide::Error;
+    match error {
+        Error::Unsupported(_) => "it uses an AV1 feature that is not supported",
+        Error::InvalidData(_) | Error::Bitstream(_) => {
+            "the AV1 data is damaged or breaks the rules of the format"
+        }
+        Error::SizeOverflow { .. } => "the picture is too large",
+        Error::BudgetExceeded { .. } | Error::AllocationFailed { .. } => "not enough memory",
+        _ => "the AV1 decoder stopped",
+    }
+}
+
 impl Av1 {
     pub fn new(depth: Depth) -> Result<Self, av1oxide::Error> {
         let config = av1oxide::Config {
