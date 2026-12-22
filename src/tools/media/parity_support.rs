@@ -2,10 +2,12 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
 use image::{DynamicImage, RgbImage};
+use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 
 use super::h264::{Clip, Frames, Picture};
 use super::linear::{FrameTime, Layer, LinearCanvas, Output, Region};
+use crate::spec::validate;
 
 const LISTED: usize = 24;
 const SUMS: &str = "SHA256SUMS";
@@ -376,4 +378,44 @@ pub(super) fn compare_images(name: &str, pairs: &[(u64, RgbImage, &RgbImage)]) -
     println!("{name}: {} frames", pairs.len());
     stats.report("all pixels");
     stats.worst
+}
+
+pub(super) fn render(plan: &Value, frames: &[u64], folder: &Path) {
+    let tool = crate::registry::find("timeline-render").unwrap().tool;
+    let args = json!({
+        "plan": plan.to_string(),
+        "mode": "frames",
+        "frames": frames.iter().map(u64::to_string).collect::<Vec<_>>(),
+        "output": folder,
+    });
+    let map: Map<String, Value> = args.as_object().cloned().unwrap();
+    (tool.run)(&validate(tool.params, map).unwrap()).unwrap();
+}
+
+pub(super) fn rendered(name: &str, plan: &Value, frames: &[(u64, RgbImage)], folder: &Path) -> u8 {
+    let numbers: Vec<u64> = frames.iter().map(|(frame, _)| *frame).collect();
+    let out = folder.join(name);
+    render(plan, &numbers, &out);
+    frames
+        .iter()
+        .map(|(frame, golden)| {
+            let ours = image::open(out.join(format!("frame-{frame:06}.png")))
+                .unwrap()
+                .to_rgb8();
+            compare_images(&format!("{name} f{frame}"), &[(*frame, ours, golden)])
+        })
+        .max()
+        .unwrap_or(0)
+}
+
+pub(super) fn check_cases(goldens: &Goldens, plan: impl Fn(&str) -> Value) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut failures = Vec::new();
+    for (name, frames) in &goldens.cases {
+        let worst = rendered(name, &plan(name), frames, folder.path());
+        if worst > 2 {
+            failures.push(format!("{name} max {worst}"));
+        }
+    }
+    assert!(failures.is_empty(), "{failures:?}");
 }

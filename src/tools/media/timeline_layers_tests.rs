@@ -1,30 +1,14 @@
-use std::path::Path;
-
-use image::RgbImage;
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 
 use super::camera_parity_tests as camera;
 use super::cursor_parity_tests as cursor;
 use super::h264::Clip;
 use super::linear::{Affine, FrameTime, Layer as Overlay, LinearCanvas, Output};
-use super::parity_support::{Goldens, compare_images, goldens};
+use super::parity_support::{Goldens, goldens, rendered};
 use super::timeline::{Plan, changed_ranges, draw_overlays};
 use super::transition_layer::zoom_view;
-use crate::spec::validate;
 
 const LENGTH: u64 = 90;
-
-fn render(plan: &Value, frames: &[u64], folder: &Path) {
-    let tool = crate::registry::find("timeline-render").unwrap().tool;
-    let args = json!({
-        "plan": plan.to_string(),
-        "mode": "frames",
-        "frames": frames.iter().map(u64::to_string).collect::<Vec<_>>(),
-        "output": folder,
-    });
-    let map: Map<String, Value> = args.as_object().cloned().unwrap();
-    (tool.run)(&validate(tool.params, map).unwrap()).unwrap();
-}
 
 fn base(goldens: &Goldens, sources: Value) -> Value {
     let (width, height) = goldens.size;
@@ -34,22 +18,6 @@ fn base(goldens: &Goldens, sources: Value) -> Value {
         "sources": sources,
         "clips": [{"source": "screen", "start": 0, "end": LENGTH, "mute": true}],
     })
-}
-
-fn rendered(name: &str, plan: &Value, frames: &[(u64, RgbImage)], folder: &Path) -> u8 {
-    let numbers: Vec<u64> = frames.iter().map(|(frame, _)| *frame).collect();
-    let out = folder.join(name);
-    render(plan, &numbers, &out);
-    let pairs: Vec<(u64, RgbImage, &RgbImage)> = frames
-        .iter()
-        .map(|(frame, golden)| {
-            let ours = image::open(out.join(format!("frame-{frame:06}.png")))
-                .unwrap()
-                .to_rgb8();
-            (*frame, ours, golden)
-        })
-        .collect();
-    compare_images(name, &pairs)
 }
 
 #[test]
