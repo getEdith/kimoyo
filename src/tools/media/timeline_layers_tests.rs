@@ -2,10 +2,10 @@ use serde_json::{Value, json};
 
 use super::camera_parity_tests as camera;
 use super::cursor_parity_tests as cursor;
-use super::h264::Clip;
+use super::h264::{Clip, Picture};
 use super::linear::{Affine, FrameTime, Layer as Overlay, LinearCanvas, Output};
 use super::parity_support::{Goldens, goldens, rendered};
-use super::timeline::{Plan, changed_ranges, draw_overlays};
+use super::timeline::{Painted, Plan, changed_ranges, compose};
 use super::transition_layer::zoom_view;
 
 const LENGTH: u64 = 90;
@@ -175,7 +175,7 @@ fn overlays_draw_through_the_zoom_view() {
     };
     let overlays: [&dyn Overlay; 2] = [&Square, &Zoom];
     let mut plain = LinearCanvas::blank(10, 10, Output::Rec709);
-    draw_overlays(&mut plain, &overlays, time, None).unwrap();
+    compose(&mut plain, &[], &overlays[..1], time).unwrap();
     let lit = |canvas: &LinearCanvas| {
         (0..10)
             .flat_map(|y| (0..10).map(move |x| (x, y)))
@@ -184,7 +184,7 @@ fn overlays_draw_through_the_zoom_view() {
     };
     assert_eq!(lit(&plain), vec![(4, 4), (5, 4), (4, 5), (5, 5)]);
     let mut zoomed = LinearCanvas::blank(10, 10, Output::Rec709);
-    draw_overlays(&mut zoomed, &overlays, time, Some(zoom_view((10, 10), 2.0))).unwrap();
+    compose(&mut zoomed, &[], &overlays, time).unwrap();
     assert_eq!(lit(&zoomed).len(), 4);
     let covered = (0..10)
         .flat_map(|y| (0..10).map(move |x| (x, y)))
@@ -193,6 +193,75 @@ fn overlays_draw_through_the_zoom_view() {
     assert!(covered >= 16, "{covered}");
     let [x, y] = [3, 3];
     assert!(zoomed.pixel(x, y)[3] > 0.0 && plain.pixel(x, y)[3] == 0.0);
+}
+
+struct DrawnWithoutTheFrame<'a>(&'a dyn Overlay);
+
+impl Overlay for DrawnWithoutTheFrame<'_> {
+    fn draw(&self, time: FrameTime, canvas: &mut LinearCanvas) -> anyhow::Result<()> {
+        self.0.draw(time, canvas)
+    }
+}
+
+#[test]
+fn blurred_boxes_stay_blurred_while_a_zoom_transition_runs() {
+    let size = (64usize, 64usize);
+    let picture = Picture {
+        width: size.0,
+        height: size.1,
+        y: (0..size.1)
+            .flat_map(|_| (0..size.0).map(|x| if x % 2 == 0 { 16 } else { 235 }))
+            .collect(),
+        u: vec![128; size.0 * size.1 / 4],
+        v: vec![128; size.0 * size.1 / 4],
+    };
+    let time = FrameTime {
+        frame: 0,
+        seconds: 0.0,
+    };
+    let ripple = |overlays: &[&dyn Overlay]| {
+        let painted = [Painted {
+            picture: &picture,
+            at: (0, 0),
+            alpha: 1.0,
+            effects: None,
+            through: None,
+            display_p3: false,
+        }];
+        let mut canvas = LinearCanvas::blank(size.0, size.1, Output::Rec709);
+        compose(&mut canvas, &painted, overlays, time).unwrap();
+        let line: Vec<f32> = (16..48).map(|x| canvas.pixel(x, 32)[0]).collect();
+        line.windows(2)
+            .map(|pair| (pair[0] - pair[1]).abs())
+            .fold(0.0, f32::max)
+    };
+    let boxed = |mode: &str, amount: u32| {
+        super::annotation_layer::layer(
+            &json!([{
+                "start": 0, "end": 1, "position": {"x": 50, "y": 50},
+                "size": {"width": 100, "height": 100},
+                "blur": {"mode": mode, "amount": amount}
+            }]),
+            &[],
+            size,
+            (30, 1),
+            1,
+        )
+        .unwrap()
+        .unwrap()
+    };
+    let zoom = Zoom;
+    let bare = ripple(&[&zoom]);
+    assert!(bare > 0.3, "no box: {bare}");
+    for (mode, unfiltered) in [("mosaic", 1), ("gaussian", 0)] {
+        let filtered = boxed(mode, 16);
+        let left = ripple(&[filtered.as_ref(), &zoom]);
+        assert!(left < 0.05, "{mode}: {left}");
+        let lost = ripple(&[&DrawnWithoutTheFrame(filtered.as_ref()), &zoom]);
+        assert!(lost > 0.3, "{mode} box lost: {lost}");
+        let clear = ripple(&[boxed(mode, unfiltered).as_ref(), &zoom]);
+        assert!(clear > 0.3, "{mode} box unfiltered: {clear}");
+    }
 }
 
 #[test]

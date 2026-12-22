@@ -3,6 +3,12 @@ mod ac3;
 mod alac;
 mod amr;
 mod analyze;
+mod annotation_layer;
+mod annotation_raster;
+#[cfg(any(test, not(target_os = "macos")))]
+mod annotation_raster_fallback;
+#[cfg(target_os = "macos")]
+mod annotation_raster_mac;
 mod ape;
 mod arrange;
 mod av1_encoder;
@@ -131,6 +137,8 @@ mod synth;
 mod tags;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod text_parity_tests;
 #[cfg(test)]
 mod theora_tests;
 #[cfg(target_os = "macos")]

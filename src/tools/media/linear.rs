@@ -293,7 +293,24 @@ pub trait Layer: Send + Sync {
         None
     }
 
+    fn reads_frame(&self, _time: FrameTime) -> bool {
+        false
+    }
+
     fn draw(&self, time: FrameTime, canvas: &mut LinearCanvas) -> Result<()>;
+
+    fn draw_through(
+        &self,
+        time: FrameTime,
+        view: Affine,
+        unzoomed: Option<&mut LinearCanvas>,
+        canvas: &mut LinearCanvas,
+    ) -> Result<()> {
+        let mut above = LinearCanvas::blank(canvas.width, canvas.height, canvas.output);
+        self.draw(time, &mut above)?;
+        canvas.paint_canvas_through(&above, view);
+        unzoomed.map_or(Ok(()), |unzoomed| self.draw(time, unzoomed))
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -367,6 +384,7 @@ impl Affine {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Encoding {
     Srgb,
+    OpaqueSrgb,
     Output,
 }
 
@@ -411,6 +429,20 @@ impl Texture {
             encoding,
             texels,
         })
+    }
+
+    pub fn from_texels(
+        width: usize,
+        height: usize,
+        texels: Vec<[f32; 4]>,
+        encoding: Encoding,
+    ) -> Self {
+        Self {
+            width,
+            height,
+            encoding,
+            texels,
+        }
     }
 
     pub fn from_picture(picture: &Picture) -> Self {
@@ -568,10 +600,13 @@ fn linearize(output: Output, sample: [f32; 4], encoding: Encoding) -> [f32; 4] {
         return [0.0; 4];
     }
     let table = match encoding {
-        Encoding::Srgb => srgb_curve(),
+        Encoding::Srgb | Encoding::OpaqueSrgb => srgb_curve(),
         Encoding::Output => &output.curves().to_linear,
     };
     let curve = |value: f32| table.at(value);
+    if encoding == Encoding::OpaqueSrgb {
+        return [curve(sample[0]), curve(sample[1]), curve(sample[2]), alpha];
+    }
     [
         curve(sample[0] / alpha) * alpha,
         curve(sample[1] / alpha) * alpha,
