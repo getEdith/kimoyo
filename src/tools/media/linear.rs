@@ -336,6 +336,17 @@ impl Affine {
         )
     }
 
+    pub fn after(self, first: Self) -> Self {
+        Self {
+            a: self.a * first.a + self.c * first.b,
+            b: self.b * first.a + self.d * first.b,
+            c: self.a * first.c + self.c * first.d,
+            d: self.b * first.c + self.d * first.d,
+            tx: self.a * first.tx + self.c * first.ty + self.tx,
+            ty: self.b * first.tx + self.d * first.ty + self.ty,
+        }
+    }
+
     pub fn inverse(self) -> Option<Self> {
         let det = self.a * self.d - self.b * self.c;
         if det.abs() < f32::EPSILON {
@@ -474,6 +485,42 @@ fn filtered(plane: &[u8], (width, height): (usize, usize), x: f32, y: f32) -> f3
         + at(left + 1.0, top) * fx * (1.0 - fy)
         + at(left, top + 1.0) * (1.0 - fx) * fy
         + at(left + 1.0, top + 1.0) * fx * fy
+}
+
+const EDGE_SLACK: f32 = 1e-3;
+
+#[derive(Clone, Copy)]
+struct Fades {
+    low: bool,
+    high: bool,
+}
+
+impl Fades {
+    fn of(low_edge: f32, high_edge: f32, side: usize) -> Self {
+        let within = |edge: f32| edge > EDGE_SLACK && edge < side as f32 - EDGE_SLACK;
+        Self {
+            low: within(low_edge),
+            high: within(high_edge),
+        }
+    }
+}
+
+fn coverage(position: f32, size: f32, fades: Fades) -> f32 {
+    if (!fades.low && position < 0.0) || (!fades.high && position > size) {
+        return 0.0;
+    }
+    let texel = position - 0.5;
+    let left = texel.floor();
+    let fraction = ((texel - left) * FILTER_STEPS).round() / FILTER_STEPS;
+    let inside = |index: f32| (index >= 0.0 || !fades.low) && (index < size || !fades.high);
+    let mut weight = 0.0;
+    if inside(left) {
+        weight += 1.0 - fraction;
+    }
+    if inside(left + 1.0) {
+        weight += fraction;
+    }
+    weight
 }
 
 pub(super) fn ycbcr_through(picture: &Picture, u: f32, v: f32) -> [f32; 3] {
@@ -797,17 +844,27 @@ impl LinearCanvas {
             return;
         }
         let (width, height) = (picture.width as f32, picture.height as f32);
+        let Some(to_canvas) = canvas_to_picture.inverse() else {
+            return;
+        };
+        let (left, top) = to_canvas.apply(0.0, 0.0);
+        let (right, bottom) = to_canvas.apply(width, height);
+        let across = Fades::of(left.min(right), left.max(right), self.width);
+        let down = Fades::of(top.min(bottom), top.max(bottom), self.height);
         let decode = self.decode();
         let lines = 0..self.height;
         self.rows(lines, |y, row| {
             for (x, pixel) in row.iter_mut().enumerate() {
                 let (u, v) = canvas_to_picture.apply(x as f32 + 0.5, y as f32 + 0.5);
-                if !(0.0..=width).contains(&u) || !(0.0..=height).contains(&v) {
+                let covered = coverage(u, width, across) * coverage(v, height, down);
+                if covered <= 0.0 {
                     continue;
                 }
                 let encoded = ycbcr_through(picture, u, v);
-                let [r, g, b] = decode.at(encoded).map(|value| value * opacity);
-                blend(pixel, [r, g, b, opacity]);
+                let [r, g, b] = decode
+                    .at(encoded.map(|value| value * covered))
+                    .map(|value| value * opacity);
+                blend(pixel, [r, g, b, covered * opacity]);
             }
         });
     }
