@@ -555,6 +555,11 @@ impl Planar for Image {
     }
 
     fn graded(self, grade: &Grade) -> Self {
+        if let (Self::Eight(_), true) = (&self, grade.is_lit()) {
+            let mut picture = self.into_wide(10, Subsampling::Yuv420);
+            grade.apply_wide(&mut picture);
+            return Self::Wide(picture);
+        }
         self.map(
             |picture| picture.graded(grade),
             |picture| picture.graded(grade),
@@ -562,6 +567,11 @@ impl Planar for Image {
     }
 
     fn overlaid(self, overlay: &Overlay) -> Self {
+        if let (Self::Eight(_), true) = (&self, overlay.is_lit()) {
+            let mut picture = self.into_wide(10, Subsampling::Yuv420);
+            overlay.apply_wide(&mut picture);
+            return Self::Wide(picture);
+        }
         self.map(
             |picture| picture.overlaid(overlay),
             |picture| picture.overlaid(overlay),

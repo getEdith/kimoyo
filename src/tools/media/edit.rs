@@ -228,6 +228,7 @@ pub fn tools() -> Vec<Tool> {
                 float("threshold_db", "Level below which audio counts as silence, in dBFS", -90.0, -10.0).default("-45"),
                 float("min_silence", "Only remove pauses at least this long, in seconds", 0.05, 60.0).default("0.5"),
                 float("padding", "Silence kept on each side of a cut, in seconds", 0.0, 2.0).default("0.1"),
+                choice("cut", "pauses cuts silent starts and ends and every pause of at least `min_silence`; ends cuts only the silence before the first sound and after the last", &["pauses", "ends"]).default("pauses"),
                 FORMAT,
                 BITS,
                 BITRATE,
@@ -238,6 +239,7 @@ pub fn tools() -> Vec<Tool> {
         .examples(examples![
             example("Cut pauses longer than half a second", r##"{"input":"{wav}","output":"{out}/tight.wav"}"##).expect("pauses_removed: 1"),
             example("Only cut pauses of a second or more", r##"{"input":"{wav}","min_silence":1,"output":"{out}/kept.wav"}"##).expect("pauses_removed: 0"),
+            example("Only trim the silent start and end", r##"{"input":"{wav}","cut":"ends","output":"{out}/ends.wav"}"##).expect("pauses_removed: 0"),
         ])
         .writes()
         .aliases(aliases![
@@ -797,9 +799,15 @@ fn remove_silence(args: &Args) -> Result<Output> {
     let threshold = args.f64("threshold_db")?;
     let min_silence = args.f64("min_silence")?;
     let padding = args.f64("padding")?;
-    if padding * 2.0 > min_silence {
+    let ends_only = args.str("cut")? == "ends";
+    if !ends_only && padding * 2.0 > min_silence {
         return Err(invalid("`padding` must be at most half of `min_silence`"));
     }
+    let min_silence = if ends_only {
+        f64::INFINITY
+    } else {
+        min_silence
+    };
     let input = args.path("input")?;
     let mut source = Source::open(&input)?;
     let spec = Spec::from_args(args, source.bits, source.float)?;

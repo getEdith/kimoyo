@@ -118,6 +118,7 @@ fn wide_picture(
     )
 }
 
+#[derive(Clone)]
 pub struct HevcConfig {
     pub length_size: u8,
     pub nals: Vec<Vec<u8>>,

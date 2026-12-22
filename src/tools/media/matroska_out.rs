@@ -12,6 +12,7 @@ use super::h264::{self, Clip, Frames, Parts, Picture};
 use super::lossy::Codec;
 use super::mkv_writer::{self, Block, Kind, Payload, TrackSpec};
 use super::mp4::{self, Track};
+use super::out_codec::{tone_mapped, with_warning};
 use super::reencode::qp_of;
 use super::soundtrack::Temp;
 use crate::output;
@@ -295,6 +296,14 @@ pub(super) fn convert(args: &Args, clip: &Clip, format: &str) -> Result<(PathBuf
         fs::create_dir_all(parent)
             .with_context(|| format!("failed to create {}", parent.display()))?;
     }
+    let warning = tone_mapped(
+        clip,
+        match codec {
+            VideoCodec::H264 => "H.264",
+            VideoCodec::Av1 => "AV1",
+        },
+    );
+    let clip = &clip.encoded_at(8);
     let (width, height) = h264::encoded_size(clip.width, clip.height);
     let quality = args.str("quality")?;
     let speed = args.str("speed")?;
@@ -456,24 +465,27 @@ pub(super) fn convert(args: &Args, clip: &Clip, format: &str) -> Result<(PathBuf
     let input_bytes = fs::metadata(&input).map_or(0, |meta| meta.len());
     Ok((
         target,
-        json!({
-            "width": width,
-            "height": height,
-            "frames": frames,
-            "duration": (duration * 1000.0).round() / 1000.0,
-            "fps": (fps * 1000.0).round() / 1000.0,
-            "video_codec": match codec {
-                VideoCodec::H264 => "H.264 High",
-                VideoCodec::Av1 => "AV1 Main",
-            },
-            "video_kbps": kbps,
-            "container": format,
-            "audio": audio_note,
-            "source": format!("{}x{} {}", clip.width, clip.height, clip.profile()),
-            "input_bytes": input_bytes,
-            "output_bytes": written.bytes,
-            "re_encoded": true,
-        }),
+        with_warning(
+            json!({
+                "width": width,
+                "height": height,
+                "frames": frames,
+                "duration": (duration * 1000.0).round() / 1000.0,
+                "fps": (fps * 1000.0).round() / 1000.0,
+                "video_codec": match codec {
+                    VideoCodec::H264 => "H.264 High",
+                    VideoCodec::Av1 => "AV1 Main",
+                },
+                "video_kbps": kbps,
+                "container": format,
+                "audio": audio_note,
+                "source": format!("{}x{} {}", clip.width, clip.height, clip.profile()),
+                "input_bytes": input_bytes,
+                "output_bytes": written.bytes,
+                "re_encoded": true,
+            }),
+            warning,
+        ),
     ))
 }
 

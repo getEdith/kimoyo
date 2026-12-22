@@ -18,6 +18,7 @@ mod avi_movie;
 mod backdrop_layer;
 #[cfg(test)]
 mod backdrop_parity_tests;
+mod black_bars;
 mod camera_layer;
 #[cfg(test)]
 mod camera_parity_tests;
@@ -55,6 +56,7 @@ mod encode;
 #[cfg(test)]
 mod ffv1_tests;
 mod filter;
+mod flv_movie;
 #[cfg(test)]
 mod format_tests;
 mod frame_encoder;
@@ -62,6 +64,8 @@ mod frames;
 mod generate;
 #[cfg(target_os = "macos")]
 mod gif_image_io;
+mod gif_movie;
+mod gif_palette;
 #[cfg(test)]
 mod gif_parity_tests;
 mod gif_writer;
@@ -84,6 +88,7 @@ mod ima4;
 #[cfg(test)]
 mod large_screen_parity_tests;
 mod leveler;
+mod light;
 mod linear;
 mod lossless;
 #[cfg(test)]

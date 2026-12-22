@@ -1,4 +1,7 @@
+use std::sync::Arc;
+
 use super::h264::Picture;
+use super::light::{Light, rgb, ycc};
 use super::wide_picture::WidePicture;
 
 #[derive(Clone)]
@@ -9,6 +12,7 @@ pub(super) struct Grade {
     contrast: f64,
     saturation: f64,
     gamma: f64,
+    light: Option<Arc<Light>>,
 }
 
 fn curve(map: impl Fn(f64) -> f64) -> Box<[u8; 256]> {
@@ -26,6 +30,7 @@ impl Grade {
             contrast,
             saturation,
             gamma,
+            light: None,
         };
         grade.luma = (brightness != 0.0 || contrast != 1.0 || gamma != 1.0)
             .then(|| curve(|level| grade.lift(level)));
@@ -33,9 +38,38 @@ impl Grade {
         (grade.luma.is_some() || grade.chroma.is_some()).then_some(grade)
     }
 
+    pub(super) fn in_light(&self, light: &Arc<Light>) -> Self {
+        Self {
+            light: Some(light.clone()),
+            ..self.clone()
+        }
+    }
+
+    pub(super) const fn is_lit(&self) -> bool {
+        self.light.is_some()
+    }
+
     fn lift(&self, level: f64) -> f64 {
+        self.lift_to(level, 1.0)
+    }
+
+    fn lift_to(&self, level: f64, top: f64) -> f64 {
         let lifted = self.contrast * (level / 255.0 - 0.5) + 0.5 + self.brightness;
-        255.0 * lifted.clamp(0.0, 1.0).powf(1.0 / self.gamma)
+        255.0 * lifted.clamp(0.0, top).powf(1.0 / self.gamma)
+    }
+
+    fn apply_lit(&self, light: &Light, picture: &mut WidePicture) {
+        let area = (0, 0, picture.width, picture.height);
+        light.edit(picture, area, |_, _, levels| {
+            let [luma, cb, cr] = ycc(levels);
+            let level = self.lift_to(f64::from(16.0 + 219.0 * luma), f64::INFINITY);
+            let saturation = self.saturation as f32;
+            Some(rgb([
+                (level as f32 - 16.0) / 219.0,
+                cb * saturation,
+                cr * saturation,
+            ]))
+        });
     }
 
     fn saturate(&self, level: f64) -> f64 {
@@ -59,6 +93,10 @@ impl Grade {
     }
 
     pub(super) fn apply_wide(&self, picture: &mut WidePicture) {
+        if let Some(light) = &self.light {
+            self.apply_lit(light, picture);
+            return;
+        }
         let scale = f64::from(1u32 << (picture.depth - 8));
         let max = picture.max();
         let limit = f64::from(max);

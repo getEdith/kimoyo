@@ -39,6 +39,7 @@ pub enum Source {
         pieces: Arc<[Piece]>,
         length: u64,
     },
+    Memory(Arc<[u8]>),
 }
 
 impl Source {
@@ -71,6 +72,7 @@ impl Source {
                 frames.clone(),
                 *length,
             )?),
+            Self::Memory(data) => Box::new(super::gif_movie::cursor(data)),
         })
     }
 
@@ -88,6 +90,7 @@ impl Source {
                 .iter()
                 .map(|frame| (frame.virtual_start, None))
                 .collect(),
+            Self::Memory(_) => vec![(0, None)],
         }
     }
 
@@ -96,6 +99,7 @@ impl Source {
             Self::Ts { units, .. } => units.iter().map(|unit| unit.random_access).collect(),
             Self::Ps { pieces, .. } | Self::Ogg { pieces, .. } => vec![false; pieces.len()],
             Self::Dv { frames, .. } => vec![true; frames.len()],
+            Self::Memory(_) => vec![true],
         }
     }
 
@@ -105,6 +109,7 @@ impl Source {
             | Self::Ps { length, .. }
             | Self::Dv { length, .. }
             | Self::Ogg { length, .. } => *length,
+            Self::Memory(data) => data.len() as u64,
         }
     }
 }

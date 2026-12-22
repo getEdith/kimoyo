@@ -6,7 +6,9 @@ use serde_json::json;
 use super::common::invalid;
 use super::frames::VIDEO;
 use super::h264::{Clip, Frames};
-use super::reencode::{AUDIO, Geometry, OUT, QUALITY, SPEED, container, qp_of, reencode};
+use super::reencode::{
+    AUDIO, Geometry, HDR_CODEC, OUT, QUALITY, SPEED, container, qp_of, reencode,
+};
 use super::wide_ops::{Component, Planar, Planes};
 use crate::output::Output;
 use crate::registry::{Category, Tool, alias, example};
@@ -24,13 +26,14 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "video-denoise",
             Category::Media,
-            "Clean up grain and sensor noise in a video with a spatial and temporal denoiser that keeps edges, and re-encode it as H.264",
+            "Clean up grain and sensor noise in a video with a spatial and temporal denoiser that keeps edges, and re-encode it as H.264, or as HEVC Main 10 through VideoToolbox on macOS for an HDR (PQ or HLG) source",
             params![
                 VIDEO,
                 float("luma_spatial", "Spatial smoothing of brightness; 4 is moderate, 8 is strong", 0.0, 100.0).default("4"),
                 float("chroma_spatial", "Spatial smoothing of color; defaults to three quarters of `luma_spatial`", 0.0, 100.0).optional(),
                 float("luma_temporal", "Smoothing of brightness across frames; defaults to 1.5 times `luma_spatial`", 0.0, 100.0).optional(),
                 float("chroma_temporal", "Smoothing of color across frames; defaults to `luma_temporal` scaled like the color", 0.0, 100.0).optional(),
+                HDR_CODEC,
                 QUALITY,
                 SPEED,
                 AUDIO,

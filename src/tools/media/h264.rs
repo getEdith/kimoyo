@@ -2,9 +2,9 @@ use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::{BufWriter, Read as _, Seek as _, SeekFrom, Write as _};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
+use std::sync::{Arc, Mutex};
 
 use super::h264_decoder::decoder::{ChromaFormat, Frame, OrderedDecoder};
 use super::h264_decoder::nal::{
@@ -15,6 +15,7 @@ use super::linear::Output;
 use super::media_reader::MediaReader;
 use super::picture_format::{HdrMetadata, PictureFormat};
 use super::source_colors::SourceColors;
+use super::tonemap::{Sdr, is_hdr};
 use super::wide_ops::Component;
 use super::wide_picture::{Delivered, Depth, Image, Images, Subsampling, WidePicture, eight};
 use anyhow::{Context, Result, anyhow};
@@ -133,7 +134,7 @@ impl Color {
         self.full
     }
 
-    pub(super) fn new(matrix: u8, full: bool, height: usize) -> Self {
+    pub(super) const fn new(matrix: u8, full: bool, height: usize) -> Self {
         let (kr, kb) = match matrix {
             1 => (0.2126, 0.0722),
             4 => (0.30, 0.11),
@@ -204,6 +205,7 @@ impl Signal {
     }
 }
 
+#[derive(Clone)]
 enum Stream {
     H264 {
         avcc: Vec<u8>,
@@ -852,6 +854,7 @@ impl<P> Frames<'_, P> {
     }
 }
 
+#[derive(Clone)]
 pub struct Clip {
     pub path: PathBuf,
     pub movie: Movie,
@@ -870,11 +873,12 @@ pub struct Clip {
     pub width: usize,
     pub height: usize,
     pub color: Color,
-    idr: Mutex<HashMap<usize, bool>>,
-    decoding: AtomicU8,
-    ran: AtomicU8,
+    sdr: Option<Arc<Sdr>>,
+    idr: Arc<Mutex<HashMap<usize, bool>>>,
+    decoding: Arc<AtomicU8>,
+    ran: Arc<AtomicU8>,
     #[cfg(test)]
-    pub(super) fail_hardware_at: AtomicUsize,
+    pub(super) fail_hardware_at: Arc<AtomicUsize>,
 }
 
 fn profile_name(profile: u8) -> String {
@@ -2078,11 +2082,12 @@ impl Clip {
             height,
             track,
             movie,
-            idr: Mutex::new(HashMap::new()),
-            decoding: AtomicU8::new(Decoding::from_env().code()),
-            ran: AtomicU8::new(0),
+            sdr: None,
+            idr: Arc::default(),
+            decoding: Arc::new(AtomicU8::new(Decoding::from_env().code())),
+            ran: Arc::default(),
             #[cfg(test)]
-            fail_hardware_at: AtomicUsize::new(usize::MAX),
+            fail_hardware_at: Arc::new(AtomicUsize::new(usize::MAX)),
         })
     }
 
@@ -2091,6 +2096,18 @@ impl Clip {
             Some(colors) => colors.picture_in(space, threads, &picture),
             None => picture.limited(self.color),
         }
+    }
+
+    #[must_use]
+    pub fn encoded_at(&self, depth: u8) -> Self {
+        let mut clip = self.clone();
+        if depth == 8 && is_hdr(self.signal.transfer) {
+            clip.sdr = Some(Arc::new(Sdr::new(self)));
+            clip.signal = BT709;
+            clip.color = Sdr::COLOR;
+            clip.hdr_metadata = HdrMetadata::default();
+        }
+        clip
     }
 
     pub fn video(&self) -> &Track {
@@ -2628,7 +2645,12 @@ impl Clip {
         for (image, index) in ready {
             let picture = P::fit(image, self.coded)?;
             for (index, picture) in queue.push(index, picture) {
-                if tx.send(Ok((index, picture.turn(self.orient)))).is_err() {
+                let picture = picture.turn(self.orient);
+                let picture = match &self.sdr {
+                    Some(sdr) => picture.tone_mapped(sdr),
+                    None => picture,
+                };
+                if tx.send(Ok((index, picture))).is_err() {
                     return Ok(false);
                 }
             }

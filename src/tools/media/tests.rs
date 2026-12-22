@@ -279,6 +279,27 @@ fn removes_silence() {
 }
 
 #[test]
+fn removes_only_the_silent_ends() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("gappy.wav");
+    let mut samples = vec![0.0; 22_050];
+    samples.extend(sine(44_100, 300.0, 1.0, 0.5));
+    samples.extend(vec![0.0; 88_200]);
+    samples.extend(sine(44_100, 300.0, 1.0, 0.5));
+    samples.extend(vec![0.0; 44_100]);
+    write_wav(&path, 44_100, 1, 16, &samples);
+    let output = ok(
+        "remove-silence",
+        json!({ "input": path, "cut": "ends", "padding": 0.1 }),
+    );
+    let (_, _, result) = read(&path_of(&output));
+    let seconds = result.len() as f64 / 44_100.0;
+    assert!((seconds - 4.2).abs() < 0.03, "{seconds}");
+    assert_eq!(output.data["pauses_removed"], json!(0));
+    assert!((output.data["removed_seconds"].as_f64().unwrap() - 1.3).abs() < 0.03);
+}
+
+#[test]
 fn short_silent_edges_are_trimmed_like_long_pauses() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("talk.wav");

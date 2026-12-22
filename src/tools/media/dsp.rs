@@ -637,7 +637,11 @@ impl Silence {
             channels,
             window: (rate / 100).max(1) as usize,
             threshold: db_to_gain(threshold_db) as f32,
-            min_frames: (min_seconds * f64::from(rate)).round() as u64,
+            min_frames: if min_seconds.is_finite() {
+                (min_seconds * f64::from(rate)).round() as u64
+            } else {
+                u64::MAX
+            },
             pad: (pad_seconds * f64::from(rate)).round() as usize,
             partial: Vec::new(),
             run: Vec::new(),

@@ -1268,3 +1268,28 @@ fn segment_counts_follow_the_length_of_the_clip() {
         [1, 1, 2, 10, 16, 16, 16, 30, 64, 64]
     );
 }
+
+#[test]
+fn compress_aims_for_a_target_file_size() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = fixture_in(dir.path());
+    let target = dir.path().join("sized.mp4");
+    let output = ok(
+        "video-compress",
+        json!({ "input": input, "target_size": 0.03, "output": target }),
+    );
+    assert_eq!(output.data["frames"], json!(FRAMES));
+    let bytes = std::fs::metadata(&target).unwrap().len();
+    assert!(bytes <= 33_000, "{bytes} bytes for a 30 kB target");
+    assert!(bytes >= 12_000, "{bytes} bytes for a 30 kB target");
+    let tiny = invalid_message(
+        "video-compress",
+        json!({ "input": input, "target_size": 0.01, "output": dir.path().join("tiny.mp4") }),
+    );
+    assert!(tiny.contains("too small"), "{tiny}");
+    let both = invalid_message(
+        "video-compress",
+        json!({ "input": input, "target_size": 0.03, "bitrate": 200, "output": dir.path().join("both.mp4") }),
+    );
+    assert!(both.contains("not both"), "{both}");
+}

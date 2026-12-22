@@ -446,7 +446,6 @@ fn tagged_source(
     path
 }
 
-#[cfg(target_os = "macos")]
 fn wide_frames(path: &Path) -> Vec<super::wide_picture::WidePicture> {
     use super::h264::{Clip, Frames};
     use super::wide_picture::Image;
@@ -622,14 +621,11 @@ fn hdr_sources_narrow_to_8_bits_only_when_asked_or_for_h264() {
     .data;
     assert_eq!(data["bit_depth"], 8, "{data}");
     assert_eq!(data["video_codec"], "HEVC Main", "{data}");
-    assert!(data.get("warnings").is_none(), "{data}");
-    let video = &inspect(&forced)["tracks"][0];
-    assert_eq!(video["pixel_format"], "yuv420p", "{video}");
-    assert_eq!(video["color_transfer"], "arib-std-b67", "{video}");
+    assert_tone_mapped(&forced, &data, "forced", "HLG");
     let h264 = dir.path().join("h264.mp4");
     let data = run(
         "video-converter",
-        json!({ "input": input, "speed": "fast", "output": h264 }),
+        json!({ "input": input, "codec": "h264", "speed": "fast", "output": h264 }),
     )
     .unwrap()
     .data;
@@ -834,36 +830,252 @@ fn stream_copies_keep_static_hdr_metadata() {
     );
 }
 
+fn assert_tone_mapped(path: &Path, data: &Value, name: &str, kind: &str) {
+    let warning = data["warnings"][0].as_str().unwrap_or_default();
+    assert!(
+        warning.contains(kind) && warning.contains("tone-mapped to SDR"),
+        "{name}: {data}"
+    );
+    let video = &inspect(path)["tracks"][0];
+    assert_eq!(video["pixel_format"], "yuv420p", "{name}: {video}");
+    for key in ["color_primaries", "color_transfer", "color_matrix"] {
+        assert_eq!(video[key], "bt709", "{name}: {key}: {video}");
+    }
+    for key in ["hdr", "mastering_display", "max_cll", "max_fall"] {
+        assert_eq!(video[key], Value::Null, "{name}: {key}: {video}");
+    }
+}
+
+fn pictures(path: &Path) -> Vec<super::h264::Picture> {
+    let clip = super::h264::Clip::open(path).unwrap();
+    let jobs = clip.range_jobs(&clip.order, 1, false).unwrap();
+    clip.run(&jobs, 1, &|_, frames| {
+        let mut out = Vec::new();
+        while let Some((_, picture)) = frames.next()? {
+            out.push(picture.limited(clip.color));
+        }
+        Ok(out)
+    })
+    .unwrap()
+    .into_iter()
+    .flatten()
+    .collect()
+}
+
+fn plane_drift(one: &super::h264::Picture, other: &super::h264::Picture) -> [f64; 3] {
+    [(&one.y, &other.y), (&one.u, &other.u), (&one.v, &other.v)].map(|(a, b)| {
+        assert_eq!(a.len(), b.len());
+        a.iter()
+            .zip(b)
+            .map(|(a, b)| f64::from(a.abs_diff(*b)))
+            .sum::<f64>()
+            / a.len() as f64
+    })
+}
+
+const EIGHT_BIT_EXPORTS: [(&str, &str, &str); 13] = [
+    (
+        "video-converter",
+        "mp4",
+        r#"{ "codec": "h264", "quality": "high" }"#,
+    ),
+    (
+        "video-converter",
+        "mkv",
+        r#"{ "codec": "h264", "quality": "high" }"#,
+    ),
+    ("video-converter", "webm", r#"{ "quality": "high" }"#),
+    (
+        "video-trim",
+        "mp4",
+        r#"{ "upright": true, "codec": "h264" }"#,
+    ),
+    (
+        "video-concat",
+        "mp4",
+        r#"{ "mode": "reencode", "codec": "h264" }"#,
+    ),
+    ("video-fps", "mp4", r#"{ "fps": 25, "quality": "high" }"#),
+    ("video-reverse", "mp4", r#"{ "quality": "high" }"#),
+    (
+        "video-adjust",
+        "mp4",
+        r#"{ "saturation": 1.2, "codec": "h264" }"#,
+    ),
+    ("video-resize", "mp4", r#"{ "scale": 50, "codec": "h264" }"#),
+    (
+        "video-rotate",
+        "mp4",
+        r#"{ "rotate": "90", "mode": "pixels", "codec": "h264" }"#,
+    ),
+    ("video-stabilize", "mp4", r#"{ "quality": "high" }"#),
+    (
+        "video-watermark",
+        "mp4",
+        r#"{ "text": "Kimoyo", "codec": "h264" }"#,
+    ),
+    ("video-denoise", "mp4", r#"{ "codec": "h264" }"#),
+];
+
 #[test]
-fn mp4_hdr_boxes_reach_matroska_output() {
+fn eight_bit_exports_of_hdr_sources_are_tone_mapped_sdr() {
     use rav1e::color::TransferCharacteristics;
     let dir = tempfile::tempdir().unwrap();
-    let input = hdr_source(
-        dir.path(),
-        "mastered",
-        TransferCharacteristics::SMPTE2084,
-        mastered(),
-    );
-    let mp4 = dir.path().join("boxed.mp4");
-    run("video-remux", json!({ "input": input, "output": mp4 })).unwrap();
-    assert_mastered_boxes(&mp4);
-    let mkv = dir.path().join("out.mkv");
-    run(
-        "video-converter",
-        json!({ "input": mp4, "format": "mkv", "codec": "h264", "speed": "fast", "output": mkv }),
-    )
-    .unwrap();
-    let movie = super::demux::open(&mkv).unwrap();
-    let track = movie.tracks.iter().find(|track| track.is_video()).unwrap();
-    assert_eq!(
-        track.container_format.unwrap().hdr_metadata,
-        mastered(),
-        "the Matroska Colour element"
-    );
-    let video = &inspect(&mkv)["tracks"][0];
-    assert_eq!(video["mastering_display"], mastered_json(), "{video}");
-    assert_eq!(video["max_cll"], 1100, "{video}");
-    assert_eq!(video["max_fall"], 180, "{video}");
+    for (name, transfer, kind) in [
+        ("pq", TransferCharacteristics::SMPTE2084, "PQ"),
+        ("hlg", TransferCharacteristics::HLG, "HLG"),
+    ] {
+        let input = hdr_source(dir.path(), name, transfer, mastered());
+        let source = super::h264::Clip::open(&input).unwrap();
+        let sdr = super::tonemap::Sdr::new(&source);
+        let untouched = pictures(&input);
+        for (tool, ext, args) in EIGHT_BIT_EXPORTS {
+            let label = format!("{name} {tool} {ext}");
+            let output = dir.path().join(format!("{name}-{tool}.{ext}"));
+            let mut args: Value = serde_json::from_str(args).unwrap();
+            args["input"] = if tool == "video-concat" {
+                json!([input, input])
+            } else {
+                json!(input)
+            };
+            args["output"] = json!(output);
+            let data = run(tool, args).unwrap().data;
+            assert_tone_mapped(&output, &data, &label, kind);
+            let made = pictures(&output);
+            if ![
+                "video-converter",
+                "video-trim",
+                "video-concat",
+                "video-fps",
+                "video-reverse",
+            ]
+            .contains(&tool)
+            {
+                continue;
+            }
+            let shown = if tool == "video-reverse" {
+                made.len() - 1 - 5
+            } else {
+                5
+            };
+            let expected = sdr.map(untouched[5].clone());
+            let drift = plane_drift(&made[shown], &expected);
+            assert!(drift.iter().all(|drift| *drift < 4.0), "{label}: {drift:?}");
+            let moved = plane_drift(&expected, &untouched[5]);
+            assert!(
+                moved[0] > 2.0 * drift[0].max(4.0),
+                "{label}: the reference is too close to the source ({moved:?}, {drift:?})"
+            );
+        }
+        let copy = dir.path().join(format!("{name}-copy.mp4"));
+        let data = run("video-remux", json!({ "input": input, "output": copy }))
+            .unwrap()
+            .data;
+        assert_eq!(data["re_encoded"], false, "{data}");
+        assert_eq!(inspect(&copy)["tracks"][0]["hdr"], name, "{data}");
+        assert_mastered_boxes(&copy);
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn drawing_and_grading_tools_keep_hdr_and_put_white_at_sdr_white() {
+    use rav1e::color::TransferCharacteristics;
+    let dir = tempfile::tempdir().unwrap();
+    let mark = dir.path().join("mark.png");
+    image::RgbaImage::from_pixel(60, 60, image::Rgba([255; 4]))
+        .save(&mark)
+        .unwrap();
+    let captions = dir.path().join("captions.srt");
+    std::fs::write(&captions, "1\n00:00:00,000 --> 00:00:01,000\nKimoyo\n").unwrap();
+    for (name, transfer, tag, white) in [
+        (
+            "pq",
+            TransferCharacteristics::SMPTE2084,
+            "smpte2084",
+            573u16,
+        ),
+        ("hlg", TransferCharacteristics::HLG, "arib-std-b67", 721),
+    ] {
+        let input = hdr_source(dir.path(), name, transfer, mastered());
+        for (tool, mut args) in [
+            (
+                "video-watermark",
+                json!({ "image": mark, "size": 30, "position": "top-left", "opacity": 1.0 }),
+            ),
+            (
+                "video-adjust",
+                json!({ "brightness": 0.05, "contrast": 1.1, "saturation": 1.2 }),
+            ),
+            ("video-denoise", json!({})),
+            ("video-subtitles", json!({ "subtitles": captions })),
+        ] {
+            let output = dir.path().join(format!("{name}-{tool}.mp4"));
+            args["input"] = json!(input);
+            args["output"] = json!(output);
+            args["quality"] = json!("best");
+            let data = run(tool, args).unwrap().data;
+            assert_eq!(data["video_codec"], "HEVC Main 10", "{name} {tool}: {data}");
+            assert!(data.get("warnings").is_none(), "{name} {tool}: {data}");
+            let video = &inspect(&output)["tracks"][0];
+            assert_eq!(video["pixel_format"], "yuv420p10le", "{tool}: {video}");
+            assert_eq!(video["color_transfer"], tag, "{tool}: {video}");
+            assert_eq!(video["color_primaries"], "bt2020", "{tool}: {video}");
+            assert_mastered_boxes(&output);
+            if tool == "video-watermark" {
+                let frame = &wide_frames(&output)[5];
+                for (x, y) in [(12, 12), (30, 30), (48, 40)] {
+                    let luma = frame.y[y * frame.width + x];
+                    assert!(
+                        luma.abs_diff(white) <= 8,
+                        "{name}: white at {x},{y} is {luma}, not {white}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn sources_without_hdr_tags_are_never_tone_mapped() {
+    use rav1e::color::{
+        ColorDescription, ColorPrimaries, MatrixCoefficients, TransferCharacteristics,
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let wide = ColorDescription {
+        color_primaries: ColorPrimaries::BT2020,
+        transfer_characteristics: TransferCharacteristics::BT2020_10Bit,
+        matrix_coefficients: MatrixCoefficients::BT2020NCL,
+    };
+    for (name, stream, colour) in [
+        ("untagged", None, None),
+        ("bt2020", Some(wide), Some((9, 14, 9))),
+    ] {
+        let input = tagged_source(
+            dir.path(),
+            name,
+            stream,
+            colour,
+            super::picture_format::HdrMetadata::default(),
+        );
+        let output = dir.path().join(format!("{name}.mp4"));
+        let data = run(
+            "video-converter",
+            json!({ "input": input, "codec": "h264", "quality": "high", "output": output }),
+        )
+        .unwrap()
+        .data;
+        assert!(!data.to_string().contains("tone-mapped"), "{name}: {data}");
+        let (before, after) = (
+            &inspect(&input)["tracks"][0],
+            &inspect(&output)["tracks"][0],
+        );
+        for key in ["color_primaries", "color_transfer", "color_matrix"] {
+            assert_eq!(after[key], before[key], "{name}: {key}");
+        }
+        let drift = plane_drift(&pictures(&output)[5], &pictures(&input)[5]);
+        assert!(drift.iter().all(|drift| *drift < 4.0), "{name}: {drift:?}");
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -994,6 +1206,32 @@ fn studio_reencodes_keep_hdr_as_10_bit_hevc() {
         );
         assert_full_depth(&sped, &expected, &format!("{name} speed"));
 
+        for (tool, settings) in [
+            (
+                "video-crop",
+                json!({ "x": 0, "y": 0, "width": 108, "height": 192 }),
+            ),
+            (
+                "video-resize",
+                json!({ "width": 108, "height": 192, "fit": "stretch" }),
+            ),
+        ] {
+            let target = dir.path().join(format!("{name}-{tool}.mp4"));
+            let mut args = settings;
+            args["input"] = json!(turned);
+            args["output"] = json!(target);
+            let data = run(tool, args).unwrap().data;
+            assert_eq!(data["frames"], 12, "{name} {tool}: {data}");
+            assert_studio_hdr(
+                &target,
+                &data,
+                &format!("{name} {tool}"),
+                transfer_name,
+                mastered,
+            );
+            assert_full_depth(&target, &expected, &format!("{name} {tool}"));
+        }
+
         let joined = dir.path().join(format!("{name}-joined.mp4"));
         let data = run(
             "video-concat",
@@ -1028,6 +1266,8 @@ fn studio_reencodes_narrow_hdr_to_h264_off_macos_with_a_warning() {
         ("video-rotate", json!({ "rotate": "90", "mode": "pixels" })),
         ("video-speed", json!({ "speed": 2, "upright": true })),
         ("video-concat", json!({ "mode": "reencode" })),
+        ("video-crop", json!({ "aspect": "1:1" })),
+        ("video-resize", json!({ "scale": 50 })),
     ] {
         let mut args = args;
         args["input"] = if tool == "video-concat" {
@@ -1437,4 +1677,175 @@ fn matroska_blocks_keep_decode_order_and_start_at_the_earliest_frame() {
         (0..12).map(|index| index * 24).collect::<Vec<_>>()
     );
     assert_eq!(clusters, [0, 160]);
+}
+
+fn soft_miss(made: &image::RgbImage, expected: &image::RgbImage) -> f64 {
+    assert_eq!(made.dimensions(), expected.dimensions());
+    let (width, height) = made.dimensions();
+    let mut total = 0.0;
+    for y in 0..height {
+        for x in 0..width {
+            let mut error = [0i32; 3];
+            let mut count = 0;
+            for row in y.saturating_sub(2)..(y + 3).min(height) {
+                for column in x.saturating_sub(2)..(x + 3).min(width) {
+                    let pair = made.get_pixel(column, row).0;
+                    let pair = pair.iter().zip(expected.get_pixel(column, row).0);
+                    for (sum, (a, b)) in error.iter_mut().zip(pair) {
+                        *sum += i32::from(*a) - i32::from(b);
+                    }
+                    count += 1;
+                }
+            }
+            total += error
+                .map(|sum| f64::from(sum.abs()) / f64::from(count))
+                .iter()
+                .sum::<f64>();
+        }
+    }
+    total / f64::from(width * height * 3)
+}
+
+#[test]
+fn hdr_frames_and_gifs_are_tone_mapped_to_sdr() {
+    use super::frames::{Animation, write_gif};
+    use rav1e::color::TransferCharacteristics;
+    const LIMIT: f64 = 3.2;
+    let dir = tempfile::tempdir().unwrap();
+    let mut misses = Vec::new();
+    for (name, transfer) in [
+        ("sdr", TransferCharacteristics::BT709),
+        ("pq", TransferCharacteristics::SMPTE2084),
+        ("hlg", TransferCharacteristics::HLG),
+    ] {
+        let tagged = hdr_source(
+            dir.path(),
+            name,
+            transfer,
+            super::picture_format::HdrMetadata::default(),
+        );
+        let still = dir.path().join(format!("{name}.png"));
+        run(
+            "video-frames",
+            json!({ "input": tagged, "at": ["0.2"], "format": "png", "output": still }),
+        )
+        .unwrap();
+        let made = image::open(&still).unwrap().to_rgb8();
+        let clip = super::h264::Clip::open(&tagged).unwrap();
+        let picture = wide_frames(&tagged)[5].to_8bit();
+        let (width, height) = (picture.width, picture.height);
+        let expected = super::tonemap::Stills::new(&clip)
+            .rgb(picture.clone(), width, height)
+            .unwrap();
+        let worst = made
+            .as_raw()
+            .iter()
+            .zip(expected.as_raw())
+            .map(|(a, b)| a.abs_diff(*b))
+            .max()
+            .unwrap();
+        assert!(worst <= 3, "{name}: {worst}");
+        let gif = dir.path().join(format!("{name}.gif"));
+        let data = run(
+            "video-to-gif",
+            json!({ "input": tagged, "start": 0.2, "duration": 0.04, "fps": 25, "output": gif }),
+        )
+        .unwrap()
+        .data;
+        assert_eq!(data["frames"], 1, "{name}: {data}");
+        let first = image::open(&gif).unwrap().to_rgb8();
+        let unmapped = dir.path().join(format!("{name}-unmapped.gif"));
+        let animation = Animation {
+            width,
+            height,
+            frames: vec![(picture.rgb(clip.color, width, height).unwrap(), 0.04)],
+        };
+        write_gif(&animation, &unmapped, 256, true, 1.0, 0).unwrap();
+        let unmapped = image::open(&unmapped).unwrap().to_rgb8();
+        misses.push((
+            name,
+            soft_miss(&first, &expected),
+            soft_miss(&unmapped, &expected),
+        ));
+    }
+    println!("GIF misses (name, written, without tone mapping): {misses:?}");
+    let sdr = misses[0].1;
+    let failed: Vec<_> = misses
+        .iter()
+        .filter(|(_, miss, _)| *miss > LIMIT || *miss > sdr * 1.1)
+        .collect();
+    assert!(failed.is_empty(), "too far from the source: {failed:?}");
+    for (name, _, unmapped) in &misses[1..] {
+        assert!(
+            *unmapped > LIMIT && *unmapped > sdr * 1.1,
+            "{name}: a GIF without tone mapping passes ({unmapped})"
+        );
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn only_pq_and_hlg_sources_reencode_as_hevc_by_default() {
+    use rav1e::color::TransferCharacteristics;
+    let dir = tempfile::tempdir().unwrap();
+    for (source, transfer, codec, depth) in [
+        ("pq", TransferCharacteristics::SMPTE2084, "HEVC Main 10", 10),
+        ("hlg", TransferCharacteristics::HLG, "HEVC Main 10", 10),
+        ("sdr", TransferCharacteristics::BT709, "H.264 High", 8),
+    ] {
+        let input = hdr_source(
+            dir.path(),
+            source,
+            transfer,
+            super::picture_format::HdrMetadata::default(),
+        );
+        let original = inspect(&input)["tracks"][0].clone();
+        assert_eq!(original["bit_depth"], 10, "{source}: {original}");
+        for (tool, extra) in [
+            ("video-crop", json!({ "aspect": "1:1" })),
+            ("video-resize", json!({ "scale": 50 })),
+            ("video-fade", json!({ "fade_in": 0.1, "fade_out": 0.1 })),
+            ("video-converter", json!({ "format": "mp4" })),
+        ] {
+            let output = dir.path().join(format!("{source}-{tool}.mp4"));
+            let mut args = extra;
+            args["input"] = json!(input);
+            args["output"] = json!(output);
+            let data = run(tool, args).unwrap().data;
+            assert_eq!(data["video_codec"], codec, "{source} {tool}: {data}");
+            let made = &inspect(&output)["tracks"][0];
+            assert_eq!(made["bit_depth"], depth, "{source} {tool}: {made}");
+            for tag in ["color_primaries", "color_transfer", "color_matrix"] {
+                assert_eq!(made[tag], original[tag], "{source} {tool} {tag}: {made}");
+            }
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn a_chosen_codec_wins_over_hdr_and_other_tools_stay_h264() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = hdr_source(
+        dir.path(),
+        "hlg",
+        rav1e::color::TransferCharacteristics::HLG,
+        super::picture_format::HdrMetadata::default(),
+    );
+    for (tool, mut args) in [
+        ("video-crop", json!({ "aspect": "1:1", "codec": "h264" })),
+        ("video-resize", json!({ "scale": 50, "codec": "h264" })),
+        ("video-fade", json!({ "codec": "h264" })),
+        ("video-converter", json!({ "codec": "h264" })),
+        (
+            "video-adjust",
+            json!({ "saturation": 1.2, "codec": "h264" }),
+        ),
+        ("video-stabilize", json!({})),
+    ] {
+        args["input"] = json!(input);
+        args["output"] = json!(dir.path().join(format!("{tool}.mp4")));
+        let data = run(tool, args).unwrap().data;
+        assert_eq!(data["video_codec"], "H.264 High", "{tool}: {data}");
+    }
 }
