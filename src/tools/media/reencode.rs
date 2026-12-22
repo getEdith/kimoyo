@@ -198,10 +198,10 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "video-converter",
             Category::Media,
-            concat!("Convert a video (", decoders!(short_names), " in ", containers!(one_of), ") to H.264 MP4 or MOV (copying the audio losslessly, or re-encoding it to AAC when an MP4 cannot hold it), HEVC MP4 or MOV and ProRes MOV on macOS, AV1 WebM with Opus sound, H.264 or AV1 MKV, or an animated GIF or WebP"),
+            concat!("Convert a video (", decoders!(short_names), " in ", containers!(one_of), ") to H.264 MP4 or MOV (copying the audio losslessly, or re-encoding it to AAC when an MP4 cannot hold it), HEVC MP4 or MOV and ProRes MOV on macOS, AV1 WebM with Opus sound, H.264 or AV1 MKV, H.264 AVI with MP3 sound, or an animated GIF or WebP"),
             params![
                 VIDEO,
-                choice("format", "Output format (default: from the output name, else mp4, or mov for ProRes)", &["mp4", "mov", "webm", "mkv", "gif", "webp"]).optional(),
+                choice("format", "Output format (default: from the output name, else mp4, or mov for ProRes)", &["mp4", "mov", "webm", "mkv", "avi", "gif", "webp"]).optional(),
                 choice("codec", "Video codec: auto picks AV1 for WebM; for MP4 and MOV it keeps an HEVC source as HEVC, copying the stream when it can and otherwise re-encoding it through VideoToolbox on macOS (H.264 elsewhere, noted in the result), re-encodes any other HDR (PQ or HLG) source as HEVC Main 10 on macOS, and picks H.264 for everything else; av1 also works for MKV; hevc (MP4 or MOV) and prores (MOV) are encoded by Apple's VideoToolbox and work only on macOS", &["auto", "h264", "av1", "hevc", "prores"]).default("auto"),
                 PRORES_PROFILE,
                 BIT_DEPTH,
@@ -210,7 +210,7 @@ pub fn tools() -> Vec<Tool> {
                 AUDIO,
                 int("width", "Width of GIF or WebP output in pixels", 16, 3_840).default("480"),
                 float("fps", "Frame rate of GIF or WebP output", 1.0, 30.0).default("10"),
-                out("Output file (.mp4, .mov, .webm, .mkv, .gif or .webp), or a folder"),
+                out("Output file (.mp4, .mov, .webm, .mkv, .avi, .gif or .webp), or a folder"),
             ],
             video_converter,
         )
@@ -1253,6 +1253,10 @@ fn video_converter(args: &Args) -> Result<Output> {
             eight_bit_only(args, &format!("{format} output (H.264 or AV1)"))?;
             finish(super::matroska_out::convert(args, &clip, &format))
         }
+        "avi" => {
+            eight_bit_only(args, "AVI output (H.264)")?;
+            finish(super::avi_out::convert(args, &clip))
+        }
         "mp4" | "mov" | "m4v" => {
             super::matroska_out::video_codec(args, &format)?;
             if args.str("codec")? == "auto" {
@@ -1282,7 +1286,7 @@ fn video_converter(args: &Args) -> Result<Output> {
             ))
         }
         other => Err(invalid(format!(
-            "cannot write .{other} files; use mp4, mov, webm, mkv, gif or webp"
+            "cannot write .{other} files; use mp4, mov, webm, mkv, avi, gif or webp"
         ))),
     }
 }

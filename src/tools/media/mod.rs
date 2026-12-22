@@ -15,6 +15,7 @@ mod av1_encoder;
 mod avc_colour;
 mod avi;
 mod avi_movie;
+mod avi_out;
 mod backdrop_layer;
 #[cfg(test)]
 mod backdrop_parity_tests;
