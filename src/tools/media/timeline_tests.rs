@@ -998,6 +998,7 @@ fn painted(picture: &Picture, at: (i64, i64), alpha: f32) -> super::Painted<'_> 
         at,
         alpha,
         effects: None,
+        display_p3: false,
     }
 }
 

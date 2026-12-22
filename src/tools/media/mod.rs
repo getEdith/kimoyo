@@ -151,6 +151,8 @@ mod videotoolbox;
 mod vt_decode;
 #[cfg(test)]
 mod vt_decode_tests;
+#[cfg(target_os = "macos")]
+mod vt_transfer;
 mod waveform;
 mod wide_ops;
 mod wide_picture;

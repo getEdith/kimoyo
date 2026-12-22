@@ -321,7 +321,7 @@ fn a_partly_covered_camera_edge_darkens_like_studio() {
     };
     let mut canvas = LinearCanvas::filled(20, 8, Output::Rec709, [1.0; 3]);
     paint_pip(&mut canvas, &white, &pip, None);
-    let gamma = 1.961f32;
+    let gamma = 1.960_937_5_f32;
     let mixed = 0.4f32.powf(gamma) * 0.4 + 0.6;
     let alpha = 0.4f32 * 0.4 + 0.6;
     let edge = canvas.pixel(10, 3);

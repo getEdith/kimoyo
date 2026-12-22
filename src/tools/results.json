@@ -8721,6 +8721,9 @@
     "container": [
       "string"
     ],
+    "display_p3_conversion": [
+      "string"
+    ],
     "duration": [
       "number"
     ],
@@ -8766,6 +8769,9 @@
     ],
     "video_encoder": [
       "string"
+    ],
+    "warnings": [
+      "array"
     ],
     "width": [
       "number"
