@@ -600,7 +600,7 @@ pub fn tools() -> Vec<Tool> {
             params![
                 files("input", "One or more PDF files; each is reported on its own, and one that fails does not undo the others").pos(),
                 list("terms", "Words or phrases to redact").len(1, 1000).item_len(500).optional(),
-                list("patterns", "Built-in patterns to redact: emails, phones, cards, ssn, ips, urls").len(1, 6).item_len(20).optional(),
+                list("patterns", "Built-in patterns to redact: emails, phones, cards, ssn, ips, urls, dates (dates with dots need a four-digit year)").len(1, 7).item_len(20).optional(),
                 json_value("areas", "JSON array of rectangles to black out: {page, x, y, width, height} in points from the top-left corner; page may be a list like 1-3 or all").optional(),
                 flag("regex", "Treat each term as a regular expression"),
                 flag("case_sensitive", "Match terms with exact case"),

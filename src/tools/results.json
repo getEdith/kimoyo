@@ -6320,6 +6320,9 @@
       "array",
       "number"
     ],
+    "boxes": [
+      "array"
+    ],
     "by_rule": [
       "object"
     ],
@@ -6351,6 +6354,9 @@
       "array"
     ],
     "pages_redacted": [
+      "array"
+    ],
+    "patterns_without_match": [
       "array"
     ],
     "problems": [
