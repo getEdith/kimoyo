@@ -10101,40 +10101,25 @@ pub mod bstats {
 }
 
 struct BSliceEnv {
-    bskip_t: Option<f64>,
-    bskip_busy: Option<usize>,
     bsplit: Option<u32>,
-    bskip_dirwin: Option<usize>,
 }
 
 #[derive(Clone, Copy)]
 struct BSliceKnobs {
-    bskip_t: f64,
-    bskip_busy_pct: usize,
     bsplit_on: bool,
     bsplit_probe: u32,
-    bskip_dirwin_pct: usize,
 }
 
 #[inline(never)]
 fn b_slice_knobs(cfg: &EncoderConfig) -> BSliceKnobs {
     static E: OnceLock<BSliceEnv> = OnceLock::new();
     let e = E.get_or_init(|| BSliceEnv {
-        bskip_t: crate::tools::media::h264_encoder::knob("RFF_BSKIP_T")
-            .and_then(|v| v.parse::<f64>().ok()),
-        bskip_busy: crate::tools::media::h264_encoder::knob("RFF_BSKIP_BUSY")
-            .and_then(|v| v.parse::<usize>().ok()),
         bsplit: crate::tools::media::h264_encoder::knob("RFF_BSPLIT")
             .and_then(|v| v.parse::<u32>().ok()),
-        bskip_dirwin: crate::tools::media::h264_encoder::knob("RFF_BSKIP_DIRWIN")
-            .and_then(|v| v.parse::<usize>().ok()),
     });
     BSliceKnobs {
-        bskip_t: e.bskip_t.or(cfg.tune_bskip_rd).unwrap_or(0.0),
-        bskip_busy_pct: e.bskip_busy.or(cfg.tune_bskip_busy_pct).unwrap_or(60),
         bsplit_on: e.bsplit.map(|v| v == 1).unwrap_or(cfg.tune_b_split),
         bsplit_probe: e.bsplit.filter(|&v| v >= 2).unwrap_or(0),
-        bskip_dirwin_pct: e.bskip_dirwin.or(cfg.tune_bskip_dirwin_pct).unwrap_or(10),
     }
 }
 
@@ -10202,15 +10187,8 @@ pub(crate) fn encode_slice_data_cabac_b(
     let acct = crate::tools::media::h264_encoder::bitacct::enabled();
 
     let bk = b_slice_knobs(cfg);
-    let bskip_t = bk.bskip_t;
-    let bskip_busy_pct = bk.bskip_busy_pct;
-    let (mut b_seen, mut b_free) = (0usize, 0usize);
-
     let bsplit_on = bk.bsplit_on;
     let bsplit_probe = bk.bsplit_probe;
-
-    let (mut b_coded, mut b_dirwin) = (0usize, 0usize);
-    let bskip_dirwin_pct = bk.bskip_dirwin_pct;
 
     for mb_y in 0..fe.mb_h {
         for mb_x in 0..fe.mb_w {
@@ -10236,10 +10214,6 @@ pub(crate) fn encode_slice_data_cabac_b(
 
             let free_skip = fe.skip_luma_is_free(&sy, mb_x, mb_y, dp)
                 && fe.skip_chroma_is_free(&su, &sv, mb_x, mb_y, dc);
-            b_seen += 1;
-            if free_skip {
-                b_free += 1;
-            }
             if free_skip {
                 bstats::bump(&bstats::SKIP);
                 fe.commit_direct_motion(mb_x, mb_y, dmotion);
@@ -10275,28 +10249,6 @@ pub(crate) fn encode_slice_data_cabac_b(
             if dir == 0 {
                 bstats::bump(&bstats::DIRWIN);
             }
-            b_coded += 1;
-            if dir == 0 {
-                b_dirwin += 1;
-            }
-
-            if bskip_t > 0.0
-                && dir == 0
-                && b_seen >= 32
-                && b_free * 100 < b_seen * bskip_busy_pct
-                && b_coded >= 32
-                && b_dirwin * 100 >= b_coded * bskip_dirwin_pct
-                && (d_direct as f64) <= bskip_t * lambda
-            {
-                bstats::bump(&bstats::SKIP);
-                fe.commit_direct_motion(mb_x, mb_y, dmotion);
-                fe.commit_pred_pixels(mb_x, mb_y, dp, dc);
-                emit_b_skip_cabac(&mut cab, &mut cs, addr, top, left);
-                mb_qpy[mb_idx] = fe.cur_qp;
-                cb_term_acct(&mut cab, mb_idx + 1 == total, acct);
-                continue;
-            }
-
             let sctx = 24
                 + left.map_or(0, |a| (!cs.mb_skip[a]) as usize)
                 + top.map_or(0, |a| (!cs.mb_skip[a]) as usize);

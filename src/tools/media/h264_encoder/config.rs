@@ -77,12 +77,6 @@ pub struct EncoderConfig {
 
     pub tune_greedy_skip_min_free: Option<u32>,
 
-    pub tune_bskip_rd: Option<f64>,
-
-    pub tune_bskip_busy_pct: Option<usize>,
-
-    pub tune_bskip_dirwin_pct: Option<usize>,
-
     pub tune_b_split: bool,
     pub tune_rd_skip: bool,
 
@@ -270,9 +264,6 @@ impl EncoderConfig {
             tune_me_subpel_iter: true,
             tune_greedy_skip: true,
             tune_greedy_skip_min_free: None,
-            tune_bskip_rd: Some(48.0),
-            tune_bskip_busy_pct: None,
-            tune_bskip_dirwin_pct: None,
             tune_b_split: true,
             tune_rd_skip: false,
             tune_rd_skip_min_free: None,

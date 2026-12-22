@@ -128,6 +128,8 @@ mod retro;
 mod retro_tests;
 mod salvage;
 mod sequence;
+#[cfg(test)]
+mod skip_tests;
 mod slideshow;
 mod soundtrack;
 mod speed_audio;
