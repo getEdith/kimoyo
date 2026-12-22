@@ -107,6 +107,22 @@ jobs:
         with:
           name: dev-${{ runner.os }}
           path: target/${{ matrix.target }}/debug/${{ matrix.file }}
+      - name: macOS shell installer
+        if: runner.os == 'macOS'
+        env:
+          KIMOYO_INSTALL_DIR: ${{ runner.temp }}/kimoyo-bin
+        run: |
+          sh install.sh
+          "$KIMOYO_INSTALL_DIR/kimoyo" --version
+          echo "Hello World" | "$KIMOYO_INSTALL_DIR/kimoyo" kebab-case
+      - name: kimoyo update sees a standalone macOS binary
+        if: runner.os == 'macOS'
+        env:
+          KIMOYO_INSTALL_DIR: ${{ runner.temp }}/kimoyo-bin
+        run: |
+          install -m 755 target/${{ matrix.target }}/debug/${{ matrix.file }} "$KIMOYO_INSTALL_DIR/kimoyo"
+          "$KIMOYO_INSTALL_DIR/kimoyo" update --check --json | tee update.json
+          scripts/update-check.sh update.json standalone
 
   size-budget:
     name: Release size (${{ matrix.target }})
@@ -181,7 +197,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest]
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest]
     steps:
       - if: runner.os == 'Windows'
         run: git config --global core.autocrlf false
