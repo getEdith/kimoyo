@@ -443,42 +443,148 @@ fn unreadable(build: impl Fn(&mut Source), reason: &str) {
     assert!(value["problems"].to_string().contains(reason), "{value}");
 }
 
-#[test]
-fn text_without_letters_is_never_verified() {
-    unreadable(
-        |source| {
-            let descendant = source.doc.add_object(dictionary! {
-                "Type" => "Font",
-                "Subtype" => "CIDFontType2",
-                "BaseFont" => "Mystery",
-                "CIDSystemInfo" => dictionary! {
-                    "Registry" => Object::string_literal("Adobe"),
-                    "Ordering" => Object::string_literal("Identity"),
-                    "Supplement" => 0,
-                },
-                "DW" => 600,
-            });
-            let font = source.doc.add_object(dictionary! {
-                "Type" => "Font",
-                "Subtype" => "Type0",
-                "BaseFont" => "Mystery",
-                "Encoding" => "Identity-H",
-                "DescendantFonts" => vec![Object::Reference(descendant)],
-            });
-            let content = source.doc.add_object(Stream::new(
-                Dictionary::new(),
-                b"BT /F9 12 Tf 100 500 Td <0024002500260027002800290024002500260027002800290030> Tj ET".to_vec(),
-            ));
-            let page = source.pages[1];
-            let page = source.doc.get_dictionary_mut(page).unwrap();
-            page.set("Contents", content);
-            page.set(
-                "Resources",
-                dictionary! { "Font" => dictionary! { "F9" => font } },
-            );
+fn mystery(source: &mut Source, embedded: bool, map: Option<&str>) -> ObjectId {
+    let doc = &mut source.doc;
+    let mut descriptor = dictionary! {
+        "Type" => "FontDescriptor",
+        "FontName" => "Mystery",
+        "Flags" => 4,
+        "FontBBox" => vec![0.into(), (-300).into(), 1000.into(), 1000.into()],
+        "ItalicAngle" => 0,
+        "Ascent" => 1000,
+        "Descent" => -300,
+        "CapHeight" => 700,
+        "StemV" => 80,
+    };
+    if embedded {
+        let data = include_bytes!("../assets/fonts/Geist-Regular.ttf").to_vec();
+        descriptor.set(
+            "FontFile2",
+            doc.add_object(Stream::new(Dictionary::new(), data)),
+        );
+    }
+    let descriptor = doc.add_object(descriptor);
+    let descendant = doc.add_object(dictionary! {
+        "Type" => "Font",
+        "Subtype" => "CIDFontType2",
+        "BaseFont" => "Mystery",
+        "FontDescriptor" => descriptor,
+        "CIDToGIDMap" => "Identity",
+        "CIDSystemInfo" => dictionary! {
+            "Registry" => Object::string_literal("Adobe"),
+            "Ordering" => Object::string_literal("Identity"),
+            "Supplement" => 0,
         },
-        "page 2 has text that cannot be decoded",
+        "DW" => 600,
+    });
+    let mut font = dictionary! {
+        "Type" => "Font",
+        "Subtype" => "Type0",
+        "BaseFont" => "Mystery",
+        "Encoding" => "Identity-H",
+        "DescendantFonts" => vec![Object::Reference(descendant)],
+    };
+    if let Some(target) = map {
+        let map = format!(
+            "/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /X def /CMapType 2 def 1 begincodespacerange <0000> <FFFF> endcodespacerange 1 beginbfrange <0000> <00FF> [{}] endbfrange endcmap end end",
+            format!("<{target}> ").repeat(256)
+        );
+        font.set(
+            "ToUnicode",
+            doc.add_object(Stream::new(Dictionary::new(), map.into_bytes())),
+        );
+    }
+    doc.add_object(font)
+}
+
+fn codes(count: usize) -> String {
+    (0..count)
+        .map(|index| format!("{:04X}", 36 + index))
+        .collect::<String>()
+}
+
+fn undecodable(content: &str, embedded: bool, map: Option<&str>, choice: &[&str]) {
+    let dir = tempfile::tempdir().unwrap();
+    let mut source = Source::new(&[
+        SEEN.to_owned() + &line(100.0, 560.0, "a@corp.test"),
+        content.to_owned(),
+    ]);
+    let font = mystery(&mut source, embedded, map);
+    let page = source.pages[1];
+    let Ok(Object::Dictionary(resources)) = source
+        .doc
+        .get_dictionary_mut(page)
+        .unwrap()
+        .get_mut(b"Resources")
+    else {
+        panic!("no resources");
+    };
+    let Ok(Object::Dictionary(fonts)) = resources.get_mut(b"Font") else {
+        panic!("no fonts");
+    };
+    fonts.set("F9", font);
+    let input = source.save(dir.path());
+    let (value, text, _) = redact(&input, choice);
+    let place = format!("{content} {embedded} {map:?} {choice:?}");
+    assert!(value.is_none(), "{place}: {text}");
+    assert!(
+        text.contains("page 2 has text that cannot be decoded"),
+        "{place}: {text}"
     );
+    let mut all = choice.to_vec();
+    all.push("--allow-unverified");
+    let (value, text, _) = redact(&input, &all);
+    let value = value.unwrap_or_else(|| panic!("{place}: {text}"));
+    assert_eq!(value["verified"], false, "{place}: {value}");
+}
+
+fn hidden_word(x: f64, y: f64, spacing: f64, from: usize, count: usize) -> String {
+    let codes = &codes(from + count)[from * 4..];
+    format!("BT /F9 12 Tf {spacing} Tc {x} {y} Td <{codes}> Tj ET ")
+}
+
+#[test]
+fn a_term_in_undecodable_letters_is_never_verified() {
+    let half = |x: f64, y: f64| line(x, y, "met Agent") + &hidden_word(x + 72.0, y, 0.0, 6, 5);
+    let cases = [
+        hidden_word(100.0, 600.0, 0.0, 0, 11),
+        half(100.0, 600.0),
+        half(100.0, 600.0) + &half(101.0, 599.0),
+        hidden_word(100.0, 600.0, 6.0, 0, 11),
+        line(100.0, 600.0, "met Agent") + &hidden_word(100.0, 586.0, 0.0, 6, 5),
+        hidden_word(100.0, 600.0, 0.0, 0, 5) + &line(100.0, 586.0, "Smith met"),
+    ];
+    for content in &cases {
+        for embedded in [true, false] {
+            undecodable(content, embedded, None, &["--terms", NAME]);
+        }
+    }
+}
+
+#[test]
+fn letters_mapped_to_nothing_are_never_verified() {
+    for target in ["0000", "0020", "200B", "FFFD", "E123"] {
+        undecodable(
+            &hidden_word(100.0, 600.0, 0.0, 0, 11),
+            true,
+            Some(target),
+            &["--terms", NAME],
+        );
+    }
+}
+
+#[test]
+fn patterns_are_never_verified_beside_undecodable_letters() {
+    let content = line(100.0, 600.0, "write to ann@") + &hidden_word(193.6, 600.0, 0.0, 0, 4);
+    for choice in [
+        &["--patterns", "emails"][..],
+        &["--terms", "a@corp\\.test", "--regex"][..],
+    ] {
+        undecodable(&content, true, None, choice);
+        undecodable(&hidden_word(100.0, 600.0, 0.0, 0, 8), false, None, choice);
+    }
+    let lone = hidden_word(100.0, 600.0, 0.0, 0, 1) + &line(130.0, 600.0, "First point");
+    undecodable(&lone, true, None, &["--terms", "a@corp\\.test", "--regex"]);
 }
 
 #[test]

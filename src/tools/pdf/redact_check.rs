@@ -5,8 +5,8 @@ use hayro::hayro_interpret::hayro_cmap::BfString;
 use hayro::hayro_interpret::util::TransformExt;
 use hayro::hayro_interpret::{
     BlendMode, ClipPath, Context as Interpreter, Device, DrawMode, DrawProps, Image,
-    ImageDrawProps, InterpreterCache, InterpreterSettings, SoftMask, font::Glyph, font::GlyphRun,
-    interpret_page,
+    ImageDrawProps, InterpreterCache, InterpreterSettings, SoftMask, font::Glyph, font::GlyphId,
+    font::GlyphRun, interpret_page,
 };
 use hayro::hayro_syntax::page::Page;
 use hayro::kurbo::{BezPath, Point, Rect};
@@ -23,6 +23,8 @@ use super::render::{Renderer, open_pdf_bytes};
 const NEAR: f64 = 0.18;
 const STILL_STORED: &str = "is still stored in";
 const UNKNOWN: char = '\u{fffd}';
+const BLANK: char = '\u{fdd0}';
+const MOST_LETTERS_IN_ONE: u8 = 3;
 
 pub struct Literal {
     pub text: String,
@@ -32,7 +34,11 @@ pub struct Literal {
 
 pub enum Wanted<'a> {
     Literal(&'a Literal),
-    Pattern { regex: &'a Regex, min_digits: usize },
+    Pattern {
+        regex: &'a Regex,
+        min_digits: usize,
+        custom: bool,
+    },
 }
 
 pub struct Term<'a> {
@@ -385,7 +391,9 @@ fn stored_at(text: &[char], steps: &[Step], start: usize, case_sensitive: bool) 
 fn matched(text: &str, wanted: &Wanted<'_>) -> bool {
     match wanted {
         Wanted::Literal(literal) => stored(&plain(text), literal),
-        Wanted::Pattern { regex, min_digits } => regex.find_iter(text).any(|found| {
+        Wanted::Pattern {
+            regex, min_digits, ..
+        } => regex.find_iter(text).any(|found| {
             let digits = found.as_str().chars().filter(char::is_ascii_digit).count();
             !found.as_str().trim().is_empty() && digits >= *min_digits
         }),
@@ -607,8 +615,10 @@ fn check_objects(
     }
 }
 
+#[derive(Clone)]
 struct Atom {
     c: char,
+    sure: bool,
     x: f64,
     y: f64,
     width: f64,
@@ -619,6 +629,22 @@ struct Atom {
 impl Atom {
     fn end(&self) -> f64 {
         self.x + self.width
+    }
+}
+
+fn meaningless(c: char) -> bool {
+    c.is_control()
+        || c.is_whitespace()
+        || c == UNKNOWN
+        || matches!(c, '\u{200b}'..='\u{200f}' | '\u{2060}' | '\u{feff}')
+}
+
+fn draws_nothing(glyph: &Glyph<'_>) -> bool {
+    match glyph {
+        Glyph::Outline(outline) => {
+            outline.glyph_id() != GlyphId::NOTDEF && outline.outline().elements().is_empty()
+        }
+        Glyph::Type3(_) => false,
     }
 }
 
@@ -633,7 +659,6 @@ fn symbol(c: char) -> char {
 
 #[derive(Default)]
 struct Sheet {
-    blanks: usize,
     atoms: Vec<Atom>,
     order: Vec<usize>,
     pictures: bool,
@@ -648,28 +673,31 @@ impl<'a> Device<'a> for Sheet {
             let text = match glyph.as_unicode() {
                 Some(BfString::Char(c)) => c.to_string(),
                 Some(BfString::String(text)) => text,
-                None if matches!(&**glyph, Glyph::Outline(outline) if outline.outline().elements().is_empty()) =>
-                {
-                    self.blanks += 1;
-                    continue;
-                }
-                None => UNKNOWN.to_string(),
+                None => String::new(),
             };
-            let blank = !text.is_empty() && text.chars().all(char::is_whitespace);
-            let mut letters: Vec<char> = text
+            let space = !text.is_empty() && text.chars().all(char::is_whitespace);
+            let known = !text.chars().all(meaningless);
+            let empty = draws_nothing(glyph);
+            if space && (empty || matches!(&**glyph, Glyph::Type3(_))) {
+                continue;
+            }
+            let text = match (known, empty) {
+                (true, _) => text,
+                (false, true) => BLANK.to_string(),
+                (false, false) => UNKNOWN.to_string(),
+            };
+            let letters: Vec<(char, bool)> = text
                 .nfkd()
                 .filter(|c| !is_combining_mark(*c) && !c.is_whitespace())
-                .map(|c| {
-                    let c = symbol(c);
-                    let private = matches!(c, '\u{e000}'..='\u{f8ff}');
-                    if private || (c.is_control() && c != '\n' && c != '\r' && c != '\t') {
-                        UNKNOWN
-                    } else {
-                        c
-                    }
+                .map(|c| match c {
+                    BLANK => (BLANK, false),
+                    c if symbol(c) != c => (symbol(c), false),
+                    '\u{e000}'..='\u{f8ff}' => (UNKNOWN, false),
+                    c if meaningless(c) => (UNKNOWN, false),
+                    c => (c, true),
                 })
                 .collect();
-            if blank || letters.is_empty() {
+            if letters.is_empty() {
                 continue;
             }
             let matrix = props.transform * glyph.transform();
@@ -689,9 +717,10 @@ impl<'a> Device<'a> for Sheet {
                 origin.x * cos + origin.y * sin,
                 origin.y * cos - origin.x * sin,
             );
-            for (index, c) in letters.drain(..).enumerate() {
+            for (index, (c, sure)) in letters.into_iter().enumerate() {
                 self.atoms.push(Atom {
                     c,
+                    sure,
                     x: x + width * index as f64,
                     y,
                     width,
@@ -721,14 +750,25 @@ impl Sheet {
         );
         let mut sheet = Self::default();
         interpret_page(page, &mut context, &mut sheet);
-        let atoms = &sheet.atoms;
+        Self::arranged(sheet.atoms, sheet.pictures)
+    }
+
+    fn arranged(atoms: Vec<Atom>, pictures: bool) -> Self {
         let mut order: Vec<usize> = (0..atoms.len()).collect();
         order.sort_by(|a, b| {
             let (a, b) = (&atoms[*a], &atoms[*b]);
             a.angle.cmp(&b.angle).then(a.y.total_cmp(&b.y))
         });
-        sheet.order = order;
-        sheet
+        Self {
+            atoms,
+            order,
+            pictures,
+        }
+    }
+
+    fn seen_only(&self) -> Self {
+        let atoms = self.atoms.iter().filter(|atom| atom.c != BLANK);
+        Self::arranged(atoms.cloned().collect(), self.pictures)
     }
 
     fn level(&self, at: usize) -> impl Iterator<Item = usize> + '_ {
@@ -815,17 +855,40 @@ impl Sheet {
         text
     }
 
-    fn unreadable(&self) -> bool {
+    fn unreadable(&self, custom: bool) -> bool {
         (0..self.atoms.len())
-            .filter(|at| self.atoms[*at].c == UNKNOWN)
+            .filter(|at| !self.atoms[*at].sure)
             .any(|at| {
-                self.level(at).any(|other| {
-                    let gap = self.gap(at, other).max(self.gap(other, at));
-                    let c = self.atoms[other].c;
-                    let reach = if c == UNKNOWN { 1.2 } else { NEAR };
-                    (-0.25..=reach).contains(&gap) && (c == UNKNOWN || c.is_alphanumeric())
-                })
+                let blank = self.atoms[at].c == BLANK;
+                (custom && !blank) || self.level(at).any(|other| self.may_join(at, other, blank))
             })
+    }
+
+    fn may_join(&self, at: usize, other: usize, blank: bool) -> bool {
+        let after = self.gap(at, other) >= self.gap(other, at);
+        let distance = |from: usize, to: usize| {
+            if after {
+                self.gap(from, to)
+            } else {
+                self.gap(to, from)
+            }
+        };
+        let gap = distance(at, other);
+        let next = &self.atoms[other];
+        if !(-0.25..=1.2).contains(&gap) {
+            return false;
+        }
+        if blank || next.c == BLANK {
+            return !next.sure;
+        }
+        let paced = || {
+            self.level(other).any(|third| {
+                third != at
+                    && distance(other, third) > 0.0
+                    && (distance(other, third) - gap).abs() <= 0.15
+            })
+        };
+        !next.sure || gap <= NEAR || paced()
     }
 }
 
@@ -869,7 +932,7 @@ struct Walk<'a> {
     steps: Vec<Step>,
     literal: &'a Literal,
     guess: bool,
-    seen: HashSet<(Spot, usize, i32)>,
+    seen: HashSet<(Spot, usize, i32, u8)>,
 }
 
 impl Walk<'_> {
@@ -914,16 +977,24 @@ impl Walk<'_> {
             } else {
                 sheet.gap(at, other)
             };
-            (-0.15..=NEAR).contains(&gap) && wordy(sheet.atoms[other].c)
+            let next = &sheet.atoms[other];
+            (-0.15..=NEAR).contains(&gap) && next.sure && wordy(next.c)
         })
     }
 
-    fn onward(&mut self, spot: Spot, step: usize, pace: Option<f64>) -> bool {
+    fn onward(&mut self, spot: Spot, step: usize, pace: Option<f64>, held: u8) -> bool {
         let bucket = pace.map_or(-1000, |pace| (pace * 10.0).round() as i32);
-        if !self.seen.insert((spot, step, bucket)) {
+        if !self.seen.insert((spot, step, bucket, held)) {
             return false;
         }
         let (sheet, at) = spot;
+        let joined = self.guess
+            && !self.atom(spot).sure
+            && held < MOST_LETTERS_IN_ONE
+            && matches!(self.steps.get(step + 1), Some(Step::Letter(_)));
+        if joined && self.onward(spot, step + 1, pace, held + 1) {
+            return true;
+        }
         match self.steps.get(step + 1).copied() {
             None => {
                 let letters = self
@@ -945,7 +1016,7 @@ impl Walk<'_> {
                     .collect();
                 next.extend(self.wraps(spot));
                 next.into_iter()
-                    .any(|spot| self.fits(spot, wanted) && self.onward(spot, step + 2, pace))
+                    .any(|spot| self.fits(spot, wanted) && self.onward(spot, step + 2, pace, 1))
             }
             Some(Step::Letter(wanted)) => {
                 for (other, gap) in self.sheets[sheet].after(at, 1.2) {
@@ -957,14 +1028,14 @@ impl Walk<'_> {
                     let spot = (sheet, other);
                     if steady
                         && self.fits(spot, wanted)
-                        && self.onward(spot, step + 1, pace.or(Some(gap)))
+                        && self.onward(spot, step + 1, pace.or(Some(gap)), 1)
                     {
                         return true;
                     }
                     let c = self.atom(spot).c;
                     if (dash(c) || c == '\u{ad}') && gap <= 1.0 {
                         for spot in self.wraps(spot) {
-                            if self.fits(spot, wanted) && self.onward(spot, step + 1, pace) {
+                            if self.fits(spot, wanted) && self.onward(spot, step + 1, pace, 1) {
                                 return true;
                             }
                         }
@@ -977,7 +1048,7 @@ impl Walk<'_> {
 
     fn fits(&self, spot: Spot, wanted: char) -> bool {
         let c = self.atom(spot).c;
-        (self.guess && c == UNKNOWN) || same(c, wanted, self.literal.case_sensitive)
+        (self.guess && !self.atom(spot).sure) || same(c, wanted, self.literal.case_sensitive)
     }
 
     fn found_on(&mut self) -> Vec<usize> {
@@ -989,7 +1060,9 @@ impl Walk<'_> {
             .filter(|sheet| {
                 (0..self.sheets[*sheet].atoms.len()).any(|at| {
                     let spot = (*sheet, at);
-                    self.fits(spot, first) && self.bounded(spot, true) && self.onward(spot, 0, None)
+                    self.fits(spot, first)
+                        && self.bounded(spot, true)
+                        && self.onward(spot, 0, None, 1)
                 })
             })
             .collect()
@@ -1005,15 +1078,35 @@ fn check_sheets(
     if terms.is_empty() {
         return;
     }
-    for (index, sheet) in sheets.iter().enumerate() {
-        let patterns = terms
+    let undecided = |index: usize| format!("{} has text that cannot be decoded", place(index));
+    let custom = terms
+        .iter()
+        .filter_map(|term| match term.wanted {
+            Wanted::Pattern { custom, .. } => Some(custom),
+            Wanted::Literal(_) => None,
+        })
+        .max();
+    if let Some(custom) = custom {
+        for (index, _) in sheets
             .iter()
-            .any(|term| matches!(term.wanted, Wanted::Pattern { .. }));
-        if sheet.blanks > sheet.atoms.len() || (patterns && sheet.unreadable()) {
-            problems.insert(format!("{} has text that cannot be decoded", place(index)));
+            .enumerate()
+            .filter(|(_, sheet)| sheet.unreadable(custom))
+        {
+            problems.insert(undecided(index));
         }
     }
+    let all = sheets;
+    let sheets: Vec<Sheet> = all.iter().map(Sheet::seen_only).collect();
+    let sheets = sheets.as_slice();
     let outlines: Vec<Outline> = sheets.iter().map(Outline::of).collect();
+    let blanks = all
+        .iter()
+        .any(|sheet| sheet.atoms.iter().any(|atom| atom.c == BLANK));
+    let all_outlines: Vec<Outline> = if blanks {
+        all.iter().map(Outline::of).collect()
+    } else {
+        Vec::new()
+    };
     let mut lines: HashMap<usize, Vec<String>> = HashMap::new();
     for term in terms {
         match &term.wanted {
@@ -1028,12 +1121,17 @@ fn check_sheets(
                 };
                 let found = walk.found_on();
                 walk.guess = true;
-                for index in walk.found_on() {
-                    problems.insert(if found.contains(&index) {
-                        format!("{} is still on {}", term.label, place(index))
-                    } else {
-                        format!("{} has text that cannot be decoded", place(index))
-                    });
+                let mut unsure = walk.found_on();
+                if blanks {
+                    walk.sheets = all;
+                    walk.outlines = &all_outlines;
+                    unsure.extend(walk.found_on());
+                }
+                for index in &found {
+                    problems.insert(format!("{} is still on {}", term.label, place(*index)));
+                }
+                for index in unsure.into_iter().filter(|index| !found.contains(index)) {
+                    problems.insert(undecided(index));
                 }
             }
             Wanted::Pattern { .. } => {
@@ -1057,7 +1155,8 @@ fn check_sheets(
 #[cfg(test)]
 mod tests {
     use super::{
-        Atom, Literal, Outline, Sheet, Step, Term, Wanted, check_sheets, plain, steps, stored,
+        Atom, BLANK, Literal, Outline, Sheet, Step, Term, UNKNOWN, Wanted, check_sheets, plain,
+        steps, stored,
     };
 
     fn sheet(lines: &[(f64, f64, f64, &str)]) -> Sheet {
@@ -1067,6 +1166,7 @@ mod tests {
                 if c != ' ' {
                     sheet.atoms.push(Atom {
                         c,
+                        sure: c != UNKNOWN && c != BLANK,
                         x: x + index as f64 * (6.0 + spacing),
                         y: *y,
                         width: 6.0,
@@ -1159,6 +1259,76 @@ mod tests {
             "agent smith"
         ));
         assert!(!flagged(&page("\u{fffd}\u{fffd}\u{fffd}"), "agent"));
+    }
+
+    #[test]
+    fn unreadable_letters_count_doubled_spaced_split_and_joined() {
+        let gone = |count: usize| UNKNOWN.to_string().repeat(count);
+        let half = format!("Agent {}", gone(5));
+        let cases = [
+            vec![sheet(&[(10.0, 10.0, 0.0, &half), (11.0, 11.0, 0.0, &half)])],
+            vec![sheet(&[(10.0, 10.0, 5.0, &half)])],
+            vec![sheet(&[(10.0, 10.0, 5.0, &gone(10))])],
+            vec![sheet(&[
+                (10.0, 10.0, 0.0, "met Agent"),
+                (10.0, 22.0, 0.0, &gone(5)),
+            ])],
+            vec![sheet(&[
+                (10.0, 10.0, 0.0, &gone(5)),
+                (10.0, 22.0, 0.0, "Smith met"),
+            ])],
+            vec![sheet(&[
+                (10.0, 10.0, 0.0, &format!("met Agent {}-", gone(3))),
+                (10.0, 22.0, 0.0, "th today"),
+            ])],
+            vec![
+                sheet(&[(10.0, 10.0, 0.0, "met Agent")]),
+                sheet(&[(10.0, 10.0, 0.0, &gone(5))]),
+            ],
+            vec![sheet(&[(10.0, 10.0, 0.0, "Ag\u{fffd}t Smith")])],
+            vec![sheet(&[(10.0, 10.0, 0.0, &BLANK.to_string().repeat(10))])],
+        ];
+        for (index, sheets) in cases.iter().enumerate() {
+            assert!(flagged(sheets, "agent smith"), "case {index}");
+        }
+        let blank = format!("First{BLANK}point{BLANK}here");
+        assert!(!flagged(
+            &[sheet(&[(10.0, 10.0, 0.0, &blank)])],
+            "agent smith"
+        ));
+    }
+
+    #[test]
+    fn patterns_stop_at_letters_that_could_belong_to_a_match() {
+        let regex = regex::Regex::new(r"\w+@\w+").unwrap();
+        let stops = |text: &str, spacing: f64, custom: bool| {
+            let terms = [Term {
+                label: "pattern",
+                wanted: Wanted::Pattern {
+                    regex: &regex,
+                    min_digits: 0,
+                    custom,
+                },
+            }];
+            let mut problems = std::collections::BTreeSet::new();
+            let sheets = [sheet(&[(10.0, 10.0, spacing, text)])];
+            check_sheets(&sheets, &terms, &|_| "page".to_owned(), &mut problems);
+            !problems.is_empty()
+        };
+        for custom in [false, true] {
+            for text in [
+                "ann\u{fffd}corp",
+                "ann\u{fffd}",
+                "\u{fffd}\u{fffd}\u{fffd}",
+                "a\u{fdd0}\u{fdd0}b",
+            ] {
+                assert!(stops(text, 0.0, custom), "{text:?}");
+            }
+            assert!(stops("ann\u{fffd}corp", 5.0, custom));
+            assert!(!stops("ann\u{fdd0}met joe", 0.0, custom));
+        }
+        assert!(!stops("\u{fffd} First point", 0.0, false));
+        assert!(stops("\u{fffd} First point", 0.0, true));
     }
 
     #[test]

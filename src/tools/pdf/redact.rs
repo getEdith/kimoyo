@@ -110,6 +110,7 @@ impl Rule {
                 None => Wanted::Pattern {
                     regex: &self.regex,
                     min_digits: self.min_digits,
+                    custom: self.wraps,
                 },
             },
         }
