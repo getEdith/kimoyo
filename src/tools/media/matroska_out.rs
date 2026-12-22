@@ -344,7 +344,7 @@ pub(super) fn convert(args: &Args, clip: &Clip, format: &str) -> Result<(PathBuf
                 let config = if segment.samples.is_empty() {
                     Vec::new()
                 } else {
-                    h264::avcc_record(&segment.sps, &segment.pps)?
+                    h264::tagged_record(&segment.sps, &segment.pps, h264_settings.signal)?
                 };
                 Encoded {
                     part: segment.part,

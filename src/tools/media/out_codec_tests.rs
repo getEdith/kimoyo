@@ -220,7 +220,7 @@ fn prores_encodes_into_mov_through_videotoolbox_and_reads_back() {
             "{report}"
         );
         assert_eq!(video["color_primaries"], "bt709", "{report}");
-        assert_eq!(video["color_matrix"], "bt709", "{report}");
+        assert_eq!(video["color_matrix"], "smpte170m", "{report}");
         assert_eq!(video["width"], 192, "{report}");
         assert_eq!(video["height"], 108, "{report}");
     }
@@ -328,7 +328,7 @@ fn eight_bit_hevc_output_is_byte_identical_to_the_8_bit_path() {
         hardware: false,
         codec: Codec::Hevc,
         depth: 8,
-        signal: super::videotoolbox::UNTAGGED,
+        signal: clip.signal.limited(),
         hdr_metadata: super::picture_format::HdrMetadata::default(),
     };
     let color = clip.color;

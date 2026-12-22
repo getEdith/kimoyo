@@ -112,6 +112,10 @@ pub struct Color {
     full: bool,
 }
 
+const fn assumed_matrix(height: usize) -> u8 {
+    if height >= 720 { 1 } else { 6 }
+}
+
 impl Color {
     pub const fn full(self) -> bool {
         self.full
@@ -124,8 +128,7 @@ impl Color {
             5 | 6 => (0.299, 0.114),
             7 => (0.212, 0.087),
             9 | 10 => (0.2627, 0.0593),
-            _ if height >= 720 => (0.2126, 0.0722),
-            _ => (0.299, 0.114),
+            _ => return Self::new(assumed_matrix(height), full, height),
         };
         Self { kr, kb, full }
     }
@@ -146,6 +149,27 @@ impl Signal {
             transfer: format.transfer.unwrap_or(2),
             matrix: format.matrix.unwrap_or(2),
             full_range: format.full_range.unwrap_or(false),
+        }
+    }
+
+    fn or(self, fallback: Self) -> Self {
+        let pick = |own: u8, other: u8| if own == 2 { other } else { own };
+        Self {
+            primaries: pick(self.primaries, fallback.primaries),
+            transfer: pick(self.transfer, fallback.transfer),
+            matrix: pick(self.matrix, fallback.matrix),
+            full_range: self.full_range,
+        }
+    }
+
+    const fn with_known_matrix(self, height: usize) -> Self {
+        Self {
+            matrix: if self.matrix == 2 {
+                assumed_matrix(height)
+            } else {
+                self.matrix
+            },
+            ..self
         }
     }
 
@@ -911,7 +935,6 @@ struct Opened {
     decode_bytes: usize,
     profile: String,
     signal: Signal,
-    color: Color,
 }
 
 const ANNEX_B: usize = 0;
@@ -1034,7 +1057,6 @@ fn open_h264(path: &Path, video: &Track) -> Result<Opened> {
             matrix: info.matrix,
             full_range: info.full_range,
         },
-        color: Color::new(info.matrix, info.full_range, coded.1),
         stream: Stream::H264 {
             avcc,
             length_size,
@@ -1300,7 +1322,6 @@ fn probe(path: &Path, video: &Track, stream: Stream) -> Result<Opened> {
             PROBED_REFERENCES,
         ),
         profile,
-        color: Color::new(signal.matrix, signal.full_range, height),
         signal,
         stream,
     })
@@ -2001,6 +2022,14 @@ impl Clip {
         if order.is_empty() {
             return Err(unsupported("the video has no frames to show"));
         }
+        let format = PictureFormat::of_track(path, video);
+        let tagged = Signal::from_format(format);
+        let signal = if matches!(opened.stream, Stream::H264 { .. }) {
+            tagged.or(opened.signal)
+        } else {
+            opened.signal.or(tagged)
+        }
+        .with_known_matrix(opened.coded.1);
         let orient = Orient::from_matrix(&video.matrix);
         let (width, height) = orient.size(opened.coded.0, opened.coded.1);
         Ok(Self {
@@ -2009,9 +2038,9 @@ impl Clip {
             coded: opened.coded,
             decode_bytes: opened.decode_bytes,
             profile: opened.profile,
-            signal: opened.signal,
-            hdr_metadata: PictureFormat::of_track(path, video).hdr_metadata,
-            color: opened.color,
+            signal,
+            hdr_metadata: format.hdr_metadata,
+            color: Color::new(signal.matrix, signal.full_range, opened.coded.1),
             pts,
             order,
             end,
@@ -2913,6 +2942,17 @@ pub fn avcc_record(sps: &[u8], pps: &[u8]) -> Result<Vec<u8>> {
         out.extend_from_slice(&[0xfd, 0xf8, 0xf8, 0]);
     }
     Ok(out)
+}
+
+pub fn tagged_record(sps: &[u8], pps: &[u8], signal: Signal) -> Result<Vec<u8>> {
+    let record = avcc_record(sps, pps)?;
+    let tags = PictureFormat::with_codes(
+        signal.primaries,
+        signal.transfer,
+        signal.matrix,
+        Some(signal.full_range),
+    );
+    Ok(super::avc_colour::tagged_avcc(&record, &tags).unwrap_or(record))
 }
 
 fn leaf(kind: [u8; 4], payload: Vec<u8>) -> Vec<u8> {
