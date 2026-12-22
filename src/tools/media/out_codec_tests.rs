@@ -1384,7 +1384,7 @@ fn matroska_blocks_keep_decode_order_and_start_at_the_earliest_frame() {
         .collect();
     blocks.extend((0..12).map(|index| block(2, index * 24, true)));
     write(&path, "matroska", &specs, &blocks, &[], 320.0).unwrap();
-    let bytes = fs::read(&path).unwrap();
+    let bytes = std::fs::read(&path).unwrap();
     let mut cluster = 0i64;
     let mut stored = [Vec::new(), Vec::new()];
     let mut clusters = Vec::new();
