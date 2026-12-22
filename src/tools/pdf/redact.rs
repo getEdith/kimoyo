@@ -23,8 +23,8 @@ use super::locate::{PageText, Query, bounds, matcher, page_text};
 use super::ops::{COORD_MAX, Obj, annots, check_point, set_annots, user_rect, visual_rect};
 use super::readings::{Found as Match, Readings, fold};
 use super::redact_check::{
-    Covered, Literal, Term, Wanted, all_layers, check, drawings, drawings_as_pages, drawn_by,
-    follow, is_drawing, stores_any,
+    Covered, Limits, Literal, Term, Wanted, all_layers, check, drawings, drawings_as_pages,
+    drawn_by, follow, is_drawing, stores_any,
 };
 use super::render::{Renderer, open_pdf_bytes};
 use crate::output::{self, Output};
@@ -42,7 +42,7 @@ pub struct Rule {
     pub regex: Regex,
     folded: Option<Regex>,
     literal: Option<Literal>,
-    min_digits: usize,
+    limits: Limits,
     builtin: bool,
 }
 
@@ -63,7 +63,7 @@ impl Rule {
             }),
             label: term,
             name,
-            min_digits: 0,
+            limits: Limits::default(),
             builtin: false,
         })
     }
@@ -71,18 +71,12 @@ impl Rule {
     fn spans(&self, text: &str) -> Vec<Range<usize>> {
         std::iter::once(&self.regex)
             .chain(&self.folded)
-            .flat_map(|regex| regex.find_iter(text))
-            .filter(|found| !found.as_str().trim().is_empty() && self.accepts(found.as_str()))
-            .map(|found| found.range())
+            .flat_map(|regex| self.limits.spans(regex, text))
             .collect()
     }
 
     fn wraps(&self) -> bool {
         !self.builtin || self.label == "dates"
-    }
-
-    fn accepts(&self, found: &str) -> bool {
-        found.chars().filter(char::is_ascii_digit).count() >= self.min_digits
     }
 
     fn matches(&self, text: &str) -> bool {
@@ -92,19 +86,18 @@ impl Rule {
     }
 
     fn scrub(&self, text: &str) -> Option<String> {
-        let mut changed = false;
-        let result = self
-            .regex
-            .replace_all(text, |captures: &regex::Captures<'_>| {
-                let found = captures.get(0).map_or("", |m| m.as_str());
-                if self.accepts(found) {
-                    changed = true;
-                    String::new()
-                } else {
-                    found.to_owned()
-                }
-            });
-        changed.then(|| result.into_owned())
+        let spans = self.limits.spans(&self.regex, text);
+        if spans.is_empty() {
+            return None;
+        }
+        let mut kept = String::with_capacity(text.len());
+        let mut from = 0;
+        for span in spans {
+            kept.push_str(&text[from..span.start]);
+            from = span.end;
+        }
+        kept.push_str(&text[from..]);
+        Some(kept)
     }
 
     fn term(&self) -> Term<'_> {
@@ -115,7 +108,7 @@ impl Rule {
                 None => Wanted::Pattern {
                     regex: &self.regex,
                     folded: self.folded.as_ref(),
-                    min_digits: self.min_digits,
+                    limits: self.limits,
                     custom: !self.builtin,
                 },
             },
@@ -172,10 +165,9 @@ fn pattern(kind: &str) -> Result<(&'static str, usize)> {
         "urls" => (r#"(?i)\b(?:https?://|www\.)[^\s<>"']+"#, 0),
         "dates" => (
             r"(?ix)\b(?:
-                (?:0?[1-9]|[12]\d|3[01])/(?:0?[1-9]|[12]\d|3[01])/(?:\d{4}|\d{2})
-                |(?:0?[1-9]|[12]\d|3[01])-(?:0?[1-9]|[12]\d|3[01])-(?:\d{4}|\d{2})
-                |(?:0?[1-9]|[12]\d|3[01])\.\s?(?:0?[1-9]|[12]\d|3[01])\.\s?\d{4}
-                |\d{4}[/-](?:0[1-9]|1[0-2])[/-](?:0[1-9]|[12]\d|3[01])(?:T\d{2}(?::?\d{2})*)?
+                (?:(?:0?[1-9]|[12]\d|3[01])[/.-](?:0?[1-9]|1[0-2])|(?:0?[1-9]|1[0-2])[/.-](?:0?[1-9]|[12]\d|3[01]))[/.-]\d{2,4}
+                |(?:(?:0?[1-9]|[12]\d|3[01])\.\s(?:0?[1-9]|1[0-2])|(?:0?[1-9]|1[0-2])\.\s(?:0?[1-9]|[12]\d|3[01]))\.\s\d{2,4}(?:\.\s\d{4})?
+                |\d{4}[/.-](?:0?[1-9]|1[0-2])[/.-](?:0?[1-9]|[12]\d|3[01])(?:T\d{2}(?::?\d{2})*)?
                 |(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}
                 |\d{1,2}(?:st|nd|rd|th|\.)?\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?,?\s+\d{4}
             )\b",
@@ -222,7 +214,7 @@ pub fn rules(args: &Args) -> Result<Vec<Rule>> {
             label: term,
             name,
             literal: None,
-            min_digits: 0,
+            limits: Limits::default(),
             builtin: false,
         });
     }
@@ -236,11 +228,14 @@ pub fn rules(args: &Args) -> Result<Vec<Rule>> {
         rules.push(Rule {
             regex: Regex::new(source).context("built-in pattern failed to compile")?,
             name: format!("the {kind} pattern"),
-            label: kind,
             folded: None,
             literal: None,
-            min_digits,
+            limits: Limits {
+                min_digits,
+                standalone: kind == "dates",
+            },
             builtin: true,
+            label: kind,
         });
     }
     Ok(rules)
@@ -1565,7 +1560,10 @@ mod tests {
             regex: Regex::new(source).unwrap(),
             folded: None,
             literal: None,
-            min_digits: digits,
+            limits: Limits {
+                min_digits: digits,
+                standalone: false,
+            },
             builtin: true,
         };
         for (text, expected) in [
@@ -1573,9 +1571,8 @@ mod tests {
             ("or 555-123-4567.", "555-123-4567"),
             ("(020) 7946 0958 office", "(020) 7946 0958"),
         ] {
-            let found = rule.regex.find(text).unwrap().as_str();
-            assert_eq!(found, expected);
-            assert!(rule.accepts(found));
+            let found: Vec<&str> = rule.spans(text).into_iter().map(|at| &text[at]).collect();
+            assert_eq!(found, [expected]);
         }
         assert_eq!(rule.scrub("room 12 34"), None);
     }
@@ -1603,7 +1600,8 @@ mod tests {
             let content: String = lines
                 .iter()
                 .map(|(x, y, text)| format!("BT /F1 14 Tf {x} {y} Td ({text}) Tj ET\n"))
-                .collect();
+                .collect::<Vec<_>>()
+                .concat();
             objects.push(format!(
                 "<</Length {}>>stream\n{content}endstream",
                 content.len()
@@ -1803,41 +1801,75 @@ mod tests {
 
     #[test]
     fn dates_are_found_and_other_numbers_are_not() {
-        let (source, _) = pattern("dates").unwrap();
+        let (source, min_digits) = pattern("dates").unwrap();
         let regex = Regex::new(source).unwrap();
+        let limits = Limits {
+            min_digits,
+            standalone: true,
+        };
+        let found = |text: &str| -> Vec<String> {
+            limits
+                .spans(&regex, text)
+                .into_iter()
+                .map(|at| text[at].to_owned())
+                .collect()
+        };
         for date in [
             "22.12.2026",
-            "22. 12. 2026",
+            "22.12.26",
+            "1.2.26",
+            "12.22.26",
             "12/22/2026",
+            "22/12/26",
             "1/2/26",
             "22-12-2026",
+            "12-22-26",
+            "22.12-2026",
+            "22/12.026",
             "2026-12-22",
             "2026/12/22",
+            "2026.12.22",
             "2026-12-22T10:30:00",
             "22 December 2026",
             "22. December 2026",
             "22nd December 2026",
             "Dec 22, 2026",
-            "Dec. 22 2026",
+            "Dec 22 2026",
+            "Dec. 22, 2026",
+            "Sept. 3 2026",
+            "december 1, 2026",
             "December 22nd, 2026",
         ] {
-            let text = format!("due {date}, then");
-            assert_eq!(regex.find(&text).map(|m| m.as_str()), Some(date), "{text}");
+            for text in [
+                format!("due {date}, then"),
+                format!("1. {date}."),
+                format!("({date})"),
+            ] {
+                assert_eq!(found(&text), [date], "{text}");
+            }
         }
+        assert_eq!(found("22.12.26-24.12.26"), ["22.12.26", "24.12.26"]);
+        assert_eq!(found("ref 12-22-2026-5"), ["12-22-2026"]);
+        assert_eq!(found("version 1.12.26"), ["1.12.26"]);
+        assert_eq!(found("due 22. 12. 2026."), ["22. 12. 2026"]);
+        assert_eq!(found("1. 22. 12. 2026."), ["1. 22. 12. 2026"]);
         for other in [
-            "version 1.2.34",
-            "version 10.12.26",
-            "kimoyo 0.7.31",
             "10.12.20.26",
             "192.168.10.12",
+            "1.10.12.26",
+            "1.12.26.2026",
+            "kimoyo 0.7.31",
+            "1.2.3",
+            "32.1.2026",
+            "13.13.2026",
+            "45/60/2026",
             "1,234.56",
             "1.234,56",
             "12.500.000",
             "$22.12",
             "order 20261222",
-            "45/60/2026",
         ] {
-            assert!(!regex.is_match(other), "{other}");
+            assert!(found(other).is_empty(), "{other}: {:?}", found(other));
         }
     }
 

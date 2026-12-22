@@ -1706,7 +1706,7 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `input` | 1 to 1000 paths to existing files | yes |  | One or more PDF files; each is reported on its own, and one that fails does not undo the others |
 | `terms` | list of 1 to 1000 strings | no |  | Words or phrases to redact |
-| `patterns` | list of 1 to 7 strings | no |  | Built-in patterns to redact: emails, phones, cards, ssn, ips, urls, dates (dates with dots need a four-digit year) |
+| `patterns` | list of 1 to 7 strings | no |  | Built-in patterns to redact: emails, phones, cards, ssn, ips, urls, dates (a three-part version number like 1.12.26 also counts as a date) |
 | `areas` | JSON value | no |  | JSON array of rectangles to black out: {page, x, y, width, height} in points from the top-left corner; page may be a list like 1-3 or all |
 | `regex` | boolean | no | `false` | Treat each term as a regular expression |
 | `case_sensitive` | boolean | no | `false` | Match terms with exact case |

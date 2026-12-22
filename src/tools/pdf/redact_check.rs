@@ -1,4 +1,5 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
+use std::ops::Range;
 
 use anyhow::{Context, Result};
 use hayro::hayro_interpret::hayro_cmap::{BfString, WritingMode};
@@ -44,9 +45,53 @@ pub enum Wanted<'a> {
     Pattern {
         regex: &'a Regex,
         folded: Option<&'a Regex>,
-        min_digits: usize,
+        limits: Limits,
         custom: bool,
     },
+}
+
+#[derive(Clone, Copy, Default)]
+pub struct Limits {
+    pub min_digits: usize,
+    pub standalone: bool,
+}
+
+impl Limits {
+    pub fn spans(self, regex: &Regex, text: &str) -> Vec<Range<usize>> {
+        let mut spans = Vec::new();
+        let mut from = 0;
+        while let Some(found) = (from <= text.len())
+            .then(|| regex.find_at(text, from))
+            .flatten()
+        {
+            let step = text[found.start()..]
+                .chars()
+                .next()
+                .map_or(1, char::len_utf8);
+            if self.standalone && inside_dotted_number(text, &found.range()) {
+                from = found.start() + step;
+                continue;
+            }
+            from = if found.is_empty() {
+                found.start() + step
+            } else {
+                found.end()
+            };
+            let digits = found.as_str().chars().filter(char::is_ascii_digit).count();
+            if !found.as_str().trim().is_empty() && digits >= self.min_digits {
+                spans.push(found.range());
+            }
+        }
+        spans
+    }
+}
+
+fn inside_dotted_number(text: &str, range: &Range<usize>) -> bool {
+    let digit = |c: Option<char>| c.is_some_and(|c| c.is_ascii_digit());
+    let mut before = text[..range.start].chars().rev();
+    let mut after = text[range.end..].chars();
+    (before.next() == Some('.') && digit(before.next()))
+        || (after.next() == Some('.') && digit(after.next()))
 }
 
 pub struct Term<'a> {
@@ -582,18 +627,14 @@ fn matched(text: &str, wanted: &Wanted<'_>) -> bool {
         Wanted::Pattern {
             regex,
             folded,
-            min_digits,
+            limits,
             ..
         } => {
             let common: String = plain(text).into_iter().collect();
             [text, &common].into_iter().any(|text| {
                 std::iter::once(*regex)
                     .chain(*folded)
-                    .flat_map(|regex| regex.find_iter(text))
-                    .any(|found| {
-                        let digits = found.as_str().chars().filter(char::is_ascii_digit).count();
-                        !found.as_str().trim().is_empty() && digits >= *min_digits
-                    })
+                    .any(|regex| !limits.spans(regex, text).is_empty())
             })
         }
     }
@@ -1535,8 +1576,8 @@ fn check_sheets(
 #[cfg(test)]
 mod tests {
     use super::{
-        Atom, BLANK, Literal, Outline, Sheet, Step, Term, Typeface, UNKNOWN, Wanted, check_sheets,
-        plain, steps, stored,
+        Atom, BLANK, Limits, Literal, Outline, Sheet, Step, Term, Typeface, UNKNOWN, Wanted,
+        check_sheets, plain, steps, stored,
     };
 
     fn sheet(lines: &[(f64, f64, f64, &str)]) -> Sheet {
@@ -1722,7 +1763,7 @@ mod tests {
                 wanted: Wanted::Pattern {
                     regex: &regex,
                     folded: None,
-                    min_digits: 0,
+                    limits: Limits::default(),
                     custom,
                 },
             }];
