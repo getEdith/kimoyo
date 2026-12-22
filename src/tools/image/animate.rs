@@ -6,13 +6,14 @@ use image::codecs::gif::{GifDecoder, GifEncoder, Repeat};
 use image::codecs::png::PngDecoder;
 use image::codecs::webp::WebPDecoder;
 use image::imageops::{self, FilterType};
-use image::{AnimationDecoder, Delay, DynamicImage, Frame, Frames, RgbaImage};
+use image::{AnimationDecoder, Delay, DynamicImage, Frame, Frames, ImageDecoder, RgbaImage};
 use serde_json::json;
 
 use super::common::{
     Encoding, Format, color_arg, detect, folder_target, invalid, load_rgba, new_folder, save, stem,
     unsupported_input,
 };
+use super::profile::FrameColors;
 use crate::output::{self, Output};
 use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, files, flag, int, json_value, out, short};
@@ -209,15 +210,24 @@ fn open(path: &std::path::Path) -> Result<BufReader<File>> {
     })?))
 }
 
-fn frames_of(path: &std::path::Path, format: Format) -> Result<Frames<'static>> {
+fn frames_of(
+    path: &std::path::Path,
+    format: Format,
+) -> Result<(Frames<'static>, Option<FrameColors>)> {
     let bad = |error: image::ImageError| {
         unsupported_input(format!("cannot decode {}: {error}", path.display()))
     };
-    Ok(match format {
+    let mut icc = None;
+    let frames = match format {
         Format::Gif => GifDecoder::new(open(path)?).map_err(bad)?.into_frames(),
-        Format::Webp => WebPDecoder::new(open(path)?).map_err(bad)?.into_frames(),
+        Format::Webp => {
+            let mut decoder = WebPDecoder::new(open(path)?).map_err(bad)?;
+            icc = decoder.icc_profile().ok().flatten();
+            decoder.into_frames()
+        }
         Format::Png => {
-            let decoder = PngDecoder::new(open(path)?).map_err(bad)?;
+            let mut decoder = PngDecoder::new(open(path)?).map_err(bad)?;
+            icc = decoder.icc_profile().ok().flatten();
             if !decoder.is_apng().map_err(bad)? {
                 return Err(invalid(format!(
                     "{} is a still PNG, not an animation",
@@ -233,7 +243,8 @@ fn frames_of(path: &std::path::Path, format: Format) -> Result<Frames<'static>> 
                 other.name()
             )));
         }
-    })
+    };
+    Ok((frames, FrameColors::new(icc)))
 }
 
 fn gif_frames(args: &Args) -> Result<Output> {
@@ -241,7 +252,7 @@ fn gif_frames(args: &Args) -> Result<Output> {
     let format = detect(&input)?;
     let every = args.usize("every")?;
     let limit = args.usize("max_frames")?;
-    let frames = frames_of(&input, format)?;
+    let (frames, colors) = frames_of(&input, format)?;
     let folder = new_folder(args, &input, "frames")?;
     let name = stem(&input);
     let mut paths = Vec::new();
@@ -268,7 +279,10 @@ fn gif_frames(args: &Args) -> Result<Output> {
         }
         absorbing = true;
         delays.push(delay);
-        let buffer = frame.into_buffer();
+        let mut buffer = frame.into_buffer();
+        if let Some(colors) = &colors {
+            colors.convert(&mut buffer);
+        }
         size = buffer.dimensions();
         let path = folder_target(&folder, &name, &format!("{:04}", index + 1), "png");
         save(

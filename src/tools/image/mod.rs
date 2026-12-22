@@ -17,6 +17,7 @@ mod geometry;
 mod keying;
 mod meta;
 mod pixel;
+pub(crate) mod profile;
 mod psd;
 pub(crate) mod text_draw;
 mod vector;
@@ -28,12 +29,14 @@ pub mod edge_tests;
 #[cfg(test)]
 mod format_tests;
 #[cfg(test)]
+pub mod profile_tests;
+#[cfg(test)]
 mod property_tests;
 #[cfg(test)]
 mod tests;
 
 pub use common::{
-    Encoding, Format, READABLE, decode_bytes, decoder_for, encode, load, parallel, parse_color,
+    Encoding, Format, READABLE, decoder_for, encode, load, load_as_stored, parallel, parse_color,
     save_png, sniff,
 };
 

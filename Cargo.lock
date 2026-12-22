@@ -3025,6 +3025,7 @@ dependencies = [
  "md-5 0.11.0",
  "mime_guess",
  "minifier",
+ "moxcms",
  "nodejs-semver",
  "num-bigint",
  "num-integer",

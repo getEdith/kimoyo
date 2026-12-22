@@ -1453,7 +1453,7 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `input` | 1 to 1000 paths to existing files | yes |  | One or more image files |
-| `strip_icc` | boolean | no | `false` | Also remove the embedded color profile (colors may shift slightly) |
+| `strip_icc` | boolean | no | `false` | Also remove the embedded color profile (colors can look paler; TIFF files are converted to sRGB instead) |
 | `strip_orientation` | boolean | no | `false` | Also drop the orientation tag, which is otherwise kept so photos stay upright |
 | `output` | output path | no |  | Output file, or a folder when several inputs are given |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |

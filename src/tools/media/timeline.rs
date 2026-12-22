@@ -1186,7 +1186,7 @@ fn wanted(layer: &Layer, clip: &Clip, frames: &[u64], rate: (u32, u32)) -> Vec<u
 }
 
 fn still(path: &Path) -> Result<Picture> {
-    let image = crate::tools::image::load(path)
+    let image = crate::tools::image::load_as_stored(path)
         .with_context(|| format!("cannot read the picture {}", path.display()))?
         .to_rgb8();
     Ok(planes(&image))

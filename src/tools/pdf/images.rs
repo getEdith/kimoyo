@@ -6,6 +6,8 @@ use std::path::PathBuf;
 use anyhow::{Context, Result};
 use image::codecs::png::PngEncoder;
 use image::{DynamicImage, GenericImageView, ImageFormat};
+use img_parts::ImageICC;
+use img_parts::jpeg::Jpeg;
 use lopdf::{Dictionary, Document, Object, ObjectId, Stream, dictionary};
 use serde_json::json;
 
@@ -16,6 +18,7 @@ use super::common::{
 use super::draw::{Canvas, multiply};
 use crate::output::{self, Output, human_bytes};
 use crate::spec::Args;
+use crate::tools::image::profile::{differs_from_srgb, to_srgb};
 
 pub struct Embedded {
     pub id: ObjectId,
@@ -126,8 +129,32 @@ pub fn decode_any(bytes: &[u8], label: &str) -> Result<DynamicImage> {
             crate::tools::image::READABLE
         )));
     };
-    crate::tools::image::decode_bytes(bytes, format)
+    crate::tools::image::decoder_for(Cursor::new(bytes), format)
+        .and_then(|decoder| crate::tools::image::profile::read_named(decoder, label))
         .map_err(|error| unsupported(format!("{label} is not a supported image: {error}")))
+}
+
+fn jpeg_profile(bytes: &[u8], color: bool) -> Option<Vec<u8>> {
+    let icc = Jpeg::from_bytes(bytes.to_vec().into())
+        .ok()?
+        .icc_profile()?;
+    differs_from_srgb(&icc, color).then(|| icc.to_vec())
+}
+
+fn stored_profile(doc: &Document, dict: &Dictionary) -> Option<Vec<u8>> {
+    let Object::Array(items) = resolve(doc, dict.get(b"ColorSpace").ok()?) else {
+        return None;
+    };
+    if items.first().and_then(name_of)? != "ICCBased" {
+        return None;
+    }
+    match resolve(doc, items.get(1)?) {
+        Object::Stream(stream) => stream
+            .decompressed_content()
+            .ok()
+            .or_else(|| Some(stream.content.clone())),
+        _ => None,
+    }
 }
 
 pub fn embed_image(doc: &mut Document, bytes: &[u8], label: &str) -> Result<Embedded> {
@@ -137,6 +164,16 @@ pub fn embed_image(doc: &mut Document, bytes: &[u8], label: &str) -> Result<Embe
         } else {
             "DeviceRGB"
         };
+        let space = jpeg_profile(bytes, info.components == 3).map_or_else(
+            || space.into(),
+            |icc| {
+                let profile = flate(
+                    dictionary! { "N" => i64::from(info.components), "Alternate" => space },
+                    icc,
+                );
+                Object::Array(vec!["ICCBased".into(), doc.add_object(profile).into()])
+            },
+        );
         let stream = Stream::new(
             dictionary! {
                 "Type" => "XObject",
@@ -566,6 +603,9 @@ pub fn extract_images(args: &Args) -> Result<Output> {
         } else if filters.len() == 1 && filters[0] == "JPXDecode" {
             (stream.content.clone(), "jp2")
         } else if let Some(mut image) = decode_image(&doc, stream) {
+            if let Some(icc) = stored_profile(&doc, &stream.dict) {
+                to_srgb(&mut image, &icc);
+            }
             if let Some(alpha) = stream
                 .dict
                 .get(b"SMask")

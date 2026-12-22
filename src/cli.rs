@@ -1,6 +1,7 @@
 use std::ffi::OsString;
 use std::io::{self, IsTerminal as _, Read as _, Write as _};
 use std::process::ExitCode;
+use std::sync::{Arc, PoisonError};
 
 use anyhow::{Context, Result, anyhow};
 use clap::builder::PossibleValuesParser;
@@ -11,6 +12,7 @@ use serde_json::{Map, Value, json};
 use crate::output::Output;
 use crate::registry::{self, Alias, Category, Found, Tool};
 use crate::spec::{self, Invalid, Kind, Param};
+use crate::tools::image::profile;
 use crate::{docs, host, mcp, serve, update};
 
 const ABOUT: &str = "Hundreds of file, image, PDF, audio, data and developer tools in one binary";
@@ -494,11 +496,17 @@ pub fn run_tool(found: &Found, map: Map<String, Value>) -> Result<Output> {
             ))));
         }
     }
-    let mut output = (found.tool.run)(&args)?;
+    let seen = profile::Notes::default();
+    let noting = profile::noting(Some(Arc::clone(&seen)));
+    let result = (found.tool.run)(&args);
+    drop(noting);
+    let mut output = result?;
     if let (true, Some(target)) = (found.tool.saves, target) {
         output = crate::output::save_result(&output, &target)?;
     }
-    output.note(args.notes());
+    let mut notes = args.notes().to_vec();
+    notes.append(&mut seen.lock().unwrap_or_else(PoisonError::into_inner));
+    output.note(&notes);
     output.finish(started.elapsed());
     Ok(output)
 }

@@ -17,15 +17,20 @@ const J2C_MAGIC: &[u8] = b"\xff\x4f\xff\x51";
 
 pub struct Decoded {
     image: DynamicImage,
+    icc: Option<Vec<u8>>,
 }
 
 impl Decoded {
     fn boxed<'a>(image: DynamicImage) -> Box<dyn ImageDecoder + 'a> {
-        Box::new(Self { image })
+        Box::new(Self { image, icc: None })
     }
 }
 
 impl ImageDecoder for Decoded {
+    fn icc_profile(&mut self) -> ImageResult<Option<Vec<u8>>> {
+        Ok(self.icc.clone())
+    }
+
     fn dimensions(&self) -> (u32, u32) {
         (self.image.width(), self.image.height())
     }
@@ -177,7 +182,10 @@ pub fn psd<'a, R: BufRead + Seek>(reader: R) -> ImageResult<Box<dyn ImageDecoder
         16 + header.channels as u64 * 4,
     )?;
     let image = super::psd::decode(&bytes).map_err(|error| failed("PSD", error))?;
-    Ok(Decoded::boxed(image))
+    Ok(Box::new(Decoded {
+        image,
+        icc: super::psd::profile(&bytes),
+    }))
 }
 
 fn encoded<'a>(data: &[u8], label: &str) -> ImageResult<Option<Box<dyn ImageDecoder + 'a>>> {
@@ -189,7 +197,7 @@ fn encoded<'a>(data: &[u8], label: &str) -> ImageResult<Option<Box<dyn ImageDeco
             u64::from(decoder.dimensions().1),
             8,
         )?;
-        DynamicImage::from_decoder(decoder)?
+        super::profile::read(decoder)?
     } else if data.starts_with(JP2_MAGIC) || data.starts_with(J2C_MAGIC) {
         let decoder = hayro_jpeg2000::integration::Jp2Decoder::new(Cursor::new(data))
             .map_err(|error| failed(label, error))?;
@@ -198,7 +206,7 @@ fn encoded<'a>(data: &[u8], label: &str) -> ImageResult<Option<Box<dyn ImageDeco
             u64::from(decoder.dimensions().1),
             4,
         )?;
-        DynamicImage::from_decoder(decoder)?
+        super::profile::read(decoder)?
     } else {
         return Ok(None);
     };

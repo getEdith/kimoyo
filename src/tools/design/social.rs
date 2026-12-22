@@ -197,7 +197,7 @@ pub fn tools() -> Vec<Tool> {
             social_image_maker,
         )
         .examples(examples![
-            example("Open Graph card", r##"{"title":"Ship faster with Kimoyo","subtitle":"383 local tools in one binary","label":"Release","footer":"kimoyo.pulkit.page","output":"{out}/og.png"}"##).expect("width: 1200"),
+            example("Open Graph card", r##"{"title":"Ship faster with Kimoyo","subtitle":"383 local tools in one binary","label":"Release","footer":"kimoyo.pulkit.page","logo":"{alpha}","output":"{out}/og.png"}"##).expect("width: 1200"),
             example("Instagram post with a photo and logo", r##"{"title":"Big news","platform":"instagram-post","image":"{photo}","logo":"{svg}","align":"center","output":"{out}/post.jpg"}"##).expect("width: 1080"),
             example("YouTube thumbnail with a custom gradient", r##"{"title":"I tried 383 tools","platform":"youtube-thumbnail","background":"#7c3aed","background2":"#db2777","color":"#ffffff","format":"svg","output":"{out}/thumb.svg"}"##).expect("height: 720"),
         ])

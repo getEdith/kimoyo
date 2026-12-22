@@ -190,7 +190,7 @@ Design Open Graph, Instagram, X, LinkedIn, YouTube and other social graphics fro
 Open Graph card:
 
 ```bash
-kimoyo social-image-maker 'Ship faster with Kimoyo' --subtitle '383 local tools in one binary' --label Release --footer kimoyo.pulkit.page -o out/og.png
+kimoyo social-image-maker 'Ship faster with Kimoyo' --subtitle '383 local tools in one binary' --label Release --footer kimoyo.pulkit.page --logo logo.png -o out/og.png
 ```
 
 Instagram post with a photo and logo:
@@ -215,6 +215,7 @@ Over MCP (`run_tool`):
     "subtitle": "383 local tools in one binary",
     "label": "Release",
     "footer": "kimoyo.pulkit.page",
+    "logo": "logo.png",
     "output": "out/og.png"
   }
 }

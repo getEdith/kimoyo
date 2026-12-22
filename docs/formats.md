@@ -42,7 +42,7 @@ Metadata:
 | [`exif-remover`](tools/security.md#exif-remover) | photos | Strips GPS, serial numbers and all other EXIF/XMP losslessly |
 | [`exif-viewer`](tools/security.md#exif-viewer), [`image-metadata`](tools/image.md#image-metadata) | readable formats | Show EXIF fields and other embedded metadata |
 
-Tools that re-encode pixels (resize, compress, convert, filters) do not carry EXIF over to the output.
+Tools that re-encode pixels (resize, compress, convert, filters) do not carry EXIF over to the output. They convert pictures with a color profile, such as Display P3 or Adobe RGB, to sRGB, so the colors look the same without the profile. `remove-metadata` keeps the profile, TIFF included, and `images-to-pdf` writes the profile of a JPEG into the PDF next to the untouched JPEG.
 
 Not supported: JPEG XL, JPEG 2000, PSD and OpenEXR output, and camera RAW (CR2, NEF, ARW, DNG). [`remove-metadata`](tools/image.md#remove-metadata) refuses JPEG XL, PSD, JPEG 2000, OpenEXR and ICNS; convert them first. Lossy WebP output does not exist. Image tools such as `image-resize` do not read SVG; render it with [`svg-to-png`](tools/design.md#svg-to-png) first.
 

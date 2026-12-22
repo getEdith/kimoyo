@@ -46,7 +46,7 @@ pub fn tools() -> Vec<Tool> {
         super::INPUTS,
         flag(
             "strip_icc",
-            "Also remove the embedded color profile (colors may shift slightly)"
+            "Also remove the embedded color profile (colors can look paler; TIFF files are converted to sRGB instead)"
         ),
         flag(
             "strip_orientation",
@@ -256,14 +256,14 @@ pub fn blocks(bytes: &[u8], format: Format) -> Vec<&'static str> {
             }
         }
         Format::Avif => {
-            if let Ok(mut decoder) = decoder_for(Cursor::new(bytes), Format::Avif) {
+            if let Ok(mut decoder) = super::avif::AvifDecoder::new(bytes) {
                 if decoder.exif_metadata().ok().flatten().is_some() {
                     add("EXIF");
                 }
                 if decoder.xmp_metadata().ok().flatten().is_some() {
                     add("XMP");
                 }
-                if decoder.icc_profile().ok().flatten().is_some() {
+                if decoder.has_profile() {
                     add("ICC profile");
                 }
             }
@@ -536,6 +536,20 @@ pub fn strip_gif(bytes: &[u8]) -> Result<Vec<u8>> {
     Ok(out)
 }
 
+fn strip_tiff(bytes: &[u8], keep_icc: bool) -> Result<Vec<u8>> {
+    let bad = |error: image::ImageError| unsupported_input(format!("cannot decode TIFF: {error}"));
+    let mut decoder = decoder_for(Cursor::new(bytes), Format::Tiff).map_err(bad)?;
+    let icc = decoder.icc_profile().ok().flatten();
+    let color = decoder.color_type().has_color();
+    let kept = icc.filter(|icc| keep_icc && super::profile::describes(icc, color));
+    let Some(icc) = kept else {
+        let image = super::profile::read(decoder).map_err(bad)?;
+        return encode(&image, Format::Tiff, super::common::Encoding::default());
+    };
+    let image = DynamicImage::from_decoder(decoder).map_err(bad)?;
+    super::common::write_tiff(&image, Some(icc))
+}
+
 fn strip_heic(bytes: &[u8]) -> Result<Vec<u8>> {
     let mut patch = heifer::MetadataPatch::default();
     patch.exif = heifer::MetadataAction::Remove;
@@ -573,14 +587,7 @@ pub fn strip(
                 format.name().to_ascii_uppercase()
             )));
         }
-        Format::Tiff => {
-            let image = image::load_from_memory_with_format(bytes, image::ImageFormat::Tiff)
-                .map_err(|error| unsupported_input(format!("cannot decode TIFF: {error}")))?;
-            (
-                encode(&image, Format::Tiff, super::common::Encoding::default())?,
-                false,
-            )
-        }
+        Format::Tiff => (strip_tiff(bytes, keep_icc)?, false),
     })
 }
 

@@ -6,10 +6,13 @@ use anyhow::{Context, Result};
 use image::codecs::gif::{GifDecoder, GifEncoder, Repeat};
 use image::codecs::png::PngDecoder;
 use image::codecs::webp::WebPDecoder;
-use image::{AnimationDecoder, Delay, DynamicImage, Frame, Frames, RgbaImage, imageops};
+use image::{
+    AnimationDecoder, Delay, DynamicImage, Frame, Frames, ImageDecoder, RgbaImage, imageops,
+};
 use serde_json::{Value, json};
 
 use super::common::{Format, parallel};
+use super::profile::FrameColors;
 use crate::progress::Tracker;
 
 pub struct Animation {
@@ -35,18 +38,30 @@ fn undecodable(path: &Path, error: impl std::fmt::Display) -> anyhow::Error {
     crate::spec::unsupported(format!("cannot decode {}: {error}", path.display()))
 }
 
-fn frames_of(path: &Path, format: Format) -> Result<Option<Frames<'static>>> {
+type Colored = (Frames<'static>, Option<FrameColors>);
+
+fn frames_of(path: &Path, format: Format) -> Result<Option<Colored>> {
     let bad = |error: image::ImageError| undecodable(path, error);
     Ok(match format {
-        Format::Gif => Some(GifDecoder::new(reader(path)?).map_err(bad)?.into_frames()),
+        Format::Gif => Some((
+            GifDecoder::new(reader(path)?).map_err(bad)?.into_frames(),
+            None,
+        )),
         Format::Webp => {
-            let decoder = WebPDecoder::new(reader(path)?).map_err(bad)?;
-            decoder.has_animation().then(|| decoder.into_frames())
+            let mut decoder = WebPDecoder::new(reader(path)?).map_err(bad)?;
+            let icc = decoder.icc_profile().ok().flatten();
+            decoder
+                .has_animation()
+                .then(|| (decoder.into_frames(), FrameColors::new(icc)))
         }
         Format::Png => {
-            let decoder = PngDecoder::new(reader(path)?).map_err(bad)?;
+            let mut decoder = PngDecoder::new(reader(path)?).map_err(bad)?;
+            let icc = decoder.icc_profile().ok().flatten();
             if decoder.is_apng().map_err(bad)? {
-                Some(decoder.apng().map_err(bad)?.into_frames())
+                Some((
+                    decoder.apng().map_err(bad)?.into_frames(),
+                    FrameColors::new(icc),
+                ))
             } else {
                 None
             }
@@ -106,7 +121,7 @@ pub fn frame_count(path: &Path, format: Format) -> Result<usize> {
         Format::Gif => gif_frame_count(path),
         Format::Png => png_frame_count(path),
         Format::Webp => match frames_of(path, format)? {
-            Some(frames) => Ok(frames.count()),
+            Some((frames, _)) => Ok(frames.count()),
             None => Ok(1),
         },
         _ => Ok(1),
@@ -117,7 +132,7 @@ pub fn read(path: &Path, format: Format) -> Result<Option<Animation>> {
     if !may_animate(format) {
         return Ok(None);
     }
-    let Some(frames) = frames_of(path, format)? else {
+    let Some((frames, colors)) = frames_of(path, format)? else {
         return Ok(None);
     };
     let mut decoded = Vec::new();
@@ -131,7 +146,10 @@ pub fn read(path: &Path, format: Format) -> Result<Option<Animation>> {
             ))
         })?;
         let delay = frame.delay();
-        let buffer = frame.into_buffer();
+        let mut buffer = frame.into_buffer();
+        if let Some(colors) = &colors {
+            colors.convert(&mut buffer);
+        }
         total += buffer.as_raw().len() as u64;
         if total > crate::tools::MAX_DECODE_BYTES {
             return Err(crate::spec::unsupported(format!(
