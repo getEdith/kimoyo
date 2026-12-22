@@ -13,7 +13,7 @@ use super::overlay::Overlay;
 use super::reencode::{
     AUDIO, Geometry, HDR_CODEC, QUALITY, SPEED, container, finish, qp_of, reencode,
 };
-use super::video::{VIDEO, VIDEO_EXTS, input_ext, open_movie, remux, source_ftyp, video_target};
+use super::video::{VIDEO, VIDEO_EXTS, copied_ftyp, input_ext, open_movie, remux, video_target};
 use crate::output::Output;
 use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, file, flag, float, short};
@@ -382,7 +382,7 @@ fn track(args: &Args, input: &Path, cues: &[Cue]) -> Result<Output> {
         &[input],
         &path,
         &movie,
-        source_ftyp(&movie),
+        copied_ftyp(&movie, &path),
         &tracks,
         &generated,
     )?;

@@ -21,7 +21,7 @@ use super::reencode::{
     AUDIO, Geometry, HDR_CODEC, QUALITY, SPEED, container, even, finish, qp_of, reencode,
 };
 use super::soundtrack::{Temp, aac_track, spec};
-use super::video::{VIDEO, VIDEO_OUT, remux, source_ftyp};
+use super::video::{VIDEO, VIDEO_OUT, copied_ftyp, remux};
 use super::wide_ops::{Op, Ops, Picks};
 use crate::output::{self, Output};
 use crate::registry::{Category, Tool, alias, example};
@@ -381,7 +381,10 @@ fn video_reverse(args: &Args) -> Result<Output> {
                 .context("internal error: more encoded frames than source frames")?;
         }
     }
-    let written = write_movie(&clip, &segments, size, Vec::new(), &video_only, false)?;
+    let mov = path
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("mov"));
+    let written = write_movie(&clip, &segments, size, Vec::new(), &video_only, mov)?;
     drop(parts);
     let audio_temp = Temp::near(&path);
     let with_audio = args.str("audio")? == "reverse"
@@ -394,7 +397,7 @@ fn video_reverse(args: &Args) -> Result<Output> {
             &[&video_only, &audio_temp.0],
             &path,
             &movie,
-            source_ftyp(&movie),
+            copied_ftyp(&movie, &path),
             &tracks,
             &[],
         )?;

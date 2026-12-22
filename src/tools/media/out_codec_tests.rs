@@ -1849,3 +1849,44 @@ fn a_chosen_codec_wins_over_hdr_and_other_tools_stay_h264() {
         assert_eq!(data["video_codec"], "H.264 High", "{tool}: {data}");
     }
 }
+
+#[test]
+fn copies_named_mov_are_quicktime_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tiny-h264-aac.mp4");
+    let sound = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tiny-aac.m4a");
+    let subtitles = dir.path().join("words.srt");
+    std::fs::write(&subtitles, "1\n00:00:00,000 --> 00:00:00,200\nhello\n").unwrap();
+    for (tool, extra) in [
+        ("mute-video", json!({})),
+        ("video-trim", json!({ "start": 0, "end": 0.3 })),
+        ("video-loop", json!({ "count": 2 })),
+        ("video-rotate", json!({ "rotate": "90" })),
+        ("video-speed", json!({ "speed": 2, "audio": "drop" })),
+        ("video-volume", json!({ "volume_db": -6 })),
+        ("video-add-audio", json!({ "audio": sound })),
+        (
+            "video-subtitles",
+            json!({ "subtitles": subtitles, "mode": "track" }),
+        ),
+        ("video-concat", json!({ "input": [input, input] })),
+        ("video-reverse", json!({})),
+        ("video-reverse", json!({ "audio": "drop" })),
+    ] {
+        for (ext, brand) in [("mov", b"qt  "), ("mp4", b"isom")] {
+            let output = dir.path().join(format!("{tool}.{ext}"));
+            let mut args = json!({ "input": input, "output": output, "overwrite": true });
+            args.as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            run(tool, args).unwrap_or_else(|error| panic!("{tool} {ext}: {error:#}"));
+            let bytes = std::fs::read(&output).unwrap();
+            assert_eq!(
+                &bytes[4..12],
+                [&b"ftyp"[..], &brand[..]].concat(),
+                "{tool} {ext}"
+            );
+            assert!(!pictures(&output).is_empty(), "{tool} {ext}");
+        }
+    }
+}

@@ -660,7 +660,14 @@ fn report(data: Map<String, Value>) -> Output {
     Output::with(text.trim_end().to_owned(), Value::Object(data))
 }
 
-pub(super) fn source_ftyp(movie: &Movie) -> Vec<u8> {
+pub(super) fn copied_ftyp(movie: &Movie, target: &Path) -> Vec<u8> {
+    let quicktime = |ftyp: &Vec<u8>| ftyp.get(8..12) == Some(b"qt  ".as_slice());
+    let mov = target
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("mov"));
+    if mov && !movie.ftyp.as_ref().is_some_and(quicktime) {
+        return mp4::ftyp_box(*b"qt  ", &[b"qt  "]);
+    }
     movie
         .ftyp
         .clone()
@@ -751,7 +758,14 @@ fn mute_video(args: &Args) -> Result<Output> {
     }
     let ext = input_ext(&input);
     let path = video_target(args, &input, "muted", &ext, &VIDEO_EXTS)?;
-    remux(&[&input], &path, &movie, source_ftyp(&movie), &kept, &[])?;
+    remux(
+        &[&input],
+        &path,
+        &movie,
+        copied_ftyp(&movie, &path),
+        &kept,
+        &[],
+    )?;
     let removed = movie.tracks.iter().filter(|track| track.is_audio()).count();
     Ok(Output::written(
         &[path],
@@ -952,6 +966,15 @@ fn video_rotate(args: &Args) -> Result<Output> {
     };
     let ext = input_ext(&input);
     let path = video_target(args, &input, "rotated", &ext, &VIDEO_EXTS)?;
+    let ftyp = copied_ftyp(&movie, &path);
+    if movie.ftyp.as_ref().is_some_and(|source| *source != ftyp) {
+        let mut outs: Vec<OutTrack> = movie.tracks.iter().map(OutTrack::from_track).collect();
+        for out in &mut outs {
+            set_matrix(out, &matrices);
+        }
+        remux(&[&input], &path, &movie, ftyp, &outs, &[])?;
+        return Ok(Output::written(&[path], data));
+    }
     let mut patches = Vec::new();
     for track in &videos {
         let tkhd = track
@@ -1351,7 +1374,7 @@ fn video_trim(args: &Args) -> Result<Output> {
         &[&input],
         &path,
         &movie,
-        source_ftyp(&movie),
+        copied_ftyp(&movie, &path),
         &cut.tracks,
         &[],
     )?;
@@ -1880,11 +1903,7 @@ fn video_speed(args: &Args) -> Result<Output> {
     }
     let allowed: &[&str] = if ext == "mov" { &["mov"] } else { &VIDEO_EXTS };
     let path = video_target(args, &input, "speed", &ext, allowed)?;
-    let ftyp = if ext == "mov" {
-        mp4::ftyp_box(*b"qt  ", &[b"qt  "])
-    } else {
-        source_ftyp(&movie)
-    };
+    let ftyp = copied_ftyp(&movie, &path);
     let mut sources: Vec<&[u8]> = vec![&[]; tracks.len()];
     if let Some(last) = sources.last_mut() {
         *last = &generated;
@@ -2012,11 +2031,7 @@ fn speed_reencoded(
         None if has_audio => "removed",
         None => "none",
     };
-    let ftyp = if mov {
-        mp4::ftyp_box(*b"qt  ", &[b"qt  "])
-    } else {
-        source_ftyp(&video)
-    };
+    let ftyp = copied_ftyp(&video, &path);
     let mut sources: Vec<&[u8]> = vec![&[]; tracks.len()];
     if let Some(last) = sources.last_mut().filter(|_| !generated.is_empty()) {
         *last = &generated;
@@ -2410,7 +2425,7 @@ pub(super) fn join(inputs: &[PathBuf], movies: &[Movie], path: &Path) -> Result<
         }
     }
     let sources: Vec<&Path> = inputs.iter().map(PathBuf::as_path).collect();
-    remux(&sources, path, base, source_ftyp(base), &outs, &[])?;
+    remux(&sources, path, base, copied_ftyp(base, path), &outs, &[])?;
     let total = outs
         .iter()
         .map(|track| {

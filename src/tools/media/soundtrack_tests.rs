@@ -350,7 +350,7 @@ fn normalizing_sound_too_quiet_to_measure_keeps_its_level() {
 }
 
 pub(crate) fn short_sound_clip(dir: &Path, seconds: f64) -> PathBuf {
-    use super::super::video::{open_movie, remux, source_ftyp};
+    use super::super::video::{copied_ftyp, open_movie, remux};
     use super::{aac_track, next_id, picture_tracks};
     let clip = video(dir);
     let sound = dir.join("short-sound.m4a");
@@ -363,7 +363,7 @@ pub(crate) fn short_sound_clip(dir: &Path, seconds: f64) -> PathBuf {
         &[&clip, &sound],
         &path,
         &movie,
-        source_ftyp(&movie),
+        copied_ftyp(&movie, &path),
         &tracks,
         &[],
     )
