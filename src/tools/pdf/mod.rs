@@ -21,7 +21,9 @@ mod layout;
 mod locate;
 mod navigate;
 mod ops;
+mod readings;
 mod redact;
+mod redact_check;
 pub mod render;
 mod secure;
 mod stamp;
@@ -592,7 +594,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "pdf-redact",
             Category::Pdf,
-            "Truly redact a PDF: find words, patterns or areas, burn black boxes into a raster of each affected page so nothing underneath survives, and strip metadata, attachments and matching form fields",
+            "Truly redact a PDF: find words, patterns or areas, burn black boxes into a raster of each affected page so nothing underneath survives, strip metadata, attachments and matching form fields, and check the finished file separately before writing it",
             params![
                 INPUT,
                 list("terms", "Words or phrases to redact").len(1, 1000).item_len(500).optional(),
@@ -606,6 +608,7 @@ pub fn tools() -> Vec<Tool> {
                 short("color", "Box color as hex, like #000000").len(3, 7).default("#000000"),
                 float("padding", "Extra margin around each match in points", 0.0, 20.0).default("1"),
                 flag("dry_run", "Only report what would be redacted; write nothing"),
+                flag("allow_unverified", "Write the file even if the final check finds a leftover or cannot read part of it; it is reported with verified: false"),
                 PASSWORD,
                 OUT_PDF,
             ],

@@ -188,7 +188,7 @@ pub(super) fn percent_encode(text: &str, safe: &str, plus_spaces: bool) -> Strin
     out
 }
 
-pub(super) fn percent_decode(text: &str, plus_as_space: bool) -> Vec<u8> {
+pub(in crate::tools) fn percent_decode(text: &str, plus_as_space: bool) -> Vec<u8> {
     let bytes = text.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut index = 0;

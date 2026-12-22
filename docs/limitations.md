@@ -81,6 +81,14 @@ Decoding uses Symphonia with pure-Rust decoders for Opus, AC-3 and E-AC-3, DTS, 
 - `pdf-to-text`, `pdf-to-html` and `pdf-word-count` extract the text that is stored in the PDF. There is no OCR, so a scanned PDF made of page images yields no text.
 - `pdf-to-html` converts text into headings and paragraphs. It does not keep the page layout, images or styling.
 - Password-protected PDFs need their password: pass `--password` where the tool has it, or run `pdf-unlock` first. `pdf-unlock` removes protection only from a PDF you can open; it does not crack passwords.
+- `pdf-redact` reads the finished file again with separate code before writing it. If it still finds a term, or meets text or data it cannot read, it writes nothing and says why. `--allow-unverified` writes the file anyway and reports `verified: false`. If nothing matches, it stops with an error and writes no file. `verified: true` means only that the check found none of your terms, patterns or uncovered boxes. It is not a guarantee. The check cannot see:
+  - words inside pictures and scans, or letters drawn as shapes. Cover those with `--areas`; `pages_with_pictures` lists the pages to look at.
+  - text whose font gives a wrong letter for its shape, so the stored text differs from what you see.
+  - other spellings, misspellings, initials or nicknames. Only the terms you give are looked for.
+  - patterns such as `emails` that are split over two lines. Terms are found when they continue on the next line, column or page.
+  - with `--areas`, copies of the covered words elsewhere, such as in bookmarks, comments or on other pages. Give the words as `--terms` too.
+  - pages left out with `--pages`. They keep their text.
+- `pdf-redact` prefers an extra match to a missed one: `Al Len` also matches `Allen`. Preview with `--dry-run`.
 - `pdf-compress` with `--level lossless` leaves images untouched, so a PDF made of photos may barely shrink. `balanced` and `strong` downsample and recompress photos, which loses detail.
 - Rendering (`pdf-to-image`, `pdf-screenshot`, the pixel mode of `pdf-compare`) uses a pure-Rust renderer. Most documents render faithfully, but complex PDFs can differ from Acrobat or a browser.
 

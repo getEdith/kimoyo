@@ -22,7 +22,7 @@ pub(super) mod snippets;
 mod testkeys;
 mod time;
 mod versions;
-mod web;
+pub(super) mod web;
 
 pub fn tools() -> Vec<Tool> {
     let mut tools = Vec::new();

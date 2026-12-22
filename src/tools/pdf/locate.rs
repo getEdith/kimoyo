@@ -19,13 +19,13 @@ const DESCENT: f64 = 0.24;
 
 pub type Quad = [(f64, f64); 4];
 
-struct Piece {
-    x: f64,
-    y: f64,
-    size: f64,
-    advance: f64,
-    angle: i32,
-    text: String,
+pub(super) struct Piece {
+    pub(super) x: f64,
+    pub(super) y: f64,
+    pub(super) size: f64,
+    pub(super) advance: f64,
+    pub(super) angle: i32,
+    pub(super) text: String,
 }
 
 #[derive(Default)]
@@ -76,9 +76,9 @@ impl<'a> Device<'a> for Collector {
 
 pub struct PageText {
     pub text: String,
-    owners: Vec<Option<usize>>,
-    pieces: Vec<Piece>,
-    line_of: Vec<usize>,
+    pub(super) owners: Vec<Option<usize>>,
+    pub(super) pieces: Vec<Piece>,
+    pub(super) line_of: Vec<usize>,
     to_user: Affine,
 }
 
@@ -240,7 +240,7 @@ impl PageText {
         hits
     }
 
-    fn quad(&self, members: &[usize]) -> Option<Quad> {
+    pub(super) fn quad(&self, members: &[usize]) -> Option<Quad> {
         let first = self.pieces.get(*members.first()?)?;
         let (mut x0, mut y0, mut x1, mut y1) = (
             f64::INFINITY,

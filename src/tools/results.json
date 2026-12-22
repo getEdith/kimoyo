@@ -6341,10 +6341,19 @@
     "matches": [
       "number"
     ],
+    "not_found": [
+      "array"
+    ],
     "pages": [
       "array"
     ],
     "pages_redacted": [
+      "array"
+    ],
+    "pages_with_pictures": [
+      "array"
+    ],
+    "problems": [
       "array"
     ],
     "removed": [
