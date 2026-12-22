@@ -6353,9 +6353,6 @@
     "pages_redacted": [
       "array"
     ],
-    "pages_with_pictures": [
-      "array"
-    ],
     "problems": [
       "array"
     ],
@@ -6365,8 +6362,12 @@
     "results": [
       "array"
     ],
-    "verified": [
-      "boolean"
+    "review_pages": [
+      "array"
+    ],
+    "text_verified": [
+      "boolean",
+      "null"
     ]
   },
   "pdf-remove-metadata": {

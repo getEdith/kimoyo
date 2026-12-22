@@ -1,15 +1,19 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use anyhow::{Context, Result};
-use hayro::hayro_interpret::hayro_cmap::BfString;
+use hayro::hayro_interpret::hayro_cmap::{BfString, WritingMode};
 use hayro::hayro_interpret::util::TransformExt;
 use hayro::hayro_interpret::{
     BlendMode, ClipPath, Context as Interpreter, Device, DrawMode, DrawProps, Image,
     ImageDrawProps, InterpreterCache, InterpreterSettings, SoftMask, font::Glyph, font::GlyphId,
     font::GlyphRun, interpret_page,
 };
+use hayro::hayro_syntax::Pdf;
 use hayro::hayro_syntax::page::Page;
-use hayro::kurbo::{BezPath, Point, Rect};
+use hayro::kurbo::{Affine, BezPath, Point, Rect, Stroke};
+use hayro::vello_cpu::color::palette::css::BLACK;
+use hayro::vello_cpu::{Pixmap, RasterizerSettings, RenderContext, Resources};
+use image::{GrayImage, Luma, RgbaImage};
 use lopdf::content::Content;
 use lopdf::{Dictionary, Document, Object, ObjectId, Stream, dictionary};
 use regex::Regex;
@@ -18,6 +22,7 @@ use unicode_normalization::char::is_combining_mark;
 
 use super::common::{page_ids, resolve};
 use super::draw::{Rgb, inherited};
+use super::ink::ink;
 use super::render::{Renderer, open_pdf_bytes};
 
 const NEAR: f64 = 0.18;
@@ -25,6 +30,8 @@ const STILL_STORED: &str = "is still stored in";
 const UNKNOWN: char = '\u{fffd}';
 const BLANK: char = '\u{fdd0}';
 const MOST_LETTERS_IN_ONE: u8 = 3;
+const FAINT: u8 = 64;
+const FEWEST_LOOSE_LETTERS: usize = 5;
 
 pub struct Literal {
     pub text: String,
@@ -36,6 +43,7 @@ pub enum Wanted<'a> {
     Literal(&'a Literal),
     Pattern {
         regex: &'a Regex,
+        folded: Option<&'a Regex>,
         min_digits: usize,
         custom: bool,
     },
@@ -47,13 +55,11 @@ pub struct Term<'a> {
 }
 
 pub struct Covered<'a> {
-    pub boxes: &'a [(u32, [f64; 4])],
+    pub before: &'a Pdf,
+    pub pages: &'a [u32],
+    pub boxes: &'a [(u32, Rect)],
     pub color: Rgb,
-}
-
-pub struct Report {
-    pub problems: Vec<String>,
-    pub pages_with_pictures: Vec<u32>,
+    pub scale: f64,
 }
 
 pub fn check(
@@ -62,7 +68,7 @@ pub fn check(
     selected: &[bool],
     covered: &Covered<'_>,
     label: &str,
-) -> Result<Report> {
+) -> Result<Vec<String>> {
     let doc = Document::load_mem(bytes).context("the redacted PDF could not be read back")?;
     let mut problems = BTreeSet::new();
     if bytes.windows(9).filter(|w| w == b"startxref").count() > 1 {
@@ -73,19 +79,27 @@ pub fn check(
     check_objects(&doc, terms, &outside, &homes, &mut problems);
     let pdf = open_pdf_bytes(all_layers(&doc)?, None, label)?;
     let mut sheets = Vec::new();
-    let mut pictures = Vec::new();
     for (index, page) in pdf.pages().iter().enumerate() {
-        let number = index as u32 + 1;
         let wanted = selected.get(index).copied().unwrap_or(false);
         let sheet = if wanted {
             Sheet::read(page)
         } else {
             Sheet::default()
         };
-        if sheet.pictures && !covered.boxes.iter().any(|(on, _)| *on == number) {
-            pictures.push(number);
-        }
         sheets.push(sheet);
+    }
+    let finished = open_pdf_bytes(bytes.to_vec(), None, label)?;
+    for number in covered.pages {
+        let index = *number as usize - 1;
+        let (Some(before), Some(after), Some(sheet)) = (
+            covered.before.pages().get(index),
+            finished.pages().get(index),
+            sheets.get_mut(index),
+        ) else {
+            problems.insert(format!("page {number} is missing from the redacted PDF"));
+            continue;
+        };
+        *sheet = still_visible(before, after, *number, covered, &mut problems)?;
     }
     let place = |index: usize| format!("page {}", index + 1);
     check_sheets(&sheets, terms, &place, &mut problems);
@@ -100,23 +114,175 @@ pub fn check(
             check_sheets(&[Sheet::read(page)], terms, &place, &mut problems);
         }
     }
-    let finished = open_pdf_bytes(bytes.to_vec(), None, label)?;
     check_boxes(&finished, covered, &mut problems)?;
-    Ok(Report {
-        problems: problems.into_iter().collect(),
-        pages_with_pictures: pictures,
-    })
+    Ok(problems.into_iter().collect())
 }
 
-fn check_boxes(
-    pdf: &hayro::hayro_syntax::Pdf,
+fn still_visible(
+    before: &Page<'_>,
+    after: &Page<'_>,
+    number: u32,
     covered: &Covered<'_>,
     problems: &mut BTreeSet<String>,
-) -> Result<()> {
-    let color = covered.color.map(|part| (part * 255.0).round() as i32);
+) -> Result<Sheet> {
+    let boxes: Vec<Rect> = covered
+        .boxes
+        .iter()
+        .filter(|(page, _)| *page == number)
+        .map(|(_, area)| area.inflate(0.01, 0.01))
+        .collect();
+    let (under, open): (Vec<Atom>, Vec<Atom>) =
+        Sheet::read(before).atoms.into_iter().partition(|atom| {
+            boxes.iter().any(|area| {
+                atom.ink.map_or_else(
+                    || area.contains(atom.middle()),
+                    |ink| area.contains_rect(ink.inflate(1.0, 1.0)),
+                )
+            })
+        });
+    if !under.is_empty() {
+        let letters: HashSet<usize> = under.iter().map(|atom| atom.glyph).collect();
+        let (across, down) = Renderer::check(after, covered.scale)?;
+        let (width, height) = after.render_dimensions();
+        let exact = Affine::scale_non_uniform(
+            f64::from(across) / f64::from(width),
+            f64::from(down) / f64::from(height),
+        ) * after.initial_transform(true).to_kurbo();
+        let image = Renderer::new().region(after, across, down, exact)?;
+        let mask = Letters::mask(before, letters, covered.scale, &image);
+        if shows(&image, &mask, covered.color) {
+            problems.insert(format!(
+                "page {number} has a matched word that is not fully covered"
+            ));
+        }
+    }
+    Ok(Sheet::arranged(open))
+}
+
+fn is_color(pixel: [u8; 4], color: Rgb) -> bool {
+    (0..3).all(|part| (f32::from(pixel[part]) - color[part] * 255.0).abs() <= 48.0)
+}
+
+fn shows(image: &RgbaImage, mask: &GrayImage, color: Rgb) -> bool {
+    let (width, height) = image.dimensions();
+    mask.enumerate_pixels()
+        .filter(|(_, _, pixel)| pixel.0[0] > FAINT)
+        .any(|(x, y, _)| {
+            (x.saturating_sub(1)..=(x + 1).min(width - 1)).any(|x| {
+                (y.saturating_sub(1)..=(y + 1).min(height - 1))
+                    .any(|y| !is_color(image.get_pixel(x, y).0, color))
+            })
+        })
+}
+
+struct Letters {
+    context: RenderContext,
+    wanted: HashSet<usize>,
+    count: usize,
+    inside: bool,
+}
+
+impl Letters {
+    fn mask(before: &Page<'_>, wanted: HashSet<usize>, scale: f64, size: &RgbaImage) -> GrayImage {
+        let (width, height) = (size.width() as u16, size.height() as u16);
+        let mut context = RenderContext::new(width, height);
+        context.set_paint(BLACK);
+        let cache = InterpreterCache::new();
+        let area = Rect::new(0.0, 0.0, f64::from(width), f64::from(height));
+        let mut interpreter = Interpreter::new(
+            Affine::scale(scale) * before.initial_transform(true).to_kurbo(),
+            area,
+            &cache,
+            before.xref(),
+            InterpreterSettings::default(),
+        );
+        let mut letters = Self {
+            context,
+            wanted,
+            count: 0,
+            inside: false,
+        };
+        interpret_page(before, &mut interpreter, &mut letters);
+        letters.context.flush();
+        let mut pixels = Pixmap::new(width, height);
+        letters.context.render_with(
+            &mut pixels,
+            &mut Resources::default(),
+            RasterizerSettings::default(),
+        );
+        let alpha = pixels.data_as_u8_slice().as_chunks::<4>().0;
+        GrayImage::from_fn(size.width(), size.height(), |x, y| {
+            Luma([alpha[(y * size.width() + x) as usize][3]])
+        })
+    }
+
+    fn letter<'a>(
+        &mut self,
+        glyph: &Glyph<'a>,
+        placed: Affine,
+        props: &DrawProps<'a>,
+        mode: &DrawMode,
+    ) {
+        match glyph {
+            Glyph::Outline(outline) => {
+                self.draw_path(&(placed * outline.outline()), props.clone(), mode);
+            }
+            Glyph::Type3(glyph) => glyph.interpret(self, props.transform, placed, &props.paint),
+        }
+    }
+}
+
+impl<'a> Device<'a> for Letters {
+    fn draw_path(&mut self, path: &BezPath, props: DrawProps<'a>, mode: &DrawMode) {
+        if !self.inside {
+            return;
+        }
+        self.context.set_transform(props.transform);
+        self.context.fill_path(path);
+        if let DrawMode::Stroke(line) | DrawMode::FillAndStroke(_, line) = mode {
+            self.context.set_stroke(
+                Stroke::new(f64::from(line.line_width))
+                    .with_caps(line.line_cap)
+                    .with_join(line.line_join)
+                    .with_miter_limit(f64::from(line.miter_limit)),
+            );
+            self.context.stroke_path(path);
+        }
+    }
+    fn push_clip_path(&mut self, _: &ClipPath) {}
+    fn push_transparency_group(&mut self, _: f32, _: Option<SoftMask<'a>>, _: BlendMode) {}
+    fn draw_glyph_run(&mut self, run: &GlyphRun<'_, 'a>, props: DrawProps<'a>, mode: &DrawMode) {
+        let nested = self.inside;
+        for glyph in run.glyphs() {
+            if !nested {
+                self.inside = self.wanted.contains(&self.count);
+                self.count += 1;
+            }
+            if self.inside {
+                self.letter(glyph, glyph.transform(), &props, mode);
+            }
+        }
+        self.inside = nested;
+    }
+    fn draw_image(&mut self, image: Image<'a, '_>, props: ImageDrawProps<'a>) {
+        if self.inside {
+            self.context.set_transform(props.transform);
+            self.context.fill_rect(&Rect::new(
+                0.0,
+                0.0,
+                f64::from(image.width()),
+                f64::from(image.height()),
+            ));
+        }
+    }
+    fn pop_clip(&mut self) {}
+    fn pop_transparency_group(&mut self) {}
+}
+
+fn check_boxes(pdf: &Pdf, covered: &Covered<'_>, problems: &mut BTreeSet<String>) -> Result<()> {
     let renderer = Renderer::new();
     let mut current: Option<(u32, image::RgbaImage)> = None;
-    for (number, [x, y, w, h]) in covered.boxes {
+    for (number, area) in covered.boxes {
         if current.as_ref().is_none_or(|(page, _)| page != number) {
             let page = pdf
                 .pages()
@@ -127,16 +293,14 @@ fn check_boxes(
         let Some((_, image)) = &current else {
             continue;
         };
-        let span = |from: f64, length: f64, limit: u32| {
+        let span = |from: f64, to: f64, limit: u32| {
             let start = (from + 1.0).ceil().clamp(0.0, f64::from(limit)) as u32;
-            let end = (from + length - 1.0).floor().clamp(0.0, f64::from(limit)) as u32;
+            let end = (to - 1.0).floor().clamp(0.0, f64::from(limit)) as u32;
             start..end
         };
-        let bare = span(*y, *h, image.height()).any(|row| {
-            span(*x, *w, image.width()).any(|column| {
-                let pixel = image.get_pixel(column, row).0;
-                (0..3).any(|part| (i32::from(pixel[part]) - color[part]).abs() > 48)
-            })
+        let bare = span(area.y0, area.y1, image.height()).any(|row| {
+            span(area.x0, area.x1, image.width())
+                .any(|column| !is_color(image.get_pixel(column, row).0, covered.color))
         });
         if bare {
             problems.insert(format!("page {number} has a box that is not fully covered"));
@@ -303,8 +467,32 @@ pub fn drawings_as_pages(doc: &Document, ids: &[ObjectId]) -> Result<Vec<u8>> {
 
 fn plain(text: &str) -> Vec<char> {
     text.nfkd()
-        .filter(|c| !is_combining_mark(*c) && *c != '\u{ad}')
+        .filter(|c| !is_combining_mark(*c) && !unseen(*c) && !lone_accent(*c))
+        .map(alike)
         .collect()
+}
+
+fn unseen(c: char) -> bool {
+    matches!(u32::from(c), 0xAD | 0x200B..=0x200D | 0x2060 | 0xFEFF)
+}
+
+fn lone_accent(c: char) -> bool {
+    matches!(u32::from(c), 0x2C6 | 0x2C7 | 0x2C9)
+}
+
+fn alike(c: char) -> char {
+    match u32::from(c) {
+        0x60 | 0x2B9 | 0x2BB..=0x2BD | 0x2018 | 0x2019 | 0x201B | 0x2032 => '\'',
+        0x201C | 0x201D | 0x201F => '"',
+        0x2010..=0x2015 | 0x2043 | 0x2212 => '-',
+        0x131 => 'i',
+        0x237 => 'j',
+        _ => c,
+    }
+}
+
+fn mark(c: char) -> bool {
+    matches!(c, '\'' | '"' | '-' | '^' | '~' | '\u{ad}')
 }
 
 fn same(a: char, b: char, case_sensitive: bool) -> bool {
@@ -392,11 +580,22 @@ fn matched(text: &str, wanted: &Wanted<'_>) -> bool {
     match wanted {
         Wanted::Literal(literal) => stored(&plain(text), literal),
         Wanted::Pattern {
-            regex, min_digits, ..
-        } => regex.find_iter(text).any(|found| {
-            let digits = found.as_str().chars().filter(char::is_ascii_digit).count();
-            !found.as_str().trim().is_empty() && digits >= *min_digits
-        }),
+            regex,
+            folded,
+            min_digits,
+            ..
+        } => {
+            let common: String = plain(text).into_iter().collect();
+            [text, &common].into_iter().any(|text| {
+                std::iter::once(*regex)
+                    .chain(*folded)
+                    .flat_map(|regex| regex.find_iter(text))
+                    .any(|found| {
+                        let digits = found.as_str().chars().filter(char::is_ascii_digit).count();
+                        !found.as_str().trim().is_empty() && digits >= *min_digits
+                    })
+            })
+        }
     }
 }
 
@@ -615,18 +814,40 @@ fn check_objects(
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum Typeface {
+    Known(u128),
+    Unnamed(usize),
+}
+
 #[derive(Clone)]
 struct Atom {
     c: char,
     sure: bool,
+    font: Typeface,
     x: f64,
     y: f64,
     width: f64,
     size: f64,
     angle: i32,
+    glyph: usize,
+    ink: Option<Rect>,
 }
 
 impl Atom {
+    fn middle(&self) -> Point {
+        let (sin, cos) = f64::from(self.angle).to_radians().sin_cos();
+        let (x, y) = (self.x + 0.5 * self.width, self.y - 0.3 * self.size);
+        Point::new(x * cos - y * sin, x * sin + y * cos)
+    }
+
+    fn source(&self, sheet: usize) -> (usize, Typeface) {
+        match self.font {
+            Typeface::Known(_) => (0, self.font),
+            Typeface::Unnamed(_) => (sheet, self.font),
+        }
+    }
+
     fn end(&self) -> f64 {
         self.x + self.width
     }
@@ -637,6 +858,13 @@ fn meaningless(c: char) -> bool {
         || c.is_whitespace()
         || c == UNKNOWN
         || matches!(c, '\u{200b}'..='\u{200f}' | '\u{2060}' | '\u{feff}')
+}
+
+fn replaced(glyph: &Glyph<'_>) -> bool {
+    match glyph {
+        Glyph::Outline(outline) => outline.font_data().is_none(),
+        Glyph::Type3(_) => false,
+    }
 }
 
 fn draws_nothing(glyph: &Glyph<'_>) -> bool {
@@ -659,17 +887,32 @@ fn symbol(c: char) -> char {
 
 #[derive(Default)]
 struct Sheet {
+    runs: usize,
+    glyphs: usize,
     atoms: Vec<Atom>,
     order: Vec<usize>,
-    pictures: bool,
 }
 
 impl<'a> Device<'a> for Sheet {
     fn draw_path(&mut self, _: &BezPath, _: DrawProps<'a>, _: &DrawMode) {}
     fn push_clip_path(&mut self, _: &ClipPath) {}
     fn push_transparency_group(&mut self, _: f32, _: Option<SoftMask<'a>>, _: BlendMode) {}
-    fn draw_glyph_run(&mut self, run: &GlyphRun<'_, 'a>, props: DrawProps<'a>, _: &DrawMode) {
+    fn draw_glyph_run(&mut self, run: &GlyphRun<'_, 'a>, props: DrawProps<'a>, mode: &DrawMode) {
+        self.runs += 1;
+        let font = run
+            .glyphs()
+            .first()
+            .and_then(|glyph| match &**glyph {
+                Glyph::Outline(outline) => outline.font_data(),
+                Glyph::Type3(_) => None,
+            })
+            .map_or(Typeface::Unnamed(self.runs), |data| {
+                Typeface::Known(data.cache_key)
+            });
+        let downward = run.writing_mode() == WritingMode::Vertical;
         for glyph in run.glyphs() {
+            let number = self.glyphs;
+            self.glyphs += 1;
             let text = match glyph.as_unicode() {
                 Some(BfString::Char(c)) => c.to_string(),
                 Some(BfString::String(text)) => text,
@@ -686,13 +929,19 @@ impl<'a> Device<'a> for Sheet {
                 (false, true) => BLANK.to_string(),
                 (false, false) => UNKNOWN.to_string(),
             };
+            let after_digit = self
+                .atoms
+                .last()
+                .is_some_and(|atom| atom.c.is_ascii_digit());
             let letters: Vec<(char, bool)> = text
                 .nfkd()
-                .filter(|c| !is_combining_mark(*c) && !c.is_whitespace())
+                .filter(|c| !is_combining_mark(*c) && !c.is_whitespace() && !lone_accent(*c))
+                .map(alike)
                 .map(|c| match c {
+                    '\u{ad}' if after_digit => ('-', true),
                     BLANK => (BLANK, false),
                     c if symbol(c) != c => (symbol(c), false),
-                    '\u{e000}'..='\u{f8ff}' => (UNKNOWN, false),
+                    '\u{e000}'..='\u{f8ff}' | '\u{f0000}'..='\u{10ffff}' => (UNKNOWN, false),
                     c if meaningless(c) => (UNKNOWN, false),
                     c => (c, true),
                 })
@@ -707,32 +956,57 @@ impl<'a> Device<'a> for Sheet {
                 Glyph::Type3(glyph) => glyph.advance_width(),
             }
             .map_or(500.0, f64::from);
-            let along = matrix * Point::new(advance, 0.0) - origin;
-            let direction = matrix * Point::new(1000.0, 0.0) - origin;
             let up = matrix * Point::new(0.0, 1000.0) - origin;
+            let mut along = matrix * Point::new(advance, 0.0) - origin;
+            let mut direction = matrix * Point::new(1000.0, 0.0) - origin;
+            if downward {
+                (along, direction) = (-up, -up);
+            }
+            let ink = ink(glyph, glyph.transform(), &props, mode, Affine::IDENTITY);
+            let mut size = up.hypot().max(0.1);
+            if matches!(&**glyph, Glyph::Type3(_)) {
+                let drawn = ink.map_or(0.0, |ink| ink.width().max(ink.height()));
+                let likely = drawn.max(1.5 * along.hypot());
+                if likely > 1.5 * size {
+                    size = likely;
+                }
+            }
             let angle = direction.y.atan2(direction.x).to_degrees().round() as i32;
             let (sin, cos) = f64::from(angle).to_radians().sin_cos();
-            let width = along.hypot() / letters.len() as f64;
             let (x, y) = (
                 origin.x * cos + origin.y * sin,
                 origin.y * cos - origin.x * sin,
             );
+            let mut reach = along.hypot();
+            let ratio = direction.hypot() / up.hypot();
+            if !downward && replaced(glyph) && (ratio - 1.0).abs() > 0.01 {
+                let upright = Affine::rotate(-f64::from(angle).to_radians());
+                let right = ink.map_or(0.0, |ink| upright.transform_rect_bbox(ink).x1 - x);
+                let plain = advance / 1000.0 * up.hypot();
+                reach = if ratio > 1.0 {
+                    plain.max(right)
+                } else {
+                    reach.max(right.min(plain))
+                };
+            }
+            let width = reach / letters.len() as f64;
             for (index, (c, sure)) in letters.into_iter().enumerate() {
                 self.atoms.push(Atom {
                     c,
                     sure,
+                    font,
                     x: x + width * index as f64,
                     y,
                     width,
-                    size: up.hypot().max(0.1),
+                    size,
                     angle: angle.rem_euclid(360),
+                    glyph: number,
+                    ink,
                 });
             }
         }
     }
-    fn draw_image(&mut self, _: Image<'a, '_>, _: ImageDrawProps<'a>) {
-        self.pictures = true;
-    }
+    fn draw_image(&mut self, _: Image<'a, '_>, _: ImageDrawProps<'a>) {}
     fn pop_clip(&mut self) {}
     fn pop_transparency_group(&mut self) {}
 }
@@ -750,25 +1024,26 @@ impl Sheet {
         );
         let mut sheet = Self::default();
         interpret_page(page, &mut context, &mut sheet);
-        Self::arranged(sheet.atoms, sheet.pictures)
+        Self::arranged(sheet.atoms)
     }
 
-    fn arranged(atoms: Vec<Atom>, pictures: bool) -> Self {
+    fn arranged(atoms: Vec<Atom>) -> Self {
         let mut order: Vec<usize> = (0..atoms.len()).collect();
         order.sort_by(|a, b| {
             let (a, b) = (&atoms[*a], &atoms[*b]);
             a.angle.cmp(&b.angle).then(a.y.total_cmp(&b.y))
         });
         Self {
+            runs: 0,
+            glyphs: 0,
             atoms,
             order,
-            pictures,
         }
     }
 
     fn seen_only(&self) -> Self {
         let atoms = self.atoms.iter().filter(|atom| atom.c != BLANK);
-        Self::arranged(atoms.cloned().collect(), self.pictures)
+        Self::arranged(atoms.cloned().collect())
     }
 
     fn level(&self, at: usize) -> impl Iterator<Item = usize> + '_ {
@@ -855,6 +1130,80 @@ impl Sheet {
         text
     }
 
+    fn spells_loosely(&self, literal: &Literal) -> bool {
+        let wanted: Vec<char> = steps(literal)
+            .into_iter()
+            .filter_map(|step| match step {
+                Step::Letter(c) => Some(c),
+                Step::Break => None,
+            })
+            .filter(|c| !mark(*c))
+            .collect();
+        let edges = literal.whole_word || wanted.len() < FEWEST_LOOSE_LETTERS;
+        let as_drawn: Vec<usize> = (0..self.atoms.len()).collect();
+        let letters = |mut order: Vec<usize>| {
+            order.retain(|index| !mark(self.atoms[*index].c));
+            order
+        };
+        wanted.len() > 1
+            && [letters(as_drawn), letters(self.as_read())]
+                .iter()
+                .any(|order| {
+                    order.windows(wanted.len()).enumerate().any(|(at, group)| {
+                        let spelled = group.iter().zip(&wanted).all(|(index, c)| {
+                            same(self.atoms[*index].c, *c, literal.case_sensitive)
+                        });
+                        let clear = |next: Option<usize>| {
+                            next.is_none_or(|next| {
+                                next == 0 || self.parted(order[next - 1], order[next])
+                            })
+                        };
+                        let end = at + group.len();
+                        spelled
+                            && (!edges
+                                || (clear(Some(at)) && clear((end < order.len()).then_some(end))))
+                    })
+                })
+    }
+
+    fn as_read(&self) -> Vec<usize> {
+        let mut lines: Vec<Vec<usize>> = Vec::new();
+        for at in &self.order {
+            let atom = &self.atoms[*at];
+            let joins = lines
+                .last()
+                .and_then(|line| line.first())
+                .map(|first| &self.atoms[*first])
+                .is_some_and(|first| {
+                    first.angle == atom.angle
+                        && atom.y - first.y <= 0.45 * first.size.max(atom.size)
+                });
+            match lines.last_mut() {
+                Some(line) if joins => line.push(*at),
+                _ => lines.push(vec![*at]),
+            }
+        }
+        for line in &mut lines {
+            line.sort_by(|a, b| self.atoms[*a].x.total_cmp(&self.atoms[*b].x));
+        }
+        lines.concat()
+    }
+
+    fn parted(&self, from: usize, to: usize) -> bool {
+        let (before, after) = (&self.atoms[from], &self.atoms[to]);
+        before.angle != after.angle
+            || (before.y - after.y).abs() > 0.45 * before.size
+            || !(-0.5..=NEAR).contains(&self.gap(from, to))
+    }
+
+    fn distrust(&self, index: usize, fonts: &HashSet<(usize, Typeface)>) -> Self {
+        let atoms = self.atoms.iter().cloned().map(|mut atom| {
+            atom.sure &= !fonts.contains(&atom.source(index));
+            atom
+        });
+        Self::arranged(atoms.collect())
+    }
+
     fn unreadable(&self, custom: bool) -> bool {
         (0..self.atoms.len())
             .filter(|at| !self.atoms[*at].sure)
@@ -882,11 +1231,12 @@ impl Sheet {
             return !next.sure;
         }
         let paced = || {
-            self.level(other).any(|third| {
-                third != at
-                    && distance(other, third) > 0.0
-                    && (distance(other, third) - gap).abs() <= 0.15
-            })
+            self.level(other)
+                .filter(|third| *third != at)
+                .map(|third| distance(other, third))
+                .filter(|next| *next >= -0.25)
+                .min_by(f64::total_cmp)
+                .is_some_and(|next| (next - gap).abs() <= 0.15)
         };
         !next.sure || gap <= NEAR || paced()
     }
@@ -1003,7 +1353,8 @@ impl Walk<'_> {
                     .filter(|step| matches!(step, Step::Letter(_)))
                     .count();
                 let loose = letters == 2 && pace.is_some_and(|pace| pace > NEAR);
-                !loose && self.bounded(spot, false)
+                let lone = letters > 1 && usize::from(held) >= letters;
+                !loose && !lone && self.bounded(spot, false)
             }
             Some(Step::Break) => {
                 let Some(Step::Letter(wanted)) = self.steps.get(step + 2).copied() else {
@@ -1078,6 +1429,23 @@ fn check_sheets(
     if terms.is_empty() {
         return;
     }
+    let doubtful: HashSet<(usize, Typeface)> = sheets
+        .iter()
+        .enumerate()
+        .flat_map(|(index, sheet)| {
+            sheet
+                .atoms
+                .iter()
+                .filter(|atom| !atom.sure && atom.c != BLANK)
+                .map(move |atom| atom.source(index))
+        })
+        .collect();
+    let sheets: Vec<Sheet> = sheets
+        .iter()
+        .enumerate()
+        .map(|(index, sheet)| sheet.distrust(index, &doubtful))
+        .collect();
+    let sheets = sheets.as_slice();
     let undecided = |index: usize| format!("{} has text that cannot be decoded", place(index));
     let custom = terms
         .iter()
@@ -1133,6 +1501,18 @@ fn check_sheets(
                 for index in unsure.into_iter().filter(|index| !found.contains(index)) {
                     problems.insert(undecided(index));
                 }
+                for (index, _) in sheets
+                    .iter()
+                    .enumerate()
+                    .filter(|(index, _)| !found.contains(index))
+                    .filter(|(_, sheet)| sheet.spells_loosely(literal))
+                {
+                    problems.insert(format!(
+                        "look at {}: it has the letters of {} in order with gaps or marks between them; if that is the term, cover it with `areas`, and only if it is not, pass `allow_unverified`",
+                        place(index),
+                        term.label
+                    ));
+                }
             }
             Wanted::Pattern { .. } => {
                 for (index, sheet) in sheets.iter().enumerate() {
@@ -1155,8 +1535,8 @@ fn check_sheets(
 #[cfg(test)]
 mod tests {
     use super::{
-        Atom, BLANK, Literal, Outline, Sheet, Step, Term, UNKNOWN, Wanted, check_sheets, plain,
-        steps, stored,
+        Atom, BLANK, Literal, Outline, Sheet, Step, Term, Typeface, UNKNOWN, Wanted, check_sheets,
+        plain, steps, stored,
     };
 
     fn sheet(lines: &[(f64, f64, f64, &str)]) -> Sheet {
@@ -1167,11 +1547,14 @@ mod tests {
                     sheet.atoms.push(Atom {
                         c,
                         sure: c != UNKNOWN && c != BLANK,
+                        font: Typeface::Unnamed(index),
                         x: x + index as f64 * (6.0 + spacing),
                         y: *y,
                         width: 6.0,
                         size: 10.0,
                         angle: 0,
+                        glyph: index,
+                        ink: None,
                     });
                 }
             }
@@ -1191,7 +1574,7 @@ mod tests {
         }
     }
 
-    fn flagged(sheets: &[Sheet], text: &str) -> bool {
+    fn problems(sheets: &[Sheet], text: &str) -> std::collections::BTreeSet<String> {
         let wanted = literal(text);
         let terms = [Term {
             label: "term",
@@ -1199,7 +1582,11 @@ mod tests {
         }];
         let mut problems = std::collections::BTreeSet::new();
         check_sheets(sheets, &terms, &|_| "page".to_owned(), &mut problems);
-        !problems.is_empty()
+        problems
+    }
+
+    fn flagged(sheets: &[Sheet], text: &str) -> bool {
+        !problems(sheets, text).is_empty()
     }
 
     #[test]
@@ -1243,10 +1630,24 @@ mod tests {
             (10.0, 10.0, 0.0, "hi there in dia navy"),
             (10.0, 22.0, 0.0, "Agent X Smith"),
         ])];
-        for term in ["ei", "diana", "agent smith", "smithson"] {
+        for term in ["ei", "agent smith", "smithson"] {
             assert!(!flagged(&page, term), "{term}");
         }
         assert_eq!(Outline::of(&page[0]).starts.len(), 2);
+    }
+
+    #[test]
+    fn letters_that_meet_across_gaps_are_reported_apart_from_matches() {
+        let page = [sheet(&[(10.0, 10.0, 0.0, "hi there in dia navy")])];
+        let found = problems(&page, "diana");
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(
+            found
+                .iter()
+                .all(|problem| problem.contains("it has the letters of")),
+            "{found:?}"
+        );
+        assert!(!flagged(&page, "iana"));
     }
 
     #[test]
@@ -1258,7 +1659,8 @@ mod tests {
             &page("\u{fffd}First \u{fffd} point"),
             "agent smith"
         ));
-        assert!(!flagged(&page("\u{fffd}\u{fffd}\u{fffd}"), "agent"));
+        assert!(!flagged(&page("\u{fffd}"), "bob"));
+        assert!(!flagged(&page("\u{fffd}"), "agent"));
     }
 
     #[test]
@@ -1299,6 +1701,19 @@ mod tests {
     }
 
     #[test]
+    fn a_font_with_unreadable_letters_is_not_trusted_elsewhere() {
+        let mut page = sheet(&[
+            (10.0, 10.0, 0.0, "XXXXXXXXXXX"),
+            (10.0, 60.0, 0.0, "\u{fffd}"),
+        ]);
+        assert!(!flagged(std::slice::from_ref(&page), "agent smith"));
+        for atom in &mut page.atoms {
+            atom.font = Typeface::Known(7);
+        }
+        assert!(flagged(&[page], "agent smith"));
+    }
+
+    #[test]
     fn patterns_stop_at_letters_that_could_belong_to_a_match() {
         let regex = regex::Regex::new(r"\w+@\w+").unwrap();
         let stops = |text: &str, spacing: f64, custom: bool| {
@@ -1306,6 +1721,7 @@ mod tests {
                 label: "pattern",
                 wanted: Wanted::Pattern {
                     regex: &regex,
+                    folded: None,
                     min_digits: 0,
                     custom,
                 },

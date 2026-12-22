@@ -899,7 +899,7 @@
     {
       "name": "pdf-redact",
       "category": "pdf",
-      "summary": "Truly redact a PDF: find words, patterns or areas, burn black boxes into a raster of each affected page so nothing underneath survives, and strip metadata, attachments and matching form fields",
+      "summary": "Truly redact a PDF: find words, patterns or areas, burn black boxes into a raster of each affected page so nothing underneath survives, strip metadata, attachments and matching form fields, and check all text in the finished file separately before writing it; pages with pictures or drawn shapes, which can't be searched, are listed in review_pages",
       "writesFiles": true,
       "terminal": false,
       "device": false,

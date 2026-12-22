@@ -1,6 +1,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ops::Range;
 
+use hayro::kurbo::Rect;
 use unicode_normalization::UnicodeNormalization;
 use unicode_normalization::char::is_combining_mark;
 
@@ -17,11 +18,36 @@ fn symbol(c: char) -> char {
     if known { char::from(low) } else { c }
 }
 
+fn common_form(c: char) -> Option<char> {
+    match c {
+        '\u{ad}'
+        | '\u{200b}'..='\u{200d}'
+        | '\u{2060}'
+        | '\u{feff}'
+        | '\u{2c6}'
+        | '\u{2c7}'
+        | '\u{2c9}' => None,
+        '`'
+        | '\u{2b9}'
+        | '\u{2bb}'..='\u{2bd}'
+        | '\u{2018}'
+        | '\u{2019}'
+        | '\u{201b}'
+        | '\u{2032}' => Some('\''),
+        '\u{201c}' | '\u{201d}' | '\u{201f}' => Some('"'),
+        '\u{2010}'..='\u{2015}' | '\u{2043}' | '\u{2212}' => Some('-'),
+        '\u{131}' => Some('i'),
+        '\u{237}' => Some('j'),
+        _ => Some(c),
+    }
+}
+
 pub fn fold(text: &str) -> String {
     text.chars()
         .map(symbol)
         .nfkd()
-        .filter(|c| !is_combining_mark(*c) && *c != '\u{ad}')
+        .filter(|c| !is_combining_mark(*c))
+        .filter_map(common_form)
         .collect()
 }
 
@@ -80,6 +106,7 @@ impl Reading {
 pub struct Found {
     pub text: String,
     pub quads: Vec<Quad>,
+    pub unmeasured: bool,
     members: HashSet<usize>,
 }
 
@@ -90,6 +117,7 @@ struct Edge {
 
 pub struct Readings<'a> {
     page: &'a PageText,
+    marks: Vec<usize>,
     twins: HashMap<usize, Vec<usize>>,
     variants: Vec<Reading>,
     heads: Vec<Edge>,
@@ -163,7 +191,16 @@ impl<'a> Readings<'a> {
                 })
                 .collect()
         };
+        let marks = (0..pieces.len())
+            .filter(|index| {
+                let piece = &pieces[*index];
+                piece.ink.is_some()
+                    && !piece.text.trim().is_empty()
+                    && folded[*index].trim().is_empty()
+            })
+            .collect();
         Self {
+            marks,
             heads: edges(false),
             tails: edges(true),
             page,
@@ -179,21 +216,48 @@ impl<'a> Readings<'a> {
             let line = reading.lines.get(owner).copied().unwrap_or_default();
             let copies = self.twins.get(owner).into_iter().flatten();
             for index in std::iter::once(owner).chain(copies) {
-                if !self.page.pieces[*index].text.trim().is_empty() && members.insert(*index) {
+                let piece = &self.page.pieces[*index];
+                let drawn = piece.ink.is_some() || !piece.text.trim().is_empty();
+                if drawn && members.insert(*index) {
                     by_line.entry(line).or_default().push(*index);
+                }
+            }
+        }
+        for row in by_line.values_mut() {
+            for mark in &self.marks {
+                let near = row.iter().any(|index| self.touches(*mark, *index));
+                if near && members.insert(*mark) {
+                    row.push(*mark);
                 }
             }
         }
         let quads: Vec<Quad> = by_line
             .into_values()
             .flat_map(|row| self.runs(row))
-            .filter_map(|run| self.page.quad(&run))
+            .filter_map(|run| self.page.cover(&run))
             .collect();
         (!quads.is_empty()).then(|| Found {
             text: reading.text[range].to_owned(),
             quads,
+            unmeasured: members
+                .iter()
+                .any(|index| self.page.pieces[*index].ink.is_none()),
             members,
         })
+    }
+
+    fn touches(&self, mark: usize, letter: usize) -> bool {
+        let (mark, letter) = (&self.page.pieces[mark], &self.page.pieces[letter]);
+        let around = Rect::new(
+            letter.x - 0.2 * letter.size,
+            letter.y - 1.2 * letter.size,
+            letter.x + letter.advance + 0.2 * letter.size,
+            letter.y + 0.4 * letter.size,
+        );
+        mark.angle == letter.angle
+            && mark
+                .ink
+                .is_some_and(|ink| ink.intersect(around).area() > 0.0)
     }
 
     fn runs(&self, mut row: Vec<usize>) -> Vec<Vec<usize>> {
@@ -241,6 +305,7 @@ impl<'a> Readings<'a> {
                             seen.extend(&left.members);
                             left.text = format!("{} {}", left.text, right.text);
                             left.quads.extend(right.quads);
+                            left.unmeasured |= right.unmeasured;
                             all.push(left);
                         }
                     }
@@ -388,7 +453,7 @@ fn assemble(pieces: &[Piece], folded: &[String], rows: &[Vec<usize>]) -> Reading
                         out.push(' ', Some(*index));
                     }
                 } else if c == '\u{ad}' {
-                    if at + 1 == row.len() {
+                    if at + 1 == row.len() || out.text.ends_with(|c: char| c.is_ascii_digit()) {
                         out.push('-', Some(*index));
                     }
                 } else if !c.is_control() {

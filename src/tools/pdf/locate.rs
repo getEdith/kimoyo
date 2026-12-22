@@ -1,21 +1,25 @@
 use std::collections::BTreeMap;
 
 use anyhow::Result;
-use hayro::hayro_interpret::font::{Glyph, GlyphRun};
-use hayro::hayro_interpret::hayro_cmap::BfString;
+use hayro::hayro_interpret::font::{Glyph, GlyphRun, PositionedGlyph};
+use hayro::hayro_interpret::hayro_cmap::{BfString, WritingMode};
 use hayro::hayro_interpret::util::TransformExt;
 use hayro::hayro_interpret::{
     BlendMode, ClipPath, Context, Device, DrawMode, DrawProps, Image, ImageDrawProps,
     InterpreterCache, InterpreterSettings, RenderContent, SoftMask, interpret_page,
 };
 use hayro::hayro_syntax::page::Page;
-use hayro::kurbo::{Affine, BezPath, Point, Rect};
+use hayro::kurbo::{Affine, BezPath, Point, Rect, Vec2};
 use regex::{Regex, RegexBuilder};
 
 use super::common::invalid;
+use super::ink::ink;
 
 const ASCENT: f64 = 0.9;
 const DESCENT: f64 = 0.24;
+const FULL_ASCENT: f64 = 1.2;
+const FULL_DESCENT: f64 = 0.4;
+const INK_MARGIN: f64 = 1.0;
 
 pub type Quad = [(f64, f64); 4];
 
@@ -26,6 +30,41 @@ pub(super) struct Piece {
     pub(super) advance: f64,
     pub(super) angle: i32,
     pub(super) text: String,
+    pub(super) ink: Option<Rect>,
+}
+
+fn glyph_axis(glyph: &PositionedGlyph<'_>) -> Vec2 {
+    let [a, b, ..] = glyph.transform().as_coeffs();
+    let axis = Vec2::new(a, b);
+    axis / axis.hypot().max(f64::MIN_POSITIVE)
+}
+
+fn fitted_scale(run: &GlyphRun<'_, '_>) -> Option<f64> {
+    let glyphs = run.glyphs();
+    let embedded = |glyph: &PositionedGlyph<'_>| match &**glyph {
+        Glyph::Outline(outline) => outline.font_data().is_some(),
+        Glyph::Type3(_) => true,
+    };
+    if glyphs.first().is_none_or(embedded) {
+        return None;
+    }
+    let mut steps: Vec<f64> = glyphs
+        .windows(2)
+        .filter_map(|pair| {
+            let Glyph::Outline(outline) = &*pair[0] else {
+                return None;
+            };
+            let width = f64::from(outline.advance_width()?);
+            let from = pair[0].transform() * Point::ORIGIN;
+            let to = pair[1].transform() * Point::ORIGIN;
+            (width > 0.0).then(|| (to - from).hypot() / width)
+        })
+        .collect();
+    steps.sort_by(f64::total_cmp);
+    steps
+        .get(steps.len() / 2)
+        .copied()
+        .filter(|scale| *scale > 0.0)
 }
 
 #[derive(Default)]
@@ -37,7 +76,9 @@ impl<'a> Device<'a> for Collector {
     fn draw_path(&mut self, _: &BezPath, _: DrawProps<'a>, _: &DrawMode) {}
     fn push_clip_path(&mut self, _: &ClipPath) {}
     fn push_transparency_group(&mut self, _: f32, _: Option<SoftMask<'a>>, _: BlendMode) {}
-    fn draw_glyph_run(&mut self, run: &GlyphRun<'_, 'a>, props: DrawProps<'a>, _: &DrawMode) {
+    fn draw_glyph_run(&mut self, run: &GlyphRun<'_, 'a>, props: DrawProps<'a>, mode: &DrawMode) {
+        let vertical = run.writing_mode() == WritingMode::Vertical;
+        let scale = if vertical { None } else { fitted_scale(run) };
         for glyph in run.glyphs() {
             let text = match glyph.as_unicode() {
                 Some(BfString::Char(c)) => c.to_string(),
@@ -55,17 +96,46 @@ impl<'a> Device<'a> for Collector {
                 Glyph::Type3(glyph) => glyph.advance_width(),
             }
             .map_or(500.0, f64::from);
-            let along = matrix * Point::new(width, 0.0) - origin;
-            let direction = matrix * Point::new(1000.0, 0.0) - origin;
+            let (along, direction) = if vertical {
+                (-up, -up)
+            } else {
+                (
+                    matrix * Point::new(width, 0.0) - origin,
+                    matrix * Point::new(1000.0, 0.0) - origin,
+                )
+            };
             let angle = direction.y.atan2(direction.x).to_degrees().round() as i32;
             let (sin, cos) = f64::from(angle).to_radians().sin_cos();
+            let ink = ink(
+                glyph,
+                glyph.transform(),
+                &props,
+                mode,
+                Affine::rotate(-f64::from(angle).to_radians()),
+            );
+            let mut size = up.hypot().max(0.1);
+            let advance = scale.map_or_else(
+                || along.hypot(),
+                |scale| {
+                    let step = glyph_axis(glyph) * scale * width;
+                    (props.transform * step.to_point() - props.transform * Point::ORIGIN).hypot()
+                },
+            );
+            if matches!(&**glyph, Glyph::Type3(_)) {
+                let drawn = ink.map_or(0.0, |ink| ink.height());
+                let real = drawn.max(1.6 * along.hypot());
+                if real > 1.5 * size {
+                    size = real;
+                }
+            }
             self.pieces.push(Piece {
                 x: origin.x * cos + origin.y * sin,
                 y: -origin.x * sin + origin.y * cos,
-                size: up.hypot().max(0.1),
-                advance: along.hypot(),
+                size,
+                advance,
                 angle: angle.rem_euclid(360),
                 text,
+                ink,
             });
         }
     }
@@ -249,18 +319,46 @@ impl PageText {
             y0 = y0.min(piece.y - ASCENT * piece.size);
             y1 = y1.max(piece.y + DESCENT * piece.size);
         }
-        let (sin, cos) = f64::from(first.angle).to_radians().sin_cos();
+        Some(self.corners(first.angle, Rect::new(x0, y0, x1, y1)))
+    }
+
+    pub(super) fn cover(&self, members: &[usize]) -> Option<Quad> {
+        let first = self.pieces.get(*members.first()?)?;
+        let mut whole: Option<Rect> = None;
+        for index in members {
+            let piece = self.pieces.get(*index)?;
+            let (above, below) = if piece.ink.is_some() {
+                (ASCENT, DESCENT)
+            } else {
+                (FULL_ASCENT, FULL_DESCENT)
+            };
+            let line = Rect::new(
+                piece.x,
+                piece.y - above * piece.size,
+                piece.x + piece.advance,
+                piece.y + below * piece.size,
+            );
+            let area = piece
+                .ink
+                .map_or(line, |ink| line.union(ink.inflate(INK_MARGIN, INK_MARGIN)));
+            whole = Some(whole.map_or(area, |all| all.union(area)));
+        }
+        whole.map(|area| self.corners(first.angle, area))
+    }
+
+    fn corners(&self, angle: i32, area: Rect) -> Quad {
+        let (sin, cos) = f64::from(angle).to_radians().sin_cos();
         let corner = |x: f64, y: f64| {
             let device = Point::new(x * cos - y * sin, x * sin + y * cos);
             let user = self.to_user * device;
             (user.x, user.y)
         };
-        Some([
-            corner(x0, y0),
-            corner(x1, y0),
-            corner(x0, y1),
-            corner(x1, y1),
-        ])
+        [
+            corner(area.x0, area.y0),
+            corner(area.x1, area.y0),
+            corner(area.x0, area.y1),
+            corner(area.x1, area.y1),
+        ]
     }
 }
 
@@ -317,6 +415,7 @@ mod tests {
             advance: 6.0,
             angle: 0,
             text: text.to_owned(),
+            ink: None,
         }
     }
 

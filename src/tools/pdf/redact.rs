@@ -1,10 +1,10 @@
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::ops::Range;
 use std::path::Path;
 
 use anyhow::{Context, Result};
 use hayro::hayro_interpret::util::TransformExt;
-use hayro::kurbo::{Affine, Point};
+use hayro::kurbo::{Affine, Point, Rect};
 use image::{DynamicImage, Rgba, RgbaImage};
 use lopdf::content::Content;
 use lopdf::{Dictionary, Document, Object, ObjectId, Stream, StringFormat, dictionary};
@@ -12,6 +12,7 @@ use regex::{Regex, RegexBuilder};
 use serde_json::{Value, json};
 
 use super::annotate::encode_text;
+use super::artwork::needs_review;
 use super::common::{
     get_dict, invalid, name_of, open_bytes, page_ids, parse_color, password, round2, selected,
     to_bytes,
@@ -109,6 +110,7 @@ impl Rule {
                 Some(literal) => Wanted::Literal(literal),
                 None => Wanted::Pattern {
                     regex: &self.regex,
+                    folded: self.folded.as_ref(),
                     min_digits: self.min_digits,
                     custom: self.wraps,
                 },
@@ -191,11 +193,19 @@ pub fn rules(args: &Args) -> Result<Vec<Rule>> {
             case_sensitive,
             whole_word,
         };
+        let common = fold(query.text);
         rules.push(Rule {
             regex: matcher(&query)?,
+            folded: (common != query.text)
+                .then(|| {
+                    matcher(&Query {
+                        text: &common,
+                        ..query
+                    })
+                })
+                .transpose()?,
             label: term,
             name,
-            folded: None,
             literal: None,
             min_digits: 0,
             wraps: true,
@@ -311,7 +321,7 @@ pub fn redact(args: &Args) -> Result<Output> {
                 let mut result = json!({ "input": label, "status": "redacted" });
                 if args.bool("dry_run") {
                     result["status"] = json!("previewed");
-                } else if output.data["verified"] == false {
+                } else if output.data["text_verified"] == false {
                     result["status"] = json!("unverified");
                 }
                 if let (Some(result), Some(data)) =
@@ -420,6 +430,7 @@ fn redact_file(args: &Args, input: &Path, path: &Path, rules: &[Rule]) -> Result
         }
         grow(bounds(&hit.quads), padding)
     };
+    let mut unmeasured: BTreeSet<u32> = BTreeSet::new();
     let mut previous: Option<PageText> = None;
     for (index, page) in scan.pages().iter().enumerate() {
         let number = index as u32 + 1;
@@ -432,6 +443,9 @@ fn redact_file(args: &Args, input: &Path, path: &Path, rules: &[Rule]) -> Result
         for rule in rules {
             for hit in readings.find(&|text| rule.spans(text), rule.wraps) {
                 *by_rule.entry(rule.label.clone()).or_default() += 1;
+                if hit.unmeasured {
+                    unmeasured.insert(number);
+                }
                 let rect = record(&mut boxes, number, &hit);
                 found.push(Found {
                     page: number,
@@ -446,6 +460,11 @@ fn redact_file(args: &Args, input: &Path, path: &Path, rules: &[Rule]) -> Result
             for rule in rules.iter().filter(|rule| rule.wraps) {
                 for (tail, head) in before.find_across(&readings, &|text| rule.spans(text)) {
                     *by_rule.entry(rule.label.clone()).or_default() += 1;
+                    for (number, part) in [(number - 1, &tail), (number, &head)] {
+                        if part.unmeasured {
+                            unmeasured.insert(number);
+                        }
+                    }
                     let rect = record(&mut boxes, number - 1, &tail);
                     record(&mut boxes, number, &head);
                     found.push(Found {
@@ -473,17 +492,21 @@ fn redact_file(args: &Args, input: &Path, path: &Path, rules: &[Rule]) -> Result
     }
     let mut shown = Vec::new();
     for (page, rects) in &boxes {
-        let id = *ids.get(*page as usize - 1).context("page out of range")?;
-        let geometry = Geometry::of(&doc, id);
-        shown.extend(
-            rects
-                .iter()
-                .map(|rect| (*page, visual_rect(&geometry, *rect))),
-        );
+        let view = scan
+            .pages()
+            .get(*page as usize - 1)
+            .context("page out of range")?;
+        let transform = view.initial_transform(true).to_kurbo();
+        shown.extend(rects.iter().map(|[x0, y0, x1, y1]| {
+            let area = Rect::new(*x0, *y0, *x1, *y1);
+            (*page, transform.transform_rect_bbox(area))
+        }));
     }
     let pages: Vec<u32> = boxes.keys().copied().collect();
     if args.bool("dry_run") {
-        return Ok(preview(&doc, &ids, &found, &areas, &pages, &by_rule));
+        let mut out = preview(&doc, &ids, &found, &areas, &pages, &by_rule);
+        out.text.push_str(&unchecked_note(&mask));
+        return Ok(out);
     }
     let pdf = open_pdf_bytes(original, password(args), &label)?;
     let scale = dpi / 72.0;
@@ -561,23 +584,41 @@ fn redact_file(args: &Args, input: &Path, path: &Path, rules: &[Rule]) -> Result
         .map(|rule| rule.label.clone())
         .collect();
     let bytes = to_bytes(&mut doc)?;
-    let report = check(
+    let problems = check(
         &bytes,
         &terms,
         &mask,
         &Covered {
+            before: &scan,
+            pages: &pages,
             boxes: &shown,
             color,
+            scale,
         },
         &label,
     )?;
-    let verified = report.problems.is_empty();
+    let verified = problems.is_empty();
+    let review: Vec<u32> = scan
+        .pages()
+        .iter()
+        .zip(1u32..)
+        .filter(|(page, number)| {
+            mask.get(*number as usize - 1) == Some(&true)
+                && (unmeasured.contains(number) || needs_review(page))
+        })
+        .map(|(_, number)| number)
+        .collect();
+    let checked = if verified && rules.is_empty() {
+        Value::Null
+    } else {
+        json!(verified)
+    };
     if !verified && !args.bool("allow_unverified") {
         return Err(refused(
             LEFT_BEHIND,
             format!(
                 "something was left behind or could not be checked, so nothing was written: {}; pass `allow_unverified` to write it anyway",
-                listed(&report.problems)
+                listed(&problems)
             ),
         ));
     }
@@ -592,29 +633,82 @@ fn redact_file(args: &Args, input: &Path, path: &Path, rules: &[Rule]) -> Result
             "areas": areas.len(),
             "dpi": dpi,
             "removed": removed,
-            "verified": verified,
-            "problems": report.problems,
-            "pages_with_pictures": report.pages_with_pictures,
+            "text_verified": checked,
+            "problems": problems,
+            "review_pages": review,
         }),
     );
-    if !verified {
-        out.text.push_str(&format!(
-            "\nNOT VERIFIED, this file may still hold what you meant to remove: {}",
-            listed(&report.problems)
-        ));
-    }
+    out.text.push('\n');
+    out.text.push_str(&if !verified {
+        format!(
+            "TEXT CHECK FAILED, this file may still hold what you meant to remove: {}",
+            listed(&problems)
+        )
+    } else if rules.is_empty() {
+        "Boxes drawn. No words were searched for, so copies elsewhere were not checked.".to_owned()
+    } else {
+        "Text check passed.".to_owned()
+    });
     if !not_found.is_empty() {
         out.text.push_str(&format!(
             "\nNot found on any page: {}",
             quoted(not_found.iter().map(String::as_str))
         ));
     }
-    if !report.pages_with_pictures.is_empty() {
-        out.text.push_str(
-            "\nWords inside pictures are not recognized; look at the pages listed in pages_with_pictures",
-        );
+    if !review.is_empty() {
+        out.text.push_str(&format!("\n{}", review_note(&review)));
     }
+    if !unmeasured.is_empty() {
+        out.text.push_str(&format!(
+            "\nSome matched letters draw nothing that can be measured, so their boxes use the full line height: page {}.",
+            unmeasured
+                .iter()
+                .map(u32::to_string)
+                .collect::<Vec<_>>()
+                .join(", ")
+        ));
+    }
+    out.text.push_str(&unchecked_note(&mask));
     Ok(out)
+}
+
+fn unchecked_note(mask: &[bool]) -> String {
+    let left_out: Vec<usize> = (1..)
+        .zip(mask)
+        .filter(|(_, checked)| !**checked)
+        .map(|(page, _)| page)
+        .collect();
+    let ranges: Vec<String> = left_out
+        .chunk_by(|page, next| page + 1 == *next)
+        .map(|run| match run {
+            [first, .., last] => format!("{first} to {last}"),
+            _ => run.iter().map(usize::to_string).collect(),
+        })
+        .collect();
+    match (left_out.len(), ranges.split_last()) {
+        (0, _) | (_, None) => String::new(),
+        (1, Some((page, _))) => format!("\nPage {page} was not checked."),
+        (_, Some((last, []))) => format!("\nPages {last} were not checked."),
+        (_, Some((last, rest))) => {
+            format!("\nPages {} and {last} were not checked.", rest.join(", "))
+        }
+    }
+}
+
+fn review_note(pages: &[u32]) -> String {
+    let (last, rest) = pages
+        .split_last()
+        .map_or((0, &[][..]), |(last, rest)| (*last, rest));
+    let (pages, they) = if rest.is_empty() {
+        (format!("page {last}"), "it contains")
+    } else {
+        let rest: Vec<String> = rest.iter().map(u32::to_string).collect();
+        (
+            format!("pages {} and {last}", rest.join(", ")),
+            "they contain",
+        )
+    };
+    format!("Look at {pages} yourself: {they} pictures or drawn shapes, which can't be searched.")
 }
 
 fn quoted<'a>(labels: impl Iterator<Item = &'a str>) -> String {
@@ -1336,7 +1430,7 @@ mod tests {
             }),
         )
         .unwrap();
-        assert_eq!(result.data["verified"], true);
+        assert_eq!(result.data["text_verified"], true);
         assert_eq!(result.data["by_rule"]["agent smith"], 2);
         assert_eq!(result.data["by_rule"]["emails"], 1);
         assert_eq!(result.data["by_rule"]["cards"], 1);
@@ -1400,6 +1494,16 @@ mod tests {
             assert!(rule.accepts(found));
         }
         assert_eq!(rule.scrub("room 12 34"), None);
+    }
+
+    #[test]
+    fn names_the_pages_that_were_left_out() {
+        let note =
+            |checked: &str| unchecked_note(&checked.chars().map(|c| c == 'x').collect::<Vec<_>>());
+        assert_eq!(note("xxx"), "");
+        assert_eq!(note("x-x"), "\nPage 2 was not checked.");
+        assert_eq!(note("xxx------"), "\nPages 4 to 9 were not checked.");
+        assert_eq!(note("-x--x-"), "\nPages 1, 3 to 4 and 6 were not checked.");
     }
 
     #[test]
