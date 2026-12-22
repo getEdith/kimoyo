@@ -59,6 +59,7 @@ pub fn tools() -> Vec<Tool> {
         )
         .examples(examples![
             example("Stamp a label in the corner", r##"{"input":"{h264}","text":"Kimoyo","output":"{out}/marked.mp4"}"##).expect("watermark: text"),
+            example("Put a logo in the top left corner", r##"{"input":"{h264}","image":"{alpha}","position":"top-left","output":"{out}/logo.mp4"}"##).expect("watermark: image"),
         ])
         .writes()
         .aliases(aliases![

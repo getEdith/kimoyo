@@ -2887,6 +2887,12 @@ Stamp a label in the corner:
 kimoyo video-watermark clip.mp4 --text Kimoyo -o out/marked.mp4
 ```
 
+Put a logo in the top left corner:
+
+```bash
+kimoyo video-watermark clip.mp4 --image logo.png --position top-left -o out/logo.mp4
+```
+
 Over MCP (`run_tool`):
 
 ```json

@@ -127,7 +127,7 @@ kimoyo business-document --seller '{"name":"Acme Studio","address":"1 Main St\nS
 Paid receipt in euros:
 
 ```bash
-kimoyo business-document --kind receipt --seller '{"name":"Corner Cafe"}' --client '{"name":"Walk-in customer"}' --items '[{"description":"Coffee","quantity":2,"unit_price":3.5}]' --number R-42 --date 2026-12-06 --currency EUR --paid 7 -o out/receipt.pdf
+kimoyo business-document --kind receipt --seller '{"name":"Corner Cafe"}' --client '{"name":"Walk-in customer"}' --items '[{"description":"Coffee","quantity":2,"unit_price":3.5}]' --number R-42 --date 2026-12-06 --currency EUR --paid 7 --logo logo.png -o out/receipt.pdf
 ```
 
 Hourly invoice from a timesheet:

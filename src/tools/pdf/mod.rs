@@ -1268,7 +1268,7 @@ pub fn tools() -> Vec<Tool> {
         )
         .examples(examples![
             example("Invoice with tax and due date", r##"{"seller":{"name":"Acme Studio","address":"1 Main St\nSpringfield","email":"billing@acme.test"},"client":{"name":"Globex Corp"},"items":[{"description":"Design work","quantity":10,"unit_price":120},{"description":"Hosting","quantity":1,"unit_price":30}],"number":"INV-1001","date":"2026-12-01","due_days":30,"tax_rate":10,"output":"{out}/invoice.pdf"}"##).expect("total_formatted: $1,353.00"),
-            example("Paid receipt in euros", r##"{"kind":"receipt","seller":{"name":"Corner Cafe"},"client":{"name":"Walk-in customer"},"items":[{"description":"Coffee","quantity":2,"unit_price":3.5}],"number":"R-42","date":"2026-12-06","currency":"EUR","paid":7,"output":"{out}/receipt.pdf"}"##).expect("balance_due: 0.0"),
+            example("Paid receipt in euros", r##"{"kind":"receipt","seller":{"name":"Corner Cafe"},"logo":"{alpha}","client":{"name":"Walk-in customer"},"items":[{"description":"Coffee","quantity":2,"unit_price":3.5}],"number":"R-42","date":"2026-12-06","currency":"EUR","paid":7,"output":"{out}/receipt.pdf"}"##).expect("balance_due: 0.0"),
             example("Hourly invoice from a timesheet", r##"{"kind":"timesheet","seller":{"name":"Jo Freelancer"},"client":{"name":"Initech"},"items":[{"description":"Backend work","hours":12.5,"rate":95,"date":"2026-11-03"}],"number":"TS-7","date":"2026-12-01","output":"{out}/hours.pdf"}"##).expect("total: 1187.5"),
         ])
         .writes()

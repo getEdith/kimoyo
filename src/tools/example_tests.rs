@@ -3,6 +3,7 @@ use std::fs;
 use std::io::{Read as _, Write as _};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
+use std::string::FromUtf8Error;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use serde_json::{Map, Value, json};
@@ -889,4 +890,216 @@ fn boundary_values_never_panic() {
         failures.len(),
         failures.join("\n")
     );
+}
+
+const COLORLESS: &[(&str, &str)] = &[
+    ("qr-scanner", "reads the code, not its colors"),
+    ("image-metadata", "reports the file and changes nothing"),
+    ("exif-viewer", "reports the file and changes nothing"),
+    (
+        "audio-tags",
+        "copies the cover byte for byte, with its profile",
+    ),
+];
+
+fn picture_params(tool: &Tool) -> Vec<&'static str> {
+    tool.params
+        .iter()
+        .filter(|param| matches!(param.kind, Kind::File | Kind::Files { .. }))
+        .filter(|param| {
+            let help = param.help.to_lowercase();
+            let first = help.split_whitespace().next().unwrap_or_default();
+            !matches!(first, "video" | "audio")
+                && ["image", "photo", "logo", "screenshot"]
+                    .iter()
+                    .any(|word| help.contains(word))
+        })
+        .map(|param| param.name)
+        .collect()
+}
+
+fn with_picture(value: &Value, tag: bool) -> Option<Value> {
+    use crate::tools::image::profile_tests::patches;
+    match value {
+        Value::String(text) => {
+            let known = [
+                ("image", "png"),
+                ("alpha", "png"),
+                ("avif", "png"),
+                ("greenscreen", "png"),
+                ("photo", "jpg"),
+                ("scan", "inked"),
+                ("gif", "moving"),
+            ]
+            .into_iter()
+            .find(|(name, _)| text_of(&fixtures().path(name)) == *text);
+            known.map(|(_, kind)| {
+                let folder = if tag { "p3-tagged" } else { "p3-untagged" };
+                let path = fixtures()
+                    .root()
+                    .join(folder)
+                    .join(kind)
+                    .join(if kind == "jpg" {
+                        "patches.jpg"
+                    } else {
+                        "patches.png"
+                    });
+                if !path.exists() {
+                    fs::create_dir_all(path.parent().unwrap()).unwrap();
+                    let part = path.with_extension(format!("{:?}", std::thread::current().id()));
+                    fs::write(&part, patches(kind, tag)).unwrap();
+                    fs::rename(&part, &path).unwrap();
+                }
+                Value::String(text_of(&path))
+            })
+        }
+        Value::Array(items) => {
+            let swapped: Vec<Option<Value>> =
+                items.iter().map(|item| with_picture(item, tag)).collect();
+            swapped.iter().any(Option::is_some).then(|| {
+                items
+                    .iter()
+                    .zip(swapped)
+                    .map(|(item, new)| new.unwrap_or_else(|| item.clone()))
+                    .collect()
+            })
+        }
+        _ => None,
+    }
+}
+
+fn seen_in(path: &Path, scratch: &Path) -> Vec<Vec<u8>> {
+    let kind = path
+        .extension()
+        .map(|kind| kind.to_string_lossy().into_owned());
+    let shown = |tool: &str| {
+        let shown = scratch.join(format!("seen-{tool}"));
+        fs::create_dir_all(&shown).unwrap();
+        run_named(
+            tool,
+            json!({ "input": text_of(path), "output": text_of(&shown) }),
+        )
+        .files
+        .iter()
+        .filter(|file| file.is_file())
+        .map(|file| fs::read(file).unwrap())
+        .collect()
+    };
+    match kind.as_deref() {
+        Some("pdf") => shown("pdf-to-image"),
+        Some("mp4" | "mov") => shown("video-thumbnails"),
+        _ if path.is_dir() => {
+            let mut inside: Vec<PathBuf> = fs::read_dir(path)
+                .unwrap()
+                .map(|entry| entry.unwrap().path())
+                .collect();
+            inside.sort();
+            inside
+                .iter()
+                .flat_map(|file| seen_in(file, scratch))
+                .collect()
+        }
+        _ => vec![fs::read(path).unwrap()],
+    }
+}
+
+type Seen = std::result::Result<Vec<Vec<u8>>, String>;
+
+fn result_of(tool: &'static Tool, index: usize, param: &str, tag: bool) -> Option<Seen> {
+    let out = fixtures()
+        .root()
+        .join(format!("profile-{}-{param}-{index}-{tag}", tool.name));
+    fs::create_dir_all(&out).unwrap();
+    let raw = Value::Object(parse(&tool.examples[index]).unwrap());
+    let resolved = substitute(&raw, &|name| {
+        if name == "out" {
+            text_of(&out)
+        } else {
+            text_of(&fixtures().path(name))
+        }
+    });
+    let mut args = resolved.as_object().cloned().unwrap();
+    let picture = with_picture(args.get(param)?, tag)?;
+    args.insert(param.to_owned(), picture);
+    let output = match run_tool(&Found { tool, alias: None }, args) {
+        Ok(output) => output,
+        Err(error) => return Some(Err(format!("{error:#}"))),
+    };
+    let mut data = output.data.clone();
+    if let Some(object) = data.as_object_mut() {
+        for key in ["elapsed_ms", "files", "path", "output", "folder", "bytes"] {
+            drop(object.remove(key));
+        }
+    }
+    let hidden = |text: String| {
+        text.replace(&text_of(&out), "")
+            .replace("p3-untagged", "")
+            .replace("p3-tagged", "")
+            .into_bytes()
+    };
+    let mut seen = vec![hidden(data.to_string())];
+    for (at, file) in output.files.iter().enumerate() {
+        seen.extend(
+            seen_in(file, &out.join(format!("look-{at}")))
+                .into_iter()
+                .map(|bytes| {
+                    String::from_utf8(bytes).map_or_else(FromUtf8Error::into_bytes, &hidden)
+                }),
+        );
+    }
+    Some(Ok(seen))
+}
+
+#[test]
+fn every_picture_tool_respects_color_profiles() {
+    let cases: Vec<(&'static Tool, &'static str)> = chosen()
+        .filter(|tool| runnable(tool))
+        .filter(|tool| COLORLESS.iter().all(|(name, _)| *name != tool.name))
+        .flat_map(|tool| {
+            picture_params(tool)
+                .into_iter()
+                .map(move |param| (tool, param))
+        })
+        .collect();
+    let failures = parallel(&cases, &|(tool, param)| {
+        let label = format!("{} `{param}`", tool.name);
+        let checked = quiet(|| {
+            let mut problem = "no example passes a picture here, add one".to_owned();
+            for index in 0..tool.examples.len() {
+                let (Some(tagged), Some(plain)) = (
+                    result_of(tool, index, param, true),
+                    result_of(tool, index, param, false),
+                ) else {
+                    continue;
+                };
+                match (tagged, plain) {
+                    (Ok(tagged), Ok(plain)) if tagged != plain => return None,
+                    (Ok(_), Ok(_)) => {
+                        problem = "a Display P3 picture gives the same result as one without a profile, so its colors are wrong; read it with `image::load`".to_owned();
+                    }
+                    (Err(error), _) | (_, Err(error)) => problem = error,
+                }
+            }
+            Some(problem)
+        });
+        match checked {
+            Err(_) => vec![format!("{label}: panicked on the test picture")],
+            Ok(problem) => problem
+                .map(|problem| format!("{label}: {problem}"))
+                .into_iter()
+                .collect(),
+        }
+    });
+    assert!(
+        failures.is_empty(),
+        "color profiles are dropped:\n{}",
+        failures.join("\n")
+    );
+    if std::env::var_os("KIMOYO_ONLY").is_none() {
+        assert!(
+            cases.len() > 40,
+            "only {} picture inputs found",
+            cases.len()
+        );
+    }
 }
