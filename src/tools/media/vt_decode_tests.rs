@@ -25,6 +25,15 @@ fn eight_bit(clip: &Clip) -> Vec<(usize, Picture)> {
 }
 
 #[cfg(target_os = "macos")]
+fn hardware_or_software(hevc: bool) -> &'static str {
+    if super::vt_decode::hardware_decodes(hevc) {
+        "videotoolbox"
+    } else {
+        "software"
+    }
+}
+
+#[cfg(target_os = "macos")]
 fn decode(path: &Path, decoding: Decoding) -> (Vec<(usize, Picture)>, &'static str) {
     let clip = Clip::open(path).unwrap();
     clip.set_decoding(decoding);
@@ -121,7 +130,11 @@ fn videotoolbox_decodes_h264_and_hevc_exactly_like_the_software_decoders() {
         let (software, decoder) = decode(&fixture(name), Decoding::Software);
         assert_eq!(decoder, "software", "{name}");
         let (hardware, decoder) = decode(&fixture(name), Decoding::Hardware);
-        assert_eq!(decoder, "videotoolbox", "{name}");
+        assert_eq!(
+            decoder,
+            hardware_or_software(name.contains("hevc")),
+            "{name}"
+        );
         same_pictures(name, &hardware, &software);
     }
 }
@@ -149,8 +162,12 @@ fn a_videotoolbox_failure_mid_stream_resumes_in_software_from_a_keyframe() {
             .into_iter()
             .flatten()
             .collect();
-        assert_eq!(clip.decoder(), "videotoolbox and software", "{name}");
-        assert!(clip.fell_back(), "{name}");
+        if super::vt_decode::hardware_decodes(name.contains("hevc")) {
+            assert_eq!(clip.decoder(), "videotoolbox and software", "{name}");
+            assert!(clip.fell_back(), "{name}");
+        } else {
+            assert_eq!(clip.decoder(), "software", "{name}");
+        }
         same_pictures(name, &frames, &software);
     }
 }
@@ -176,7 +193,7 @@ fn ten_bit_hevc_decodes_at_full_depth_through_videotoolbox() {
     let (software, decoder) = full_depth(&path, Decoding::Software);
     assert_eq!(decoder, "software");
     let (hardware, decoder) = full_depth(&path, Decoding::Hardware);
-    assert_eq!(decoder, "videotoolbox");
+    assert_eq!(decoder, hardware_or_software(true));
     assert_eq!(hardware.len(), software.len());
     for ((index, image), (other_index, other)) in hardware.iter().zip(&software) {
         assert_eq!(index, other_index);
@@ -192,7 +209,7 @@ fn ten_bit_hevc_decodes_at_full_depth_through_videotoolbox() {
     }
     let (software, _) = decode(&path, Decoding::Software);
     let (hardware, decoder) = decode(&path, Decoding::Hardware);
-    assert_eq!(decoder, "videotoolbox");
+    assert_eq!(decoder, hardware_or_software(true));
     same_pictures("main10 narrowed", &hardware, &software);
 }
 
@@ -301,6 +318,6 @@ fn videotoolbox_follows_parameter_set_changes_mid_stream() {
     assert_eq!(decoder, "software");
     assert_eq!(software.len(), 32);
     let (hardware, decoder) = decode(&path, Decoding::Hardware);
-    assert_eq!(decoder, "videotoolbox");
+    assert_eq!(decoder, hardware_or_software(false));
     same_pictures("parameter switch", &hardware, &software);
 }

@@ -15,6 +15,8 @@ use objc2_core_media::{
     CMVideoFormatDescriptionCreateFromHEVCParameterSets, CMVideoFormatDescriptionGetDimensions,
     kCMBlockBufferAssureMemoryNowFlag,
 };
+#[cfg(test)]
+use objc2_core_media::{kCMVideoCodecType_H264, kCMVideoCodecType_HEVC};
 use objc2_core_video::{
     CVImageBuffer, CVPixelBufferGetBaseAddressOfPlane, CVPixelBufferGetBytesPerRowOfPlane,
     CVPixelBufferGetHeight, CVPixelBufferGetHeightOfPlane, CVPixelBufferGetPixelFormatType,
@@ -32,6 +34,16 @@ use objc2_video_toolbox::{
 
 use super::h264::Picture;
 use super::wide_picture::{Depth, Image, Images, Subsampling, WidePicture};
+
+#[cfg(test)]
+pub(super) fn hardware_decodes(hevc: bool) -> bool {
+    let codec = if hevc {
+        kCMVideoCodecType_HEVC
+    } else {
+        kCMVideoCodecType_H264
+    };
+    unsafe { objc2_video_toolbox::VTIsHardwareDecodeSupported(codec) }
+}
 
 const SESSIONS: usize = 16;
 const IN_FLIGHT: usize = 8;
