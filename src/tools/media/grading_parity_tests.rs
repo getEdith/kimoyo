@@ -64,7 +64,7 @@ pub(super) fn plan(name: &str, root: &Path, (width, height): (usize, usize)) -> 
     })
 }
 
-pub(super) fn render(plan: &Value, frames: &[u64], folder: &Path) {
+pub(super) fn render(plan: &Value, frames: &[u64], folder: &Path) -> Value {
     let tool = crate::registry::find("timeline-render").unwrap().tool;
     let args = json!({
         "plan": plan.to_string(),
@@ -73,7 +73,9 @@ pub(super) fn render(plan: &Value, frames: &[u64], folder: &Path) {
         "output": folder,
     });
     let map: Map<String, Value> = args.as_object().cloned().unwrap();
-    (tool.run)(&validate(tool.params, map).unwrap()).unwrap();
+    (tool.run)(&validate(tool.params, map).unwrap())
+        .unwrap()
+        .data
 }
 
 fn cicp(path: &Path) -> Option<[u8; 4]> {
@@ -89,10 +91,10 @@ fn cicp(path: &Path) -> Option<[u8; 4]> {
     })
 }
 
-fn bar(name: &str) -> u8 {
+fn bar(name: &str, portable: bool) -> u8 {
     match name {
-        "p3-plain" if !cfg!(target_os = "macos") => 25,
-        "p3-native" if !cfg!(target_os = "macos") => 96,
+        "p3-plain" if portable => 25,
+        "p3-native" if portable => 96,
         _ => 2,
     }
 }
@@ -125,7 +127,13 @@ fn timeline_render_grades_like_studio() {
     for (name, frames) in &goldens.cases {
         let numbers: Vec<u64> = frames.iter().map(|(frame, _)| *frame).collect();
         let out = folder.path().join(name);
-        render(&plan(name, &goldens.root, goldens.size), &numbers, &out);
+        let report = render(&plan(name, &goldens.root, goldens.size), &numbers, &out);
+        let conversion = report["display_p3_conversion"].as_str().unwrap_or("none");
+        println!(
+            "{name}: display p3 conversion {conversion} {}",
+            report["warnings"]
+        );
+        let bar = bar(name, conversion == "portable");
         let pairs: Vec<(u64, RgbImage, &RgbImage)> = frames
             .iter()
             .map(|(frame, golden)| {
@@ -138,10 +146,10 @@ fn timeline_render_grades_like_studio() {
             .collect();
         let worst = compare_images(name, &pairs);
         let stray = over_two(&pairs);
-        if worst > bar(name) && stray > ties(name) {
+        if worst > bar && stray > ties(name) {
             failures.push(format!(
                 "{name} max {worst} with {stray} pixels over 2, allowed {} or {} pixels",
-                bar(name),
+                bar,
                 ties(name)
             ));
         }

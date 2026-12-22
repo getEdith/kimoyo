@@ -2,6 +2,9 @@
 
 use std::cell::RefCell;
 use std::ptr::{self, NonNull};
+use std::sync::OnceLock;
+
+use anyhow::{Result, anyhow};
 
 use objc2_core_foundation::{CFDictionary, CFRetained, CFString, CFType};
 use objc2_core_video::{
@@ -30,13 +33,13 @@ struct Transfer {
 }
 
 impl Transfer {
-    fn open() -> Option<Self> {
+    fn open() -> Result<Self, String> {
         let mut raw = ptr::null_mut();
         let status = unsafe { VTPixelTransferSession::create(None, NonNull::from(&mut raw)) };
-        if status != 0 {
-            return None;
-        }
-        let session = NonNull::new(raw).map(|raw| unsafe { CFRetained::from_raw(raw) })?;
+        let session = NonNull::new(raw)
+            .filter(|_| status == 0)
+            .map(|raw| unsafe { CFRetained::from_raw(raw) })
+            .ok_or_else(|| format!("VTPixelTransferSessionCreate returned {status}"))?;
         let properties: [(&CFString, &CFString); 3] = unsafe {
             [
                 (
@@ -57,16 +60,16 @@ impl Transfer {
             let value: &CFType = value;
             let status = unsafe { VTSessionSetProperty(&session, key, Some(value)) };
             if status != 0 {
-                return None;
+                return Err(format!("VTSessionSetProperty returned {status}"));
             }
         }
-        Some(Self { session })
+        Ok(Self { session })
     }
 
-    fn run(&self, picture: &Picture) -> Option<Picture> {
+    fn run(&self, picture: &Picture) -> Result<Result<Picture, String>> {
         let source = buffer(picture.width, picture.height)?;
         if !write(&source, picture) {
-            return None;
+            return Err(anyhow!("cannot fill the Display P3 source buffer"));
         }
         let tags: [(&CFString, &CFString); 5] = unsafe {
             [
@@ -98,13 +101,17 @@ impl Transfer {
         let target = buffer(picture.width, picture.height)?;
         let status = unsafe { self.session.transfer_image(&source, &target) };
         if status != 0 {
-            return None;
+            return Ok(Err(format!(
+                "VTPixelTransferSessionTransferImage returned {status}"
+            )));
         }
         read(&target, picture.width, picture.height)
+            .map(Ok)
+            .ok_or_else(|| anyhow!("cannot read the Display P3 target buffer"))
     }
 }
 
-fn buffer(width: usize, height: usize) -> Option<CFRetained<CVPixelBuffer>> {
+fn buffer(width: usize, height: usize) -> Result<CFRetained<CVPixelBuffer>> {
     let surface = CFDictionary::<CFString, CFType>::from_slices(&[], &[]);
     let surface: &CFType = &surface;
     let attributes = CFDictionary::<CFString, CFType>::from_slices(
@@ -122,10 +129,10 @@ fn buffer(width: usize, height: usize) -> Option<CFRetained<CVPixelBuffer>> {
             NonNull::from(&mut raw),
         )
     };
-    if status != 0 {
-        return None;
-    }
-    NonNull::new(raw).map(|raw| unsafe { CFRetained::from_raw(raw) })
+    NonNull::new(raw)
+        .filter(|_| status == 0)
+        .map(|raw| unsafe { CFRetained::from_raw(raw) })
+        .ok_or_else(|| anyhow!("CVPixelBufferCreate returned {status} for {width}x{height}"))
 }
 
 fn locked<R>(
@@ -219,15 +226,39 @@ fn read(buffer: &CVPixelBuffer, width: usize, height: usize) -> Option<Picture> 
     .flatten()
 }
 
-pub fn to_display_p3(picture: &Picture) -> Option<Picture> {
+static UNAVAILABLE: OnceLock<String> = OnceLock::new();
+
+pub fn unavailable() -> Option<&'static str> {
+    UNAVAILABLE.get().map(String::as_str)
+}
+
+pub fn to_display_p3(picture: &Picture) -> Result<Option<Picture>> {
     thread_local! {
         static TRANSFER: RefCell<Option<Transfer>> = const { RefCell::new(None) };
+    }
+    if unavailable().is_some() {
+        return Ok(None);
     }
     TRANSFER.with(|cell| {
         let mut slot = cell.borrow_mut();
         if slot.is_none() {
-            *slot = Transfer::open();
+            match Transfer::open() {
+                Ok(transfer) => *slot = Some(transfer),
+                Err(reason) => {
+                    drop(UNAVAILABLE.set(reason));
+                    return Ok(None);
+                }
+            }
         }
-        slot.as_ref().and_then(|transfer| transfer.run(picture))
+        let Some(transfer) = slot.as_ref() else {
+            return Ok(None);
+        };
+        Ok(transfer.run(picture)?.map_or_else(
+            |reason| {
+                drop(UNAVAILABLE.set(reason));
+                None
+            },
+            Some,
+        ))
     })
 }

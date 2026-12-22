@@ -342,7 +342,10 @@ primaries, sRGB transfer, BT.709 matrix) and then decoded with the sRGB curve.
 On macOS Kimoyo makes that conversion with VideoToolbox, the same converter
 AVFoundation uses, so Display P3 frames match Studio's; on other systems it
 converts in linear light instead, and frames differ from Studio's at sharp
-colour edges.
+colour edges. A Mac where VideoToolbox refuses the conversion, such as a
+virtual machine without the scaler, also converts in linear light and says so
+in `warnings`. The result's `display_p3_conversion` is `videotoolbox` or
+`portable`.
 
 ## Sound at other speeds (plan version 2)
 

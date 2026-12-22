@@ -905,16 +905,50 @@ fn paint_layer(canvas: &mut LinearCanvas, painted: &Painted<'_>, view: Option<Af
 }
 
 #[cfg(target_os = "macos")]
-fn in_display_p3(picture: Picture) -> (Picture, bool) {
-    match super::vt_transfer::to_display_p3(&picture) {
+fn in_display_p3(picture: Picture) -> Result<(Picture, bool)> {
+    Ok(match super::vt_transfer::to_display_p3(&picture)? {
         Some(converted) => (converted, true),
         None => (picture, false),
+    })
+}
+
+#[cfg(not(target_os = "macos"))]
+fn in_display_p3(picture: Picture) -> Result<(Picture, bool)> {
+    Ok((picture, false))
+}
+
+#[cfg(target_os = "macos")]
+fn display_p3_report(timeline: &Timeline, output: &mut Output) {
+    if timeline.color != ColorSpace::DisplayP3 {
+        return;
+    }
+    let unavailable = super::vt_transfer::unavailable();
+    if let Some(object) = output.data.as_object_mut() {
+        let path = if unavailable.is_some() {
+            "portable"
+        } else {
+            "videotoolbox"
+        };
+        drop(object.insert("display_p3_conversion".to_owned(), json!(path)));
+        if let Some(reason) = unavailable {
+            drop(object.insert(
+                "warnings".to_owned(),
+                json!([format!(
+                    "VideoToolbox could not convert to Display P3 ({reason}), so videos were converted in linear light and can differ from Studio at sharp colour edges"
+                )]),
+            ));
+        }
     }
 }
 
 #[cfg(not(target_os = "macos"))]
-fn in_display_p3(picture: Picture) -> (Picture, bool) {
-    (picture, false)
+fn display_p3_report(timeline: &Timeline, output: &mut Output) {
+    if timeline.color != ColorSpace::DisplayP3 {
+        return;
+    }
+    if let Some(object) = output.data.as_object_mut() {
+        drop(object.insert("display_p3_conversion".to_owned(), json!("portable")));
+    }
 }
 
 fn blend_region(
@@ -1404,7 +1438,7 @@ fn composite(
                         (Some(clip), Some(reel)) => {
                             let picture = reel.picture(key)?.clone().limited(clip.color);
                             if timeline.color == ColorSpace::DisplayP3 && sdr[index].is_none() {
-                                in_display_p3(picture)
+                                in_display_p3(picture)?
                             } else {
                                 (picture, false)
                             }
@@ -2098,7 +2132,7 @@ fn render_video(args: &Args, timeline: &Timeline) -> Result<Output> {
     )?;
     drop(parts);
     let digest = sha256(&path)?;
-    Ok(Output::written(
+    let mut output = Output::written(
         &[path],
         json!({
             "mode": "video",
@@ -2115,7 +2149,9 @@ fn render_video(args: &Args, timeline: &Timeline) -> Result<Output> {
             "audio": sound.is_some(),
             "sha256": digest,
         }),
-    ))
+    );
+    display_p3_report(timeline, &mut output);
+    Ok(output)
 }
 
 fn render_audio(args: &Args, timeline: &Timeline) -> Result<Output> {
@@ -2221,7 +2257,7 @@ fn render_stills(args: &Args, timeline: &Timeline) -> Result<Output> {
         written.push(path);
         Ok(())
     })?;
-    Ok(Output::written(
+    let mut output = Output::written(
         &written,
         json!({
             "mode": "frames",
@@ -2230,7 +2266,9 @@ fn render_stills(args: &Args, timeline: &Timeline) -> Result<Output> {
             "fps": rate_json(timeline),
             "frames": frames,
         }),
-    ))
+    );
+    display_p3_report(timeline, &mut output);
+    Ok(output)
 }
 
 #[cfg(test)]
