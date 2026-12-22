@@ -578,8 +578,30 @@ pub struct LinearCanvas {
     pub width: usize,
     pub height: usize,
     pub output: Output,
+    pictures: Output,
     threads: usize,
     pixels: Vec<[f32; 4]>,
+}
+
+const FROM_DISPLAY_P3: [[f32; 3]; 3] = [
+    [1.224_940_1, -0.224_940_13, 0.0],
+    [-0.042_056_955, 1.042_056_9, 0.0],
+    [-0.019_637_515, -0.078_636_01, 1.098_273_6],
+];
+
+struct Decode {
+    curve: &'static Curve,
+    from_display_p3: bool,
+}
+
+impl Decode {
+    fn at(&self, encoded: [f32; 3]) -> [f32; 3] {
+        let linear = encoded.map(|value| self.curve.at(value));
+        if !self.from_display_p3 {
+            return linear;
+        }
+        FROM_DISPLAY_P3.map(|row| row[0] * linear[0] + row[1] * linear[1] + row[2] * linear[2])
+    }
 }
 
 impl LinearCanvas {
@@ -594,6 +616,7 @@ impl LinearCanvas {
             width,
             height,
             output,
+            pictures: output,
             threads: default_threads(),
             pixels: vec![pixel; width * height],
         }
@@ -604,6 +627,7 @@ impl LinearCanvas {
             width,
             height,
             output,
+            pictures: output,
             threads: default_threads(),
             pixels: vec![[0.0; 4]; width * height],
         }
@@ -632,6 +656,17 @@ impl LinearCanvas {
         self.encode_pairs(picture, columns, pairs);
     }
 
+    pub fn set_pictures(&mut self, pictures: Output) {
+        self.pictures = pictures;
+    }
+
+    fn decode(&self) -> Decode {
+        Decode {
+            curve: &self.pictures.curves().to_linear,
+            from_display_p3: self.pictures == Output::DisplayP3 && self.output == Output::Rec709,
+        }
+    }
+
     #[must_use]
     pub fn with_threads(mut self, threads: usize) -> Self {
         self.threads = threads.max(1);
@@ -649,12 +684,12 @@ impl LinearCanvas {
         };
         let columns = span(at.0, picture.width, self.width);
         let lines = span(at.1, picture.height, self.height);
-        let curve = &self.output.curves().to_linear;
+        let decode = self.decode();
         self.rows(lines, |y, row| {
             let source_row = (y as i64 - at.1) as usize;
             for x in columns.clone() {
                 let encoded = ycbcr_at(picture, (x as i64 - at.0) as usize, source_row);
-                let [r, g, b] = encoded.map(|value| curve.at(value) * opacity);
+                let [r, g, b] = decode.at(encoded).map(|value| value * opacity);
                 blend(&mut row[x], [r, g, b, opacity]);
             }
         });
@@ -713,7 +748,7 @@ impl LinearCanvas {
         let across = forward.a.hypot(forward.b) * 2.0;
         let down = forward.c.hypot(forward.d) * 2.0;
         let (left, top, width, height) = (left as f32, top as f32, width as f32, height as f32);
-        let curve = &self.output.curves().to_linear;
+        let decode = self.decode();
         let lines = 0..self.height;
         self.rows(lines, |y, row| {
             for (x, pixel) in row.iter_mut().enumerate() {
@@ -728,7 +763,7 @@ impl LinearCanvas {
                     continue;
                 }
                 let encoded = ycbcr_through(picture, u + left, v + top);
-                let [r, g, b] = grade(encoded.map(|value| curve.at(value)));
+                let [r, g, b] = grade(decode.at(encoded));
                 blend(pixel, [r * alpha, g * alpha, b * alpha, alpha]);
             }
         });
@@ -740,13 +775,13 @@ impl LinearCanvas {
         to_source: Affine,
         convert: &(dyn Fn([f32; 3]) -> [f32; 3] + Sync),
     ) {
-        let curve = &self.output.curves().to_linear;
+        let decode = self.decode();
         let lines = 0..self.height;
         self.rows(lines, |y, row| {
             for (x, pixel) in row.iter_mut().enumerate() {
                 let (u, v) = to_source.apply(x as f32 + 0.5, y as f32 + 0.5);
                 let encoded = ycbcr_through(picture, u, v);
-                let [r, g, b] = convert(encoded.map(|value| curve.at(value)));
+                let [r, g, b] = convert(decode.at(encoded));
                 *pixel = [r, g, b, 1.0];
             }
         });
@@ -762,7 +797,7 @@ impl LinearCanvas {
             return;
         }
         let (width, height) = (picture.width as f32, picture.height as f32);
-        let curve = &self.output.curves().to_linear;
+        let decode = self.decode();
         let lines = 0..self.height;
         self.rows(lines, |y, row| {
             for (x, pixel) in row.iter_mut().enumerate() {
@@ -771,7 +806,7 @@ impl LinearCanvas {
                     continue;
                 }
                 let encoded = ycbcr_through(picture, u, v);
-                let [r, g, b] = encoded.map(|value| curve.at(value) * opacity);
+                let [r, g, b] = decode.at(encoded).map(|value| value * opacity);
                 blend(pixel, [r, g, b, opacity]);
             }
         });
@@ -794,6 +829,7 @@ impl LinearCanvas {
             width: picture.width,
             height: picture.height,
             output,
+            pictures: output,
             threads: default_threads(),
             pixels,
         }

@@ -92,8 +92,8 @@ fn cicp(path: &Path) -> Option<[u8; 4]> {
 fn bar(name: &str) -> u8 {
     match name {
         "ffmpeg709-srgb" => 7,
-        "p3-plain" => 25,
-        "p3-native" => 96,
+        "p3-plain" if !cfg!(target_os = "macos") => 25,
+        "p3-native" if !cfg!(target_os = "macos") => 96,
         _ => 2,
     }
 }

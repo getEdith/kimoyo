@@ -888,15 +888,33 @@ pub(super) struct Painted<'a> {
     pub at: (i64, i64),
     pub alpha: f32,
     pub effects: Option<(&'a Effects, Place)>,
+    pub display_p3: bool,
 }
 
 fn paint_layer(canvas: &mut LinearCanvas, painted: &Painted<'_>, view: Option<Affine>) {
+    if painted.display_p3 {
+        canvas.set_pictures(Space::DisplayP3);
+    }
     match painted.effects {
         Some((effects, place)) => {
             clip_effects::paint_clip(canvas, painted.picture, effects, place, view);
         }
         None => paint_viewed(canvas, painted.picture, painted.at, painted.alpha, view),
     }
+    canvas.set_pictures(Space::Rec709);
+}
+
+#[cfg(target_os = "macos")]
+fn in_display_p3(picture: Picture) -> (Picture, bool) {
+    match super::vt_transfer::to_display_p3(&picture) {
+        Some(converted) => (converted, true),
+        None => (picture, false),
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn in_display_p3(picture: Picture) -> (Picture, bool) {
+    (picture, false)
 }
 
 fn blend_region(
@@ -1008,7 +1026,7 @@ pub(super) fn draw_overlays(
     Ok(())
 }
 
-type Ready = (usize, Picture, (i64, i64));
+type Ready = (usize, Picture, (i64, i64), bool);
 
 struct Reel {
     rx: Receiver<Result<(usize, Picture)>>,
@@ -1381,10 +1399,17 @@ fn composite(
                     }
                     None => 0,
                 };
-                if ready[index].as_ref().is_none_or(|(at, _, _)| *at != key) {
-                    let picture = match (&clips[index], reels[index].as_mut()) {
-                        (Some(clip), Some(reel)) => reel.picture(key)?.clone().limited(clip.color),
-                        _ => still(&timeline.sources[layer.source].path)?,
+                if ready[index].as_ref().is_none_or(|(at, _, _, _)| *at != key) {
+                    let (picture, display_p3) = match (&clips[index], reels[index].as_mut()) {
+                        (Some(clip), Some(reel)) => {
+                            let picture = reel.picture(key)?.clone().limited(clip.color);
+                            if timeline.color == ColorSpace::DisplayP3 && sdr[index].is_none() {
+                                in_display_p3(picture)
+                            } else {
+                                (picture, false)
+                            }
+                        }
+                        _ => (still(&timeline.sources[layer.source].path)?, false),
                     };
                     let (mut picture, at) = if layer.effects.is_some() {
                         (picture, (0, 0))
@@ -1396,7 +1421,7 @@ fn composite(
                     if let Some(map) = &sdr[index] {
                         map.apply(&mut picture);
                     }
-                    ready[index] = Some((key, picture, at));
+                    ready[index] = Some((key, picture, at, display_p3));
                 }
                 let alpha = layer.alpha(frame);
                 if alpha > 0.0 && ready[index].is_some() {
@@ -1407,22 +1432,25 @@ fn composite(
                 .iter()
                 .filter_map(|&(index, alpha)| {
                     let layer = &timeline.layers[index];
-                    ready[index].as_ref().map(|(_, picture, at)| Painted {
-                        picture,
-                        at: *at,
-                        alpha,
-                        effects: layer.effects.as_ref().map(|effects| {
-                            (
-                                effects,
-                                Place {
-                                    rect: layer.rect,
-                                    fit: layer.fit,
-                                    time: layer.effect_time(frame, timeline.rate),
-                                    opacity: alpha,
-                                },
-                            )
-                        }),
-                    })
+                    ready[index]
+                        .as_ref()
+                        .map(|(_, picture, at, display_p3)| Painted {
+                            picture,
+                            at: *at,
+                            alpha,
+                            display_p3: *display_p3,
+                            effects: layer.effects.as_ref().map(|effects| {
+                                (
+                                    effects,
+                                    Place {
+                                        rect: layer.rect,
+                                        fit: layer.fit,
+                                        time: layer.effect_time(frame, timeline.rate),
+                                        opacity: alpha,
+                                    },
+                                )
+                            }),
+                        })
                 })
                 .collect();
             let (num, den) = timeline.rate;
