@@ -261,7 +261,7 @@ fn hevc_clips_carry_the_colour_signal_their_stream_states() {
     };
     assert_eq!(signal("tiny-hevc.ts"), (2, 2, 0, true));
     assert_eq!(signal("tiny-hevc-ref.mkv"), (2, 2, 0, true));
-    assert_eq!(signal("tiny-hevc.mp4"), (2, 2, 2, false));
+    assert_eq!(signal("tiny-hevc.mp4"), (2, 2, 6, false));
     let tagged = Signal::from_format(PictureFormat::from_colr(&[
         b'n', b'c', b'l', b'x', 0, 9, 0, 16, 0, 9, 0x80,
     ]));

@@ -112,6 +112,10 @@ pub struct Color {
     full: bool,
 }
 
+const fn assumed_matrix(height: usize) -> u8 {
+    if height >= 720 { 1 } else { 6 }
+}
+
 impl Color {
     pub const fn full(self) -> bool {
         self.full
@@ -124,8 +128,7 @@ impl Color {
             5 | 6 => (0.299, 0.114),
             7 => (0.212, 0.087),
             9 | 10 => (0.2627, 0.0593),
-            _ if height >= 720 => (0.2126, 0.0722),
-            _ => (0.299, 0.114),
+            _ => return Self::new(assumed_matrix(height), full, height),
         };
         Self { kr, kb, full }
     }
@@ -156,6 +159,17 @@ impl Signal {
             transfer: pick(self.transfer, fallback.transfer),
             matrix: pick(self.matrix, fallback.matrix),
             full_range: self.full_range,
+        }
+    }
+
+    const fn with_known_matrix(self, height: usize) -> Self {
+        Self {
+            matrix: if self.matrix == 2 {
+                assumed_matrix(height)
+            } else {
+                self.matrix
+            },
+            ..self
         }
     }
 
@@ -2014,7 +2028,8 @@ impl Clip {
             tagged.or(opened.signal)
         } else {
             opened.signal.or(tagged)
-        };
+        }
+        .with_known_matrix(opened.coded.1);
         let orient = Orient::from_matrix(&video.matrix);
         let (width, height) = orient.size(opened.coded.0, opened.coded.1);
         Ok(Self {

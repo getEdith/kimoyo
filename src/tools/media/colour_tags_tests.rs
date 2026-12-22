@@ -65,7 +65,7 @@ fn planes(
     ]
 }
 
-fn source(dir: &Path, matrix: u8, size: (usize, usize)) -> PathBuf {
+fn source(dir: &Path, matrix: u8, size: (usize, usize), tagged: bool) -> PathBuf {
     let (weights, description) = if matrix == BT709 {
         (
             [0.2126, 0.0722],
@@ -88,10 +88,10 @@ fn source(dir: &Path, matrix: u8, size: (usize, usize)) -> PathBuf {
     let frames = [planes(weights, size), planes(weights, size)];
     let (packets, config) = super::wide_picture_tests::av1_10bit_stream(
         size,
-        (Some(description), PixelRange::Limited),
+        (tagged.then_some(description), PixelRange::Limited),
         &frames,
     );
-    let path = dir.join(format!("{matrix}-{}x{}.mkv", size.0, size.1));
+    let path = dir.join(format!("{matrix}-{}x{}-{tagged}.mkv", size.0, size.1));
     let spec = TrackSpec {
         kind: Kind::Video {
             width: size.0,
@@ -172,7 +172,7 @@ fn colours_survive_one_two_and_three_steps_at_every_size() {
     for matrix in [BT709, BT601] {
         for size in SIZES {
             let label = |what: &str| format!("matrix {matrix} at {size:?}, {what}");
-            let input = source(dir.path(), matrix, size);
+            let input = source(dir.path(), matrix, size, true);
             assert_colours(&input, &label("source"));
             let [one, two, three] =
                 ["one.mp4", "two.mkv", "three.mp4"].map(|name| dir.path().join(name));
@@ -199,6 +199,47 @@ fn colours_survive_one_two_and_three_steps_at_every_size() {
             assert_colours(&gif, &label("GIF of the first step"));
         }
     }
+}
+
+#[test]
+fn untagged_videos_are_labelled_with_the_matrix_they_were_read_with() {
+    let dir = tempfile::tempdir().unwrap();
+    for (matrix, size) in [
+        (BT601, (192, 108)),
+        (BT601, (640, 360)),
+        (BT601, (720, 576)),
+        (BT601, (360, 640)),
+        (BT709, (1280, 720)),
+    ] {
+        let input = source(dir.path(), matrix, size, false);
+        let codecs: &[&str] = if cfg!(target_os = "macos") {
+            &["h264", "hevc"]
+        } else {
+            &["h264"]
+        };
+        for codec in codecs {
+            let output = dir.path().join(format!("{codec}.mp4"));
+            step(
+                "video-converter",
+                &input,
+                &output,
+                json!({ "codec": codec, "quality": "high", "overwrite": true }),
+            );
+            let label = format!("untagged {size:?} to {codec}");
+            assert_eq!(stream_matrix(&output), Some(matrix), "{label}");
+            assert_colours(&output, &label);
+        }
+    }
+    let large = source(dir.path(), BT709, (1280, 720), false);
+    let small = dir.path().join("small.mp4");
+    step(
+        "video-resize",
+        &large,
+        &small,
+        json!({ "width": 640, "height": 360, "quality": "high" }),
+    );
+    assert_eq!(stream_matrix(&small), Some(BT709));
+    assert_colours(&small, "untagged 720p made smaller");
 }
 
 #[test]
@@ -303,8 +344,8 @@ fn luma(video: &Path) -> Vec<Vec<u8>> {
 #[test]
 fn the_hardware_encoder_labels_what_it_was_given() {
     let dir = tempfile::tempdir().unwrap();
-    for matrix in [BT709, BT601] {
-        let input = source(dir.path(), matrix, (640, 360));
+    for (matrix, tagged) in [(BT709, true), (BT601, true), (BT601, false)] {
+        let input = source(dir.path(), matrix, (640, 360), tagged);
         let output = dir.path().join("hardware.mp4");
         step(
             "video-converter",
@@ -312,7 +353,7 @@ fn the_hardware_encoder_labels_what_it_was_given() {
             &output,
             json!({ "codec": "h264", "speed": "hardware", "quality": "high", "overwrite": true }),
         );
-        let label = format!("hardware, matrix {matrix}");
+        let label = format!("hardware, matrix {matrix}, tagged {tagged}");
         assert_eq!(stream_matrix(&output), Some(matrix), "{label}");
         assert_colours(&output, &label);
     }
