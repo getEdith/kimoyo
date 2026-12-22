@@ -382,7 +382,7 @@ code values per channel.
 
 | field | default | meaning |
 |---|---|---|
-| `start`, `end` | | output frames; drawn on `start` up to, not including, `end` |
+| `start`, `end` | | output frames; drawn on `start` up to, not including, `end`. Studio also shows an annotation on the frame at its `endMs`, so its span is `start` = the first frame at or after `startMs` and `end` = the last frame at or before `endMs`, plus 1 |
 | `position` | `{"x": 50, "y": 80}` | centre of the annotation's box in percent of the canvas width and height, from the top-left corner |
 | `size` | `{"width": 30, "height": 20}` | the box in percent of the canvas width and height |
 | `text`, `blur`, `image`, `arrow` | | exactly one of them, below |

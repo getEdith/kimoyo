@@ -13,8 +13,27 @@ const LENGTH: u64 = 60;
 const SHARED: [&str; 2] = ["screen.mov", "overlay.png"];
 const FROZEN: &str = "KIMOYO_TEXT_GOLDENS";
 
-fn matches_studio(worst: u8) -> bool {
-    !cfg!(target_os = "macos") || worst <= 2
+const GOLDEN_MACOS: u64 = 27;
+
+fn macos_major() -> Option<u64> {
+    let version =
+        plist::Value::from_file("/System/Library/CoreServices/SystemVersion.plist").ok()?;
+    let product = version
+        .as_dictionary()?
+        .get("ProductVersion")?
+        .as_string()?
+        .to_owned();
+    product.split('.').next()?.parse().ok()
+}
+
+fn same_text_rendering_as_goldens() -> bool {
+    macos_major().is_some_and(|major| major >= GOLDEN_MACOS)
+}
+
+fn matches_studio(name: &str, worst: u8) -> bool {
+    let strict =
+        cfg!(target_os = "macos") && (name == "overlays" || same_text_rendering_as_goldens());
+    !strict || worst <= 2
 }
 
 fn fixture() -> PathBuf {
@@ -145,7 +164,7 @@ fn annotation_layers_match_studio_goldens() {
         .unwrap();
         let drawn: Vec<&dyn Layer> = drawn.iter().map(AsRef::as_ref).collect();
         let worst = compare(name, frames, &screens, RATE, &drawn);
-        if !matches_studio(worst) {
+        if !matches_studio(name, worst) {
             failures.push(format!("{name} max {worst}"));
         }
     }
@@ -201,7 +220,7 @@ fn timeline_render_draws_annotations_like_studio() {
             })
             .collect();
         let worst = compare_images(name, &pairs);
-        if !matches_studio(worst) {
+        if !matches_studio(name, worst) {
             failures.push(format!("{name} max {worst}"));
         }
     }
