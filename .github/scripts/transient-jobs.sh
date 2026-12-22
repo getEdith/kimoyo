@@ -17,6 +17,10 @@ gh api "repos/$repo/actions/runs/$run/attempts/$attempt/jobs?per_page=100" \
       continue
     fi
     steps=$(gh api "repos/$repo/actions/jobs/$job" --jq '.steps[] | select(.conclusion == "failure") | .name')
+    if [ -z "$steps" ] && [ "$attempt" -lt 3 ] && grep -q 'lost communication with the server' <<<"$messages"; then
+      printf 'transient\t%s\t%s\tlost runner\n' "$job" "$name"
+      continue
+    fi
     if [ -n "$steps" ] && ! grep -qviE "$service_step" <<<"$steps" && grep -qiE "$service" <<<"$messages"; then
       printf 'transient\t%s\t%s\tartifact or cache service\n' "$job" "$name"
       continue
