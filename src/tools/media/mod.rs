@@ -27,6 +27,8 @@ mod codec_table;
 #[cfg(test)]
 mod codec_tests;
 mod codecs;
+#[cfg(test)]
+mod colour_tags_tests;
 mod common;
 mod copy;
 mod cursor_layer;

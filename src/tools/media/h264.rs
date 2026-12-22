@@ -149,6 +149,16 @@ impl Signal {
         }
     }
 
+    fn or(self, fallback: Self) -> Self {
+        let pick = |own: u8, other: u8| if own == 2 { other } else { own };
+        Self {
+            primaries: pick(self.primaries, fallback.primaries),
+            transfer: pick(self.transfer, fallback.transfer),
+            matrix: pick(self.matrix, fallback.matrix),
+            full_range: self.full_range,
+        }
+    }
+
     pub const fn limited(self) -> Self {
         Self {
             full_range: false,
@@ -911,7 +921,6 @@ struct Opened {
     decode_bytes: usize,
     profile: String,
     signal: Signal,
-    color: Color,
 }
 
 const ANNEX_B: usize = 0;
@@ -1034,7 +1043,6 @@ fn open_h264(path: &Path, video: &Track) -> Result<Opened> {
             matrix: info.matrix,
             full_range: info.full_range,
         },
-        color: Color::new(info.matrix, info.full_range, coded.1),
         stream: Stream::H264 {
             avcc,
             length_size,
@@ -1300,7 +1308,6 @@ fn probe(path: &Path, video: &Track, stream: Stream) -> Result<Opened> {
             PROBED_REFERENCES,
         ),
         profile,
-        color: Color::new(signal.matrix, signal.full_range, height),
         signal,
         stream,
     })
@@ -2001,6 +2008,13 @@ impl Clip {
         if order.is_empty() {
             return Err(unsupported("the video has no frames to show"));
         }
+        let format = PictureFormat::of_track(path, video);
+        let tagged = Signal::from_format(format);
+        let signal = if matches!(opened.stream, Stream::H264 { .. }) {
+            tagged.or(opened.signal)
+        } else {
+            opened.signal.or(tagged)
+        };
         let orient = Orient::from_matrix(&video.matrix);
         let (width, height) = orient.size(opened.coded.0, opened.coded.1);
         Ok(Self {
@@ -2009,9 +2023,9 @@ impl Clip {
             coded: opened.coded,
             decode_bytes: opened.decode_bytes,
             profile: opened.profile,
-            signal: opened.signal,
-            hdr_metadata: PictureFormat::of_track(path, video).hdr_metadata,
-            color: opened.color,
+            signal,
+            hdr_metadata: format.hdr_metadata,
+            color: Color::new(signal.matrix, signal.full_range, opened.coded.1),
             pts,
             order,
             end,

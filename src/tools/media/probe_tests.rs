@@ -214,7 +214,7 @@ fn with_entry_box(track: &mut mp4::Track, kind: [u8; 4], payload: &[u8]) {
 }
 
 #[test]
-fn colr_box_overrides_the_codec_colour_and_flags_hdr() {
+fn colr_box_overrides_the_codec_colour_but_not_its_range_and_flags_hdr() {
     let path = fixture("tiny-hevc.mp4");
     let mut movie = mp4::read(&path).unwrap();
     let track = movie
@@ -233,7 +233,7 @@ fn colr_box_overrides_the_codec_colour_and_flags_hdr() {
     assert_eq!(fields["color_primaries"], "bt2020");
     assert_eq!(fields["color_transfer"], "smpte2084");
     assert_eq!(fields["color_matrix"], "bt2020nc");
-    assert_eq!(fields["color_range"], "pc");
+    assert_eq!(fields["color_range"], "tv");
     assert_eq!(fields["hdr"], "pq");
     let quicktime = PictureFormat::from_colr(&[b'n', b'c', b'l', b'c', 0, 1, 0, 1, 0, 1]);
     assert_eq!(quicktime.primaries, Some(1));
