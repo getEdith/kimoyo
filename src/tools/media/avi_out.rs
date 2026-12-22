@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::{BufWriter, Read as _, Seek as _, SeekFrom, Write as _};
 use std::path::{Path, PathBuf};
@@ -11,9 +12,12 @@ use super::dsp::{Chain, Channels, Mapping, Resample, Stage};
 use super::encode::{Container, Depth, Spec, Writer};
 use super::h264::{self, Clip, Frames, Parts, Picture};
 use super::lossy::Codec;
+use super::media_reader::MediaReader;
+use super::mp4::{Sample, Track};
 use super::recode::rational;
 use super::reencode::qp_of;
 use super::soundtrack::Temp;
+use super::wide_ops::Picks;
 use crate::output;
 use crate::spec::Args;
 
@@ -195,6 +199,8 @@ struct Layout {
     frames: u32,
     largest: u32,
     seconds: f64,
+    fourcc: [u8; 4],
+    extra: Vec<u8>,
 }
 
 fn stream_header(
@@ -243,19 +249,20 @@ fn header(layout: &Layout, sound: Option<&Sound>) -> Vec<u8> {
     le32(&mut avih, layout.height);
     avih.extend_from_slice(&[0; 16]);
     let mut bitmap = Vec::with_capacity(40);
-    le32(&mut bitmap, 40);
+    le32(&mut bitmap, 40 + layout.extra.len() as u32);
     le32(&mut bitmap, layout.width);
     le32(&mut bitmap, layout.height);
     le16(&mut bitmap, 1);
     le16(&mut bitmap, 24);
-    fourcc(&mut bitmap, *b"H264");
+    fourcc(&mut bitmap, layout.fourcc);
     le32(&mut bitmap, layout.width * layout.height * 3);
     bitmap.extend_from_slice(&[0; 16]);
+    bitmap.extend_from_slice(&layout.extra);
     let mut streams = vec![list(
         *b"strl",
         &[
             stream_header(
-                (*b"vids", *b"H264"),
+                (*b"vids", layout.fourcc),
                 (scale, rate),
                 layout.frames,
                 layout.largest,
@@ -304,7 +311,7 @@ fn write_avi(
     sound: Option<&Sound>,
     chunks: &[Chunk],
     sources: &[&Path],
-    parameters: (&[u8], &[u8]),
+    lead: Option<&[u8]>,
 ) -> Result<u64> {
     let mut files: Vec<File> = sources
         .iter()
@@ -327,7 +334,14 @@ fn write_avi(
         file.seek(SeekFrom::Start(item.offset))?;
         file.read_exact(&mut buffer)?;
         let payload = if &item.id == b"00dc" {
-            annex_b(&buffer, item.key.then_some(parameters))
+            match lead {
+                Some(lead) => {
+                    let mut unit = if item.key { lead.to_vec() } else { Vec::new() };
+                    unit.extend(annex_b(&buffer, None));
+                    unit
+                }
+                None => std::mem::take(&mut buffer),
+            }
         } else {
             std::mem::take(&mut buffer)
         };
@@ -366,6 +380,164 @@ fn write_avi(
     Ok(total)
 }
 
+struct Placed {
+    part: usize,
+    offset: u64,
+    size: u32,
+    key: bool,
+}
+
+struct Video {
+    fourcc: [u8; 4],
+    extra: Vec<u8>,
+    lead: Vec<u8>,
+    size: (usize, usize),
+    fps: f64,
+    samples: Vec<Placed>,
+    files: Parts,
+    parts: usize,
+    name: String,
+}
+
+fn steady(samples: &[Sample]) -> bool {
+    let body = &samples[..samples.len().saturating_sub(1)];
+    body.windows(2)
+        .all(|pair| pair[0].duration.abs_diff(pair[1].duration) <= 1)
+}
+
+fn track_rate(track: &Track) -> Option<f64> {
+    let ticks: u64 = track
+        .samples
+        .iter()
+        .map(|sample| u64::from(sample.duration))
+        .sum();
+    (ticks > 0).then(|| track.samples.len() as f64 * f64::from(track.timescale) / ticks as f64)
+}
+
+fn copied_picture(args: &Args, clip: &Clip, target: &Path) -> Result<Option<Video>> {
+    let track = clip.video();
+    let (fourcc, name) = match &track.codec {
+        b"mp4v" if !h264::starts_with_mpeg12_sequence(&clip.path, track) => {
+            (*b"FMP4", "MPEG-4 Part 2")
+        }
+        b"jpeg" => (*b"MJPG", "Motion JPEG"),
+        _ => return Ok(None),
+    };
+    let coded = track
+        .coded_size
+        .map(|(width, height)| (usize::from(width), usize::from(height)));
+    let whole = clip.order.len() == track.samples.len() || clip.movie.container == Some("AVI");
+    let upright = track.matrix[1] == 0 && track.matrix[0] > 0 && track.matrix[4] > 0;
+    if args.opt_str("codec") == Some("h264")
+        || coded != Some((clip.width, clip.height))
+        || !whole
+        || !upright
+        || !steady(&track.samples)
+    {
+        return Ok(None);
+    }
+    let extra = h264::sample_entry(track)
+        .and_then(|entry| entry.get(78..))
+        .and_then(|children| h264::child_box(children, *b"esds"))
+        .and_then(super::codecs::esds_specific)
+        .unwrap_or_default();
+    let files = Parts::new(target, 1);
+    let mut reader = MediaReader::for_track(&clip.path, track)?;
+    let mut out = BufWriter::new(
+        File::create(files.path(0)?).context("failed to create a temporary video file")?,
+    );
+    let mut samples = Vec::with_capacity(track.samples.len());
+    let mut bytes = Vec::new();
+    let mut offset = 0u64;
+    for sample in &track.samples {
+        h264::read_sample(&mut reader, sample, &mut bytes)?;
+        out.write_all(&bytes)?;
+        samples.push(Placed {
+            part: 0,
+            offset,
+            size: bytes.len() as u32,
+            key: sample.sync,
+        });
+        offset += bytes.len() as u64;
+    }
+    out.flush()?;
+    Ok(Some(Video {
+        fourcc,
+        extra,
+        lead: Vec::new(),
+        size: (clip.width, clip.height),
+        fps: track_rate(track).unwrap_or_else(|| clip.fps()),
+        samples,
+        files,
+        parts: 1,
+        name: name.to_owned(),
+    }))
+}
+
+fn encoded_picture(args: &Args, clip: &Clip, target: &Path) -> Result<Video> {
+    let size = h264::encoded_size(clip.width, clip.height);
+    let speed = args.str("speed")?;
+    let (num, den) = rational(clip.fps().max(1.0));
+    let fps = num as f64 / den as f64;
+    let count = ((clip.duration() * fps).round() as usize).max(1);
+    let mut wanted: HashMap<usize, Vec<usize>> = HashMap::new();
+    for slot in 0..count {
+        let at = clip.first_pts() + slot as f64 / fps + 0.25 / fps;
+        wanted.entry(clip.frame_at(at)).or_default().push(slot);
+    }
+    let (jobs, workers) = clip.segments(0, size)?;
+    let files = Parts::new(target, jobs.len());
+    let color = clip.color;
+    let shape = move |picture: Picture| -> Result<Picture> { Ok(picture.limited(color)) };
+    let settings = h264::Settings {
+        width: size.0,
+        height: size.1,
+        qp: qp_of(args.str("quality")?),
+        bitrate: 0,
+        preset: h264::preset(speed),
+        fps,
+        hardware: h264::hardware(speed, size.0, size.1),
+        codec: super::out_codec::Codec::H264,
+        depth: 8,
+        signal: clip.signal.limited(),
+        hdr_metadata: clip.hdr_metadata,
+    };
+    let segments = clip.run(&jobs, workers, &|index, frames: &mut Frames<'_>| {
+        let mut picks = Picks::new(&wanted);
+        let mut next = || picks.next(&mut || frames.next());
+        h264::encode_in_display_order(&mut next, &settings, files.path(index)?, &shape)
+    })?;
+    let first = segments
+        .iter()
+        .find(|segment| !segment.samples.is_empty())
+        .ok_or_else(|| invalid("no frames were encoded"))?;
+    let lead = annex_b(&[], Some((&first.sps, &first.pps)));
+    let mut samples = Vec::with_capacity(count);
+    for (part, segment) in segments.iter().enumerate() {
+        let mut offset = 0u64;
+        for &(size, key, _) in &segment.samples {
+            samples.push(Placed {
+                part,
+                offset,
+                size,
+                key,
+            });
+            offset += u64::from(size);
+        }
+    }
+    Ok(Video {
+        fourcc: *b"H264",
+        extra: Vec::new(),
+        lead,
+        size,
+        fps,
+        samples,
+        files,
+        parts: segments.len(),
+        name: "H.264 High".to_owned(),
+    })
+}
+
 pub(super) fn convert(args: &Args, clip: &Clip) -> Result<(PathBuf, Value)> {
     let input = clip.path.clone();
     check_output_ext(args, &["avi"])?;
@@ -388,56 +560,33 @@ pub(super) fn convert(args: &Args, clip: &Clip) -> Result<(PathBuf, Value)> {
         fs::create_dir_all(parent)
             .with_context(|| format!("failed to create {}", parent.display()))?;
     }
-    let (width, height) = h264::encoded_size(clip.width, clip.height);
-    let speed = args.str("speed")?;
-    let fps = clip.fps();
-    let jobs = clip.range_jobs(&clip.order, h264::workers_cap(), true)?;
-    let workers = clip.workers(jobs.len(), (width, height));
-    let files = Parts::new(&target, jobs.len());
-    let color = clip.color;
-    let shape = move |picture: Picture| -> Result<Picture> { Ok(picture.limited(color)) };
-    let settings = h264::Settings {
-        width,
-        height,
-        qp: qp_of(args.str("quality")?),
-        bitrate: 0,
-        preset: h264::preset(speed),
-        fps,
-        hardware: h264::hardware(speed, width, height),
-        codec: super::out_codec::Codec::H264,
-        depth: 8,
-        signal: clip.signal.limited(),
-        hdr_metadata: clip.hdr_metadata,
+    let picture = match copied_picture(args, clip, &target)? {
+        Some(copied) => copied,
+        None => encoded_picture(args, clip, &target)?,
     };
-    let segments = clip.run(&jobs, workers, &|index, frames: &mut Frames<'_>| {
-        h264::encode_segment(frames, &settings, files.path(index)?, &shape)
-    })?;
-    let first = segments
-        .iter()
-        .find(|segment| !segment.samples.is_empty())
-        .ok_or_else(|| invalid("no frames were encoded"))?;
-    let parameters = (first.sps.clone(), first.pps.clone());
-    let (num, den) = rational(fps.max(1.0));
+    let (width, height) = picture.size;
+    let (num, den) = rational(picture.fps.max(1.0));
     let frame_seconds = den as f64 / num as f64;
-    let mut chunks = Vec::new();
-    let mut largest = 0u32;
-    let mut count = 0u32;
-    for (part, segment) in segments.iter().enumerate() {
-        let mut offset = 0u64;
-        for &(size, key, _) in &segment.samples {
-            chunks.push(Chunk {
-                id: *b"00dc",
-                time: f64::from(count) * frame_seconds,
-                key,
-                source: 1 + part,
-                offset,
-                size,
-            });
-            offset += u64::from(size);
-            largest = largest.max(size + 64);
-            count += 1;
-        }
-    }
+    let count = picture.samples.len() as u32;
+    let largest = picture
+        .samples
+        .iter()
+        .map(|sample| sample.size + 64 + picture.lead.len() as u32)
+        .max()
+        .unwrap_or(0);
+    let mut chunks: Vec<Chunk> = picture
+        .samples
+        .iter()
+        .enumerate()
+        .map(|(number, sample)| Chunk {
+            id: *b"00dc",
+            time: number as f64 * frame_seconds,
+            key: sample.key,
+            source: 1 + sample.part,
+            offset: sample.offset,
+            size: sample.size,
+        })
+        .collect();
     let keep = args.str("audio")? == "keep";
     let temp = Temp(target.with_extension("kimoyo-sound.mp3"));
     let sound = if keep {
@@ -469,9 +618,13 @@ pub(super) fn convert(args: &Args, clip: &Clip) -> Result<(PathBuf, Value)> {
         frames: count,
         largest,
         seconds: f64::from(count) * frame_seconds,
+        fourcc: picture.fourcc,
+        extra: picture.extra.clone(),
     };
     let mut sources: Vec<&Path> = vec![temp.0.as_path()];
-    sources.extend(segments.iter().map(|segment| segment.part.as_path()));
+    for part in 0..picture.parts {
+        sources.push(picture.files.path(part)?);
+    }
     if sound.is_none() {
         sources[0] = input.as_path();
     }
@@ -481,10 +634,11 @@ pub(super) fn convert(args: &Args, clip: &Clip) -> Result<(PathBuf, Value)> {
         sound.as_ref(),
         &chunks,
         &sources,
-        (&parameters.0, &parameters.1),
+        (picture.fourcc == *b"H264").then_some(picture.lead.as_slice()),
     )
     .inspect_err(|_| drop(fs::remove_file(&target)))?;
-    drop(files);
+    let copied = picture.fourcc != *b"H264";
+    drop(picture.files);
     let has_audio = clip.movie.tracks.iter().any(super::mp4::Track::is_audio);
     Ok((
         target,
@@ -493,8 +647,8 @@ pub(super) fn convert(args: &Args, clip: &Clip) -> Result<(PathBuf, Value)> {
             "height": height,
             "frames": count,
             "duration": (layout.seconds * 1000.0).round() / 1000.0,
-            "fps": (fps * 1000.0).round() / 1000.0,
-            "video_codec": "H.264 High",
+            "fps": (picture.fps * 1000.0).round() / 1000.0,
+            "video_codec": picture.name,
             "container": "avi",
             "audio": match (&sound, has_audio) {
                 (Some(_), _) => "encoded (MP3)",
@@ -504,7 +658,7 @@ pub(super) fn convert(args: &Args, clip: &Clip) -> Result<(PathBuf, Value)> {
             "source": format!("{}x{} {}", clip.width, clip.height, clip.profile()),
             "input_bytes": fs::metadata(&input).map_or(0, |meta| meta.len()),
             "output_bytes": bytes,
-            "re_encoded": true,
+            "re_encoded": !copied,
         }),
     ))
 }

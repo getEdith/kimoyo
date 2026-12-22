@@ -198,7 +198,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "video-converter",
             Category::Media,
-            concat!("Convert a video (", decoders!(short_names), " in ", containers!(one_of), ") to H.264 MP4 or MOV (copying the audio losslessly, or re-encoding it to AAC when an MP4 cannot hold it), HEVC MP4 or MOV and ProRes MOV on macOS, AV1 WebM with Opus sound, H.264 or AV1 MKV, H.264 AVI with MP3 sound, or an animated GIF or WebP"),
+            concat!("Convert a video (", decoders!(short_names), " in ", containers!(one_of), ") to H.264 MP4 or MOV (copying the audio losslessly, or re-encoding it to AAC when an MP4 cannot hold it), HEVC MP4 or MOV and ProRes MOV on macOS, AV1 WebM with Opus sound, H.264 or AV1 MKV, AVI with MP3 sound (H.264 without reordered frames at a constant rate, or the original stream when it is already MPEG-4 Part 2 or Motion JPEG; very old players may not open H.264 in AVI), or an animated GIF or WebP"),
             params![
                 VIDEO,
                 choice("format", "Output format (default: from the output name, else mp4, or mov for ProRes)", &["mp4", "mov", "webm", "mkv", "avi", "gif", "webp"]).optional(),

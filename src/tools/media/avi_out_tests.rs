@@ -82,10 +82,13 @@ fn avi_output_holds_h264_and_mp3_that_read_back() {
         .as_array()
         .unwrap()
         .iter()
-        .map(|track| track["codec"].as_str().unwrap_or_default().to_owned())
+        .map(|track| track["codec_name"].as_str().unwrap_or_default().to_owned())
         .collect();
-    assert!(codecs.iter().any(|codec| codec.contains("avc")), "{report}");
-    assert!(codecs.iter().any(|codec| codec.contains("mp3")), "{report}");
+    assert!(
+        codecs.iter().any(|codec| codec.contains("H.264")),
+        "{report}"
+    );
+    assert!(codecs.iter().any(|codec| codec.contains("MP3")), "{report}");
     let ours = still(&avi, "1", &dir.path().join("avi.png"));
     let theirs = still(&input, "1", &dir.path().join("mp4.png"));
     assert_eq!(ours.dimensions(), theirs.dimensions());
@@ -117,4 +120,99 @@ fn avi_output_holds_h264_and_mp3_that_read_back() {
     assert_eq!(data["audio"], json!("removed"), "{data}");
     let report = ok("video-inspector", json!({ "input": silent })).data;
     assert_eq!(report["tracks"].as_array().unwrap().len(), 1, "{report}");
+}
+
+fn picture_samples(path: &Path) -> Vec<Vec<u8>> {
+    let movie = super::super::demux::open(path).unwrap();
+    let track = movie.tracks.iter().find(|track| track.is_video()).unwrap();
+    let mut reader = super::super::media_reader::MediaReader::for_track(path, track).unwrap();
+    track
+        .samples
+        .iter()
+        .map(|sample| {
+            let mut bytes = Vec::new();
+            super::super::h264::read_sample(&mut reader, sample, &mut bytes).unwrap();
+            bytes
+        })
+        .collect()
+}
+
+#[test]
+fn mpeg4_part_2_and_motion_jpeg_are_copied_unchanged() {
+    let dir = tempfile::tempdir().unwrap();
+    for name in [
+        "tiny-mpeg4.mp4",
+        "tiny-mpeg4.avi",
+        "tiny-mpeg4-ipb.avi",
+        "tiny-mjpeg.mov",
+        "tiny-mjpeg.avi",
+    ] {
+        let input = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures")
+            .join(name);
+        let output = dir.path().join(format!("{name}.avi"));
+        let data = ok(
+            "video-converter",
+            json!({ "input": input, "format": "avi", "output": output }),
+        )
+        .data;
+        assert_eq!(data["re_encoded"], json!(false), "{name}: {data}");
+        assert_eq!(picture_samples(&output), picture_samples(&input), "{name}");
+        assert_eq!(
+            still(&output, "0.2", &dir.path().join("copy.png")),
+            still(&input, "0.2", &dir.path().join("original.png")),
+            "{name}"
+        );
+        let forced = dir.path().join(format!("{name}-h264.avi"));
+        let data = ok(
+            "video-converter",
+            json!({ "input": input, "format": "avi", "codec": "h264", "output": forced }),
+        )
+        .data;
+        assert_eq!(data["re_encoded"], json!(true), "{name}: {data}");
+    }
+}
+
+fn exp_golomb(bits: &mut impl Iterator<Item = u8>) -> u32 {
+    let zeros = bits.by_ref().take_while(|bit| *bit == 0).count();
+    let rest = bits
+        .by_ref()
+        .take(zeros)
+        .fold(0u32, |value, bit| value << 1 | u32::from(bit));
+    (1 << zeros) - 1 + rest
+}
+
+#[test]
+fn avi_h264_has_no_reordered_frames() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("video.mp4");
+    super::super::h264_fixture(&input);
+    let output = dir.path().join("ordered.avi");
+    ok(
+        "video-converter",
+        json!({ "input": input, "format": "avi", "output": output }),
+    );
+    let samples = picture_samples(&output);
+    assert_eq!(samples.len(), 64);
+    let mut slices = 0;
+    for sample in &samples {
+        for start in sample
+            .windows(3)
+            .enumerate()
+            .filter(|(_, code)| *code == [0, 0, 1])
+            .map(|(at, _)| at + 3)
+        {
+            if !matches!(sample[start] & 0x1f, 1 | 5) {
+                continue;
+            }
+            let mut bits = sample[start + 1..]
+                .iter()
+                .take(12)
+                .flat_map(|byte| (0..8).rev().map(move |bit| byte >> bit & 1));
+            exp_golomb(&mut bits);
+            assert_ne!(exp_golomb(&mut bits) % 5, 1, "a B slice was written");
+            slices += 1;
+        }
+    }
+    assert!(slices >= 64, "{slices}");
 }

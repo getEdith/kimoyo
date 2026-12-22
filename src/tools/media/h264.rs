@@ -1633,7 +1633,11 @@ pub(super) fn child_box(mut data: &[u8], kind: [u8; 4]) -> Option<&[u8]> {
     None
 }
 
-fn read_sample(file: &mut MediaReader, sample: &Sample, bytes: &mut Vec<u8>) -> Result<()> {
+pub(super) fn read_sample(
+    file: &mut MediaReader,
+    sample: &Sample,
+    bytes: &mut Vec<u8>,
+) -> Result<()> {
     if sample.size > SAMPLE_MAX {
         return Err(invalid(format!(
             "a video frame claims {} bytes; the file is damaged",
@@ -1685,7 +1689,7 @@ fn first_sample(path: &Path, video: &Track) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
-fn starts_with_mpeg12_sequence(path: &Path, video: &Track) -> bool {
+pub(super) fn starts_with_mpeg12_sequence(path: &Path, video: &Track) -> bool {
     let object = sample_entry(video)
         .and_then(|entry| entry.get(78..))
         .and_then(|children| child_box(children, *b"esds"))
@@ -2886,11 +2890,32 @@ pub fn encode_wide(
     }
 }
 
+const REORDERED_FRAMES: u8 = 2;
+
 pub fn encode_pictures(
     next: &mut dyn FnMut() -> Result<Option<(usize, Picture)>>,
     settings: &Settings,
     part: &Path,
     shape: &(dyn Fn(Picture) -> Result<Picture> + Sync),
+) -> Result<Segment> {
+    encode_reordered(next, settings, part, shape, REORDERED_FRAMES)
+}
+
+pub fn encode_in_display_order(
+    next: &mut dyn FnMut() -> Result<Option<(usize, Picture)>>,
+    settings: &Settings,
+    part: &Path,
+    shape: &(dyn Fn(Picture) -> Result<Picture> + Sync),
+) -> Result<Segment> {
+    encode_reordered(next, settings, part, shape, 0)
+}
+
+fn encode_reordered(
+    next: &mut dyn FnMut() -> Result<Option<(usize, Picture)>>,
+    settings: &Settings,
+    part: &Path,
+    shape: &(dyn Fn(Picture) -> Result<Picture> + Sync),
+    bframes: u8,
 ) -> Result<Segment> {
     #[cfg(target_os = "macos")]
     if settings.hardware || settings.codec != Codec::H264 {
@@ -2909,7 +2934,7 @@ pub fn encode_pictures(
     config.framerate = settings.fps as f32;
     config.gop_size = settings.keyframe_interval();
     config.min_keyint = config.min_keyint.min(config.gop_size);
-    config.bframes = 2;
+    config.bframes = bframes;
     config.mbtree = false;
     config.tune_rd_skip = true;
     config.tune_rd_skip_min_free = Some(0);
