@@ -6,7 +6,7 @@ use hayro::hayro_interpret::util::TransformExt;
 use hayro::hayro_interpret::{
     BlendMode, ClipPath, Context as Interpreter, Device, DrawMode, DrawProps, Image,
     ImageDrawProps, InterpreterCache, InterpreterSettings, SoftMask, font::Glyph, font::GlyphId,
-    font::GlyphRun, interpret_page,
+    font::GlyphRun,
 };
 use hayro::hayro_syntax::Pdf;
 use hayro::hayro_syntax::page::Page;
@@ -24,6 +24,7 @@ use super::common::{page_ids, resolve};
 use super::draw::{Rgb, inherited};
 use super::ink::ink;
 use super::render::{Renderer, open_pdf_bytes};
+use super::shared::{Shared, interpret};
 
 const NEAR: f64 = 0.18;
 const STILL_STORED: &str = "is still stored in";
@@ -202,7 +203,7 @@ impl Letters {
             count: 0,
             inside: false,
         };
-        interpret_page(before, &mut interpreter, &mut letters);
+        interpret(before, &mut interpreter, &mut letters);
         letters.context.flush();
         let mut pixels = Pixmap::new(width, height);
         letters.context.render_with(
@@ -227,7 +228,9 @@ impl Letters {
             Glyph::Outline(outline) => {
                 self.draw_path(&(placed * outline.outline()), props.clone(), mode);
             }
-            Glyph::Type3(glyph) => glyph.interpret(self, props.transform, placed, &props.paint),
+            Glyph::Type3(glyph) => {
+                glyph.interpret(&mut Shared(self), props.transform, placed, &props.paint);
+            }
         }
     }
 }
@@ -1023,7 +1026,7 @@ impl Sheet {
             InterpreterSettings::default(),
         );
         let mut sheet = Self::default();
-        interpret_page(page, &mut context, &mut sheet);
+        interpret(page, &mut context, &mut sheet);
         Self::arranged(sheet.atoms)
     }
 
