@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::fs::File;
 use std::io::{BufReader, BufWriter, Read as _, Seek as _, SeekFrom, Write as _};
 use std::path::Path;
@@ -68,9 +69,13 @@ pub struct Block {
 }
 
 impl Block {
-    fn ms(&self) -> u64 {
-        (self.time_ns + 500_000) / 1_000_000
+    const fn ms(&self) -> u64 {
+        milliseconds(self.time_ns)
     }
+}
+
+const fn milliseconds(time_ns: u64) -> u64 {
+    (time_ns + 500_000) / 1_000_000
 }
 
 fn id_bytes(id: u32) -> Vec<u8> {
@@ -242,17 +247,33 @@ fn tracks(specs: &[TrackSpec]) -> Vec<u8> {
     out
 }
 
+fn in_decode_order(blocks: &[Block]) -> Vec<(u64, &Block)> {
+    let mut earliest_left = HashMap::new();
+    let mut ordered: Vec<(u64, &Block)> = blocks
+        .iter()
+        .rev()
+        .map(|block| {
+            let due = earliest_left.entry(block.track).or_insert(block.time_ns);
+            *due = block.time_ns.min(*due);
+            (*due, block)
+        })
+        .collect();
+    ordered.reverse();
+    ordered.sort_by_key(|(due, block)| (*due, block.track));
+    ordered
+}
+
 struct Cluster {
     start_ms: u64,
     blocks: Vec<usize>,
     key: bool,
 }
 
-fn clusters(blocks: &[Block], cue_track: usize) -> Vec<Cluster> {
+fn clusters(blocks: &[(u64, &Block)], cue_track: usize) -> Vec<Cluster> {
     let mut list: Vec<Cluster> = Vec::new();
     let mut bytes = 0u64;
-    for (index, block) in blocks.iter().enumerate() {
-        let time = block.ms();
+    for (index, (due, block)) in blocks.iter().enumerate() {
+        let time = milliseconds(*due);
         let key = block.key && block.track == cue_track;
         let split = match list.last() {
             None => true,
@@ -296,7 +317,7 @@ pub fn write(
     target: &Path,
     doc_type: &str,
     specs: &[TrackSpec],
-    blocks: &mut [Block],
+    blocks: &[Block],
     sources: &[&Path],
     duration_ms: f64,
 ) -> Result<Summary> {
@@ -305,7 +326,7 @@ pub fn write(
             "internal error: a Matroska file needs 1 to 126 tracks"
         ));
     }
-    blocks.sort_by_key(|block| (block.time_ns, block.track));
+    let blocks = in_decode_order(blocks);
     let cue_track = specs
         .iter()
         .position(|spec| matches!(spec.kind, Kind::Video { .. }))
@@ -338,13 +359,13 @@ pub fn write(
     let mut position = tracks_at + tracks.len() as u64;
     let mut cues = Vec::new();
     let mut buffer = Vec::new();
-    for cluster in clusters(blocks, cue_track) {
+    for cluster in clusters(&blocks, cue_track) {
         let mut head = Vec::new();
         uint(&mut head, 0xE7, cluster.start_ms);
         let mut heads = Vec::with_capacity(cluster.blocks.len());
         let mut body_size = head.len() as u64;
         for &index in &cluster.blocks {
-            let block = &blocks[index];
+            let block = blocks[index].1;
             let lead = block_head(block, cluster.start_ms)?;
             let length = lead.len() as u64 + block.payload.size();
             let mut prefix = id_bytes(SIMPLE_BLOCK);
@@ -362,7 +383,7 @@ pub fn write(
         out.write_all(&head)?;
         for (&index, prefix) in cluster.blocks.iter().zip(&heads) {
             out.write_all(prefix)?;
-            match &blocks[index].payload {
+            match &blocks[index].1.payload {
                 Payload::Bytes(bytes) => out.write_all(bytes)?,
                 Payload::File {
                     source,

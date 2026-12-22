@@ -447,7 +447,7 @@ pub(super) fn convert(args: &Args, clip: &Clip, format: &str) -> Result<(PathBuf
         &target,
         if webm { "webm" } else { "matroska" },
         &specs,
-        &mut blocks,
+        &blocks,
         &sources,
         duration_ms,
     )
