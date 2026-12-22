@@ -6,23 +6,29 @@ mod animation;
 mod avif_meta;
 pub(crate) mod budget;
 mod captions;
+mod carry;
 mod common;
 mod compose;
 mod convert;
 mod filters;
 mod formats;
 mod geometry;
+mod gps;
 mod keying;
 mod meta;
 mod pixel;
 mod psd;
 pub(crate) mod text_draw;
+mod trim;
+mod upscale;
 mod vector;
 
 #[cfg(test)]
 pub mod edge_tests;
 #[cfg(test)]
 mod format_tests;
+#[cfg(test)]
+mod polish_tests;
 #[cfg(test)]
 mod property_tests;
 #[cfg(test)]
@@ -41,6 +47,7 @@ pub fn tools() -> Vec<Tool> {
     tools.extend(convert::tools());
     tools.extend(meta::tools());
     tools.extend(geometry::tools());
+    tools.extend(upscale::tools());
     tools.extend(filters::tools());
     tools.extend(pixel::tools());
     tools.extend(captions::tools());

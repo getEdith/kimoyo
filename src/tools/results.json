@@ -4016,6 +4016,9 @@
     "height": [
       "number"
     ],
+    "trimmed": [
+      "boolean"
+    ],
     "width": [
       "number"
     ]
@@ -4229,6 +4232,23 @@
       "string"
     ],
     "paths": [
+      "number"
+    ],
+    "width": [
+      "number"
+    ]
+  },
+  "image-upscale": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "height": [
       "number"
     ],
     "width": [

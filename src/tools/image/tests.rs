@@ -92,7 +92,7 @@ fn written(output: &Output) -> PathBuf {
     output.files.first().cloned().unwrap()
 }
 
-fn exif_jpeg(dir: &Path, orientation: u16) -> PathBuf {
+pub(super) fn exif_jpeg(dir: &Path, orientation: u16) -> PathBuf {
     let path = write(dir, "plain.jpg", &gradient(40, 20));
     let fields = [
         Field {

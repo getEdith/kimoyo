@@ -52,6 +52,10 @@ pub fn tools() -> Vec<Tool> {
             "strip_orientation",
             "Also drop the orientation tag, which is otherwise kept so photos stay upright"
         ),
+        flag(
+            "location_only",
+            "Remove only the GPS location (the EXIF GPS block and XMP GPS fields) and keep every other tag"
+        ),
         out(OUT_HELP),
     ];
     vec![
@@ -93,6 +97,7 @@ pub fn tools() -> Vec<Tool> {
             example("Strip a JPEG without re-encoding", r##"{"input":["{photo}"],"output":"{out}/clean.jpg"}"##).expect("lossless: true"),
             example("Clean a batch, color profiles too", r##"{"input":["{photo}","{image}"],"strip_icc":true,"output":"{out}"}"##).expect("Wrote 2 files"),
             example("Make a photo safe to share", r##"{"input":["{photo}"],"output":"{out}/shareable.jpg"}"##).expect("removed: [\"EXIF\"]"),
+            example("Remove only the location", r##"{"input":["{photo}"],"location_only":true,"output":"{out}/no-location.jpg"}"##).expect("lossless: true"),
         ])
         .writes()
         .aliases(crate::aliases![crate::registry::alias(
@@ -593,8 +598,56 @@ struct Cleaned {
     after: u64,
 }
 
+fn remove_location(args: &Args, inputs: &[PathBuf], formats: &[Format]) -> Result<Output> {
+    let ext_of = |path: &Path| {
+        inputs
+            .iter()
+            .position(|input| input == path)
+            .and_then(|index| formats.get(index))
+            .map_or("png", |format| format.ext())
+            .to_owned()
+    };
+    let targets = output::targets(args, inputs, "clean", &ext_of)?;
+    let jobs: Vec<(&PathBuf, &PathBuf, Format)> = inputs
+        .iter()
+        .zip(&targets)
+        .zip(formats.iter().copied())
+        .map(|((input, target), format)| (input, target, format))
+        .collect();
+    let cleaned = parallel(&jobs, |(input, target, format)| {
+        let bytes =
+            fs::read(input).with_context(|| format!("failed to read {}", input.display()))?;
+        let (clean, changed) = super::gps::strip_location(&bytes, *format)?;
+        if changed {
+            drop(load_check(&clean, *format, input)?);
+        }
+        output::write(target, &clean)?;
+        Ok((changed, bytes.len() as u64, clean.len() as u64))
+    })?;
+    let removed: Vec<&str> = if cleaned.iter().any(|(changed, _, _)| *changed) {
+        vec!["GPS location"]
+    } else {
+        Vec::new()
+    };
+    Ok(Output::written(
+        &targets,
+        json!({
+            "removed": removed,
+            "lossless": true,
+            "bytes_before": cleaned.iter().map(|(_, before, _)| before).sum::<u64>(),
+            "bytes_after": cleaned.iter().map(|(_, _, after)| after).sum::<u64>(),
+        }),
+    ))
+}
+
 fn remove_metadata(args: &Args) -> Result<Output> {
     let inputs = args.paths("input");
+    let location_only = args.bool("location_only");
+    if location_only && (args.bool("strip_icc") || args.bool("strip_orientation")) {
+        return Err(crate::spec::invalid(
+            "`location_only` keeps every other tag; leave out `strip_icc` and `strip_orientation`",
+        ));
+    }
     let mut formats = Vec::new();
     for input in &inputs {
         formats.push(detect(input)?);
@@ -607,6 +660,9 @@ fn remove_metadata(args: &Args) -> Result<Output> {
             .map_or("png", |format| format.ext())
             .to_owned()
     };
+    if location_only {
+        return remove_location(args, &inputs, &formats);
+    }
     let targets = output::targets(args, &inputs, "clean", &ext_of)?;
     let keep_icc = !args.bool("strip_icc");
     let keep_orientation = !args.bool("strip_orientation");
