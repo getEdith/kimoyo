@@ -341,21 +341,52 @@ fn luma(video: &Path) -> Vec<Vec<u8>> {
 }
 
 #[cfg(target_os = "macos")]
+fn prores_frame_matrix(video: &Path) -> Option<u8> {
+    let bytes = std::fs::read(video).unwrap();
+    let frame = bytes.windows(4).position(|window| window == b"icpf")?;
+    bytes.get(frame + 20).copied()
+}
+
+#[cfg(target_os = "macos")]
 #[test]
-fn the_hardware_encoder_labels_what_it_was_given() {
+fn apples_encoders_label_what_they_were_given() {
     let dir = tempfile::tempdir().unwrap();
-    for (matrix, tagged) in [(BT709, true), (BT601, true), (BT601, false)] {
-        let input = source(dir.path(), matrix, (640, 360), tagged);
-        let output = dir.path().join("hardware.mp4");
-        step(
-            "video-converter",
-            &input,
-            &output,
-            json!({ "codec": "h264", "speed": "hardware", "quality": "high", "overwrite": true }),
-        );
-        let label = format!("hardware, matrix {matrix}, tagged {tagged}");
-        assert_eq!(stream_matrix(&output), Some(matrix), "{label}");
-        assert_colours(&output, &label);
+    for (matrix, size, tagged) in [
+        (BT709, (192, 108), true),
+        (BT601, (192, 108), true),
+        (BT601, (192, 108), false),
+        (BT709, (640, 360), true),
+        (BT709, (1280, 720), true),
+        (BT601, (1280, 720), true),
+        (BT709, (1280, 720), false),
+    ] {
+        let input = source(dir.path(), matrix, size, tagged);
+        for (codec, speed, name) in [
+            ("h264", "hardware", "apple.mp4"),
+            ("hevc", "balanced", "apple.mp4"),
+            ("prores", "balanced", "apple.mov"),
+        ] {
+            let output = dir.path().join(name);
+            step(
+                "video-converter",
+                &input,
+                &output,
+                json!({ "codec": codec, "speed": speed, "quality": "high", "overwrite": true }),
+            );
+            let label = format!("{codec}, matrix {matrix} at {size:?}, tagged {tagged}");
+            let stream = if codec == "prores" {
+                prores_frame_matrix(&output)
+            } else {
+                stream_matrix(&output)
+            };
+            assert_eq!(stream, Some(matrix), "{label}");
+            assert_eq!(
+                Clip::open(&output).unwrap().signal.matrix,
+                matrix,
+                "{label}"
+            );
+            assert_colours(&output, &label);
+        }
     }
 }
 

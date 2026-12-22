@@ -88,7 +88,7 @@ const fn codec_type(codec: Codec) -> CMVideoCodecType {
     }
 }
 
-pub(super) const UNTAGGED: Signal = Signal {
+const UNTAGGED: Signal = Signal {
     primaries: 2,
     transfer: 2,
     matrix: 2,
