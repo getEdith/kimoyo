@@ -367,16 +367,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "av1oxide-image"
-version = "0.2.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "40922536a65431cd89322e0f9a8a8b37832959994d19d30af8c3323249333aa3"
-dependencies = [
- "av1oxide",
- "image",
-]
-
-[[package]]
 name = "barcoders"
 version = "2.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2969,7 +2959,6 @@ dependencies = [
  "arboard",
  "argon2",
  "av1oxide",
- "av1oxide-image",
  "barcoders",
  "base64 0.23.1",
  "bcrypt",

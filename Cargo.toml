@@ -44,7 +44,6 @@ ape-decoder = { version = "0.3", default-features = false }
 arboard = { version = "3.7", default-features = false }
 argon2 = { version = "0.6", default-features = false, features = ["alloc", "password-hash"] }
 av1oxide = { version = "0.6", default-features = false, features = ["std"] }
-av1oxide-image = "0.2"
 barcoders = { version = "2.0", default-features = false, features = ["std"] }
 base64 = "0.23"
 bcrypt = { version = "0.19", default-features = false, features = ["alloc"] }
