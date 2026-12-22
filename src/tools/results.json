@@ -6365,9 +6365,8 @@
     "review_pages": [
       "array"
     ],
-    "text_verified": [
-      "boolean",
-      "null"
+    "verified": [
+      "boolean"
     ]
   },
   "pdf-remove-metadata": {

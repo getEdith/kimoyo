@@ -187,12 +187,19 @@ fn covered(image: &image::GrayImage, x: f64, y: f64) -> bool {
     })
 }
 
+fn passes(place: &str, value: &Value) {
+    let none = json!([]);
+    assert_eq!(value["problems"], none, "{place}: {value}");
+    let finished = value["not_found"] == none && value["review_pages"] == none;
+    assert_eq!(value["verified"], finished, "{place}: {value}");
+}
+
 fn removes(contents: &[String], pages: &Value) -> PathBuf {
     let dir = tempfile::tempdir().unwrap().keep();
     let input = Source::new(contents).save(&dir);
     let (value, text, out) = redact(&input, &["--terms", NAME]);
     let value = value.unwrap_or_else(|| panic!("{text}"));
-    assert_eq!(value["text_verified"], true, "{value}");
+    passes("text", &value);
     assert_eq!(&value["pages_redacted"], pages, "{value}");
     let left = stored(&out);
     assert!(!left.contains("agent") && !left.contains("smi"), "{left}");
@@ -292,7 +299,7 @@ fn hides(place: &str, build: impl Fn(&mut Source)) {
         assert!(stored(&input).contains("agent smith"), "{place}");
         let (value, text, out) = redact(&input, &["--terms", NAME]);
         let value = value.unwrap_or_else(|| panic!("{place}: {text}"));
-        assert_eq!(value["text_verified"], true, "{place}: {value}");
+        passes(place, &value);
         assert!(!stored(&out).contains("smith"), "{place}: {value}");
     }
 }
@@ -448,36 +455,138 @@ fn pages_with_letters_drawn_as_shapes_are_listed() {
     assert_eq!(value["review_pages"], json!([1, 2]), "{value}");
 }
 
+fn with_picture(dir: &Path, contents: &[String], image: &image::GrayImage) -> PathBuf {
+    let mut source = Source::new(contents);
+    let picture = source.doc.add_object(Stream::new(
+        dictionary! {
+            "Type" => "XObject", "Subtype" => "Image",
+            "Width" => i64::from(image.width()), "Height" => i64::from(image.height()),
+            "ColorSpace" => "DeviceGray", "BitsPerComponent" => 8,
+        },
+        image.as_raw().clone(),
+    ));
+    for page in source.pages.clone() {
+        let page = source.doc.get_dictionary_mut(page).unwrap();
+        let Ok(Object::Dictionary(resources)) = page.get_mut(b"Resources") else {
+            panic!("no resources");
+        };
+        resources.set("XObject", dictionary! { "Im" => picture });
+    }
+    source.save(dir)
+}
+
+fn said(input: &Path, extra: &[&str]) -> String {
+    let out = input.with_file_name("said.pdf");
+    let output = Command::new(env!("CARGO_BIN_EXE_kimoyo"))
+        .args(["pdf-redact", input.to_str().unwrap()])
+        .args(extra)
+        .args(["--overwrite", "--output", out.to_str().unwrap()])
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(0));
+    String::from_utf8(output.stdout).unwrap()
+}
+
+const DRAW_PICTURE: &str = "q 612 0 0 792 0 0 cm /Im Do Q ";
+
+#[test]
+fn a_word_left_in_a_picture_is_never_verified() {
+    let dir = tempfile::tempdir().unwrap();
+    let scan = picture(&Source::new(&[SEEN.to_owned()]).save(dir.path()), 1);
+    let contents = [SEEN.to_owned(), DRAW_PICTURE.to_owned()];
+    let input = with_picture(dir.path(), &contents, &scan);
+    let (value, text, out) = redact(&input, &["--terms", NAME]);
+    let value = value.unwrap_or_else(|| panic!("{text}"));
+    assert_eq!(value["pages_redacted"], json!([1]), "{value}");
+    assert_eq!(value["not_found"], json!([]), "{value}");
+    assert_eq!(value["problems"], json!([]), "{value}");
+    assert_eq!(value["review_pages"], json!([2]), "{value}");
+    assert_eq!(value["verified"], false, "{value}");
+    assert!(value.get("text_verified").is_none(), "{value}");
+    let left = picture(&out, 2);
+    assert!(left.pixels().any(|pixel| pixel.0[0] < 100));
+    assert!(!stored(&out).contains("smith"));
+    let said = said(&input, &["--terms", NAME]);
+    let start = "Not finished: look at page 2 yourself. It contains pictures or drawn shapes, which can't be searched and may still show what you searched for.\nWrote ";
+    assert!(said.starts_with(start), "{said}");
+    assert!(!said.to_lowercase().contains("passed"), "{said}");
+}
+
 #[test]
 fn pages_with_pictures_are_listed_even_when_redacted() {
     let dir = tempfile::tempdir().unwrap();
-    let mut source = Source::new(&[
-        SEEN.to_owned() + "q 80 0 0 80 100 300 cm /Im Do Q ",
-        PLAIN.to_owned(),
-    ]);
-    let picture = source.doc.add_object(Stream::new(
-        dictionary! {
-            "Type" => "XObject", "Subtype" => "Image", "Width" => 2, "Height" => 2,
-            "ColorSpace" => "DeviceGray", "BitsPerComponent" => 8,
-        },
-        vec![0, 255, 255, 0],
-    ));
-    source.resource("XObject", dictionary! { "Im" => picture });
-    let input = source.save(dir.path());
-    let (value, text, out) = redact(&input, &["--terms", NAME]);
+    let dots = image::GrayImage::from_raw(2, 2, vec![0, 255, 255, 0]).unwrap();
+    let contents = [SEEN.to_owned() + DRAW_PICTURE, PLAIN.to_owned()];
+    let input = with_picture(dir.path(), &contents, &dots);
+    let (value, text, _) = redact(&input, &["--terms", NAME]);
     let value = value.unwrap_or_else(|| panic!("{text}"));
-    assert_eq!(value["text_verified"], true, "{value}");
     assert_eq!(value["review_pages"], json!([1]), "{value}");
-    std::fs::remove_file(&out).unwrap();
-    let output = Command::new(env!("CARGO_BIN_EXE_kimoyo"))
-        .args(["pdf-redact", input.to_str().unwrap(), "--terms", NAME])
-        .args(["--output", out.to_str().unwrap()])
-        .output()
-        .unwrap();
-    let said = String::from_utf8_lossy(&output.stdout);
-    assert!(output.status.success());
-    assert!(said.contains("Text check passed."), "{said}");
-    assert!(said.contains("Look at page 1 yourself"), "{said}");
+    assert_eq!(value["verified"], false, "{value}");
+}
+
+#[test]
+fn the_text_names_everything_that_is_not_finished() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = Source::new(&[SEEN.to_owned(), PLAIN.to_owned()]).save(dir.path());
+    let text = said(&input, &["--terms", NAME]);
+    assert!(text.starts_with("Text check passed.\nWrote "), "{text}");
+    for (extra, start) in [
+        (
+            ["--terms", "Moneypenny"],
+            "Not found on any page: `Moneypenny`\nWrote ",
+        ),
+        (["--pages", "1"], "Page 2 was not searched.\nWrote "),
+    ] {
+        let choice = ["--terms", NAME, extra[0], extra[1]];
+        let text = said(&input, &choice);
+        assert!(text.starts_with(start), "{text}");
+        assert!(!text.contains("passed"), "{text}");
+        std::fs::remove_file(input.with_file_name("said.pdf")).unwrap();
+        let (value, text, out) = redact(&input, &choice);
+        let value = value.unwrap_or_else(|| panic!("{text}"));
+        assert_eq!(value["verified"], false, "{value}");
+        std::fs::remove_file(out).unwrap();
+    }
+    let dots = image::GrayImage::from_raw(2, 2, vec![0, 255, 255, 0]).unwrap();
+    let contents = [
+        SEEN.to_owned(),
+        DRAW_PICTURE.to_owned(),
+        DRAW_PICTURE.to_owned(),
+    ];
+    let path = with_picture(dir.path(), &contents, &dots);
+    let mut doc = lopdf::Document::load(&path).unwrap();
+    let data = doc.add_object(Stream::new(
+        dictionary! { "Filter" => "UnknownDecode" },
+        b"\x01\x02 not readable".to_vec(),
+    ));
+    doc.catalog_mut().unwrap().set("Extra", data);
+    doc.save(&path).unwrap();
+    let text = said(&path, &["--terms", NAME, "--allow-unverified"]);
+    assert!(
+        text.starts_with("Not finished: look at pages 2 and 3 yourself. They contain "),
+        "{text}"
+    );
+    assert!(
+        text.contains("\nThis file may still hold what you meant to remove: "),
+        "{text}"
+    );
+    assert!(!text.contains("passed"), "{text}");
+    for (areas, start) in [
+        (1, "Covered 1 area. No words were searched for.\nWrote "),
+        (3, "Covered 3 areas. No words were searched for.\nWrote "),
+    ] {
+        let boxes: Vec<Value> = (0..areas)
+            .map(|at| json!({ "page": 1, "x": 90, "y": 100 + at * 50, "width": 95, "height": 30 }))
+            .collect();
+        let text = said(
+            &path,
+            &["--areas", &json!(boxes).to_string(), "--allow-unverified"],
+        );
+        assert!(text.starts_with(start), "{text}");
+        assert!(!text.contains("Not finished"), "{text}");
+        assert!(text.contains("verified: false"), "{text}");
+    }
 }
 
 const WILL: &str = "100 500 m 103 512 l 105 512 l 107 504 l 109 512 l 111 512 l 114 500 l 112 500 l 110 508 l 108 500 l 106 500 l 104 508 l 102 500 l h f 116 500 2 12 re f 121 500 m 121 512 l 123 512 l 123 502 l 128 502 l 128 500 l h f 131 500 m 131 512 l 133 512 l 133 502 l 138 502 l 138 500 l h f ";
@@ -489,7 +598,7 @@ fn review(content: &str, build: impl Fn(&mut Source)) -> Value {
     let input = source.save(dir.path());
     let (value, text, _) = redact(&input, &["--terms", NAME]);
     let mut value = value.unwrap_or_else(|| panic!("{text}"));
-    assert_eq!(value["text_verified"], true, "{value}");
+    passes("review", &value);
     value["review_pages"].take()
 }
 
@@ -630,6 +739,7 @@ fn nothing_found_is_an_error_and_writes_nothing() {
     let (value, text, _) = redact(&input, &["--terms", NAME, "--terms", "Moneypenny"]);
     let value = value.unwrap_or_else(|| panic!("{text}"));
     assert_eq!(value["not_found"], json!(["Moneypenny"]));
+    assert_eq!(value["verified"], false, "{value}");
 }
 
 fn unreadable(build: impl Fn(&mut Source), reason: &str) {
@@ -642,7 +752,7 @@ fn unreadable(build: impl Fn(&mut Source), reason: &str) {
     assert!(text.contains(reason), "{text}");
     let (value, text, _) = redact(&input, &["--terms", NAME, "--allow-unverified"]);
     let value = value.unwrap_or_else(|| panic!("{text}"));
-    assert_eq!(value["text_verified"], false, "{value}");
+    assert_eq!(value["verified"], false, "{value}");
     assert!(value["problems"].to_string().contains(reason), "{value}");
 }
 
@@ -740,7 +850,7 @@ fn undecodable(content: &str, embedded: bool, map: Option<&str>, choice: &[&str]
     all.push("--allow-unverified");
     let (value, text, _) = redact(&input, &all);
     let value = value.unwrap_or_else(|| panic!("{place}: {text}"));
-    assert_eq!(value["text_verified"], false, "{place}: {value}");
+    assert_eq!(value["verified"], false, "{place}: {value}");
 }
 
 fn hidden_word(x: f64, y: f64, spacing: f64, from: usize, count: usize) -> String {
@@ -877,6 +987,17 @@ fn several_files_are_reported_one_by_one() {
     let (code, value) = run(&[&good, &last]);
     assert_eq!(code, Some(0), "{value}");
     assert_eq!(value["count"], 2);
+    assert_eq!(value["verified"], true, "{value}");
+    let dots = image::GrayImage::from_raw(2, 2, vec![0, 255, 255, 0]).unwrap();
+    let drawn = dir.path().join("drawn.pdf");
+    let contents = [SEEN.to_owned() + DRAW_PICTURE];
+    std::fs::rename(with_picture(dir.path(), &contents, &dots), &drawn).unwrap();
+    std::fs::remove_dir_all(&out).unwrap();
+    let (code, value) = run(&[&good, &drawn]);
+    assert_eq!(code, Some(0), "{value}");
+    assert_eq!(value["verified"], false, "{value}");
+    assert_eq!(value["results"][0]["status"], "redacted", "{value}");
+    assert_eq!(value["results"][1]["status"], "unverified", "{value}");
 }
 
 fn on_screen(rotation: i64, crop: [f64; 4], x: f64, y: f64) -> (f64, f64) {
@@ -933,12 +1054,7 @@ fn covers_the_right_words_on_turned_and_cropped_pages() {
                 let (value, text, out) = redact(&input, &choice);
                 let place = format!("{mode} {rotation} {crop:?}");
                 let value = value.unwrap_or_else(|| panic!("{place}: {text}"));
-                let checked = if mode == "areas" {
-                    Value::Null
-                } else {
-                    json!(true)
-                };
-                assert_eq!(value["text_verified"], checked, "{place}: {value}");
+                assert_eq!(value["verified"], mode != "areas", "{place}: {value}");
                 let left = stored(&out);
                 assert!(!left.contains(&secret.to_ascii_lowercase()), "{place}");
                 let image = picture(&out, 1);
@@ -1221,7 +1337,7 @@ fn term_stays_hidden(
     };
     let (value, text, out) = redact(input, &["--terms", term]);
     let value = value.unwrap_or_else(|| panic!("{place}: {text}"));
-    assert_eq!(value["text_verified"], true, "{place}: {value}");
+    passes(place, &value);
     let after = picture_at(&out, 1, 100);
     assert_eq!(with.dimensions(), after.dimensions(), "{place}");
     let differs = |a: &image::GrayImage, b: &image::GrayImage, x, y| {
@@ -1684,7 +1800,7 @@ fn expressions_match_accents_quotes_and_dashes() {
         let (value, text, out) = redact(&input, &["--regex", "--terms", expression]);
         let value = value.unwrap_or_else(|| panic!("{expression}: {text}"));
         assert_eq!(value["matches"], 1, "{expression}: {value}");
-        assert_eq!(value["text_verified"], true, "{expression}: {value}");
+        assert_eq!(value["verified"], true, "{expression}: {value}");
         std::fs::remove_file(out).unwrap();
     }
 }

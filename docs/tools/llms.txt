@@ -78,7 +78,7 @@ Install with `npm i -g kimoyo` or `curl -fsSL https://kimoyo.pulkit.page/install
 - `pdf-page-numbers`: Number pages, with formats like {page} or Page {page} of {total}
 - `pdf-present`: Present a PDF full screen in the terminal: arrows, space and page keys move, a number then Enter jumps, q quits
 - `pdf-protect`: Encrypt a PDF with AES-256: a password to open it and/or restrictions on printing, copying and editing
-- `pdf-redact`: Truly redact a PDF: find words, patterns or areas, burn black boxes into a raster of each affected page so nothing underneath survives, strip metadata, attachments and matching form fields, and check all text in the finished file separately before writing it; pages with pictures or drawn shapes, which can't be searched, are listed in review_pages
+- `pdf-redact`: Truly redact a PDF: find words, patterns or areas, burn black boxes into a raster of each affected page so nothing underneath survives, strip metadata, attachments and matching form fields, and check all text in the finished file separately before writing it; pages with pictures or drawn shapes, which can't be searched, are listed in review_pages; the file is only done when `verified` is true, so scripts must check that and not the exit code
 - `pdf-remove-metadata`: Strip the document information dictionary and every XMP metadata stream
 - `pdf-reorder`: Put every page in a new order; each page must appear exactly once
 - `pdf-resize`: Change the paper size (A3, A4, A5, Letter, Legal, Tabloid), scaling content to fit

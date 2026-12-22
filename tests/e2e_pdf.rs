@@ -529,7 +529,7 @@ fn redaction_leaves_nothing_behind() {
         "-o",
         s(&out),
     ]);
-    assert_eq!(value["text_verified"], true, "{value}");
+    assert_eq!(value["verified"], true, "{value}");
     assert_eq!(value["pages_redacted"], serde_json::json!([1]));
     assert_eq!(value["by_rule"]["Jane Roe"], 3);
     assert_eq!(value["by_rule"]["emails"], 1);

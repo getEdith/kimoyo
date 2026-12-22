@@ -596,7 +596,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "pdf-redact",
             Category::Pdf,
-            "Truly redact a PDF: find words, patterns or areas, burn black boxes into a raster of each affected page so nothing underneath survives, strip metadata, attachments and matching form fields, and check all text in the finished file separately before writing it; pages with pictures or drawn shapes, which can't be searched, are listed in review_pages",
+            "Truly redact a PDF: find words, patterns or areas, burn black boxes into a raster of each affected page so nothing underneath survives, strip metadata, attachments and matching form fields, and check all text in the finished file separately before writing it; pages with pictures or drawn shapes, which can't be searched, are listed in review_pages; the file is only done when `verified` is true, so scripts must check that and not the exit code",
             params![
                 files("input", "One or more PDF files; each is reported on its own, and one that fails does not undo the others").pos(),
                 list("terms", "Words or phrases to redact").len(1, 1000).item_len(500).optional(),
@@ -610,14 +610,14 @@ pub fn tools() -> Vec<Tool> {
                 short("color", "Box color as hex, like #000000").len(3, 7).default("#000000"),
                 float("padding", "Extra margin around each match in points", 0.0, 20.0).default("1"),
                 flag("dry_run", "Only report what would be redacted; write nothing"),
-                flag("allow_unverified", "Write the file even if the final check finds a leftover or cannot read part of it; it is reported with text_verified: false"),
+                flag("allow_unverified", "Write the file even if the final check finds a leftover or cannot read part of it; it is reported with verified: false"),
                 PASSWORD,
                 OUT_PDF,
             ],
             redact::redact,
         )
         .examples(examples![
-            example("Redact a phrase everywhere", r##"{"input":"{pdf2}","terms":["lazy dog"],"output":"{out}/redacted.pdf"}"##).expect("text_verified: true"),
+            example("Redact a phrase everywhere", r##"{"input":"{pdf2}","terms":["lazy dog"],"output":"{out}/redacted.pdf"}"##).expect("verified: true"),
             example("Redact links and black out a box", r##"{"input":"{guide_pdf}","patterns":["urls","emails"],"areas":[{"page":1,"x":40,"y":40,"width":200,"height":30}],"dpi":150,"output":"{out}/clean.pdf"}"##).expect("pages_redacted: [1]"),
             example("Preview matches without writing", r##"{"input":"{pdf}","terms":["fox jumps"],"pages":"1","dry_run":true}"##).expect("Would redact"),
         ])

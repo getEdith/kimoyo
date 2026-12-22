@@ -39,7 +39,7 @@
 - [`pdf-page-numbers`](#pdf-page-numbers): Number pages, with formats like {page} or Page {page} of {total}
 - [`pdf-present`](#pdf-present): Present a PDF full screen in the terminal: arrows, space and page keys move, a number then Enter jumps, q quits
 - [`pdf-protect`](#pdf-protect): Encrypt a PDF with AES-256: a password to open it and/or restrictions on printing, copying and editing
-- [`pdf-redact`](#pdf-redact): Truly redact a PDF: find words, patterns or areas, burn black boxes into a raster of each affected page so nothing underneath survives, strip metadata, attachments and matching form fields, and check all text in the finished file separately before writing it; pages with pictures or drawn shapes, which can't be searched, are listed in review\_pages
+- [`pdf-redact`](#pdf-redact): Truly redact a PDF: find words, patterns or areas, burn black boxes into a raster of each affected page so nothing underneath survives, strip metadata, attachments and matching form fields, and check all text in the finished file separately before writing it; pages with pictures or drawn shapes, which can't be searched, are listed in review\_pages; the file is only done when `verified` is true, so scripts must check that and not the exit code
 - [`pdf-remove-metadata`](#pdf-remove-metadata): Strip the document information dictionary and every XMP metadata stream
 - [`pdf-reorder`](#pdf-reorder): Put every page in a new order; each page must appear exactly once
 - [`pdf-resize`](#pdf-resize): Change the paper size (A3, A4, A5, Letter, Legal, Tabloid), scaling content to fit
@@ -1667,7 +1667,7 @@ Aliases: `pdf-password`, `pdf-encrypt`, `pdf-restrict`.
 
 ## pdf-redact
 
-Truly redact a PDF: find words, patterns or areas, burn black boxes into a raster of each affected page so nothing underneath survives, strip metadata, attachments and matching form fields, and check all text in the finished file separately before writing it; pages with pictures or drawn shapes, which can't be searched, are listed in review\_pages
+Truly redact a PDF: find words, patterns or areas, burn black boxes into a raster of each affected page so nothing underneath survives, strip metadata, attachments and matching form fields, and check all text in the finished file separately before writing it; pages with pictures or drawn shapes, which can't be searched, are listed in review\_pages; the file is only done when `verified` is true, so scripts must check that and not the exit code
 
 Redact a phrase everywhere:
 
@@ -1716,7 +1716,7 @@ Over MCP (`run_tool`):
 | `color` | text, 3 to 7 characters | no | `#000000` | Box color as hex, like #000000 |
 | `padding` | number, 0 to 20 | no | `1` | Extra margin around each match in points |
 | `dry_run` | boolean | no | `false` | Only report what would be redacted; write nothing |
-| `allow_unverified` | boolean | no | `false` | Write the file even if the final check finds a leftover or cannot read part of it; it is reported with text\_verified: false |
+| `allow_unverified` | boolean | no | `false` | Write the file even if the final check finds a leftover or cannot read part of it; it is reported with verified: false |
 | `password` | text, 1 to 128 characters | no |  | Password, if the PDF is protected |
 | `output` | output path | no |  | Output PDF file, or a folder |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
