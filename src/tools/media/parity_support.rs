@@ -34,7 +34,7 @@ fn files_under(dir: &Path, root: &Path, out: &mut BTreeSet<String>) {
     }
 }
 
-fn check_sums(root: &Path) {
+pub(super) fn check_sums(root: &Path) {
     let listed: BTreeMap<String, String> = std::fs::read_to_string(root.join(SUMS))
         .unwrap()
         .lines()
@@ -85,7 +85,7 @@ fn pixel_line(image: &DynamicImage) -> String {
     )
 }
 
-fn expected_pixels(fixture: &Path) -> BTreeMap<String, String> {
+pub(super) fn expected_pixels(fixture: &Path) -> BTreeMap<String, String> {
     std::fs::read_to_string(fixture.join(PIXELS))
         .unwrap()
         .lines()
@@ -116,7 +116,7 @@ fn frozen_frames(root: &Path) -> Vec<String> {
         .collect()
 }
 
-fn checked_pictures(
+pub(super) fn checked_pictures(
     root: &Path,
     names: &[String],
     expected: &BTreeMap<String, String>,

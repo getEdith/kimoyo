@@ -58,6 +58,8 @@ mod frames;
 mod generate;
 #[cfg(target_os = "macos")]
 mod gif_image_io;
+#[cfg(test)]
+mod gif_parity_tests;
 mod gif_writer;
 mod grade;
 #[cfg(test)]
