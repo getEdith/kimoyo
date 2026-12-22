@@ -913,6 +913,7 @@ fn in_display_p3(picture: Picture) -> Result<(Picture, bool)> {
 }
 
 #[cfg(not(target_os = "macos"))]
+#[expect(clippy::unnecessary_wraps)]
 fn in_display_p3(picture: Picture) -> Result<(Picture, bool)> {
     Ok((picture, false))
 }
