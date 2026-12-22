@@ -5,13 +5,15 @@ use serde_json::{Map, Value, json};
 
 use super::annotation_layer::layer;
 use super::linear::Layer;
-use super::parity_support::{compare, compare_images, goldens, screens};
+use super::parity_support::{check_cases_within, compare, compare_images, goldens, screens};
 use crate::spec::validate;
 
 const RATE: (u32, u32) = (30, 1);
 const LENGTH: u64 = 60;
 const SHARED: [&str; 2] = ["screen.mov", "overlay.png"];
 const FROZEN: &str = "KIMOYO_TEXT_GOLDENS";
+const FROZEN_COMBOS: &str = "KIMOYO_COMBO_GOLDENS";
+const ZOOMED: &str = "transition-zoom-";
 
 const GOLDEN_MACOS: u64 = 27;
 
@@ -225,4 +227,49 @@ fn timeline_render_draws_annotations_like_studio() {
         }
     }
     assert!(failures.is_empty(), "{failures:?}");
+}
+
+fn zoomed_annotations(name: &str) -> Value {
+    let box_blurred =
+        |blur: Value| json!([with(shown(9, 52, (30.0, 35.0), (25.0, 16.0)), "blur", blur)]);
+    match name.trim_start_matches(ZOOMED) {
+        "gaussian" => box_blurred(json!({"mode": "gaussian", "amount": 12})),
+        "mosaic" => box_blurred(json!({"mode": "mosaic", "amount": 16})),
+        "caption" => annotations("caption-styled"),
+        "text" => annotations("text-default"),
+        other => panic!("no plan for the golden case {other}"),
+    }
+}
+
+#[test]
+fn annotations_follow_a_zoom_transition_like_studio() {
+    let fixture =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/plan-v2/annotation-transitions");
+    let Some(mut goldens) = goldens(&fixture, FROZEN_COMBOS, &["screen.mov"]) else {
+        return;
+    };
+    goldens.cases.retain(|name, _| name.starts_with(ZOOMED));
+    assert_eq!(goldens.cases.len(), 4);
+    check_cases_within(
+        &goldens,
+        |name| {
+            json!({
+                "version": 2,
+                "canvas": {"width": 640, "height": 360, "fps": {"num": 30, "den": 1}, "frames": 90},
+                "sources": [
+                    {"id": "screen", "path": goldens.root.join("screen.mov"), "kind": "video"}
+                ],
+                "clips": [
+                    {"source": "screen", "start": 0, "end": 30, "in": 0, "mute": true},
+                    {"source": "screen", "start": 30, "end": 90, "in": 1, "mute": true}
+                ],
+                "transitions": [{"at": 30, "kind": "zoom", "duration": 0.6}],
+                "annotations": zoomed_annotations(name),
+            })
+        },
+        |name, worst| {
+            let drawn_text = name.ends_with("caption") || name.ends_with("text");
+            worst <= 2 || (drawn_text && !same_text_rendering_as_goldens())
+        },
+    );
 }

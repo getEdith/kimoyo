@@ -409,11 +409,19 @@ pub(super) fn rendered(name: &str, plan: &Value, frames: &[(u64, RgbImage)], fol
 }
 
 pub(super) fn check_cases(goldens: &Goldens, plan: impl Fn(&str) -> Value) {
+    check_cases_within(goldens, plan, |_, worst| worst <= 2);
+}
+
+pub(super) fn check_cases_within(
+    goldens: &Goldens,
+    plan: impl Fn(&str) -> Value,
+    matches: impl Fn(&str, u8) -> bool,
+) {
     let folder = tempfile::tempdir().unwrap();
     let mut failures = Vec::new();
     for (name, frames) in &goldens.cases {
         let worst = rendered(name, &plan(name), frames, folder.path());
-        if worst > 2 {
+        if !matches(name, worst) {
             failures.push(format!("{name} max {worst}"));
         }
     }
