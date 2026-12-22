@@ -1,0 +1,9 @@
+__Unwind_GetDataRelBase
+__Unwind_GetTextRelBase
+_objc_alloc
+_objc_autoreleasePoolPop
+_objc_autoreleasePoolPush
+_objc_release
+_objc_retain
+_objc_retainAutoreleasedReturnValue
+dyld_stub_binder
