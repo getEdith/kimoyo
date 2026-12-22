@@ -160,7 +160,7 @@ pub fn tools() -> Vec<Tool> {
                 VIDEO,
                 choice("codec", "Video codec: h264 works everywhere; hevc makes smaller files and is encoded by Apple's VideoToolbox, so it works only on macOS", &["h264", "hevc"]).default("h264"),
                 choice("quality", "Picture quality: best, high, medium or low. Each level keeps a constant look and spends fewer bits on simple or static footage, such as screen recordings", &["best", "high", "medium", "low"]).default("medium"),
-                int("bitrate", "Target video bitrate in kbit/s, instead of a quality level. A very low rate, around 100 at 720p, can be exceeded; when the video comes out more than 10% above it, the result says so in `warnings`", 100, 100_000).optional(),
+                int("bitrate", "Target video bitrate in kbit/s, instead of a quality level. A very low rate, around 100 at 720p, can be exceeded, and a still picture can turn much coarser once it starts to scroll; when the video comes out more than 10% above it, the result says so in `warnings`", 100, 100_000).optional(),
                 choice("max_resolution", "Scale down so the shorter side is at most this many pixels", &["original", "2160", "1440", "1080", "720", "480", "360"]).default("original"),
                 BIT_DEPTH,
                 SPEED,
