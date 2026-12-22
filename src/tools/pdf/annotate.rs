@@ -6,8 +6,8 @@ use lopdf::{Dictionary, Document, Object, ObjectId, Stream, dictionary};
 use serde_json::{Value, json};
 
 use super::common::{
-    get_dict, invalid, load, name_of, number, page_ids, parse_pages, pdf_now, pdf_target, real,
-    save, text_of,
+    get_dict, invalid, load, name_of, number, page_ids, parse_pages, password, pdf_now, pdf_target,
+    real, save, text_of,
 };
 use super::draw::{Geometry, Rgb, fmt};
 use super::font::{Face3, Font};
@@ -181,6 +181,7 @@ struct Built {
 struct Session<'a> {
     pdf: Option<Pdf>,
     input: &'a std::path::Path,
+    password: Option<&'a str>,
     texts: HashMap<u32, super::locate::PageText>,
     font: Option<Font>,
     stamp: String,
@@ -190,7 +191,7 @@ struct Session<'a> {
 impl Session<'_> {
     fn text(&mut self, page: u32) -> Result<&super::locate::PageText> {
         if self.pdf.is_none() {
-            self.pdf = Some(open_pdf(self.input, None)?);
+            self.pdf = Some(open_pdf(self.input, self.password)?);
         }
         if !self.texts.contains_key(&page) {
             let found = self
@@ -232,11 +233,12 @@ fn add(args: &Args) -> Result<Output> {
         )));
     }
     let author = args.opt_str("author");
-    let mut doc = load(&input)?;
+    let mut doc = load(args, &input)?;
     let ids = page_ids(&doc);
     let mut session = Session {
         pdf: None,
         input: &input,
+        password: password(args),
         texts: HashMap::new(),
         font: None,
         stamp: jiff::Timestamp::now()
@@ -1057,7 +1059,7 @@ fn kind_filter(args: &Args) -> Result<Vec<String>> {
 
 fn list(args: &Args) -> Result<Output> {
     let input = args.path("input")?;
-    let doc = load(&input)?;
+    let doc = load(args, &input)?;
     if args.opt_int("index").is_some() {
         return Err(invalid("`index` only applies when `action` is remove"));
     }
@@ -1096,7 +1098,7 @@ fn list(args: &Args) -> Result<Output> {
 
 fn remove(args: &Args) -> Result<Output> {
     let input = args.path("input")?;
-    let mut doc = load(&input)?;
+    let mut doc = load(args, &input)?;
     let count = doc.get_pages().len() as u32;
     let pages = page_filter(args, count)?;
     let kinds = kind_filter(args)?;

@@ -101,7 +101,7 @@ pub fn watermark(args: &Args) -> Result<Output> {
     if text.is_none() == image_path.is_none() {
         return Err(invalid("pass either `text` or `image` for the watermark"));
     }
-    let mut doc = load(&input)?;
+    let mut doc = load(args, &input)?;
     let mask = selected(args, "pages", page_ids(&doc).len() as u32)?;
     let opacity = args.f64("opacity")?;
     let angle = args.f64("angle")?;
@@ -214,7 +214,7 @@ fn fill(template: &str, page: usize, total: usize, date: &str, file: &str) -> St
 
 pub fn page_numbers(args: &Args) -> Result<Output> {
     let input = args.path("input")?;
-    let mut doc = load(&input)?;
+    let mut doc = load(args, &input)?;
     let mask = selected(args, "pages", page_ids(&doc).len() as u32)?;
     let format = args.str("format")?;
     let position = args.str("position")?;
@@ -249,7 +249,7 @@ pub fn header_footer(args: &Args) -> Result<Output> {
     if header.is_none() && footer.is_none() {
         return Err(invalid("pass `header`, `footer` or both"));
     }
-    let mut doc = load(&input)?;
+    let mut doc = load(args, &input)?;
     let mask = selected(args, "pages", page_ids(&doc).len() as u32)?;
     let align = args.str("align")?;
     let size = args.int("font_size")? as f32;
@@ -283,7 +283,7 @@ pub fn header_footer(args: &Args) -> Result<Output> {
 
 pub fn bates(args: &Args) -> Result<Output> {
     let input = args.path("input")?;
-    let mut doc = load(&input)?;
+    let mut doc = load(args, &input)?;
     let mask = selected(args, "pages", page_ids(&doc).len() as u32)?;
     let prefix = args.opt_str("prefix").unwrap_or_default().to_owned();
     let suffix = args.opt_str("suffix").unwrap_or_default().to_owned();
@@ -322,7 +322,7 @@ pub fn sign(args: &Args) -> Result<Output> {
             "pass a signature `image`, a typed `text` signature, or both",
         ));
     }
-    let mut doc = load(&input)?;
+    let mut doc = load(args, &input)?;
     let count = page_ids(&doc).len() as u32;
     let pages = parse_pages(args.str("pages")?, count)?;
     let mut mask = vec![false; count as usize];

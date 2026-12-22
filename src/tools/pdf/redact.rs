@@ -11,8 +11,8 @@ use serde_json::{Value, json};
 
 use super::annotate::encode_text;
 use super::common::{
-    get_dict, invalid, name_of, open_bytes, page_ids, parse_color, pdf_target, round2, selected,
-    to_bytes,
+    get_dict, invalid, name_of, open_bytes, page_ids, parse_color, password, pdf_target, round2,
+    selected, to_bytes,
 };
 use super::draw::{Geometry, Rgb, rect_object};
 use super::images::embed_pixels;
@@ -186,7 +186,7 @@ pub fn redact(args: &Args) -> Result<Output> {
     let input = args.path("input")?;
     let label = input.display().to_string();
     let original = std::fs::read(&input).with_context(|| format!("failed to read {label}"))?;
-    let mut doc = open_bytes(&original, None, &label)?;
+    let mut doc = open_bytes(&original, password(args), &label)?;
     let rules = rules(args)?;
     let areas = areas(args, &doc)?;
     if rules.is_empty() && areas.is_empty() {
@@ -235,7 +235,7 @@ pub fn redact(args: &Args) -> Result<Output> {
     if args.bool("dry_run") {
         return Ok(preview(&doc, &ids, &found, &areas, &pages, &by_rule));
     }
-    let pdf = open_pdf_bytes(original, None, &label)?;
+    let pdf = open_pdf_bytes(original, password(args), &label)?;
     let scale = dpi / 72.0;
     for page in &pages {
         let view = pdf

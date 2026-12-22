@@ -173,7 +173,7 @@ pub fn merge(args: &Args) -> Result<Output> {
     let mut docs = Vec::with_capacity(inputs.len());
     let mut picks = Vec::new();
     for (index, path) in inputs.iter().enumerate() {
-        let doc = load(path)?;
+        let doc = load(args, path)?;
         picks.extend((1..=count(&doc)).map(|page| Pick::new(index, page)));
         docs.push(doc);
     }
@@ -189,7 +189,7 @@ pub fn merge(args: &Args) -> Result<Output> {
 
 pub fn split(args: &Args) -> Result<Output> {
     let input = args.path("input")?;
-    let doc = load(&input)?;
+    let doc = load(args, &input)?;
     let total = count(&doc);
     let groups: Vec<Vec<u32>> = match args.str("mode")? {
         "each" => (1..=total).map(|page| vec![page]).collect(),
@@ -240,7 +240,7 @@ pub fn split(args: &Args) -> Result<Output> {
 
 pub fn extract(args: &Args) -> Result<Output> {
     let input = args.path("input")?;
-    let doc = load(&input)?;
+    let doc = load(args, &input)?;
     let pages = parse_pages(args.str("pages")?, count(&doc))?;
     let picks: Vec<Pick> = pages.iter().map(|page| Pick::new(0, *page)).collect();
     let (path, kept) = write_picks(args, &doc, &picks, "extracted")?;
@@ -252,7 +252,7 @@ pub fn extract(args: &Args) -> Result<Output> {
 
 pub fn delete(args: &Args) -> Result<Output> {
     let input = args.path("input")?;
-    let doc = load(&input)?;
+    let doc = load(args, &input)?;
     let total = count(&doc);
     let remove: HashSet<u32> = parse_pages(args.str("pages")?, total)?
         .into_iter()
@@ -275,7 +275,7 @@ pub fn delete(args: &Args) -> Result<Output> {
 
 pub fn reorder(args: &Args) -> Result<Output> {
     let input = args.path("input")?;
-    let doc = load(&input)?;
+    let doc = load(args, &input)?;
     let total = count(&doc);
     let order = parse_pages(args.str("order")?, total)?;
     let mut seen = HashSet::new();
@@ -306,7 +306,7 @@ pub fn reorder(args: &Args) -> Result<Output> {
 
 pub fn organize(args: &Args) -> Result<Output> {
     let input = args.path("input")?;
-    let doc = load(&input)?;
+    let doc = load(args, &input)?;
     let total = count(&doc);
     let mut picks = Vec::new();
     for raw in args.str("layout")?.split(',') {
@@ -347,7 +347,7 @@ pub fn organize(args: &Args) -> Result<Output> {
 
 pub fn duplicate(args: &Args) -> Result<Output> {
     let input = args.path("input")?;
-    let doc = load(&input)?;
+    let doc = load(args, &input)?;
     let total = count(&doc);
     let pages = parse_pages(args.str("pages")?, total)?;
     let copies = args.uint("copies")?;
@@ -370,7 +370,7 @@ pub fn duplicate(args: &Args) -> Result<Output> {
 
 pub fn reverse(args: &Args) -> Result<Output> {
     let input = args.path("input")?;
-    let doc = load(&input)?;
+    let doc = load(args, &input)?;
     let picks: Vec<Pick> = (1..=count(&doc))
         .rev()
         .map(|page| Pick::new(0, page))
@@ -382,8 +382,8 @@ pub fn reverse(args: &Args) -> Result<Output> {
 pub fn interleave(args: &Args) -> Result<Output> {
     let first_path = args.path("input")?;
     let second_path = args.path("second")?;
-    let first = load(&first_path)?;
-    let second = load(&second_path)?;
+    let first = load(args, &first_path)?;
+    let second = load(args, &second_path)?;
     let (a, b) = (count(&first), count(&second));
     let mut second_order: Vec<u32> = (1..=b).collect();
     if args.bool("reverse_second") {
@@ -409,7 +409,7 @@ pub fn interleave(args: &Args) -> Result<Output> {
 
 pub fn rotate(args: &Args) -> Result<Output> {
     let input = args.path("input")?;
-    let mut doc = load(&input)?;
+    let mut doc = load(args, &input)?;
     let angle: i64 = args
         .str("angle")?
         .parse()

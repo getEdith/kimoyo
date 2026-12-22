@@ -71,7 +71,7 @@ pub fn tools() -> Vec<Tool> {
             Category::Pdf,
             "Combine several PDFs into one, in the order given",
             params![
-                files("input", "PDF files to merge, in order").len(2, 500).pos(),
+                files("input", "PDF files to merge, in order").len(2, 500).pos(), PASSWORD,
                 out("Output PDF file"),
             ],
             assemble::merge,
@@ -90,7 +90,7 @@ pub fn tools() -> Vec<Tool> {
             Category::Pdf,
             "Split a PDF into several files by page ranges, every page or every N pages",
             params![
-                INPUT,
+                INPUT, PASSWORD,
                 choice("mode", "How to split", &["ranges", "each", "every"]).default("ranges"),
                 short("ranges", "Comma-separated ranges, one file each, like 1-3,4-6,7-").len(1, 2000).optional(),
                 int("size", "Pages per file when mode is `every`", 1, 10_000).default("2"),
@@ -114,7 +114,7 @@ pub fn tools() -> Vec<Tool> {
             "pdf-extract",
             Category::Pdf,
             "Keep only the chosen pages, in the order given",
-            params![INPUT, PAGES, OUT_PDF],
+            params![INPUT, PASSWORD, PAGES, OUT_PDF],
             assemble::extract,
         )
         .examples(examples![
@@ -133,7 +133,7 @@ pub fn tools() -> Vec<Tool> {
             "pdf-delete-pages",
             Category::Pdf,
             "Remove the chosen pages",
-            params![INPUT, PAGES, OUT_PDF],
+            params![INPUT, PASSWORD, PAGES, OUT_PDF],
             assemble::delete,
         )
         .examples(examples![
@@ -147,7 +147,7 @@ pub fn tools() -> Vec<Tool> {
             Category::Pdf,
             "Put every page in a new order; each page must appear exactly once",
             params![
-                INPUT,
+                INPUT, PASSWORD,
                 short("order", "The new order, like 3,1,2 or 10-1").len(1, 20_000),
                 OUT_PDF,
             ],
@@ -163,7 +163,7 @@ pub fn tools() -> Vec<Tool> {
             Category::Pdf,
             "Rebuild a PDF from a page layout: keep, drop, repeat and rotate pages in one pass",
             params![
-                INPUT,
+                INPUT, PASSWORD,
                 short("layout", "Pages in the new order; add r90, r180 or r270 to rotate, like 1,3r90,5-7,1").len(1, 20_000),
                 OUT_PDF,
             ],
@@ -180,7 +180,7 @@ pub fn tools() -> Vec<Tool> {
             Category::Pdf,
             "Repeat pages a number of times",
             params![
-                INPUT,
+                INPUT, PASSWORD,
                 PAGES_ALL,
                 int("copies", "How many times each page appears", 2, 100).default("2"),
                 choice("order", "`grouped` gives 1,1,2,2; `collated` gives 1,2,1,2", &["grouped", "collated"]).default("grouped"),
@@ -198,7 +198,7 @@ pub fn tools() -> Vec<Tool> {
             "pdf-reverse",
             Category::Pdf,
             "Reverse the page order",
-            params![INPUT, OUT_PDF],
+            params![INPUT, PASSWORD, OUT_PDF],
             assemble::reverse,
         )
         .examples(examples![
@@ -210,7 +210,7 @@ pub fn tools() -> Vec<Tool> {
             Category::Pdf,
             "Alternate the pages of two PDFs, for example scanned fronts and backs",
             params![
-                INPUT,
+                INPUT, PASSWORD,
                 file("second", "PDF whose pages go in between"),
                 flag("reverse_second", "Take the second PDF back to front (for duplex scans)"),
                 OUT_PDF,
@@ -228,7 +228,7 @@ pub fn tools() -> Vec<Tool> {
             Category::Pdf,
             "Rotate pages by 90, 180 or 270 degrees",
             params![
-                INPUT,
+                INPUT, PASSWORD,
                 choice("angle", "Clockwise rotation in degrees", &["90", "180", "270", "-90"]).default("90"),
                 PAGES_ALL,
                 OUT_PDF,
@@ -263,7 +263,7 @@ pub fn tools() -> Vec<Tool> {
             Category::Pdf,
             "Set or clear the title, author, subject, keywords, creator and producer; an empty value clears a field",
             params![
-                INPUT,
+                INPUT, PASSWORD,
                 short("title", "Document title").len(0, 1000).optional(),
                 short("author", "Author").len(0, 1000).optional(),
                 short("subject", "Subject").len(0, 1000).optional(),
@@ -287,7 +287,7 @@ pub fn tools() -> Vec<Tool> {
             "pdf-remove-metadata",
             Category::Pdf,
             "Strip the document information dictionary and every XMP metadata stream",
-            params![INPUT, OUT_PDF],
+            params![INPUT, PASSWORD, OUT_PDF],
             inspect::remove_metadata,
         )
         .examples(examples![
@@ -310,7 +310,7 @@ pub fn tools() -> Vec<Tool> {
             "pdf-page-count",
             Category::Pdf,
             "Count the pages of one or many PDFs",
-            params![files("input", "PDF files").len(1, 1000).pos()],
+            params![files("input", "PDF files").len(1, 1000).pos(), PASSWORD],
             inspect::page_count,
         )
         .examples(examples![
@@ -321,7 +321,7 @@ pub fn tools() -> Vec<Tool> {
             "pdf-page-dimensions",
             Category::Pdf,
             "List every page's size and orientation and match standard paper sizes",
-            params![INPUT, choice("unit", "Unit for the sizes", &["pt", "mm", "cm", "in", "px"]).default("pt")],
+            params![INPUT, PASSWORD, choice("unit", "Unit for the sizes", &["pt", "mm", "cm", "in", "px"]).default("pt")],
             inspect::dimensions,
         )
         .examples(examples![
@@ -333,7 +333,7 @@ pub fn tools() -> Vec<Tool> {
             "pdf-fonts",
             Category::Pdf,
             "List the fonts in a PDF with type, embedding, subsetting, encoding and pages",
-            params![INPUT],
+            params![INPUT, PASSWORD],
             inspect::fonts,
         )
         .examples(examples![
@@ -345,7 +345,7 @@ pub fn tools() -> Vec<Tool> {
             Category::Pdf,
             "List files embedded in a PDF and optionally save them",
             params![
-                INPUT,
+                INPUT, PASSWORD,
                 flag("extract", "Save the attachments to a folder"),
                 out("Folder for extracted attachments (default: beside the input)"),
             ],
@@ -363,7 +363,7 @@ pub fn tools() -> Vec<Tool> {
             "pdf-color-space",
             Category::Pdf,
             "Report the color spaces each page uses (RGB, CMYK, gray, spot colors, ICC)",
-            params![INPUT],
+            params![INPUT, PASSWORD],
             inspect::color_spaces,
         )
         .examples(examples![
@@ -375,7 +375,7 @@ pub fn tools() -> Vec<Tool> {
             "pdf-size-analyzer",
             Category::Pdf,
             "Break down what takes up space in a PDF: images, fonts, page content, metadata",
-            params![INPUT],
+            params![INPUT, PASSWORD],
             inspect::size_analyzer,
         )
         .examples(examples![
@@ -387,7 +387,7 @@ pub fn tools() -> Vec<Tool> {
             Category::Pdf,
             "Stamp a text or image watermark on pages, centered, tiled, top or bottom",
             params![
-                INPUT,
+                INPUT, PASSWORD,
                 short("text", "Watermark text").len(1, 200).optional(),
                 file("image", "Watermark image (PNG with transparency works best)").optional(),
                 float("opacity", "Opacity from 0.02 to 1", 0.02, 1.0).default("0.2"),
@@ -414,7 +414,7 @@ pub fn tools() -> Vec<Tool> {
             Category::Pdf,
             "Number pages, with formats like {page} or Page {page} of {total}",
             params![
-                INPUT,
+                INPUT, PASSWORD,
                 short("format", "Label format; {page} and {total} are replaced").len(1, 100).default("{page}"),
                 POSITION.default("bottom-center"),
                 int("start", "Number for the first selected page", 0, 1_000_000).default("1"),
@@ -438,7 +438,7 @@ pub fn tools() -> Vec<Tool> {
             Category::Pdf,
             "Add a header and/or footer; {page}, {total}, {date} and {file} are replaced",
             params![
-                INPUT,
+                INPUT, PASSWORD,
                 short("header", "Header text").len(1, 300).optional(),
                 short("footer", "Footer text").len(1, 300).optional(),
                 choice("align", "Alignment", &["left", "center", "right"]).default("center"),
@@ -467,7 +467,7 @@ pub fn tools() -> Vec<Tool> {
             Category::Pdf,
             "Add Bates numbers (prefix, zero-padded counter, suffix) to pages",
             params![
-                INPUT,
+                INPUT, PASSWORD,
                 short("prefix", "Text before the number, like ACME-").len(0, 40).default(""),
                 short("suffix", "Text after the number").len(0, 40).default(""),
                 int("start", "First number", 0, 1_000_000_000_000).default("1"),
@@ -492,7 +492,7 @@ pub fn tools() -> Vec<Tool> {
             Category::Pdf,
             "Place a signature image and/or typed signature on pages (a visual signature, not a digital certificate)",
             params![
-                INPUT,
+                INPUT, PASSWORD,
                 file("image", "Signature image, ideally a PNG with a transparent background").optional(),
                 short("text", "Typed signature, like your name").len(1, 80).optional(),
                 short("pages", common::PAGES_HELP).len(1, 2000).default("last"),
@@ -523,7 +523,7 @@ pub fn tools() -> Vec<Tool> {
             Category::Pdf,
             "Add real, editable PDF annotations (highlight, underline, strikeout, squiggly, sticky notes, text boxes, ink, rectangles, ellipses), or list and remove them",
             params![
-                INPUT,
+                INPUT, PASSWORD,
                 choice("action", "add annotations, list them, or remove them", &["add", "list", "remove"]).default("add"),
                 json_value("annotations", "For add: JSON array of objects with `type` (highlight, underline, strikeout, squiggly, note, freetext, ink, rectangle, ellipse) and `page`. Markup types take `text` to search for (with regex, match_case, whole_word, first_only) or `rects` of [x, y, width, height]; note takes x, y, text, icon, open; freetext takes x, y, text, width, height, font_size, color, background, border, border_width, align; ink takes `paths` of [x, y] point lists and width; rectangle and ellipse take x, y, width, height, fill, border_width. All take color (hex) and opacity; markup, ink and shapes take a `comment`. Coordinates are points from the top-left corner of the page as displayed").optional(),
                 short("author", "Author name stored on added annotations").len(1, 200).optional(),
@@ -554,7 +554,7 @@ pub fn tools() -> Vec<Tool> {
             Category::Pdf,
             "Edit PDF pages from a JSON list of operations: place text, images and shapes, white out areas, and rotate, delete or insert pages",
             params![
-                INPUT,
+                INPUT, PASSWORD,
                 json_value("operations", "JSON array of operations applied in order, each with an `op`: text (page, x, y, text, font_size, font regular|bold|mono, color, align, rotate, opacity, line_height, width), image (page, path, x, y, width, height, opacity, rotate), rect and ellipse (page, x, y, width, height, fill, stroke, stroke_width, opacity), whiteout (page, x, y, width, height, color), line (page, x1, y1, x2, y2, color, width, opacity), rotate (page, angle), delete (page), blank (after, size, landscape, count). `page` is a number or a list like 1-3 or all; coordinates are points from the top-left corner of the page as displayed"),
                 OUT_PDF,
             ],
@@ -578,7 +578,7 @@ pub fn tools() -> Vec<Tool> {
             Category::Pdf,
             "Truly redact a PDF: find words, patterns or areas, burn black boxes into a raster of each affected page so nothing underneath survives, and strip metadata, attachments and matching form fields",
             params![
-                INPUT,
+                INPUT, PASSWORD,
                 list("terms", "Words or phrases to redact").len(1, 1000).item_len(500).optional(),
                 list("patterns", "Built-in patterns to redact: emails, phones, cards, ssn, ips, urls").len(1, 6).item_len(20).optional(),
                 json_value("areas", "JSON array of rectangles to black out: {page, x, y, width, height} in points from the top-left corner; page may be a list like 1-3 or all").optional(),
@@ -610,7 +610,7 @@ pub fn tools() -> Vec<Tool> {
             Category::Pdf,
             "Put 2, 4, 6, 8, 9 or 16 pages on each sheet",
             params![
-                INPUT,
+                INPUT, PASSWORD,
                 choice("per_sheet", "Pages per sheet", &["2", "4", "6", "8", "9", "16"]).default("4"),
                 PAPER_AUTO,
                 float("margin", "Sheet margin in points", 0.0, 144.0).default("18"),
@@ -633,7 +633,7 @@ pub fn tools() -> Vec<Tool> {
             "pdf-booklet",
             Category::Pdf,
             "Impose pages for saddle-stitch booklet printing (two pages per side, in fold order)",
-            params![INPUT, PAPER_AUTO, OUT_PDF],
+            params![INPUT, PASSWORD, PAPER_AUTO, OUT_PDF],
             layout::booklet,
         )
         .examples(examples![
@@ -646,7 +646,7 @@ pub fn tools() -> Vec<Tool> {
             Category::Pdf,
             "Crop page edges by fixed margins, or trim surrounding white space automatically",
             params![
-                INPUT,
+                INPUT, PASSWORD,
                 SIDE,
                 float("right", "Right margin", 0.0, 5000.0).default("0"),
                 float("bottom", "Bottom margin", 0.0, 5000.0).default("0"),
@@ -673,7 +673,7 @@ pub fn tools() -> Vec<Tool> {
             Category::Pdf,
             "Change the paper size (A3, A4, A5, Letter, Legal, Tabloid), scaling content to fit",
             params![
-                INPUT,
+                INPUT, PASSWORD,
                 choice("size", "Target paper size", common::PAPERS).default("a4"),
                 choice("orientation", "Page orientation; auto follows each page", &["auto", "portrait", "landscape"]).default("auto"),
                 float("margin", "White margin around the content in points", 0.0, 144.0).default("0"),
@@ -697,7 +697,7 @@ pub fn tools() -> Vec<Tool> {
             Category::Pdf,
             "Add white margins, either growing the page or shrinking the content",
             params![
-                INPUT,
+                INPUT, PASSWORD,
                 SIDE,
                 float("right", "Right margin", 0.0, 5000.0).default("0"),
                 float("bottom", "Bottom margin", 0.0, 5000.0).default("0"),
@@ -719,7 +719,7 @@ pub fn tools() -> Vec<Tool> {
             "pdf-flatten",
             Category::Pdf,
             "Burn form fields and annotations into the page content so they can no longer be edited",
-            params![INPUT, OUT_PDF],
+            params![INPUT, PASSWORD, OUT_PDF],
             layout::flatten,
         )
         .examples(examples![
@@ -732,7 +732,7 @@ pub fn tools() -> Vec<Tool> {
             Category::Pdf,
             "Find and remove blank pages",
             params![
-                INPUT,
+                INPUT, PASSWORD,
                 float("threshold", "Largest share of inked pixels, in percent, that still counts as blank", 0.0, 5.0).default("0.1"),
                 OUT_PDF,
             ],
@@ -796,7 +796,7 @@ pub fn tools() -> Vec<Tool> {
             Category::Pdf,
             "Compare two PDFs: text differences per page and, optionally, a pixel diff",
             params![
-                INPUT,
+                INPUT, PASSWORD,
                 file("second", "The PDF to compare against"),
                 flag("visual", "Also render both and measure changed pixels per page"),
                 int("dpi", "Resolution for the visual comparison", 36, 300).default("72"),
@@ -874,7 +874,7 @@ pub fn tools() -> Vec<Tool> {
             Category::Pdf,
             "Extract embedded images; JPEGs are saved byte for byte, others as PNG",
             params![
-                INPUT,
+                INPUT, PASSWORD,
                 choice("format", "`original` keeps JPEG and JPEG 2000 data as is; `png` converts everything", &["original", "png"]).default("original"),
                 int("min_size", "Skip images narrower or shorter than this many pixels", 1, 10_000).default("1"),
                 out("Folder for the images (default: beside the input)"),
@@ -892,7 +892,7 @@ pub fn tools() -> Vec<Tool> {
             Category::Pdf,
             "Shrink a PDF: compress streams, merge duplicates, drop unused objects and optionally downsample images",
             params![
-                INPUT,
+                INPUT, PASSWORD,
                 choice("level", "`lossless` keeps images untouched; `balanced` and `strong` downsample and recompress photos", &["lossless", "balanced", "strong"]).default("balanced"),
                 flag("strip_metadata", "Also remove document metadata"),
                 OUT_PDF,

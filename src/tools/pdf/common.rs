@@ -18,8 +18,12 @@ pub fn unsupported(message: impl Into<String>) -> anyhow::Error {
     crate::spec::unsupported(message)
 }
 
-pub fn load(path: &Path) -> Result<Document> {
-    open(path, None)
+pub fn password(args: &Args) -> Option<&str> {
+    args.opt_str("password")
+}
+
+pub fn load(args: &Args, path: &Path) -> Result<Document> {
+    open(path, password(args))
 }
 
 pub fn open(path: &Path, password: Option<&str>) -> Result<Document> {

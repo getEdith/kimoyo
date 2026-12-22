@@ -508,7 +508,7 @@ fn masks(doc: &Document) -> HashSet<ObjectId> {
 
 pub fn extract_images(args: &Args) -> Result<Output> {
     let input = args.path("input")?;
-    let doc = load(&input)?;
+    let doc = load(args, &input)?;
     let min = args.int("min_size")? as f64;
     let as_png = args.str("format")? == "png";
     let masks = masks(&doc);
@@ -1065,7 +1065,7 @@ fn recompress_flate(doc: &mut Document) -> usize {
 
 pub fn compress(args: &Args) -> Result<Output> {
     let input = args.path("input")?;
-    let mut doc = load(&input)?;
+    let mut doc = load(args, &input)?;
     let before = file_size(&input);
     let level = args.str("level")?;
     let mut duplicates = dedupe(&mut doc);
