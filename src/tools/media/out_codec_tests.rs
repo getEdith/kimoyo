@@ -430,7 +430,7 @@ fn tagged_source(
         codec_delay_ns: 0,
         seek_pre_roll_ns: 0,
     };
-    let mut blocks: Vec<Block> = packets
+    let blocks: Vec<Block> = packets
         .into_iter()
         .enumerate()
         .map(|(index, data)| Block {
@@ -440,7 +440,7 @@ fn tagged_source(
             payload: Payload::Bytes(data),
         })
         .collect();
-    write(&path, "matroska", &[spec], &mut blocks, &[], 480.0).unwrap();
+    write(&path, "matroska", &[spec], &blocks, &[], 480.0).unwrap();
     path
 }
 
@@ -1338,4 +1338,96 @@ fn matroska_without_colour_adds_no_colr() {
     let video = &inspect(&remuxed)["tracks"][0];
     assert_eq!(video["color_primaries"], Value::Null, "{video}");
     assert_eq!(video["hdr"], Value::Null, "{video}");
+}
+
+#[test]
+fn matroska_blocks_keep_decode_order_and_start_at_the_earliest_frame() {
+    use super::mkv_writer::{Block, Kind, Payload, TrackSpec, write};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("reordered.mkv");
+    let specs = [
+        TrackSpec {
+            kind: Kind::Video {
+                width: 16,
+                height: 16,
+                colour: None,
+                hdr: super::picture_format::HdrMetadata::default(),
+            },
+            codec_id: "V_MPEG4/ISO/AVC",
+            private: vec![1, 100, 0, 10, 255, 224, 0],
+            default_duration_ns: Some(40_000_000),
+            codec_delay_ns: 0,
+            seek_pre_roll_ns: 0,
+        },
+        TrackSpec {
+            kind: Kind::Audio {
+                rate: 48_000,
+                channels: 1,
+            },
+            codec_id: "A_MPEG/L3",
+            private: Vec::new(),
+            default_duration_ns: None,
+            codec_delay_ns: 0,
+            seek_pre_roll_ns: 0,
+        },
+    ];
+    let block = |track: usize, ms: u64, key: bool| Block {
+        track,
+        time_ns: ms * 1_000_000,
+        key,
+        payload: Payload::Bytes(vec![track as u8, ms as u8]),
+    };
+    let video = [0, 120, 40, 80, 160, 280, 200, 240];
+    let mut blocks: Vec<Block> = video
+        .iter()
+        .map(|ms| block(1, *ms, *ms == 0 || *ms == 160))
+        .collect();
+    blocks.extend((0..12).map(|index| block(2, index * 24, true)));
+    write(&path, "matroska", &specs, &blocks, &[], 320.0).unwrap();
+    let bytes = fs::read(&path).unwrap();
+    let mut cluster = 0i64;
+    let mut stored = [Vec::new(), Vec::new()];
+    let mut clusters = Vec::new();
+    let mut at = bytes
+        .windows(4)
+        .position(|id| id == [0x1F, 0x43, 0xB6, 0x75])
+        .unwrap();
+    let size = |at: usize| -> (usize, usize) {
+        let length = bytes[at].leading_zeros() as usize + 1;
+        let value = bytes[at + 1..at + length]
+            .iter()
+            .fold(usize::from(bytes[at]) & (0xFF >> length), |sum, byte| {
+                (sum << 8) | usize::from(*byte)
+            });
+        (length, value)
+    };
+    loop {
+        if bytes[at..].starts_with(&[0x1F, 0x43, 0xB6, 0x75]) {
+            at += 4 + size(at + 4).0;
+            continue;
+        }
+        let (length, value) = size(at + 1);
+        let body = &bytes[at + 1 + length..][..value];
+        match bytes[at] {
+            0xE7 => {
+                cluster = body
+                    .iter()
+                    .fold(0, |sum, byte| (sum << 8) | i64::from(*byte));
+                clusters.push(cluster);
+            }
+            0xA3 => {
+                let time = cluster + i64::from(i16::from_be_bytes([body[1], body[2]]));
+                assert_eq!(body[4..], [body[0] & 0x7F, time as u8]);
+                stored[usize::from(body[0] & 0x7F) - 1].push(time as u64);
+            }
+            _ => break,
+        }
+        at += 1 + length + value;
+    }
+    assert_eq!(stored[0], video);
+    assert_eq!(
+        stored[1],
+        (0..12).map(|index| index * 24).collect::<Vec<_>>()
+    );
+    assert_eq!(clusters, [0, 160]);
 }
