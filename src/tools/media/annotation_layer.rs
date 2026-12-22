@@ -1187,9 +1187,10 @@ impl AnnotationLayer {
                         word: None,
                     },
                     || {
-                        let picture = crate::tools::image::load(path).map_err(|error| {
-                            anyhow!("cannot read the picture {}: {error}", path.display())
-                        })?;
+                        let picture =
+                            crate::tools::image::load_as_stored(path).map_err(|error| {
+                                anyhow!("cannot read the picture {}: {error}", path.display())
+                            })?;
                         let encoding = if picture.color().has_alpha() {
                             Encoding::Srgb
                         } else {

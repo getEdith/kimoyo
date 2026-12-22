@@ -24,7 +24,7 @@ use image::{
 };
 use serde_json::{Map, Value, json};
 
-use super::formats;
+use super::{formats, profile};
 use crate::output::{self, Output};
 use crate::spec::{Args, Invalid};
 
@@ -277,7 +277,7 @@ pub fn decoder_for<'a, R: BufRead + Seek + 'a>(
 }
 
 pub fn decode_bytes(bytes: &[u8], format: Format) -> ImageResult<DynamicImage> {
-    DynamicImage::from_decoder(decoder_for(Cursor::new(bytes), format)?)
+    profile::read(decoder_for(Cursor::new(bytes), format)?)
 }
 
 pub fn from_path(path: &Path) -> Option<Format> {
@@ -320,11 +320,23 @@ fn unsupported(path: &Path) -> anyhow::Error {
 }
 
 pub fn load(path: &Path) -> Result<DynamicImage> {
+    load_with(path, |decoder| {
+        profile::read_named(decoder, &path.display().to_string())
+    })
+}
+
+pub fn load_as_stored(path: &Path) -> Result<DynamicImage> {
+    load_with(path, DynamicImage::from_decoder)
+}
+
+fn load_with(
+    path: &Path,
+    read: impl FnOnce(Box<dyn ImageDecoder>) -> ImageResult<DynamicImage>,
+) -> Result<DynamicImage> {
     let (_, mut decoder) = open_decoder(path)?;
     crate::tools::guard_decoder(&mut decoder, &path.display().to_string())?;
     let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
-    let mut image =
-        DynamicImage::from_decoder(decoder).map_err(|error| undecodable(path, &error))?;
+    let mut image = read(decoder).map_err(|error| undecodable(path, &error))?;
     image.apply_orientation(orientation);
     Ok(image)
 }
@@ -525,10 +537,16 @@ pub fn compact(image: &DynamicImage, allow_gray: bool, deep: bool) -> Cow<'_, Dy
     })
 }
 
-pub fn write_tiff(image: &DynamicImage) -> Result<Vec<u8>> {
+pub fn write_tiff(image: &DynamicImage, icc: Option<Vec<u8>>) -> Result<Vec<u8>> {
     let mut out = Cursor::new(Vec::new());
+    let mut encoder = TiffEncoder::new(&mut out);
+    if let Some(icc) = icc {
+        encoder
+            .set_icc_profile(icc)
+            .context("failed to keep the color profile")?;
+    }
     image
-        .write_with_encoder(TiffEncoder::new(&mut out))
+        .write_with_encoder(encoder)
         .context("failed to encode tiff image")?;
     Ok(out.into_inner())
 }
@@ -617,7 +635,7 @@ pub fn encode(image: &DynamicImage, format: Format, options: Encoding) -> Result
                 .with_context(failed)?;
         }
         Format::Tiff => {
-            bytes = write_tiff(&compact(image, false, true))?;
+            bytes = write_tiff(&compact(image, false, true), None)?;
         }
         Format::Qoi => {
             compact(image, false, false)
@@ -762,11 +780,13 @@ where
     }
     let next = AtomicUsize::new(0);
     let failed = AtomicBool::new(false);
+    let notes = profile::notes();
     let mut done: Vec<(usize, Result<R>)> = Vec::with_capacity(items.len());
     std::thread::scope(|scope| {
         let handles: Vec<_> = (0..threads)
             .map(|_| {
                 scope.spawn(|| {
+                    let _noting = profile::noting(notes.clone());
                     let mut finished = Vec::new();
                     while !failed.load(Ordering::Relaxed) {
                         let index = next.fetch_add(1, Ordering::Relaxed);

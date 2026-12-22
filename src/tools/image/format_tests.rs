@@ -520,7 +520,7 @@ fn pictures_are_written_exactly_as_the_library_writes_them() {
         let mut tiff = Cursor::new(Vec::new());
         let written = image.write_to(&mut tiff, ImageFormat::Tiff);
         assert_eq!(
-            write_tiff(&image).ok(),
+            write_tiff(&image, None).ok(),
             written.is_ok().then(|| tiff.into_inner()),
             "{color:?}"
         );

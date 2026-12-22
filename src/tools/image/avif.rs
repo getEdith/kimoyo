@@ -15,6 +15,10 @@ pub struct AvifDecoder {
 }
 
 impl AvifDecoder {
+    pub fn has_profile(&self) -> bool {
+        self.prepared.info().icc_profile.is_some()
+    }
+
     pub fn new(reader: impl Read) -> ImageResult<Self> {
         let mut bytes = Vec::new();
         reader.take(MAX_FILE_BYTES + 1).read_to_end(&mut bytes)?;
@@ -47,7 +51,13 @@ impl ImageDecoder for AvifDecoder {
     }
 
     fn icc_profile(&mut self) -> ImageResult<Option<Vec<u8>>> {
-        Ok(self.prepared.info().icc_profile.clone())
+        let info = self.prepared.info();
+        Ok(info.icc_profile.clone().or_else(|| {
+            super::profile::from_tags(
+                info.color.color_primaries,
+                info.color.transfer_characteristics,
+            )
+        }))
     }
 
     fn exif_metadata(&mut self) -> ImageResult<Option<Vec<u8>>> {

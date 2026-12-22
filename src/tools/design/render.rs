@@ -614,7 +614,8 @@ pub fn decode(path: &Path, bytes: &[u8]) -> Result<DynamicImage> {
     let (width, height) = decoder.dimensions();
     check_size(width, height).map_err(|error| unsupported(error.to_string()))?;
     let orientation = decoder.orientation().ok();
-    let mut image = DynamicImage::from_decoder(decoder).map_err(|error| unreadable(&error))?;
+    let mut image = crate::tools::image::profile::read_named(decoder, &path.display().to_string())
+        .map_err(|error| unreadable(&error))?;
     if let Some(orientation) = orientation {
         image.apply_orientation(orientation);
     }

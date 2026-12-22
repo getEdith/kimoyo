@@ -1,5 +1,7 @@
 use image::{DynamicImage, ImageBuffer, LumaA, Rgba};
 
+const COLOR_PROFILE: u64 = 1039;
+
 pub struct Header {
     pub large: bool,
     pub channels: usize,
@@ -69,6 +71,31 @@ pub fn header(data: &[u8]) -> Result<Header, String> {
         depth,
         mode,
     })
+}
+
+pub fn profile(data: &[u8]) -> Option<Vec<u8>> {
+    if header(data).ok()?.depth == 32 {
+        return None;
+    }
+    let mut reader = Reader { data, at: 26 };
+    reader.skip_block(4).ok()?;
+    let length = reader.uint(4).ok()? as usize;
+    let mut resources = Reader {
+        data: reader.take(length).ok()?,
+        at: 0,
+    };
+    while resources.take(4).ok()? == b"8BIM" {
+        let id = resources.uint(2).ok()?;
+        let name = resources.uint(1).ok()? as usize;
+        resources.take(name + (name + 1) % 2).ok()?;
+        let size = resources.uint(4).ok()? as usize;
+        let value = resources.take(size).ok()?;
+        if id == COLOR_PROFILE {
+            return Some(value.to_vec());
+        }
+        resources.take(size % 2).ok()?;
+    }
+    None
 }
 
 fn unpack(source: &[u8], wanted: usize) -> Result<Vec<u8>, String> {
