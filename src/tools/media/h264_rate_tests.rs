@@ -2,6 +2,7 @@ use serde_json::json;
 
 use super::h264::Picture;
 use super::h264_tests::{HEIGHT, WIDTH, decode_all, movie, ok, psnr};
+use super::reencode::above_bitrate;
 
 const SOURCE_QP: u8 = 4;
 const CLEAR: f64 = 45.0;
@@ -46,6 +47,7 @@ fn still_then_scrolling(time: usize) -> Picture {
 struct Compressed {
     kbps: f64,
     quality: Vec<f64>,
+    warned: bool,
 }
 
 fn compress(scene: fn(usize) -> Picture, kbps: u32) -> Compressed {
@@ -65,6 +67,7 @@ fn compress(scene: fn(usize) -> Picture, kbps: u32) -> Compressed {
             .zip(&sources)
             .map(|((_, ours), (_, source))| psnr(&ours.y, &source.y))
             .collect(),
+        warned: data.get("warnings").is_some(),
     }
 }
 
@@ -79,6 +82,7 @@ fn check(name: &str, scene: fn(usize) -> Picture, kbps: u32) {
     println!("{line}");
     assert!(ratio <= 1.1, "{line}");
     assert!(ratio >= 0.9 || mean >= CLEAR, "{line}");
+    assert!(!found.warned, "{line}");
 }
 
 #[test]
@@ -100,4 +104,16 @@ fn moving_pictures_meet_the_asked_bitrate_unless_they_are_clear() {
     check("noisy", noisy, 1_000);
     check("noisy", noisy, 2_000);
     check("still then scrolling", still_then_scrolling, 400);
+}
+
+#[test]
+fn a_video_above_the_asked_bitrate_is_reported() {
+    let warning = above_bitrate(1_200.0, 1_000_000, (WIDTH, HEIGHT)).unwrap();
+    assert!(warning.contains("1200 kbit/s"), "{warning}");
+    assert!(warning.contains("192x108"), "{warning}");
+    assert!(!warning.contains("max_resolution"), "{warning}");
+    let large = above_bitrate(150.0, 100_000, (1_280, 720)).unwrap();
+    assert!(large.contains("smaller `max_resolution`"), "{large}");
+    assert_eq!(above_bitrate(1_099.0, 1_000_000, (WIDTH, HEIGHT)), None);
+    assert_eq!(above_bitrate(9_000.0, 0, (WIDTH, HEIGHT)), None);
 }

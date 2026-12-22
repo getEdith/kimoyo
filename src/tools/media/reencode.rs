@@ -160,7 +160,7 @@ pub fn tools() -> Vec<Tool> {
                 VIDEO,
                 choice("codec", "Video codec: h264 works everywhere; hevc makes smaller files and is encoded by Apple's VideoToolbox, so it works only on macOS", &["h264", "hevc"]).default("h264"),
                 choice("quality", "Picture quality: best, high, medium or low. Each level keeps a constant look and spends fewer bits on simple or static footage, such as screen recordings", &["best", "high", "medium", "low"]).default("medium"),
-                int("bitrate", "Target video bitrate in kbit/s, instead of a quality level", 100, 100_000).optional(),
+                int("bitrate", "Target video bitrate in kbit/s, instead of a quality level. A very low rate, around 100 at 720p, can be exceeded; when the video comes out more than 10% above it, the result says so in `warnings`", 100, 100_000).optional(),
                 choice("max_resolution", "Scale down so the shorter side is at most this many pixels", &["original", "2160", "1440", "1080", "720", "480", "360"]).default("original"),
                 BIT_DEPTH,
                 SPEED,
@@ -224,6 +224,9 @@ pub fn tools() -> Vec<Tool> {
         ]),
     ]
 }
+
+const BITRATE_TOLERANCE: f64 = 1.1;
+const SMALLEST_RESOLUTION: usize = 360;
 
 pub(super) fn qp_of(quality: &str) -> u8 {
     match quality {
@@ -521,15 +524,40 @@ pub(super) fn reencode(
             "output_bytes": output_bytes,
             "re_encoded": true,
     });
+    let mut warnings = Vec::new();
     if wide
         && depth == 8
         && args
             .opt_str("bit_depth")
             .is_none_or(|choice| choice == "auto")
     {
-        extra["warnings"] = json!([narrowed(clip, codec)]);
+        warnings.push(narrowed(clip, codec));
+    }
+    if codec == Codec::H264 && !encode.hardware {
+        warnings.extend(above_bitrate(kbps, encode.bitrate, (width, height)));
+    }
+    if !warnings.is_empty() {
+        extra["warnings"] = json!(warnings);
     }
     Ok((target, extra))
+}
+
+pub(super) fn above_bitrate(
+    kbps: f64,
+    asked: u32,
+    (width, height): (usize, usize),
+) -> Option<String> {
+    let asked = f64::from(asked) / 1000.0;
+    (asked > 0.0 && kbps > asked * BITRATE_TOLERANCE).then(|| {
+        let advice = if width.min(height) > SMALLEST_RESOLUTION {
+            ": choose a smaller `max_resolution` to get closer"
+        } else {
+            ""
+        };
+        format!(
+            "the video came out at {kbps} kbit/s, above the {asked} asked for, because that is very little for this picture at {width}x{height}{advice}"
+        )
+    })
 }
 
 fn fade_gain((fade_in, fade_out, length): (f64, f64, f64), time: f64) -> f64 {
