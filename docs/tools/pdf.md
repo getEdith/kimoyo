@@ -299,6 +299,7 @@ Over MCP (`run_tool`):
 | `pages` | text, 1 to 2000 characters | no |  | For list or remove: pages to look at, like 1-3,5 or odd |
 | `kinds` | list of 1 to 20 strings | no |  | For list or remove: annotation types to match, like highlight, note, ink, link (remove skips links unless named) |
 | `index` | integer, 1 to 100000 | no |  | For remove: the annotation number on the single page named by `pages`, as shown by list |
+| `password` | text, 1 to 128 characters | no |  | Password, if the PDF is protected |
 | `output` | output path | no |  | Output PDF file, or a folder |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -337,6 +338,7 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `input` | path to an existing file | yes |  | PDF file |
 | `extract` | boolean | no | `false` | Save the attachments to a folder |
+| `password` | text, 1 to 128 characters | no |  | Password, if the PDF is protected |
 | `output` | output path | no |  | Folder for extracted attachments (default: beside the input) |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -385,6 +387,7 @@ Over MCP (`run_tool`):
 | `margin` | number, 6 to 300 | no | `24` | Distance from the page edge in points |
 | `color` | text, 3 to 7 characters | no | `#000000` | Text color as hex, like #333333 |
 | `pages` | text, 1 to 2000 characters | no | `all` | Pages, like 1-3,5,8- or odd, even, last; ranges may run backwards (5-1) |
+| `password` | text, 1 to 128 characters | no |  | Password, if the PDF is protected |
 | `output` | output path | no |  | Output PDF file, or a folder |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -424,6 +427,7 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `input` | path to an existing file | yes |  | PDF file |
 | `paper` | one of: auto, a3, a4, a5, letter, legal, tabloid | no | `auto` | Sheet size; auto keeps the source page size |
+| `password` | text, 1 to 128 characters | no |  | Password, if the PDF is protected |
 | `output` | output path | no |  | Output PDF file, or a folder |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -531,6 +535,7 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `input` | path to an existing file | yes |  | PDF file |
+| `password` | text, 1 to 128 characters | no |  | Password, if the PDF is protected |
 | `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -577,6 +582,7 @@ Over MCP (`run_tool`):
 | `visual` | boolean | no | `false` | Also render both and measure changed pixels per page |
 | `dpi` | integer, 36 to 300 | no | `72` | Resolution for the visual comparison |
 | `format` | one of: png, qoi, pnm, farbfeld | no | `png` | Format of the diff images: png, or raw qoi, pnm (binary P6) or farbfeld |
+| `password` | text, 1 to 128 characters | no |  | Password, if the PDF is protected |
 | `output` | output path | no |  | Folder for highlighted diff images (with `visual`) |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -623,6 +629,7 @@ Over MCP (`run_tool`):
 | `input` | path to an existing file | yes |  | PDF file |
 | `level` | one of: lossless, balanced, strong | no | `balanced` | `lossless` keeps images untouched; `balanced` and `strong` downsample and recompress photos |
 | `strip_metadata` | boolean | no | `false` | Also remove document metadata |
+| `password` | text, 1 to 128 characters | no |  | Password, if the PDF is protected |
 | `output` | output path | no |  | Output PDF file, or a folder |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -673,6 +680,7 @@ Over MCP (`run_tool`):
 | `auto` | boolean | no | `false` | Detect the content and trim the white space around it |
 | `padding` | number, 0 to 500 | no | `0` | Space to keep around the content with `auto` |
 | `pages` | text, 1 to 2000 characters | no | `all` | Pages, like 1-3,5,8- or odd, even, last; ranges may run backwards (5-1) |
+| `password` | text, 1 to 128 characters | no |  | Password, if the PDF is protected |
 | `output` | output path | no |  | Output PDF file, or a folder |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -712,6 +720,7 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `input` | path to an existing file | yes |  | PDF file |
 | `threshold` | number, 0 to 5 | no | `0.1` | Largest share of inked pixels, in percent, that still counts as blank |
+| `password` | text, 1 to 128 characters | no |  | Password, if the PDF is protected |
 | `output` | output path | no |  | Output PDF file, or a folder |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -752,6 +761,7 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `input` | path to an existing file | yes |  | PDF file |
 | `pages` | text, 1 to 2000 characters | yes |  | Pages, like 1-3,5,8- or odd, even, last; ranges may run backwards (5-1) |
+| `password` | text, 1 to 128 characters | no |  | Password, if the PDF is protected |
 | `output` | output path | no |  | Output PDF file, or a folder |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -794,6 +804,7 @@ Over MCP (`run_tool`):
 | `pages` | text, 1 to 2000 characters | no | `all` | Pages, like 1-3,5,8- or odd, even, last; ranges may run backwards (5-1) |
 | `copies` | integer, 2 to 100 | no | `2` | How many times each page appears |
 | `order` | one of: grouped, collated | no | `grouped` | `grouped` gives 1,1,2,2; `collated` gives 1,2,1,2 |
+| `password` | text, 1 to 128 characters | no |  | Password, if the PDF is protected |
 | `output` | output path | no |  | Output PDF file, or a folder |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -861,6 +872,7 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `input` | path to an existing file | yes |  | PDF file |
 | `operations` | JSON value | yes |  | JSON array of operations applied in order, each with an `op`: text (page, x, y, text, font\_size, font regular\|bold\|mono, color, align, rotate, opacity, line\_height, width), image (page, path, x, y, width, height, opacity, rotate), rect and ellipse (page, x, y, width, height, fill, stroke, stroke\_width, opacity), whiteout (page, x, y, width, height, color), line (page, x1, y1, x2, y2, color, width, opacity), rotate (page, angle), delete (page), blank (after, size, landscape, count). `page` is a number or a list like 1-3 or all; coordinates are points from the top-left corner of the page as displayed |
+| `password` | text, 1 to 128 characters | no |  | Password, if the PDF is protected |
 | `output` | output path | no |  | Output PDF file, or a folder |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -907,6 +919,7 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `input` | path to an existing file | yes |  | PDF file |
 | `pages` | text, 1 to 2000 characters | yes |  | Pages, like 1-3,5,8- or odd, even, last; ranges may run backwards (5-1) |
+| `password` | text, 1 to 128 characters | no |  | Password, if the PDF is protected |
 | `output` | output path | no |  | Output PDF file, or a folder |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -939,6 +952,7 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `input` | path to an existing file | yes |  | PDF file |
+| `password` | text, 1 to 128 characters | no |  | Password, if the PDF is protected |
 | `output` | output path | no |  | Output PDF file, or a folder |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -970,6 +984,7 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `input` | path to an existing file | yes |  | PDF file |
+| `password` | text, 1 to 128 characters | no |  | Password, if the PDF is protected |
 | `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -1056,6 +1071,7 @@ Over MCP (`run_tool`):
 | `start` | integer, 0 to 1000000 | no | `1` | Number used for {page} on the first selected page |
 | `date` | text, 1 to 60 characters | no |  | Text for {date} (default: today as YYYY-MM-DD) |
 | `pages` | text, 1 to 2000 characters | no | `all` | Pages, like 1-3,5,8- or odd, even, last; ranges may run backwards (5-1) |
+| `password` | text, 1 to 128 characters | no |  | Password, if the PDF is protected |
 | `output` | output path | no |  | Output PDF file, or a folder |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -1096,6 +1112,7 @@ Over MCP (`run_tool`):
 | `input` | path to an existing file | yes |  | PDF file |
 | `format` | one of: original, png | no | `original` | `original` keeps JPEG and JPEG 2000 data as is; `png` converts everything |
 | `min_size` | integer, 1 to 10000 | no | `1` | Skip images narrower or shorter than this many pixels |
+| `password` | text, 1 to 128 characters | no |  | Password, if the PDF is protected |
 | `output` | output path | no |  | Folder for the images (default: beside the input) |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -1173,6 +1190,7 @@ Over MCP (`run_tool`):
 | `input` | path to an existing file | yes |  | PDF file |
 | `second` | path to an existing file | yes |  | PDF whose pages go in between |
 | `reverse_second` | boolean | no | `false` | Take the second PDF back to front (for duplex scans) |
+| `password` | text, 1 to 128 characters | no |  | Password, if the PDF is protected |
 | `output` | output path | no |  | Output PDF file, or a folder |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -1257,6 +1275,7 @@ Over MCP (`run_tool`):
 | `unit` | one of: mm, cm, in, pt | no | `mm` | Unit for the margins |
 | `mode` | one of: expand, shrink | no | `expand` | `expand` grows the page; `shrink` keeps the size and scales content down |
 | `pages` | text, 1 to 2000 characters | no | `all` | Pages, like 1-3,5,8- or odd, even, last; ranges may run backwards (5-1) |
+| `password` | text, 1 to 128 characters | no |  | Password, if the PDF is protected |
 | `output` | output path | no |  | Output PDF file, or a folder |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -1298,6 +1317,7 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `input` | 2 to 500 paths to existing files | yes |  | PDF files to merge, in order |
+| `password` | text, 1 to 128 characters | no |  | Password, if the PDF is protected |
 | `output` | output path | no |  | Output PDF file |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -1344,6 +1364,7 @@ Over MCP (`run_tool`):
 | `keywords` | text, 0 to 1000 characters | no |  | Keywords, comma separated |
 | `creator` | text, 0 to 1000 characters | no |  | Application that created the original |
 | `producer` | text, 0 to 1000 characters | no |  | Application that produced the PDF |
+| `password` | text, 1 to 128 characters | no |  | Password, if the PDF is protected |
 | `output` | output path | no |  | Output PDF file, or a folder |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -1387,6 +1408,7 @@ Over MCP (`run_tool`):
 | `margin` | number, 0 to 144 | no | `18` | Sheet margin in points |
 | `gap` | number, 0 to 72 | no | `8` | Space between pages in points |
 | `border` | boolean | no | `false` | Draw a thin frame around each page |
+| `password` | text, 1 to 128 characters | no |  | Password, if the PDF is protected |
 | `output` | output path | no |  | Output PDF file, or a folder |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -1427,6 +1449,7 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `input` | path to an existing file | yes |  | PDF file |
 | `layout` | text, 1 to 20000 characters | yes |  | Pages in the new order; add r90, r180 or r270 to rotate, like 1,3r90,5-7,1 |
+| `password` | text, 1 to 128 characters | no |  | Password, if the PDF is protected |
 | `output` | output path | no |  | Output PDF file, or a folder |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -1461,6 +1484,7 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `input` | 1 to 1000 paths to existing files | yes |  | PDF files |
+| `password` | text, 1 to 128 characters | no |  | Password, if the PDF is protected |
 | `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -1497,6 +1521,7 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `input` | path to an existing file | yes |  | PDF file |
 | `unit` | one of: pt, mm, cm, in, px | no | `pt` | Unit for the sizes |
+| `password` | text, 1 to 128 characters | no |  | Password, if the PDF is protected |
 | `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -1546,6 +1571,7 @@ Over MCP (`run_tool`):
 | `margin` | number, 6 to 300 | no | `28` | Distance from the page edge in points |
 | `color` | text, 3 to 7 characters | no | `#333333` | Text color as hex, like #333333 |
 | `pages` | text, 1 to 2000 characters | no | `all` | Pages, like 1-3,5,8- or odd, even, last; ranges may run backwards (5-1) |
+| `password` | text, 1 to 128 characters | no |  | Password, if the PDF is protected |
 | `output` | output path | no |  | Output PDF file, or a folder |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -1690,6 +1716,7 @@ Over MCP (`run_tool`):
 | `color` | text, 3 to 7 characters | no | `#000000` | Box color as hex, like #000000 |
 | `padding` | number, 0 to 20 | no | `1` | Extra margin around each match in points |
 | `dry_run` | boolean | no | `false` | Only report what would be redacted; write nothing |
+| `password` | text, 1 to 128 characters | no |  | Password, if the PDF is protected |
 | `output` | output path | no |  | Output PDF file, or a folder |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -1722,6 +1749,7 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `input` | path to an existing file | yes |  | PDF file |
+| `password` | text, 1 to 128 characters | no |  | Password, if the PDF is protected |
 | `output` | output path | no |  | Output PDF file, or a folder |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -1762,6 +1790,7 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `input` | path to an existing file | yes |  | PDF file |
 | `order` | text, 1 to 20000 characters | yes |  | The new order, like 3,1,2 or 10-1 |
+| `password` | text, 1 to 128 characters | no |  | Password, if the PDF is protected |
 | `output` | output path | no |  | Output PDF file, or a folder |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -1803,6 +1832,7 @@ Over MCP (`run_tool`):
 | `orientation` | one of: auto, portrait, landscape | no | `auto` | Page orientation; auto follows each page |
 | `margin` | number, 0 to 144 | no | `0` | White margin around the content in points |
 | `pages` | text, 1 to 2000 characters | no | `all` | Pages, like 1-3,5,8- or odd, even, last; ranges may run backwards (5-1) |
+| `password` | text, 1 to 128 characters | no |  | Password, if the PDF is protected |
 | `output` | output path | no |  | Output PDF file, or a folder |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -1835,6 +1865,7 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `input` | path to an existing file | yes |  | PDF file |
+| `password` | text, 1 to 128 characters | no |  | Password, if the PDF is protected |
 | `output` | output path | no |  | Output PDF file, or a folder |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -1879,6 +1910,7 @@ Over MCP (`run_tool`):
 | `input` | path to an existing file | yes |  | PDF file |
 | `angle` | one of: 90, 180, 270, -90 | no | `90` | Clockwise rotation in degrees |
 | `pages` | text, 1 to 2000 characters | no | `all` | Pages, like 1-3,5,8- or odd, even, last; ranges may run backwards (5-1) |
+| `password` | text, 1 to 128 characters | no |  | Password, if the PDF is protected |
 | `output` | output path | no |  | Output PDF file, or a folder |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -2030,6 +2062,7 @@ Over MCP (`run_tool`):
 | `date` | boolean | no | `false` | Add a 'Signed \<date>' line under the signature |
 | `date_text` | text, 1 to 60 characters | no |  | Date to print (default: today) |
 | `line` | boolean | no | `false` | Draw a signature line |
+| `password` | text, 1 to 128 characters | no |  | Password, if the PDF is protected |
 | `output` | output path | no |  | Output PDF file, or a folder |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -2067,6 +2100,7 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `input` | path to an existing file | yes |  | PDF file |
+| `password` | text, 1 to 128 characters | no |  | Password, if the PDF is protected |
 | `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -2111,6 +2145,7 @@ Over MCP (`run_tool`):
 | `mode` | one of: ranges, each, every | no | `ranges` | How to split |
 | `ranges` | text, 1 to 2000 characters | no |  | Comma-separated ranges, one file each, like 1-3,4-6,7- |
 | `size` | integer, 1 to 10000 | no | `2` | Pages per file when mode is `every` |
+| `password` | text, 1 to 128 characters | no |  | Password, if the PDF is protected |
 | `output` | output path | no |  | Folder for the parts (default: beside the input) |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -2455,6 +2490,7 @@ Over MCP (`run_tool`):
 | `layout` | one of: center, tiled, top, bottom | no | `center` | Placement |
 | `behind` | boolean | no | `false` | Put the watermark under the page content |
 | `pages` | text, 1 to 2000 characters | no | `all` | Pages, like 1-3,5,8- or odd, even, last; ranges may run backwards (5-1) |
+| `password` | text, 1 to 128 characters | no |  | Password, if the PDF is protected |
 | `output` | output path | no |  | Output PDF file, or a folder |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
