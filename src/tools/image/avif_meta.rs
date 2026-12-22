@@ -19,6 +19,9 @@ struct Item {
 }
 
 fn children(data: &[u8], mut at: usize, end: usize) -> Result<Vec<Item>> {
+    if at > end {
+        return Err(corrupt("a box is cut off"));
+    }
     let mut found = Vec::new();
     while at < end {
         let size = read_uint(data, at, 4)?;
@@ -32,7 +35,7 @@ fn children(data: &[u8], mut at: usize, end: usize) -> Result<Vec<Item>> {
             size => (size, 8),
         };
         let size = usize::try_from(size).map_err(|_| corrupt("a box is too large"))?;
-        if size < header || at + size > end {
+        if size < header || size > end - at {
             return Err(corrupt("a box runs past its parent"));
         }
         found.push(Item {
@@ -198,7 +201,10 @@ fn parse_iloc(data: &[u8], iloc: Item) -> Result<Iloc> {
             reader.skip(index_size)?;
             let offset = reader.uint(offset_size)?;
             let length = reader.uint(length_size)?;
-            extents.push((base + offset, length));
+            let offset = base
+                .checked_add(offset)
+                .ok_or_else(|| corrupt("an item offset is too large"))?;
+            extents.push((offset, length));
         }
         items.push(Location {
             id,
@@ -435,7 +441,7 @@ pub fn strip(data: &[u8], keep_icc: bool) -> Result<Vec<u8>> {
                 if let Some(bytes) = idat_bytes.as_mut() {
                     for (offset, length) in &item.extents {
                         let start = (*offset as usize).min(bytes.len());
-                        let end = (start + *length as usize).min(bytes.len());
+                        let end = start.saturating_add(*length as usize).min(bytes.len());
                         bytes[start..end].fill(0);
                     }
                 }
@@ -457,7 +463,7 @@ pub fn strip(data: &[u8], keep_icc: bool) -> Result<Vec<u8>> {
                 usize::try_from(*length).map_err(|_| corrupt("an item is too large"))?
             };
             let chunk = data
-                .get(start..start + length)
+                .get(start..start.saturating_add(length))
                 .ok_or_else(|| corrupt("an item points past the end of the file"))?;
             placed.push((payload.len() as u64, length as u64));
             payload.extend_from_slice(chunk);

@@ -1143,6 +1143,21 @@ fn avif_keeps_transparency_stored_at_another_depth() {
 }
 
 #[test]
+fn an_avif_box_longer_than_any_file_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let fixture = avif_sample(dir.path(), "quad.avif");
+    let mut bytes = fs::read(&fixture).unwrap();
+    bytes.extend_from_slice(b"\0\0\0\x01free");
+    bytes.extend_from_slice(&[0xff; 8]);
+    fs::write(&fixture, &bytes).unwrap();
+    let message = unsupported(
+        "remove-metadata",
+        json!({ "input": [path_str(&fixture)], "output": path_str(&dir.path().join("out.avif")) }),
+    );
+    assert!(message.contains("runs past its parent"), "{message}");
+}
+
+#[test]
 fn unreadable_avif_files_are_explained_in_english() {
     let dir = tempfile::tempdir().unwrap();
     let source = dir.path().join("broken.avif");
