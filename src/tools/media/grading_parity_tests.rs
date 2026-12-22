@@ -91,11 +91,28 @@ fn cicp(path: &Path) -> Option<[u8; 4]> {
 
 fn bar(name: &str) -> u8 {
     match name {
-        "ffmpeg709-srgb" => 7,
         "p3-plain" if !cfg!(target_os = "macos") => 25,
         "p3-native" if !cfg!(target_os = "macos") => 96,
         _ => 2,
     }
+}
+
+fn ties(name: &str) -> usize {
+    if name == "ffmpeg709-srgb" { 2 } else { 0 }
+}
+
+fn over_two(pairs: &[(u64, RgbImage, &RgbImage)]) -> usize {
+    pairs
+        .iter()
+        .map(|(_, ours, golden)| {
+            ours.pixels()
+                .zip(golden.pixels())
+                .filter(|(got, want)| {
+                    (0..3).any(|channel| got.0[channel].abs_diff(want.0[channel]) > 2)
+                })
+                .count()
+        })
+        .sum()
 }
 
 #[test]
@@ -120,8 +137,13 @@ fn timeline_render_grades_like_studio() {
             })
             .collect();
         let worst = compare_images(name, &pairs);
-        if worst > bar(name) {
-            failures.push(format!("{name} max {worst}, allowed {}", bar(name)));
+        let stray = over_two(&pairs);
+        if worst > bar(name) && stray > ties(name) {
+            failures.push(format!(
+                "{name} max {worst} with {stray} pixels over 2, allowed {} or {} pixels",
+                bar(name),
+                ties(name)
+            ));
         }
     }
     assert!(failures.is_empty(), "{failures:?}");

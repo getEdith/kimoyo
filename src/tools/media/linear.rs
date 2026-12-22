@@ -195,7 +195,7 @@ pub fn linear_to_srgb(value: f32) -> f32 {
     }
 }
 
-const VIDEO_GAMMA: f32 = 1.961;
+const VIDEO_GAMMA: f32 = 1.960_937_5;
 const VIDEO_TOE_SLOPE: f32 = 1.0 / 16.0;
 
 fn video_toe() -> f32 {
