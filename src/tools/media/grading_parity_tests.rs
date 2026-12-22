@@ -2,12 +2,19 @@ use std::path::{Path, PathBuf};
 
 use image::RgbImage;
 use serde_json::{Map, Value, json};
+#[cfg(target_os = "macos")]
+use sha2::{Digest, Sha256};
 
+#[cfg(target_os = "macos")]
+use super::h264::Picture;
 use super::parity_support::{compare_images, goldens};
 use crate::spec::validate;
 
 const FROZEN: &str = "KIMOYO_GRADING_GOLDENS";
 const LENGTH: u64 = 60;
+#[cfg(target_os = "macos")]
+const GOLDEN_MACHINE_SHA256: &str =
+    "d19f565807a3916cc4f39b9d02b77826440b31e99a6c65bbf08751c78e82fa06";
 
 fn fixture() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/plan-v2/grading")
@@ -91,6 +98,67 @@ fn cicp(path: &Path) -> Option<[u8; 4]> {
     })
 }
 
+#[cfg(target_os = "macos")]
+fn reference() -> Picture {
+    let (width, height) = (64, 32);
+    let (chroma_width, chroma_height) = (width / 2, height / 2);
+    let y = (0..height)
+        .flat_map(|row| (0..width).map(move |column| (16 + (column * 7 + row * 13) % 220) as u8))
+        .collect();
+    let u = (0..chroma_height)
+        .flat_map(|row| {
+            (0..chroma_width).map(move |column| {
+                if (column / 4 + row / 4) % 2 == 0 {
+                    40
+                } else {
+                    220
+                }
+            })
+        })
+        .collect();
+    let v = (0..chroma_height)
+        .flat_map(|row| {
+            (0..chroma_width).map(move |column| (16 + (column * 29 + row * 5) % 225) as u8)
+        })
+        .collect();
+    Picture {
+        width,
+        height,
+        y,
+        u,
+        v,
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn converts_like_the_golden_machine() -> bool {
+    let Some(converted) = super::vt_transfer::to_display_p3(&reference()).unwrap() else {
+        println!("videotoolbox is unavailable on this machine");
+        return false;
+    };
+    let digest = Sha256::new()
+        .chain_update(&converted.y)
+        .chain_update(&converted.u)
+        .chain_update(&converted.v)
+        .finalize()
+        .iter()
+        .fold(String::new(), |mut text, byte| {
+            text.push_str(&format!("{byte:02x}"));
+            text
+        });
+    if digest == GOLDEN_MACHINE_SHA256 {
+        println!("videotoolbox on this machine converts like the golden machine");
+        return true;
+    }
+    println!("videotoolbox on this machine differs from the golden machine (sha {digest})");
+    false
+}
+
+#[cfg(not(target_os = "macos"))]
+fn converts_like_the_golden_machine() -> bool {
+    false
+}
+
 fn bar(name: &str, portable: bool) -> u8 {
     match name {
         "p3-plain" if portable => 25,
@@ -122,6 +190,7 @@ fn timeline_render_grades_like_studio() {
     let Some(goldens) = goldens(&fixture(), FROZEN, &["screen.mov"]) else {
         return;
     };
+    let golden_machine = converts_like_the_golden_machine();
     let folder = tempfile::tempdir().unwrap();
     let mut failures = Vec::new();
     for (name, frames) in &goldens.cases {
@@ -133,7 +202,7 @@ fn timeline_render_grades_like_studio() {
             "{name}: display p3 conversion {conversion} {}",
             report["warnings"]
         );
-        let bar = bar(name, conversion == "portable");
+        let bar = bar(name, conversion == "portable" || !golden_machine);
         let pairs: Vec<(u64, RgbImage, &RgbImage)> = frames
             .iter()
             .map(|(frame, golden)| {
