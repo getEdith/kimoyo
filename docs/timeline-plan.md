@@ -126,7 +126,8 @@ Sound clips play on top of the clips' own sound and are mixed to 48 kHz stereo.
 Colour follows Apple's ITU-R 709 convention on every platform, so a plan
 renders the same pixels as a Core Image export of the same edit: video is read
 as BT.709 limited-range Y'CbCr with chroma interpolated from the centre of each
-2x2 block, and the 709 transfer is a 1.961 gamma, not the broadcast BT.709
+2x2 block, and the 709 transfer is a 1.9609375 gamma (1.961 as Core Image's
+half-precision value), not the broadcast BT.709
 curve, that turns into a straight line of slope 1/16 below code value 14, the
 way Apple's colour management limits the curve's slope near black. Values that
 Y'CbCr puts below zero stay negative through blends instead of clipping to
@@ -326,15 +327,22 @@ with soft edges.
 Before the first keyframe the clip holds the first one, after the last it holds
 the last. Exposure always applies; brightness, contrast and saturation apply in
 the clip with `native` and to the finished frame with `ffmpeg709`, before the
-cursor, camera and transitions.
+cursor, camera and transitions. The `eq` filter rounds each encoded channel to
+8 bits first, so a value that lands exactly halfway between two codes can round
+the other way from Studio's GPU export; that is rare, about one pixel in
+300,000.
 
 With `canvas.color` `display-p3` every frame is converted from BT.709 to Display
 P3 primaries in linear light and stored with the sRGB transfer. Videos are
 tagged with colour primaries 12 (P3-D65), transfer 13 (sRGB) and matrix 1
 (BT.709), limited range, in both the H.264 VUI and the `colr` box, and PNG
-frames carry a `cICP` chunk 12, 13, 0, 1. Studio's Display P3 exports also
-resample the source chroma once more before grading, which Kimoyo does not
-copy, so its Display P3 frames differ from Studio's at sharp colour edges.
+frames carry a `cICP` chunk 12, 13, 0, 1. Like Studio's export, each source
+video frame is first converted to a Display P3 4:2:0 picture (P3-D65
+primaries, sRGB transfer, BT.709 matrix) and then decoded with the sRGB curve.
+On macOS Kimoyo makes that conversion with VideoToolbox, the same converter
+AVFoundation uses, so Display P3 frames match Studio's; on other systems it
+converts in linear light instead, and frames differ from Studio's at sharp
+colour edges.
 
 ## Sound at other speeds (plan version 2)
 
