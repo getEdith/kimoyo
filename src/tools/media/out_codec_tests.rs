@@ -1406,6 +1406,9 @@ fn matroska_blocks_keep_decode_order_and_start_at_the_earliest_frame() {
             at += 4 + size(at + 4).0;
             continue;
         }
+        if !matches!(bytes[at], 0xE7 | 0xA3) {
+            break;
+        }
         let (length, value) = size(at + 1);
         let body = &bytes[at + 1 + length..][..value];
         match bytes[at] {
