@@ -69,6 +69,9 @@ Decoding uses Symphonia with pure-Rust decoders for Opus, AC-3 and E-AC-3, DTS, 
 - DDS files can be read but not written.
 - Output formats are PNG, JPEG, WebP (lossless), HEIC, AVIF, GIF, BMP, TIFF, ICO, ICNS, QOI, TGA, PPM, HDR and farbfeld. There is no JPEG XL output.
 - `remove-background` and `green-screen-remover` key out a flat or chroma color. They are not AI subject segmentation, so a busy background stays.
+- `image-convert --keep-metadata` does not carry the ICC profile out of HEIC or AVIF sources (their pixels are decoded to sRGB) and writes none into HEIC or AVIF output. TIFF written with it is uncompressed 8-bit.
+- `image-upscale` enlarges with Lanczos resampling plus optional denoise and sharpening. It does not invent detail the way AI upscalers do, and it refuses results over 200 megapixels.
+- JPEG and PNG files that end early (a JPEG without its end marker after the image data, a PNG without its `IEND` chunk) are refused as incomplete instead of being read with missing rows.
 - Text drawn into images, SVG renders and generated graphics uses the bundled Geist fonts. SVG text that asks for other fonts falls back to them.
 
 ## PDF

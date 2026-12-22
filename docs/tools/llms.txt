@@ -1,6 +1,6 @@
 # Kimoyo
 
-> 468 local tools (plus 1076 aliases) for images, PDFs, audio, video containers, data, text, encoding, hashing, keys, colors, QR codes and calculators in one native binary, with a built-in MCP server.
+> 469 local tools (plus 1078 aliases) for images, PDFs, audio, video containers, data, text, encoding, hashing, keys, colors, QR codes and calculators in one native binary, with a built-in MCP server.
 
 Install with `npm i -g kimoyo` or `curl -fsSL https://kimoyo.pulkit.page/install.sh | sh`. Run `kimoyo <tool> --help`, `kimoyo describe <tool> --json` for the JSON Schema, and `kimoyo mcp install` to connect Claude Code, Codex, Cursor, VS Code, Windsurf and Gemini CLI. Over MCP the default tools are search_tools, describe_tool and run_tool; `kimoyo mcp --tools all` exposes every tool directly.
 
@@ -30,6 +30,7 @@ Install with `npm i -g kimoyo` or `curl -fsSL https://kimoyo.pulkit.page/install
 - `image-to-ascii`: Turn an image into ASCII art as plain text, Unicode shade blocks or colored HTML
 - `image-to-ico`: Make a multi-size Windows .ico icon from an image
 - `image-to-svg`: Trace a bitmap into a scalable SVG: color layers for logos, icons and illustrations, or black and white for scans and line art
+- `image-upscale`: Enlarge images 1.5 to 4 times with Lanczos resampling, light edge-preserving noise reduction first and gentle sharpening after; animations stay animated
 - `image-view`: Show an image in the terminal using kitty, iTerm2 or sixel graphics, or colored half blocks anywhere else
 - `image-watermark`: Watermark images with text or a logo, in a corner or tiled across the whole image
 - `meme-generator`: Make a classic meme: bold white text with a black outline at the top and bottom of an image

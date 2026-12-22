@@ -1,6 +1,6 @@
 # Images
 
-32 tools.
+33 tools.
 
 - [`add-caption`](#add-caption): Add a caption bar with text above or below images
 - [`add-text`](#add-text): Draw text anywhere on images, with size, color, opacity, outline and wrapping
@@ -26,6 +26,7 @@
 - [`image-to-ascii`](#image-to-ascii): Turn an image into ASCII art as plain text, Unicode shade blocks or colored HTML
 - [`image-to-ico`](#image-to-ico): Make a multi-size Windows .ico icon from an image
 - [`image-to-svg`](#image-to-svg): Trace a bitmap into a scalable SVG: color layers for logos, icons and illustrations, or black and white for scans and line art
+- [`image-upscale`](#image-upscale): Enlarge images 1.5 to 4 times with Lanczos resampling, light edge-preserving noise reduction first and gentle sharpening after; animations stay animated
 - [`image-view`](#image-view): Show an image in the terminal using kitty, iTerm2 or sixel graphics, or colored half blocks anywhere else
 - [`image-watermark`](#image-watermark): Watermark images with text or a logo, in a corner or tiled across the whole image
 - [`meme-generator`](#meme-generator): Make a classic meme: bold white text with a black outline at the top and bottom of an image
@@ -479,6 +480,12 @@ Grid on a dark background:
 kimoyo image-combine photo.png photo.jpg logo.png photo.png --direction grid --gap 8 --background '#0f172a' -o out/grid.jpg
 ```
 
+Even photo collage 1200 pixels wide:
+
+```bash
+kimoyo image-combine photo.png photo.jpg logo.png photo.png --direction grid --gap 6 --fill --width 1200 -o out/collage.jpg
+```
+
 Over MCP (`run_tool`):
 
 ```json
@@ -503,6 +510,8 @@ Over MCP (`run_tool`):
 | `background` | text, 1 to 32 characters | no | `white` | Color for gaps and empty space |
 | `align` | one of: center, start, end | no | `center` | Alignment of images smaller than their row or column |
 | `match_size` | boolean | no | `false` | Scale images to the same height (horizontal) or width (vertical, grid) first |
+| `fill` | boolean | no | `false` | Grid only: give every cell the same size and scale each image to cover its cell, cropping the overflow from the center |
+| `width` | integer, 100 to 20000 | no |  | Scale the finished image to exactly this many pixels wide; with `fill`, the grid is laid out at this width |
 | `output` | output path | no |  | Output image (default: PNG beside the first input) |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -645,6 +654,12 @@ AVIF to JPEG:
 kimoyo image-convert photo.avif --format jpeg -o out/avif.jpg
 ```
 
+JPEG to PNG keeping camera data:
+
+```bash
+kimoyo image-convert photo.jpg --format png --keep-metadata -o out/kept.png
+```
+
 Over MCP (`run_tool`):
 
 ```json
@@ -668,6 +683,7 @@ Over MCP (`run_tool`):
 | `background` | text, 1 to 32 characters | no | `white` | Color behind transparent areas when the target has no alpha (JPEG) |
 | `max_width` | integer, 1 to 20000 | no |  | Shrink wider images to this width, keeping the aspect ratio |
 | `max_height` | integer, 1 to 20000 | no |  | Shrink taller images to this height, keeping the aspect ratio |
+| `keep_metadata` | boolean | no | `false` | Copy EXIF (orientation reset because the pixels are already upright), XMP and the color profile into JPEG, PNG, WebP, HEIC, AVIF and TIFF outputs |
 | `output` | output path | no |  | Output file, or a folder when several inputs are given |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -697,6 +713,12 @@ Square from the top:
 kimoyo image-crop photo.jpg --aspect 1:1 --anchor top -o out/square.jpg
 ```
 
+Trim plain borders:
+
+```bash
+kimoyo image-crop signature.png --trim -o out/trimmed.png
+```
+
 Over MCP (`run_tool`):
 
 ```json
@@ -721,6 +743,8 @@ Over MCP (`run_tool`):
 | `height` | integer, 1 to 100000 | no |  | Crop height in pixels |
 | `aspect` | text, 3 to 11 characters | no |  | Crop to the largest area with this aspect ratio, for example 16:9 |
 | `anchor` | one of: center, top, bottom, left, right, top-left, top-right, bottom-left, bottom-right | no | `center` | Which part to keep for an aspect crop, or where x/y are measured from when they are omitted |
+| `trim` | boolean | no | `false` | Crop away plain borders whose color matches the top-left pixel; animations are cropped to the content of all their frames |
+| `tolerance` | number, 0 to 50 | no | `8` | How far a border pixel may differ from the top-left pixel on any channel and still be trimmed, in percent |
 | `output` | output path | no |  | Output file, or a folder when several inputs are given |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -1188,6 +1212,49 @@ Writes files.
 
 Aliases: `vectorize-image`, `png-to-svg`, `jpg-to-svg`, `image-tracer`.
 
+## image-upscale
+
+Enlarge images 1.5 to 4 times with Lanczos resampling, light edge-preserving noise reduction first and gentle sharpening after; animations stay animated
+
+Double the size of a photo:
+
+```bash
+kimoyo image-upscale photo.jpg -o out/large.jpg
+```
+
+Enlarge 3 times without denoising:
+
+```bash
+kimoyo image-upscale photo.png --scale 3 --denoise=false -o out/large.png
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "image-upscale",
+  "arguments": {
+    "input": [
+      "photo.jpg"
+    ],
+    "output": "out/large.jpg"
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `input` | 1 to 1000 paths to existing files | yes |  | One or more image files |
+| `scale` | number, 1.5 to 4 | no | `2` | How many times larger to make each side |
+| `denoise` | boolean | no | `true` | Smooth light noise before scaling, keeping edges |
+| `sharpen` | boolean | no | `true` | Sharpen after scaling with an unsharp mask (radius 1.2 x scale pixels, amount 45%) |
+| `output` | output path | no |  | Output file, or a folder when several inputs are given |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
+
+Writes files.
+
+Aliases: `upscale-image`, `enlarge-image`.
+
 ## image-view
 
 Show an image in the terminal using kitty, iTerm2 or sixel graphics, or colored half blocks anywhere else
@@ -1436,6 +1503,12 @@ Make a photo safe to share:
 kimoyo remove-metadata photo.jpg -o out/shareable.jpg
 ```
 
+Remove only the location:
+
+```bash
+kimoyo remove-metadata photo.jpg --location-only -o out/no-location.jpg
+```
+
 Over MCP (`run_tool`):
 
 ```json
@@ -1455,6 +1528,7 @@ Over MCP (`run_tool`):
 | `input` | 1 to 1000 paths to existing files | yes |  | One or more image files |
 | `strip_icc` | boolean | no | `false` | Also remove the embedded color profile (colors may shift slightly) |
 | `strip_orientation` | boolean | no | `false` | Also drop the orientation tag, which is otherwise kept so photos stay upright |
+| `location_only` | boolean | no | `false` | Remove only the GPS location (the EXIF GPS block and XMP GPS fields) and keep every other tag |
 | `output` | output path | no |  | Output file, or a folder when several inputs are given |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 

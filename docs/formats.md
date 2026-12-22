@@ -38,11 +38,12 @@ Metadata:
 
 | Tool | Formats | What it does |
 | --- | --- | --- |
-| [`remove-metadata`](tools/image.md#remove-metadata) | JPEG, PNG, WebP, GIF, HEIC, AVIF | Removes EXIF, XMP, IPTC, comments and text chunks without re-encoding the pixels |
+| [`remove-metadata`](tools/image.md#remove-metadata) | JPEG, PNG, WebP, GIF, HEIC, AVIF | Removes EXIF, XMP, IPTC, comments and text chunks without re-encoding the pixels. `--location-only` removes only the GPS location (EXIF GPS and XMP location fields) from JPEG, PNG, WebP, HEIC, AVIF and TIFF and keeps everything else |
+| [`image-convert`](tools/image.md#image-convert) | JPEG, PNG, WebP, HEIC, AVIF, TIFF | `--keep-metadata` carries EXIF (with the orientation reset to upright), XMP and the ICC profile into the converted file |
 | [`exif-remover`](tools/security.md#exif-remover) | photos | Strips GPS, serial numbers and all other EXIF/XMP losslessly |
 | [`exif-viewer`](tools/security.md#exif-viewer), [`image-metadata`](tools/image.md#image-metadata) | readable formats | Show EXIF fields and other embedded metadata |
 
-Tools that re-encode pixels (resize, compress, convert, filters) do not carry EXIF over to the output.
+Tools that re-encode pixels (resize, compress, filters, and convert without `--keep-metadata`) do not carry EXIF over to the output.
 
 Not supported: JPEG XL, JPEG 2000, PSD and OpenEXR output, and camera RAW (CR2, NEF, ARW, DNG). [`remove-metadata`](tools/image.md#remove-metadata) refuses JPEG XL, PSD, JPEG 2000, OpenEXR and ICNS; convert them first. Lossy WebP output does not exist. Image tools such as `image-resize` do not read SVG; render it with [`svg-to-png`](tools/design.md#svg-to-png) first.
 

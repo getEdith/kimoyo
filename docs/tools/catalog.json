@@ -334,6 +334,19 @@
       ]
     },
     {
+      "name": "image-upscale",
+      "category": "image",
+      "summary": "Enlarge images 1.5 to 4 times with Lanczos resampling, light edge-preserving noise reduction first and gentle sharpening after; animations stay animated",
+      "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
+      "aliases": [
+        "upscale-image",
+        "enlarge-image"
+      ]
+    },
+    {
       "name": "image-view",
       "category": "image",
       "summary": "Show an image in the terminal using kitty, iTerm2 or sixel graphics, or colored half blocks anywhere else",
