@@ -126,6 +126,11 @@ fn redact(input: &Path, extra: &[&str]) -> (Option<Value>, String, PathBuf) {
         .success()
         .then(|| serde_json::from_slice(&output.stdout).unwrap());
     assert_eq!(value.is_some(), out.exists(), "{text}");
+    if value.is_none() {
+        for secret in ["agent", "smith", "moneypenny"] {
+            assert!(!text.to_ascii_lowercase().contains(secret), "{text}");
+        }
+    }
     (value, text, out)
 }
 
@@ -457,8 +462,75 @@ fn data_that_cannot_be_unpacked_is_never_verified() {
             ));
             source.catalog("Extra", broken);
         },
-        "could not be decompressed",
+        "the document itself (object",
     );
+}
+
+#[test]
+fn several_files_are_reported_one_by_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = |name: &str, build: &dyn Fn(&mut Source), content: &str| {
+        let mut source = Source::new(&[content.to_owned()]);
+        build(&mut source);
+        let path = dir.path().join(name);
+        std::fs::rename(source.save(dir.path()), &path).unwrap();
+        path
+    };
+    let good = file("good.pdf", &|_| (), SEEN);
+    let plain = file("plain.pdf", &|_| (), PLAIN);
+    let broken = file(
+        "broken.pdf",
+        &|source| {
+            let data = Stream::new(
+                dictionary! { "Filter" => "UnknownDecode" },
+                b"\x01\x02 not readable".to_vec(),
+            );
+            let data = source.doc.add_object(data);
+            source.catalog("Extra", data);
+        },
+        SEEN,
+    );
+    let last = file("last.pdf", &|_| (), SEEN);
+    let out = dir.path().join("out");
+    let run = |inputs: &[&PathBuf]| {
+        let output = Command::new(env!("CARGO_BIN_EXE_kimoyo"))
+            .args(["--json", "pdf-redact"])
+            .args(inputs)
+            .args(["--terms", NAME, "--dpi", "72", "--output"])
+            .arg(format!("{}/", out.display()))
+            .stdin(Stdio::null())
+            .output()
+            .unwrap();
+        let value: Value = serde_json::from_slice(&output.stdout).unwrap();
+        (output.status.code(), value)
+    };
+    let (code, value) = run(&[&good, &plain, &broken, &last]);
+    assert_eq!(code, Some(1), "{value}");
+    let states: Vec<&str> = value["results"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|result| result["status"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        states,
+        ["redacted", "nothing_matched", "left_behind", "redacted"]
+    );
+    let error = value["error"].as_str().unwrap();
+    assert!(error.contains("2 of 4 files were not redacted"), "{error}");
+    assert!(error.contains("nothing matched") && error.contains("left behind"));
+    for (name, written) in [
+        ("good", true),
+        ("plain", false),
+        ("broken", false),
+        ("last", true),
+    ] {
+        let path = out.join(format!("{name}-redacted.pdf"));
+        assert_eq!(path.exists(), written, "{name}");
+    }
+    let (code, value) = run(&[&good, &last]);
+    assert_eq!(code, Some(0), "{value}");
+    assert_eq!(value["count"], 2);
 }
 
 fn on_screen(rotation: i64, crop: [f64; 4], x: f64, y: f64) -> (f64, f64) {

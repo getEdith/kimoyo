@@ -6323,6 +6323,9 @@
     "by_rule": [
       "object"
     ],
+    "count": [
+      "number"
+    ],
     "dpi": [
       "number"
     ],
@@ -6358,6 +6361,9 @@
     ],
     "removed": [
       "object"
+    ],
+    "results": [
+      "array"
     ],
     "verified": [
       "boolean"

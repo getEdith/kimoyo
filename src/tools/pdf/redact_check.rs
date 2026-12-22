@@ -62,7 +62,8 @@ pub fn check(
         problems.insert("the file still holds an earlier revision".to_owned());
     }
     let outside = drawn_by(&doc, |index| !selected.get(index).copied().unwrap_or(false));
-    check_objects(&doc, terms, &outside, &mut problems);
+    let homes = homes(&doc);
+    check_objects(&doc, terms, &outside, &homes, &mut problems);
     let pdf = open_pdf_bytes(all_layers(&doc)?, None, label)?;
     let mut sheets = Vec::new();
     let mut pictures = Vec::new();
@@ -88,7 +89,7 @@ pub fn check(
     if !hidden.is_empty() {
         let pdf = open_pdf_bytes(drawings_as_pages(&doc, &hidden)?, None, label)?;
         for (id, page) in hidden.iter().zip(pdf.pages().iter()) {
-            let place = |_: usize| format!("a stored drawing (object {})", id.0);
+            let place = |_: usize| format!("{}, in a stored drawing", home(&homes, *id));
             check_sheets(&[Sheet::read(page)], terms, &place, &mut problems);
         }
     }
@@ -149,18 +150,40 @@ pub fn all_layers(doc: &Document) -> Result<Vec<u8>> {
 }
 
 pub fn drawn_by(doc: &Document, wanted: impl Fn(usize) -> bool) -> HashSet<ObjectId> {
+    page_ids(doc)
+        .into_iter()
+        .enumerate()
+        .filter(|(index, _)| wanted(*index))
+        .flat_map(|(_, page)| reached_from(doc, page))
+        .collect()
+}
+
+fn reached_from(doc: &Document, page: ObjectId) -> HashSet<ObjectId> {
     let mut seen = HashSet::new();
-    for (index, page) in page_ids(doc).into_iter().enumerate() {
-        if !wanted(index) {
-            continue;
-        }
-        for key in [&b"Contents"[..], b"Resources", b"Annots"] {
-            if let Some(value) = inherited(doc, page, key) {
-                follow(doc, &value, &mut seen);
-            }
+    for key in [&b"Contents"[..], b"Resources", b"Annots"] {
+        if let Some(value) = inherited(doc, page, key) {
+            follow(doc, &value, &mut seen);
         }
     }
     seen
+}
+
+fn homes(doc: &Document) -> HashMap<ObjectId, usize> {
+    let mut homes = HashMap::new();
+    for (index, page) in page_ids(doc).into_iter().enumerate() {
+        homes.insert(page, index + 1);
+        for id in reached_from(doc, page) {
+            homes.entry(id).or_insert(index + 1);
+        }
+    }
+    homes
+}
+
+fn home(homes: &HashMap<ObjectId, usize>, id: ObjectId) -> String {
+    homes.get(&id).map_or_else(
+        || format!("the document itself (object {})", id.0),
+        |page| format!("page {page} (object {})", id.0),
+    )
 }
 
 pub fn follow(doc: &Document, object: &Object, seen: &mut HashSet<ObjectId>) {
@@ -168,8 +191,11 @@ pub fn follow(doc: &Document, object: &Object, seen: &mut HashSet<ObjectId>) {
     while let Some(object) = waiting.pop() {
         let dict = match object {
             Object::Reference(id) => {
-                if seen.insert(*id) {
-                    waiting.extend(doc.get_object(*id).ok());
+                if let Ok(target) = doc.get_object(*id)
+                    && !target.as_dict().is_ok_and(|dict| dict.has_type(b"Page"))
+                    && seen.insert(*id)
+                {
+                    waiting.push(target);
                 }
                 continue;
             }
@@ -186,7 +212,7 @@ pub fn follow(doc: &Document, object: &Object, seen: &mut HashSet<ObjectId>) {
                 .filter(|(key, _)| {
                     !matches!(
                         key.as_slice(),
-                        b"Parent" | b"P" | b"Dest" | b"A" | b"Popup" | b"IRT" | b"StructParent"
+                        b"Parent" | b"P" | b"Dest" | b"Popup" | b"IRT" | b"StructParent"
                     )
                 })
                 .map(|(_, value)| value),
@@ -483,6 +509,7 @@ fn check_objects(
     doc: &Document,
     terms: &[Term<'_>],
     outside: &HashSet<ObjectId>,
+    homes: &HashMap<ObjectId, usize>,
     problems: &mut BTreeSet<String>,
 ) {
     if terms.is_empty() {
@@ -511,18 +538,18 @@ fn check_objects(
     }
     let report = |problems: &mut BTreeSet<String>, bytes: &[u8], place: &str| {
         for term in terms.iter().filter(|term| holds(bytes, term)) {
-            problems.insert(format!("`{}` is still stored in {place}", term.label));
+            problems.insert(format!("{} is still stored in {place}", term.label));
         }
     };
     if let Some(Object::Dictionary(entries)) = destinations {
         for (key, _) in entries {
-            report(problems, key, "a destination name");
+            report(problems, key, "the document itself, in a destination name");
         }
     }
     for (id, object) in &doc.objects {
         let mut found = Vec::new();
         strings(object, false, &mut found);
-        let place = format!("object {}", id.0);
+        let place = home(homes, *id);
         for bytes in found {
             report(problems, bytes, &place);
         }
@@ -542,9 +569,7 @@ fn check_objects(
             continue;
         }
         let Ok(data) = stream.decompressed_content() else {
-            problems.insert(format!(
-                "{place} is a stream that could not be decompressed"
-            ));
+            problems.insert(format!("{place} has data that could not be decompressed"));
             continue;
         };
         if !content.contains(id) && !is_drawing(stream) {
@@ -552,7 +577,9 @@ fn check_objects(
             continue;
         }
         let Ok(decoded) = Content::decode(&data) else {
-            problems.insert(format!("{place} is page content that could not be read"));
+            problems.insert(format!(
+                "{place} has drawing instructions that could not be read"
+            ));
             continue;
         };
         for operation in &decoded.operations {
@@ -563,7 +590,11 @@ fn check_objects(
                 }
             }
             for bytes in found {
-                report(problems, bytes, &format!("hidden text of {place}"));
+                report(
+                    problems,
+                    bytes,
+                    &format!("{place}, in text that is not drawn"),
+                );
             }
         }
     }
@@ -968,7 +999,7 @@ fn check_sheets(
                     seen: HashSet::new(),
                 };
                 if let Some(index) = walk.found_on() {
-                    problems.insert(format!("`{}` is still on {}", term.label, place(index)));
+                    problems.insert(format!("{} is still on {}", term.label, place(index)));
                 }
             }
             Wanted::Pattern { .. } => {
@@ -981,7 +1012,7 @@ fn check_sheets(
                             .collect()
                     });
                     if lines.iter().any(|line| matched(line, &term.wanted)) {
-                        problems.insert(format!("`{}` is still on {}", term.label, place(index)));
+                        problems.insert(format!("{} is still on {}", term.label, place(index)));
                     }
                 }
             }

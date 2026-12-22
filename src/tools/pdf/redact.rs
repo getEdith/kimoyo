@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, HashSet};
 use std::ops::Range;
+use std::path::Path;
 
 use anyhow::{Context, Result, anyhow};
 use hayro::hayro_interpret::util::TransformExt;
@@ -12,8 +13,8 @@ use serde_json::{Value, json};
 
 use super::annotate::encode_text;
 use super::common::{
-    get_dict, invalid, name_of, open_bytes, page_ids, parse_color, password, pdf_target, round2,
-    selected, to_bytes,
+    get_dict, invalid, name_of, open_bytes, page_ids, parse_color, password, round2, selected,
+    to_bytes,
 };
 use super::draw::{Geometry, Rgb, inherited, rect_object};
 use super::images::embed_pixels;
@@ -26,14 +27,17 @@ use super::redact_check::{
 };
 use super::render::{Renderer, open_pdf_bytes};
 use crate::output::{self, Output};
-use crate::spec::Args;
+use crate::spec::{Args, ErrorKind, Partial};
 use crate::tools::dev::web::percent_decode;
 
 pub const PATTERNS: &[&str] = &["emails", "phones", "cards", "ssn", "ips", "urls"];
+const NOTHING_MATCHED: &str = "nothing_matched";
+const LEFT_BEHIND: &str = "left_behind";
 const AREA_KEYS: &[&str] = &["page", "x", "y", "width", "height"];
 
 pub struct Rule {
     pub label: String,
+    name: String,
     pub regex: Regex,
     folded: Option<Regex>,
     literal: Option<Literal>,
@@ -42,7 +46,7 @@ pub struct Rule {
 }
 
 impl Rule {
-    fn literal(term: String, case_sensitive: bool, whole_word: bool) -> Result<Self> {
+    fn literal(term: String, name: String, case_sensitive: bool, whole_word: bool) -> Result<Self> {
         let folded = fold(&term);
         Ok(Self {
             regex: spelled(&term, case_sensitive, whole_word)?,
@@ -57,6 +61,7 @@ impl Rule {
                 whole_word,
             }),
             label: term,
+            name,
             min_digits: 0,
             wraps: true,
         })
@@ -99,7 +104,7 @@ impl Rule {
 
     fn term(&self) -> Term<'_> {
         Term {
-            label: &self.label,
+            label: &self.name,
             wanted: match &self.literal {
                 Some(literal) => Wanted::Literal(literal),
                 None => Wanted::Pattern {
@@ -169,13 +174,14 @@ fn pattern(kind: &str) -> Result<(&'static str, usize)> {
 
 pub fn rules(args: &Args) -> Result<Vec<Rule>> {
     let mut rules = Vec::new();
-    for term in args.strings("terms") {
+    for (index, term) in args.strings("terms").into_iter().enumerate() {
+        let name = format!("term {}", index + 1);
         if term.trim().is_empty() {
             return Err(invalid("`terms` items must not be blank"));
         }
         let (case_sensitive, whole_word) = (args.bool("case_sensitive"), args.bool("whole_word"));
         if !args.bool("regex") {
-            rules.push(Rule::literal(term, case_sensitive, whole_word)?);
+            rules.push(Rule::literal(term, name, case_sensitive, whole_word)?);
             continue;
         }
         let query = Query {
@@ -187,6 +193,7 @@ pub fn rules(args: &Args) -> Result<Vec<Rule>> {
         rules.push(Rule {
             regex: matcher(&query)?,
             label: term,
+            name,
             folded: None,
             literal: None,
             min_digits: 0,
@@ -202,6 +209,7 @@ pub fn rules(args: &Args) -> Result<Vec<Rule>> {
         }
         rules.push(Rule {
             regex: Regex::new(source).context("built-in pattern failed to compile")?,
+            name: format!("the {kind} pattern"),
             label: kind,
             folded: None,
             literal: None,
@@ -266,12 +274,128 @@ fn grow(rect: [f64; 4], by: f64) -> [f64; 4] {
     [rect[0] - by, rect[1] - by, rect[2] + by, rect[3] + by]
 }
 
+#[derive(Debug)]
+struct Refused {
+    status: &'static str,
+    reason: String,
+}
+
+impl std::fmt::Display for Refused {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(&self.reason)
+    }
+}
+
+impl std::error::Error for Refused {}
+
+fn refused(status: &'static str, reason: String) -> anyhow::Error {
+    anyhow::Error::new(Refused { status, reason })
+}
+
 pub fn redact(args: &Args) -> Result<Output> {
-    let input = args.path("input")?;
-    let label = input.display().to_string();
-    let original = std::fs::read(&input).with_context(|| format!("failed to read {label}"))?;
-    let mut doc = open_bytes(&original, password(args), &label)?;
+    let inputs = args.paths("input");
     let rules = rules(args)?;
+    let targets = output::targets(args, &inputs, "redacted", &|_| "pdf".to_owned())?;
+    let mut done = Vec::new();
+    let mut results = Vec::new();
+    let mut lines = Vec::new();
+    let (mut unmatched, mut unchecked, mut broken) = (0usize, 0usize, 0usize);
+    for (input, path) in inputs.iter().zip(&targets) {
+        let label = input.display().to_string();
+        let error = match redact_file(args, input, path, &rules) {
+            Ok(output) => {
+                if inputs.len() == 1 {
+                    return Ok(output);
+                }
+                let mut result = json!({ "input": label, "status": "redacted" });
+                if args.bool("dry_run") {
+                    result["status"] = json!("previewed");
+                } else if output.data["verified"] == false {
+                    result["status"] = json!("unverified");
+                }
+                if let (Some(result), Some(data)) =
+                    (result.as_object_mut(), output.data.as_object())
+                {
+                    result.extend(data.clone());
+                }
+                lines.push(format!("{label}: {}", output.text));
+                results.push(result);
+                done.extend(output.files);
+                continue;
+            }
+            Err(error) => error,
+        };
+        if matches!(ErrorKind::of(&error), ErrorKind::Cancelled) {
+            return Err(error);
+        }
+        let status = error
+            .downcast_ref::<Refused>()
+            .map(|refused| refused.status);
+        if inputs.len() == 1 && status.is_none() {
+            return Err(error);
+        }
+        match status {
+            Some(NOTHING_MATCHED) => unmatched += 1,
+            Some(_) => unchecked += 1,
+            None => broken += 1,
+        }
+        let reason = format!("{error:#}");
+        results.push(json!({
+            "input": label,
+            "status": status.unwrap_or("failed"),
+            "reason": reason,
+        }));
+        lines.push(if inputs.len() == 1 {
+            reason
+        } else {
+            format!("{label}: {reason}")
+        });
+    }
+    let failed = unmatched + unchecked + broken;
+    if failed == 0 {
+        if args.bool("dry_run") {
+            return Ok(Output::with(
+                lines.join("\n"),
+                json!({ "count": inputs.len(), "results": results }),
+            ));
+        }
+        return Ok(Output::written(
+            &done,
+            json!({ "count": inputs.len(), "results": results }),
+        ));
+    }
+    if inputs.len() > 1 {
+        let counts: Vec<String> = [
+            (unmatched, "nothing matched"),
+            (
+                unchecked,
+                "something was left behind or could not be checked",
+            ),
+            (broken, "could not be processed"),
+        ]
+        .into_iter()
+        .filter(|(count, _)| *count > 0)
+        .map(|(count, what)| format!("{count}: {what}"))
+        .collect();
+        lines.insert(
+            0,
+            format!(
+                "{failed} of {} files were not redacted ({})",
+                inputs.len(),
+                counts.join("; ")
+            ),
+        );
+    }
+    Err(anyhow::Error::new(Partial {
+        message: lines.join("\n"),
+        results,
+    }))
+}
+
+fn redact_file(args: &Args, input: &Path, path: &Path, rules: &[Rule]) -> Result<Output> {
+    let label = input.display().to_string();
+    let original = std::fs::read(input).with_context(|| format!("failed to read {label}"))?;
+    let mut doc = open_bytes(&original, password(args), &label)?;
     let areas = areas(args, &doc)?;
     if rules.is_empty() && areas.is_empty() {
         return Err(invalid(
@@ -304,7 +428,7 @@ pub fn redact(args: &Args) -> Result<Output> {
         }
         let text = page_text(page, true);
         let readings = Readings::new(&text);
-        for rule in &rules {
+        for rule in rules {
             for hit in readings.find(&|text| rule.spans(text), rule.wraps) {
                 *by_rule.entry(rule.label.clone()).or_default() += 1;
                 let rect = record(&mut boxes, number, &hit);
@@ -338,7 +462,7 @@ pub fn redact(args: &Args) -> Result<Output> {
     for (index, id) in ids.iter().enumerate() {
         let number = index as u32 + 1;
         let wanted = mask.get(index).copied().unwrap_or(false);
-        if wanted && !boxes.contains_key(&number) && hides_text(&doc, *id, &rules) {
+        if wanted && !boxes.contains_key(&number) && hides_text(&doc, *id, rules) {
             boxes.insert(number, Vec::new());
             hidden += 1;
         }
@@ -391,12 +515,12 @@ pub fn redact(args: &Args) -> Result<Output> {
         replace_page(&mut doc, id, &image, f64::from(width), f64::from(height))?;
     }
     let mut removed = strip_document(&mut doc, !pages.is_empty());
-    let fields = scrub_forms(&mut doc, &rules, &dropped);
+    let fields = scrub_forms(&mut doc, rules, &dropped);
     removed.insert("form_fields".to_owned(), json!(fields));
     drop(doc.prune_objects());
-    let scrubbed = scrub_strings(&mut doc, &rules);
+    let scrubbed = scrub_strings(&mut doc, rules);
     removed.insert("strings_scrubbed".to_owned(), json!(scrubbed));
-    hidden += scrub_hidden(&mut doc, &rules, &mask, &label)?;
+    hidden += scrub_hidden(&mut doc, rules, &mask, &label)?;
     removed.insert("hidden_text".to_owned(), json!(hidden));
     let nothing = found.is_empty() && areas.is_empty();
     if nothing && fields == 0 && scrubbed == 0 && hidden == 0 {
@@ -416,9 +540,16 @@ pub fn redact(args: &Args) -> Result<Output> {
                 unread.join(", ")
             )
         };
-        return Err(anyhow!(
-            "nothing was redacted and nothing was written: no match for {}{hint}",
-            quoted(rules.iter().map(|rule| rule.label.as_str()))
+        return Err(refused(
+            NOTHING_MATCHED,
+            format!(
+                "nothing was redacted and nothing was written: no match for {}{hint}",
+                rules
+                    .iter()
+                    .map(|rule| rule.name.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
         ));
     }
     let not_found: Vec<String> = rules
@@ -440,15 +571,17 @@ pub fn redact(args: &Args) -> Result<Output> {
     )?;
     let verified = report.problems.is_empty();
     if !verified && !args.bool("allow_unverified") {
-        return Err(anyhow!(
-            "the redacted file did not pass its check, so nothing was written: {}; pass `allow_unverified` to write it anyway",
-            listed(&report.problems)
+        return Err(refused(
+            LEFT_BEHIND,
+            format!(
+                "something was left behind or could not be checked, so nothing was written: {}; pass `allow_unverified` to write it anyway",
+                listed(&report.problems)
+            ),
         ));
     }
-    let path = pdf_target(args, &input, "redacted");
-    output::write(&path, &bytes)?;
+    output::write(path, &bytes)?;
     let mut out = Output::written(
-        &[path],
+        &[path.to_path_buf()],
         json!({
             "pages_redacted": pages,
             "matches": found.len(),
@@ -1132,8 +1265,6 @@ fn scrub_strings(doc: &mut Document, rules: &[Rule]) -> usize {
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
-
     use serde_json::{Map, json};
 
     use super::*;
@@ -1250,6 +1381,7 @@ mod tests {
         let (source, digits) = pattern("phones").unwrap();
         let rule = Rule {
             label: "phones".to_owned(),
+            name: "the phones pattern".to_owned(),
             regex: Regex::new(source).unwrap(),
             folded: None,
             literal: None,

@@ -458,11 +458,12 @@ fn failure(error: &anyhow::Error) -> Value {
         spec::ErrorKind::Cancelled => "cancelled",
         spec::ErrorKind::Failed => "failed",
     };
-    json!({
+    let report = json!({
         "event": "error",
         "kind": kind,
         "message": format!("{error:#}"),
-    })
+    });
+    spec::describe_failure(error, report)
 }
 
 pub fn run(matches: &ArgMatches) -> Result<u8> {

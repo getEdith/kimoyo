@@ -596,7 +596,7 @@ pub fn tools() -> Vec<Tool> {
             Category::Pdf,
             "Truly redact a PDF: find words, patterns or areas, burn black boxes into a raster of each affected page so nothing underneath survives, strip metadata, attachments and matching form fields, and check the finished file separately before writing it",
             params![
-                INPUT,
+                files("input", "One or more PDF files; each is reported on its own, and one that fails does not undo the others").pos(),
                 list("terms", "Words or phrases to redact").len(1, 1000).item_len(500).optional(),
                 list("patterns", "Built-in patterns to redact: emails, phones, cards, ssn, ips, urls").len(1, 6).item_len(20).optional(),
                 json_value("areas", "JSON array of rectangles to black out: {page, x, y, width, height} in points from the top-left corner; page may be a list like 1-3 or all").optional(),
