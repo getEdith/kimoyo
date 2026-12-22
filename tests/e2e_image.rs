@@ -1,3 +1,5 @@
+#![allow(clippy::disallowed_methods)]
+
 use std::fs;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
