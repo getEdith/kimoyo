@@ -161,6 +161,11 @@ mod wide_ops;
 mod wide_picture;
 #[cfg(test)]
 mod wide_picture_tests;
+mod zoom;
+#[cfg(test)]
+mod zoom_parity_tests;
+#[cfg(test)]
+mod zoom_tests;
 
 use crate::registry::Tool;
 

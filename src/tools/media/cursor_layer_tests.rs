@@ -30,6 +30,7 @@ fn position(found: Lookup) -> (f64, f64) {
 
 fn whole_canvas(width: f64, height: f64) -> Placement {
     Placement {
+        layer: 0,
         start: 0,
         end: 100,
         from: 0.0,
@@ -215,6 +216,7 @@ fn scene(dir: &std::path::Path, samples: &Value) -> Scene {
             from: 0.0,
             speed: 1.0,
             crop: FloatRect::WHOLE,
+            layer: 0,
             drawn: FloatRect {
                 x: 0.0,
                 y: 0.0,
@@ -503,4 +505,72 @@ fn every_drawn_pixel_lies_inside_the_bounds() {
             }
         }
     }
+}
+
+fn zoom_lens() -> Arc<Lens> {
+    use super::super::clip_effects::Effects;
+    use super::super::timeline::{Layer as Clip, Rect, Scaling};
+    use super::super::zoom::{LensClip, ZoomSpec, zooms};
+    let specs: Vec<ZoomSpec> = serde_json::from_value(json!([
+        { "start": 15, "end": 75, "scale": 1.5, "focus": { "x": 0.25, "y": 0.75 } }
+    ]))
+    .unwrap();
+    let layer = Clip {
+        source: 0,
+        start: 0,
+        end: 90,
+        from: 0.0,
+        speed: 1.0,
+        fit: Scaling::Fit,
+        rect: Rect {
+            x: 0,
+            y: 0,
+            width: 640,
+            height: 360,
+        },
+        opacity: 1.0,
+        fade_in: 0,
+        fade_out: 0,
+        effects: None::<Effects>,
+    };
+    Arc::new(Lens {
+        zooms: zooms(&specs, (30, 1), 90).unwrap(),
+        rate: (30, 1),
+        canvas: (640, 360),
+        clips: vec![LensClip {
+            layer,
+            picture: Some((640, 360)),
+            cursor: Arc::new(Vec::new()),
+        }],
+    })
+}
+
+#[test]
+fn the_pointer_and_halo_follow_a_zoom_and_only_the_pointer_grows() {
+    let cursor = Cursor {
+        width: 640,
+        height: 360,
+        rate: (30, 1),
+        scale: 1.0,
+        smooth: false,
+        tracks: vec![Track {
+            placements: vec![whole_canvas(640.0, 360.0)],
+            samples: vec![sample(0.0, 0.5, 0.75), clicked(sample(1450.0, 0.5, 0.75))],
+        }],
+        lens: Some(zoom_lens()),
+    };
+    let at = |frame: u64| cursor.pointers(frame).next().unwrap();
+    let (x, y, zoom) = at(0);
+    assert!((x - 320.0).abs() < 1e-3 && (y - 270.0).abs() < 1e-3 && zoom == 1.0);
+    let (x, y, zoom) = at(44);
+    assert!(
+        (x - 560.0).abs() < 1e-3 && (y - 180.0).abs() < 1e-3,
+        "{x} {y}"
+    );
+    assert!((zoom - 1.5).abs() < 1e-9);
+    let (x, y) = cursor.halos(44).next().unwrap();
+    assert!(
+        (x - 560.0).abs() < 1e-3 && (y - 180.0).abs() < 1e-3,
+        "{x} {y}"
+    );
 }

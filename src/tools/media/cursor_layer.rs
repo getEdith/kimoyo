@@ -9,6 +9,7 @@ use serde_json::Value;
 
 use super::common::invalid;
 use super::linear::{Encoding, FrameTime, Layer, LinearCanvas, Region};
+use super::zoom::Lens;
 
 pub(super) const SPRITE: &[u8] =
     include_bytes!("../../../assets/cursor/pointer-64x96-rgba-premultiplied.raw");
@@ -47,6 +48,7 @@ impl FloatRect {
 #[derive(Clone, Debug, PartialEq)]
 pub struct SceneClip {
     pub source: String,
+    pub layer: usize,
     pub start: u64,
     pub end: u64,
     pub from: f64,
@@ -111,6 +113,7 @@ pub(super) struct Lookup {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Placement {
+    pub layer: usize,
     pub start: u64,
     pub end: u64,
     pub from: f64,
@@ -170,6 +173,7 @@ struct Cursor {
     scale: f64,
     smooth: bool,
     tracks: Vec<Track>,
+    lens: Option<Arc<Lens>>,
 }
 
 pub struct PointerLayer {
@@ -318,7 +322,29 @@ pub fn check(plan_cursor: &Value, videos: &[(String, PathBuf)]) -> Result<()> {
     checked(plan_cursor, videos).map(drop)
 }
 
+pub(super) fn samples_files(
+    plan_cursor: &Value,
+    videos: &[(String, PathBuf)],
+) -> Result<Vec<(String, PathBuf)>> {
+    let (spec, files) = checked(plan_cursor, videos)?;
+    Ok(spec
+        .tracks
+        .into_iter()
+        .map(|track| track.source)
+        .zip(files)
+        .collect())
+}
+
+#[cfg(test)]
 pub fn layers(plan_cursor: &Value, scene: &Scene) -> Result<CursorLayers> {
+    layers_through(plan_cursor, scene, None)
+}
+
+pub(super) fn layers_through(
+    plan_cursor: &Value,
+    scene: &Scene,
+    lens: Option<Arc<Lens>>,
+) -> Result<CursorLayers> {
     let (spec, samples_files) = checked(plan_cursor, &scene.videos)?;
     if !spec.pointer && !spec.highlight {
         return Ok((None, None));
@@ -331,6 +357,7 @@ pub fn layers(plan_cursor: &Value, scene: &Scene) -> Result<CursorLayers> {
             .iter()
             .filter(|clip| clip.source == track.source)
             .map(|clip| Placement {
+                layer: clip.layer,
                 start: clip.start,
                 end: clip.end,
                 from: clip.from,
@@ -351,6 +378,7 @@ pub fn layers(plan_cursor: &Value, scene: &Scene) -> Result<CursorLayers> {
         scale: spec.scale,
         smooth: spec.smooth,
         tracks,
+        lens,
     });
     let pointer: Option<Box<dyn Layer>> = if spec.pointer {
         Some(Box::new(PointerLayer {
@@ -366,13 +394,13 @@ pub fn layers(plan_cursor: &Value, scene: &Scene) -> Result<CursorLayers> {
     Ok((pointer, halo))
 }
 
-fn sidecar(path: &Path) -> PathBuf {
+pub(super) fn sidecar(path: &Path) -> PathBuf {
     let mut name = OsString::from(path.as_os_str());
     name.push(".cursor.json");
     PathBuf::from(name)
 }
 
-fn read_samples(path: &Path, owner: &str) -> Result<Vec<Sample>> {
+pub(super) fn read_samples(path: &Path, owner: &str) -> Result<Vec<Sample>> {
     let text = std::fs::read_to_string(path).map_err(|error| {
         invalid(format!(
             "{owner}: cannot read the samples file {}: {error}",
@@ -484,25 +512,43 @@ impl Cursor {
 }
 
 impl Cursor {
-    fn pointers(&self, frame: u64) -> impl Iterator<Item = (f64, f64)> {
+    fn placed(&self, placement: &Placement, frame: u64, x: f64, y: f64) -> Option<(f64, f64, f64)> {
+        let through = self
+            .lens
+            .as_ref()
+            .and_then(|lens| lens.placing(placement.layer, frame));
+        match through {
+            Some((fraction_to_canvas, zoom)) => {
+                let (left, top) = fraction_to_canvas.apply(x as f32, y as f32);
+                Some((f64::from(left), f64::from(top), zoom))
+            }
+            None => placement
+                .to_canvas(x, y)
+                .map(|(left, top)| (left, top, 1.0)),
+        }
+    }
+
+    fn pointers(&self, frame: u64) -> impl Iterator<Item = (f64, f64, f64)> {
         self.located(frame, self.smooth)
-            .filter_map(|(placement, found)| {
+            .filter_map(move |(placement, found)| {
                 let sample = found.current.filter(|sample| sample.visible)?;
                 if !placement.shows(sample.x, sample.y) {
                     return None;
                 }
-                placement.to_canvas(sample.x, sample.y)
+                self.placed(placement, frame, sample.x, sample.y)
             })
     }
 
     fn halos(&self, frame: u64) -> impl Iterator<Item = (f64, f64)> {
-        self.located(frame, false).filter_map(|(placement, found)| {
-            if !found.clicked {
-                return None;
-            }
-            let sample = found.current.filter(|sample| sample.visible)?;
-            placement.to_canvas(sample.x, sample.y)
-        })
+        self.located(frame, false)
+            .filter_map(move |(placement, found)| {
+                if !found.clicked {
+                    return None;
+                }
+                let sample = found.current.filter(|sample| sample.visible)?;
+                self.placed(placement, frame, sample.x, sample.y)
+                    .map(|(x, y, _)| (x, y))
+            })
     }
 }
 
@@ -513,11 +559,11 @@ impl Layer for PointerLayer {
 
     fn bounds(&self, time: FrameTime) -> Option<Region> {
         let cursor = &self.cursor;
-        let scale = sprite_scale(cursor.width, cursor.scale);
-        let (width, height) = (SPRITE_SIZE.0 as f64 * scale, SPRITE_SIZE.1 as f64 * scale);
         cursor
             .pointers(time.frame)
-            .filter_map(|(x, y)| {
+            .filter_map(|(x, y, zoom)| {
+                let scale = sprite_scale(cursor.width, cursor.scale) * zoom;
+                let (width, height) = (SPRITE_SIZE.0 as f64 * scale, SPRITE_SIZE.1 as f64 * scale);
                 Region::covering(
                     x - HOTSPOT * scale - 1.0,
                     y - HOTSPOT * scale - 1.0,
@@ -534,8 +580,8 @@ impl Layer for PointerLayer {
         let levels = self
             .sprite
             .get_or_init(|| sprite_levels(&|texel| canvas.linearize(texel, Encoding::Srgb)));
-        for point in self.cursor.pointers(time.frame) {
-            paint_pointer(canvas, levels, point, scale);
+        for (x, y, zoom) in self.cursor.pointers(time.frame) {
+            paint_pointer(canvas, levels, (x, y), scale * zoom);
         }
         Ok(())
     }
