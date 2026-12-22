@@ -1,5 +1,4 @@
 use std::fs;
-use std::io::Cursor;
 use std::path::Path;
 
 use anyhow::{Context, Result, anyhow};
@@ -11,7 +10,9 @@ use hayro::kurbo::Affine;
 use hayro::vello_cpu::color::palette::css::WHITE;
 use hayro::vello_cpu::{Pixmap, RasterizerSettings, RenderContext, Resources, TargetInit};
 use hayro::{RenderCache, RenderSettings, render_into};
-use image::{DynamicImage, ImageFormat, RgbaImage};
+use image::codecs::png::PngEncoder;
+use image::codecs::webp::WebPEncoder;
+use image::{DynamicImage, RgbaImage};
 use serde_json::json;
 
 use super::common::{invalid, multi_targets, parse_pages, unsupported};
@@ -130,7 +131,7 @@ pub fn encode(image: &RgbaImage, format: &str, quality: u8) -> Result<Vec<u8>> {
                 .context("failed to encode JPEG")?;
         }
         "webp" => rgb
-            .write_to(&mut Cursor::new(&mut bytes), ImageFormat::WebP)
+            .write_with_encoder(WebPEncoder::new_lossless(&mut bytes))
             .context("failed to encode WebP")?,
         other if let Some(raw) = Format::raw(other) => {
             bytes = crate::tools::image::encode(
@@ -140,7 +141,7 @@ pub fn encode(image: &RgbaImage, format: &str, quality: u8) -> Result<Vec<u8>> {
             )?;
         }
         _ => rgb
-            .write_to(&mut Cursor::new(&mut bytes), ImageFormat::Png)
+            .write_with_encoder(PngEncoder::new(&mut bytes))
             .context("failed to encode PNG")?,
     }
     Ok(bytes)

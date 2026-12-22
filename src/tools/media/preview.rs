@@ -850,9 +850,7 @@ fn handle(
             let media = Media::open(&timeline, Some(&[frame]))?;
             let mut written = false;
             render_images(&timeline, &media, &[frame], &mut |_, image| {
-                image
-                    .save(&output)
-                    .with_context(|| format!("failed to write {}", output.display()))?;
+                crate::tools::image::save_png(&image, &output)?;
                 written = true;
                 Ok(())
             })?;

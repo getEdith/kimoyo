@@ -2,7 +2,8 @@ use std::fs;
 use std::path::Path;
 
 use anyhow::Result;
-use image::{DynamicImage, ImageFormat, RgbaImage};
+use image::codecs::png::PngEncoder;
+use image::{DynamicImage, RgbaImage};
 
 pub const SIDE: u32 = 768;
 const BYTES: usize = 200 * 1024;
@@ -112,7 +113,7 @@ pub fn encode(path: &Path) -> Result<(Vec<u8>, &'static str)> {
                 .encode_image(&rgb)?;
             "image/jpeg"
         } else {
-            image.write_to(&mut std::io::Cursor::new(&mut bytes), ImageFormat::Png)?;
+            image.write_with_encoder(PngEncoder::new(&mut bytes))?;
             "image/png"
         };
         if bytes.len() <= BYTES || side <= 256 {
