@@ -15,6 +15,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
+use super::backdrop_layer::{self, Backdrop, BackdropSpec};
 use super::camera_layer;
 use super::clip_effects::{
     self, BackgroundSpec, CropSpec, Effects, GradeSpec, KeyframeSpec, Place,
@@ -60,7 +61,7 @@ pub fn tools() -> Vec<Tool> {
             Category::Media,
             "Render an edit plan of video, picture and sound clips laid out on a timeline into a video, still frames or the mixed sound",
             params![
-                text("plan", "Edit plan as JSON: {version: 1, canvas: {width, height, fps: {num, den}, frames, background, color (version 2): rec709|display-p3}, sources: [{id, path, kind: video|image|audio}], clips: [{source, start, end, in, speed, fit: fit|fill|stretch, rect: {x, y, width, height}, opacity, fade_in, fade_out, gain_db, mute, crop (version 2): {x, y, width, height}, keyframes (version 2): [{time, scale, x, y, rotation, ease: linear|smooth}], grade (version 2): {exposure, brightness, contrast, saturation, mode: native|ffmpeg709, domain: srgb|bt709|bt709-to-srgb}, background (version 2): {fit: fill|fit, blur}}], audio: [{source, start, in, duration, gain_db, fade_in, fade_out, speed (version 2)}], transitions (version 2): [{at, kind: fade|flash|blur|zoom, duration}], cursor (version 2): {tracks: [{source, samples_file}], pointer, scale, smooth, highlight}, camera (version 2): {feeds: [{source, follows, offset, rect}], layout: pip|none, mask: {shape, radius}, mirror, shadow, fullscreen: [{start, end, ease_in, ease_out, window}]}}. Clip start, end and fades are output frame numbers and later clips draw on top; audio start is an output frame number; `in`, `duration` and audio fades are seconds; sound at a speed other than 1 keeps its pitch (version 2)"),
+                text("plan", "Edit plan as JSON: {version: 1, canvas: {width, height, fps: {num, den}, frames, background, color (version 2): rec709|display-p3}, sources: [{id, path, kind: video|image|audio}], clips: [{source, start, end, in, speed, fit: fit|fill|stretch, rect: {x, y, width, height}, opacity, fade_in, fade_out, gain_db, mute, crop (version 2): {x, y, width, height}, keyframes (version 2): [{time, scale, x, y, rotation, ease: linear|smooth}], grade (version 2): {exposure, brightness, contrast, saturation, mode: native|ffmpeg709, domain: srgb|bt709|bt709-to-srgb}, background (version 2): {fit: fill|fit, blur}}], audio: [{source, start, in, duration, gain_db, fade_in, fade_out, speed (version 2)}], transitions (version 2): [{at, kind: fade|flash|blur|zoom, duration}], cursor (version 2): {tracks: [{source, samples_file}], pointer, scale, smooth, highlight}, camera (version 2): {feeds: [{source, follows, offset, rect}], layout: pip|none, mask: {shape, radius}, mirror, shadow, fullscreen: [{start, end, ease_in, ease_out, window}]}, backdrop (version 2): {padding, radius, shadow, gradient, wallpaper, blur}}. Clip start, end and fades are output frame numbers and later clips draw on top; audio start is an output frame number; `in`, `duration` and audio fades are seconds; sound at a speed other than 1 keeps its pitch (version 2)"),
                 choice("mode", "video writes the whole timeline as H.264 MP4, frames writes PNG pictures of chosen frames, audio writes only the mixed sound", &["video", "frames", "audio"]).default("video"),
                 list("frames", "Frame numbers to write as PNG pictures (mode frames)").optional(),
                 int("start_frame", "First timeline frame to render (mode video or audio)", 0, FRAMES_MAX as i64).optional(),
@@ -111,6 +112,8 @@ pub(super) struct Plan {
     cursor: Option<Value>,
     #[serde(default)]
     camera: Option<Value>,
+    #[serde(default)]
+    backdrop: Option<BackdropSpec>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -271,6 +274,7 @@ pub(super) struct Timeline {
     pub transitions: Vec<Edge>,
     pub cursor: Option<Value>,
     pub camera: Option<Value>,
+    pub backdrop: Option<Backdrop>,
 }
 
 pub(super) const fn reduced((num, den): (u32, u32)) -> (u32, u32) {
@@ -321,6 +325,7 @@ impl Plan {
                 ("transitions", !self.transitions.is_empty()),
                 ("cursor", self.cursor.is_some()),
                 ("camera", self.camera.is_some()),
+                ("backdrop", self.backdrop.is_some()),
             ];
             if let Some((key, _)) = newer.iter().find(|(_, used)| *used) {
                 return Err(invalid(format!("`{key}` needs `plan.version` 2")));
@@ -540,6 +545,23 @@ impl Plan {
         if let Some(camera) = &self.camera {
             camera_layer::check(camera, &videos, rate)?;
         }
+        let backdrop = match self.backdrop {
+            Some(spec) => {
+                let source = |id: &str| {
+                    self.sources
+                        .iter()
+                        .find(|source| source.id == id)
+                        .map(|source| (source.kind, source.path.clone()))
+                };
+                let backdrop =
+                    backdrop_layer::resolve(spec, [color[0], color[1], color[2]], &source)?;
+                for layer in &mut layers {
+                    layer.effects.get_or_insert_default().frame = Some(backdrop.frame);
+                }
+                Some(backdrop)
+            }
+            None => None,
+        };
         Ok(Timeline {
             width: width as usize,
             height: height as usize,
@@ -553,6 +575,7 @@ impl Plan {
             transitions,
             cursor: self.cursor,
             camera: self.camera,
+            backdrop,
         })
     }
 }
@@ -587,6 +610,7 @@ fn clip_effects_of(clip: &ClipSpec, version: u32, owner: &str) -> Result<Option<
             .background
             .map(|spec| clip_effects::background(spec, owner))
             .transpose()?,
+        frame: None,
     }))
 }
 
@@ -1011,17 +1035,20 @@ fn blend_region(
 
 fn linear_composite(
     timeline: &Timeline,
+    backdrop: Option<&LinearCanvas>,
     painted: &[Painted<'_>],
     overlays: &[&dyn Overlay],
     time: FrameTime,
 ) -> Result<LinearCanvas> {
     let Rgb(color) = timeline.background;
-    let mut canvas = LinearCanvas::filled(
-        timeline.width,
-        timeline.height,
-        Space::Rec709,
-        color.map(|channel| f32::from(channel) / 255.0),
-    );
+    let mut canvas = backdrop.cloned().unwrap_or_else(|| {
+        LinearCanvas::filled(
+            timeline.width,
+            timeline.height,
+            Space::Rec709,
+            color.map(|channel| f32::from(channel) / 255.0),
+        )
+    });
     let view = view_of(overlays, time);
     for layer in painted {
         paint_layer(&mut canvas, layer, view);
@@ -1134,6 +1161,7 @@ fn still(path: &Path) -> Result<Picture> {
 pub(super) struct Media {
     clips: Vec<Option<Clip>>,
     overlays: Vec<Box<dyn Overlay>>,
+    backdrop: Option<LinearCanvas>,
 }
 
 impl Media {
@@ -1154,7 +1182,16 @@ impl Media {
             })
             .collect::<Result<Vec<_>>>()?;
         let overlays = overlays(timeline, &clips)?;
-        Ok(Self { clips, overlays })
+        let backdrop = timeline
+            .backdrop
+            .as_ref()
+            .map(|backdrop| backdrop_layer::render(backdrop, (timeline.width, timeline.height)))
+            .transpose()?;
+        Ok(Self {
+            clips,
+            overlays,
+            backdrop,
+        })
     }
 }
 
@@ -1168,6 +1205,13 @@ fn scene(timeline: &Timeline, clips: &[Option<Clip>]) -> Scene {
             let size = (clip.width.max(1) as f64, clip.height.max(1) as f64);
             let placement = place((clip.width, clip.height), layer.rect, layer.fit);
             let (left, top, width, height) = placement.crop;
+            let padding = layer
+                .effects
+                .as_ref()
+                .and_then(|effects| effects.frame)
+                .map_or(0.0, |frame| frame.padding);
+            let (drawn_width, drawn_height) =
+                (placement.scaled.0 as f64, placement.scaled.1 as f64);
             Some(SceneClip {
                 source: timeline.sources[layer.source].id.clone(),
                 start: layer.start,
@@ -1181,10 +1225,10 @@ fn scene(timeline: &Timeline, clips: &[Option<Clip>]) -> Scene {
                     height: height as f64 / size.1,
                 },
                 drawn: FloatRect {
-                    x: placement.at.0 as f64,
-                    y: placement.at.1 as f64,
-                    width: placement.scaled.0 as f64,
-                    height: placement.scaled.1 as f64,
+                    x: drawn_width.mul_add(padding, placement.at.0 as f64),
+                    y: drawn_height.mul_add(padding, placement.at.1 as f64),
+                    width: drawn_width * (1.0 - 2.0 * padding),
+                    height: drawn_height * (1.0 - 2.0 * padding),
                 },
             })
         })
@@ -1265,6 +1309,7 @@ pub(super) fn changed_ranges(old: &Timeline, new: &Timeline) -> Vec<[u64; 2]> {
         &old.transitions,
         &old.cursor,
         &old.camera,
+        &old.backdrop,
     ) != (
         new.width,
         new.height,
@@ -1274,6 +1319,7 @@ pub(super) fn changed_ranges(old: &Timeline, new: &Timeline) -> Vec<[u64; 2]> {
         &new.transitions,
         &new.cursor,
         &new.camera,
+        &new.backdrop,
     ) {
         return vec![[0, length]];
     }
@@ -1499,19 +1545,22 @@ fn composite(
                 .map(AsRef::as_ref)
                 .filter(|overlay| overlay.active(time))
                 .collect();
-            let translucent =
-                if view_of(&overlays, time).is_some() || timeline.color == ColorSpace::DisplayP3 {
-                    Some(0)
-                } else {
-                    layers
-                        .iter()
-                        .position(|painted| painted.alpha < 1.0 || painted.effects.is_some())
-                        .or_else(|| (!overlays.is_empty()).then_some(layers.len()))
-                };
+            let backdrop = media.backdrop.as_ref();
+            let translucent = if backdrop.is_some()
+                || view_of(&overlays, time).is_some()
+                || timeline.color == ColorSpace::DisplayP3
+            {
+                Some(0)
+            } else {
+                layers
+                    .iter()
+                    .position(|painted| painted.alpha < 1.0 || painted.effects.is_some())
+                    .or_else(|| (!overlays.is_empty()).then_some(layers.len()))
+            };
             let made = match translucent {
-                Some(_) if rgb => {
-                    Composite::Linear(linear_composite(timeline, &layers, &overlays, time)?)
-                }
+                Some(_) if rgb || backdrop.is_some() => Composite::Linear(linear_composite(
+                    timeline, backdrop, &layers, &overlays, time,
+                )?),
                 Some(first) => Composite::Picture(blend_region(
                     &background,
                     &layers,

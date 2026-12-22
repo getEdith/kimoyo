@@ -365,9 +365,47 @@ length, so the flush lands in the silence and every run gives the same
 result, one of the results Studio gives. On Linux and Windows the stretch is
 Kimoyo's own WSOLA, the one `audio-tempo` uses.
 
+## Backdrop (plan version 2)
+
+A version 2 plan may add a `backdrop`: the picture behind the clips, with
+padding, rounded corners and a drop shadow on every clip, the way Studio frames
+a recording. Version 1 plans refuse it.
+
+```json
+{
+  "version": 2,
+  "canvas": { "width": 1920, "height": 1080, "fps": { "num": 30, "den": 1 }, "frames": 900, "background": "#7A2CF0" },
+  "sources": [
+    { "id": "screen", "path": "recording.mov", "kind": "video" },
+    { "id": "paper", "path": "wallpaper.png", "kind": "image" }
+  ],
+  "clips": [{ "source": "screen", "start": 0, "end": 900 }],
+  "backdrop": { "padding": 8, "radius": 12, "shadow": 40, "gradient": "#7654C4" }
+}
+```
+
+| field | default | meaning |
+|---|---|---|
+| `padding` | 0 | percent of the clip's `rect` left free on each side, 0 to 25: the fitted picture is scaled by `1 - 2 * padding / 100` about its centre |
+| `radius` | 0 | corner radius as a percent of the drawn picture's shorter side, 0 to 50 |
+| `shadow` | 0 | drop shadow opacity in percent, 0 to 100: the corner-rounded shape in black, Gaussian blurred by the canvas width / 70 and moved down by the canvas height / 100 |
+| `gradient` | none | sRGB end colour of a linear gradient from `canvas.background` at the top-left corner to this colour at the bottom-right, mixed in linear light |
+| `wallpaper` | none | id of a `kind: image` source that fills the canvas: scaled to cover it and centred, sampled bilinearly in linear light with its edge pixels repeated |
+| `blur` | 0 | Gaussian blur of the backdrop in linear light, as Studio's background blur: the radius in pixels for a 1920 wide canvas, 0 to 1000, scaled with the canvas width |
+
+Without `gradient` or `wallpaper` the backdrop is `canvas.background`; a plan
+sets at most one of the two. Every clip of a plan with a backdrop is placed the
+way clip effects place it, and the clip's cursor follows the padding. With a
+`radius` or `shadow`, the clip is cut to the rounded rectangle around its drawn
+picture, with soft edges, after the shadow is laid on the backdrop. Studio
+centres a wallpaper using the size of its scaled picture rounded up to whole
+pixels, and so does Kimoyo. A padded clip whose edge falls between pixels gets
+Core Image's soft edge: the edge pixel takes the coverage of the nearest source
+pixel, and its colour is scaled by that coverage in the video's gamma before it
+turns linear, which darkens the edge the way Studio's export does.
+
 ## Not in version 2
 
 Zooms other than the zoom transition,
-captions and other annotations, rounded corners and shadows on clips, and GIF
-output. Each arrives as new fields, so
+captions and other annotations, and GIF output. Each arrives as new fields, so
 older plans keep rendering the same way.

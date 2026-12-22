@@ -8,6 +8,9 @@ mod arrange;
 mod av1_encoder;
 mod avi;
 mod avi_movie;
+mod backdrop_layer;
+#[cfg(test)]
+mod backdrop_parity_tests;
 mod camera_layer;
 #[cfg(test)]
 mod camera_parity_tests;
