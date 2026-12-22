@@ -690,13 +690,16 @@ impl PictureFormat {
             .and_then(|entry| entry.get(78..))
             .unwrap_or_default();
         let config = |kind: [u8; 4]| super::h264::child_box(children, kind);
+        let coded = Self::coded(path, track);
         let declared = Self {
             hdr_metadata: HdrMetadata::from_sample_entry(children),
             ..config(*b"colr").map_or_else(Self::default, Self::from_colr)
         };
-        let format = declared
-            .or(Self::coded(path, track))
-            .or(track.container_format.unwrap_or_default());
+        let format = Self {
+            full_range: coded.full_range.or(declared.full_range),
+            ..declared.or(coded)
+        }
+        .or(track.container_format.unwrap_or_default());
         if format.hdr_metadata.is_complete() || format.hdr().is_none() {
             return format;
         }

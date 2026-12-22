@@ -1365,6 +1365,17 @@ pub(super) fn quicktime_aac(entry: &[u8]) -> Option<Vec<u8>> {
     Some(boxed(*b"mp4a", &body))
 }
 
+fn carry_h264_colour(trak: &mut Node) {
+    let stsd = [b"mdia", b"minf", b"stbl", b"stsd"]
+        .into_iter()
+        .try_fold(trak, |node, kind| node.child_mut(*kind));
+    if let Some(stsd) = stsd {
+        if let Some(payload) = super::avc_colour::tagged_stsd(&stsd.payload) {
+            stsd.payload = payload;
+        }
+    }
+}
+
 fn build_trak(
     track: &OutTrack,
     movie_timescale: u32,
@@ -1374,6 +1385,7 @@ fn build_trak(
     quicktime: bool,
 ) -> Result<Node> {
     let mut node = track.node.clone();
+    carry_h264_colour(&mut node);
     if quicktime {
         quicktime_sound(&mut node);
     }

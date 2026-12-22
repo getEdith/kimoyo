@@ -5,11 +5,17 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use anyhow::{Context, Result};
+use image::codecs::bmp::BmpEncoder;
+use image::codecs::farbfeld::FarbfeldEncoder;
 use image::codecs::gif::GifEncoder;
+use image::codecs::hdr::HdrEncoder;
 use image::codecs::ico::{IcoEncoder, IcoFrame};
 use image::codecs::jpeg::JpegEncoder;
 use image::codecs::png::{CompressionType, FilterType, PngEncoder};
 use image::codecs::pnm::{PnmEncoder, PnmSubtype, SampleEncoding};
+use image::codecs::qoi::QoiEncoder;
+use image::codecs::tga::TgaEncoder;
+use image::codecs::tiff::TiffEncoder;
 use image::codecs::webp::WebPEncoder;
 use image::metadata::Orientation;
 use image::{
@@ -491,7 +497,7 @@ fn grayish(image: &DynamicImage) -> bool {
     }
 }
 
-fn compact(image: &DynamicImage, allow_gray: bool, deep: bool) -> Cow<'_, DynamicImage> {
+pub fn compact(image: &DynamicImage, allow_gray: bool, deep: bool) -> Cow<'_, DynamicImage> {
     let color = image.color();
     let wide = matches!(
         color,
@@ -519,10 +525,20 @@ fn compact(image: &DynamicImage, allow_gray: bool, deep: bool) -> Cow<'_, Dynami
     })
 }
 
-fn write_with(image: &DynamicImage, format: ImageFormat) -> image::ImageResult<Vec<u8>> {
-    let mut cursor = Cursor::new(Vec::new());
-    image.write_to(&mut cursor, format)?;
-    Ok(cursor.into_inner())
+pub fn write_tiff(image: &DynamicImage) -> Result<Vec<u8>> {
+    let mut out = Cursor::new(Vec::new());
+    image
+        .write_with_encoder(TiffEncoder::new(&mut out))
+        .context("failed to encode tiff image")?;
+    Ok(out.into_inner())
+}
+
+pub fn save_png(image: &RgbImage, path: &Path) -> Result<()> {
+    let mut bytes = Vec::new();
+    image
+        .write_with_encoder(PngEncoder::new(&mut bytes))
+        .context("failed to encode PNG")?;
+    fs::write(path, bytes).with_context(|| format!("failed to write {}", path.display()))
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -596,24 +612,27 @@ pub fn encode(image: &DynamicImage, format: Format, options: Encoding) -> Result
                 .with_context(failed)?;
         }
         Format::Bmp => {
-            bytes =
-                write_with(&compact(image, false, false), ImageFormat::Bmp).with_context(failed)?;
+            compact(image, false, false)
+                .write_with_encoder(BmpEncoder::new(&mut bytes))
+                .with_context(failed)?;
         }
         Format::Tiff => {
-            bytes =
-                write_with(&compact(image, false, true), ImageFormat::Tiff).with_context(failed)?;
+            bytes = write_tiff(&compact(image, false, true))?;
         }
         Format::Qoi => {
-            bytes =
-                write_with(&compact(image, false, false), ImageFormat::Qoi).with_context(failed)?;
+            compact(image, false, false)
+                .write_with_encoder(QoiEncoder::new(&mut bytes))
+                .with_context(failed)?;
         }
         Format::Tga => {
-            bytes =
-                write_with(&compact(image, true, false), ImageFormat::Tga).with_context(failed)?;
+            compact(image, true, false)
+                .write_with_encoder(TgaEncoder::new(&mut bytes))
+                .with_context(failed)?;
         }
         Format::Farbfeld => {
             let deep = DynamicImage::ImageRgba16(image.to_rgba16());
-            bytes = write_with(&deep, ImageFormat::Farbfeld).with_context(failed)?;
+            deep.write_with_encoder(FarbfeldEncoder::new(&mut bytes))
+                .with_context(failed)?;
         }
         Format::Pnm => {
             let rgb = flatten_rgb(image, options.background)?;
@@ -628,7 +647,8 @@ pub fn encode(image: &DynamicImage, format: Format, options: Encoding) -> Result
             } else {
                 DynamicImage::ImageRgb8(flatten_rgb(image, options.background)?).to_rgb32f()
             };
-            bytes = write_with(&DynamicImage::ImageRgb32F(linear), ImageFormat::Hdr)
+            DynamicImage::ImageRgb32F(linear)
+                .write_with_encoder(HdrEncoder::new(&mut bytes))
                 .with_context(failed)?;
         }
         Format::Heic | Format::Avif => {

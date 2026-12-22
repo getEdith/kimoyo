@@ -470,3 +470,82 @@ fn unreadable_new_formats_fail_as_unsupported() {
         );
     }
 }
+
+fn every_color_type() -> Vec<DynamicImage> {
+    let picture = image::Rgba32FImage::from_fn(37, 23, |x, y| {
+        image::Rgba([
+            x as f32 / 36.0,
+            y as f32 / 22.0,
+            (x + y) as f32 / 58.0,
+            1.0 - x as f32 / 72.0,
+        ])
+    });
+    let picture = DynamicImage::ImageRgba32F(picture);
+    vec![
+        DynamicImage::ImageLuma8(picture.to_luma8()),
+        DynamicImage::ImageLumaA8(picture.to_luma_alpha8()),
+        DynamicImage::ImageRgb8(picture.to_rgb8()),
+        DynamicImage::ImageRgba8(picture.to_rgba8()),
+        DynamicImage::ImageLuma16(picture.to_luma16()),
+        DynamicImage::ImageLumaA16(picture.to_luma_alpha16()),
+        DynamicImage::ImageRgb16(picture.to_rgb16()),
+        DynamicImage::ImageRgba16(picture.to_rgba16()),
+    ]
+}
+
+fn library_bytes(image: &DynamicImage, format: ImageFormat) -> Vec<u8> {
+    let mut out = Cursor::new(Vec::new());
+    image.write_to(&mut out, format).unwrap();
+    out.into_inner()
+}
+
+#[test]
+fn pictures_are_written_exactly_as_the_library_writes_them() {
+    use super::common::{Encoding, compact, encode, save_png, write_tiff};
+    let dir = tempfile::tempdir().unwrap();
+    for image in every_color_type() {
+        let color = image.color();
+        for (format, library, gray, deep) in [
+            (Format::Bmp, ImageFormat::Bmp, false, false),
+            (Format::Tiff, ImageFormat::Tiff, false, true),
+            (Format::Qoi, ImageFormat::Qoi, false, false),
+            (Format::Tga, ImageFormat::Tga, true, false),
+        ] {
+            assert_eq!(
+                encode(&image, format, Encoding::default()).unwrap(),
+                library_bytes(&compact(&image, gray, deep), library),
+                "{format:?} {color:?}"
+            );
+        }
+        let mut tiff = Cursor::new(Vec::new());
+        let written = image.write_to(&mut tiff, ImageFormat::Tiff);
+        assert_eq!(
+            write_tiff(&image).ok(),
+            written.is_ok().then(|| tiff.into_inner()),
+            "{color:?}"
+        );
+        assert_eq!(
+            encode(&image, Format::Farbfeld, Encoding::default()).unwrap(),
+            library_bytes(
+                &DynamicImage::ImageRgba16(image.to_rgba16()),
+                ImageFormat::Farbfeld
+            ),
+            "{color:?}"
+        );
+        let mut png = Vec::new();
+        image.write_with_encoder(PngEncoder::new(&mut png)).unwrap();
+        assert_eq!(png, library_bytes(&image, ImageFormat::Png), "{color:?}");
+        let (ours, theirs) = (dir.path().join("ours.png"), dir.path().join("theirs.png"));
+        save_png(&image.to_rgb8(), &ours).unwrap();
+        image.to_rgb8().save(&theirs).unwrap();
+        assert_eq!(fs::read(ours).unwrap(), fs::read(theirs).unwrap());
+        let page = DynamicImage::ImageRgb8(image.to_rgb8());
+        for (name, library) in [("png", ImageFormat::Png), ("webp", ImageFormat::WebP)] {
+            assert_eq!(
+                crate::tools::pdf::render::encode(&image.to_rgba8(), name, 90).unwrap(),
+                library_bytes(&page, library),
+                "page {name} {color:?}"
+            );
+        }
+    }
+}

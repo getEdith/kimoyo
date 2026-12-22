@@ -6,7 +6,7 @@ use hayro::hayro_interpret::hayro_cmap::{BfString, WritingMode};
 use hayro::hayro_interpret::util::TransformExt;
 use hayro::hayro_interpret::{
     BlendMode, ClipPath, Context, Device, DrawMode, DrawProps, Image, ImageDrawProps,
-    InterpreterCache, InterpreterSettings, RenderContent, SoftMask, interpret_page,
+    InterpreterCache, InterpreterSettings, RenderContent, SoftMask,
 };
 use hayro::hayro_syntax::page::Page;
 use hayro::kurbo::{Affine, BezPath, Point, Rect, Vec2};
@@ -14,6 +14,7 @@ use regex::{Regex, RegexBuilder};
 
 use super::common::invalid;
 use super::ink::ink;
+use super::shared::interpret;
 
 const ASCENT: f64 = 0.9;
 const DESCENT: f64 = 0.24;
@@ -190,7 +191,7 @@ pub fn page_text(page: &Page<'_>, annotations: bool) -> PageText {
         settings,
     );
     let mut collector = Collector::default();
-    interpret_page(page, &mut context, &mut collector);
+    interpret(page, &mut context, &mut collector);
     build(collector.pieces, initial.inverse())
 }
 

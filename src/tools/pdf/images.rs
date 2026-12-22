@@ -4,6 +4,7 @@ use std::io::Cursor;
 use std::path::PathBuf;
 
 use anyhow::{Context, Result};
+use image::codecs::png::PngEncoder;
 use image::{DynamicImage, GenericImageView, ImageFormat};
 use lopdf::{Dictionary, Document, Object, ObjectId, Stream, dictionary};
 use serde_json::json;
@@ -583,7 +584,7 @@ pub fn extract_images(args: &Args) -> Result<Output> {
             }
             let mut bytes = Vec::new();
             image
-                .write_to(&mut Cursor::new(&mut bytes), ImageFormat::Png)
+                .write_with_encoder(PngEncoder::new(&mut bytes))
                 .context("failed to encode PNG")?;
             (bytes, "png")
         } else {

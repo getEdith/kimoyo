@@ -4,3 +4,14 @@ allow-expect-in-tests = true
 allow-panic-in-tests = true
 allow-dbg-in-tests = true
 allow-indexing-slicing-in-tests = true
+disallowed-methods = [
+  { path = "image::DynamicImage::save", reason = "compiles every picture writer again, use write_with_encoder into a Vec" },
+  { path = "image::DynamicImage::save_with_format", reason = "compiles every picture writer again, use write_with_encoder into a Vec" },
+  { path = "image::DynamicImage::write_to", reason = "compiles every picture writer again, use write_with_encoder into a Vec" },
+  { path = "image::ImageBuffer::save", reason = "compiles every picture writer again, use write_with_encoder into a Vec" },
+  { path = "image::ImageBuffer::save_with_format", reason = "compiles every picture writer again, use write_with_encoder into a Vec" },
+  { path = "image::ImageBuffer::write_to", reason = "compiles every picture writer again, use write_with_encoder into a Vec" },
+  { path = "image::save_buffer", reason = "compiles every picture writer again, use write_with_encoder into a Vec" },
+  { path = "image::save_buffer_with_format", reason = "compiles every picture writer again, use write_with_encoder into a Vec" },
+  { path = "image::write_buffer_with_format", reason = "compiles every picture writer again, use write_with_encoder into a Vec" },
+]

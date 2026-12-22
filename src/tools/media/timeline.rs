@@ -887,9 +887,7 @@ pub(super) const fn signal_of(timeline: &Timeline) -> h264::Signal {
 
 fn save_frame(image: &RgbImage, path: &Path, color: ColorSpace) -> Result<()> {
     if color == ColorSpace::Rec709 {
-        return image
-            .save(path)
-            .with_context(|| format!("failed to write {}", path.display()));
+        return crate::tools::image::save_png(image, path);
     }
     let file =
         fs::File::create(path).with_context(|| format!("failed to write {}", path.display()))?;

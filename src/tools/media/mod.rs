@@ -12,6 +12,7 @@ mod annotation_raster_mac;
 mod ape;
 mod arrange;
 mod av1_encoder;
+mod avc_colour;
 mod avi;
 mod avi_movie;
 mod backdrop_layer;
@@ -27,6 +28,8 @@ mod codec_table;
 #[cfg(test)]
 mod codec_tests;
 mod codecs;
+#[cfg(test)]
+mod colour_tags_tests;
 mod common;
 mod copy;
 mod cursor_layer;
@@ -125,6 +128,8 @@ mod retro;
 mod retro_tests;
 mod salvage;
 mod sequence;
+#[cfg(test)]
+mod skip_tests;
 mod slideshow;
 mod soundtrack;
 mod speed_audio;

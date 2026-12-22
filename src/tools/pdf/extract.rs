@@ -6,7 +6,7 @@ use hayro::hayro_interpret::hayro_cmap::BfString;
 use hayro::hayro_interpret::util::TransformExt;
 use hayro::hayro_interpret::{
     BlendMode, ClipPath, Context, Device, DrawMode, DrawProps, Image, ImageDrawProps,
-    InterpreterCache, InterpreterSettings, SoftMask, interpret_page,
+    InterpreterCache, InterpreterSettings, SoftMask,
 };
 use hayro::hayro_syntax::page::Page;
 use hayro::kurbo::{BezPath, Point, Rect};
@@ -16,6 +16,7 @@ use similar::{ChangeTag, TextDiff};
 
 use super::common::{file_name, multi_targets, parse_pages, password};
 use super::render::{Renderer, open_pdf};
+use super::shared::interpret;
 use crate::output::{self, Output};
 use crate::spec::Args;
 
@@ -90,7 +91,7 @@ pub fn page_lines(page: &Page<'_>) -> Vec<Line> {
         InterpreterSettings::default(),
     );
     let mut collector = Collector::default();
-    interpret_page(page, &mut context, &mut collector);
+    interpret(page, &mut context, &mut collector);
     group(collector.pieces)
 }
 

@@ -1170,8 +1170,6 @@ pub struct FrameEncoder {
     subpel_force: bool,
     me_snap: bool,
     me_subpel_iter: bool,
-    greedy_skip: bool,
-    greedy_min_free: u32,
     rd_skip: bool,
     rd_skip_min_free: u32,
     rd_skip_fast_t: f64,
@@ -1182,9 +1180,6 @@ pub struct FrameEncoder {
     nnz_l_cache: [u8; 25],
 
     nnz_c_cache: [[u8; 9]; 2],
-
-    mb_skip_sad: Vec<u32>,
-    mb_was_skip: Vec<bool>,
 }
 
 type InterChoice = (u8, Vec<(i32, (i32, i32))>);
@@ -1740,8 +1735,6 @@ impl FrameEncoder {
                 || cfg.preset == crate::tools::media::h264_encoder::config::Preset::Balanced,
             me_snap: cfg.tune_me_snap,
             me_subpel_iter: cfg.tune_me_subpel_iter,
-            greedy_skip: cfg.tune_greedy_skip,
-            greedy_min_free: cfg.tune_greedy_skip_min_free.unwrap_or(85),
             rd_skip: cfg.tune_rd_skip,
             rd_skip_fast_t: cfg.tune_rd_skip_fast_t.unwrap_or(0.0),
 
@@ -1756,39 +1749,6 @@ impl FrameEncoder {
             mb_use_satd: false,
             nnz_l_cache: [0x80; 25],
             nnz_c_cache: [[0x80; 9]; 2],
-            mb_skip_sad: vec![0; mb_w * mb_h],
-            mb_was_skip: vec![false; mb_w * mb_h],
-        }
-    }
-
-    fn pred_skip_sad(&self, mb_x: usize, mb_y: usize) -> u32 {
-        let mbw = self.mb_w;
-        let at = |x: isize, y: isize| -> Option<(bool, u32)> {
-            if x < 0 || y < 0 || x >= mbw as isize {
-                return None;
-            }
-            let i = y as usize * mbw + x as usize;
-            Some((self.mb_was_skip[i], self.mb_skip_sad[i]))
-        };
-        let a = at(mb_x as isize - 1, mb_y as isize);
-        let b = at(mb_x as isize, mb_y as isize - 1);
-        let c = at(mb_x as isize + 1, mb_y as isize - 1)
-            .or_else(|| at(mb_x as isize - 1, mb_y as isize - 1));
-        let sad = |n: Option<(bool, u32)>| n.filter(|&(s, _)| s).map_or(0, |(_, v)| v);
-        let (sa, sb, sc) = (sad(a), sad(b), sad(c));
-
-        if b.is_none() && c.is_none() && a.is_some() {
-            return sa;
-        }
-        match (
-            a.is_some_and(|(s, _)| s),
-            b.is_some_and(|(s, _)| s),
-            c.is_some_and(|(s, _)| s),
-        ) {
-            (true, false, false) => sa,
-            (false, true, false) => sb,
-            (false, false, true) => sc,
-            _ => sb.max(sa.min(sc)).min(sa.max(sc)),
         }
     }
 
@@ -5537,7 +5497,6 @@ pub(crate) fn encode_slice_data(
     let mut rdskip_free = 0usize;
     let mut rdskip_seen = 0usize;
     let mut rdskip_on = false;
-    let mut greedy_on = fe.greedy_min_free == 0;
     let rdskip_learn = (fe.mb_w * fe.mb_h / 8).max(64);
     let rdskip_min_free = fe.rd_skip_min_free as usize;
 
@@ -5562,8 +5521,6 @@ pub(crate) fn encode_slice_data(
                     rdskip_seen += 1;
                     if rdskip_seen >= rdskip_learn {
                         rdskip_on = rdskip_free * 100 >= rdskip_seen * rdskip_min_free;
-                        greedy_on = fe.greedy_min_free == 0
-                            || rdskip_free * 100 >= rdskip_seen * fe.greedy_min_free as usize;
                     }
                     let mv_skip = fe.skip_mv(mb_x, mb_y);
                     let skip_y = fe.skip_predict_luma(refs, mb_x, mb_y, mv_skip);
@@ -5578,28 +5535,8 @@ pub(crate) fn encode_slice_data(
                     let is_free =
                         luma_free && fe.skip_chroma_is_free(&su, &sv, mb_x, mb_y, &skip_c);
 
-                    let skip_sad = if fe.fast {
-                        0
-                    } else {
-                        let (lx, ly) = (mb_x * 16, mb_y * 16);
-                        let mut s = 0u32;
-                        for dy in 0..16 {
-                            let src = &sy[(ly + dy) * fe.cw + lx..][..16];
-                            let p = &skip_y[dy * 16..][..16];
-                            s += src
-                                .iter()
-                                .zip(p)
-                                .map(|(&a, &b)| a.abs_diff(b) as u32)
-                                .sum::<u32>();
-                        }
-                        s
-                    };
                     if is_free {
                         fe.commit_skip(mb_x, mb_y, mv_skip, &skip_y, &skip_c);
-                        if !fe.fast {
-                            fe.mb_was_skip[mb_idx] = true;
-                            fe.mb_skip_sad[mb_idx] = skip_sad;
-                        }
                         mb_qpy[mb_idx] = fe.cur_qp;
                         rdskip_free += 1;
                         if precomp {
@@ -5639,23 +5576,6 @@ pub(crate) fn encode_slice_data(
                             Some((0, vec![(r16, mv16)]))
                         };
                     } else {
-                        if fe.greedy_skip && greedy_on && skip_sad < fe.pred_skip_sad(mb_x, mb_y) {
-                            fe.commit_skip(mb_x, mb_y, mv_skip, &skip_y, &skip_c);
-                            fe.mb_was_skip[mb_idx] = true;
-                            fe.mb_skip_sad[mb_idx] = skip_sad;
-                            mb_qpy[mb_idx] = fe.cur_qp;
-                            if precomp {
-                                bs_grid[mb_idx] = derive_mb_bs_from(
-                                    &fe,
-                                    mb_x,
-                                    mb_y,
-                                    rusty_h264_common::deblock::MbKind::Skip,
-                                );
-                            }
-                            skip_run += 1;
-                            continue;
-                        }
-
                         let (r16, mv16, c16) =
                             fe.fast_best16(refs, &sy, &nb, num_refs, mb_x, mb_y, lme, &mut hint);
                         let mut best_c = c16;
@@ -5773,8 +5693,6 @@ pub(crate) fn encode_slice_data(
                         let c_intra = fe.best_i16_satd(&sy, mb_x, mb_y)
                             + (lme * fe.tune_intra_penalty) as i64;
                         inter = if c_intra < best_c { None } else { pick };
-                        fe.mb_was_skip[mb_idx] = false;
-                        fe.mb_skip_sad[mb_idx] = skip_sad;
                     }
 
                     if fe.rd_skip && rdskip_on && inter.is_some() {
@@ -5832,10 +5750,6 @@ pub(crate) fn encode_slice_data(
                         };
                         if take_skip {
                             fe.commit_skip(mb_x, mb_y, mv_skip, &skip_y, &skip_cp);
-                            if !fe.fast {
-                                fe.mb_was_skip[mb_idx] = true;
-                                fe.mb_skip_sad[mb_idx] = skip_sad;
-                            }
                             mb_qpy[mb_idx] = fe.cur_qp;
                             if precomp {
                                 bs_grid[mb_idx] = derive_mb_bs_from(
@@ -8952,10 +8866,9 @@ pub(crate) fn encode_slice_data_cabac_p(
     let (sub8_minpay, sub8_learn) = sub8_pay_cfg();
     let (mut sub8_seen, mut sub8_gain) = (0usize, 0f64);
     let mut sub8_paying = true;
-    let mut greedy_free = 0usize;
-    let mut greedy_seen = 0usize;
-    let mut greedy_on = fe.greedy_min_free == 0;
-    let greedy_learn = (fe.mb_w * fe.mb_h / 8).max(64);
+    let mut rdskip_free = 0usize;
+    let mut rdskip_seen = 0usize;
+    let rdskip_learn = (fe.mb_w * fe.mb_h / 8).max(64);
     let mut cab = CabacEncoder::new_with_out(
         qp as i32,
         cfg.cabac_init_idc,
@@ -8974,7 +8887,6 @@ pub(crate) fn encode_slice_data_cabac_p(
     let sub8_rd = sub8_rd_on() || cfg.tune_sub8_rd;
     let use_rd_frame = (intra_rd_on() || cfg.tune_intra_rd) && (!intra_rd_grain_gate() || grain);
     let acct = crate::tools::media::h264_encoder::bitacct::enabled();
-    let greedy_zero = fe.greedy_min_free == 0;
 
     let lme_vars = lme_mb_thresh.map(|t| (sig.mb_vars(), t));
 
@@ -9019,10 +8931,6 @@ pub(crate) fn encode_slice_data_cabac_p(
                     let skip_y = fe.skip_predict_luma(refs, mb_x, mb_y, mv_skip);
                     let skip_c = fe.skip_predict_chroma(refs, mb_x, mb_y, mv_skip);
                     fe.commit_skip(mb_x, mb_y, mv_skip, &skip_y, &skip_c);
-                    if !fe.fast {
-                        fe.mb_was_skip[mb_idx] = true;
-                        fe.mb_skip_sad[mb_idx] = 0;
-                    }
                     did_skip = true;
                 }
             }
@@ -9040,34 +8948,10 @@ pub(crate) fn encode_slice_data_cabac_p(
                     && skip_c
                         .as_ref()
                         .is_some_and(|c| fe.skip_chroma_is_free(&su, &sv, mb_x, mb_y, c));
-                let skip_sad = if fe.fast {
-                    0
-                } else {
-                    let (lx, ly) = (mb_x * 16, mb_y * 16);
-                    let mut s = 0u32;
-                    for dy in 0..16 {
-                        let src = &sy[(ly + dy) * fe.cw + lx..][..16];
-                        let p = &skip_y[dy * 16..][..16];
-                        s += src
-                            .iter()
-                            .zip(p)
-                            .map(|(&a, &b)| a.abs_diff(b) as u32)
-                            .sum::<u32>();
-                    }
-                    s
-                };
-                greedy_seen += 1;
-                if greedy_seen >= greedy_learn {
-                    greedy_on = greedy_zero
-                        || greedy_free * 100 >= greedy_seen * fe.greedy_min_free as usize;
-                }
+                rdskip_seen += 1;
                 if is_free {
                     fe.commit_skip(mb_x, mb_y, mv_skip, &skip_y, skip_c.as_ref().unwrap());
-                    if !fe.fast {
-                        fe.mb_was_skip[mb_idx] = true;
-                        fe.mb_skip_sad[mb_idx] = skip_sad;
-                    }
-                    greedy_free += 1;
+                    rdskip_free += 1;
                     did_skip = true;
                 } else {
                     signals::census::work(signals::census::W_MB_CODED);
@@ -9100,439 +8984,401 @@ pub(crate) fn encode_slice_data_cabac_p(
                             Some((0, vec![(r16, mv16)]))
                         };
                     } else {
-                        if fe.greedy_skip && greedy_on && skip_sad < fe.pred_skip_sad(mb_x, mb_y) {
-                            fe.commit_skip(mb_x, mb_y, mv_skip, &skip_y, skip_c.as_ref().unwrap());
-                            fe.mb_was_skip[mb_idx] = true;
-                            fe.mb_skip_sad[mb_idx] = skip_sad;
-                            did_skip = true;
-                        } else {
-                            let (r16, mv16, c16) = fe
-                                .fast_best16(refs, &sy, &nb, num_refs, mb_x, mb_y, lme, &mut hint);
-                            let mut best_c = c16;
-                            let mut pick: Option<InterChoice> = Some((0, vec![(r16, mv16)]));
+                        let (r16, mv16, c16) =
+                            fe.fast_best16(refs, &sy, &nb, num_refs, mb_x, mb_y, lme, &mut hint);
+                        let mut best_c = c16;
+                        let mut pick: Option<InterChoice> = Some((0, vec![(r16, mv16)]));
 
-                            let mut pick_subs = [0u8; 4];
+                        let mut pick_subs = [0u8; 4];
 
-                            let mut shape_cands: Vec<(u8, Vec<(i32, (i32, i32))>, [u8; 4])> =
-                                Vec::new();
+                        let mut shape_cands: Vec<(u8, Vec<(i32, (i32, i32))>, [u8; 4])> =
+                            Vec::new();
 
-                            let mut shape_rd_intra: Option<bool> = None;
+                        let mut shape_rd_intra: Option<bool> = None;
+                        if shape_rd {
+                            shape_cands.push((0u8, vec![(r16, mv16)], [0u8; 4]));
+                        }
+                        const QSTEP16: [i64; 6] = [10, 11, 13, 14, 16, 18];
+                        let qstep16 = QSTEP16[(fe.qp % 6) as usize] << (fe.qp / 6);
+                        let split_gate = ((30 * (qstep16 + 160)) >> 3) * 2;
+                        if fe.do_splits
+                            && c16 > split_gate
+                            && (split_t_v <= 0.0 || (c16 as f64) >= split_t_v * lme)
+                        {
+                            let (rt, mvt, ct) =
+                                fe.best_part(refs, &sy, &nb, num_refs, lx, ly, 16, 8, &[mv16], lme);
+                            let (rb, mvb, cb) = fe.best_part(
+                                refs,
+                                &sy,
+                                &nb,
+                                num_refs,
+                                lx,
+                                ly + 8,
+                                16,
+                                8,
+                                &[mv16],
+                                lme,
+                            );
+                            let (rl, mvl, cl) =
+                                fe.best_part(refs, &sy, &nb, num_refs, lx, ly, 8, 16, &[mv16], lme);
+                            let (rr, mvr, cr) = fe.best_part(
+                                refs,
+                                &sy,
+                                &nb,
+                                num_refs,
+                                lx + 8,
+                                ly,
+                                8,
+                                16,
+                                &[mv16],
+                                lme,
+                            );
                             if shape_rd {
-                                shape_cands.push((0u8, vec![(r16, mv16)], [0u8; 4]));
+                                shape_cands.push((1u8, vec![(rt, mvt), (rb, mvb)], [0u8; 4]));
+                                shape_cands.push((2u8, vec![(rl, mvl), (rr, mvr)], [0u8; 4]));
                             }
-                            const QSTEP16: [i64; 6] = [10, 11, 13, 14, 16, 18];
-                            let qstep16 = QSTEP16[(fe.qp % 6) as usize] << (fe.qp / 6);
-                            let split_gate = ((30 * (qstep16 + 160)) >> 3) * 2;
-                            if fe.do_splits
-                                && c16 > split_gate
-                                && (split_t_v <= 0.0 || (c16 as f64) >= split_t_v * lme)
-                            {
-                                let (rt, mvt, ct) = fe.best_part(
-                                    refs,
-                                    &sy,
-                                    &nb,
-                                    num_refs,
-                                    lx,
-                                    ly,
-                                    16,
-                                    8,
-                                    &[mv16],
-                                    lme,
-                                );
-                                let (rb, mvb, cb) = fe.best_part(
-                                    refs,
-                                    &sy,
-                                    &nb,
-                                    num_refs,
-                                    lx,
-                                    ly + 8,
-                                    16,
-                                    8,
-                                    &[mv16],
-                                    lme,
-                                );
-                                let (rl, mvl, cl) = fe.best_part(
-                                    refs,
-                                    &sy,
-                                    &nb,
-                                    num_refs,
-                                    lx,
-                                    ly,
-                                    8,
-                                    16,
-                                    &[mv16],
-                                    lme,
-                                );
-                                let (rr, mvr, cr) = fe.best_part(
-                                    refs,
-                                    &sy,
-                                    &nb,
-                                    num_refs,
-                                    lx + 8,
-                                    ly,
-                                    8,
-                                    16,
-                                    &[mv16],
-                                    lme,
-                                );
-                                if shape_rd {
-                                    shape_cands.push((1u8, vec![(rt, mvt), (rb, mvb)], [0u8; 4]));
-                                    shape_cands.push((2u8, vec![(rl, mvl), (rr, mvr)], [0u8; 4]));
-                                }
-                                if ct + cb < best_c {
-                                    best_c = ct + cb;
-                                    pick = Some((1u8, vec![(rt, mvt), (rb, mvb)]));
-                                }
-                                if cl + cr < best_c {
-                                    best_c = cl + cr;
-                                    pick = Some((2u8, vec![(rl, mvl), (rr, mvr)]));
-                                }
-
-                                let want_split = want_split_knob && num_refs == 1;
-                                let grain_veto = sub8_gveto && grain;
-                                if want_split {
-                                    signals::census::bump(signals::census::SUB8_GRAIN, grain_veto);
-                                }
-                                let split_arm = want_split && !grain_veto && sub8_paying;
-                                if fe.sub8x8 && !split_arm {
-                                    let mut c8 = (lme * 4.0) as i64;
-                                    let mut p8 = Vec::with_capacity(4);
-                                    for &(qx, qy) in &[(0usize, 0usize), (8, 0), (0, 8), (8, 8)] {
-                                        let (r, mv, c) = fe.best_part(
-                                            refs,
-                                            &sy,
-                                            &nb,
-                                            num_refs,
-                                            lx + qx,
-                                            ly + qy,
-                                            8,
-                                            8,
-                                            &[mv16],
-                                            lme,
-                                        );
-                                        c8 += c;
-                                        p8.push((r, mv));
-                                    }
-                                    if shape_rd {
-                                        shape_cands.push((3u8, p8.clone(), [0u8; 4]));
-                                    }
-                                    if c8 < best_c {
-                                        best_c = c8;
-                                        pick = Some((3u8, p8));
-                                    }
-                                } else if fe.sub8x8 {
-                                    debug_assert!(split_arm);
-                                    let mut c8 = 0i64;
-                                    let mut p8: Vec<(i32, (i32, i32))> = Vec::with_capacity(4);
-                                    let mut subs = [0u8; 4];
-
-                                    let mut p8_flat: Vec<(i32, (i32, i32))> = Vec::with_capacity(4);
-                                    let mut c8_flat = 0i64;
-                                    let mut hrows: Vec<sub8_harvest::Row> = Vec::new();
-                                    for (q, &(qx, qy)) in [(0usize, 0usize), (8, 0), (0, 8), (8, 8)]
-                                        .iter()
-                                        .enumerate()
-                                    {
-                                        let (r, mv, c) = fe.best_part(
-                                            refs,
-                                            &sy,
-                                            &nb,
-                                            num_refs,
-                                            lx + qx,
-                                            ly + qy,
-                                            8,
-                                            8,
-                                            &[mv16],
-                                            lme,
-                                        );
-                                        let j8 = c + lme as i64;
-                                        let mut q_best = j8;
-                                        let mut q_parts: Vec<(i32, (i32, i32))> = vec![(r, mv)];
-                                        let mut q_st = 0u8;
-                                        let mut j_split = i64::MAX;
-                                        {
-                                            for st in 1u8..=3 {
-                                                let bins = if st == 1 { 2.0 } else { 3.0 };
-                                                let mut cs = (lme * bins) as i64;
-                                                let mut ps: Vec<(i32, (i32, i32))> =
-                                                    Vec::with_capacity(4);
-                                                for &(srx, sry, srw, srh) in sub_mb_partitions_p(st)
-                                                {
-                                                    let (rr, mm, cc) = fe.best_part(
-                                                        refs,
-                                                        &sy,
-                                                        &nb,
-                                                        num_refs,
-                                                        lx + qx + srx,
-                                                        ly + qy + sry,
-                                                        srw,
-                                                        srh,
-                                                        &[mv16, mv],
-                                                        lme,
-                                                    );
-                                                    cs += cc;
-                                                    ps.push((rr, mm));
-                                                }
-                                                j_split = j_split.min(cs);
-                                                if cs < q_best {
-                                                    q_best = cs;
-                                                    q_parts = ps;
-                                                    q_st = st;
-                                                }
-                                            }
-                                        }
-                                        if sub8_harvest::enabled() {
-                                            hrows.push(sub8_harvest::Row {
-                                                j8,
-                                                jsplit: j_split,
-                                                st: q_st,
-                                                lme,
-                                                mbvar: sig.mb_vars()[mb_idx],
-                                                mvdiv: (mv.0 - mv16.0).abs()
-                                                    + (mv.1 - mv16.1).abs(),
-                                            });
-                                        }
-                                        signals::census::bump(
-                                            signals::census::SUB8_SPLIT,
-                                            q_st != 0,
-                                        );
-                                        c8 += q_best;
-                                        c8_flat += j8;
-                                        subs[q] = q_st;
-                                        p8.extend(q_parts);
-                                        p8_flat.push((r, mv));
-                                    }
-
-                                    let mut split_gain = 0f64;
-                                    if sub8_rd && subs != [0u8; 4] {
-                                        let mut snap = enc_scratch::take_snap_a();
-                                        fe.save_mb_into(mb_x, mb_y, &mut snap);
-                                        let pa = fe.plan_inter_mb(
-                                            refs, &sy, &su, &sv, mb_x, mb_y, 3, &p8, None, subs,
-                                        );
-                                        let ja = fe.mb_ssd(&sy, &su, &sv, mb_x, mb_y) as f64
-                                            + lam_mb * plan_rate_bits(&pa, subs);
-
-                                        let pb = fe.plan_inter_mb(
-                                            refs, &sy, &su, &sv, mb_x, mb_y, 3, &p8_flat, None,
-                                            [0u8; 4],
-                                        );
-                                        let jb = fe.mb_ssd(&sy, &su, &sv, mb_x, mb_y) as f64
-                                            + lam_mb * plan_rate_bits(&pb, [0u8; 4]);
-                                        fe.load_mb(mb_x, mb_y, &snap);
-                                        enc_scratch::put_snap_a(snap);
-                                        signals::census::bump(
-                                            signals::census::SUB8_RD_REVERT,
-                                            jb <= ja,
-                                        );
-                                        if sub8_regret::enabled() {
-                                            sub8_regret::record(
-                                                ja,
-                                                jb,
-                                                lam_mb,
-                                                subs.iter().filter(|&&x| x != 0).count(),
-                                            );
-                                        }
-                                        if jb <= ja {
-                                            subs = [0u8; 4];
-                                            p8 = core::mem::take(&mut p8_flat);
-                                            c8 = c8_flat;
-                                        } else {
-                                            split_gain = (jb - ja).max(0.0) / lam_mb.max(1e-9);
-                                        }
-                                        sub8_harvest::flush(&hrows, subs != [0u8; 4]);
-                                    } else {
-                                        sub8_harvest::flush(&hrows, subs != [0u8; 4]);
-                                    }
-                                    if sub8_minpay > 0 {
-                                        sub8_seen += 1;
-
-                                        sub8_gain += split_gain;
-                                        if sub8_seen >= sub8_learn {
-                                            sub8_paying =
-                                                sub8_gain >= sub8_seen as f64 * sub8_minpay as f64;
-                                        }
-                                    }
-                                    if shape_rd {
-                                        shape_cands.push((3u8, p8.clone(), subs));
-                                    }
-                                    if c8 < best_c {
-                                        best_c = c8;
-                                        pick = Some((3u8, p8));
-                                        pick_subs = subs;
-                                    }
-                                }
+                            if ct + cb < best_c {
+                                best_c = ct + cb;
+                                pick = Some((1u8, vec![(rt, mvt), (rb, mvb)]));
+                            }
+                            if cl + cr < best_c {
+                                best_c = cl + cr;
+                                pick = Some((2u8, vec![(rl, mvl), (rr, mvr)]));
                             }
 
-                            if shape_rd && shape_cands.len() > 1 && !shape_rd_tex_veto {
-                                let mut snap0 = enc_scratch::take_snap_a();
-                                fe.save_mb_into(mb_x, mb_y, &mut snap0);
-                                let mut best_j = f64::INFINITY;
-                                let mut best_i = 0usize;
-                                for (i, (m, parts, subs)) in shape_cands.iter().enumerate() {
-                                    let pl = fe.plan_inter_mb(
-                                        refs, &sy, &su, &sv, mb_x, mb_y, *m, parts, None, *subs,
+                            let want_split = want_split_knob && num_refs == 1;
+                            let grain_veto = sub8_gveto && grain;
+                            if want_split {
+                                signals::census::bump(signals::census::SUB8_GRAIN, grain_veto);
+                            }
+                            let split_arm = want_split && !grain_veto && sub8_paying;
+                            if fe.sub8x8 && !split_arm {
+                                let mut c8 = (lme * 4.0) as i64;
+                                let mut p8 = Vec::with_capacity(4);
+                                for &(qx, qy) in &[(0usize, 0usize), (8, 0), (0, 8), (8, 8)] {
+                                    let (r, mv, c) = fe.best_part(
+                                        refs,
+                                        &sy,
+                                        &nb,
+                                        num_refs,
+                                        lx + qx,
+                                        ly + qy,
+                                        8,
+                                        8,
+                                        &[mv16],
+                                        lme,
                                     );
-                                    let j = fe.mb_ssd(&sy, &su, &sv, mb_x, mb_y) as f64
-                                        + lam_mb * plan_rate_bits(&pl, *subs);
-                                    if j < best_j {
-                                        best_j = j;
-                                        best_i = i;
-                                    }
+                                    c8 += c;
+                                    p8.push((r, mv));
                                 }
+                                if shape_rd {
+                                    shape_cands.push((3u8, p8.clone(), [0u8; 4]));
+                                }
+                                if c8 < best_c {
+                                    best_c = c8;
+                                    pick = Some((3u8, p8));
+                                }
+                            } else if fe.sub8x8 {
+                                debug_assert!(split_arm);
+                                let mut c8 = 0i64;
+                                let mut p8: Vec<(i32, (i32, i32))> = Vec::with_capacity(4);
+                                let mut subs = [0u8; 4];
 
-                                fe.load_mb(mb_x, mb_y, &snap0);
-                                enc_scratch::put_snap_a(snap0);
-                                let (m, parts, subs) = shape_cands[best_i].clone();
-                                signals::census::bump(
-                                    signals::census::SHAPE_RD_FLIP,
-                                    pick.as_ref().map(|p| p.0) != Some(m),
-                                );
-                                pick = Some((m, parts));
-                                pick_subs = subs;
-
-                                shape_rd_intra = Some(
-                                    intra_trial_worthwhile(
-                                        full_intra_trial,
-                                        fe.qp,
-                                        sig.mb_vars()[mb_idx],
-                                        || {
-                                            fe.best_i16_satd(&sy, mb_x, mb_y)
-                                                + (lme * fe.tune_intra_penalty) as i64
-                                        },
-                                        best_c,
-                                    ) && {
-                                        let (ssd_i, bits_i) =
-                                            fe.trial_intra(&sy, &su, &sv, mb_x, mb_y, true);
-                                        ssd_i as f64 + lam_mb * (bits_i as f64) < best_j
-                                    },
-                                );
-                            }
-
-                            if fe.sp_defer.get() {
-                                if let Some((mode, parts)) = pick.as_mut() {
-                                    let split_regions: Vec<(usize, usize, usize, usize)> =
-                                        if *mode == 3 && pick_subs != [0u8; 4] {
-                                            (0..4)
-                                                .flat_map(|p8: usize| {
-                                                    let (bx, by) = ((p8 % 2) * 8, (p8 / 2) * 8);
-                                                    sub_mb_partitions_p(pick_subs[p8]).iter().map(
-                                                        move |&(sx, sy, sw, sh)| {
-                                                            (bx + sx, by + sy, sw, sh)
-                                                        },
-                                                    )
-                                                })
-                                                .collect()
-                                        } else {
-                                            Vec::new()
-                                        };
-                                    let regions: &[(usize, usize, usize, usize)] =
-                                        if !split_regions.is_empty() {
-                                            &split_regions
-                                        } else {
-                                            match mode {
-                                                1 => &[(0, 0, 16, 8), (0, 8, 16, 8)],
-                                                2 => &[(0, 0, 8, 16), (8, 0, 8, 16)],
-                                                3 => &[
-                                                    (0, 0, 8, 8),
-                                                    (8, 0, 8, 8),
-                                                    (0, 8, 8, 8),
-                                                    (8, 8, 8, 8),
-                                                ],
-                                                _ => &[(0, 0, 16, 16)],
+                                let mut p8_flat: Vec<(i32, (i32, i32))> = Vec::with_capacity(4);
+                                let mut c8_flat = 0i64;
+                                let mut hrows: Vec<sub8_harvest::Row> = Vec::new();
+                                for (q, &(qx, qy)) in [(0usize, 0usize), (8, 0), (0, 8), (8, 8)]
+                                    .iter()
+                                    .enumerate()
+                                {
+                                    let (r, mv, c) = fe.best_part(
+                                        refs,
+                                        &sy,
+                                        &nb,
+                                        num_refs,
+                                        lx + qx,
+                                        ly + qy,
+                                        8,
+                                        8,
+                                        &[mv16],
+                                        lme,
+                                    );
+                                    let j8 = c + lme as i64;
+                                    let mut q_best = j8;
+                                    let mut q_parts: Vec<(i32, (i32, i32))> = vec![(r, mv)];
+                                    let mut q_st = 0u8;
+                                    let mut j_split = i64::MAX;
+                                    {
+                                        for st in 1u8..=3 {
+                                            let bins = if st == 1 { 2.0 } else { 3.0 };
+                                            let mut cs = (lme * bins) as i64;
+                                            let mut ps: Vec<(i32, (i32, i32))> =
+                                                Vec::with_capacity(4);
+                                            for &(srx, sry, srw, srh) in sub_mb_partitions_p(st) {
+                                                let (rr, mm, cc) = fe.best_part(
+                                                    refs,
+                                                    &sy,
+                                                    &nb,
+                                                    num_refs,
+                                                    lx + qx + srx,
+                                                    ly + qy + sry,
+                                                    srw,
+                                                    srh,
+                                                    &[mv16, mv],
+                                                    lme,
+                                                );
+                                                cs += cc;
+                                                ps.push((rr, mm));
                                             }
-                                        };
-
-                                    let mut tot = if *mode == 3 {
-                                        if pick_subs == [0u8; 4] {
-                                            (lme * 4.0) as i64
-                                        } else {
-                                            pick_subs
-                                                .iter()
-                                                .map(|&st| {
-                                                    if st == 0 {
-                                                        lme as i64
-                                                    } else {
-                                                        (lme * if st == 1 { 2.0 } else { 3.0 })
-                                                            as i64
-                                                    }
-                                                })
-                                                .sum()
+                                            j_split = j_split.min(cs);
+                                            if cs < q_best {
+                                                q_best = cs;
+                                                q_parts = ps;
+                                                q_st = st;
+                                            }
                                         }
-                                    } else {
-                                        0
-                                    };
-                                    for (i, &(qx, qy, pw, ph)) in regions.iter().enumerate() {
-                                        let (r, mv) = parts[i];
-                                        let (m2, c2) = fe.refine_part(
-                                            refs,
-                                            &sy,
-                                            &nb,
-                                            num_refs,
-                                            lx + qx,
-                                            ly + qy,
-                                            pw,
-                                            ph,
-                                            lme,
-                                            r,
-                                            mv,
-                                        );
-                                        parts[i] = (r, m2);
-                                        tot += c2;
                                     }
-                                    best_c = tot;
+                                    if sub8_harvest::enabled() {
+                                        hrows.push(sub8_harvest::Row {
+                                            j8,
+                                            jsplit: j_split,
+                                            st: q_st,
+                                            lme,
+                                            mbvar: sig.mb_vars()[mb_idx],
+                                            mvdiv: (mv.0 - mv16.0).abs() + (mv.1 - mv16.1).abs(),
+                                        });
+                                    }
+                                    signals::census::bump(signals::census::SUB8_SPLIT, q_st != 0);
+                                    c8 += q_best;
+                                    c8_flat += j8;
+                                    subs[q] = q_st;
+                                    p8.extend(q_parts);
+                                    p8_flat.push((r, mv));
+                                }
+
+                                let mut split_gain = 0f64;
+                                if sub8_rd && subs != [0u8; 4] {
+                                    let mut snap = enc_scratch::take_snap_a();
+                                    fe.save_mb_into(mb_x, mb_y, &mut snap);
+                                    let pa = fe.plan_inter_mb(
+                                        refs, &sy, &su, &sv, mb_x, mb_y, 3, &p8, None, subs,
+                                    );
+                                    let ja = fe.mb_ssd(&sy, &su, &sv, mb_x, mb_y) as f64
+                                        + lam_mb * plan_rate_bits(&pa, subs);
+
+                                    let pb = fe.plan_inter_mb(
+                                        refs, &sy, &su, &sv, mb_x, mb_y, 3, &p8_flat, None,
+                                        [0u8; 4],
+                                    );
+                                    let jb = fe.mb_ssd(&sy, &su, &sv, mb_x, mb_y) as f64
+                                        + lam_mb * plan_rate_bits(&pb, [0u8; 4]);
+                                    fe.load_mb(mb_x, mb_y, &snap);
+                                    enc_scratch::put_snap_a(snap);
+                                    signals::census::bump(
+                                        signals::census::SUB8_RD_REVERT,
+                                        jb <= ja,
+                                    );
+                                    if sub8_regret::enabled() {
+                                        sub8_regret::record(
+                                            ja,
+                                            jb,
+                                            lam_mb,
+                                            subs.iter().filter(|&&x| x != 0).count(),
+                                        );
+                                    }
+                                    if jb <= ja {
+                                        subs = [0u8; 4];
+                                        p8 = core::mem::take(&mut p8_flat);
+                                        c8 = c8_flat;
+                                    } else {
+                                        split_gain = (jb - ja).max(0.0) / lam_mb.max(1e-9);
+                                    }
+                                    sub8_harvest::flush(&hrows, subs != [0u8; 4]);
+                                } else {
+                                    sub8_harvest::flush(&hrows, subs != [0u8; 4]);
+                                }
+                                if sub8_minpay > 0 {
+                                    sub8_seen += 1;
+
+                                    sub8_gain += split_gain;
+                                    if sub8_seen >= sub8_learn {
+                                        sub8_paying =
+                                            sub8_gain >= sub8_seen as f64 * sub8_minpay as f64;
+                                    }
+                                }
+                                if shape_rd {
+                                    shape_cands.push((3u8, p8.clone(), subs));
+                                }
+                                if c8 < best_c {
+                                    best_c = c8;
+                                    pick = Some((3u8, p8));
+                                    pick_subs = subs;
                                 }
                             }
-                            let c_intra = fe.best_i16_satd(&sy, mb_x, mb_y)
-                                + (lme * fe.tune_intra_penalty) as i64;
-                            let satd_says_intra = c_intra < best_c;
+                        }
 
-                            let use_rd = use_rd_frame
-                                && intra_trial_worthwhile(
+                        if shape_rd && shape_cands.len() > 1 && !shape_rd_tex_veto {
+                            let mut snap0 = enc_scratch::take_snap_a();
+                            fe.save_mb_into(mb_x, mb_y, &mut snap0);
+                            let mut best_j = f64::INFINITY;
+                            let mut best_i = 0usize;
+                            for (i, (m, parts, subs)) in shape_cands.iter().enumerate() {
+                                let pl = fe.plan_inter_mb(
+                                    refs, &sy, &su, &sv, mb_x, mb_y, *m, parts, None, *subs,
+                                );
+                                let j = fe.mb_ssd(&sy, &su, &sv, mb_x, mb_y) as f64
+                                    + lam_mb * plan_rate_bits(&pl, *subs);
+                                if j < best_j {
+                                    best_j = j;
+                                    best_i = i;
+                                }
+                            }
+
+                            fe.load_mb(mb_x, mb_y, &snap0);
+                            enc_scratch::put_snap_a(snap0);
+                            let (m, parts, subs) = shape_cands[best_i].clone();
+                            signals::census::bump(
+                                signals::census::SHAPE_RD_FLIP,
+                                pick.as_ref().map(|p| p.0) != Some(m),
+                            );
+                            pick = Some((m, parts));
+                            pick_subs = subs;
+
+                            shape_rd_intra = Some(
+                                intra_trial_worthwhile(
                                     full_intra_trial,
                                     fe.qp,
                                     sig.mb_vars()[mb_idx],
-                                    || c_intra,
+                                    || {
+                                        fe.best_i16_satd(&sy, mb_x, mb_y)
+                                            + (lme * fe.tune_intra_penalty) as i64
+                                    },
                                     best_c,
-                                );
-                            let take_intra = if let Some(rd_says) = shape_rd_intra {
-                                rd_says
-                            } else if use_rd {
-                                let (ssd_i, bits_i) =
-                                    fe.trial_intra(&sy, &su, &sv, mb_x, mb_y, true);
-                                let j_intra = ssd_i as f64 + lambda * bits_i as f64;
-                                let j_inter = match pick.as_ref() {
-                                    Some((m, parts)) => {
-                                        let mut snap = enc_scratch::take_snap_a();
-                                        fe.save_mb_into(mb_x, mb_y, &mut snap);
-                                        let pl = fe.plan_inter_mb(
-                                            refs, &sy, &su, &sv, mb_x, mb_y, *m, parts, None,
-                                            pick_subs,
-                                        );
-                                        let j = fe.mb_ssd(&sy, &su, &sv, mb_x, mb_y) as f64
-                                            + lambda * plan_rate_bits(&pl, pick_subs);
-                                        fe.load_mb(mb_x, mb_y, &snap);
-                                        enc_scratch::put_snap_a(snap);
-                                        j
-                                    }
-                                    None => f64::INFINITY,
+                                ) && {
+                                    let (ssd_i, bits_i) =
+                                        fe.trial_intra(&sy, &su, &sv, mb_x, mb_y, true);
+                                    ssd_i as f64 + lam_mb * (bits_i as f64) < best_j
+                                },
+                            );
+                        }
+
+                        if fe.sp_defer.get() {
+                            if let Some((mode, parts)) = pick.as_mut() {
+                                let split_regions: Vec<(usize, usize, usize, usize)> = if *mode == 3
+                                    && pick_subs != [0u8; 4]
+                                {
+                                    (0..4)
+                                        .flat_map(|p8: usize| {
+                                            let (bx, by) = ((p8 % 2) * 8, (p8 / 2) * 8);
+                                            sub_mb_partitions_p(pick_subs[p8]).iter().map(
+                                                move |&(sx, sy, sw, sh)| (bx + sx, by + sy, sw, sh),
+                                            )
+                                        })
+                                        .collect()
+                                } else {
+                                    Vec::new()
                                 };
-                                j_intra < j_inter
-                            } else {
-                                satd_says_intra
+                                let regions: &[(usize, usize, usize, usize)] =
+                                    if !split_regions.is_empty() {
+                                        &split_regions
+                                    } else {
+                                        match mode {
+                                            1 => &[(0, 0, 16, 8), (0, 8, 16, 8)],
+                                            2 => &[(0, 0, 8, 16), (8, 0, 8, 16)],
+                                            3 => &[
+                                                (0, 0, 8, 8),
+                                                (8, 0, 8, 8),
+                                                (0, 8, 8, 8),
+                                                (8, 8, 8, 8),
+                                            ],
+                                            _ => &[(0, 0, 16, 16)],
+                                        }
+                                    };
+
+                                let mut tot = if *mode == 3 {
+                                    if pick_subs == [0u8; 4] {
+                                        (lme * 4.0) as i64
+                                    } else {
+                                        pick_subs
+                                            .iter()
+                                            .map(|&st| {
+                                                if st == 0 {
+                                                    lme as i64
+                                                } else {
+                                                    (lme * if st == 1 { 2.0 } else { 3.0 }) as i64
+                                                }
+                                            })
+                                            .sum()
+                                    }
+                                } else {
+                                    0
+                                };
+                                for (i, &(qx, qy, pw, ph)) in regions.iter().enumerate() {
+                                    let (r, mv) = parts[i];
+                                    let (m2, c2) = fe.refine_part(
+                                        refs,
+                                        &sy,
+                                        &nb,
+                                        num_refs,
+                                        lx + qx,
+                                        ly + qy,
+                                        pw,
+                                        ph,
+                                        lme,
+                                        r,
+                                        mv,
+                                    );
+                                    parts[i] = (r, m2);
+                                    tot += c2;
+                                }
+                                best_c = tot;
+                            }
+                        }
+                        let c_intra = fe.best_i16_satd(&sy, mb_x, mb_y)
+                            + (lme * fe.tune_intra_penalty) as i64;
+                        let satd_says_intra = c_intra < best_c;
+
+                        let use_rd = use_rd_frame
+                            && intra_trial_worthwhile(
+                                full_intra_trial,
+                                fe.qp,
+                                sig.mb_vars()[mb_idx],
+                                || c_intra,
+                                best_c,
+                            );
+                        let take_intra = if let Some(rd_says) = shape_rd_intra {
+                            rd_says
+                        } else if use_rd {
+                            let (ssd_i, bits_i) = fe.trial_intra(&sy, &su, &sv, mb_x, mb_y, true);
+                            let j_intra = ssd_i as f64 + lambda * bits_i as f64;
+                            let j_inter = match pick.as_ref() {
+                                Some((m, parts)) => {
+                                    let mut snap = enc_scratch::take_snap_a();
+                                    fe.save_mb_into(mb_x, mb_y, &mut snap);
+                                    let pl = fe.plan_inter_mb(
+                                        refs, &sy, &su, &sv, mb_x, mb_y, *m, parts, None, pick_subs,
+                                    );
+                                    let j = fe.mb_ssd(&sy, &su, &sv, mb_x, mb_y) as f64
+                                        + lambda * plan_rate_bits(&pl, pick_subs);
+                                    fe.load_mb(mb_x, mb_y, &snap);
+                                    enc_scratch::put_snap_a(snap);
+                                    j
+                                }
+                                None => f64::INFINITY,
                             };
-                            if use_rd {
-                                signals::census::bump(
-                                    signals::census::INTRA_RD_FLIP,
-                                    take_intra != satd_says_intra,
-                                );
-                            }
-                            inter = if take_intra { None } else { pick };
-                            if matches!(inter, Some((3, _))) {
-                                inter_subs = pick_subs;
-                            }
-                            fe.mb_was_skip[mb_idx] = false;
-                            fe.mb_skip_sad[mb_idx] = skip_sad;
+                            j_intra < j_inter
+                        } else {
+                            satd_says_intra
+                        };
+                        if use_rd {
+                            signals::census::bump(
+                                signals::census::INTRA_RD_FLIP,
+                                take_intra != satd_says_intra,
+                            );
+                        }
+                        inter = if take_intra { None } else { pick };
+                        if matches!(inter, Some((3, _))) {
+                            inter_subs = pick_subs;
                         }
                     }
                 }
@@ -9541,8 +9387,8 @@ pub(crate) fn encode_slice_data_cabac_p(
                     && fe.rd_skip
                     && fe.rd_skip_fast_t > 0.0
                     && inter.is_some()
-                    && greedy_seen >= greedy_learn
-                    && greedy_free * 100 >= greedy_seen * fe.rd_skip_min_free as usize
+                    && rdskip_seen >= rdskip_learn
+                    && rdskip_free * 100 >= rdskip_seen * fe.rd_skip_min_free as usize
                 {
                     let skip_cp = if fe.fast {
                         fe.skip_predict_chroma(refs, mb_x, mb_y, mv_skip)
@@ -9552,10 +9398,6 @@ pub(crate) fn encode_slice_data_cabac_p(
                     let ssd_s = fe.pred_ssd(&sy, &su, &sv, mb_x, mb_y, &skip_y, &skip_cp);
                     if (ssd_s as f64) <= lambda * fe.rd_skip_fast_t {
                         fe.commit_skip(mb_x, mb_y, mv_skip, &skip_y, &skip_cp);
-                        if !fe.fast {
-                            fe.mb_was_skip[mb_idx] = true;
-                            fe.mb_skip_sad[mb_idx] = skip_sad;
-                        }
                         did_skip = true;
                     }
                 }
@@ -9566,8 +9408,8 @@ pub(crate) fn encode_slice_data_cabac_p(
                 && fe.rd_skip
                 && fe.rd_skip_fast_t <= 0.0
                 && (fe.rd_skip_min_free == 0
-                    || (greedy_seen >= greedy_learn
-                        && greedy_free * 100 >= greedy_seen * fe.rd_skip_min_free as usize))
+                    || (rdskip_seen >= rdskip_learn
+                        && rdskip_free * 100 >= rdskip_seen * fe.rd_skip_min_free as usize))
             {
                 let mv_skip = fe.skip_mv(mb_x, mb_y);
                 let skip_y = fe.skip_predict_luma(refs, mb_x, mb_y, mv_skip);
@@ -9596,9 +9438,6 @@ pub(crate) fn encode_slice_data_cabac_p(
                     && !skip_shifts_level(&sy, fe.cw, mb_x, mb_y, &skip_y)
                 {
                     fe.commit_skip(mb_x, mb_y, mv_skip, &skip_y, &skip_cp);
-                    if !fe.fast {
-                        fe.mb_was_skip[mb_idx] = true;
-                    }
                     did_skip = true;
                 }
             }
@@ -10101,40 +9940,25 @@ pub mod bstats {
 }
 
 struct BSliceEnv {
-    bskip_t: Option<f64>,
-    bskip_busy: Option<usize>,
     bsplit: Option<u32>,
-    bskip_dirwin: Option<usize>,
 }
 
 #[derive(Clone, Copy)]
 struct BSliceKnobs {
-    bskip_t: f64,
-    bskip_busy_pct: usize,
     bsplit_on: bool,
     bsplit_probe: u32,
-    bskip_dirwin_pct: usize,
 }
 
 #[inline(never)]
 fn b_slice_knobs(cfg: &EncoderConfig) -> BSliceKnobs {
     static E: OnceLock<BSliceEnv> = OnceLock::new();
     let e = E.get_or_init(|| BSliceEnv {
-        bskip_t: crate::tools::media::h264_encoder::knob("RFF_BSKIP_T")
-            .and_then(|v| v.parse::<f64>().ok()),
-        bskip_busy: crate::tools::media::h264_encoder::knob("RFF_BSKIP_BUSY")
-            .and_then(|v| v.parse::<usize>().ok()),
         bsplit: crate::tools::media::h264_encoder::knob("RFF_BSPLIT")
             .and_then(|v| v.parse::<u32>().ok()),
-        bskip_dirwin: crate::tools::media::h264_encoder::knob("RFF_BSKIP_DIRWIN")
-            .and_then(|v| v.parse::<usize>().ok()),
     });
     BSliceKnobs {
-        bskip_t: e.bskip_t.or(cfg.tune_bskip_rd).unwrap_or(0.0),
-        bskip_busy_pct: e.bskip_busy.or(cfg.tune_bskip_busy_pct).unwrap_or(60),
         bsplit_on: e.bsplit.map(|v| v == 1).unwrap_or(cfg.tune_b_split),
         bsplit_probe: e.bsplit.filter(|&v| v >= 2).unwrap_or(0),
-        bskip_dirwin_pct: e.bskip_dirwin.or(cfg.tune_bskip_dirwin_pct).unwrap_or(10),
     }
 }
 
@@ -10202,15 +10026,8 @@ pub(crate) fn encode_slice_data_cabac_b(
     let acct = crate::tools::media::h264_encoder::bitacct::enabled();
 
     let bk = b_slice_knobs(cfg);
-    let bskip_t = bk.bskip_t;
-    let bskip_busy_pct = bk.bskip_busy_pct;
-    let (mut b_seen, mut b_free) = (0usize, 0usize);
-
     let bsplit_on = bk.bsplit_on;
     let bsplit_probe = bk.bsplit_probe;
-
-    let (mut b_coded, mut b_dirwin) = (0usize, 0usize);
-    let bskip_dirwin_pct = bk.bskip_dirwin_pct;
 
     for mb_y in 0..fe.mb_h {
         for mb_x in 0..fe.mb_w {
@@ -10236,10 +10053,6 @@ pub(crate) fn encode_slice_data_cabac_b(
 
             let free_skip = fe.skip_luma_is_free(&sy, mb_x, mb_y, dp)
                 && fe.skip_chroma_is_free(&su, &sv, mb_x, mb_y, dc);
-            b_seen += 1;
-            if free_skip {
-                b_free += 1;
-            }
             if free_skip {
                 bstats::bump(&bstats::SKIP);
                 fe.commit_direct_motion(mb_x, mb_y, dmotion);
@@ -10275,28 +10088,6 @@ pub(crate) fn encode_slice_data_cabac_b(
             if dir == 0 {
                 bstats::bump(&bstats::DIRWIN);
             }
-            b_coded += 1;
-            if dir == 0 {
-                b_dirwin += 1;
-            }
-
-            if bskip_t > 0.0
-                && dir == 0
-                && b_seen >= 32
-                && b_free * 100 < b_seen * bskip_busy_pct
-                && b_coded >= 32
-                && b_dirwin * 100 >= b_coded * bskip_dirwin_pct
-                && (d_direct as f64) <= bskip_t * lambda
-            {
-                bstats::bump(&bstats::SKIP);
-                fe.commit_direct_motion(mb_x, mb_y, dmotion);
-                fe.commit_pred_pixels(mb_x, mb_y, dp, dc);
-                emit_b_skip_cabac(&mut cab, &mut cs, addr, top, left);
-                mb_qpy[mb_idx] = fe.cur_qp;
-                cb_term_acct(&mut cab, mb_idx + 1 == total, acct);
-                continue;
-            }
-
             let sctx = 24
                 + left.map_or(0, |a| (!cs.mb_skip[a]) as usize)
                 + top.map_or(0, |a| (!cs.mb_skip[a]) as usize);

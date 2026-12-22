@@ -4,6 +4,8 @@ use hayro::hayro_interpret::{
 };
 use hayro::kurbo::{Affine, BezPath, Rect, Shape, Stroke, StrokeOpts, stroke};
 
+use super::shared::Shared;
+
 struct Ink {
     turn: Affine,
     bounds: Option<Rect>,
@@ -28,7 +30,9 @@ impl Ink {
                 let path = placed * outline.outline();
                 self.draw_path(&path, props.clone(), mode);
             }
-            Glyph::Type3(glyph) => glyph.interpret(self, props.transform, placed, &props.paint),
+            Glyph::Type3(glyph) => {
+                glyph.interpret(&mut Shared(self), props.transform, placed, &props.paint);
+            }
         }
     }
 }
