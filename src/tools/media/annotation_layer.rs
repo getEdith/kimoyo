@@ -13,7 +13,7 @@ use super::common::invalid;
 use super::linear::{
     Affine, Encoding, FrameTime, Layer, LinearCanvas, Region, linear_to_srgb, srgb_to_linear,
 };
-use super::transition_layer::blur_kernel;
+use super::transition_layer::{blur_kernel, blur_kernel_reaching};
 
 const CACHED: usize = 8;
 const BLUR_MAX: f64 = 1000.0;
@@ -689,6 +689,10 @@ pub fn layer(
 }
 
 impl Item {
+    const fn reads_frame(&self) -> bool {
+        matches!(self.drawing, Drawing::Gaussian(_) | Drawing::Mosaic(_))
+    }
+
     const fn covers(&self, frame: u64) -> bool {
         frame >= self.start && frame < self.end
     }
@@ -1011,7 +1015,7 @@ fn gaussian(
 ) {
     let source = source.unwrap_or(canvas);
     let (width, height) = (source.width, source.height);
-    let kernel = blur_kernel(radius.max(f64::EPSILON));
+    let kernel = blur_kernel_reaching(radius.max(f64::EPSILON), BLUR_REACH);
     let reach = (kernel.len() / 2) as i64;
     let columns = crop_span(region.x - 1.0, region.x + region.width + 1.0, width);
     let lines = crop_span(region.y - 1.0, region.y + region.height + 1.0, height);
@@ -1059,6 +1063,7 @@ fn gaussian(
 }
 
 const PIXELLATE_CENTRE: f64 = 150.0;
+const BLUR_REACH: f64 = 4.0;
 
 fn mosaic(
     canvas: &mut LinearCanvas,
@@ -1284,7 +1289,7 @@ impl AnnotationLayer {
                 )
                 .unwrap_or(whole);
             }
-            Drawing::Gaussian(radius) => (radius * 3.0).ceil() + 2.0,
+            Drawing::Gaussian(radius) => (radius * BLUR_REACH).ceil() + 2.0,
             Drawing::Mosaic(scale) => scale + 2.0,
             Drawing::Image(_) => 2.0,
         };
@@ -1305,10 +1310,9 @@ impl Layer for AnnotationLayer {
     }
 
     fn reads_frame(&self, time: FrameTime) -> bool {
-        self.items.iter().any(|item| {
-            item.covers(time.frame)
-                && matches!(item.drawing, Drawing::Gaussian(_) | Drawing::Mosaic(_))
-        })
+        self.items
+            .iter()
+            .any(|item| item.covers(time.frame) && item.reads_frame())
     }
 
     fn bounds(&self, time: FrameTime) -> Option<Region> {
@@ -1337,6 +1341,9 @@ impl Layer for AnnotationLayer {
     ) -> Result<()> {
         for (index, item) in self.items.iter().enumerate() {
             if item.covers(time.frame) {
+                if let Some(unzoomed) = unzoomed.as_deref().filter(|_| item.reads_frame()) {
+                    canvas.paint_canvas_through(unzoomed, view);
+                }
                 self.draw_item(index, item, time, view, unzoomed.as_deref(), canvas)?;
                 if let Some(unzoomed) = unzoomed.as_deref_mut() {
                     self.draw_item(index, item, time, Affine::IDENTITY, None, unzoomed)?;

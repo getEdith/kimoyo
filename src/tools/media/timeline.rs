@@ -1100,12 +1100,16 @@ pub(super) fn compose(
         .iter()
         .any(|overlay| overlay.reads_frame(time))
         .then(|| canvas.clone());
-    let background = canvas.clone();
-    canvas.paint_canvas_through(&background, view);
-    for layer in painted {
-        paint_layer(canvas, layer, Some(view));
-        if let Some(unzoomed) = &mut unzoomed {
+    if let Some(unzoomed) = &mut unzoomed {
+        for layer in painted {
             paint_layer(unzoomed, layer, None);
+        }
+        canvas.paint_canvas_through(unzoomed, view);
+    } else {
+        let background = canvas.clone();
+        canvas.paint_canvas_through(&background, view);
+        for layer in painted {
+            paint_layer(canvas, layer, Some(view));
         }
     }
     let (zooming, drawn): (Vec<&dyn Overlay>, Vec<&dyn Overlay>) = overlays

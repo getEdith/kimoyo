@@ -151,7 +151,7 @@ impl Overlay for Square {
     }
 }
 
-struct Zoom;
+struct Zoom((usize, usize));
 
 impl Overlay for Zoom {
     fn active(&self, _time: FrameTime) -> bool {
@@ -159,7 +159,7 @@ impl Overlay for Zoom {
     }
 
     fn view(&self, _time: FrameTime) -> Option<Affine> {
-        Some(zoom_view((10, 10), 2.0))
+        Some(zoom_view(self.0, 2.0))
     }
 
     fn draw(&self, _time: FrameTime, _canvas: &mut LinearCanvas) -> anyhow::Result<()> {
@@ -173,7 +173,7 @@ fn overlays_draw_through_the_zoom_view() {
         frame: 0,
         seconds: 0.0,
     };
-    let overlays: [&dyn Overlay; 2] = [&Square, &Zoom];
+    let overlays: [&dyn Overlay; 2] = [&Square, &Zoom((10, 10))];
     let mut plain = LinearCanvas::blank(10, 10, Output::Rec709);
     compose(&mut plain, &[], &overlays[..1], time).unwrap();
     let lit = |canvas: &LinearCanvas| {
@@ -250,11 +250,11 @@ fn blurred_boxes_stay_blurred_while_a_zoom_transition_runs() {
         .unwrap()
         .unwrap()
     };
-    let zoom = Zoom;
+    let zoom = Zoom(size);
     let bare = ripple(&[&zoom]);
     assert!(bare > 0.3, "no box: {bare}");
-    for (mode, unfiltered) in [("mosaic", 1), ("gaussian", 0)] {
-        let filtered = boxed(mode, 16);
+    for (mode, amount, unfiltered) in [("mosaic", 16, 1), ("gaussian", 4, 0)] {
+        let filtered = boxed(mode, amount);
         let left = ripple(&[filtered.as_ref(), &zoom]);
         assert!(left < 0.05, "{mode}: {left}");
         let lost = ripple(&[&DrawnWithoutTheFrame(filtered.as_ref()), &zoom]);
