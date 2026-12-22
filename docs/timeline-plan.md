@@ -565,7 +565,7 @@ in sRGB-encoded values, as Studio does.
 
 | field | default | meaning |
 |---|---|---|
-| `blur.mode` | `gaussian` | `gaussian` blurs the frame under the box, `mosaic` pixelates it in blocks aligned to the point 150, 150 from the bottom-left corner |
+| `blur.mode` | `gaussian` | `gaussian` blurs the frame under the box, `mosaic` pixelates it in blocks aligned to the point 150, 150 from the bottom-left corner; both cover the box up to the edge of the frame, treating the outermost pixels as if they carried on past it |
 | `blur.amount` | 16 | the Gaussian's radius or the block size in pixels, 0 to 1000; a mosaic needs at least 1 |
 | `image.source` | | an image source id, stretched to fill the box |
 | `arrow.color` | `#34B27B` | a right-pointing arrow across the box's middle, `max(2, canvas.width / 300)` pixels wide |

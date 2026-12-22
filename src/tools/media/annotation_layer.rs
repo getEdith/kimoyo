@@ -1029,10 +1029,7 @@ fn gaussian(
         for (index, x) in columns.clone().enumerate() {
             let mut sum = [0.0f32; 4];
             for (tap, weight) in kernel.iter().enumerate() {
-                let column = x as i64 + tap as i64 - reach;
-                if column < 0 || column >= width as i64 {
-                    continue;
-                }
+                let column = (x as i64 + tap as i64 - reach).clamp(0, width as i64 - 1);
                 for (total, value) in sum.iter_mut().zip(source.pixel(column as usize, y)) {
                     *total += value * weight;
                 }
@@ -1044,15 +1041,10 @@ fn gaussian(
     let left = columns.start;
     let blurred = |x: i64, y: i64| {
         let mut sum = [0.0f32; 4];
-        if x < left as i64 || x >= columns.end as i64 {
-            return sum;
-        }
+        let column = x.clamp(left as i64, columns.end as i64 - 1) as usize - left;
         for (tap, weight) in kernel.iter().enumerate() {
-            let line = y + tap as i64 - reach;
-            if line < first as i64 || line >= last as i64 {
-                continue;
-            }
-            let texel = across[(line as usize - first) * stride + (x as usize - left)];
+            let line = (y + tap as i64 - reach).clamp(first as i64, last as i64 - 1);
+            let texel = across[(line as usize - first) * stride + column];
             for (total, value) in sum.iter_mut().zip(texel) {
                 *total += value * weight;
             }
@@ -1075,11 +1067,10 @@ fn mosaic(
     let source = source.unwrap_or(canvas).clone();
     let (width, height) = (source.width as i64, source.height as i64);
     let texel = |x: i64, y: i64| {
-        if x < 0 || y < 0 || x >= width || y >= height {
-            [0.0; 4]
-        } else {
-            source.pixel(x as usize, y as usize)
-        }
+        source.pixel(
+            x.clamp(0, width - 1) as usize,
+            y.clamp(0, height - 1) as usize,
+        )
     };
     let flip = source.height as f64;
     let block = |value: f64| {
