@@ -1,5 +1,6 @@
 use serde::Deserialize;
 
+use super::backdrop_layer::{self, Frame, Framed};
 use super::common::invalid;
 use super::h264::Picture;
 use super::linear::{
@@ -170,6 +171,7 @@ pub struct Effects {
     pub keyframes: Vec<Keyframe>,
     pub grade: Grade,
     pub background: Option<Background>,
+    pub frame: Option<Frame>,
 }
 
 fn finite(value: f64, owner: &str, name: &str) -> anyhow::Result<f64> {
@@ -521,7 +523,9 @@ pub(super) fn clip_placement(
     let source = cropped(picture, effects.crop);
     let rect = place.rect;
     let target = (f64::from(rect.width), f64::from(rect.height));
-    let base = base_scale(place.fit, (source.2, source.3), target);
+    let shrink = effects.frame.map_or(1.0, |frame| frame.shrink());
+    let fitted = base_scale(place.fit, (source.2, source.3), target);
+    let base = (fitted.0 * shrink, fitted.1 * shrink);
     let key = effects.sample(place.time);
     let centre = (
         rect.x as f64 + target.0 / 2.0 + key.x * canvas.0 as f64,
@@ -549,11 +553,21 @@ pub(super) fn paint_clip(
     }
     let (forward, source) = clip_placement(picture, effects, place, size);
     let grade = effects.grade.native();
+    let graded = |rgb: [f32; 3]| grade.map_or(rgb, |grade| grade.apply(rgb));
     if let Some(to_source) = forward.inverse() {
         let to_source = view.map_or(to_source, |view| then(view, to_source));
-        canvas.paint_mapped(picture, to_source, source, place.opacity, &|rgb| {
-            grade.map_or(rgb, |grade| grade.apply(rgb))
-        });
+        if let Some(frame) = effects.frame {
+            let framed = Framed {
+                picture,
+                to_source,
+                source,
+                opacity: place.opacity,
+                grade: &graded,
+            };
+            backdrop_layer::paint_framed(canvas, &framed, frame);
+        } else {
+            canvas.paint_mapped(picture, to_source, source, place.opacity, &graded);
+        }
     }
     if effects.grade.mode == GradeMode::Ffmpeg709 {
         apply_eq709(canvas, &effects.grade);
