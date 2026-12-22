@@ -28,6 +28,7 @@ mod redact;
 mod redact_check;
 pub mod render;
 mod secure;
+mod shared;
 mod stamp;
 
 pub use common::{PAGES_HELP, parse_pages};

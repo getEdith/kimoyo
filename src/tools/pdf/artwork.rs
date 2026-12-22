@@ -4,10 +4,12 @@ use hayro::hayro_interpret::pattern::Pattern;
 use hayro::hayro_interpret::util::TransformExt;
 use hayro::hayro_interpret::{
     BlendMode, CacheKey, ClipPath, Context, Device, DrawMode, DrawProps, Image, ImageDrawProps,
-    InterpreterCache, InterpreterSettings, Paint, SoftMask, font::GlyphRun, interpret_page,
+    InterpreterCache, InterpreterSettings, Paint, SoftMask, font::GlyphRun,
 };
 use hayro::hayro_syntax::page::Page;
 use hayro::kurbo::{BezPath, PathEl, Point, Rect, Shape};
+
+use super::shared::{Shared, interpret};
 
 const SMALLEST_PICTURE: f64 = 5.0;
 const SMALLEST_LETTER: f64 = 3.0;
@@ -38,7 +40,7 @@ impl Artwork {
         };
         if self.masks.insert(mask.cache_key()) {
             let outer = std::mem::replace(&mut self.inside, true);
-            mask.interpret(self);
+            mask.interpret(&mut Shared(self));
             self.inside = outer;
         }
     }
@@ -193,7 +195,7 @@ pub fn needs_review(page: &Page<'_>) -> bool {
         InterpreterSettings::default(),
     );
     let mut artwork = Artwork::default();
-    interpret_page(page, &mut context, &mut artwork);
+    interpret(page, &mut context, &mut artwork);
     artwork.masked_words
         || fills_a_picture(&artwork.pictures, 1)
         || fills_a_picture(&artwork.specks, FEWEST_SPECKS)
