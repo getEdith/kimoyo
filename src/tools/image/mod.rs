@@ -3,6 +3,8 @@ use crate::spec::{Param, file, files};
 
 mod animate;
 mod animation;
+mod avif;
+mod avif_color;
 mod avif_meta;
 pub(crate) mod budget;
 mod captions;
@@ -19,6 +21,8 @@ mod psd;
 pub(crate) mod text_draw;
 mod vector;
 
+#[cfg(test)]
+mod avif_color_tests;
 #[cfg(test)]
 pub mod edge_tests;
 #[cfg(test)]

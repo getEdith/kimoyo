@@ -248,7 +248,7 @@ pub fn decoder_for<'a, R: BufRead + Seek + 'a>(
     format: Format,
 ) -> ImageResult<Box<dyn ImageDecoder + 'a>> {
     match format {
-        Format::Avif => Ok(Box::new(av1oxide_image::AvifDecoder::new(reader)?)),
+        Format::Avif => Ok(Box::new(super::avif::AvifDecoder::new(reader)?)),
         Format::Heic => formats::heic(reader),
         Format::Psd => formats::psd(reader),
         Format::Jpeg2000 => formats::jpeg2000(reader),
