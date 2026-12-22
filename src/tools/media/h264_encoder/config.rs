@@ -43,6 +43,7 @@ pub struct EncoderConfig {
     pub lookahead: u32,
 
     pub bitrate: u32,
+    pub frames: Option<usize>,
     pub crf: Option<f64>,
 
     pub framerate: f32,
@@ -246,6 +247,7 @@ impl EncoderConfig {
             scenecut: 40,
             lookahead: 40,
             bitrate: 0,
+            frames: None,
             crf: None,
             framerate: 30.0,
 

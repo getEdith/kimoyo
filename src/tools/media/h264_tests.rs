@@ -10,9 +10,9 @@ use super::mp4::{self, GENERATED, Layout, Node, OutTrack, Sample};
 use crate::output::Output;
 use crate::spec::validate;
 
-const WIDTH: usize = 192;
-const HEIGHT: usize = 108;
-const FRAMES: usize = 64;
+pub(super) const WIDTH: usize = 192;
+pub(super) const HEIGHT: usize = 108;
+pub(super) const FRAMES: usize = 64;
 
 fn run(name: &str, args: Value) -> anyhow::Result<Output> {
     let tool = crate::registry::find(name).unwrap().tool;
@@ -20,7 +20,7 @@ fn run(name: &str, args: Value) -> anyhow::Result<Output> {
     (tool.run)(&validate(tool.params, map)?)
 }
 
-fn ok(name: &str, args: Value) -> Output {
+pub(super) fn ok(name: &str, args: Value) -> Output {
     run(name, args).unwrap()
 }
 
@@ -83,11 +83,15 @@ pub(super) fn mvhd(timescale: u32) -> Node {
 }
 
 fn encoded() -> (Vec<u8>, Vec<Sample>, Vec<u8>) {
+    encoded_scene(pattern, 22)
+}
+
+fn encoded_scene(scene: fn(usize) -> Picture, qp: u8) -> (Vec<u8>, Vec<Sample>, Vec<u8>) {
     let mut config = EncoderConfig::new(WIDTH, HEIGHT);
     config.gop_size = 16;
     config.min_keyint = 16;
     config.scenecut = 0;
-    config.qp = 22;
+    config.qp = qp;
     config.mbtree = false;
     config.bframes = 0;
     config.preset = Preset::Fast;
@@ -97,7 +101,7 @@ fn encoded() -> (Vec<u8>, Vec<Sample>, Vec<u8>) {
     let mut samples = Vec::new();
     let (mut sps, mut pps) = (Vec::new(), Vec::new());
     for time in 0..FRAMES {
-        let picture = pattern(time);
+        let picture = scene(time);
         let planes = YuvPlanes::new(
             WIDTH,
             HEIGHT,
@@ -179,6 +183,11 @@ fn write(
     mp4::write(&[Path::new("unused")], path, &layout, &tracks, &generated).unwrap();
 }
 
+pub(super) fn movie(path: &Path, scene: fn(usize) -> Picture, qp: u8) {
+    let (data, samples, avcc) = encoded_scene(scene, qp);
+    write(path, avcc, &data, samples, None, false);
+}
+
 pub(crate) fn fixture(path: &Path) {
     let (data, samples, avcc) = encoded();
     write(path, avcc, &data, samples, None, false);
@@ -220,7 +229,7 @@ fn with_pcm(dir: &Path) -> (PathBuf, Vec<u8>) {
     (path, audio)
 }
 
-fn psnr(a: &[u8], b: &[u8]) -> f64 {
+pub(super) fn psnr(a: &[u8], b: &[u8]) -> f64 {
     let mse = a
         .iter()
         .zip(b)
@@ -234,7 +243,7 @@ fn psnr(a: &[u8], b: &[u8]) -> f64 {
     }
 }
 
-fn decode_all(path: &Path) -> Vec<(usize, Picture)> {
+pub(super) fn decode_all(path: &Path) -> Vec<(usize, Picture)> {
     let clip = Clip::open(path).unwrap();
     let jobs = clip.range_jobs(&clip.order, 3, false).unwrap();
     let parts = clip

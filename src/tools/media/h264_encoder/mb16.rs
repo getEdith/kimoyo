@@ -259,6 +259,7 @@ fn sub8_rd_on() -> bool {
 pub(crate) struct StaticHistory {
     hashes: Vec<u64>,
     skipped: Vec<bool>,
+    qps: Vec<u8>,
     scene: signals::SceneSignals,
     scene_age: u32,
 }
@@ -8896,6 +8897,7 @@ pub(crate) fn encode_slice_data_cabac_p(
     if history.hashes.len() != total_mbs {
         history.hashes = vec![0; total_mbs];
         history.skipped = vec![false; total_mbs];
+        history.qps = vec![0; total_mbs];
     }
     let identity_weights = fe.wp.first().is_none_or(|&weight| weight == (64, 0));
     let mut hint = LazyShiftHint::default();
@@ -8925,6 +8927,7 @@ pub(crate) fn encode_slice_data_cabac_p(
                 && identity_weights
                 && history.skipped[mb_idx]
                 && history.hashes[mb_idx] == hash
+                && (cfg.bitrate == 0 || mb_qp >= history.qps[mb_idx])
             {
                 let mv_skip = fe.skip_mv(mb_x, mb_y);
                 if mv_skip == (0, 0) {
@@ -8933,6 +8936,9 @@ pub(crate) fn encode_slice_data_cabac_p(
                     fe.commit_skip(mb_x, mb_y, mv_skip, &skip_y, &skip_c);
                     did_skip = true;
                 }
+            }
+            if !did_skip {
+                history.qps[mb_idx] = mb_qp;
             }
             if num_refs > 0 && !did_skip {
                 let mv_skip = fe.skip_mv(mb_x, mb_y);

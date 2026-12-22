@@ -550,7 +550,15 @@ impl Encoder {
             .crf
             .filter(|_| cfg.bitrate == 0)
             .map(rc::CrfControl::new);
-        let rc = (cfg.bitrate > 0).then(|| RateControl::new(cfg.bitrate, cfg.framerate, cfg.qp));
+        let rc = (cfg.bitrate > 0).then(|| {
+            RateControl::new(
+                cfg.bitrate,
+                cfg.framerate,
+                cfg.qp,
+                cfg.width * cfg.height,
+                cfg.frames,
+            )
+        });
         let (cfg_w, cfg_h) = (cfg.width, cfg.height);
         let sps_nal = sps.to_nal();
         let pps_nal = pps.to_nal();
@@ -886,7 +894,13 @@ impl Encoder {
         let (anchor_display, anchor) = &queue[last];
         self.gop_index = anchor_offset;
         self.current_display = *anchor_display;
+        if let Some(rc) = &mut self.rc {
+            rc.expect_b_frames(last);
+        }
         let mut out = self.encode_direct(&anchor.as_planes())?;
+        if let Some(rc) = &mut self.rc {
+            rc.expect_b_frames(0);
+        }
         let b_qp_offset =
             i32::from(self.last_qp) - i32::from(self.cfg.qp) + self.cfg.bframe_qp_offset;
         let frame_num = self.next_frame_num;
@@ -908,6 +922,9 @@ impl Encoder {
                 &[],
                 None,
             );
+            if let Some(rc) = &mut self.rc {
+                rc.update_b(au.len() * 8);
+            }
             out.extend_from_slice(&au);
             self.output_order.push(*display);
             self.since_idr += 1;

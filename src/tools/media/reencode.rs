@@ -413,6 +413,7 @@ pub(super) fn reencode(
         height: geometry.height,
         qp: settings.0,
         bitrate: settings.1,
+        frames: None,
         preset: h264::preset(args.str("speed")?),
         fps: clip.fps(),
         hardware: codec == Codec::H264
@@ -454,6 +455,10 @@ pub(super) fn reencode(
     } else {
         let shape = |picture: Picture| ops.apply(picture);
         clip.run(&jobs, workers, &|index, frames: &mut Frames<'_>| {
+            let encode = Settings {
+                frames: jobs.get(index).map(|job| job.emit.len()),
+                ..encode
+            };
             let Some(mut timed) = geometry.timed() else {
                 return encode_segment(frames, &encode, parts.path(index)?, &shape);
             };

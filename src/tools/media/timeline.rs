@@ -2276,6 +2276,7 @@ fn render_video(args: &Args, timeline: &Timeline) -> Result<Output> {
         height: timeline.height,
         qp: qp_of(args.str("quality")?),
         bitrate: 0,
+        frames: None,
         preset: h264::preset(speed),
         fps: f64::from(timeline.rate.0) / f64::from(timeline.rate.1),
         hardware: codec == VideoCodec::H264
