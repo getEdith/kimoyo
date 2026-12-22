@@ -14,10 +14,9 @@ const FULL_QUALITY_BITS_PER_PIXEL: f64 = 0.036;
 const FULL_QUALITY_SECONDS: f64 = 5.0;
 const QP_PER_HALVING: f64 = 5.0;
 const SKIPPED_BITS_PER_PIXEL: f64 = 0.0006;
-const REFINE_STEP: f64 = 6.0;
+const SAVED_SECONDS: f64 = 4.0;
 const STILL_ERROR_PER_STEP: f64 = 1.0;
 const STILL_JUMP: f64 = 8.0;
-const STILL_GOAL_QP: f64 = 14.0;
 const STILL_SPARE_SHARE: f64 = 0.6;
 const FIRST_B_SHARE: f64 = 0.5;
 const B_SHARE_LIMIT: f64 = 4.0;
@@ -48,7 +47,6 @@ pub struct RateControl {
     pixels: f64,
     skipped_bits: f64,
     coded_bits: f64,
-    coded_qp: f64,
     skipped: bool,
     b_frames: f64,
     b_share: f64,
@@ -86,7 +84,6 @@ impl RateControl {
             pixels: pixels as f64,
             skipped_bits: pixels as f64 * SKIPPED_BITS_PER_PIXEL,
             coded_bits: 0.0,
-            coded_qp: first_qp,
             skipped: false,
             b_frames: 0.0,
             b_share: FIRST_B_SHARE,
@@ -100,7 +97,7 @@ impl RateControl {
 
     pub fn pick_qp(&self, is_idr: bool, complexity: f64) -> u8 {
         if !is_idr && self.can_sharpen(complexity) {
-            return rusty_h264_common::fmath::round((self.coded_qp - STILL_JUMP).max(STILL_GOAL_QP))
+            return rusty_h264_common::fmath::round((self.last_qp - STILL_JUMP).max(LOWEST_QP))
                 as u8;
         }
         let deviation = self.fullness - self.buffer_size * 0.5;
@@ -132,11 +129,6 @@ impl RateControl {
             4.0 + 6.0 * rusty_h264_common::fmath::log2(k * complexity / budget)
         };
 
-        let qp = if self.skipped && !is_idr {
-            qp.max(self.coded_qp - REFINE_STEP)
-        } else {
-            qp
-        };
         rusty_h264_common::fmath::round(
             qp.clamp(self.last_qp - 6.0, self.last_qp + 6.0)
                 .clamp(self.qp_min, self.qp_max),
@@ -145,13 +137,12 @@ impl RateControl {
 
     pub fn update(&mut self, is_idr: bool, bits: usize, qp: u8, complexity: f64) {
         self.skipped = !is_idr && (bits as f64) < self.skipped_bits;
-        self.last_qp = qp as f64;
         self.anchor_bits = bits as f64;
         if self.skipped {
             self.charge(bits);
             return;
         }
-        self.coded_qp = qp as f64;
+        self.last_qp = qp as f64;
         self.coded_bits = bits as f64;
         let k_new = bits as f64 * qstep(qp) / complexity.max(1.0);
         let ema = |old: f64, new: f64| {
@@ -179,7 +170,7 @@ impl RateControl {
     }
 
     fn can_sharpen(&self, complexity: f64) -> bool {
-        let still = complexity / self.pixels < STILL_ERROR_PER_STEP * qstep(self.coded_qp as u8);
+        let still = complexity / self.pixels < STILL_ERROR_PER_STEP * qstep(self.last_qp as u8);
         let frames_left = self
             .frames
             .map_or(REPAY_SECONDS.1 * self.frames_per_second, |_| {
@@ -189,7 +180,7 @@ impl RateControl {
             frames_left * self.target_per_frame - (self.fullness - self.buffer_size * 0.5).max(0.0);
         self.skipped
             && still
-            && self.coded_qp > STILL_GOAL_QP
+            && self.last_qp > LOWEST_QP
             && self.coded_bits < spare * STILL_SPARE_SHARE
     }
 
@@ -210,7 +201,10 @@ impl RateControl {
 
     fn charge(&mut self, bits: usize) {
         self.frames_left = (self.frames_left - 1.0).max(0.0);
-        self.fullness = (self.fullness + bits as f64 - self.target_per_frame).max(0.0);
+        let floor = self
+            .frames
+            .map_or(0.0, |_| -SAVED_SECONDS * self.buffer_size);
+        self.fullness = (self.fullness + bits as f64 - self.target_per_frame).max(floor);
     }
 }
 
