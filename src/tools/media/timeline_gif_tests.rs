@@ -2,7 +2,7 @@ use image::{Rgb, RgbImage};
 
 use super::super::gif_writer::{quantised, to_srgb};
 use super::super::timeline::ColorSpace;
-use super::{picks, scaled_size};
+use super::{Gif, picks, scaled_size, write_gif};
 
 #[test]
 fn gif_frames_follow_studio_times() {
@@ -78,4 +78,30 @@ fn pictures_with_few_colours_stay_exact() {
             .collect();
         assert_eq!(&shown, image.as_raw());
     }
+}
+
+#[test]
+fn a_failed_gif_leaves_nothing_behind_and_keeps_the_old_file() {
+    let folder = tempfile::tempdir().unwrap();
+    let old = folder.path().join("old.gif");
+    std::fs::write(&old, "keep me").unwrap();
+    let gif = Gif {
+        fps: 10,
+        size: (8, 8),
+        looping: true,
+        color: ColorSpace::Rec709,
+    };
+    let frame = RgbImage::from_pixel(8, 8, Rgb([37, 99, 235]));
+    for path in [&old, &folder.path().join("new.gif")] {
+        let failed = write_gif(path, &gif, 2, |writer| {
+            writer.add(&frame)?;
+            anyhow::bail!("the second frame is broken")
+        });
+        assert!(failed.is_err());
+    }
+    assert_eq!(std::fs::read(&old).unwrap(), b"keep me");
+    assert_eq!(std::fs::read_dir(folder.path()).unwrap().count(), 1);
+    write_gif(&old, &gif, 1, |writer| writer.add(&frame)).unwrap();
+    assert_eq!(image::open(&old).unwrap().to_rgb8().dimensions(), (8, 8));
+    assert_eq!(std::fs::read_dir(folder.path()).unwrap().count(), 1);
 }

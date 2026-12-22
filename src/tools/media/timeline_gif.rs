@@ -1,13 +1,14 @@
-use std::fs;
+use std::path::Path;
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use fast_image_resize::Resizer;
 use image::RgbImage;
 use serde_json::json;
 
 use super::common::{check_output_ext, seconds};
+use super::gif_writer::Writer;
 use super::timeline::{ColorSpace, Media, Timeline, check_inputs, render_images, resample, sha256};
-use crate::output::{self, Output};
+use crate::output::{self, Output, Staged};
 use crate::spec::Args;
 
 pub(super) struct Gif {
@@ -65,17 +66,23 @@ pub(super) fn shrink(
     Ok(scaled)
 }
 
+fn write_gif(
+    path: &Path,
+    gif: &Gif,
+    count: usize,
+    draw: impl FnOnce(&mut Writer) -> Result<()>,
+) -> Result<()> {
+    let staged = Staged::near(path)?;
+    let mut writer = Writer::create(staged.path(), gif, count)?;
+    draw(&mut writer)?;
+    writer.finish()?;
+    staged.persist()
+}
+
 pub(super) fn render_gif(args: &Args, timeline: &Timeline) -> Result<Output> {
     check_output_ext(args, &["gif"])?;
     let path = output::target(args, None, "timeline", "", "gif");
     check_inputs(timeline, &path)?;
-    if let Some(parent) = path
-        .parent()
-        .filter(|parent| !parent.as_os_str().is_empty())
-    {
-        fs::create_dir_all(parent)
-            .with_context(|| format!("failed to create {}", parent.display()))?;
-    }
     let gif = Gif {
         fps: args.uint("gif_fps")?,
         size: scaled_size((timeline.width, timeline.height), args.uint("max_width")?),
@@ -86,18 +93,18 @@ pub(super) fn render_gif(args: &Args, timeline: &Timeline) -> Result<Output> {
     let mut frames = picks.clone();
     frames.dedup();
     let media = Media::open(timeline, Some(&frames))?;
-    let mut writer = super::gif_writer::Writer::create(&path, &gif, picks.len())?;
-    let mut resizer = Resizer::new();
-    let mut next = 0;
-    render_images(timeline, &media, &frames, &mut |frame, image| {
-        let image = shrink(image, gif.size, &mut resizer)?;
-        while picks.get(next) == Some(&frame) {
-            writer.add(&image)?;
-            next += 1;
-        }
-        Ok(())
+    write_gif(&path, &gif, picks.len(), |writer| {
+        let mut resizer = Resizer::new();
+        let mut next = 0;
+        render_images(timeline, &media, &frames, &mut |frame, image| {
+            let image = shrink(image, gif.size, &mut resizer)?;
+            while picks.get(next) == Some(&frame) {
+                writer.add(&image)?;
+                next += 1;
+            }
+            Ok(())
+        })
     })?;
-    writer.finish()?;
     let digest = sha256(&path)?;
     Ok(Output::written(
         &[path],

@@ -14,7 +14,6 @@ const P3_TO_SRGB: [[f32; 3]; 3] = [
     [-0.019_637_555, -0.078_636_05, 1.098_273_6],
 ];
 
-#[cfg_attr(target_os = "macos", allow(dead_code))]
 pub(super) fn to_srgb(image: &RgbImage, color: ColorSpace) -> Vec<u8> {
     match color {
         ColorSpace::Rec709 => {

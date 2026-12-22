@@ -155,43 +155,60 @@ pub fn save_result(output: &Output, path: &Path) -> Result<Output> {
     Ok(Output::written(&[path.to_path_buf()], Value::Null))
 }
 
-pub fn write(path: &Path, bytes: &[u8]) -> Result<()> {
-    if let Some(parent) = path
-        .parent()
-        .filter(|parent| !parent.as_os_str().is_empty())
-    {
-        fs::create_dir_all(parent)
-            .with_context(|| format!("failed to create {}", parent.display()))?;
+pub struct Staged {
+    file: tempfile::TempPath,
+    target: PathBuf,
+}
+
+impl Staged {
+    pub fn near(target: &Path) -> Result<Self> {
+        let folder = target
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."));
+        fs::create_dir_all(folder)
+            .with_context(|| format!("failed to create {}", folder.display()))?;
+        let file = tempfile::Builder::new()
+            .prefix(".kimoyo-")
+            .suffix(".part")
+            .tempfile_in(folder)
+            .with_context(|| format!("failed to write {}", target.display()))?
+            .into_temp_path();
+        Ok(Self {
+            file,
+            target: target.to_path_buf(),
+        })
     }
-    let folder = path
-        .parent()
-        .filter(|parent| !parent.as_os_str().is_empty())
-        .unwrap_or_else(|| Path::new("."));
-    let existing = fs::metadata(path).ok().map(|meta| meta.permissions());
-    let mut staged = tempfile::Builder::new()
-        .prefix(".kimoyo-")
-        .suffix(".part")
-        .tempfile_in(folder)
-        .with_context(|| format!("failed to write {}", path.display()))?;
-    std::io::Write::write_all(&mut staged, bytes)
-        .with_context(|| format!("failed to write {}", path.display()))?;
-    #[cfg(unix)]
-    let fallback = Some(<fs::Permissions as std::os::unix::fs::PermissionsExt>::from_mode(0o644));
-    #[cfg(not(unix))]
-    let fallback = None;
-    if let Some(permissions) = existing.or(fallback) {
-        staged
-            .as_file()
-            .set_permissions(permissions)
-            .with_context(|| format!("failed to write {}", path.display()))?;
+
+    pub fn path(&self) -> &Path {
+        &self.file
     }
-    drop(
-        staged
-            .persist(path)
+
+    pub fn persist(self) -> Result<()> {
+        let existing = fs::metadata(&self.target)
+            .ok()
+            .map(|meta| meta.permissions());
+        #[cfg(unix)]
+        let fallback =
+            Some(<fs::Permissions as std::os::unix::fs::PermissionsExt>::from_mode(0o644));
+        #[cfg(not(unix))]
+        let fallback = None;
+        if let Some(permissions) = existing.or(fallback) {
+            fs::set_permissions(&self.file, permissions)
+                .with_context(|| format!("failed to write {}", self.target.display()))?;
+        }
+        self.file
+            .persist(&self.target)
             .map_err(|error| error.error)
-            .with_context(|| format!("failed to write {}", path.display()))?,
-    );
-    Ok(())
+            .with_context(|| format!("failed to write {}", self.target.display()))
+    }
+}
+
+pub fn write(path: &Path, bytes: &[u8]) -> Result<()> {
+    let staged = Staged::near(path)?;
+    fs::write(staged.path(), bytes)
+        .with_context(|| format!("failed to write {}", path.display()))?;
+    staged.persist()
 }
 
 fn unique(path: PathBuf) -> PathBuf {

@@ -141,12 +141,49 @@ fn soft(image: &RgbImage, radius: usize, keep: &dyn Fn(usize, usize) -> bool) ->
     out
 }
 
-fn miss(
+struct Score {
+    label: String,
+    psnr: f64,
+    rmse: f64,
+    peak: f64,
+}
+
+impl Score {
+    fn missed(&self) -> bool {
+        self.psnr < MIN_PSNR || self.rmse > MAX_SOFT_RMSE || self.peak > MAX_SOFT_PEAK
+    }
+}
+
+impl std::fmt::Display for Score {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            out,
+            "{}: PSNR {:.2} dB, {SOFT_RADIUS}-pixel box RMSE {:.3}, worst {:.1}",
+            self.label, self.psnr, self.rmse, self.peak
+        )
+    }
+}
+
+fn report(name: &str, path: &str, scores: &[Score]) {
+    let psnr = scores.iter().map(|s| s.psnr).fold(f64::INFINITY, f64::min);
+    let rmse = scores.iter().map(|s| s.rmse).fold(0.0, f64::max);
+    let peak = scores.iter().map(|s| s.peak).fold(0.0, f64::max);
+    let over = scores.iter().filter(|score| score.missed()).count();
+    let line = format!(
+        "GIF against Studio, {path}, {name}: lowest PSNR {psnr:.2} dB (limit {MIN_PSNR}), \
+         highest box RMSE {rmse:.3} (limit {MAX_SOFT_RMSE}), worst {peak:.1} (limit {MAX_SOFT_PEAK}), \
+         {over} of {} comparisons over\n",
+        scores.len()
+    );
+    std::io::Write::write_all(&mut std::io::stderr(), line.as_bytes()).unwrap();
+}
+
+fn score(
     ours: &RgbImage,
     wanted: &RgbImage,
     label: &str,
     keep: &dyn Fn(usize, usize) -> bool,
-) -> Option<String> {
+) -> Score {
     assert_eq!(ours.dimensions(), wanted.dimensions());
     let (exact_ours, exact_wanted) = (soft(ours, 0, keep), soft(wanted, 0, keep));
     let mse = exact_ours
@@ -168,19 +205,22 @@ fn miss(
         (sum + (x - y).powi(2), peak.max((x - y).abs()))
     });
     let rmse = (sum / a.len() as f64).sqrt();
-    let line = format!(
-        "{label}: PSNR {psnr:.2} dB, {SOFT_RADIUS}-pixel box RMSE {rmse:.3}, worst {peak:.1}"
-    );
-    println!("  {line}");
-    (psnr < MIN_PSNR || rmse > MAX_SOFT_RMSE || peak > MAX_SOFT_PEAK).then_some(line)
+    let score = Score {
+        label: label.to_owned(),
+        psnr,
+        rmse,
+        peak,
+    };
+    println!("  {score}");
+    score
 }
 
-fn misses(
+fn scores(
     ours: &[RgbImage],
     studio: &[RgbImage],
     uncompressed: &[RgbImage],
     apart: bool,
-) -> Vec<String> {
+) -> Vec<Score> {
     assert_eq!(ours.len(), studio.len());
     assert_eq!(ours.len(), uncompressed.len());
     ours.iter()
@@ -189,17 +229,17 @@ fn misses(
         .enumerate()
         .flat_map(|(index, ((ours, studio), uncompressed))| {
             if !apart {
-                return vec![miss(ours, studio, &format!("frame {index}"), &|_, _| true)];
+                return vec![score(ours, studio, &format!("frame {index}"), &|_, _| true)];
             }
             let area = caption_area(ours.width());
             vec![
-                miss(
+                score(
                     ours,
                     studio,
                     &format!("frame {index} around the caption, against Studio"),
                     &|x, y| !area.holds(x, y),
                 ),
-                miss(
+                score(
                     ours,
                     uncompressed,
                     &format!("frame {index} caption, against the uncompressed picture"),
@@ -207,7 +247,6 @@ fn misses(
                 ),
             ]
         })
-        .flatten()
         .collect()
 }
 
@@ -252,6 +291,19 @@ fn uncompressed(plan: &Value, frames: &[u64], size: (u32, u32), folder: &Path) -
 
 #[test]
 fn timeline_render_writes_gifs_like_studio() {
+    compare_with_studio("usual colours");
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn gifs_look_like_studio_without_the_rec709_colour_space() {
+    use super::gif_image_io::WITHOUT_CORE_MEDIA_709;
+    WITHOUT_CORE_MEDIA_709.set(true);
+    compare_with_studio("sRGB fallback");
+    WITHOUT_CORE_MEDIA_709.set(false);
+}
+
+fn compare_with_studio(color_path: &str) {
     let fixture = fixture();
     let frozen = std::env::var_os(FROZEN).map(PathBuf::from);
     if frozen.is_none() && !fixture.is_dir() {
@@ -364,10 +416,13 @@ fn timeline_render_writes_gifs_like_studio() {
             );
         }
         let apart = cfg!(not(target_os = "macos"));
+        let found = scores(&ours.frames, &studio.frames, &captioned, apart);
+        report(name, color_path, &found);
         failures.extend(
-            misses(&ours.frames, &studio.frames, &captioned, apart)
-                .into_iter()
-                .map(|line| format!("{name} {line}")),
+            found
+                .iter()
+                .filter(|score| score.missed())
+                .map(|score| format!("{name} {score}")),
         );
         let late = 30 / fps;
         for (wrong, caption) in [
@@ -377,9 +432,12 @@ fn timeline_render_writes_gifs_like_studio() {
             println!("{name} with its caption {wrong}:");
             let path = folder.path().join(format!("{name}-wrong.gif"));
             render(&plan(&root, caption), settings, &path);
-            let found = misses(&decode(&path).frames, &studio.frames, &captioned, apart);
+            let found = scores(&decode(&path).frames, &studio.frames, &captioned, apart);
             std::fs::remove_file(&path).unwrap();
-            assert!(!found.is_empty(), "{name} passes with its caption {wrong}");
+            assert!(
+                found.iter().any(Score::missed),
+                "{name} passes with its caption {wrong}"
+            );
         }
     }
     assert!(failures.is_empty(), "{failures:?}");
