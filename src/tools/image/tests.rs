@@ -1099,6 +1099,10 @@ fn avif_decodes_through_every_loader() {
     assert_quadrants(&super::common::load_rgba(&renamed).unwrap());
 }
 
+fn after(bytes: &[u8], kind: [u8; 4]) -> usize {
+    bytes.windows(4).position(|name| name == kind).unwrap() + 4
+}
+
 fn assert_fades(image: &RgbaImage, points: [(u32, u32, [u8; 4]); 4]) {
     for (x, y, want) in points {
         let got = image.get_pixel(x, y).0;
@@ -1130,7 +1134,7 @@ fn avif_keeps_transparency_stored_at_another_depth() {
     assert_eq!(meta.data["has_alpha"], true, "{}", meta.text);
 
     let mut turned = bytes;
-    let turn = memchr::memmem::find(&turned, b"irot").unwrap() + 4;
+    let turn = after(&turned, *b"irot");
     turned[turn] = 1;
     fs::write(&source, &turned).unwrap();
     let image = super::common::load_rgba(&source).unwrap();
@@ -1145,7 +1149,7 @@ fn unreadable_avif_files_are_explained_in_english() {
     for name in ["quad.avif", "alpha-8-color-10.avif"] {
         let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
         let mut bytes = fs::read(fixture.join(name)).unwrap();
-        let data = memchr::memmem::find(&bytes, b"mdat").unwrap() + 4;
+        let data = after(&bytes, *b"mdat");
         bytes[data..].fill(0xff);
         fs::write(&source, bytes).unwrap();
         let message = super::common::load_rgba(&source).unwrap_err().to_string();
