@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::ops::Range;
 use std::path::Path;
 
-use anyhow::{Context, Result, anyhow};
+use anyhow::{Context, Result};
 use hayro::hayro_interpret::util::TransformExt;
 use hayro::kurbo::{Affine, Point};
 use image::{DynamicImage, Rgba, RgbaImage};
@@ -23,7 +23,7 @@ use super::ops::{COORD_MAX, Obj, annots, check_point, set_annots, user_rect, vis
 use super::readings::{Found as Match, Readings, fold};
 use super::redact_check::{
     Covered, Literal, Term, Wanted, all_layers, check, drawings, drawings_as_pages, drawn_by,
-    follow, is_drawing,
+    follow, is_drawing, stores_any,
 };
 use super::render::{Renderer, open_pdf_bytes};
 use crate::output::{self, Output};
@@ -412,7 +412,7 @@ fn redact_file(args: &Args, input: &Path, path: &Path, rules: &[Rule]) -> Result
     let mut found = Vec::new();
     let mut boxes: BTreeMap<u32, Vec<[f64; 4]>> = BTreeMap::new();
     let mut by_rule: BTreeMap<String, usize> = BTreeMap::new();
-    let mut record = |boxes: &mut BTreeMap<u32, Vec<[f64; 4]>>, page: u32, hit: &Match| {
+    let record = |boxes: &mut BTreeMap<u32, Vec<[f64; 4]>>, page: u32, hit: &Match| {
         let rects = boxes.entry(page).or_default();
         for quad in &hit.quads {
             rects.push(grow(bounds(std::slice::from_ref(quad)), padding));
@@ -514,6 +514,7 @@ fn redact_file(args: &Args, input: &Path, path: &Path, rules: &[Rule]) -> Result
         let (width, height) = view.render_dimensions();
         replace_page(&mut doc, id, &image, f64::from(width), f64::from(height))?;
     }
+    let stored = stores_any(&doc, &rules.iter().map(Rule::term).collect::<Vec<_>>());
     let mut removed = strip_document(&mut doc, !pages.is_empty());
     let fields = scrub_forms(&mut doc, rules, &dropped);
     removed.insert("form_fields".to_owned(), json!(fields));
@@ -522,8 +523,9 @@ fn redact_file(args: &Args, input: &Path, path: &Path, rules: &[Rule]) -> Result
     removed.insert("strings_scrubbed".to_owned(), json!(scrubbed));
     hidden += scrub_hidden(&mut doc, rules, &mask, &label)?;
     removed.insert("hidden_text".to_owned(), json!(hidden));
+    let terms: Vec<Term<'_>> = rules.iter().map(Rule::term).collect();
     let nothing = found.is_empty() && areas.is_empty();
-    if nothing && fields == 0 && scrubbed == 0 && hidden == 0 {
+    if nothing && !stored && fields == 0 && scrubbed == 0 && hidden == 0 {
         let unread = scan
             .pages()
             .iter()
@@ -558,7 +560,6 @@ fn redact_file(args: &Args, input: &Path, path: &Path, rules: &[Rule]) -> Result
         .map(|rule| rule.label.clone())
         .collect();
     let bytes = to_bytes(&mut doc)?;
-    let terms: Vec<Term<'_>> = rules.iter().map(Rule::term).collect();
     let report = check(
         &bytes,
         &terms,

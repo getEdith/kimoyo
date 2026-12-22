@@ -10,8 +10,17 @@ const EDGE_LINES: usize = 4;
 
 pub type Spans<'a> = &'a dyn Fn(&str) -> Vec<Range<usize>>;
 
+fn symbol(c: char) -> char {
+    let code = u32::from(c);
+    let low = (code & 0xFF) as u8;
+    let known = matches!(code >> 8, 0xF0 | 0xF7) && low >= 0x20;
+    if known { char::from(low) } else { c }
+}
+
 pub fn fold(text: &str) -> String {
-    text.nfkd()
+    text.chars()
+        .map(symbol)
+        .nfkd()
         .filter(|c| !is_combining_mark(*c) && *c != '\u{ad}')
         .collect()
 }
@@ -82,7 +91,7 @@ struct Edge {
 pub struct Readings<'a> {
     page: &'a PageText,
     twins: HashMap<usize, Vec<usize>>,
-    readings: Vec<Reading>,
+    variants: Vec<Reading>,
     heads: Vec<Edge>,
     tails: Vec<Edge>,
 }
@@ -159,7 +168,7 @@ impl<'a> Readings<'a> {
             tails: edges(true),
             page,
             twins,
-            readings: variants,
+            variants,
         }
     }
 
@@ -206,7 +215,7 @@ impl<'a> Readings<'a> {
     pub fn find(&self, spans: Spans<'_>, wraps: bool) -> Vec<Found> {
         let mut seen: HashSet<usize> = HashSet::new();
         let mut all = Vec::new();
-        for reading in &self.readings {
+        for reading in &self.variants {
             for range in spans(&reading.text) {
                 let Some(found) = self.found(reading, range) else {
                     continue;

@@ -389,6 +389,35 @@ fn clears_names_used_as_values() {
 }
 
 #[test]
+fn words_only_in_metadata_or_attachments_are_removed() {
+    let build: [&dyn Fn(&mut Source); 2] = [
+        &|source| {
+            let info = source
+                .doc
+                .add_object(dictionary! { "Title" => Object::string_literal(NAME) });
+            source.doc.trailer.set("Info", info);
+        },
+        &|source| {
+            let data = source.stream("Agent Smith file");
+            let file = source.doc.add_object(dictionary! {
+                "Type" => "Filespec",
+                "F" => Object::string_literal("a.txt"),
+                "EF" => dictionary! { "F" => data },
+            });
+            source.catalog(
+                "Names",
+                dictionary! { "EmbeddedFiles" => dictionary! {
+                    "Names" => vec![Object::string_literal("a.txt"), Object::Reference(file)],
+                } },
+            );
+        },
+    ];
+    for build in build {
+        hides("stored outside the pages", build);
+    }
+}
+
+#[test]
 fn nothing_found_is_an_error_and_writes_nothing() {
     let dir = tempfile::tempdir().unwrap();
     let input = Source::new(&[SEEN.to_owned()]).save(dir.path());
@@ -438,7 +467,7 @@ fn text_without_letters_is_never_verified() {
             });
             let content = source.doc.add_object(Stream::new(
                 Dictionary::new(),
-                b"BT /F9 12 Tf 100 500 Td <002400250026002700280029> Tj ET".to_vec(),
+                b"BT /F9 12 Tf 100 500 Td <0024002500260027002800290024002500260027002800290030> Tj ET".to_vec(),
             ));
             let page = source.pages[1];
             let page = source.doc.get_dictionary_mut(page).unwrap();

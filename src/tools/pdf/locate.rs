@@ -88,12 +88,6 @@ pub struct Hit {
     pub quads: Vec<Quad>,
 }
 
-impl Hit {
-    pub fn bounds(&self) -> [f64; 4] {
-        bounds(&self.quads)
-    }
-}
-
 pub fn bounds(quads: &[Quad]) -> [f64; 4] {
     let mut rect = [
         f64::INFINITY,
@@ -346,7 +340,7 @@ mod tests {
         let hits = page.find(&matcher(&query).unwrap());
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].quads.len(), 2);
-        let [x0, y0, x1, y1] = hits[0].bounds();
+        let [x0, y0, x1, y1] = super::bounds(&hits[0].quads);
         assert!((x0 - 10.0).abs() < 1e-9 && x1 > 70.0 && y0 < 91.01 && y1 > 122.0);
     }
 

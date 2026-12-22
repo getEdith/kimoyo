@@ -21,6 +21,7 @@ use super::draw::{Rgb, inherited};
 use super::render::{Renderer, open_pdf_bytes};
 
 const NEAR: f64 = 0.18;
+const STILL_STORED: &str = "is still stored in";
 const UNKNOWN: char = '\u{fffd}';
 
 pub struct Literal {
@@ -136,6 +137,15 @@ fn check_boxes(
         }
     }
     Ok(())
+}
+
+pub fn stores_any(doc: &Document, terms: &[Term<'_>]) -> bool {
+    let mut problems = BTreeSet::new();
+    let (outside, homes) = (HashSet::new(), HashMap::new());
+    check_objects(doc, terms, &outside, &homes, &mut problems);
+    problems
+        .iter()
+        .any(|problem| problem.contains(STILL_STORED))
 }
 
 pub fn all_layers(doc: &Document) -> Result<Vec<u8>> {
@@ -392,15 +402,12 @@ fn unescaped(bytes: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(bytes.len());
     let mut at = 0;
     while let Some(byte) = bytes.get(at) {
-        match (*byte, digit(at + 1), digit(at + 2)) {
-            (b'%', Some(high), Some(low)) => {
-                out.push(high * 16 + low);
-                at += 3;
-            }
-            _ => {
-                out.push(*byte);
-                at += 1;
-            }
+        if let (b'%', Some(high), Some(low)) = (*byte, digit(at + 1), digit(at + 2)) {
+            out.push(high * 16 + low);
+            at += 3;
+        } else {
+            out.push(*byte);
+            at += 1;
         }
     }
     out
@@ -538,7 +545,7 @@ fn check_objects(
     }
     let report = |problems: &mut BTreeSet<String>, bytes: &[u8], place: &str| {
         for term in terms.iter().filter(|term| holds(bytes, term)) {
-            problems.insert(format!("{} is still stored in {place}", term.label));
+            problems.insert(format!("{} {STILL_STORED} {place}", term.label));
         }
     };
     if let Some(Object::Dictionary(entries)) = destinations {
@@ -615,8 +622,18 @@ impl Atom {
     }
 }
 
+fn symbol(c: char) -> char {
+    match u32::from(c) {
+        code @ (0xF020..=0xF07E | 0xF0A0..=0xF0FF | 0xF720..=0xF77E | 0xF7A0..=0xF7FF) => {
+            char::from((code & 0xFF) as u8)
+        }
+        _ => c,
+    }
+}
+
 #[derive(Default)]
 struct Sheet {
+    blanks: usize,
     atoms: Vec<Atom>,
     order: Vec<usize>,
     pictures: bool,
@@ -631,6 +648,11 @@ impl<'a> Device<'a> for Sheet {
             let text = match glyph.as_unicode() {
                 Some(BfString::Char(c)) => c.to_string(),
                 Some(BfString::String(text)) => text,
+                None if matches!(&**glyph, Glyph::Outline(outline) if outline.outline().elements().is_empty()) =>
+                {
+                    self.blanks += 1;
+                    continue;
+                }
                 None => UNKNOWN.to_string(),
             };
             let blank = !text.is_empty() && text.chars().all(char::is_whitespace);
@@ -638,6 +660,7 @@ impl<'a> Device<'a> for Sheet {
                 .nfkd()
                 .filter(|c| !is_combining_mark(*c) && !c.is_whitespace())
                 .map(|c| {
+                    let c = symbol(c);
                     let private = matches!(c, '\u{e000}'..='\u{f8ff}');
                     if private || (c.is_control() && c != '\n' && c != '\r' && c != '\t') {
                         UNKNOWN
@@ -845,6 +868,7 @@ struct Walk<'a> {
     outlines: &'a [Outline],
     steps: Vec<Step>,
     literal: &'a Literal,
+    guess: bool,
     seen: HashSet<(Spot, usize, i32)>,
 }
 
@@ -952,23 +976,23 @@ impl Walk<'_> {
     }
 
     fn fits(&self, spot: Spot, wanted: char) -> bool {
-        same(self.atom(spot).c, wanted, self.literal.case_sensitive)
+        let c = self.atom(spot).c;
+        (self.guess && c == UNKNOWN) || same(c, wanted, self.literal.case_sensitive)
     }
 
-    fn found_on(&mut self) -> Option<usize> {
+    fn found_on(&mut self) -> Vec<usize> {
         let Some(Step::Letter(first)) = self.steps.first().copied() else {
-            return None;
+            return Vec::new();
         };
-        for sheet in 0..self.sheets.len() {
-            for at in 0..self.sheets[sheet].atoms.len() {
-                let spot = (sheet, at);
-                if self.fits(spot, first) && self.bounded(spot, true) && self.onward(spot, 0, None)
-                {
-                    return Some(sheet);
-                }
-            }
-        }
-        None
+        self.seen.clear();
+        (0..self.sheets.len())
+            .filter(|sheet| {
+                (0..self.sheets[*sheet].atoms.len()).any(|at| {
+                    let spot = (*sheet, at);
+                    self.fits(spot, first) && self.bounded(spot, true) && self.onward(spot, 0, None)
+                })
+            })
+            .collect()
     }
 }
 
@@ -982,7 +1006,10 @@ fn check_sheets(
         return;
     }
     for (index, sheet) in sheets.iter().enumerate() {
-        if sheet.unreadable() {
+        let patterns = terms
+            .iter()
+            .any(|term| matches!(term.wanted, Wanted::Pattern { .. }));
+        if sheet.blanks > sheet.atoms.len() || (patterns && sheet.unreadable()) {
             problems.insert(format!("{} has text that cannot be decoded", place(index)));
         }
     }
@@ -996,10 +1023,17 @@ fn check_sheets(
                     outlines: &outlines,
                     steps: steps(literal),
                     literal,
+                    guess: false,
                     seen: HashSet::new(),
                 };
-                if let Some(index) = walk.found_on() {
-                    problems.insert(format!("{} is still on {}", term.label, place(index)));
+                let found = walk.found_on();
+                walk.guess = true;
+                for index in walk.found_on() {
+                    problems.insert(if found.contains(&index) {
+                        format!("{} is still on {}", term.label, place(index))
+                    } else {
+                        format!("{} has text that cannot be decoded", place(index))
+                    });
                 }
             }
             Wanted::Pattern { .. } => {
@@ -1109,10 +1143,22 @@ mod tests {
             (10.0, 10.0, 0.0, "hi there in dia navy"),
             (10.0, 22.0, 0.0, "Agent X Smith"),
         ])];
-        for term in ["it", "diana", "agent smith", "smithson"] {
+        for term in ["ei", "diana", "agent smith", "smithson"] {
             assert!(!flagged(&page, term), "{term}");
         }
         assert_eq!(Outline::of(&page[0]).starts.len(), 2);
+    }
+
+    #[test]
+    fn unreadable_letters_count_only_where_the_term_could_be() {
+        let page = |text: &str| [sheet(&[(10.0, 10.0, 0.0, text)])];
+        assert!(flagged(&page("met Ag\u{fffd}nt Smith"), "agent smith"));
+        assert!(flagged(&page(&"\u{fffd}".repeat(20)), "agent"));
+        assert!(!flagged(
+            &page("\u{fffd}First \u{fffd} point"),
+            "agent smith"
+        ));
+        assert!(!flagged(&page("\u{fffd}\u{fffd}\u{fffd}"), "agent"));
     }
 
     #[test]
