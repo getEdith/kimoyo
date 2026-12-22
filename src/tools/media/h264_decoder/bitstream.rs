@@ -134,6 +134,10 @@ impl BitstreamReader {
         self.bit_offset = pos.1 & 7;
     }
 
+    pub fn bits_read(&self) -> usize {
+        self.byte_offset * 8 + self.bit_offset as usize
+    }
+
     pub fn position(&self) -> (usize, u8) {
         (self.byte_offset, self.bit_offset)
     }

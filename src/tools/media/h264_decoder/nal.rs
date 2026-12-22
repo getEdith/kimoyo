@@ -84,7 +84,7 @@ pub fn parse_annex_b(data: &[u8]) -> Vec<NalUnit<'_>> {
     nals
 }
 
-fn parse_nal_bytes(nal_data: &[u8]) -> Option<NalUnit<'_>> {
+pub fn parse_nal_bytes(nal_data: &[u8]) -> Option<NalUnit<'_>> {
     if nal_data.is_empty() {
         return None;
     }

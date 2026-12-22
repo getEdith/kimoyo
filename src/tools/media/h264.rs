@@ -2929,6 +2929,17 @@ pub fn avcc_record(sps: &[u8], pps: &[u8]) -> Result<Vec<u8>> {
     Ok(out)
 }
 
+pub fn tagged_record(sps: &[u8], pps: &[u8], signal: Signal) -> Result<Vec<u8>> {
+    let record = avcc_record(sps, pps)?;
+    let tags = PictureFormat::with_codes(
+        signal.primaries,
+        signal.transfer,
+        signal.matrix,
+        Some(signal.full_range),
+    );
+    Ok(super::avc_colour::tagged_avcc(&record, &tags).unwrap_or(record))
+}
+
 fn leaf(kind: [u8; 4], payload: Vec<u8>) -> Vec<u8> {
     let mut out = Vec::new();
     Node::leaf(kind, payload).encode(&mut out);

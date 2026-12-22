@@ -142,6 +142,8 @@ pub struct Sps {
     pub frame_crop_bottom_offset: u32,
 
     pub vui_parameters_present_flag: bool,
+    pub vui_flag_bit: usize,
+    pub video_signal_bits: Option<(usize, usize)>,
     pub video_signal_type_present_flag: bool,
     pub video_full_range_flag: bool,
     pub colour_primaries: u8,
@@ -358,7 +360,9 @@ pub fn parse_sps(rbsp: &[u8]) -> Result<Sps, &'static str> {
         frame_crop_bottom_offset = r.read_ue()?;
     }
 
+    let vui_flag_bit = r.bits_read();
     let vui_parameters_present_flag = r.read_bit()? != 0;
+    let mut video_signal_bits = None;
     let mut num_units_in_tick: Option<u32> = None;
     let mut time_scale: Option<u32> = None;
     let mut fixed_frame_rate_flag = false;
@@ -382,6 +386,7 @@ pub fn parse_sps(rbsp: &[u8]) -> Result<Sps, &'static str> {
         if overscan_info_present_flag {
             r.skip_bits(1);
         }
+        let video_signal_start = r.bits_read();
         video_signal_type_present_flag = r.read_bit()? != 0;
         if video_signal_type_present_flag {
             r.skip_bits(3);
@@ -393,6 +398,7 @@ pub fn parse_sps(rbsp: &[u8]) -> Result<Sps, &'static str> {
                 matrix_coefficients = r.read_bits(8)? as u8;
             }
         }
+        video_signal_bits = Some((video_signal_start, r.bits_read()));
         let chroma_loc_info_present_flag = r.read_bit()? != 0;
         if chroma_loc_info_present_flag {
             chroma_sample_loc_type_top_field = r.read_ue()?;
@@ -450,6 +456,8 @@ pub fn parse_sps(rbsp: &[u8]) -> Result<Sps, &'static str> {
         frame_crop_top_offset,
         frame_crop_bottom_offset,
         vui_parameters_present_flag,
+        vui_flag_bit,
+        video_signal_bits,
         video_signal_type_present_flag,
         video_full_range_flag,
         colour_primaries,
