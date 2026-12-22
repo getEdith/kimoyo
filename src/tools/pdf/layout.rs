@@ -4,8 +4,8 @@ use serde_json::json;
 
 use super::assemble::{Pick, assemble};
 use super::common::{
-    get_dict, invalid, load, name_of, number, page_ids, paper_size, pdf_target, resolve, round2,
-    save, selected, text_of,
+    get_dict, invalid, load, name_of, number, page_ids, paper_size, password, pdf_target, resolve,
+    round2, save, selected, text_of,
 };
 use super::draw::{
     Canvas, Geometry, add_resource, fmt, multiply, overlay, page_content, page_resources,
@@ -89,7 +89,7 @@ fn sheet_size(args: &Args, first: &Geometry) -> (f64, f64) {
 
 pub fn n_up(args: &Args) -> Result<Output> {
     let input = args.path("input")?;
-    let mut doc = load(&input)?;
+    let mut doc = load(args, &input)?;
     let per: usize = args
         .str("per_sheet")?
         .parse()
@@ -167,7 +167,7 @@ pub fn n_up(args: &Args) -> Result<Output> {
 
 pub fn booklet(args: &Args) -> Result<Output> {
     let input = args.path("input")?;
-    let mut doc = load(&input)?;
+    let mut doc = load(args, &input)?;
     let ids = page_ids(&doc);
     let forms: Vec<(ObjectId, Geometry)> = ids.iter().map(|id| page_form(&mut doc, *id)).collect();
     let first = forms.first().map(|f| f.1).context("no pages")?;
@@ -253,7 +253,7 @@ fn set_box(doc: &mut Document, page: ObjectId, rect: [f64; 4]) -> Result<()> {
 
 pub fn crop(args: &Args) -> Result<Output> {
     let input = args.path("input")?;
-    let mut doc = load(&input)?;
+    let mut doc = load(args, &input)?;
     let ids = page_ids(&doc);
     let mask = selected(args, "pages", ids.len() as u32)?;
     let [top, right, bottom, left] = sides(args)?;
@@ -265,7 +265,7 @@ pub fn crop(args: &Args) -> Result<Output> {
     }
     let padding = args.f64("padding")? * unit_factor(args.str("unit")?);
     let pdf = if auto {
-        Some(open_pdf(&input, None)?)
+        Some(open_pdf(&input, password(args))?)
     } else {
         None
     };
@@ -320,7 +320,7 @@ pub fn crop(args: &Args) -> Result<Output> {
 
 pub fn resize(args: &Args) -> Result<Output> {
     let input = args.path("input")?;
-    let mut doc = load(&input)?;
+    let mut doc = load(args, &input)?;
     let ids = page_ids(&doc);
     let mask = selected(args, "pages", ids.len() as u32)?;
     let (short, long) = paper_size(args.str("size")?).context("unknown paper size")?;
@@ -364,7 +364,7 @@ pub fn resize(args: &Args) -> Result<Output> {
 
 pub fn margins(args: &Args) -> Result<Output> {
     let input = args.path("input")?;
-    let mut doc = load(&input)?;
+    let mut doc = load(args, &input)?;
     let ids = page_ids(&doc);
     let mask = selected(args, "pages", ids.len() as u32)?;
     let [top, right, bottom, left] = sides(args)?;
@@ -441,7 +441,7 @@ fn numbers(doc: &Document, object: Option<&Object>, fallback: &[f64]) -> Vec<f64
 
 pub fn flatten(args: &Args) -> Result<Output> {
     let input = args.path("input")?;
-    let mut doc = load(&input)?;
+    let mut doc = load(args, &input)?;
     let mut flattened = 0;
     let mut dropped = Vec::new();
     for (page_index, id) in page_ids(&doc).into_iter().enumerate() {
@@ -613,8 +613,8 @@ fn dropped_annotation(
 
 pub fn delete_blank(args: &Args) -> Result<Output> {
     let input = args.path("input")?;
-    let doc = load(&input)?;
-    let pdf = open_pdf(&input, None)?;
+    let doc = load(args, &input)?;
+    let pdf = open_pdf(&input, password(args))?;
     let threshold = args.f64("threshold")? / 100.0;
     let renderer = Renderer::new();
     let mut blank = Vec::new();

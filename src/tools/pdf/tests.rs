@@ -1201,6 +1201,83 @@ fn encrypted_inputs_need_the_right_password() {
 }
 
 #[test]
+fn every_pdf_tool_takes_a_password() {
+    let converters = [
+        "images-to-pdf",
+        "text-to-pdf",
+        "markdown-to-pdf",
+        "docx-to-pdf",
+        "pptx-to-pdf",
+        "html-to-pdf",
+        "business-document",
+    ];
+    let missing: Vec<&str> = tools()
+        .iter()
+        .filter(|tool| !converters.contains(&tool.name))
+        .filter(|tool| !tool.params.iter().any(|param| param.name == "password"))
+        .map(|tool| tool.name)
+        .collect();
+    assert!(missing.is_empty(), "{missing:?}");
+}
+
+#[test]
+fn protected_inputs_open_with_the_password_in_every_kind_of_tool() {
+    let dir = tempfile::tempdir().unwrap();
+    let plain = fixture(dir.path(), "plain.pdf", 3);
+    let locked = dir.path().join("locked.pdf");
+    run(
+        "pdf-protect",
+        json!({ "input": s(&plain), "user_password": "s3cret", "output": s(&locked) }),
+    );
+    let out = |name: &str| s(&dir.path().join(name));
+    let rotated = out("rotated.pdf");
+    run(
+        "pdf-rotate",
+        json!({ "input": s(&locked), "password": "s3cret", "angle": "90", "output": rotated }),
+    );
+    assert_eq!(rotations(Path::new(&rotated)), [90, 90, 90]);
+    let merged = out("merged.pdf");
+    run(
+        "pdf-merge",
+        json!({ "input": [s(&locked), s(&plain)], "password": "s3cret", "output": merged }),
+    );
+    assert_eq!(page_count(Path::new(&merged)), 6);
+    let compared = run(
+        "pdf-compare",
+        json!({ "input": s(&locked), "second": s(&plain), "password": "s3cret", "visual": true, "dpi": 36, "output": out("diff") }),
+    );
+    assert_eq!(compared.data["identical_text"], json!(true));
+    let cropped = out("cropped.pdf");
+    run(
+        "pdf-crop",
+        json!({ "input": s(&locked), "password": "s3cret", "auto": true, "output": cropped }),
+    );
+    assert_eq!(page_count(Path::new(&cropped)), 3);
+    let redacted = out("redacted.pdf");
+    run(
+        "pdf-redact",
+        json!({ "input": s(&locked), "password": "s3cret", "terms": ["Page 2"], "output": redacted }),
+    );
+    assert!(!text_of(Path::new(&redacted)).contains("Page 2"));
+    let annotated = out("annotated.pdf");
+    run(
+        "pdf-annotate",
+        json!({ "input": s(&locked), "password": "s3cret", "annotations": [{ "type": "highlight", "page": 1, "text": "Page 1" }], "output": annotated }),
+    );
+    assert_eq!(page_count(Path::new(&annotated)), 3);
+    let message = invalid_message(try_run(
+        "pdf-delete-blank",
+        json!({ "input": s(&locked), "password": "wrong", "output": out("blank.pdf") }),
+    ));
+    assert!(message.contains("password is wrong"), "{message}");
+    let message = invalid_message(try_run(
+        "pdf-n-up",
+        json!({ "input": s(&locked), "output": out("n-up.pdf") }),
+    ));
+    assert!(message.contains("password protected"), "{message}");
+}
+
+#[test]
 fn corrupt_and_truncated_files_fail_cleanly() {
     let dir = tempfile::tempdir().unwrap();
     let good = fixture(dir.path(), "good.pdf", 3);

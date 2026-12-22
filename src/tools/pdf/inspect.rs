@@ -193,7 +193,7 @@ pub fn edit_metadata(args: &Args) -> Result<Output> {
             "pass at least one of title, author, subject, keywords, creator or producer (an empty value clears it)",
         ));
     }
-    let mut doc = load(&input)?;
+    let mut doc = load(args, &input)?;
     let mut info = info_dict(&doc).cloned().unwrap_or_default();
     let mut changed = serde_json::Map::new();
     for (key, pdf_key) in fields {
@@ -223,7 +223,7 @@ pub fn edit_metadata(args: &Args) -> Result<Output> {
 
 pub fn remove_metadata(args: &Args) -> Result<Output> {
     let input = args.path("input")?;
-    let mut doc = load(&input)?;
+    let mut doc = load(args, &input)?;
     let removed_info = doc.trailer.remove(b"Info").is_some();
     let mut xmp_streams = 0;
     let mut piece_info = 0;
@@ -432,7 +432,7 @@ pub fn page_count(args: &Args) -> Result<Output> {
 
 pub fn dimensions(args: &Args) -> Result<Output> {
     let input = args.path("input")?;
-    let doc = load(&input)?;
+    let doc = load(args, &input)?;
     let unit = args.str("unit")?;
     let factor = match unit {
         "mm" => 25.4 / 72.0,
@@ -558,7 +558,7 @@ fn embedded_file(descriptor: Option<&lopdf::Dictionary>) -> Option<&'static str>
 
 pub fn fonts(args: &Args) -> Result<Output> {
     let input = args.path("input")?;
-    let doc = load(&input)?;
+    let doc = load(args, &input)?;
     let mut usage: HashMap<ObjectId, BTreeSet<usize>> = HashMap::new();
     for (index, id) in page_ids(&doc).iter().enumerate() {
         let mut stack = vec![page_resources(&doc, *id)];
@@ -815,7 +815,7 @@ fn safe_name(name: &str) -> String {
 
 pub fn attachments(args: &Args) -> Result<Output> {
     let input = args.path("input")?;
-    let doc = load(&input)?;
+    let doc = load(args, &input)?;
     let found = attachments_of(&doc);
     let mut items = Vec::new();
     let mut paths: Vec<PathBuf> = Vec::new();
@@ -922,7 +922,7 @@ fn describe_space(doc: &Document, object: &Object, depth: usize) -> String {
 
 pub fn color_spaces(args: &Args) -> Result<Output> {
     let input = args.path("input")?;
-    let doc = load(&input)?;
+    let doc = load(args, &input)?;
     let mut overall: BTreeMap<String, BTreeSet<usize>> = BTreeMap::new();
     let mut spots: BTreeSet<String> = BTreeSet::new();
     let mut pages_out = Vec::new();
@@ -1039,7 +1039,7 @@ fn serialized_len(object: &Object) -> usize {
 
 pub fn size_analyzer(args: &Args) -> Result<Output> {
     let input = args.path("input")?;
-    let doc = load(&input)?;
+    let doc = load(args, &input)?;
     let file_bytes = file_size(&input);
     let content_ids: HashSet<ObjectId> = page_ids(&doc)
         .iter()

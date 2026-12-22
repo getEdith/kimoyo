@@ -158,7 +158,7 @@ pub fn edit(args: &Args) -> Result<Output> {
             items.len()
         )));
     }
-    let mut doc = load(&input)?;
+    let mut doc = load(args, &input)?;
     let mut editor = Editor::default();
     let mut applied = Vec::new();
     for (index, item) in items.iter().enumerate() {

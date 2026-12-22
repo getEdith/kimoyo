@@ -14,7 +14,7 @@ use image::Rgba;
 use serde_json::{Value, json};
 use similar::{ChangeTag, TextDiff};
 
-use super::common::{file_name, multi_targets, parse_pages};
+use super::common::{file_name, multi_targets, parse_pages, password};
 use super::render::{Renderer, open_pdf};
 use crate::output::{self, Output};
 use crate::spec::Args;
@@ -478,8 +478,8 @@ pub fn to_markdown(args: &Args) -> Result<Output> {
 pub fn compare(args: &Args) -> Result<Output> {
     let first = args.path("input")?;
     let second = args.path("second")?;
-    let a = document_lines(&first, None, "all")?;
-    let b = document_lines(&second, None, "all")?;
+    let a = document_lines(&first, password(args), "all")?;
+    let b = document_lines(&second, password(args), "all")?;
     let count = a.len().max(b.len());
     let mut report = Vec::new();
     let mut lines_out = Vec::new();
@@ -564,8 +564,8 @@ fn visual_diff(
     second: &Path,
     count: usize,
 ) -> Result<(Vec<Value>, Vec<std::path::PathBuf>)> {
-    let a = open_pdf(first, None)?;
-    let b = open_pdf(second, None)?;
+    let a = open_pdf(first, password(args))?;
+    let b = open_pdf(second, password(args))?;
     let renderer_a = Renderer::new();
     let renderer_b = Renderer::new();
     let scale = args.int("dpi")? as f64 / 72.0;
