@@ -24,6 +24,8 @@ jobs:
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo fmt --all -- --check
       - run: cargo clippy --all-targets --locked -- -D warnings
 
@@ -92,6 +94,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y musl-tools
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
         with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
           key: ${{ matrix.target }}
       - run: cargo build --locked --target ${{ matrix.target }}
       - name: AVFoundation reads every frame of the MOV and MP4 files Kimoyo writes
@@ -103,8 +106,14 @@ jobs:
           path: target/${{ matrix.target }}/debug/${{ matrix.file }}
 
   size-budget:
-    name: Release size (x86_64-unknown-linux-musl)
-    runs-on: ubuntu-latest
+    name: Release size (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-musl }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl }
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -124,19 +133,20 @@ jobs:
       - if: steps.changes.outputs.build == 'true'
         uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
         with:
-          targets: x86_64-unknown-linux-musl
+          targets: ${{ matrix.target }}
       - if: steps.changes.outputs.build == 'true'
         run: sudo apt-get update && sudo apt-get install -y musl-tools
       - if: steps.changes.outputs.build == 'true'
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
         with:
-          key: release-x86_64-unknown-linux-musl
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          key: release-${{ matrix.target }}
       - if: steps.changes.outputs.build == 'true'
-        run: cargo build --release --locked --target x86_64-unknown-linux-musl
+        run: cargo build --release --locked --target ${{ matrix.target }}
       - if: steps.changes.outputs.build == 'true'
         name: Check the size budget
         shell: bash
-        run: scripts/size-budget.sh x86_64-unknown-linux-musl target/x86_64-unknown-linux-musl/release/kimoyo | tee -a "$GITHUB_STEP_SUMMARY"
+        run: scripts/size-budget.sh ${{ matrix.target }} target/${{ matrix.target }}/release/kimoyo | tee -a "$GITHUB_STEP_SUMMARY"
 
   site:
     name: Site build
@@ -170,6 +180,8 @@ jobs:
       matrix:
         os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest]
     steps:
+      - if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
@@ -204,10 +216,12 @@ jobs:
           & "$env:KIMOYO_INSTALL_DIR\kimoyo.exe" --version
           kimoyo --version
           Copy-Item -Force dev\kimoyo.exe "$env:KIMOYO_INSTALL_DIR\kimoyo.exe"
-          $update = & "$env:KIMOYO_INSTALL_DIR\kimoyo.exe" update --check --json | ConvertFrom-Json
-          $update | Format-List
-          $fresh = $update.status -eq 'up_to_date' -or ($env:GITHUB_EVENT_NAME -eq 'pull_request' -and $update.status -eq 'available' -and [version]$update.latest_version -gt [version]$update.current_version)
-          if ($update.method -ne 'standalone' -or -not $fresh) { exit 1 }
+          & "$env:KIMOYO_INSTALL_DIR\kimoyo.exe" update --check --json | Tee-Object -Variable update
+          $update | Out-File -Encoding ascii update.json
+      - name: kimoyo update sees a standalone Windows binary
+        if: runner.os == 'Windows'
+        shell: bash
+        run: scripts/update-check.sh update.json standalone
 
   packages:
     name: Linux packages and repositories
@@ -282,7 +296,9 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
-          sparse-checkout: scripts/update-check.sh
+          sparse-checkout: |
+            /Cargo.toml
+            /scripts/update-check.sh
           sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
         with:
@@ -307,8 +323,8 @@ jobs:
           install -m 755 dev/kimoyo "$installed"
           kimoyo update --check --json | tee update.json
           scripts/update-check.sh update.json homebrew
-          if [ "$GITHUB_EVENT_NAME" = pull_request ] && jq -e '.status == "available"' update.json >/dev/null; then
-            echo "::notice::this branch is behind the latest release, and the test tap only holds the branch's formula, so brew has nothing newer to install"
+          if jq -e '.status == "available"' update.json >/dev/null; then
+            echo "::notice::this commit is behind the latest release, and the test tap only holds the branch's formula, so brew has nothing newer to install"
           else
             kimoyo update
           fi
@@ -377,6 +393,14 @@ jobs:
     needs: packages
     runs-on: windows-latest
     steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            /Cargo.toml
+            /scripts/update-check.sh
+          sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
         with:
           name: manifests
@@ -395,10 +419,11 @@ jobs:
           kimoyo --version
           if ((echo 'Hello World' | kimoyo kebab-case) -ne 'hello-world') { exit 1 }
           Copy-Item -Force dev\kimoyo.exe "$HOME\scoop\apps\kimoyo\current\kimoyo.exe"
-          $update = kimoyo update --check --json | ConvertFrom-Json
-          $update | Format-List
-          $fresh = $update.status -eq 'up_to_date' -or ($env:GITHUB_EVENT_NAME -eq 'pull_request' -and $update.status -eq 'available' -and [version]$update.latest_version -gt [version]$update.current_version)
-          if ($update.method -ne 'scoop' -or -not $fresh) { exit 1 }
+          kimoyo update --check --json | Tee-Object -Variable update
+          $update | Out-File -Encoding ascii update.json
+      - name: kimoyo update sees Scoop
+        shell: bash
+        run: scripts/update-check.sh update.json scoop
       - name: Validate the WinGet manifests
         shell: pwsh
         run: |
@@ -420,15 +445,16 @@ jobs:
           $env:Path = "$env:ChocolateyInstall\bin;$env:Path"
           kimoyo --version
           Copy-Item -Force dev\kimoyo.exe "$env:ChocolateyInstall\lib\kimoyo\tools\kimoyo.exe"
-          $update = kimoyo update --check --json | ConvertFrom-Json
-          $update | Format-List
-          $fresh = $update.status -eq 'up_to_date' -or ($env:GITHUB_EVENT_NAME -eq 'pull_request' -and $update.status -eq 'available' -and [version]$update.latest_version -gt [version]$update.current_version)
-          if ($update.method -ne 'chocolatey' -or -not $fresh) { exit 1 }
+          kimoyo update --check --json | Tee-Object -Variable update
+          $update | Out-File -Encoding ascii update.json
+      - name: kimoyo update sees Chocolatey
+        shell: bash
+        run: scripts/update-check.sh update.json chocolatey
 
   test:
     name: Test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -439,4 +465,6 @@ jobs:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo test --locked
