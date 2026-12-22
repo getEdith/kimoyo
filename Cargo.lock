@@ -2993,6 +2993,7 @@ dependencies = [
  "getrandom 0.4.3",
  "gif",
  "glob",
+ "harfrust",
  "hayro",
  "hayro-jpeg2000",
  "heck",

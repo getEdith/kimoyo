@@ -572,8 +572,10 @@ in sRGB-encoded values, as Studio does.
 
 On macOS, text, captions and arrows are drawn by Core Text and Core Graphics,
 the way Studio draws them. Elsewhere Kimoyo draws them with its bundled Geist
-Bold font and its own line drawing, so the shapes are close but not the same
-pixels.
+Bold font and its own line drawing. Text has the size, spacing and line breaks
+Core Text gives that font, so the shapes are close but not the same pixels. If
+a `text` box is too low for even its first line, Studio and macOS draw nothing,
+while Kimoyo elsewhere still draws that line.
 
 ## Not in version 2
 
