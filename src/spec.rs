@@ -375,6 +375,27 @@ impl fmt::Display for Unsupported {
 
 impl std::error::Error for Unsupported {}
 
+#[derive(Debug)]
+pub struct Partial {
+    pub message: String,
+    pub results: Vec<Value>,
+}
+
+impl fmt::Display for Partial {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for Partial {}
+
+pub fn describe_failure(error: &anyhow::Error, mut report: Value) -> Value {
+    if let Some(partial) = error.downcast_ref::<Partial>() {
+        report["results"] = Value::Array(partial.results.clone());
+    }
+    report
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ErrorKind {
     Invalid,

@@ -5,6 +5,7 @@ use crate::spec::{
 use crate::{aliases, examples, params};
 
 mod annotate;
+mod artwork;
 mod assemble;
 mod business;
 mod common;
@@ -16,12 +17,15 @@ mod flow;
 mod font;
 mod forms;
 mod images;
+mod ink;
 mod inspect;
 mod layout;
 mod locate;
 mod navigate;
 mod ops;
+mod readings;
 mod redact;
+mod redact_check;
 pub mod render;
 mod secure;
 mod stamp;
@@ -592,9 +596,9 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "pdf-redact",
             Category::Pdf,
-            "Truly redact a PDF: find words, patterns or areas, burn black boxes into a raster of each affected page so nothing underneath survives, and strip metadata, attachments and matching form fields",
+            "Truly redact a PDF: find words, patterns or areas, burn black boxes into a raster of each affected page so nothing underneath survives, strip metadata, attachments and matching form fields, and check all text in the finished file separately before writing it; pages with pictures or drawn shapes, which can't be searched, are listed in review_pages; the file is only done when `verified` is true, so scripts must check that and not the exit code",
             params![
-                INPUT,
+                files("input", "One or more PDF files; each is reported on its own, and one that fails does not undo the others").pos(),
                 list("terms", "Words or phrases to redact").len(1, 1000).item_len(500).optional(),
                 list("patterns", "Built-in patterns to redact: emails, phones, cards, ssn, ips, urls").len(1, 6).item_len(20).optional(),
                 json_value("areas", "JSON array of rectangles to black out: {page, x, y, width, height} in points from the top-left corner; page may be a list like 1-3 or all").optional(),
@@ -606,6 +610,7 @@ pub fn tools() -> Vec<Tool> {
                 short("color", "Box color as hex, like #000000").len(3, 7).default("#000000"),
                 float("padding", "Extra margin around each match in points", 0.0, 20.0).default("1"),
                 flag("dry_run", "Only report what would be redacted; write nothing"),
+                flag("allow_unverified", "Write the file even if the final check finds a leftover or cannot read part of it; it is reported with verified: false"),
                 PASSWORD,
                 OUT_PDF,
             ],

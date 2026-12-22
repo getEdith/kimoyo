@@ -760,7 +760,8 @@ pub fn main() -> ExitCode {
         Err(error) => {
             let kind = spec::ErrorKind::of(&error);
             if matches.get_flag("json") {
-                drop(print_json(&json!({ "error": format!("{error:#}") })));
+                let report = json!({ "error": format!("{error:#}") });
+                drop(print_json(&spec::describe_failure(&error, report)));
             } else {
                 let mut stderr = io::stderr().lock();
                 drop(writeln!(stderr, "error: {error:#}"));

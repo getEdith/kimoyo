@@ -892,10 +892,8 @@ pub(crate) fn failure_body(error: &anyhow::Error) -> (u16, Value) {
         spec::ErrorKind::Invalid | spec::ErrorKind::Unsupported => 422,
         spec::ErrorKind::Cancelled | spec::ErrorKind::Failed => 500,
     };
-    (
-        status,
-        json!({ "error": format!("{error:#}"), "kind": kind.label() }),
-    )
+    let report = json!({ "error": format!("{error:#}"), "kind": kind.label() });
+    (status, spec::describe_failure(error, report))
 }
 
 pub(crate) fn failure(error: &anyhow::Error) -> Response {

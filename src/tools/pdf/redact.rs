@@ -1,46 +1,90 @@
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::ops::Range;
+use std::path::Path;
 
-use anyhow::{Context, Result, anyhow};
+use anyhow::{Context, Result};
 use hayro::hayro_interpret::util::TransformExt;
-use hayro::hayro_syntax::Pdf;
-use hayro::kurbo::{Affine, Point};
+use hayro::kurbo::{Affine, Point, Rect};
 use image::{DynamicImage, Rgba, RgbaImage};
+use lopdf::content::Content;
 use lopdf::{Dictionary, Document, Object, ObjectId, Stream, StringFormat, dictionary};
-use regex::Regex;
+use regex::{Regex, RegexBuilder};
 use serde_json::{Value, json};
 
 use super::annotate::encode_text;
+use super::artwork::needs_review;
 use super::common::{
-    get_dict, invalid, name_of, open_bytes, page_ids, parse_color, password, pdf_target, round2,
-    selected, to_bytes,
+    get_dict, invalid, name_of, open_bytes, page_ids, parse_color, password, round2, selected,
+    to_bytes,
 };
-use super::draw::{Geometry, Rgb, rect_object};
+use super::draw::{Geometry, Rgb, inherited, rect_object};
 use super::images::embed_pixels;
-use super::locate::{Hit, PageText, Query, bounds, matcher, page_text};
+use super::locate::{PageText, Query, bounds, matcher, page_text};
 use super::ops::{COORD_MAX, Obj, annots, check_point, set_annots, user_rect, visual_rect};
+use super::readings::{Found as Match, Readings, fold};
+use super::redact_check::{
+    Covered, Literal, Term, Wanted, all_layers, check, drawings, drawings_as_pages, drawn_by,
+    follow, is_drawing, stores_any,
+};
 use super::render::{Renderer, open_pdf_bytes};
 use crate::output::{self, Output};
-use crate::spec::Args;
+use crate::spec::{Args, ErrorKind, Partial};
+use crate::tools::dev::web::percent_decode;
 
 pub const PATTERNS: &[&str] = &["emails", "phones", "cards", "ssn", "ips", "urls"];
+const NOTHING_MATCHED: &str = "nothing_matched";
+const LEFT_BEHIND: &str = "left_behind";
 const AREA_KEYS: &[&str] = &["page", "x", "y", "width", "height"];
 
 pub struct Rule {
     pub label: String,
+    name: String,
     pub regex: Regex,
+    folded: Option<Regex>,
+    literal: Option<Literal>,
     min_digits: usize,
+    wraps: bool,
 }
 
 impl Rule {
-    pub fn hits(&self, text: &PageText) -> Vec<Hit> {
-        text.find(&self.regex)
-            .into_iter()
-            .filter(|hit| self.accepts(&hit.text))
+    fn literal(term: String, name: String, case_sensitive: bool, whole_word: bool) -> Result<Self> {
+        let folded = fold(&term);
+        Ok(Self {
+            regex: spelled(&term, case_sensitive, whole_word)?,
+            folded: if folded.trim().is_empty() || folded == term {
+                None
+            } else {
+                Some(spelled(&folded, case_sensitive, whole_word)?)
+            },
+            literal: Some(Literal {
+                text: term.clone(),
+                case_sensitive,
+                whole_word,
+            }),
+            label: term,
+            name,
+            min_digits: 0,
+            wraps: true,
+        })
+    }
+
+    fn spans(&self, text: &str) -> Vec<Range<usize>> {
+        std::iter::once(&self.regex)
+            .chain(&self.folded)
+            .flat_map(|regex| regex.find_iter(text))
+            .filter(|found| !found.as_str().trim().is_empty() && self.accepts(found.as_str()))
+            .map(|found| found.range())
             .collect()
     }
 
     fn accepts(&self, found: &str) -> bool {
         found.chars().filter(char::is_ascii_digit).count() >= self.min_digits
+    }
+
+    fn matches(&self, text: &str) -> bool {
+        !self.spans(text).is_empty()
+            || !self.spans(&fold(text)).is_empty()
+            || (text.contains('%') && !self.spans(&fold(&percent_decoded(text))).is_empty())
     }
 
     fn scrub(&self, text: &str) -> Option<String> {
@@ -58,6 +102,54 @@ impl Rule {
             });
         changed.then(|| result.into_owned())
     }
+
+    fn term(&self) -> Term<'_> {
+        Term {
+            label: &self.name,
+            wanted: match &self.literal {
+                Some(literal) => Wanted::Literal(literal),
+                None => Wanted::Pattern {
+                    regex: &self.regex,
+                    folded: self.folded.as_ref(),
+                    min_digits: self.min_digits,
+                    custom: self.wraps,
+                },
+            },
+        }
+    }
+}
+
+fn percent_decoded(text: &str) -> String {
+    String::from_utf8_lossy(&percent_decode(text, false)).into_owned()
+}
+
+fn spelled(term: &str, case_sensitive: bool, whole_word: bool) -> Result<Regex> {
+    let words: Vec<String> = term
+        .split_whitespace()
+        .map(|word| {
+            let mut pattern = String::new();
+            let mut previous = None;
+            for c in word.chars() {
+                match previous {
+                    None => {}
+                    Some('-' | '\u{2010}') => pattern.push_str(r"\s*"),
+                    Some(_) => pattern.push_str(r"(?:\x{ad}|[-\x{2010}]\s+)?"),
+                }
+                pattern.push_str(&regex::escape(&c.to_string()));
+                previous = Some(c);
+            }
+            pattern
+        })
+        .collect();
+    let mut pattern = words.join(r"(?:[\s+_-]|%20)*");
+    if whole_word {
+        pattern = format!(r"\b(?:{pattern})\b");
+    }
+    RegexBuilder::new(&pattern)
+        .case_insensitive(!case_sensitive)
+        .size_limit(1 << 26)
+        .build()
+        .with_context(|| format!("`{term}` is too long to search for"))
 }
 
 fn pattern(kind: &str) -> Result<(&'static str, usize)> {
@@ -85,20 +177,38 @@ fn pattern(kind: &str) -> Result<(&'static str, usize)> {
 
 pub fn rules(args: &Args) -> Result<Vec<Rule>> {
     let mut rules = Vec::new();
-    for term in args.strings("terms") {
+    for (index, term) in args.strings("terms").into_iter().enumerate() {
+        let name = format!("term {}", index + 1);
         if term.trim().is_empty() {
             return Err(invalid("`terms` items must not be blank"));
         }
+        let (case_sensitive, whole_word) = (args.bool("case_sensitive"), args.bool("whole_word"));
+        if !args.bool("regex") {
+            rules.push(Rule::literal(term, name, case_sensitive, whole_word)?);
+            continue;
+        }
         let query = Query {
             text: &term,
-            regex: args.bool("regex"),
-            case_sensitive: args.bool("case_sensitive"),
-            whole_word: args.bool("whole_word"),
+            regex: true,
+            case_sensitive,
+            whole_word,
         };
+        let common = fold(query.text);
         rules.push(Rule {
             regex: matcher(&query)?,
+            folded: (common != query.text)
+                .then(|| {
+                    matcher(&Query {
+                        text: &common,
+                        ..query
+                    })
+                })
+                .transpose()?,
             label: term,
+            name,
+            literal: None,
             min_digits: 0,
+            wraps: true,
         });
     }
     let mut seen = HashSet::new();
@@ -110,8 +220,12 @@ pub fn rules(args: &Args) -> Result<Vec<Rule>> {
         }
         rules.push(Rule {
             regex: Regex::new(source).context("built-in pattern failed to compile")?,
+            name: format!("the {kind} pattern"),
             label: kind,
+            folded: None,
+            literal: None,
             min_digits,
+            wraps: false,
         });
     }
     Ok(rules)
@@ -160,17 +274,6 @@ fn areas(args: &Args, doc: &Document) -> Result<Vec<Area>> {
     Ok(found)
 }
 
-fn scan_copy(doc: &Document) -> Result<Vec<u8>> {
-    let mut copy = doc.clone();
-    if let Ok(catalog) = copy.catalog_mut() {
-        drop(catalog.remove(b"OCProperties"));
-    }
-    let mut bytes = Vec::new();
-    copy.save_to(&mut bytes)
-        .context("failed to prepare the PDF for scanning")?;
-    Ok(bytes)
-}
-
 struct Found {
     page: u32,
     rule: String,
@@ -182,12 +285,143 @@ fn grow(rect: [f64; 4], by: f64) -> [f64; 4] {
     [rect[0] - by, rect[1] - by, rect[2] + by, rect[3] + by]
 }
 
+#[derive(Debug)]
+struct Refused {
+    status: &'static str,
+    reason: String,
+}
+
+impl std::fmt::Display for Refused {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(&self.reason)
+    }
+}
+
+impl std::error::Error for Refused {}
+
+fn refused(status: &'static str, reason: String) -> anyhow::Error {
+    anyhow::Error::new(Refused { status, reason })
+}
+
 pub fn redact(args: &Args) -> Result<Output> {
-    let input = args.path("input")?;
-    let label = input.display().to_string();
-    let original = std::fs::read(&input).with_context(|| format!("failed to read {label}"))?;
-    let mut doc = open_bytes(&original, password(args), &label)?;
+    let inputs = args.paths("input");
     let rules = rules(args)?;
+    let targets = output::targets(args, &inputs, "redacted", &|_| "pdf".to_owned())?;
+    let mut done = Vec::new();
+    let mut results = Vec::new();
+    let mut lines = Vec::new();
+    let (mut unmatched, mut unchecked, mut broken) = (0usize, 0usize, 0usize);
+    for (input, path) in inputs.iter().zip(&targets) {
+        let label = input.display().to_string();
+        let error = match redact_file(args, input, path, &rules) {
+            Ok(output) => {
+                if inputs.len() == 1 {
+                    return Ok(output);
+                }
+                let mut result = json!({ "input": label, "status": "redacted" });
+                if args.bool("dry_run") {
+                    result["status"] = json!("previewed");
+                } else if output.data["verified"] == false {
+                    result["status"] = json!("unverified");
+                }
+                if let (Some(result), Some(data)) =
+                    (result.as_object_mut(), output.data.as_object())
+                {
+                    result.extend(data.clone());
+                }
+                lines.push(format!("{label}: {}", output.text));
+                results.push(result);
+                done.extend(output.files);
+                continue;
+            }
+            Err(error) => error,
+        };
+        if matches!(ErrorKind::of(&error), ErrorKind::Cancelled) {
+            return Err(error);
+        }
+        let status = error
+            .downcast_ref::<Refused>()
+            .map(|refused| refused.status);
+        if inputs.len() == 1 && status.is_none() {
+            return Err(error);
+        }
+        match status {
+            Some(NOTHING_MATCHED) => unmatched += 1,
+            Some(_) => unchecked += 1,
+            None => broken += 1,
+        }
+        let reason = format!("{error:#}");
+        results.push(json!({
+            "input": label,
+            "status": status.unwrap_or("failed"),
+            "reason": reason,
+        }));
+        lines.push(if inputs.len() == 1 {
+            reason
+        } else {
+            format!("{label}: {reason}")
+        });
+    }
+    let failed = unmatched + unchecked + broken;
+    if failed == 0 {
+        if args.bool("dry_run") {
+            return Ok(Output::with(
+                lines.join("\n"),
+                json!({ "count": inputs.len(), "results": results }),
+            ));
+        }
+        let unfinished = results
+            .iter()
+            .filter(|result| result["verified"] == false)
+            .count();
+        if unfinished > 0 && !rules.is_empty() {
+            lines.insert(
+                0,
+                format!(
+                    "Not finished: {unfinished} of {} files are not verified",
+                    inputs.len()
+                ),
+            );
+        }
+        let mut out = Output::written(
+            &done,
+            json!({ "count": inputs.len(), "verified": unfinished == 0, "results": results }),
+        );
+        out.text = lines.join("\n");
+        return Ok(out);
+    }
+    if inputs.len() > 1 {
+        let counts: Vec<String> = [
+            (unmatched, "nothing matched"),
+            (
+                unchecked,
+                "something was left behind or could not be checked",
+            ),
+            (broken, "could not be processed"),
+        ]
+        .into_iter()
+        .filter(|(count, _)| *count > 0)
+        .map(|(count, what)| format!("{count}: {what}"))
+        .collect();
+        lines.insert(
+            0,
+            format!(
+                "{failed} of {} files were not redacted ({})",
+                inputs.len(),
+                counts.join("; ")
+            ),
+        );
+    }
+    Err(anyhow::Error::new(Partial {
+        message: lines.join("\n"),
+        results,
+    }))
+}
+
+fn redact_file(args: &Args, input: &Path, path: &Path, rules: &[Rule]) -> Result<Output> {
+    let label = input.display().to_string();
+    let original = std::fs::read(input).with_context(|| format!("failed to read {label}"))?;
+    let mut doc = open_bytes(&original, password(args), &label)?;
     let areas = areas(args, &doc)?;
     if rules.is_empty() && areas.is_empty() {
         return Err(invalid(
@@ -200,40 +434,94 @@ pub fn redact(args: &Args) -> Result<Output> {
     let padding = args.f64("padding")?;
     let color = parse_color(args.str("color")?)?;
     let dpi = args.int("dpi")? as f64;
-    let scan = open_pdf_bytes(scan_copy(&doc)?, None, &label)?;
+    let scan = open_pdf_bytes(all_layers(&doc)?, None, &label)?;
     let mut found = Vec::new();
     let mut boxes: BTreeMap<u32, Vec<[f64; 4]>> = BTreeMap::new();
     let mut by_rule: BTreeMap<String, usize> = BTreeMap::new();
-    if !rules.is_empty() {
-        for (index, page) in scan.pages().iter().enumerate() {
-            let number = index as u32 + 1;
-            if !mask.get(index).copied().unwrap_or(false) {
-                continue;
+    let record = |boxes: &mut BTreeMap<u32, Vec<[f64; 4]>>, page: u32, hit: &Match| {
+        let rects = boxes.entry(page).or_default();
+        for quad in &hit.quads {
+            rects.push(grow(bounds(std::slice::from_ref(quad)), padding));
+        }
+        grow(bounds(&hit.quads), padding)
+    };
+    let mut unmeasured: BTreeSet<u32> = BTreeSet::new();
+    let mut previous: Option<PageText> = None;
+    for (index, page) in scan.pages().iter().enumerate() {
+        let number = index as u32 + 1;
+        if rules.is_empty() || !mask.get(index).copied().unwrap_or(false) {
+            previous = None;
+            continue;
+        }
+        let text = page_text(page, true);
+        let readings = Readings::new(&text);
+        for rule in rules {
+            for hit in readings.find(&|text| rule.spans(text), rule.wraps) {
+                *by_rule.entry(rule.label.clone()).or_default() += 1;
+                if hit.unmeasured {
+                    unmeasured.insert(number);
+                }
+                let rect = record(&mut boxes, number, &hit);
+                found.push(Found {
+                    page: number,
+                    rule: rule.label.clone(),
+                    text: hit.text,
+                    rect,
+                });
             }
-            let text = page_text(page, true);
-            for rule in &rules {
-                for hit in rule.hits(&text) {
+        }
+        if let Some(before) = &previous {
+            let before = Readings::new(before);
+            for rule in rules.iter().filter(|rule| rule.wraps) {
+                for (tail, head) in before.find_across(&readings, &|text| rule.spans(text)) {
                     *by_rule.entry(rule.label.clone()).or_default() += 1;
-                    let rects = boxes.entry(number).or_default();
-                    for quad in &hit.quads {
-                        rects.push(grow(bounds(std::slice::from_ref(quad)), padding));
+                    for (number, part) in [(number - 1, &tail), (number, &head)] {
+                        if part.unmeasured {
+                            unmeasured.insert(number);
+                        }
                     }
+                    let rect = record(&mut boxes, number - 1, &tail);
+                    record(&mut boxes, number, &head);
                     found.push(Found {
-                        page: number,
+                        page: number - 1,
                         rule: rule.label.clone(),
-                        text: hit.text.clone(),
-                        rect: grow(hit.bounds(), padding),
+                        text: format!("{} {}", tail.text, head.text),
+                        rect,
                     });
                 }
             }
+        }
+        previous = Some(text);
+    }
+    let mut hidden = 0usize;
+    for (index, id) in ids.iter().enumerate() {
+        let number = index as u32 + 1;
+        let wanted = mask.get(index).copied().unwrap_or(false);
+        if wanted && !boxes.contains_key(&number) && hides_text(&doc, *id, rules) {
+            boxes.insert(number, Vec::new());
+            hidden += 1;
         }
     }
     for area in &areas {
         boxes.entry(area.page).or_default().push(area.rect);
     }
+    let mut shown = Vec::new();
+    for (page, rects) in &boxes {
+        let view = scan
+            .pages()
+            .get(*page as usize - 1)
+            .context("page out of range")?;
+        let transform = view.initial_transform(true).to_kurbo();
+        shown.extend(rects.iter().map(|[x0, y0, x1, y1]| {
+            let area = Rect::new(*x0, *y0, *x1, *y1);
+            (*page, transform.transform_rect_bbox(area))
+        }));
+    }
     let pages: Vec<u32> = boxes.keys().copied().collect();
     if args.bool("dry_run") {
-        return Ok(preview(&doc, &ids, &found, &areas, &pages, &by_rule));
+        let mut out = preview(&doc, &ids, &found, &areas, &pages, &by_rule);
+        out.text.push_str(&unsearched_note(&mask));
+        return Ok(out);
     }
     let pdf = open_pdf_bytes(original, password(args), &label)?;
     let scale = dpi / 72.0;
@@ -265,27 +553,412 @@ pub fn redact(args: &Args) -> Result<Output> {
         let (width, height) = view.render_dimensions();
         replace_page(&mut doc, id, &image, f64::from(width), f64::from(height))?;
     }
+    let stored = stores_any(&doc, &rules.iter().map(Rule::term).collect::<Vec<_>>());
     let mut removed = strip_document(&mut doc, !pages.is_empty());
-    let fields = scrub_forms(&mut doc, &rules, &dropped);
+    let fields = scrub_forms(&mut doc, rules, &dropped);
     removed.insert("form_fields".to_owned(), json!(fields));
-    let scrubbed = scrub_strings(&mut doc, &rules);
+    drop(doc.prune_objects());
+    let scrubbed = scrub_strings(&mut doc, rules);
     removed.insert("strings_scrubbed".to_owned(), json!(scrubbed));
+    hidden += scrub_hidden(&mut doc, rules, &mask, &label)?;
+    removed.insert("hidden_text".to_owned(), json!(hidden));
+    let terms: Vec<Term<'_>> = rules.iter().map(Rule::term).collect();
+    let nothing = found.is_empty() && areas.is_empty();
+    if nothing && !stored && fields == 0 && scrubbed == 0 && hidden == 0 {
+        let unread = scan
+            .pages()
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| mask.get(*index).copied().unwrap_or(false))
+            .filter(|(_, page)| page_text(page, true).text.trim().is_empty())
+            .map(|(index, _)| (index + 1).to_string())
+            .collect::<Vec<_>>();
+        let hint = if unread.is_empty() {
+            String::new()
+        } else {
+            format!(
+                "; no readable text on page {}, which may be a picture, so use `areas` there",
+                unread.join(", ")
+            )
+        };
+        return Err(refused(
+            NOTHING_MATCHED,
+            format!(
+                "nothing was redacted and nothing was written: no match for {}{hint}",
+                rules
+                    .iter()
+                    .map(|rule| rule.name.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+        ));
+    }
+    let not_found: Vec<String> = rules
+        .iter()
+        .filter(|rule| !by_rule.contains_key(&rule.label))
+        .map(|rule| rule.label.clone())
+        .collect();
     let bytes = to_bytes(&mut doc)?;
-    verify(&bytes, &rules, &mask, &label)?;
-    let path = pdf_target(args, &input, "redacted");
-    output::write(&path, &bytes)?;
-    Ok(Output::written(
-        &[path],
+    let problems = check(
+        &bytes,
+        &terms,
+        &mask,
+        &Covered {
+            before: &scan,
+            pages: &pages,
+            boxes: &shown,
+            color,
+            scale,
+        },
+        &label,
+    )?;
+    let review: Vec<u32> = scan
+        .pages()
+        .iter()
+        .zip(1u32..)
+        .filter(|(page, number)| {
+            mask.get(*number as usize - 1) == Some(&true)
+                && (unmeasured.contains(number) || needs_review(page))
+        })
+        .map(|(_, number)| number)
+        .collect();
+    if !problems.is_empty() && !args.bool("allow_unverified") {
+        return Err(refused(
+            LEFT_BEHIND,
+            format!(
+                "something was left behind or could not be checked, so nothing was written: {}; pass `allow_unverified` to write it anyway",
+                listed(&problems)
+            ),
+        ));
+    }
+    output::write(path, &bytes)?;
+    let unfinished = unfinished(&review, &problems, &not_found, &mask);
+    let verified = !rules.is_empty() && unfinished.is_empty();
+    let mut out = Output::written(
+        &[path.to_path_buf()],
         json!({
             "pages_redacted": pages,
             "matches": found.len(),
             "by_rule": by_rule,
+            "not_found": not_found,
             "areas": areas.len(),
             "dpi": dpi,
             "removed": removed,
-            "verified": true,
+            "verified": verified,
+            "problems": problems,
+            "review_pages": review,
         }),
-    ))
+    );
+    let verdict = if rules.is_empty() {
+        areas_note(areas.len(), &problems)
+    } else if verified {
+        "Text check passed.".to_owned()
+    } else {
+        unfinished.join("\n")
+    };
+    out.text = format!("{verdict}\n{}", out.text);
+    if !unmeasured.is_empty() {
+        out.text.push_str(&format!(
+            "\nSome matched letters draw nothing that can be measured, so their boxes use the full line height: page {}.",
+            unmeasured
+                .iter()
+                .map(u32::to_string)
+                .collect::<Vec<_>>()
+                .join(", ")
+        ));
+    }
+    Ok(out)
+}
+
+fn unsearched_note(mask: &[bool]) -> String {
+    let left_out: Vec<usize> = (1..)
+        .zip(mask)
+        .filter(|(_, checked)| !**checked)
+        .map(|(page, _)| page)
+        .collect();
+    let ranges: Vec<String> = left_out
+        .chunk_by(|page, next| page + 1 == *next)
+        .map(|run| match run {
+            [first, .., last] => format!("{first} to {last}"),
+            _ => run.iter().map(usize::to_string).collect(),
+        })
+        .collect();
+    match (left_out.len(), ranges.split_last()) {
+        (0, _) | (_, None) => String::new(),
+        (1, Some((page, _))) => format!("\nPage {page} was not searched."),
+        (_, Some((last, []))) => format!("\nPages {last} were not searched."),
+        (_, Some((last, rest))) => {
+            format!("\nPages {} and {last} were not searched.", rest.join(", "))
+        }
+    }
+}
+
+fn unfinished(
+    review: &[u32],
+    problems: &[String],
+    not_found: &[String],
+    mask: &[bool],
+) -> Vec<String> {
+    let mut notes = Vec::new();
+    if !review.is_empty() {
+        notes.push(review_note(review));
+    }
+    if !problems.is_empty() {
+        let lead = if review.is_empty() {
+            "Not finished: this"
+        } else {
+            "This"
+        };
+        notes.push(format!("{lead} {}", problem_note(problems)));
+    }
+    if !not_found.is_empty() {
+        notes.push(format!(
+            "Not found on any page: {}",
+            quoted(not_found.iter().map(String::as_str))
+        ));
+    }
+    let left_out = unsearched_note(mask);
+    if !left_out.is_empty() {
+        notes.push(left_out.trim_start().to_owned());
+    }
+    notes
+}
+
+fn problem_note(problems: &[String]) -> String {
+    format!(
+        "file may still hold what you meant to remove: {}",
+        listed(problems)
+    )
+}
+
+fn areas_note(areas: usize, problems: &[String]) -> String {
+    let noun = if areas == 1 { "area" } else { "areas" };
+    let done = format!("Covered {areas} {noun}. No words were searched for.");
+    if problems.is_empty() {
+        done
+    } else {
+        format!("Not finished: this {}\n{done}", problem_note(problems))
+    }
+}
+
+fn review_note(pages: &[u32]) -> String {
+    let (pages, they) = match pages {
+        [rest @ .., last] if !rest.is_empty() => {
+            let rest: Vec<String> = rest.iter().map(u32::to_string).collect();
+            (
+                format!("pages {} and {last}", rest.join(", ")),
+                "They contain",
+            )
+        }
+        _ => (
+            format!("page {}", pages.first().copied().unwrap_or_default()),
+            "It contains",
+        ),
+    };
+    format!(
+        "Not finished: look at {pages} yourself. {they} pictures or drawn shapes, which can't be searched and may still show what you searched for."
+    )
+}
+
+fn quoted<'a>(labels: impl Iterator<Item = &'a str>) -> String {
+    labels
+        .map(|label| format!("`{label}`"))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+fn listed(problems: &[String]) -> String {
+    let mut text = problems
+        .iter()
+        .take(5)
+        .cloned()
+        .collect::<Vec<_>>()
+        .join("; ");
+    if problems.len() > 5 {
+        text.push_str(&format!("; and {} more", problems.len() - 5));
+    }
+    text
+}
+
+fn dictionary_texts(object: &Object, out: &mut Vec<String>) {
+    match object {
+        Object::String(bytes, _) => out.push(decode(bytes)),
+        Object::Array(items) => {
+            for item in items {
+                dictionary_texts(item, out);
+            }
+        }
+        Object::Dictionary(dict) => {
+            for (_, value) in dict {
+                dictionary_texts(value, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn tagged_text_matches(stream: &Stream, rules: &[Rule]) -> bool {
+    let Some(content) = stream
+        .decompressed_content()
+        .ok()
+        .and_then(|data| Content::decode(&data).ok())
+    else {
+        return false;
+    };
+    let mut texts = Vec::new();
+    for operand in content.operations.iter().flat_map(|op| &op.operands) {
+        if matches!(operand, Object::Dictionary(_)) {
+            dictionary_texts(operand, &mut texts);
+        }
+    }
+    texts.iter().any(|text| matches_any(rules, text))
+}
+
+fn hides_text(doc: &Document, page: ObjectId, rules: &[Rule]) -> bool {
+    if rules.is_empty() {
+        return false;
+    }
+    let mut direct = HashSet::new();
+    if let Some(contents) = inherited(doc, page, b"Contents") {
+        follow(doc, &contents, &mut direct);
+    }
+    let mut reached = HashSet::new();
+    if let Some(resources) = inherited(doc, page, b"Resources") {
+        follow(doc, &resources, &mut reached);
+    }
+    reached.retain(
+        |id| matches!(doc.get_object(*id), Ok(Object::Stream(stream)) if is_drawing(stream)),
+    );
+    direct.union(&reached).any(|id| {
+        matches!(doc.get_object(*id), Ok(Object::Stream(stream)) if tagged_text_matches(stream, rules))
+    })
+}
+
+fn scrub_hidden(doc: &mut Document, rules: &[Rule], mask: &[bool], label: &str) -> Result<usize> {
+    if rules.is_empty() {
+        return Ok(0);
+    }
+    let mut count = scrub_text_streams(doc, rules) + scrub_destinations(doc, rules);
+    let outside = drawn_by(doc, |index| !mask.get(index).copied().unwrap_or(false));
+    let stored: Vec<ObjectId> = drawings(doc)
+        .into_iter()
+        .filter(|id| !outside.contains(id))
+        .collect();
+    if stored.is_empty() {
+        return Ok(count);
+    }
+    let pdf = open_pdf_bytes(drawings_as_pages(doc, &stored)?, None, label)?;
+    for (id, page) in stored.iter().zip(pdf.pages().iter()) {
+        let text = page_text(page, true);
+        let readings = Readings::new(&text);
+        let drawn = rules.iter().any(|rule| {
+            !readings
+                .find(&|text| rule.spans(text), rule.wraps)
+                .is_empty()
+        });
+        if let Ok(Object::Stream(stream)) = doc.get_object_mut(*id)
+            && (drawn || tagged_text_matches(stream, rules))
+        {
+            stream.set_plain_content(Vec::new());
+            count += 1;
+        }
+    }
+    Ok(count)
+}
+
+fn scrub_text_streams(doc: &mut Document, rules: &[Rule]) -> usize {
+    let mut ids = HashSet::new();
+    let mut waiting: Vec<&Object> = doc.objects.values().collect();
+    while let Some(object) = waiting.pop() {
+        let dict = match object {
+            Object::Array(items) => {
+                waiting.extend(items);
+                continue;
+            }
+            Object::Dictionary(dict) => dict,
+            Object::Stream(stream) => &stream.dict,
+            _ => continue,
+        };
+        for (key, value) in dict {
+            match value {
+                Object::Reference(id)
+                    if matches!(key.as_slice(), b"JS" | b"RC" | b"RV" | b"V" | b"DV") =>
+                {
+                    ids.insert(*id);
+                }
+                other => waiting.push(other),
+            }
+        }
+    }
+    let mut count = 0;
+    for id in ids {
+        let Ok(Object::Stream(stream)) = doc.get_object_mut(id) else {
+            continue;
+        };
+        let clean = match stream.decompressed_content() {
+            Ok(data) => scrubbed(&decode(&data), rules).map(|text| encode_text(&text)),
+            Err(_) => Some(Vec::new()),
+        };
+        if let Some(clean) = clean {
+            stream.set_plain_content(clean);
+            count += 1;
+        }
+    }
+    count
+}
+
+fn drop_named_targets(object: &mut Object, rules: &[Rule], count: &mut usize) {
+    let dict = match object {
+        Object::Array(items) => {
+            for item in items {
+                drop_named_targets(item, rules, count);
+            }
+            return;
+        }
+        Object::Dictionary(dict) => dict,
+        Object::Stream(stream) => &mut stream.dict,
+        _ => return,
+    };
+    for key in [&b"D"[..], b"Dest"] {
+        let named =
+            matches!(dict.get(key), Ok(Object::Name(name)) if matches_any(rules, &decode(name)));
+        if named {
+            drop(dict.remove(key));
+            *count += 1;
+        }
+    }
+    for (_, value) in dict.iter_mut() {
+        drop_named_targets(value, rules, count);
+    }
+}
+
+fn scrub_destinations(doc: &mut Document, rules: &[Rule]) -> usize {
+    let mut count = 0;
+    let named = doc
+        .catalog()
+        .ok()
+        .and_then(|catalog| catalog.get(b"Dests").ok())
+        .and_then(|dests| get_dict(doc, dests))
+        .cloned();
+    if let Some(mut named) = named {
+        let private: Vec<Vec<u8>> = named
+            .iter()
+            .map(|(key, _)| key.clone())
+            .filter(|key| matches_any(rules, &decode(key)))
+            .collect();
+        for key in &private {
+            drop(named.remove(key));
+            count += 1;
+        }
+        if let Ok(catalog) = doc.catalog_mut() {
+            catalog.set("Dests", Object::Dictionary(named));
+        }
+        drop(doc.prune_objects());
+    }
+    for object in doc.objects.values_mut() {
+        drop_named_targets(object, rules, &mut count);
+    }
+    count
 }
 
 fn preview(
@@ -508,11 +1181,27 @@ fn decode(bytes: &[u8]) -> String {
 }
 
 fn matches_any(rules: &[Rule], text: &str) -> bool {
-    rules.iter().any(|rule| {
-        rule.regex
-            .find_iter(text)
-            .any(|found| rule.accepts(found.as_str()))
-    })
+    rules.iter().any(|rule| rule.matches(text))
+}
+
+fn scrubbed(text: &str, rules: &[Rule]) -> Option<String> {
+    let mut current = text.to_owned();
+    for _ in 0..16 {
+        let mut changed = false;
+        for rule in rules {
+            if let Some(next) = rule.scrub(&current) {
+                current = next;
+                changed = true;
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+    if matches_any(rules, &current) {
+        current.clear();
+    }
+    (current != text).then_some(current)
 }
 
 fn field_matches(doc: &Document, dict: &Dictionary, rules: &[Rule]) -> bool {
@@ -520,6 +1209,15 @@ fn field_matches(doc: &Document, dict: &Dictionary, rules: &[Rule]) -> bool {
     for key in [&b"V"[..], b"DV", b"T", b"TU", b"TM", b"Opt", b"RV"] {
         if let Ok(value) = dict.get(key) {
             collect_strings(doc, value, &mut texts, 0);
+        }
+    }
+    if let Ok(looks) = dict.get(b"AP")
+        && let Some(looks) = get_dict(doc, looks)
+    {
+        for (_, look) in looks {
+            if let Object::Dictionary(states) = super::common::resolve(doc, look) {
+                texts.extend(states.iter().map(|(state, _)| decode(state)));
+            }
         }
     }
     texts.iter().any(|text| matches_any(rules, text))
@@ -530,7 +1228,7 @@ fn collect_strings(doc: &Document, value: &Object, out: &mut Vec<String>, depth:
         return;
     }
     match super::common::resolve(doc, value) {
-        Object::String(bytes, _) => out.push(decode(bytes)),
+        Object::String(bytes, _) | Object::Name(bytes) => out.push(decode(bytes)),
         Object::Array(items) => {
             for item in items {
                 collect_strings(doc, item, out, depth + 1);
@@ -674,22 +1372,8 @@ fn scrub_object(object: &mut Object, rules: &[Rule], count: &mut usize, depth: u
     }
     match object {
         Object::String(bytes, format) => {
-            let text = decode(bytes);
-            let mut current = text.clone();
-            for _ in 0..16 {
-                let mut changed = false;
-                for rule in rules {
-                    if let Some(next) = rule.scrub(&current) {
-                        current = next;
-                        changed = true;
-                    }
-                }
-                if !changed {
-                    break;
-                }
-            }
-            if current != text {
-                *bytes = encode_text(&current);
+            if let Some(clean) = scrubbed(&decode(bytes), rules) {
+                *bytes = encode_text(&clean);
                 *format = StringFormat::Hexadecimal;
                 *count += 1;
             }
@@ -724,60 +1408,8 @@ fn scrub_strings(doc: &mut Document, rules: &[Rule]) -> usize {
     count
 }
 
-fn leftover_strings(object: &Object, rules: &[Rule], depth: usize) -> bool {
-    if depth > 64 {
-        return false;
-    }
-    match object {
-        Object::String(bytes, _) => matches_any(rules, &decode(bytes)),
-        Object::Array(items) => items
-            .iter()
-            .any(|item| leftover_strings(item, rules, depth + 1)),
-        Object::Dictionary(dict) => dict
-            .iter()
-            .any(|(_, value)| leftover_strings(value, rules, depth + 1)),
-        Object::Stream(stream) => stream
-            .dict
-            .iter()
-            .any(|(_, value)| leftover_strings(value, rules, depth + 1)),
-        _ => false,
-    }
-}
-
-fn verify(bytes: &[u8], rules: &[Rule], mask: &[bool], label: &str) -> Result<()> {
-    if rules.is_empty() {
-        return Ok(());
-    }
-    let doc = Document::load_mem(bytes).context("the redacted PDF could not be read back")?;
-    if doc
-        .objects
-        .values()
-        .any(|object| leftover_strings(object, rules, 0))
-    {
-        return Err(anyhow!(
-            "redaction check failed: a matched term is still stored in {label}; nothing was written"
-        ));
-    }
-    let pdf: Pdf = open_pdf_bytes(scan_copy(&doc)?, None, label)?;
-    for (index, page) in pdf.pages().iter().enumerate() {
-        if !mask.get(index).copied().unwrap_or(false) {
-            continue;
-        }
-        let text = page_text(page, true);
-        if rules.iter().any(|rule| !rule.hits(&text).is_empty()) {
-            return Err(anyhow!(
-                "redaction check failed: page {} still has matching text; nothing was written",
-                index + 1
-            ));
-        }
-    }
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
-
     use serde_json::{Map, json};
 
     use super::*;
@@ -894,8 +1526,12 @@ mod tests {
         let (source, digits) = pattern("phones").unwrap();
         let rule = Rule {
             label: "phones".to_owned(),
+            name: "the phones pattern".to_owned(),
             regex: Regex::new(source).unwrap(),
+            folded: None,
+            literal: None,
             min_digits: digits,
+            wraps: false,
         };
         for (text, expected) in [
             ("call +91 98765 43215 now", "+91 98765 43215"),
@@ -907,6 +1543,16 @@ mod tests {
             assert!(rule.accepts(found));
         }
         assert_eq!(rule.scrub("room 12 34"), None);
+    }
+
+    #[test]
+    fn names_the_pages_that_were_left_out() {
+        let note =
+            |checked: &str| unsearched_note(&checked.chars().map(|c| c == 'x').collect::<Vec<_>>());
+        assert_eq!(note("xxx"), "");
+        assert_eq!(note("x-x"), "\nPage 2 was not searched.");
+        assert_eq!(note("xxx------"), "\nPages 4 to 9 were not searched.");
+        assert_eq!(note("-x--x-"), "\nPages 1, 3 to 4 and 6 were not searched.");
     }
 
     #[test]
