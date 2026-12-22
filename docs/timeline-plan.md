@@ -122,6 +122,7 @@ Sound clips play on top of the clips' own sound and are mixed to 48 kHz stereo.
 | `video` | `.mp4` or `.mov` with AAC sound | `codec` is h264, hevc or prores (hevc and prores through VideoToolbox on macOS), `speed` picks the encoder effort or `hardware`, `quality` the picture quality, `bitrate` the AAC bitrate, `start_frame`/`end_frame` a range |
 | `frames` | `frame-NNNNNN.png` in the `output` folder | `frames` lists the frame numbers |
 | `audio` | `.wav` (24-bit) or `.m4a` (AAC) | `start_frame`/`end_frame` a range |
+| `gif` | `.gif` | `gif_fps` pictures per second (default 15), `max_width` shrinks a wider canvas to that width (0 keeps it), `play_once` stops after one pass instead of looping |
 
 Colour follows Apple's ITU-R 709 convention on every platform, so a plan
 renders the same pixels as a Core Image export of the same edit: video is read
@@ -147,6 +148,17 @@ encodes use as many segments as the cores and a quarter of the memory allow.
 The sound is mixed while the picture encodes. The result reports the frame
 count, the exact frame rate, the duration, the codec, the encoder, the segment
 count and the output's sha256.
+
+GIF mode follows Studio's GIF export. Picture i shows the timeline at
+i / `gif_fps` seconds, there are ceil(duration x `gif_fps`) pictures, each
+shown for 1 / `gif_fps` seconds, and the GIF loops forever unless `play_once`
+is set. A canvas wider than `max_width` is shrunk to that width with a
+Catmull-Rom filter, its height rounded to keep the shape. On macOS the pictures
+go to ImageIO tagged with the timeline's colour space, as Studio's export
+hands them over, so the palette, dithering and colour conversion are Apple's.
+Elsewhere the pictures are converted to sRGB and quantised with NeuQuant, with
+16 of the 256 colours kept for the areas it serves worst, so small patches keep
+their colour. The result stays close to the macOS GIF but is not the same bytes.
 
 ## Transitions (plan version 2)
 
@@ -576,7 +588,3 @@ Bold font and its own line drawing. Text has the size, spacing and line breaks
 Core Text gives that font, so the shapes are close but not the same pixels. If
 a `text` box is too low for even its first line, Studio and macOS draw nothing,
 while Kimoyo elsewhere still draws that line.
-
-## Not in version 2
-
-GIF output. It arrives as new fields, so older plans keep rendering the same way.

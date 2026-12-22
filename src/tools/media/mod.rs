@@ -56,6 +56,9 @@ mod format_tests;
 mod frame_encoder;
 mod frames;
 mod generate;
+#[cfg(target_os = "macos")]
+mod gif_image_io;
+mod gif_writer;
 mod grade;
 #[cfg(test)]
 mod grading_parity_tests;
@@ -147,6 +150,7 @@ mod theora_tests;
 #[cfg(target_os = "macos")]
 mod time_pitch;
 mod timeline;
+mod timeline_gif;
 #[cfg(test)]
 mod timeline_layers_tests;
 mod tonemap;

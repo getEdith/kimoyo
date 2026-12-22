@@ -287,6 +287,7 @@ objc2-core-graphics = { version = "0.3", default-features = false, features = [
   "CGColor",
   "CGColorSpace",
   "CGContext",
+  "CGDataProvider",
   "CGFont",
   "CGGradient",
   "CGImage",
@@ -327,6 +328,12 @@ objc2-foundation = { version = "0.3", default-features = false, features = [
   "NSString",
   "NSURL",
   "NSValue",
+] }
+objc2-image-io = { version = "0.3", default-features = false, features = [
+  "std",
+  "CGImageDestination",
+  "CGImageProperties",
+  "objc2-core-graphics",
 ] }
 objc2-audio-toolbox = { version = "0.3", default-features = false, features = [
   "std",
