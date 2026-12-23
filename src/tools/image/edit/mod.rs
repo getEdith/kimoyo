@@ -104,7 +104,7 @@ impl Prepared {
         let cropped = geometry::crop(&oriented, plan.crop)
             .ok_or_else(|| invalid("plan `crop` is empty: it leaves no pixels of the image"))?;
         let mut pixels = adjust::Pixels::from_image(&cropped);
-        adjust::adjust(&mut pixels, &plan.adjust, plan.preset, plan.preset_strength);
+        adjust::adjust(&mut pixels, &plan.adjust, plan.preset, plan.preset_strength)?;
         let mut adjusted = pixels.to_image();
         for layer in plan.layers.iter().filter(|layer| layer.is_redaction()) {
             if let Content::Redact {

@@ -83,11 +83,11 @@ fn sample(image: &RgbaImage, x: f64, y: f64) -> [f32; 4] {
             f32::from(raw[index + 3]),
         ]
     };
-    let (ix, iy) = (x0 as i64, y0 as i64);
-    let a = at(ix, iy);
-    let b = at(ix + 1, iy);
-    let c = at(ix, iy + 1);
-    let d = at(ix + 1, iy + 1);
+    let (column, row) = (x0 as i64, y0 as i64);
+    let a = at(column, row);
+    let b = at(column + 1, row);
+    let c = at(column, row + 1);
+    let d = at(column + 1, row + 1);
     let mut out = [0.0; 4];
     for k in 0..4 {
         let top = a[k] + (b[k] - a[k]) * tx;
@@ -108,29 +108,40 @@ pub fn straighten(image: &RgbaImage, degrees: f64) -> RgbaImage {
     let (sin, cos) = (-degrees.to_radians()).sin_cos();
     let mut out = RgbaImage::new(out_w as u32, out_h as u32);
     let width = out.width() as usize;
-    for (index, pixel) in out.pixels_mut().enumerate() {
-        let i = (index % width) as f64;
-        let j = (index / width) as f64;
-        let px = min_x + i + 0.5 - cx;
-        let py = min_y + j + 0.5 - cy;
-        let sx = cx + px * cos - py * sin;
-        let sy = cy + px * sin + py * cos;
-        let value = sample(image, sx, sy);
-        let alpha = value[3];
-        let un = |v: f32| {
-            if alpha <= 0.0 {
-                0
-            } else {
-                (v / alpha * 255.0).round().clamp(0.0, 255.0) as u8
-            }
-        };
-        pixel.0 = [
-            un(value[0]),
-            un(value[1]),
-            un(value[2]),
-            alpha.round().clamp(0.0, 255.0) as u8,
-        ];
-    }
+    let rows = (out.height() as usize)
+        .div_ceil(crate::cpu::threads())
+        .max(1);
+    let buffer: &mut [u8] = &mut out;
+    std::thread::scope(|scope| {
+        for (part, chunk) in buffer.chunks_mut(rows * width * 4).enumerate() {
+            scope.spawn(move || {
+                for (offset, pixel) in chunk.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+                    let index = part * rows * width + offset;
+                    let i = (index % width) as f64;
+                    let j = (index / width) as f64;
+                    let px = min_x + i + 0.5 - cx;
+                    let py = min_y + j + 0.5 - cy;
+                    let sx = cx + px * cos - py * sin;
+                    let sy = cy + px * sin + py * cos;
+                    let value = sample(image, sx, sy);
+                    let alpha = value[3];
+                    let un = |v: f32| {
+                        if alpha <= 0.0 {
+                            0
+                        } else {
+                            (v / alpha * 255.0).round().clamp(0.0, 255.0) as u8
+                        }
+                    };
+                    pixel.copy_from_slice(&[
+                        un(value[0]),
+                        un(value[1]),
+                        un(value[2]),
+                        alpha.round().clamp(0.0, 255.0) as u8,
+                    ]);
+                }
+            });
+        }
+    });
     out
 }
 

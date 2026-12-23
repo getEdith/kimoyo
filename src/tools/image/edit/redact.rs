@@ -95,12 +95,12 @@ fn bilinear(image: &RgbaImage, x: f64, y: f64) -> [f32; 4] {
     let at = |px: i64, py: i64| {
         premultiplied(*image.get_pixel(px.clamp(0, w - 1) as u32, py.clamp(0, h - 1) as u32))
     };
-    let (ix, iy) = (x0 as i64, y0 as i64);
+    let (column, row) = (x0 as i64, y0 as i64);
     let (a, b, c, d) = (
-        at(ix, iy),
-        at(ix + 1, iy),
-        at(ix, iy + 1),
-        at(ix + 1, iy + 1),
+        at(column, row),
+        at(column + 1, row),
+        at(column, row + 1),
+        at(column + 1, row + 1),
     );
     let mut out = [0.0; 4];
     for k in 0..4 {

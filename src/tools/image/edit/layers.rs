@@ -120,9 +120,7 @@ pub fn draw_layers(canvas: &mut Pixmap, layers: &[(usize, &Layer)], assets: &Ass
         if alpha <= 0.0 {
             continue;
         }
-        let needs_group =
-            alpha < 0.999 || matches!(&layer.content, Content::Text(style) if style.shadow);
-        if needs_group {
+        if alpha < 0.999 {
             let mut group = Pixmap::new(canvas.width(), canvas.height())
                 .context("not enough memory to draw a layer")?;
             draw_content(&mut group, *index, layer, assets);

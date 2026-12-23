@@ -1,3 +1,4 @@
+use anyhow::Result;
 use image::RgbaImage;
 
 use super::blur;
@@ -50,8 +51,7 @@ impl Pixels {
 }
 
 pub fn parallel(data: &mut [[f32; 4]], f: impl Fn(usize, &mut [f32; 4]) + Sync) {
-    let threads = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
-    let chunk = data.len().div_ceil(threads.max(1)).max(4096);
+    let chunk = data.len().div_ceil(crate::cpu::threads()).max(4096);
     std::thread::scope(|scope| {
         for (part, pixels) in data.chunks_mut(chunk).enumerate() {
             let f = &f;
@@ -78,16 +78,18 @@ fn color_controls(rgb: [f32; 3], saturation: f32, brightness: f32, contrast: f32
     })
 }
 
-pub fn temperature(rgb: [f32; 3], warmth: f32, tint: f32) -> [f32; 3] {
+pub fn temperature(pixels: &mut Pixels, warmth: f32, tint: f32) {
     let matrix = presets::temperature_matrix(warmth, tint);
-    [
-        matrix[0] * rgb[0] + matrix[1] * rgb[1] + matrix[2] * rgb[2],
-        matrix[3] * rgb[0] + matrix[4] * rgb[1] + matrix[5] * rgb[2],
-        matrix[6] * rgb[0] + matrix[7] * rgb[1] + matrix[8] * rgb[2],
-    ]
+    pixels.map(|rgb| {
+        [
+            matrix[0] * rgb[0] + matrix[1] * rgb[1] + matrix[2] * rgb[2],
+            matrix[3] * rgb[0] + matrix[4] * rgb[1] + matrix[5] * rgb[2],
+            matrix[6] * rgb[0] + matrix[7] * rgb[1] + matrix[8] * rgb[2],
+        ]
+    });
 }
 
-fn sharpen(pixels: &mut Pixels, sharpness: f32, sigma: f32) {
+fn sharpen(pixels: &mut Pixels, sharpness: f32, sigma: f32) -> Result<()> {
     let (width, height) = (pixels.width, pixels.height);
     let pad = (sigma * 3.0).ceil() as usize;
     let planes: Vec<Vec<f32>> = (0..4)
@@ -99,22 +101,10 @@ fn sharpen(pixels: &mut Pixels, sharpness: f32, sigma: f32) {
                 .collect()
         })
         .collect();
-    let blurred: Vec<(Vec<f32>, usize)> = std::thread::scope(|scope| {
-        let handles: Vec<_> = planes
-            .iter()
-            .map(|plane| {
-                scope.spawn(move || {
-                    let (soft, padded_width, _) =
-                        blur::gaussian_padded(plane, width, height, sigma, pad);
-                    (soft, padded_width)
-                })
-            })
-            .collect();
-        handles
-            .into_iter()
-            .map(|handle| handle.join().unwrap_or_default())
-            .collect()
-    });
+    let blurred = crate::tools::image::parallel(&planes, |plane| {
+        let (soft, padded_width, _) = blur::gaussian_padded(plane, width, height, sigma, pad);
+        Ok((soft, padded_width))
+    })?;
     parallel(&mut pixels.data, |index, pixel| {
         let (x, y) = (index % width, index / width);
         let mut sharp = [0.0; 4];
@@ -136,6 +126,7 @@ fn sharpen(pixels: &mut Pixels, sharpness: f32, sigma: f32) {
             };
         }
     });
+    Ok(())
 }
 
 const VIGNETTE_POWER: f32 = 1.55;
@@ -169,7 +160,7 @@ fn grain(pixels: &mut Pixels, amount: f32) {
     });
 }
 
-pub fn adjust(pixels: &mut Pixels, adjust: &Adjust, preset: Preset, strength: f64) {
+pub fn adjust(pixels: &mut Pixels, adjust: &Adjust, preset: Preset, strength: f64) -> Result<()> {
     let a = adjust;
     if a.exposure.abs() > 0.001 {
         let gain = (a.exposure as f32 * 2.0).exp2();
@@ -183,16 +174,20 @@ pub fn adjust(pixels: &mut Pixels, adjust: &Adjust, preset: Preset, strength: f6
     }
     if a.vibrance.abs() > 0.001 {
         let amount = a.vibrance as f32;
-        pixels.map(|rgb| presets::vibrance(rgb, amount));
+        if let Some(vibrance) = presets::vibrance(amount) {
+            pixels.map(vibrance);
+        }
     }
     if a.warmth.abs() > 0.001 || a.tint.abs() > 0.001 {
         let (warmth, tint) = (a.warmth as f32, a.tint as f32);
-        pixels.map(|rgb| temperature(rgb, warmth, tint));
+        temperature(pixels, warmth, tint);
     }
     if a.highlights < -0.001 || a.shadows.abs() > 0.001 {
         let highlight = 1.0 + (a.highlights.min(0.0) as f32) * 0.8;
         let shadow = a.shadows as f32;
-        pixels.map(|rgb| presets::highlight_shadow(rgb, highlight, shadow));
+        if let Some(adjust) = presets::highlight_shadow(highlight, shadow) {
+            pixels.map(adjust);
+        }
     }
     if a.highlights > 0.001 {
         if let Some(curve) = presets::tone_curve(a.highlights as f32) {
@@ -200,7 +195,7 @@ pub fn adjust(pixels: &mut Pixels, adjust: &Adjust, preset: Preset, strength: f6
         }
     }
     if a.sharpness > 0.001 {
-        sharpen(pixels, a.sharpness as f32 * 1.2, 1.6);
+        sharpen(pixels, a.sharpness as f32 * 1.2, 1.6)?;
     }
     presets::apply(pixels, preset, strength as f32);
     if a.vignette > 0.001 {
@@ -209,4 +204,5 @@ pub fn adjust(pixels: &mut Pixels, adjust: &Adjust, preset: Preset, strength: f6
     if a.grain > 0.001 {
         grain(pixels, a.grain as f32);
     }
+    Ok(())
 }

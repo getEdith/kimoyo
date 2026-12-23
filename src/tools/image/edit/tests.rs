@@ -472,4 +472,3 @@ fn image_edit_keeps_animations() {
     let output = run("image-edit", json!({"input": input.display().to_string(), "plan": "{\"version\":1}", "output": still.display().to_string()})).unwrap();
     assert!(output.data.get("warnings").is_some());
 }
-

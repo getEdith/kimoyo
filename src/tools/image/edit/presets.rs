@@ -2,6 +2,7 @@ use std::io::Read as _;
 use std::sync::OnceLock;
 
 use super::adjust::{Pixels, temperature, vignette};
+
 use super::plan::Preset;
 
 const LUTS: &[u8] = include_bytes!("../../../../assets/image-edit/photo-effects.lut.z");
@@ -242,43 +243,51 @@ fn scaled(rgb: [f32; 3], f: impl Fn([f32; 3]) -> [f32; 3]) -> [f32; 3] {
     f(rgb.map(|value| value / top)).map(|value| value * top)
 }
 
-pub fn vibrance(rgb: [f32; 3], amount: f32) -> [f32; 3] {
-    scaled(rgb, |rgb| vibrance_in_range(rgb, amount))
-}
-
-fn vibrance_in_range(rgb: [f32; 3], amount: f32) -> [f32; 3] {
-    let Some(cubes) = tables().map(|tables| &tables.vibrance) else {
-        return rgb;
-    };
+pub fn vibrance(amount: f32) -> Option<impl Fn([f32; 3]) -> [f32; 3] + Sync> {
+    let cubes = &tables()?.vibrance;
     if cubes.len() < 2 {
-        return rgb;
+        return None;
     }
     let (index, t) = bracket(amount, cubes.len(), -1.0, 1.0);
-    lerp3(cubes[index].sample(rgb), cubes[index + 1].sample(rgb), t)
+    let (low, high) = (&cubes[index], &cubes[index + 1]);
+    Some(move |rgb: [f32; 3]| scaled(rgb, |rgb| lerp3(low.sample(rgb), high.sample(rgb), t)))
 }
 
-pub fn highlight_shadow(rgb: [f32; 3], highlight: f32, shadow: f32) -> [f32; 3] {
-    let clamped = rgb.map(|value| value.clamp(0.0, 1.0));
-    let adjusted = highlight_shadow_in_range(clamped, highlight, shadow);
-    [0, 1, 2].map(|k| adjusted[k] + rgb[k] - clamped[k])
-}
-
-fn highlight_shadow_in_range(rgb: [f32; 3], highlight: f32, shadow: f32) -> [f32; 3] {
-    let Some(tables) = tables() else {
-        return rgb;
-    };
+pub fn highlight_shadow(
+    highlight: f32,
+    shadow: f32,
+) -> Option<impl Fn([f32; 3]) -> [f32; 3] + Sync> {
+    let tables = tables()?;
     let (rows, columns) = (tables.highlight_steps, tables.shadow_steps);
     if rows != HIGHLIGHTS.len() || columns < 2 || tables.highlight_shadow.len() < rows * columns {
-        return rgb;
+        return None;
     }
     let row = usize::from(highlight > HIGHLIGHTS[1]);
     let t_row =
         ((highlight - HIGHLIGHTS[row]) / (HIGHLIGHTS[row + 1] - HIGHLIGHTS[row])).clamp(0.0, 1.0);
     let (column, t_column) = bracket(shadow, columns, -1.0, 1.0);
-    let at = |r: usize, c: usize| tables.highlight_shadow[r * columns + c].sample(rgb);
-    let low = lerp3(at(row, column), at(row, column + 1), t_column);
-    let high = lerp3(at(row + 1, column), at(row + 1, column + 1), t_column);
-    lerp3(low, high, t_row)
+    let cube = |r: usize, c: usize| &tables.highlight_shadow[r * columns + c];
+    let corners = [
+        cube(row, column),
+        cube(row, column + 1),
+        cube(row + 1, column),
+        cube(row + 1, column + 1),
+    ];
+    Some(move |rgb: [f32; 3]| {
+        let clamped = rgb.map(|value| value.clamp(0.0, 1.0));
+        let low = lerp3(
+            corners[0].sample(clamped),
+            corners[1].sample(clamped),
+            t_column,
+        );
+        let high = lerp3(
+            corners[2].sample(clamped),
+            corners[3].sample(clamped),
+            t_column,
+        );
+        let adjusted = lerp3(low, high, t_row);
+        [0, 1, 2].map(|k| adjusted[k] + rgb[k] - clamped[k])
+    })
 }
 
 pub fn temperature_matrix(warmth: f32, tint: f32) -> [f32; 9] {
@@ -335,8 +344,8 @@ pub fn apply(pixels: &mut Pixels, preset: Preset, strength: f32) {
     };
     match preset {
         Preset::None => return,
-        Preset::Warm => pixels_map(pixels, |rgb| temperature(rgb, 0.6, 0.1)),
-        Preset::Cool => pixels_map(pixels, |rgb| temperature(rgb, -0.6, -0.05)),
+        Preset::Warm => temperature(pixels, 0.6, 0.1),
+        Preset::Cool => temperature(pixels, -0.6, -0.05),
         other => {
             if let Some(lut) = look(other) {
                 pixels_map(pixels, |rgb| lut.sample(rgb));
