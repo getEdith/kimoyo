@@ -243,7 +243,7 @@ fn stripes_left(position: (u32, u32), overlay: Option<&dyn Overlay>, zoom: Optio
         alpha: 1.0,
         effects: None,
         through: None,
-        level: 0,
+        reductions: std::rc::Rc::default(),
         display_p3: false,
     }];
     let transition = zoom.map(|scale| Zoom(STRIPED, scale));

@@ -1,4 +1,3 @@
-use std::borrow::Cow;
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, sync_channel};
@@ -12,7 +11,8 @@ use super::common::invalid;
 use super::cursor_layer::{FloatRect, Scene, sprite_level};
 use super::h264::{Clip, Frames, Picture};
 use super::linear::{
-    Encoding, FrameTime, Layer, LinearCanvas, Output, Region, Texture, code_value, gaussian_alpha,
+    Encoding, FrameTime, Layer, LinearCanvas, Output, Reduced, Region, Texture, code_value,
+    gaussian_alpha,
 };
 use super::zoom::Lens;
 
@@ -383,40 +383,30 @@ fn generator_texture(picture: &Picture, rgb: impl Fn([f32; 3]) -> [f32; 3]) -> R
     Texture::from_rgba8_premultiplied(width, height, &bytes, Encoding::Output)
 }
 
-struct Shot<'a> {
-    texture: Cow<'a, Texture>,
-    step: f64,
-    output: Option<Output>,
+enum Shot<'a> {
+    Whole(&'a Texture, Output),
+    Reduced(Reduced),
 }
 
 impl<'a> Shot<'a> {
     fn new(texture: &'a Texture, output: Output, scale: f64) -> Self {
         let level = sprite_level(scale);
         if level == 0 {
-            return Self {
-                texture: Cow::Borrowed(texture),
-                step: 1.0,
-                output: Some(output),
-            };
+            return Self::Whole(texture, output);
         }
-        let mut reduced = texture
+        let half = texture
             .halved()
             .linearized(&|texel| linear_texel(texel, output));
-        for _ in 1..level {
-            reduced = reduced.halved();
-        }
-        Self {
-            texture: Cow::Owned(reduced),
-            step: f64::from(1u32 << level),
-            output: None,
-        }
+        Self::Reduced(Reduced::new(half, level))
     }
 
     fn at(&self, u: f64, v: f64) -> [f32; 4] {
-        let (u, v) = (u / self.step - 0.5, v / self.step - 0.5);
-        let texel = self.texture.sample(u as f32, v as f32);
-        self.output
-            .map_or(texel, |output| linear_texel(texel, output))
+        match self {
+            Self::Whole(texture, output) => {
+                linear_texel(texture.sample((u - 0.5) as f32, (v - 0.5) as f32), *output)
+            }
+            Self::Reduced(reduced) => reduced.at(u, v),
+        }
     }
 }
 

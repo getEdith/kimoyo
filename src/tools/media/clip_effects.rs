@@ -4,8 +4,8 @@ use serde::Deserialize;
 use super::backdrop_layer::{self, Frame};
 use super::common::invalid;
 use super::linear::{
-    Affine, LinearCanvas, Output, Planes, linear_to_srgb, linear_to_video_gamma, srgb_to_linear,
-    video_gamma_to_linear,
+    Affine, LinearCanvas, Output, Planes, Reductions, linear_to_srgb, linear_to_video_gamma,
+    srgb_to_linear, video_gamma_to_linear,
 };
 use super::timeline::{Rect, Scaling};
 use super::transition_layer::blur;
@@ -563,7 +563,7 @@ pub(super) fn zoomed_placement(
 
 pub(super) fn paint_clip(
     canvas: &mut LinearCanvas,
-    picture: &impl Planes,
+    (picture, reductions): (&impl Planes, &Reductions),
     effects: &Effects,
     place: Place,
     view: Option<Affine>,
@@ -571,7 +571,7 @@ pub(super) fn paint_clip(
 ) -> Result<()> {
     let size = (canvas.width, canvas.height);
     if let Some(background) = effects.background {
-        paint_background(canvas, picture, effects, background, view)?;
+        paint_background(canvas, (picture, reductions), effects, background, view)?;
     }
     let (width, height) = picture.size();
     let picture_size = (width as f64, height as f64);
@@ -580,12 +580,15 @@ pub(super) fn paint_clip(
     let graded = |rgb: [f32; 3]| grade.map_or(rgb, |grade| grade.apply(rgb));
     if let Some(to_source) = forward.inverse() {
         let to_source = view.map_or(to_source, |view| then(view, to_source));
+        let reduced = reductions.drawn_at(forward.scale(), canvas, picture);
+        let mapped = canvas
+            .mapped(picture, to_source, source, place.opacity, &graded)
+            .with_reduced(reduced);
         if let Some(frame) = effects.frame {
-            let mapped = canvas.mapped(picture, to_source, source, place.opacity, &graded);
             let size = (source.2, source.3);
             backdrop_layer::paint_framed(canvas, &mapped, forward, size, frame, view)?;
         } else {
-            canvas.paint_mapped(picture, to_source, source, place.opacity, &graded);
+            canvas.paint_mapped(&mapped);
         }
     }
     if effects.grade.mode == GradeMode::Ffmpeg709 {
@@ -596,7 +599,7 @@ pub(super) fn paint_clip(
 
 fn paint_background(
     canvas: &mut LinearCanvas,
-    picture: &impl Planes,
+    (picture, reductions): (&impl Planes, &Reductions),
     effects: &Effects,
     background: Background,
     view: Option<Affine>,
@@ -616,10 +619,14 @@ fn paint_background(
     };
     let to_source = view.map_or(to_source, |view| then(view, to_source));
     let grade = effects.grade.native();
-    let whole = (0.0, 0.0, source.0, source.1);
+    let reduced = reductions.drawn_at(forward.scale(), canvas, picture);
     let graded = |rgb: [f32; 3]| grade.map_or(rgb, |grade| grade.apply(rgb));
     if background.blur <= 0.0 {
-        canvas.paint_mapped(picture, to_source, whole, 1.0, &graded);
+        let whole = (0.0, 0.0, source.0, source.1);
+        let mapped = canvas
+            .mapped(picture, to_source, whole, 1.0, &graded)
+            .with_reduced(reduced);
+        canvas.paint_mapped(&mapped);
         return Ok(());
     }
     let corners = [
@@ -647,7 +654,7 @@ fn paint_background(
         ..Affine::IDENTITY
     };
     let mut layer = LinearCanvas::blank(right - left, bottom - top, Output::Rec709);
-    layer.sample_mapped(picture, then(shift, to_source), &|rgb| {
+    layer.sample_mapped(picture, reduced, then(shift, to_source), &|rgb| {
         graded(rgb).map(|value| linear_to_srgb(value.clamp(0.0, 1.0)))
     });
     blur(&mut layer, background.blur)?;

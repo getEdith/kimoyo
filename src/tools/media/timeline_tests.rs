@@ -1011,7 +1011,7 @@ fn painted(picture: &Frame, at: (i64, i64), alpha: f32) -> super::Painted<'_> {
         effects: None,
         display_p3: false,
         through: None,
-        level: 0,
+        reductions: std::rc::Rc::default(),
     }
 }
 
@@ -1146,6 +1146,85 @@ fn a_zoom_magnifies_a_picture_clip_about_its_focus() {
     assert_eq!(pixel(0, 40), [255; 3]);
     assert_eq!(pixel(30, 5), [255; 3]);
     assert_eq!(pixel(30, 60), [255; 3]);
+}
+
+fn drawn_card(clip: Value, zooms: Value, picture: &image::RgbImage) -> image::RgbImage {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("card.png");
+    picture.save(&path).unwrap();
+    let mut clip = clip;
+    clip["source"] = json!("card");
+    clip["start"] = json!(0);
+    clip["end"] = json!(60);
+    let mut args = card_with_zooms(2, zooms);
+    args["plan"]["sources"] = json!([{ "id": "card", "path": path, "kind": "image" }]);
+    args["plan"]["clips"] = json!([clip]);
+    args["frames"] = json!(["30"]);
+    args["output"] = json!(dir.path());
+    ok("timeline-render", args);
+    image::open(dir.path().join("frame-000030.png"))
+        .unwrap()
+        .to_rgb8()
+}
+
+const HALF_LIGHT: u8 = 179;
+
+fn striped(x: u32) -> image::Rgb<u8> {
+    image::Rgb(if x % 4 < 2 { [0; 3] } else { [255; 3] })
+}
+
+fn half_light(pixel: image::Rgb<u8>) -> bool {
+    pixel.0.iter().all(|code| code.abs_diff(HALF_LIGHT) <= 1)
+}
+
+#[test]
+fn a_shrunk_clip_mixes_its_half_size_copy_in_linear_light_inside_its_rect() {
+    let picture = image::RgbImage::from_fn(96, 32, |x, _| match x {
+        32..64 => striped(x),
+        _ => image::Rgb([255, 0, 0]),
+    });
+    let rect = json!({ "x": 8, "y": 8, "width": 8, "height": 8 });
+    let crop = json!({ "x": 1.0 / 3.0, "y": 0, "width": 1.0 / 3.0, "height": 1 });
+    let filled = json!({ "rect": rect, "fit": "fill" });
+    let cropped = json!({ "rect": rect, "crop": crop });
+    let keyed = json!({ "rect": rect, "crop": crop, "keyframes": [{ "time": 0, "scale": 1 }] });
+    for clip in [filled, cropped, keyed] {
+        let frame = drawn_card(clip.clone(), json!([]), &picture);
+        let outside = *frame.get_pixel(0, 0);
+        for (x, y, pixel) in frame.enumerate_pixels() {
+            if (8..16).contains(&x) && (8..16).contains(&y) {
+                assert!(half_light(*pixel), "{clip} ({x}, {y}) {pixel:?}");
+            } else {
+                assert_eq!(*pixel, outside, "{clip} ({x}, {y})");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_zoom_past_the_switch_reads_the_full_size_picture() {
+    let picture = image::RgbImage::from_fn(256, 144, |x, _| striped(x));
+    let zoom = |scale: f64| json!([{ "start": 0, "end": 60, "scale": scale }]);
+    let small = drawn_card(json!({}), zoom(1.0), &picture);
+    assert!(small.pixels().all(|pixel| half_light(*pixel)));
+    let large = drawn_card(json!({}), zoom(4.0), &picture);
+    assert!(large.pixels().all(|pixel| !half_light(*pixel)));
+}
+
+#[test]
+fn a_shrunk_clip_background_is_drawn_from_its_half_size_copy() {
+    let picture = image::RgbImage::from_fn(256, 144, |x, _| striped(x));
+    let clip = json!({
+        "rect": { "x": 0, "y": 0, "width": 16, "height": 16 },
+        "background": { "fit": "fill", "blur": 0 }
+    });
+    let frame = drawn_card(clip, json!([]), &picture);
+    let shown = frame
+        .enumerate_pixels()
+        .filter(|(x, y, _)| *x >= 16 && *y >= 16);
+    for (x, y, pixel) in shown {
+        assert!(half_light(*pixel), "({x}, {y}) {pixel:?}");
+    }
 }
 
 #[test]
