@@ -157,7 +157,7 @@ fn the_gradient_runs_from_the_top_left_to_the_bottom_right() {
             shadow: 0.0,
         },
     };
-    let canvas = render(&backdrop, (64, 36)).unwrap();
+    let canvas = render(&backdrop, (64, 36), Space::Srgb).unwrap();
     let first = canvas.pixel(0, 0);
     let last = canvas.pixel(63, 35);
     assert!((first[0] - 0.2).abs() < 0.01 && (first[2] - 0.8).abs() < 0.02);
@@ -179,7 +179,7 @@ fn blur_keeps_a_flat_colour_flat() {
             shadow: 0.0,
         },
     };
-    let canvas = render(&backdrop, (48, 32)).unwrap();
+    let canvas = render(&backdrop, (48, 32), Space::Srgb).unwrap();
     for (x, y) in [(0, 0), (47, 31), (20, 10)] {
         assert!(close(canvas.pixel(x, y), [0.25, 0.5, 0.75]), "{x},{y}");
         assert!((canvas.pixel(x, y)[3] - 1.0).abs() < 1e-4);
@@ -203,7 +203,7 @@ fn a_wallpaper_fills_the_canvas_centred() {
             shadow: 0.0,
         },
     };
-    let canvas = render(&backdrop, (40, 10)).unwrap();
+    let canvas = render(&backdrop, (40, 10), Space::Srgb).unwrap();
     let left = canvas.pixel(9, 5);
     let right = canvas.pixel(30, 5);
     assert!(left[0] > 0.9 && left[2] < 0.1, "{left:?}");
@@ -224,7 +224,10 @@ fn a_missing_wallpaper_is_a_clear_error() {
             shadow: 0.0,
         },
     };
-    let message = format!("{:#}", render(&backdrop, (16, 16)).unwrap_err());
+    let message = format!(
+        "{:#}",
+        render(&backdrop, (16, 16), Space::Srgb).unwrap_err()
+    );
     assert!(
         message.contains("cannot read the backdrop wallpaper"),
         "{message}"

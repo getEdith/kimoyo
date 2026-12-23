@@ -114,6 +114,8 @@ mod peaks_tests;
 #[cfg(test)]
 mod phone_tests;
 mod picture_format;
+#[cfg(test)]
+mod picture_profile_tests;
 mod planar;
 #[cfg(unix)]
 pub(crate) mod preview;
@@ -194,6 +196,7 @@ mod zoom_parity_tests;
 mod zoom_tests;
 
 use crate::registry::Tool;
+pub use linear::video_gamma_to_linear;
 
 #[cfg(test)]
 pub(crate) use h264_tests::fixture as h264_fixture;

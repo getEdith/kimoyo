@@ -130,7 +130,13 @@ pub fn decode_any(bytes: &[u8], label: &str) -> Result<DynamicImage> {
         )));
     };
     crate::tools::image::decoder_for(Cursor::new(bytes), format)
-        .and_then(|decoder| crate::tools::image::profile::read_named(decoder, label))
+        .and_then(|decoder| {
+            crate::tools::image::profile::read_named(
+                decoder,
+                label,
+                crate::tools::image::profile::Space::Srgb,
+            )
+        })
         .map_err(|error| unsupported(format!("{label} is not a supported image: {error}")))
 }
 

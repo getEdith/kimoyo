@@ -162,6 +162,7 @@ fn annotation_layers_match_studio_goldens() {
             goldens.size,
             RATE,
             LENGTH + 1,
+            crate::tools::image::profile::Space::Srgb,
         )
         .unwrap();
         let drawn: Vec<&dyn Layer> = drawn.iter().map(AsRef::as_ref).collect();

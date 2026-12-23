@@ -393,6 +393,7 @@ pub struct Texture {
     pub width: usize,
     pub height: usize,
     pub encoding: Encoding,
+    display_p3: bool,
     texels: Vec<[f32; 4]>,
 }
 
@@ -427,6 +428,7 @@ impl Texture {
             width,
             height,
             encoding,
+            display_p3: false,
             texels,
         })
     }
@@ -441,8 +443,15 @@ impl Texture {
             width,
             height,
             encoding,
+            display_p3: false,
             texels,
         }
+    }
+
+    #[must_use]
+    pub const fn in_display_p3(mut self, display_p3: bool) -> Self {
+        self.display_p3 = display_p3;
+        self
     }
 
     pub fn from_picture(picture: &Picture) -> Self {
@@ -457,6 +466,7 @@ impl Texture {
             width: picture.width,
             height: picture.height,
             encoding: Encoding::Output,
+            display_p3: false,
             texels,
         }
     }
@@ -671,6 +681,10 @@ const FROM_DISPLAY_P3: [[f32; 3]; 3] = [
     [-0.019_637_515, -0.078_636_01, 1.098_273_6],
 ];
 
+pub fn linear_from_display_p3(linear: [f32; 3]) -> [f32; 3] {
+    FROM_DISPLAY_P3.map(|row| row[0] * linear[0] + row[1] * linear[1] + row[2] * linear[2])
+}
+
 struct Decode {
     curve: &'static Curve,
     from_display_p3: bool,
@@ -682,7 +696,7 @@ impl Decode {
         if !self.from_display_p3 {
             return linear;
         }
-        FROM_DISPLAY_P3.map(|row| row[0] * linear[0] + row[1] * linear[1] + row[2] * linear[2])
+        linear_from_display_p3(linear)
     }
 }
 
@@ -736,6 +750,10 @@ impl LinearCanvas {
                 .div_ceil(2)
                 .min(picture.height.div_ceil(2));
         self.encode_pairs(picture, columns, pairs);
+    }
+
+    pub const fn pictures(&self) -> Output {
+        self.pictures
     }
 
     pub fn set_pictures(&mut self, pictures: Output) {
@@ -1018,6 +1036,11 @@ impl LinearCanvas {
                     continue;
                 }
                 let mut linear = linearize(output, sample, texture.encoding);
+                if texture.display_p3 && output == Output::Rec709 {
+                    let [red, green, blue] =
+                        linear_from_display_p3([linear[0], linear[1], linear[2]]);
+                    linear = [red, green, blue, linear[3]];
+                }
                 for channel in &mut linear {
                     *channel *= weight;
                 }

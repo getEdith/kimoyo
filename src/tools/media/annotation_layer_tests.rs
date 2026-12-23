@@ -276,7 +276,7 @@ fn the_layer_draws_only_while_shown() {
         {"start": 2, "end": 4, "position": {"x": 50, "y": 50}, "size": {"width": 50, "height": 50}, "blur": {"amount": 2}},
         {"start": 3, "end": 5, "position": {"x": 50, "y": 50}, "size": {"width": 50, "height": 50}, "blur": {"mode": "mosaic", "amount": 4}}
     ]);
-    let layer = layer(&annotations, &[], (32, 32), (30, 1), 10)
+    let layer = layer(&annotations, &[], (32, 32), (30, 1), 10, Space::Srgb)
         .unwrap()
         .unwrap();
     let time = |frame: u64| FrameTime {

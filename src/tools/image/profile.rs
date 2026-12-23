@@ -4,9 +4,11 @@ use std::sync::{Arc, Mutex, PoisonError};
 use image::{DynamicImage, ImageDecoder, ImageResult, RgbaImage};
 use moxcms::{
     CicpColorPrimaries, CicpProfile, CmsError, ColorProfile, DataColorSpace, Layout,
-    MatrixCoefficients, RenderingIntent, TransferCharacteristics, TransformExecutor,
+    MatrixCoefficients, RenderingIntent, ToneReprCurve, TransferCharacteristics, TransformExecutor,
     TransformOptions,
 };
+
+use crate::tools::media::video_gamma_to_linear;
 
 type Transform<T> = Arc<dyn TransformExecutor<T> + Send + Sync>;
 type Built<T> = Result<Transform<T>, CmsError>;
@@ -40,17 +42,41 @@ fn is_hdr(profile: &ColorProfile) -> bool {
         .is_some_and(|cicp| high_dynamic_range(cicp.transfer_characteristics))
 }
 
-fn target(space: DataColorSpace) -> ColorProfile {
-    let srgb = ColorProfile::new_srgb();
-    if space != DataColorSpace::Gray {
-        return srgb;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Space {
+    Srgb,
+    DisplayP3,
+    Video,
+}
+
+const VIDEO_STEPS: u16 = 4096;
+
+fn target(space: Space, kind: DataColorSpace) -> ColorProfile {
+    let mut color = match space {
+        Space::Srgb | Space::Video => ColorProfile::new_srgb(),
+        Space::DisplayP3 => ColorProfile::new_display_p3(),
+    };
+    if space == Space::Video {
+        let curve = Some(ToneReprCurve::Lut(
+            (0..VIDEO_STEPS)
+                .map(|step| f32::from(step) / f32::from(VIDEO_STEPS - 1))
+                .map(|value| (video_gamma_to_linear(value) * 65_535.0).round() as u16)
+                .collect(),
+        ));
+        color.red_trc.clone_from(&curve);
+        color.green_trc.clone_from(&curve);
+        color.blue_trc = curve;
+        color.cicp = None;
+    }
+    if kind != DataColorSpace::Gray {
+        return color;
     }
     let mut gray = ColorProfile::new_gray_with_gamma(2.2);
-    gray.gray_trc = srgb.red_trc;
+    gray.gray_trc = color.red_trc;
     gray
 }
 
-fn matches_srgb(profile: &ColorProfile) -> Result<bool, CmsError> {
+fn unchanged(profile: &ColorProfile, target: &ColorProfile) -> Result<bool, CmsError> {
     let (layout, samples): (Layout, Vec<u8>) = if profile.color_space == DataColorSpace::Gray {
         (Layout::Gray, (0..=u8::MAX).collect())
     } else {
@@ -68,7 +94,7 @@ fn matches_srgb(profile: &ColorProfile) -> Result<bool, CmsError> {
     };
     let mut seen = vec![0; samples.len()];
     profile
-        .create_transform_8bit(layout, &target(profile.color_space), layout, options())?
+        .create_transform_8bit(layout, target, layout, options())?
         .transform(&samples, &mut seen)?;
     Ok(samples
         .iter()
@@ -76,15 +102,23 @@ fn matches_srgb(profile: &ColorProfile) -> Result<bool, CmsError> {
         .all(|(before, after)| before.abs_diff(*after) <= 1))
 }
 
-fn other_than_srgb(icc: &[u8], color: bool) -> Option<ColorProfile> {
+fn usable(icc: &[u8], color: bool) -> Option<ColorProfile> {
     let profile = ColorProfile::new_from_slice(icc).ok()?;
-    let space = if color {
+    (profile.color_space == kind(color) && !is_hdr(&profile)).then_some(profile)
+}
+
+const fn kind(color: bool) -> DataColorSpace {
+    if color {
         DataColorSpace::Rgb
     } else {
         DataColorSpace::Gray
-    };
-    let usable = profile.color_space == space && !is_hdr(&profile);
-    (usable && !matches_srgb(&profile).ok()?).then_some(profile)
+    }
+}
+
+fn other_than_srgb(icc: &[u8], color: bool) -> Option<ColorProfile> {
+    let profile = usable(icc, color)?;
+    let srgb = target(Space::Srgb, profile.color_space);
+    (!unchanged(&profile, &srgb).ok()?).then_some(profile)
 }
 
 pub fn differs_from_srgb(icc: &[u8], color: bool) -> bool {
@@ -125,10 +159,18 @@ fn apply_float(samples: &mut [f32], row: usize, build: impl FnOnce() -> Built<u1
 }
 
 pub fn to_srgb(image: &mut DynamicImage, icc: &[u8]) {
-    let Some(profile) = other_than_srgb(icc, image.color().has_color()) else {
+    convert(image, Some(icc), Space::Srgb);
+}
+
+pub fn convert(image: &mut DynamicImage, icc: Option<&[u8]>, space: Space) {
+    let color = image.color().has_color();
+    let profile = icc
+        .and_then(|icc| usable(icc, color))
+        .unwrap_or_else(|| target(Space::Srgb, kind(color)));
+    let target = target(space, profile.color_space);
+    if unchanged(&profile, &target).unwrap_or(true) {
         return;
-    };
-    let target = target(profile.color_space);
+    }
     let row = image.width() as usize * usize::from(image.color().channel_count());
     let eight = |layout| profile.create_transform_8bit(layout, &target, layout, options());
     let sixteen = |layout| profile.create_transform_16bit(layout, &target, layout, options());
@@ -147,16 +189,24 @@ pub fn to_srgb(image: &mut DynamicImage, icc: &[u8]) {
     }
 }
 
-pub fn read(mut decoder: impl ImageDecoder) -> ImageResult<DynamicImage> {
+pub fn read(decoder: impl ImageDecoder) -> ImageResult<DynamicImage> {
+    read_in(decoder, Space::Srgb)
+}
+
+fn read_in(mut decoder: impl ImageDecoder, space: Space) -> ImageResult<DynamicImage> {
     let icc = decoder.icc_profile().ok().flatten();
     let mut image = DynamicImage::from_decoder(decoder)?;
-    if let Some(icc) = icc {
-        to_srgb(&mut image, &icc);
+    if icc.is_some() || space != Space::Srgb {
+        convert(&mut image, icc.as_deref(), space);
     }
     Ok(image)
 }
 
-pub fn read_named(mut decoder: impl ImageDecoder, name: &str) -> ImageResult<DynamicImage> {
+pub fn read_named(
+    mut decoder: impl ImageDecoder,
+    name: &str,
+    space: Space,
+) -> ImageResult<DynamicImage> {
     let hdr = decoder
         .icc_profile()
         .ok()
@@ -168,7 +218,7 @@ pub fn read_named(mut decoder: impl ImageDecoder, name: &str) -> ImageResult<Dyn
             "{name} is an HDR picture (HLG or PQ); its brightness and colors are not converted, so the result can look flat or pale"
         ));
     }
-    read(decoder)
+    read_in(decoder, space)
 }
 
 pub type Notes = Arc<Mutex<Vec<String>>>;
@@ -212,7 +262,7 @@ impl FrameColors {
     pub fn new(icc: Option<Vec<u8>>) -> Option<Self> {
         let icc = icc?;
         if let Some(profile) = other_than_srgb(&icc, true) {
-            let target = target(profile.color_space);
+            let target = target(Space::Srgb, profile.color_space);
             return profile
                 .create_transform_8bit(Layout::Rgba, &target, Layout::Rgba, options())
                 .ok()
@@ -224,7 +274,7 @@ impl FrameColors {
         profile
             .create_transform_8bit(
                 Layout::Gray,
-                &target(profile.color_space),
+                &target(Space::Srgb, profile.color_space),
                 Layout::Gray,
                 options(),
             )

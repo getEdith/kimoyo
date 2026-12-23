@@ -103,6 +103,17 @@ pub fn heic<'a, R: BufRead + Seek>(reader: R) -> ImageResult<Box<dyn ImageDecode
     Ok(Decoded::boxed(heif_image(decoded)?))
 }
 
+pub fn heic_display_p3(bytes: &[u8]) -> ImageResult<DynamicImage> {
+    let info = heifer::read_info(bytes).map_err(|error| failed("HEIC", error))?;
+    check_size(u64::from(info.width), u64::from(info.height), 8)?;
+    let options = heifer::Options::new()
+        .with_max_pixels(MAX_DECODE_BYTES / 8)
+        .with_fallback_to_coded_color(true);
+    let decoded = heifer::decode_display_p3_with_options(bytes, &options)
+        .map_err(|error| failed("HEIC", error))?;
+    heif_image(decoded)
+}
+
 fn heif_image(decoded: heifer::Image) -> ImageResult<DynamicImage> {
     let (width, height, alpha) = (decoded.width, decoded.height, decoded.has_alpha);
     let max = u32::from(decoded.max_value()).max(1);

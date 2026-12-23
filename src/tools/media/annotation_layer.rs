@@ -14,6 +14,7 @@ use super::linear::{
     Affine, Encoding, FrameTime, Layer, LinearCanvas, Region, linear_to_srgb, srgb_to_linear,
 };
 use super::transition_layer::{blur_kernel, blur_kernel_reaching};
+use crate::tools::image::profile::Space;
 
 const CACHED: usize = 8;
 const BLUR_MAX: f64 = 1000.0;
@@ -340,6 +341,7 @@ pub struct AnnotationLayer {
     size: (usize, usize),
     rate: (u32, u32),
     items: Vec<Item>,
+    pictures: Space,
     cache: Mutex<Vec<(Key, Arc<Prepared>)>>,
 }
 
@@ -676,6 +678,7 @@ pub fn layer(
     size: (usize, usize),
     rate: (u32, u32),
     length: u64,
+    pictures: Space,
 ) -> Result<Option<Box<dyn Layer>>> {
     let items = items(plan, images, length)?;
     Ok((!items.is_empty()).then(|| {
@@ -683,6 +686,7 @@ pub fn layer(
             size,
             rate,
             items,
+            pictures,
             cache: Mutex::new(Vec::new()),
         }) as Box<dyn Layer>
     }))
@@ -1188,7 +1192,7 @@ impl AnnotationLayer {
                     },
                     || {
                         let picture =
-                            crate::tools::image::load_as_stored(path).map_err(|error| {
+                            crate::tools::image::load_in(path, self.pictures).map_err(|error| {
                                 anyhow!("cannot read the picture {}: {error}", path.display())
                             })?;
                         let encoding = if picture.color().has_alpha() {
@@ -1197,12 +1201,15 @@ impl AnnotationLayer {
                             Encoding::OpaqueSrgb
                         };
                         let image = picture.to_rgba8();
-                        Ok(Prepared::Texture(super::linear::Texture::from_texels(
-                            image.width() as usize,
-                            image.height() as usize,
-                            premultiplied(&image),
-                            encoding,
-                        )))
+                        Ok(Prepared::Texture(
+                            super::linear::Texture::from_texels(
+                                image.width() as usize,
+                                image.height() as usize,
+                                premultiplied(&image),
+                                encoding,
+                            )
+                            .in_display_p3(self.pictures == Space::DisplayP3),
+                        ))
                     },
                 )?;
                 if let Prepared::Texture(texture) = &*prepared {
