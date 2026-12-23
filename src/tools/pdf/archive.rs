@@ -263,7 +263,11 @@ fn letters(page: &Page<'_>) -> usize {
 #[cfg(target_os = "macos")]
 fn embed_fonts(doc: &mut Document, original: &Pdf, label: &str) -> Result<()> {
     let wanted = pages_missing_fonts(doc);
-    let bytes = super::quartz::embed_fonts(&to_bytes(&mut doc.clone())?)?;
+    let mut unturned = doc.clone();
+    for page in page_ids(doc) {
+        unturned.get_dictionary_mut(page)?.set("Rotate", 0);
+    }
+    let bytes = super::quartz::embed_fonts(&to_bytes(&mut unturned)?)?;
     let redrawn = open_pdf_bytes(bytes.clone(), None, label)?;
     let mut source = open_bytes(&bytes, None, label)?;
     source.renumber_objects_with(doc.max_id + 1);
