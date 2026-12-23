@@ -443,7 +443,7 @@ fn selected(tool: &Tool) -> bool {
 }
 
 const fn runnable(tool: &Tool) -> bool {
-    !tool.terminal && !tool.device && !tool.network
+    !tool.terminal && !tool.device && !tool.network && (!tool.macos || cfg!(target_os = "macos"))
 }
 
 fn chosen() -> impl Iterator<Item = &'static Tool> {

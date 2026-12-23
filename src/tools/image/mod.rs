@@ -3,6 +3,8 @@ use crate::spec::{Param, file, files};
 
 mod animate;
 mod animation;
+#[cfg(target_os = "macos")]
+mod apple_vision;
 mod avif;
 mod avif_color;
 mod avif_meta;
@@ -23,6 +25,7 @@ mod psd;
 pub(crate) mod text_draw;
 pub(crate) mod typeset;
 mod vector;
+pub(crate) mod vision;
 
 #[cfg(test)]
 mod avif_color_tests;
@@ -36,6 +39,8 @@ pub mod profile_tests;
 mod property_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod vision_tests;
 
 pub use common::{
     Encoding, Format, READABLE, decoder_for, encode, load, load_in, parallel, parse_color,
@@ -58,5 +63,6 @@ pub fn tools() -> Vec<Tool> {
     tools.extend(keying::tools());
     tools.extend(vector::tools());
     tools.extend(edit::tools());
+    tools.extend(vision::tools());
     tools
 }

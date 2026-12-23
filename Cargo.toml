@@ -339,6 +339,7 @@ objc2-foundation = { version = "0.3", default-features = false, features = [
   "NSData",
   "NSDictionary",
   "NSError",
+  "NSIndexSet",
   "NSNull",
   "NSObject",
   "NSString",
@@ -350,6 +351,24 @@ objc2-image-io = { version = "0.3", default-features = false, features = [
   "CGImageDestination",
   "CGImageProperties",
   "objc2-core-graphics",
+] }
+objc2-vision = { version = "0.3", default-features = false, features = [
+  "std",
+  "VNDetectFaceRectanglesRequest",
+  "VNGenerateForegroundInstanceMaskRequest",
+  "VNObservation",
+  "VNRecognizeTextRequest",
+  "VNRequest",
+  "VNRequestHandler",
+  "VNTypes",
+  "objc2-core-foundation",
+  "objc2-core-ml",
+  "objc2-core-video",
+] }
+objc2-core-ml = { version = "0.3", default-features = false, features = [
+  "std",
+  "MLComputeDeviceProtocol",
+  "MLCPUComputeDevice",
 ] }
 objc2-audio-toolbox = { version = "0.3", default-features = false, features = [
   "std",
