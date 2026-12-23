@@ -5,8 +5,10 @@ use lopdf::{Dictionary, Document, Object, ObjectId};
 use regex::RegexBuilder;
 use serde_json::{Value, json};
 
-use super::common::{get_dict, invalid, open, resolve, text_of};
+use super::common::{get_dict, invalid, open, parse_pages, resolve, text_of};
 use super::extract::document_lines;
+use super::locate::{Box2, page_text, union};
+use super::render::open_pdf;
 use crate::output::Output;
 use crate::spec::Args;
 
@@ -433,5 +435,91 @@ pub fn bookmarks(args: &Args) -> Result<Output> {
     Ok(Output::with(
         text,
         json!({ "count": marks.len(), "bookmarks": items }),
+    ))
+}
+
+fn rounded(rect: Box2) -> Value {
+    json!(rect.map(|value| (value * 100.0).round() / 100.0))
+}
+
+pub fn text_layout(args: &Args) -> Result<Output> {
+    let input = args.path("input")?;
+    let pdf = open_pdf(&input, args.opt_str("password"))?;
+    let pages = pdf.pages();
+    let selection = parse_pages(args.str("pages")?, pages.len() as u32)?;
+    let characters = args.bool("chars");
+    let mut report = Vec::new();
+    let mut word_count = 0usize;
+    for number in selection {
+        let Some(page) = pages.get(number as usize - 1) else {
+            continue;
+        };
+        let text = page_text(page, args.bool("annotations"));
+        let (width, height) = text.size();
+        let rotation = match page.rotation() {
+            hayro::hayro_syntax::page::Rotation::None => 0,
+            hayro::hayro_syntax::page::Rotation::Horizontal => 90,
+            hayro::hayro_syntax::page::Rotation::Flipped => 180,
+            hayro::hayro_syntax::page::Rotation::FlippedHorizontal => 270,
+        };
+        let fonts = text.fonts();
+        let lines: Vec<Value> = text
+            .layout()
+            .into_iter()
+            .map(|line| {
+                let boxes: Vec<Box2> = line.words.iter().map(|word| union(&word.chars)).collect();
+                let words: Vec<Value> = line
+                    .words
+                    .iter()
+                    .zip(&boxes)
+                    .map(|(word, bounds)| {
+                        word_count += 1;
+                        let style = word.font.and_then(|index| fonts.get(index));
+                        let mut item = json!({
+                            "text": word.text,
+                            "box": rounded(*bounds),
+                            "size": (word.size * 100.0).round() / 100.0,
+                            "font": style.map_or("", |style| style.name.as_str()),
+                            "bold": style.is_some_and(|style| style.bold),
+                            "italic": style.is_some_and(|style| style.italic),
+                        });
+                        if characters {
+                            item["chars"] =
+                                Value::Array(word.chars.iter().map(|c| rounded(*c)).collect());
+                        }
+                        item
+                    })
+                    .collect();
+                let text = line
+                    .words
+                    .iter()
+                    .map(|word| word.text.as_str())
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                json!({
+                    "text": text,
+                    "box": rounded(union(&boxes)),
+                    "angle": line.angle,
+                    "words": words,
+                })
+            })
+            .collect();
+        report.push(json!({
+            "page": number,
+            "width": (width * 100.0).round() / 100.0,
+            "height": (height * 100.0).round() / 100.0,
+            "rotation": rotation,
+            "lines": lines,
+        }));
+    }
+    let summary = format!(
+        "{word_count} word{} on {} page{}; boxes are in points from the top-left corner of each page as displayed",
+        if word_count == 1 { "" } else { "s" },
+        report.len(),
+        if report.len() == 1 { "" } else { "s" },
+    );
+    Ok(Output::with(
+        summary,
+        json!({ "words": word_count, "pages": report }),
     ))
 }

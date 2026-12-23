@@ -1133,6 +1133,28 @@ pub fn tools() -> Vec<Tool> {
             alias("search-pdf", "Search a PDF for words"),
         ]),
         Tool::new(
+            "pdf-text-layout",
+            Category::Pdf,
+            "Every line, word and character on each page with its box, font size, font name, bold and italic, in points from the top-left corner of the page as displayed",
+            params![
+                INPUT,
+                PAGES_ALL,
+                flag("chars", "Also give a box for every character of each word"),
+                flag("annotations", "Include text drawn by annotations and form fields"),
+                PASSWORD,
+                out("Save the layout to this .json file"),
+            ],
+            navigate::text_layout,
+        )
+        .examples(examples![
+            example("Words and their boxes", r##"{"input":"{pdf}","pages":"1"}"##).expect("words on 1 page"),
+            example("Character boxes for selection", r##"{"input":"{pdf2}","pages":"1","chars":true}"##).expect("\"chars\""),
+        ])
+        .aliases(aliases![
+            alias("pdf-word-boxes", "Words on each page with their boxes"),
+            alias("pdf-char-boxes", "Characters on each page with their boxes").preset(&[("chars", "true")]),
+        ]),
+        Tool::new(
             "pdf-links",
             Category::Pdf,
             "List the links in a PDF: web addresses, jumps to other pages and file links",

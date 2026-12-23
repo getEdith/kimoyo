@@ -1278,6 +1278,57 @@ fn protected_inputs_open_with_the_password_in_every_kind_of_tool() {
 }
 
 #[test]
+fn lays_out_words_and_characters_as_displayed() {
+    let dir = tempfile::tempdir().unwrap();
+    let plain = fixture(dir.path(), "plain.pdf", 2);
+    let layout = run(
+        "pdf-text-layout",
+        json!({ "input": s(&plain), "chars": true }),
+    );
+    assert_eq!(layout.data["words"], 4);
+    let page = &layout.data["pages"][1];
+    assert_eq!(page["page"], 2);
+    assert_eq!(
+        (page["width"].clone(), page["height"].clone()),
+        (json!(612.0), json!(792.0))
+    );
+    let line = &page["lines"][0];
+    assert_eq!(line["text"], "Page 2");
+    let word = &line["words"][0];
+    assert_eq!(word["text"], "Page");
+    assert_eq!(word["size"], 36.0);
+    assert_eq!(word["bold"], false);
+    let [x, y, width, height] = [0, 1, 2, 3].map(|i| word["box"][i].as_f64().unwrap());
+    assert!((x - 72.0).abs() < 0.01, "{x}");
+    assert!((y - (92.0 - 0.9 * 36.0)).abs() < 0.01, "{y}");
+    assert!(width > 60.0 && width < 100.0 && height > 40.0, "{word}");
+    let chars = word["chars"].as_array().unwrap();
+    assert_eq!(chars.len(), 4);
+    assert!(chars[1][0].as_f64().unwrap() > chars[0][0].as_f64().unwrap());
+    let rotated = dir.path().join("rotated.pdf");
+    run(
+        "pdf-rotate",
+        json!({ "input": s(&plain), "angle": "90", "output": s(&rotated) }),
+    );
+    let turned = run(
+        "pdf-text-layout",
+        json!({ "input": s(&rotated), "pages": "1" }),
+    );
+    let page = &turned.data["pages"][0];
+    assert_eq!(page["rotation"], 90);
+    assert_eq!(
+        (page["width"].clone(), page["height"].clone()),
+        (json!(792.0), json!(612.0))
+    );
+    let word = &page["lines"][0]["words"][0];
+    assert!(word.get("chars").is_none());
+    assert_eq!(page["lines"][0]["angle"], 90);
+    let [x, y, width, height] = [0, 1, 2, 3].map(|i| word["box"][i].as_f64().unwrap());
+    assert!(height > width, "{word}");
+    assert!(x > 600.0 && y > 60.0 && y < 80.0, "{word}");
+}
+
+#[test]
 fn corrupt_and_truncated_files_fail_cleanly() {
     let dir = tempfile::tempdir().unwrap();
     let good = fixture(dir.path(), "good.pdf", 3);

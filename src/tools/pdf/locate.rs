@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use anyhow::Result;
 use hayro::hayro_interpret::font::{Glyph, GlyphRun, PositionedGlyph};
@@ -32,6 +32,7 @@ pub(super) struct Piece {
     pub(super) angle: i32,
     pub(super) text: String,
     pub(super) ink: Option<Rect>,
+    font: Option<usize>,
 }
 
 fn glyph_axis(glyph: &PositionedGlyph<'_>) -> Vec2 {
@@ -68,9 +69,57 @@ fn fitted_scale(run: &GlyphRun<'_, '_>) -> Option<f64> {
         .filter(|scale| *scale > 0.0)
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FontStyle {
+    pub name: String,
+    pub bold: bool,
+    pub italic: bool,
+}
+
+impl FontStyle {
+    fn of(name: Option<&str>, weight: Option<u32>, italic: bool) -> Self {
+        let name = name.unwrap_or_default();
+        let plain = name.rsplit('+').next().unwrap_or(name).to_owned();
+        let lower = plain.to_lowercase();
+        Self {
+            bold: weight.is_some_and(|weight| weight >= 600)
+                || ["bold", "black", "heavy", "semibold", "demi"]
+                    .iter()
+                    .any(|word| lower.contains(word)),
+            italic: italic || lower.contains("italic") || lower.contains("oblique"),
+            name: plain,
+        }
+    }
+}
+
 #[derive(Default)]
 struct Collector {
     pieces: Vec<Piece>,
+    fonts: Vec<FontStyle>,
+    known: HashMap<u128, usize>,
+}
+
+impl Collector {
+    fn font(&mut self, glyph: &Glyph<'_>) -> Option<usize> {
+        let Glyph::Outline(outline) = glyph else {
+            return None;
+        };
+        let data = outline.font_data()?;
+        if let Some(index) = self.known.get(&data.cache_key) {
+            return Some(*index);
+        }
+        let style = FontStyle::of(data.postscript_name.as_deref(), data.weight, data.is_italic);
+        let index = self
+            .fonts
+            .iter()
+            .position(|known| *known == style)
+            .unwrap_or_else(|| {
+                self.fonts.push(style);
+                self.fonts.len() - 1
+            });
+        self.known.insert(data.cache_key, index);
+        Some(index)
+    }
 }
 
 impl<'a> Device<'a> for Collector {
@@ -129,6 +178,7 @@ impl<'a> Device<'a> for Collector {
                     size = real;
                 }
             }
+            let font = self.font(glyph);
             self.pieces.push(Piece {
                 x: origin.x * cos + origin.y * sin,
                 y: -origin.x * sin + origin.y * cos,
@@ -137,6 +187,7 @@ impl<'a> Device<'a> for Collector {
                 angle: angle.rem_euclid(360),
                 text,
                 ink,
+                font,
             });
         }
     }
@@ -151,6 +202,8 @@ pub struct PageText {
     pub(super) pieces: Vec<Piece>,
     pub(super) line_of: Vec<usize>,
     to_user: Affine,
+    fonts: Vec<FontStyle>,
+    size: (f64, f64),
 }
 
 #[derive(Debug, Clone)]
@@ -192,7 +245,10 @@ pub fn page_text(page: &Page<'_>, annotations: bool) -> PageText {
     );
     let mut collector = Collector::default();
     interpret(page, &mut context, &mut collector);
-    build(collector.pieces, initial.inverse())
+    let mut text = build(collector.pieces, initial.inverse());
+    text.fonts = collector.fonts;
+    text.size = (f64::from(width), f64::from(height));
+    text
 }
 
 fn build(pieces: Vec<Piece>, to_user: Affine) -> PageText {
@@ -266,6 +322,8 @@ fn build(pieces: Vec<Piece>, to_user: Affine) -> PageText {
         pieces,
         line_of,
         to_user,
+        fonts: Vec::new(),
+        size: (0.0, 0.0),
     }
 }
 
@@ -363,6 +421,123 @@ impl PageText {
     }
 }
 
+pub type Box2 = [f64; 4];
+
+#[derive(Debug, Clone)]
+pub struct LaidWord {
+    pub text: String,
+    pub chars: Vec<Box2>,
+    pub size: f64,
+    pub font: Option<usize>,
+}
+
+#[derive(Debug, Clone)]
+pub struct LaidLine {
+    pub angle: i32,
+    pub words: Vec<LaidWord>,
+}
+
+pub fn union(boxes: &[Box2]) -> Box2 {
+    let mut edges = [
+        f64::INFINITY,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+        f64::NEG_INFINITY,
+    ];
+    for [x, y, width, height] in boxes {
+        edges[0] = edges[0].min(*x);
+        edges[1] = edges[1].min(*y);
+        edges[2] = edges[2].max(x + width);
+        edges[3] = edges[3].max(y + height);
+    }
+    [edges[0], edges[1], edges[2] - edges[0], edges[3] - edges[1]]
+}
+
+impl PageText {
+    pub fn size(&self) -> (f64, f64) {
+        self.size
+    }
+
+    pub fn fonts(&self) -> &[FontStyle] {
+        &self.fonts
+    }
+
+    pub fn layout(&self) -> Vec<LaidLine> {
+        let mut lines: Vec<LaidLine> = Vec::new();
+        let mut word: Option<LaidWord> = None;
+        let mut current_line = None;
+        let mut last_owner = None;
+        let mut within = 0usize;
+        let finish = |lines: &mut Vec<LaidLine>, word: &mut Option<LaidWord>| {
+            if let (Some(done), Some(line)) = (word.take(), lines.last_mut()) {
+                line.words.push(done);
+            }
+        };
+        for (offset, c) in self.text.char_indices() {
+            let owner = self.owners.get(offset).copied().flatten();
+            if owner == last_owner {
+                within += 1;
+            } else {
+                within = 0;
+                last_owner = owner;
+            }
+            let Some(owner) = owner else {
+                finish(&mut lines, &mut word);
+                continue;
+            };
+            let piece = &self.pieces[owner];
+            if current_line != Some(self.line_of[owner]) {
+                finish(&mut lines, &mut word);
+                current_line = Some(self.line_of[owner]);
+                lines.push(LaidLine {
+                    angle: piece.angle,
+                    words: Vec::new(),
+                });
+            }
+            if c.is_whitespace() {
+                finish(&mut lines, &mut word);
+                continue;
+            }
+            let count = piece.text.chars().count().max(1) as f64;
+            let share = piece.advance / count;
+            let start = piece.x + share * within.min(count as usize - 1) as f64;
+            let target = word.get_or_insert_with(|| LaidWord {
+                text: String::new(),
+                chars: Vec::new(),
+                size: piece.size,
+                font: piece.font,
+            });
+            target.text.push(c);
+            target
+                .chars
+                .push(self.display_box(piece, start, start + share));
+            target.size = target.size.max(piece.size);
+        }
+        finish(&mut lines, &mut word);
+        lines.retain(|line| !line.words.is_empty());
+        lines
+    }
+
+    fn display_box(&self, piece: &Piece, x0: f64, x1: f64) -> Box2 {
+        let (sin, cos) = f64::from(piece.angle).to_radians().sin_cos();
+        let y0 = piece.y - ASCENT * piece.size;
+        let y1 = piece.y + DESCENT * piece.size;
+        let corners = [(x0, y0), (x1, y0), (x0, y1), (x1, y1)]
+            .map(|(x, y)| (x * cos - y * sin, x * sin + y * cos));
+        let left = corners.iter().map(|c| c.0).fold(f64::INFINITY, f64::min);
+        let top = corners.iter().map(|c| c.1).fold(f64::INFINITY, f64::min);
+        let right = corners
+            .iter()
+            .map(|c| c.0)
+            .fold(f64::NEG_INFINITY, f64::max);
+        let bottom = corners
+            .iter()
+            .map(|c| c.1)
+            .fold(f64::NEG_INFINITY, f64::max);
+        [left, top, right - left, bottom - top]
+    }
+}
+
 pub struct Query<'a> {
     pub text: &'a str,
     pub regex: bool,
@@ -417,6 +592,7 @@ mod tests {
             angle: 0,
             text: text.to_owned(),
             ink: None,
+            font: None,
         }
     }
 
@@ -442,6 +618,36 @@ mod tests {
         assert_eq!(hits[0].quads.len(), 2);
         let [x0, y0, x1, y1] = super::bounds(&hits[0].quads);
         assert!((x0 - 10.0).abs() < 1e-9 && x1 > 70.0 && y0 < 91.01 && y1 > 122.0);
+    }
+
+    #[test]
+    fn lays_out_words_with_a_box_per_character() {
+        let mut pieces = Vec::new();
+        for (index, c) in "ab cd".chars().enumerate() {
+            pieces.push(piece(10.0 + index as f64 * 6.0, 100.0, &c.to_string()));
+        }
+        pieces.push(piece(10.0, 120.0, "fi"));
+        let page = build(pieces, Affine::IDENTITY);
+        let lines = page.layout();
+        assert_eq!(lines.len(), 2);
+        let words: Vec<&str> = lines[0].words.iter().map(|w| w.text.as_str()).collect();
+        assert_eq!(words, ["ab", "cd"]);
+        let round = |b: Box2| b.map(|v| (v * 100.0).round() / 100.0);
+        assert_eq!(round(lines[0].words[1].chars[0]), [28.0, 91.0, 6.0, 11.4]);
+        let ligature = &lines[1].words[0];
+        assert_eq!(ligature.text, "fi");
+        assert_eq!(ligature.chars[0][2], 3.0);
+        assert_eq!(ligature.chars[1][0], 13.0);
+        assert_eq!(round(union(&ligature.chars)), [10.0, 111.0, 6.0, 11.4]);
+    }
+
+    #[test]
+    fn reads_bold_and_italic_from_font_names() {
+        let style = FontStyle::of(Some("ABCDEF+Helvetica-BoldOblique"), None, false);
+        assert_eq!(style.name, "Helvetica-BoldOblique");
+        assert!(style.bold && style.italic);
+        assert!(FontStyle::of(Some("Inter"), Some(700), false).bold);
+        assert!(!FontStyle::of(None, Some(400), false).bold);
     }
 
     #[test]
