@@ -136,7 +136,7 @@ pub fn convert(planes: &Planes<'_>, out: &mut [u8]) -> Result<(), String> {
     let threads = if planes.width * planes.height < PARALLEL_PIXELS {
         1
     } else {
-        std::thread::available_parallelism().map_or(1, std::num::NonZero::get)
+        crate::cpu::threads()
     };
     convert_with(planes, threads, out)
 }

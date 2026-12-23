@@ -141,10 +141,6 @@ thread_local! {
     static BUDGET: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
 }
 
-pub fn cores() -> usize {
-    std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get)
-}
-
 pub fn with_thread_budget<R>(threads: usize, work: impl FnOnce() -> R) -> R {
     let before = BUDGET.replace(Some(threads.max(1)));
     let result = work();
@@ -153,7 +149,32 @@ pub fn with_thread_budget<R>(threads: usize, work: impl FnOnce() -> R) -> R {
 }
 
 fn default_threads() -> usize {
-    BUDGET.get().unwrap_or_else(cores)
+    BUDGET.get().unwrap_or_else(crate::cpu::threads)
+}
+
+#[cfg(test)]
+static DRAWING_NOW: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+#[cfg(test)]
+static DRAWING_PEAK: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+#[cfg(test)]
+fn counted<R>(work: impl FnOnce() -> R) -> R {
+    use std::sync::atomic::Ordering;
+    let now = DRAWING_NOW.fetch_add(1, Ordering::SeqCst) + 1;
+    DRAWING_PEAK.fetch_max(now, Ordering::SeqCst);
+    let result = work();
+    DRAWING_NOW.fetch_sub(1, Ordering::SeqCst);
+    result
+}
+
+#[cfg(not(test))]
+fn counted<R>(work: impl FnOnce() -> R) -> R {
+    work()
+}
+
+#[cfg(test)]
+fn drawing_peak() -> usize {
+    DRAWING_PEAK.load(std::sync::atomic::Ordering::SeqCst)
 }
 
 fn split_rows<T: Send>(
@@ -172,7 +193,7 @@ fn split_rows<T: Send>(
     std::thread::scope(|scope| {
         for (index, chunk) in data.chunks_mut(band * row_len).enumerate() {
             let work = &work;
-            scope.spawn(move || work(index * band, chunk));
+            scope.spawn(move || counted(|| work(index * band, chunk)));
         }
     });
 }
@@ -1060,9 +1081,11 @@ impl LinearCanvas {
                 let paint = &paint;
                 let first = range.start + index * band;
                 scope.spawn(move || {
-                    for (offset, row) in chunk.chunks_mut(width).enumerate() {
-                        paint(first + offset, row);
-                    }
+                    counted(|| {
+                        for (offset, row) in chunk.chunks_mut(width).enumerate() {
+                            paint(first + offset, row);
+                        }
+                    });
                 });
             }
         });
@@ -1265,7 +1288,7 @@ impl LinearCanvas {
                 .enumerate()
             {
                 let encode_band = &encode_band;
-                scope.spawn(move || encode_band(first_pair + index * band, y, u, v));
+                scope.spawn(move || counted(|| encode_band(first_pair + index * band, y, u, v)));
             }
         });
     }
