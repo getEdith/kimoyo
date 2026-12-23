@@ -110,7 +110,7 @@ impl Layer for TransitionLayer {
 
     fn draw(&self, time: FrameTime, canvas: &mut LinearCanvas) -> Result<()> {
         if let Some((edge, intensity)) = self.find(time) {
-            apply(canvas, edge.kind, intensity);
+            apply(canvas, edge.kind, intensity)?;
         }
         Ok(())
     }
@@ -121,15 +121,16 @@ pub(super) fn eased(intensity: f64) -> f64 {
     amount * amount * (3.0 - 2.0 * amount)
 }
 
-pub(super) fn apply(canvas: &mut LinearCanvas, kind: Kind, intensity: f64) {
+pub(super) fn apply(canvas: &mut LinearCanvas, kind: Kind, intensity: f64) -> Result<()> {
     let amount = intensity.clamp(0.0, 1.0);
     let eased = eased(amount);
     if kind == Kind::Blur {
         let longest = canvas.width.max(canvas.height) as f64;
-        blur(canvas, longest * BLUR_SHARE * eased);
+        blur(canvas, longest * BLUR_SHARE * eased)?;
     }
     let target = if kind == Kind::Flash { 1.0 } else { 0.0 };
     dissolve(canvas, target, amount as f32);
+    Ok(())
 }
 
 pub(super) fn zoom_view((width, height): (usize, usize), scale: f64) -> Affine {
@@ -177,10 +178,22 @@ pub(super) fn blur_kernel_reaching(sigma: f64, sigmas: f64) -> Vec<f32> {
         .collect()
 }
 
-pub(super) fn blur(canvas: &mut LinearCanvas, radius: f64) {
-    if radius <= 0.0 {
-        return;
+pub(super) fn blur(canvas: &mut LinearCanvas, radius: f64) -> Result<()> {
+    if radius > 0.0 {
+        gaussian(canvas, radius)?;
     }
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+fn gaussian(canvas: &mut LinearCanvas, radius: f64) -> Result<()> {
+    let size = (canvas.width, canvas.height);
+    super::core_image::blur(canvas.pixels_mut(), size, radius)
+}
+
+#[cfg(not(target_os = "macos"))]
+#[expect(clippy::unnecessary_wraps, reason = "Core Image can fail on macOS")]
+fn gaussian(canvas: &mut LinearCanvas, radius: f64) -> Result<()> {
     let kernel = blur_kernel(radius);
     let reach = (kernel.len() / 2) as i64;
     let (width, height) = (canvas.width, canvas.height);
@@ -212,6 +225,7 @@ pub(super) fn blur(canvas: &mut LinearCanvas, radius: f64) {
             *pixel = sum;
         }
     });
+    Ok(())
 }
 
 #[cfg(test)]

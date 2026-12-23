@@ -61,7 +61,7 @@ pub fn tools() -> Vec<Tool> {
             Category::Media,
             "Render an edit plan of video, picture and sound clips laid out on a timeline into a video, still frames or the mixed sound",
             params![
-                text("plan", "Edit plan as JSON: {version: 1, canvas: {width, height, fps: {num, den}, frames, background, color (version 2): rec709|display-p3}, sources: [{id, path, kind: video|image|audio}], clips: [{source, start, end, in, speed, fit: fit|fill|stretch, rect: {x, y, width, height}, opacity, fade_in, fade_out, gain_db, mute, crop (version 2): {x, y, width, height}, keyframes (version 2): [{time, scale, x, y, rotation, ease: linear|smooth}], grade (version 2): {exposure, brightness, contrast, saturation, mode: native|ffmpeg709, domain: srgb|bt709|bt709-to-srgb}, background (version 2): {fit: fill|fit, blur}}], audio: [{source, start, in, duration, gain_db, fade_in, fade_out, speed (version 2)}], transitions (version 2): [{at, kind: fade|flash|blur|zoom, duration}], zooms (version 2): [{start, end, scale, focus: {x, y}, follow_cursor}], cursor (version 2): {tracks: [{source, samples_file}], pointer, scale, smooth, highlight}, camera (version 2): {feeds: [{source, follows, offset, rect}], layout: pip|none, mask: {shape, radius}, mirror, shadow, fullscreen: [{start, end, ease_in, ease_out, window}]}, backdrop (version 2): {padding, radius, shadow, gradient, wallpaper, blur}, annotations (version 2): [{start, end, position: {x, y}, size: {width, height}, text: {content, color, background, font_size, highlight, words, style}, blur: {mode: gaussian|mosaic, amount}, image: {source}, arrow: {color}}]}. Clip start, end and fades are output frame numbers and later clips draw on top; audio start is an output frame number; `in`, `duration` and audio fades are seconds; sound at a speed other than 1 keeps its pitch (version 2)"),
+                text("plan", "Edit plan as JSON: {version: 1, canvas: {width, height, fps: {num, den}, frames, background, color (version 2): rec709|display-p3}, sources: [{id, path, kind: video|image|audio}], clips: [{source, start, end, in, speed, fit: fit|fill|stretch, rect: {x, y, width, height}, opacity, fade_in, fade_out, gain_db, mute, crop (version 2): {x, y, width, height}, keyframes (version 2): [{time, scale, x, y, rotation, ease: linear|smooth}], grade (version 2): {exposure, brightness, contrast, saturation, mode: native|ffmpeg709, domain: srgb|bt709|bt709-to-srgb}, background (version 2): {fit: fill|fit, blur}}], audio: [{source, start, in, duration, gain_db, fade_in, fade_out, speed (version 2)}], transitions (version 2): [{at, kind: fade|flash|blur|zoom, duration}], zooms (version 2): [{start, end, scale, focus: {x, y}, follow_cursor}], cursor (version 2): {tracks: [{source, samples_file}], pointer, scale, smooth, highlight}, camera (version 2): {feeds: [{source, follows, offset, rect, shrink_on_zoom: {center: {x, y}, width, margin}}], layout: pip|none, mask: {shape, radius}, mirror, shadow, fullscreen: [{start, end, ease_in, ease_out, window}]}, backdrop (version 2): {padding, radius, shadow, gradient, wallpaper, blur}, annotations (version 2): [{start, end, position: {x, y}, size: {width, height}, text: {content, color, background, font_size, highlight, words, style}, blur: {mode: gaussian|mosaic, amount}, image: {source}, arrow: {color}}]}. Clip start, end and fades are output frame numbers and later clips draw on top; audio start is an output frame number; `in`, `duration` and audio fades are seconds; sound at a speed other than 1 keeps its pitch (version 2)"),
                 choice("mode", "video writes the whole timeline as H.264 MP4, frames writes PNG pictures of chosen frames, audio writes only the mixed sound, gif writes an animated GIF the way Studio's GIF export does", &["video", "frames", "audio", "gif"]).default("video"),
                 list("frames", "Frame numbers to write as PNG pictures (mode frames)").optional(),
                 int("start_frame", "First timeline frame to render (mode video or audio)", 0, FRAMES_MAX as i64).optional(),
@@ -1013,13 +1013,17 @@ pub(super) struct Painted<'a> {
     pub display_p3: bool,
 }
 
-fn paint_layer(canvas: &mut LinearCanvas, painted: &Painted<'_>, view: Option<Affine>) {
+fn paint_layer(
+    canvas: &mut LinearCanvas,
+    painted: &Painted<'_>,
+    view: Option<Affine>,
+) -> Result<()> {
     if painted.display_p3 {
         canvas.set_pictures(Space::DisplayP3);
     }
     match (painted.effects, painted.through) {
         (Some((effects, place, zoom)), _) => {
-            clip_effects::paint_clip(canvas, painted.picture, effects, place, view, zoom);
+            clip_effects::paint_clip(canvas, painted.picture, effects, place, view, zoom)?;
         }
         (None, Some(to_picture)) => {
             let to_picture = to_picture.after(view.unwrap_or(Affine::IDENTITY));
@@ -1028,6 +1032,7 @@ fn paint_layer(canvas: &mut LinearCanvas, painted: &Painted<'_>, view: Option<Af
         (None, None) => paint_viewed(canvas, painted.picture, painted.at, painted.alpha, view),
     }
     canvas.set_pictures(Space::Rec709);
+    Ok(())
 }
 
 #[cfg(target_os = "macos")]
@@ -1162,7 +1167,7 @@ pub(super) fn compose(
 ) -> Result<()> {
     let Some(view) = view_of(overlays, time) else {
         for layer in painted {
-            paint_layer(canvas, layer, None);
+            paint_layer(canvas, layer, None)?;
         }
         for overlay in overlays {
             overlay.draw(time, canvas)?;
@@ -1175,14 +1180,14 @@ pub(super) fn compose(
         .then(|| canvas.clone());
     if let Some(unzoomed) = &mut unzoomed {
         for layer in painted {
-            paint_layer(unzoomed, layer, None);
+            paint_layer(unzoomed, layer, None)?;
         }
-        canvas.paint_canvas_through(unzoomed, view);
+        canvas.show_canvas_through(unzoomed, view);
     } else {
         let background = canvas.clone();
         canvas.paint_canvas_through(&background, view);
         for layer in painted {
-            paint_layer(canvas, layer, Some(view));
+            paint_layer(canvas, layer, Some(view))?;
         }
     }
     let (zooming, drawn): (Vec<&dyn Overlay>, Vec<&dyn Overlay>) = overlays
@@ -1370,13 +1375,20 @@ fn scene(timeline: &Timeline, clips: &[Option<Clip>]) -> Scene {
             let size = (clip.width.max(1) as f64, clip.height.max(1) as f64);
             let placement = place((clip.width, clip.height), layer.rect, layer.fit);
             let (left, top, width, height) = placement.crop;
-            let padding = layer
-                .effects
-                .as_ref()
-                .and_then(|effects| effects.frame)
-                .map_or(0.0, |frame| frame.padding);
-            let (drawn_width, drawn_height) =
-                (placement.scaled.0 as f64, placement.scaled.1 as f64);
+            let crop = match &layer.effects {
+                Some(effects) => effects.crop.map_or(FloatRect::WHOLE, |crop| FloatRect {
+                    x: crop.x,
+                    y: crop.y,
+                    width: crop.width,
+                    height: crop.height,
+                }),
+                None => FloatRect {
+                    x: left as f64 / size.0,
+                    y: top as f64 / size.1,
+                    width: width as f64 / size.0,
+                    height: height as f64 / size.1,
+                },
+            };
             Some(SceneClip {
                 source: timeline.sources[layer.source].id.clone(),
                 layer: index,
@@ -1384,17 +1396,12 @@ fn scene(timeline: &Timeline, clips: &[Option<Clip>]) -> Scene {
                 end: layer.end,
                 from: layer.from,
                 speed: layer.speed,
-                crop: FloatRect {
-                    x: left as f64 / size.0,
-                    y: top as f64 / size.1,
-                    width: width as f64 / size.0,
-                    height: height as f64 / size.1,
-                },
+                crop,
                 drawn: FloatRect {
-                    x: drawn_width.mul_add(padding, placement.at.0 as f64),
-                    y: drawn_height.mul_add(padding, placement.at.1 as f64),
-                    width: drawn_width * (1.0 - 2.0 * padding),
-                    height: drawn_height * (1.0 - 2.0 * padding),
+                    x: placement.at.0 as f64,
+                    y: placement.at.1 as f64,
+                    width: placement.scaled.0 as f64,
+                    height: placement.scaled.1 as f64,
                 },
             })
         })
@@ -1414,13 +1421,12 @@ fn overlays(
     lens: &Arc<Lens>,
 ) -> Result<Vec<Box<dyn Overlay>>> {
     let scene = scene(timeline, clips);
-    let zoomed = (!timeline.zooms.is_empty()).then(|| Arc::clone(lens));
     let (pointer, halo) = match &timeline.cursor {
-        Some(cursor) => cursor_layer::layers_through(cursor, &scene, zoomed)?,
+        Some(cursor) => cursor_layer::layers_through(cursor, &scene, Some(Arc::clone(lens)))?,
         None => (None, None),
     };
     let camera = match &timeline.camera {
-        Some(camera) => camera_layer::layers(camera, &scene)?,
+        Some(camera) => camera_layer::layers(camera, &scene, Some(Arc::clone(lens)))?,
         None => Vec::new(),
     };
     let size = (timeline.width, timeline.height);
@@ -1626,7 +1632,7 @@ pub(super) fn render_snapped(
     )
 }
 
-fn composite(
+pub(super) fn composite(
     timeline: &Timeline,
     media: &Media,
     frames: &[u64],

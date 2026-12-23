@@ -1341,7 +1341,7 @@ impl Layer for AnnotationLayer {
         for (index, item) in self.items.iter().enumerate() {
             if item.covers(time.frame) {
                 if let Some(unzoomed) = unzoomed.as_deref().filter(|_| item.reads_frame()) {
-                    canvas.paint_canvas_through(unzoomed, view);
+                    canvas.show_canvas_through(unzoomed, view);
                 }
                 self.draw_item(index, item, time, view, unzoomed.as_deref(), canvas)?;
                 if let Some(unzoomed) = unzoomed.as_deref_mut() {

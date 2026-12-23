@@ -30,8 +30,12 @@ mod codec_tests;
 mod codecs;
 #[cfg(test)]
 mod colour_tags_tests;
+#[cfg(test)]
+mod combos_parity_tests;
 mod common;
 mod copy;
+#[cfg(target_os = "macos")]
+mod core_image;
 mod cursor_layer;
 #[cfg(test)]
 mod cursor_parity_tests;

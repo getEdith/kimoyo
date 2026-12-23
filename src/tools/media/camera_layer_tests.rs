@@ -8,6 +8,7 @@ use crate::spec::validate;
 
 fn span(start: u64, end: u64, from: f64, speed: f64) -> Span {
     Span {
+        layer: 0,
         start,
         end,
         from,
@@ -218,6 +219,40 @@ fn the_studio_rect_matches_the_golden_projects() {
 }
 
 #[test]
+fn a_reactive_camera_shrinks_by_the_root_of_the_zoom() {
+    let shrink = Shrink {
+        center: (537.6, 288.0),
+        width: 160.0,
+        margin: 7.2,
+        aspect: 4.0 / 3.0,
+    };
+    let canvas = (640.0, 360.0);
+    let full = shrink.rect(canvas, 1.0);
+    let studio = studio_rect(canvas, (320.0, 240.0), 25.0, (0.84, 0.8), 2.0);
+    near(full.x, studio.x);
+    near(full.y, studio.y);
+    near(full.width, studio.width);
+    near(full.height, studio.height);
+    let small = shrink.rect(canvas, 1.8);
+    near(small.width, 160.0 / 1.8_f64.sqrt());
+    near(small.height, small.width * 0.75);
+    near(small.x + small.width / 2.0, 537.6);
+    near(small.y + small.height / 2.0, 288.0);
+    let tall = Shrink {
+        width: 2000.0,
+        ..shrink
+    };
+    near(tall.rect(canvas, 4.0).height, 345.6);
+    let corner = Shrink {
+        center: (700.0, 400.0),
+        ..shrink
+    }
+    .rect(canvas, 4.0);
+    near(corner.x + corner.width, 632.8);
+    near(corner.y + corner.height, 352.8);
+}
+
+#[test]
 fn the_shadow_is_a_blurred_mask_moved_down() {
     let pip = Pip {
         rect: rect(20.0, 10.0, 40.0, 30.0),
@@ -340,6 +375,41 @@ fn a_partly_covered_camera_edge_darkens_like_studio() {
 }
 
 #[test]
+fn a_camera_below_the_switch_is_drawn_from_its_half_size_copy() {
+    let stripes: Vec<u8> = (0..16)
+        .flat_map(|_| {
+            (0..16).flat_map(|x| {
+                [if x % 2 == 0 { 0 } else { 255 }; 3]
+                    .into_iter()
+                    .chain([255])
+            })
+        })
+        .collect();
+    let picture = Texture::from_rgba8_premultiplied(16, 16, &stripes, Encoding::Output).unwrap();
+    let centre = |side: f64| {
+        let pip = Pip {
+            rect: rect(4.0, 4.0, side, side),
+            shape: Shape::Rectangle,
+            radius: 0.0,
+            mirror: false,
+            shadow: 0.0,
+        };
+        let mut canvas = LinearCanvas::filled(20, 20, Output::Rec709, [0.0; 3]);
+        paint_pip(&mut canvas, &picture, &pip, None);
+        (6..8).map(|x| canvas.pixel(x, 7)[0]).collect::<Vec<_>>()
+    };
+    let grey = Output::Rec709.to_linear(0.5);
+    for value in centre(6.0) {
+        assert!((value - grey).abs() < 1e-3, "{value} {grey}");
+    }
+    let above = centre(7.0);
+    assert!(
+        above.iter().any(|value| (value - grey).abs() > 0.05),
+        "{above:?}"
+    );
+}
+
+#[test]
 fn fullscreen_fills_and_crops_the_canvas_and_fades() {
     let picture = texture(16, 12);
     let blank = LinearCanvas::filled(32, 18, Output::Rec709, [0.5; 3]);
@@ -415,7 +485,7 @@ fn scene(camera: PathBuf) -> Scene {
 fn plans_are_validated() {
     let scene = scene(PathBuf::from("missing-camera.mp4"));
     let feed = json!({"source": "camera", "follows": "screen", "rect": {"x": 1, "y": 1, "width": 8, "height": 6}});
-    let message = |plan: Value| match layers(&plan, &scene) {
+    let message = |plan: Value| match layers(&plan, &scene, None) {
         Ok(_) => String::new(),
         Err(error) => error.to_string(),
     };
@@ -456,9 +526,20 @@ fn plans_are_validated() {
             .contains("window")
     );
     assert!(message(json!({"feeds": [feed]})).contains("cannot read the camera video"));
+    let shrinking = |width: f64, margin: f64| {
+        let mut feed = feed.clone();
+        feed["shrink_on_zoom"] =
+            json!({"center": {"x": 5, "y": 4}, "width": width, "margin": margin});
+        message(json!({"feeds": [feed]}))
+    };
+    assert!(shrinking(8.0, 1.0).contains("cannot read the camera video"));
+    assert!(shrinking(0.0, 1.0).contains("`width` above 0"));
+    assert!(shrinking(8.0, -1.0).contains("`margin` of 0 or more"));
+    assert!(shrinking(8.0, 24.0).contains("no room"));
     let hidden = layers(
         &json!({"feeds": [{"source": "camera", "follows": "screen"}], "layout": "none"}),
         &scene,
+        None,
     )
     .unwrap();
     assert!(hidden.is_empty());
@@ -479,7 +560,7 @@ fn camera_frames_follow_the_screen_hold_at_the_end_and_fill_the_canvas() {
         "mask": {"shape": "rounded"},
         "fullscreen": [{"start": 60, "end": 62, "ease_in": 0, "ease_out": 0}]
     });
-    let drawn = layers(&plan, &scene).unwrap();
+    let drawn = layers(&plan, &scene, None).unwrap();
     assert_eq!(drawn.len(), 2);
     let (pip, fullscreen) = (&drawn[0], &drawn[1]);
     let blank = LinearCanvas::filled(64, 48, Output::Rec709, [0.5; 3]);
