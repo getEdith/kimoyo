@@ -1670,7 +1670,7 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `plan` or `plan_file` | text, 1 to 16777216 characters | yes |  | Edit plan as JSON: {version: 1, canvas: {width, height, fps: {num, den}, frames, background, color (version 2): rec709\|display-p3}, sources: \[{id, path, kind: video\|image\|audio}\], clips: \[{source, start, end, in, speed, fit: fit\|fill\|stretch, rect: {x, y, width, height}, opacity, fade\_in, fade\_out, gain\_db, mute, crop (version 2): {x, y, width, height}, keyframes (version 2): \[{time, scale, x, y, rotation, ease: linear\|smooth}\], grade (version 2): {exposure, brightness, contrast, saturation, mode: native\|ffmpeg709, domain: srgb\|bt709\|bt709-to-srgb}, background (version 2): {fit: fill\|fit, blur}}\], audio: \[{source, start, in, duration, gain\_db, fade\_in, fade\_out, speed (version 2)}\], transitions (version 2): \[{at, kind: fade\|flash\|blur\|zoom, duration}\], zooms (version 2): \[{start, end, scale, focus: {x, y}, follow\_cursor}\], cursor (version 2): {tracks: \[{source, samples\_file}\], pointer, scale, smooth, highlight}, camera (version 2): {feeds: \[{source, follows, offset, rect}\], layout: pip\|none, mask: {shape, radius}, mirror, shadow, fullscreen: \[{start, end, ease\_in, ease\_out, window}\]}, backdrop (version 2): {padding, radius, shadow, gradient, wallpaper, blur}, annotations (version 2): \[{start, end, position: {x, y}, size: {width, height}, text: {content, color, background, font\_size, highlight, words, style}, blur: {mode: gaussian\|mosaic, amount}, image: {source}, arrow: {color}}\]}. Clip start, end and fades are output frame numbers and later clips draw on top; audio start is an output frame number; `in`, `duration` and audio fades are seconds; sound at a speed other than 1 keeps its pitch (version 2) |
-| `mode` | one of: video, frames, audio | no | `video` | video writes the whole timeline as H.264 MP4, frames writes PNG pictures of chosen frames, audio writes only the mixed sound |
+| `mode` | one of: video, frames, audio, gif | no | `video` | video writes the whole timeline as H.264 MP4, frames writes PNG pictures of chosen frames, audio writes only the mixed sound, gif writes an animated GIF the way Studio's GIF export does |
 | `frames` | list of 1 to 10000 strings | no |  | Frame numbers to write as PNG pictures (mode frames) |
 | `start_frame` | integer, 0 to 20736000 | no |  | First timeline frame to render (mode video or audio) |
 | `end_frame` | integer, 1 to 20736000 | no |  | Timeline frame to stop before (mode video or audio) |
@@ -1679,7 +1679,10 @@ Over MCP (`run_tool`):
 | `quality` | one of: best, high, medium, low | no | `high` | Picture quality; higher keeps more detail and makes larger files |
 | `speed` | one of: fast, balanced, quality, hardware | no | `balanced` | Encoder effort: fast, balanced, quality (slowest, smallest files), or hardware (the GPU video encoder on macOS: much faster, larger files; other systems use balanced) |
 | `bitrate` | integer, 32 to 320 | no | `192` | AAC bitrate in kbps for the sound |
-| `output` | output path | no |  | Output video (.mp4 or .mov), sound (.wav or .m4a) or, for frames, a folder |
+| `gif_fps` | integer, 1 to 120 | no | `15` | Pictures per second for mode gif; picture i shows the timeline at i / gif\_fps seconds |
+| `max_width` | integer, 0 to 8192 | no | `0` | Shrink a wider canvas to this width for mode gif, keeping its shape; 0 keeps the canvas size |
+| `play_once` | boolean | no | `false` | Mode gif plays once instead of looping forever |
+| `output` | output path | no |  | Output video (.mp4 or .mov), sound (.wav or .m4a), GIF (.gif) or, for frames, a folder |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.

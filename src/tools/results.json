@@ -8742,6 +8742,9 @@
     "container": [
       "string"
     ],
+    "delay": [
+      "number"
+    ],
     "display_p3_conversion": [
       "string"
     ],
@@ -8764,7 +8767,13 @@
       "array",
       "number"
     ],
+    "gif_fps": [
+      "number"
+    ],
     "height": [
+      "number"
+    ],
+    "loop_count": [
       "number"
     ],
     "mode": [

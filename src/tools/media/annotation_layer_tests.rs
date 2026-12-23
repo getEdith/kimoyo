@@ -300,3 +300,270 @@ fn the_layer_draws_only_while_shown() {
     assert!((middle - 0.5).abs() < 0.1, "{middle}");
     assert_eq!(canvas.pixel(0, 0)[0], 0.0);
 }
+
+const CORE_TEXT_LIMIT: f64 = 0.1;
+const PANGRAM: &str = "The quick brown fox jumps over the lazy dog";
+const CORE_TEXT_WIDTHS: [(f32, &str, f64, f64); 15] = [
+    (16.0, "GIF", 26.24, 26.24),
+    (16.0, "Hello world", 90.032, 91.168),
+    (16.0, "AVATAR To Type", 127.008, 134.96),
+    (16.0, "office waffle", 100.08, 104.496),
+    (16.0, PANGRAM, 351.344, 356.768),
+    (21.5, "GIF", 35.26, 35.26),
+    (21.5, "Hello world", 120.9805, 122.507),
+    (21.5, "AVATAR To Type", 170.667, 181.3525),
+    (21.5, "office waffle", 134.4825, 140.4165),
+    (21.5, PANGRAM, 472.1185, 479.407),
+    (100.0, "GIF", 164.0, 164.0),
+    (100.0, "Hello world", 562.7, 569.8),
+    (100.0, "AVATAR To Type", 793.8, 843.5),
+    (100.0, "office waffle", 625.5, 653.1),
+    (100.0, PANGRAM, 2195.9, 2229.8),
+];
+const CORE_TEXT_LINES: [(f32, [f64; 3], [f64; 3]); 4] = [
+    (16.0, [159.312, 154.64, 30.096], [15.0, 36.0, 57.0]),
+    (21.5, [214.0755, 207.7975, 40.4415], [20.0, 47.0, 74.0]),
+    (32.0, [318.624, 309.28, 60.192], [29.0, 68.0, 107.0]),
+    (100.0, [995.7, 966.5, 188.1], [92.0, 216.0, 340.0]),
+];
+const CORE_TEXT_HEIGHTS: [(f32, [f32; 3]); 3] = [
+    (16.0, [19.0, 40.0, 61.0]),
+    (21.5, [25.0, 52.0, 79.0]),
+    (32.0, [36.5, 75.5, 114.5]),
+];
+
+type Breaks = (
+    f32,
+    f32,
+    &'static str,
+    &'static [&'static str],
+    &'static [&'static str],
+);
+type CaptionLines = &'static [(&'static str, f64)];
+
+const CORE_TEXT_BREAKS: [Breaks; 8] = [
+    (
+        16.0,
+        60.0,
+        "a Supercalifragilistic day",
+        &["a ", "Superc", "alifragi", "listic ", "day"],
+        &["a ", "Superc", "alifragi", "listic ", "day"],
+    ),
+    (
+        32.0,
+        100.0,
+        "a Supercalifragilistic day",
+        &["a ", "Super", "califr", "agilist", "ic day"],
+        &["a ", "Super", "califr", "agilis", "tic ", "day"],
+    ),
+    (
+        16.0,
+        60.0,
+        "officeofficeoffice",
+        &["officeo", "fficeoff", "ice"],
+        &["officeo", "fficeof", "fice"],
+    ),
+    (
+        16.0,
+        24.0,
+        "officeofficeoffice",
+        &["off", "ice", "off", "ice", "off", "ice"],
+        &["of", "fic", "eo", "ffi", "ce", "of", "fic", "e"],
+    ),
+    (
+        16.0,
+        41.0,
+        "affluffluffluffl",
+        &["afflu", "ffluff", "luffl"],
+        &["afflu", "ffluf", "fluff", "l"],
+    ),
+    (
+        16.0,
+        41.0,
+        "ne\u{301}e\u{301}e\u{301}e\u{301}e\u{301}e\u{301}e\u{301}e\u{301}",
+        &[
+            "ne\u{301}e\u{301}e\u{301}",
+            "e\u{301}e\u{301}e\u{301}e\u{301}",
+            "e\u{301}",
+        ],
+        &[
+            "ne\u{301}e\u{301}e\u{301}",
+            "e\u{301}e\u{301}e\u{301}e\u{301}",
+            "e\u{301}",
+        ],
+    ),
+    (
+        16.0,
+        24.0,
+        "x\u{327}x\u{327}x\u{327}x\u{327}x\u{327}",
+        &["x\u{327}x\u{327}", "x\u{327}x\u{327}", "x\u{327}"],
+        &["x\u{327}x\u{327}", "x\u{327}x\u{327}", "x\u{327}"],
+    ),
+    (
+        16.0,
+        60.0,
+        "well-known-hyphenated",
+        &["well-", "known-", "hyphen", "ated"],
+        &["well-", "known", "-", "hyphen", "ated"],
+    ),
+];
+const CORE_TEXT_CAPTIONS: [(f64, f64, &str, CaptionLines, [f64; 2]); 2] = [
+    (
+        21.5,
+        226.0,
+        PANGRAM,
+        &[
+            ("The quick brown fox ", 223.0),
+            ("jumps over the lazy ", 216.0),
+            ("dog", 41.0),
+        ],
+        [20.0, 5.0],
+    ),
+    (
+        33.0,
+        200.0,
+        "AVATAR To Type",
+        &[("AVATAR To ", 196.0), ("Type", 80.0)],
+        [31.0, 8.0],
+    ),
+];
+
+fn close(ours: f32, core_text: f64, what: &str) {
+    assert!(
+        (f64::from(ours) - core_text).abs() <= CORE_TEXT_LIMIT,
+        "{what}: {ours} here, {core_text} in Core Text"
+    );
+}
+
+#[test]
+fn fallback_text_measures_like_core_text() {
+    let (kerned, plain) = (
+        fallback::Typeface::bold(false).unwrap(),
+        fallback::Typeface::bold(true).unwrap(),
+    );
+    for (size, text, with_kerning, without) in CORE_TEXT_WIDTHS {
+        let line: Vec<(usize, char)> = text.chars().enumerate().collect();
+        let what = format!("{text} at {size}");
+        close(kerned.width(size, &line), with_kerning, &what);
+        close(
+            plain.width(size, &line),
+            without,
+            &format!("{what} without kerning"),
+        );
+    }
+}
+
+#[test]
+fn fallback_text_wraps_like_core_text() {
+    let face = fallback::Typeface::bold(false).unwrap();
+    for (size, widths, baselines) in CORE_TEXT_LINES {
+        let lines = fallback::plain_lines(&face, size, PANGRAM, (size * 10.0, 1000.0));
+        let words: Vec<String> = lines
+            .iter()
+            .map(|line| line.text.iter().map(|(_, c)| *c).collect::<String>())
+            .map(|line| line.trim_end().to_owned())
+            .collect();
+        assert_eq!(
+            words,
+            ["The quick brown fox", "jumps over the lazy", "dog"],
+            "{size}"
+        );
+        for (row, line) in lines.iter().enumerate() {
+            let kept = words[row].chars().count();
+            let what = format!("line {row} at {size}");
+            close(face.width(size, &line.text[..kept]), widths[row], &what);
+            close(line.baseline, baselines[row], &what);
+        }
+    }
+    for (size, heights) in CORE_TEXT_HEIGHTS {
+        for (row, height) in heights.into_iter().enumerate() {
+            let shown =
+                |height| fallback::plain_lines(&face, size, PANGRAM, (size * 10.0, height)).len();
+            assert_eq!(shown(height), row + 1, "{size} in {height}");
+            assert_eq!(shown(height - 0.5), row.max(1), "{size} under {height}");
+        }
+    }
+}
+
+fn joined(line: &[(usize, char)]) -> String {
+    line.iter().map(|(_, c)| *c).collect()
+}
+
+#[test]
+fn fallback_text_breaks_long_words_like_core_text() {
+    for (size, limit, text, kerned, plain) in CORE_TEXT_BREAKS {
+        for (font_bounds, wanted) in [(false, kerned), (true, plain)] {
+            let face = fallback::Typeface::bold(font_bounds).unwrap();
+            let lines = fallback::plain_lines(&face, size, text, (limit, 10_000.0));
+            let ours: Vec<String> = lines.iter().map(|line| joined(&line.text)).collect();
+            assert_eq!(
+                ours, wanted,
+                "{size} in {limit}, font_bounds {font_bounds}: ours, then Core Text's"
+            );
+        }
+    }
+    let face = fallback::Typeface::bold(false).unwrap();
+    let ours: Vec<String> = fallback::plain_lines(&face, 16.0, "offe\u{301}", (8.0, 10_000.0))
+        .iter()
+        .map(|line| joined(&line.text))
+        .collect();
+    assert_eq!(ours, ["o", "ff", "e\u{301}"]);
+}
+
+#[test]
+fn fallback_font_bounds_captions_are_placed_like_core_text() {
+    for (size, width, text, wanted, [ascent, descent]) in CORE_TEXT_CAPTIONS {
+        let mut style = style();
+        style.canvas = (400.0, 300.0);
+        style.font_size = size;
+        style.line_advance = 40.0;
+        style.font_bounds = true;
+        style.anchor = Anchor::Bottom;
+        style.width = width;
+        (style.x, style.y) = (200.0, 200.0);
+        let (_, placed) = fallback::place(text, &style, (400, 300)).unwrap();
+        assert_eq!(placed.lines.len(), wanted.len());
+        let first = 200.0 - descent - 40.0 * (wanted.len() - 1) as f64;
+        for (row, ((line, (x, baseline)), (words, drawn))) in
+            placed.lines.iter().zip(wanted).enumerate()
+        {
+            assert_eq!(joined(line), *words);
+            close(*x, 200.0 - drawn / 2.0, words);
+            close(*baseline, first + 40.0 * row as f64, words);
+        }
+        style.anchor = Anchor::Top;
+        style.y = 100.0;
+        let (_, placed) = fallback::place(text, &style, (400, 300)).unwrap();
+        close(placed.lines[0].1.1, 100.0 + ascent, text);
+    }
+}
+
+#[test]
+fn fallback_text_is_drawn_at_its_font_size() {
+    let raster = fallback::plain_text(&PlainText {
+        text: "GIF".to_owned(),
+        font_size: 100.0,
+        color: [1.0; 3],
+        plate: None,
+        highlight: None,
+        size: (400, 200),
+    })
+    .unwrap();
+    let inside: Vec<(usize, usize)> = raster
+        .rgba
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .enumerate()
+        .filter(|(_, pixel)| pixel[3] > 127)
+        .map(|(index, _)| (index % raster.width, index / raster.width))
+        .collect();
+    let left = inside.iter().map(|at| at.0).min().unwrap();
+    let right = inside.iter().map(|at| at.0).max().unwrap();
+    let top = inside.iter().map(|at| at.1).min().unwrap();
+    let bottom = inside.iter().map(|at| at.1).max().unwrap();
+    assert!(
+        (150..=160).contains(&(right - left + 1)) && (70..=75).contains(&(bottom - top + 1)),
+        "{left} to {right}, {top} to {bottom}"
+    );
+}

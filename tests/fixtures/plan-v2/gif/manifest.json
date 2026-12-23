@@ -1,0 +1,87 @@
+{
+  "goldens" : [
+    {
+      "decoded_frames" : [
+        0,
+        7,
+        14
+      ],
+      "decoded_size" : {
+        "height" : 360,
+        "width" : 640
+      },
+      "frame_count" : 15,
+      "frame_delays" : [
+        0.070000000000000007,
+        0.070000000000000007,
+        0.070000000000000007,
+        0.070000000000000007,
+        0.070000000000000007,
+        0.070000000000000007,
+        0.070000000000000007,
+        0.070000000000000007,
+        0.070000000000000007,
+        0.070000000000000007,
+        0.070000000000000007,
+        0.070000000000000007,
+        0.070000000000000007,
+        0.070000000000000007,
+        0.070000000000000007
+      ],
+      "gif" : "fps15-full-loop\/export.gif",
+      "gif_bytes" : 120810,
+      "gif_sha256" : "101716f988fdc07a39429629e0f28120e47fd6396329b13dc71f621e36fed2c6",
+      "loop_count" : 0,
+      "name" : "fps15-full-loop",
+      "plan" : "fps15-full-loop\/project.json",
+      "settings" : {
+        "fps" : 15,
+        "loop" : true,
+        "maxWidth" : 0
+      }
+    },
+    {
+      "decoded_frames" : [
+        0,
+        5,
+        9
+      ],
+      "decoded_size" : {
+        "height" : 180,
+        "width" : 320
+      },
+      "frame_count" : 10,
+      "frame_delays" : [
+        0.10000000000000001,
+        0.10000000000000001,
+        0.10000000000000001,
+        0.10000000000000001,
+        0.10000000000000001,
+        0.10000000000000001,
+        0.10000000000000001,
+        0.10000000000000001,
+        0.10000000000000001,
+        0.10000000000000001
+      ],
+      "gif" : "fps10-320-once\/export.gif",
+      "gif_bytes" : 42594,
+      "gif_sha256" : "23d3801101e037e0b0bc95c84a32f74ea63929c6764b9d3ace45afa5b7b18e2a",
+      "loop_count" : 1,
+      "name" : "fps10-320-once",
+      "plan" : "fps10-320-once\/project.json",
+      "settings" : {
+        "fps" : 10,
+        "loop" : false,
+        "maxWidth" : 320
+      }
+    }
+  ],
+  "notes" : {
+    "export" : "VideoRenderPipeline.exportGIF: AVAssetImageGenerator over the composition with the video composition, zero tolerance, frame i at CMTime(i, fps), count = ceil(duration*fps), maximumSize = maxWidth x scaled height when the canvas is wider, encoded by ImageIO CGImageDestination (Apple palette quantisation and dithering), per-frame delay 1\/fps, loop count 0 or 1",
+    "plan" : "640x360 30 fps, backdrop #101014 padding 6, text 'GIF' 200-800 ms"
+  },
+  "pixel_layout" : "gif-frame-NNNN.png is GIF frame NNNN (time NNNN\/fps s) decoded with CGImageSourceCreateImageAtIndex and written as PNG unchanged",
+  "sources" : {
+    "screen.mov" : "H.264 640x360 30 fps 30 frames 4 Mb\/s, BT.709 tags, test pattern seed 1"
+  }
+}

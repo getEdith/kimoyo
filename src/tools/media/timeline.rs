@@ -37,12 +37,13 @@ use super::out_codec::{Codec as VideoCodec, PRORES_PROFILE};
 use super::reencode::{QUALITY, SPEED, qp_of};
 use super::soundtrack::{Temp, aac_track, planes};
 use super::speed_audio::{self, Stretched};
+use super::timeline_gif;
 use super::tonemap::{ToSdr, is_hdr};
 use super::transition_layer::{self, Edge, TransitionSpec};
 use super::zoom::{self, Lens, LensClip, State, Zoom, ZoomSpec};
 use crate::output::{self, Output};
 use crate::registry::{Category, Tool, alias, example};
-use crate::spec::{Args, choice, int, list, out, text};
+use crate::spec::{Args, choice, flag, int, list, out, text};
 use crate::{aliases, examples, params};
 
 const SIDE_MIN: u32 = 16;
@@ -64,7 +65,7 @@ pub fn tools() -> Vec<Tool> {
             "Render an edit plan of video, picture and sound clips laid out on a timeline into a video, still frames or the mixed sound",
             params![
                 text("plan", "Edit plan as JSON: {version: 1, canvas: {width, height, fps: {num, den}, frames, background, color (version 2): rec709|display-p3}, sources: [{id, path, kind: video|image|audio}], clips: [{source, start, end, in, speed, fit: fit|fill|stretch, rect: {x, y, width, height}, opacity, fade_in, fade_out, gain_db, mute, crop (version 2): {x, y, width, height}, keyframes (version 2): [{time, scale, x, y, rotation, ease: linear|smooth}], grade (version 2): {exposure, brightness, contrast, saturation, mode: native|ffmpeg709, domain: srgb|bt709|bt709-to-srgb}, background (version 2): {fit: fill|fit, blur}}], audio: [{source, start, in, duration, gain_db, fade_in, fade_out, speed (version 2)}], transitions (version 2): [{at, kind: fade|flash|blur|zoom, duration}], zooms (version 2): [{start, end, scale, focus: {x, y}, follow_cursor}], cursor (version 2): {tracks: [{source, samples_file}], pointer, scale, smooth, highlight}, camera (version 2): {feeds: [{source, follows, offset, rect}], layout: pip|none, mask: {shape, radius}, mirror, shadow, fullscreen: [{start, end, ease_in, ease_out, window}]}, backdrop (version 2): {padding, radius, shadow, gradient, wallpaper, blur}, annotations (version 2): [{start, end, position: {x, y}, size: {width, height}, text: {content, color, background, font_size, highlight, words, style}, blur: {mode: gaussian|mosaic, amount}, image: {source}, arrow: {color}}]}. Clip start, end and fades are output frame numbers and later clips draw on top; audio start is an output frame number; `in`, `duration` and audio fades are seconds; sound at a speed other than 1 keeps its pitch (version 2)"),
-                choice("mode", "video writes the whole timeline as H.264 MP4, frames writes PNG pictures of chosen frames, audio writes only the mixed sound", &["video", "frames", "audio"]).default("video"),
+                choice("mode", "video writes the whole timeline as H.264 MP4, frames writes PNG pictures of chosen frames, audio writes only the mixed sound, gif writes an animated GIF the way Studio's GIF export does", &["video", "frames", "audio", "gif"]).default("video"),
                 list("frames", "Frame numbers to write as PNG pictures (mode frames)").optional(),
                 int("start_frame", "First timeline frame to render (mode video or audio)", 0, FRAMES_MAX as i64).optional(),
                 int("end_frame", "Timeline frame to stop before (mode video or audio)", 1, FRAMES_MAX as i64).optional(),
@@ -73,7 +74,10 @@ pub fn tools() -> Vec<Tool> {
                 QUALITY,
                 SPEED,
                 int("bitrate", "AAC bitrate in kbps for the sound", 32, 320).default("192"),
-                out("Output video (.mp4 or .mov), sound (.wav or .m4a) or, for frames, a folder"),
+                int("gif_fps", "Pictures per second for mode gif; picture i shows the timeline at i / gif_fps seconds", 1, 120).default("15"),
+                int("max_width", "Shrink a wider canvas to this width for mode gif, keeping its shape; 0 keeps the canvas size", 0, 8192).default("0"),
+                flag("play_once", "Mode gif plays once instead of looping forever"),
+                out("Output video (.mp4 or .mov), sound (.wav or .m4a), GIF (.gif) or, for frames, a folder"),
             ],
             timeline_render,
         )
@@ -734,7 +738,7 @@ pub(super) fn place(source: (usize, usize), rect: Rect, fit: Scaling) -> Placeme
     }
 }
 
-fn resample(
+pub(super) fn resample(
     plane: &[u8],
     size: (usize, usize),
     target: (usize, usize),
@@ -1932,7 +1936,7 @@ pub(super) fn mix_blocks(
     Ok(finish - begin)
 }
 
-fn sha256(path: &Path) -> Result<String> {
+pub(super) fn sha256(path: &Path) -> Result<String> {
     let mut file = File::open(path).with_context(|| format!("cannot read {}", path.display()))?;
     let mut hasher = Sha256::new();
     let mut buffer = vec![0u8; 1 << 20];
@@ -1968,7 +1972,7 @@ fn range(args: &Args, length: u64) -> Result<(u64, u64)> {
     Ok((first, last))
 }
 
-fn check_inputs(timeline: &Timeline, target: &Path) -> Result<()> {
+pub(super) fn check_inputs(timeline: &Timeline, target: &Path) -> Result<()> {
     if timeline
         .sources
         .iter()
@@ -1984,6 +1988,7 @@ fn timeline_render(args: &Args) -> Result<Output> {
     match args.str("mode")? {
         "frames" => render_stills(args, &timeline),
         "audio" => render_audio(args, &timeline),
+        "gif" => timeline_gif::render_gif(args, &timeline),
         _ => render_video(args, &timeline),
     }
 }

@@ -1,5 +1,5 @@
-use ab_glyph::{Font, FontRef, PxScale, ScaleFont, point};
-use anyhow::Result;
+use ab_glyph::{Font, FontRef, GlyphId, PxScale, point};
+use anyhow::{Context, Result};
 
 use super::annotation_raster::{
     Align, Anchor, Arrow, CaptionRasters, CaptionStyle, HIGHLIGHT, PlainText, Raster,
@@ -72,101 +72,227 @@ impl Paint {
     }
 }
 
-fn font() -> Result<FontRef<'static>> {
-    Face::Bold.font()
+pub struct Typeface {
+    outlines: FontRef<'static>,
+    shaping: harfrust::Font,
+    units: f32,
+    font_bounds: bool,
 }
 
-fn scale_of(font: &FontRef<'_>, size: f64) -> PxScale {
-    font.pt_to_px_scale(size as f32)
-        .unwrap_or_else(|| PxScale::from(size as f32))
+struct Glyph {
+    id: GlyphId,
+    index: usize,
+    advance: f32,
+    rise: f32,
+    shift: f32,
 }
 
-fn advance(font: &FontRef<'_>, scale: PxScale, text: &[char]) -> f32 {
-    let scaled = font.as_scaled(scale);
-    let mut width = 0.0;
-    let mut previous = None;
-    for c in text {
-        let id = scaled.glyph_id(*c);
-        if let Some(prev) = previous {
-            width += scaled.kern(prev, id);
-        }
-        width += scaled.h_advance(id);
-        previous = Some(id);
+impl Typeface {
+    pub fn bold(font_bounds: bool) -> Result<Self> {
+        let outlines = Face::Bold.font()?;
+        let shaping = harfrust::Font::new(crate::tools::fonts::SANS_BOLD, 0)
+            .context("the embedded font could not be read")?;
+        let units = outlines
+            .units_per_em()
+            .context("the embedded font has no size")?;
+        Ok(Self {
+            outlines,
+            shaping,
+            units,
+            font_bounds,
+        })
     }
-    width
-}
 
-fn wrap(
-    font: &FontRef<'_>,
-    scale: PxScale,
-    text: &[(usize, char)],
-    limit: f32,
-) -> Vec<Vec<(usize, char)>> {
-    let mut lines = Vec::new();
-    let mut current: Vec<(usize, char)> = Vec::new();
-    let mut word: Vec<(usize, char)> = Vec::new();
-    let fits = |line: &[(usize, char)]| {
-        let chars: Vec<char> = line.iter().map(|(_, c)| *c).collect();
-        advance(font, scale, &chars) <= limit
-    };
-    for &(index, c) in text.iter().chain(std::iter::once(&(usize::MAX, ' '))) {
-        if c == '\n' || c == ' ' {
-            let mut candidate = current.clone();
-            candidate.extend(word.iter().copied());
-            if current.is_empty() || fits(&candidate) {
-                current = candidate;
-            } else {
-                lines.push(std::mem::take(&mut current));
-                current = std::mem::take(&mut word);
-            }
-            word.clear();
-            if c == '\n' {
-                lines.push(std::mem::take(&mut current));
-            } else if index != usize::MAX {
-                current.push((index, c));
-            }
+    fn px_scale(&self, size: f32) -> f32 {
+        size * self.outlines.height_unscaled() / self.units
+    }
+
+    fn ascent(&self, size: f32) -> f32 {
+        self.outlines.ascent_unscaled() / self.units * size
+    }
+
+    fn descent(&self, size: f32) -> f32 {
+        -self.outlines.descent_unscaled() / self.units * size
+    }
+
+    fn leading(&self, size: f32) -> f32 {
+        self.outlines.line_gap_unscaled() / self.units * size
+    }
+
+    fn glyphs(&self, line: &[(usize, char)]) -> Vec<Glyph> {
+        let mut buffer = harfrust::Buffer::new();
+        for (index, c) in line {
+            buffer.push(u32::from(*c), *index as u32);
+        }
+        buffer.guess_segment_properties();
+        let off = |tag| harfrust::Feature::new(harfrust::Tag::new(tag), 0, ..);
+        let features = if self.font_bounds {
+            vec![off(b"kern"), off(b"liga"), off(b"clig")]
         } else {
-            word.push((index, c));
+            Vec::new()
+        };
+        let options = harfrust::ShapeOptions::new().features(&features);
+        let shaper = harfrust::ShaperFont::new(&self.shaping);
+        if harfrust::shape(&shaper, &mut buffer, options).is_err() {
+            return Vec::new();
+        }
+        buffer
+            .glyph_infos()
+            .iter()
+            .zip(buffer.glyph_positions())
+            .map(|(info, position)| Glyph {
+                id: GlyphId(info.glyph_id as u16),
+                index: info.cluster as usize,
+                advance: position.x_advance as f32 / self.units,
+                shift: position.x_offset as f32 / self.units,
+                rise: position.y_offset as f32 / self.units,
+            })
+            .collect()
+    }
+
+    pub fn width(&self, size: f32, line: &[(usize, char)]) -> f32 {
+        self.glyphs(line)
+            .iter()
+            .map(|glyph| glyph.advance)
+            .sum::<f32>()
+            * size
+    }
+
+    fn pen_step(&self, size: f32, glyph: &Glyph) -> f32 {
+        let step = glyph.advance * size;
+        if self.font_bounds { step.round() } else { step }
+    }
+
+    fn drawn_width(&self, size: f32, line: &[(usize, char)]) -> f32 {
+        if !self.font_bounds {
+            return self.width(size, without_trailing_spaces(line));
+        }
+        let (mut pen, mut left, mut right) = (0.0f32, 0.0f32, 0.0f32);
+        for glyph in self.glyphs(line) {
+            if let Some(outline) = self.outlines.outline(glyph.id) {
+                left = left.min(pen + outline.bounds.min.x / self.units * size);
+                right = right.max(pen + outline.bounds.max.x / self.units * size);
+            }
+            pen += self.pen_step(size, &glyph);
+        }
+        pen.max(right).ceil() - left.floor()
+    }
+}
+
+pub struct PlainLine {
+    pub text: Vec<(usize, char)>,
+    pub baseline: f32,
+}
+
+pub fn plain_lines(
+    face: &Typeface,
+    size: f32,
+    text: &str,
+    (width, height): (f32, f32),
+) -> Vec<PlainLine> {
+    let chars: Vec<(usize, char)> = text.chars().enumerate().collect();
+    let (ascent, descent) = (face.ascent(size), face.descent(size));
+    let step = ascent.round() + descent.round() + face.leading(size).round();
+    let line_box = (ascent.round() + descent.round()).max(ascent + descent);
+    wrap(face, size, &chars, width)
+        .into_iter()
+        .enumerate()
+        .map(|(row, text)| (step * row as f32, text))
+        .take_while(|(top, _)| *top <= 0.0 || top + line_box <= height + 0.01)
+        .map(|(top, text)| PlainLine {
+            text,
+            baseline: top + ascent.round(),
+        })
+        .collect()
+}
+
+fn may_break(line: &[(usize, char)], at: usize) -> bool {
+    let next = line.get(at).map(|(_, c)| *c);
+    match line[at - 1].1 {
+        ' ' => next != Some(' '),
+        '-' | '/' => next.is_some_and(char::is_alphabetic),
+        _ => next.is_none(),
+    }
+}
+
+fn without_trailing_spaces(line: &[(usize, char)]) -> &[(usize, char)] {
+    let kept = line
+        .iter()
+        .rposition(|(_, c)| *c != ' ')
+        .map_or(0, |last| last + 1);
+    &line[..kept]
+}
+
+fn line_end(face: &Typeface, size: f32, text: &[(usize, char)], limit: f32) -> usize {
+    let fits = |end: usize| face.width(size, without_trailing_spaces(&text[..end])) <= limit;
+    let mut words = (1..=text.len()).filter(|at| may_break(text, *at));
+    let first = words.next().unwrap_or(text.len());
+    if fits(first) {
+        return words.take_while(|at| fits(*at)).last().unwrap_or(first);
+    }
+    let starts: std::collections::BTreeSet<usize> = face
+        .glyphs(&text[..first])
+        .iter()
+        .map(|glyph| glyph.index - text[0].0)
+        .collect();
+    let mut clusters = starts.into_iter().filter(|at| *at > 0);
+    let smallest = clusters.next().unwrap_or(first);
+    clusters
+        .take_while(|at| fits(*at))
+        .last()
+        .unwrap_or(smallest)
+}
+
+fn wrap(face: &Typeface, size: f32, text: &[(usize, char)], limit: f32) -> Vec<Vec<(usize, char)>> {
+    let mut lines = Vec::new();
+    for paragraph in text.split(|(_, c)| *c == '\n') {
+        let mut rest = paragraph;
+        if rest.is_empty() {
+            lines.push(Vec::new());
+        }
+        while !rest.is_empty() {
+            let (line, after) = rest.split_at(line_end(face, size, rest, limit));
+            lines.push(line.to_vec());
+            rest = after;
         }
     }
-    while current.last().is_some_and(|(_, c)| *c == ' ') {
-        current.pop();
-    }
-    if !current.is_empty() || lines.is_empty() {
-        lines.push(current);
+    if lines.len() > 1 && lines.last().is_some_and(Vec::is_empty) {
+        lines.pop();
     }
     lines
 }
 
 fn draw_line(
-    font: &FontRef<'_>,
-    scale: PxScale,
+    face: &Typeface,
+    size: f32,
+    (stretch_x, stretch_y): (f32, f32),
     line: &[(usize, char)],
     (x, baseline): (f32, f32),
     mut draw: impl FnMut(usize, i64, i64, f32),
 ) {
-    let scaled = font.as_scaled(scale);
-    let mut pen = x;
-    let mut previous = None;
-    for &(index, c) in line {
-        let id = scaled.glyph_id(c);
-        if let Some(prev) = previous {
-            pen += scaled.kern(prev, id);
-        }
-        let glyph = id.with_scale_and_position(scale, point(pen, baseline));
-        if let Some(outlined) = font.outline_glyph(glyph) {
+    let scale = PxScale {
+        x: face.px_scale(size) * stretch_x,
+        y: face.px_scale(size) * stretch_y,
+    };
+    let mut pen = 0.0;
+    for glyph in face.glyphs(line) {
+        let at = point(
+            x + (pen + glyph.shift * size) * stretch_x,
+            baseline - glyph.rise * size * stretch_y,
+        );
+        let placed = glyph.id.with_scale_and_position(scale, at);
+        if let Some(outlined) = face.outlines.outline_glyph(placed) {
             let bounds = outlined.px_bounds();
             outlined.draw(|gx, gy, coverage| {
                 draw(
-                    index,
+                    glyph.index,
                     bounds.min.x as i64 + i64::from(gx),
                     bounds.min.y as i64 + i64::from(gy),
                     coverage,
                 );
             });
         }
-        pen += scaled.h_advance(id);
-        previous = Some(id);
+        pen += face.pen_step(size, &glyph);
     }
 }
 
@@ -197,26 +323,20 @@ pub fn plain_text(job: &PlainText) -> Result<Raster> {
             }
         }
     }
-    let font = font()?;
-    let scale = scale_of(&font, job.font_size);
-    let chars: Vec<(usize, char)> = job.text.chars().enumerate().collect();
-    let lines = wrap(&font, scale, &chars, width as f32 - 12.0);
-    let scaled = font.as_scaled(scale);
+    let face = Typeface::bold(false)?;
+    let size = job.font_size as f32;
     let marked = job
         .highlight
         .map(|range| utf16_to_chars(&job.text, range))
         .unwrap_or(0..0);
-    let step = scaled.ascent() - scaled.descent() + scaled.line_gap();
-    for (row, line) in lines.iter().enumerate() {
-        let baseline = 2.0 + scaled.ascent() + step * row as f32;
-        if baseline - scaled.ascent() + step > height as f32 - 2.0 + 0.01 && row > 0 {
-            break;
-        }
+    let area = (width as f32 - 12.0, height as f32 - 4.0);
+    for line in plain_lines(&face, size, &job.text, area) {
         draw_line(
-            &font,
-            scale,
-            line,
-            (6.0, baseline),
+            &face,
+            size,
+            (1.0, 1.0),
+            &line.text,
+            (6.0, 2.0 + line.baseline),
             |index, x, y, coverage| {
                 let [red, green, blue] = if marked.contains(&index) {
                     HIGHLIGHT
@@ -278,21 +398,17 @@ pub fn arrow(job: &Arrow) -> Raster {
     paint.raster()
 }
 
-type PlacedLine = (Vec<(usize, char)>, (f32, f32));
+pub type PlacedLine = (Vec<(usize, char)>, (f32, f32));
 
-struct Placed {
-    lines: Vec<PlacedLine>,
-    scale: PxScale,
+pub struct Placed {
+    pub lines: Vec<PlacedLine>,
+    size: f32,
+    stretch: (f32, f32),
 }
 
-fn place(
-    text: &str,
-    style: &CaptionStyle,
-    size: (usize, usize),
-) -> Result<(FontRef<'static>, Placed)> {
-    let font = font()?;
-    let reference = scale_of(&font, style.font_size);
-    let scaled = font.as_scaled(reference);
+pub fn place(text: &str, style: &CaptionStyle, size: (usize, usize)) -> Result<(Typeface, Placed)> {
+    let face = Typeface::bold(style.font_bounds)?;
+    let reference = style.font_size as f32;
     let mut lines = Vec::new();
     let mut offset = 0;
     for paragraph in text.split('\n') {
@@ -302,11 +418,18 @@ fn place(
             .map(|(index, c)| (index + offset, c))
             .collect();
         offset += chars.len() + 1;
-        lines.extend(wrap(&font, reference, &chars, style.width as f32));
+        lines.extend(wrap(&face, reference, &chars, style.width as f32));
     }
-    let rise = f64::from(scaled.ascent());
+    let whole = |value: f32| {
+        f64::from(if style.font_bounds {
+            value.ceil()
+        } else {
+            value
+        })
+    };
+    let rise = whole(face.ascent(reference));
     let height = rise
-        + f64::from(-scaled.descent())
+        + whole(face.descent(reference))
         + lines.len().saturating_sub(1) as f64 * style.line_advance;
     let left = style.x
         - match style.alignment {
@@ -333,16 +456,11 @@ fn place(
         size.0 as f64 / style.canvas.0,
         size.1 as f64 / style.canvas.1,
     );
-    let scale = PxScale {
-        x: (f64::from(reference.x) * sx) as f32,
-        y: (f64::from(reference.y) * sy) as f32,
-    };
     let placed = lines
         .into_iter()
         .enumerate()
         .map(|(index, line)| {
-            let chars: Vec<char> = line.iter().map(|(_, c)| *c).collect();
-            let width = f64::from(advance(&font, reference, &chars));
+            let width = f64::from(face.drawn_width(reference, &line));
             let x = left
                 + match style.alignment {
                     Align::Center => (style.width - width) / 2.0,
@@ -354,10 +472,11 @@ fn place(
         })
         .collect();
     Ok((
-        font,
+        face,
         Placed {
             lines: placed,
-            scale,
+            size: reference,
+            stretch: (sx as f32, sy as f32),
         },
     ))
 }
@@ -371,15 +490,22 @@ pub fn check_caption(text: &str, style: &CaptionStyle) -> Result<()> {
     .map(drop)
 }
 
-fn coverage(font: &FontRef<'_>, placed: &Placed, size: (usize, usize)) -> Mask {
+fn coverage(face: &Typeface, placed: &Placed, size: (usize, usize)) -> Mask {
     let mut mask = Mask::new(size.0 as u32, size.1 as u32);
     for (line, origin) in &placed.lines {
-        draw_line(font, placed.scale, line, *origin, |_, x, y, value| {
-            if x >= 0 && y >= 0 && (x as usize) < size.0 && (y as usize) < size.1 {
-                let cell = &mut mask.data[y as usize * size.0 + x as usize];
-                *cell = cell.max(value.clamp(0.0, 1.0));
-            }
-        });
+        draw_line(
+            face,
+            placed.size,
+            placed.stretch,
+            line,
+            *origin,
+            |_, x, y, value| {
+                if x >= 0 && y >= 0 && (x as usize) < size.0 && (y as usize) < size.1 {
+                    let cell = &mut mask.data[y as usize * size.0 + x as usize];
+                    *cell = cell.max(value.clamp(0.0, 1.0));
+                }
+            },
+        );
     }
     mask
 }
@@ -406,7 +532,7 @@ fn mix(stops: &[(f64, [f64; 4])], at: f64) -> [f64; 4] {
 }
 
 pub fn caption(text: &str, style: &CaptionStyle, size: (usize, usize)) -> Result<CaptionRasters> {
-    let (font, placed) = place(text, style, size)?;
+    let (face, placed) = place(text, style, size)?;
     let sy = size.1 as f64 / style.canvas.1;
     let mut gradient = Paint::new(size.0, size.1);
     if let Some(ramp) = &style.gradient {
@@ -419,7 +545,7 @@ pub fn caption(text: &str, style: &CaptionStyle, size: (usize, usize)) -> Result
             }
         }
     }
-    let fill = coverage(&font, &placed, size);
+    let fill = coverage(&face, &placed, size);
     let scale_x = size.0 as f64 / style.canvas.0;
     let shadow = style.shadow.map(|shadow| {
         let mut paint = Paint::new(size.0, size.1);
