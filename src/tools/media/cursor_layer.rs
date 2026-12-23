@@ -25,7 +25,7 @@ const CLICK_MS: f64 = 300.0;
 const TIME_SLACK_MS: f64 = 1e-6;
 const HALO_SRGB: [f32; 3] = [1.0, 0.7, 0.1];
 const HALO_ALPHA: f32 = 0.8;
-const SPRITE_LEVELS: usize = 7;
+pub(super) const SPRITE_LEVELS: usize = 7;
 const SPRITE_SWITCH: f64 = 0.435_275_281_648_062_1;
 
 #[derive(Clone, Copy, Debug, PartialEq)]

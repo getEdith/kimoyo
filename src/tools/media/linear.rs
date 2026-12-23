@@ -5,6 +5,7 @@ use std::sync::OnceLock;
 use anyhow::{Result, anyhow};
 use image::RgbImage;
 
+use super::cursor_layer::{SPRITE_LEVELS, sprite_level};
 use super::h264::Picture;
 use super::wide_picture::{Subsampling, WidePicture};
 
@@ -387,6 +388,10 @@ impl Affine {
         }
     }
 
+    pub fn scale(self) -> f64 {
+        f64::from(self.a.hypot(self.b).min(self.c.hypot(self.d)))
+    }
+
     pub fn inverse(self) -> Option<Self> {
         let det = self.a * self.d - self.b * self.c;
         if det.abs() < f32::EPSILON {
@@ -541,6 +546,57 @@ impl Texture {
             }
         }
         out
+    }
+}
+
+#[derive(Debug)]
+pub struct Reduced {
+    texture: Texture,
+    step: f64,
+}
+
+impl Reduced {
+    pub fn new(half: Texture, level: usize) -> Self {
+        let mut texture = half;
+        for _ in 1..level {
+            texture = texture.halved();
+        }
+        Self {
+            texture,
+            step: f64::from(1u32 << level),
+        }
+    }
+
+    pub fn at(&self, u: f64, v: f64) -> [f32; 4] {
+        let (u, v) = (u / self.step - 0.5, v / self.step - 0.5);
+        self.texture.sample(u as f32, v as f32)
+    }
+
+    fn inside(&self, u: f32, v: f32) -> [f32; 3] {
+        let within = |position: f32, side: usize| {
+            f64::from(position).clamp(self.step / 2.0, (side as f64 - 0.5) * self.step)
+        };
+        let [red, green, blue, _] = self.at(
+            within(u, self.texture.width),
+            within(v, self.texture.height),
+        );
+        [red, green, blue]
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct Reductions([OnceLock<Reduced>; SPRITE_LEVELS]);
+
+impl Reductions {
+    pub fn drawn_at(
+        &self,
+        scale: f64,
+        canvas: &LinearCanvas,
+        picture: &impl Planes,
+    ) -> Option<&Reduced> {
+        let level = sprite_level(scale);
+        let copy = self.0.get(level).filter(|_| level > 0)?;
+        Some(copy.get_or_init(|| canvas.reduce(picture, level)))
     }
 }
 
@@ -818,6 +874,7 @@ impl Decode {
 
 pub struct Mapped<'a, P> {
     picture: &'a P,
+    reduced: Option<&'a Reduced>,
     to_source: Affine,
     source: (f32, f32, f32, f32),
     opacity: f32,
@@ -827,12 +884,20 @@ pub struct Mapped<'a, P> {
     cropped: bool,
 }
 
-impl<P: Planes> Mapped<'_, P> {
+impl<'a, P: Planes> Mapped<'a, P> {
+    #[must_use]
+    pub const fn with_reduced(mut self, reduced: Option<&'a Reduced>) -> Self {
+        self.reduced = reduced;
+        self
+    }
+
     pub fn at(&self, x: usize, y: usize) -> Option<[f32; 4]> {
         let (left, top, width, height) = self.source;
         let (u, v) = self.to_source.apply(x as f32 + 0.5, y as f32 + 0.5);
-        let faded =
-            |position: f32, length: f32| (0.5 + position.min(length - position)).clamp(0.0, 1.0);
+        let step = self.reduced.map_or(1.0, |reduced| reduced.step as f32);
+        let faded = |position: f32, length: f32| {
+            (0.5 + position.min(length - position) / step).clamp(0.0, 1.0)
+        };
         let alpha = if self.covers {
             1.0
         } else {
@@ -841,13 +906,17 @@ impl<P: Planes> Mapped<'_, P> {
         if alpha <= 0.0 || self.opacity <= 0.0 {
             return None;
         }
-        let encoded = ycbcr_through(self.picture, u + left, v + top);
-        let linear = if alpha >= 1.0 || self.cropped {
-            self.decode.at(encoded)
+        let linear = if let Some(reduced) = self.reduced {
+            reduced.inside(u + left, v + top)
         } else {
-            self.decode
-                .at(encoded.map(|value| value * alpha))
-                .map(|value| value / alpha)
+            let encoded = ycbcr_through(self.picture, u + left, v + top);
+            if alpha >= 1.0 || self.cropped {
+                self.decode.at(encoded)
+            } else {
+                self.decode
+                    .at(encoded.map(|value| value * alpha))
+                    .map(|value| value / alpha)
+            }
         };
         let alpha = alpha * self.opacity;
         let [red, green, blue] = (self.grade)(linear).map(|value| value * alpha);
@@ -1015,6 +1084,7 @@ impl LinearCanvas {
             });
         Mapped {
             picture,
+            reduced: None,
             to_source,
             source: (left, top, width, height),
             opacity,
@@ -1025,15 +1095,7 @@ impl LinearCanvas {
         }
     }
 
-    pub fn paint_mapped(
-        &mut self,
-        picture: &impl Planes,
-        to_source: Affine,
-        source: (f64, f64, f64, f64),
-        opacity: f32,
-        grade: &(dyn Fn([f32; 3]) -> [f32; 3] + Sync),
-    ) {
-        let mapped = self.mapped(picture, to_source, source, opacity, grade);
+    pub fn paint_mapped(&mut self, mapped: &Mapped<'_, impl Planes>) {
         self.rows(0..self.height, |y, row| {
             for (x, pixel) in row.iter_mut().enumerate() {
                 if let Some(over) = mapped.at(x, y) {
@@ -1046,6 +1108,7 @@ impl LinearCanvas {
     pub fn sample_mapped(
         &mut self,
         picture: &impl Planes,
+        reduced: Option<&Reduced>,
         to_source: Affine,
         convert: &(dyn Fn([f32; 3]) -> [f32; 3] + Sync),
     ) {
@@ -1054,8 +1117,11 @@ impl LinearCanvas {
         self.rows(lines, |y, row| {
             for (x, pixel) in row.iter_mut().enumerate() {
                 let (u, v) = to_source.apply(x as f32 + 0.5, y as f32 + 0.5);
-                let encoded = ycbcr_through(picture, u, v);
-                let [r, g, b] = convert(decode.at(encoded));
+                let linear = reduced.map_or_else(
+                    || decode.at(ycbcr_through(picture, u, v)),
+                    |reduced| reduced.inside(u, v),
+                );
+                let [r, g, b] = convert(linear);
                 *pixel = [r, g, b, 1.0];
             }
         });
@@ -1097,62 +1163,53 @@ impl LinearCanvas {
         });
     }
 
-    pub fn paint_reduced_through(
-        &mut self,
-        picture: &impl Planes,
-        canvas_to_picture: Affine,
-        level: u32,
-        opacity: f32,
-    ) {
-        if opacity <= 0.0 || level == 0 {
-            return;
-        }
+    pub fn reduce(&self, picture: &impl Planes, level: usize) -> Reduced {
         let decode = self.decode();
         let (width, height) = picture.size();
-        let half = (width.div_ceil(2), height.div_ceil(2));
-        let mut texels = vec![[0.0f32; 4]; half.0 * half.1];
-        split_rows(&mut texels, half.0, self.threads, |first, chunk| {
+        let (width, height) = (width.div_ceil(2), height.div_ceil(2));
+        let mut texels = vec![[0.0f32; 4]; width * height];
+        split_rows(&mut texels, width, self.threads, |first, chunk| {
             for (index, texel) in chunk.iter_mut().enumerate() {
-                let (x, y) = (index % half.0, first + index / half.0);
-                let centre = (2.0 * x as f32 + 1.0, 2.0 * y as f32 + 1.0);
-                let [red, green, blue] = ycbcr_through(picture, centre.0, centre.1);
+                let (x, y) = (index % width, first + index / width);
+                let (u, v) = (2.0 * x as f32 + 1.0, 2.0 * y as f32 + 1.0);
+                let [red, green, blue] = decode.at(ycbcr_through(picture, u, v));
                 *texel = [red, green, blue, 1.0];
             }
         });
-        let mut encoded = Texture::from_texels(half.0, half.1, texels, Encoding::Output);
-        for _ in 1..level {
-            encoded = encoded.halved();
+        Reduced::new(
+            Texture::from_texels(width, height, texels, Encoding::Output),
+            level,
+        )
+    }
+
+    pub fn paint_reduced_through(
+        &mut self,
+        reduced: &Reduced,
+        canvas_to_picture: Affine,
+        opacity: f32,
+    ) {
+        if opacity <= 0.0 {
+            return;
         }
-        let texture = encoded.linearized(&|[red, green, blue, alpha]| {
-            let [red, green, blue] = decode.at([red, green, blue]);
-            [red, green, blue, alpha]
-        });
-        let step = (1u32 << level) as f32;
-        let to_texture = Affine {
-            a: canvas_to_picture.a / step,
-            b: canvas_to_picture.b / step,
-            c: canvas_to_picture.c / step,
-            d: canvas_to_picture.d / step,
-            tx: canvas_to_picture.tx / step,
-            ty: canvas_to_picture.ty / step,
-        };
-        let (width, height) = (texture.width as f32, texture.height as f32);
-        let Some(to_canvas) = to_texture.inverse() else {
+        let Some(to_canvas) = canvas_to_picture.inverse() else {
             return;
         };
+        let step = reduced.step as f32;
+        let (width, height) = (reduced.texture.width as f32, reduced.texture.height as f32);
         let (left, top) = to_canvas.apply(0.0, 0.0);
-        let (right, bottom) = to_canvas.apply(width, height);
+        let (right, bottom) = to_canvas.apply(width * step, height * step);
         let across = Fades::of(left.min(right), left.max(right), self.width);
         let down = Fades::of(top.min(bottom), top.max(bottom), self.height);
         self.rows(0..self.height, |y, row| {
             for (x, pixel) in row.iter_mut().enumerate() {
-                let (u, v) = to_texture.apply(x as f32 + 0.5, y as f32 + 0.5);
-                let weight = coverage(u, width, across) * coverage(v, height, down) * opacity;
+                let (u, v) = canvas_to_picture.apply(x as f32 + 0.5, y as f32 + 0.5);
+                let weight =
+                    coverage(u / step, width, across) * coverage(v / step, height, down) * opacity;
                 if weight <= 0.0 {
                     continue;
                 }
-                let [red, green, blue, _] = texture.sample(u - 0.5, v - 0.5);
-                blend(pixel, [red * weight, green * weight, blue * weight, weight]);
+                let [red, green, blue] = reduced.inside(u, v).map(|value| value * weight);
+                blend(pixel, [red, green, blue, weight]);
             }
         });
     }

@@ -4,7 +4,7 @@ use std::sync::Arc;
 use anyhow::Result;
 use serde::Deserialize;
 
-use super::clip_effects::{self, Place};
+use super::clip_effects::{self, Crop, Place};
 use super::common::invalid;
 use super::cursor_layer::{self, Sample};
 use super::linear::Affine;
@@ -249,6 +249,17 @@ impl Framing {
                     origin: (x, y),
                 }
             }
+        }
+    }
+
+    pub(super) fn crop_of(self, (width, height): (usize, usize)) -> Crop {
+        let (width, height) = (width.max(1) as f64, height.max(1) as f64);
+        let (x, y, crop_width, crop_height) = self.crop;
+        Crop {
+            x: x / width,
+            y: y / height,
+            width: crop_width / width,
+            height: crop_height / height,
         }
     }
 

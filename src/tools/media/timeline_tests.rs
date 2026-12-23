@@ -1011,7 +1011,7 @@ fn painted(picture: &Frame, at: (i64, i64), alpha: f32) -> super::Painted<'_> {
         effects: None,
         display_p3: false,
         through: None,
-        level: 0,
+        reductions: std::rc::Rc::default(),
     }
 }
 

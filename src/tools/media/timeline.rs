@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, sync_channel};
@@ -25,8 +26,8 @@ use super::common::{check_output_ext, invalid, same_file, seconds};
 use super::cursor_layer::{self, FloatRect, Scene, SceneClip};
 use super::h264::{self, Clip, Frames, Parts, Picture, Segment, Settings, avcc_record, video_trak};
 use super::linear::{
-    self, Affine, FrameTime, Layer as Overlay, LinearCanvas, Output as Space, Planes, Region,
-    code_value, srgb_to_linear, ycbcr_at,
+    self, Affine, FrameTime, Layer as Overlay, LinearCanvas, Output as Space, Planes, Reductions,
+    Region, code_value, srgb_to_linear, ycbcr_at,
 };
 use super::mp4::{self, Layout, Node, OutTrack, Sample};
 use super::out_codec::{Codec as VideoCodec, PRORES_PROFILE};
@@ -1045,7 +1046,7 @@ pub(super) struct Painted<'a> {
     pub alpha: f32,
     pub effects: Option<(&'a Effects, Place, State)>,
     pub through: Option<Affine>,
-    pub level: u32,
+    pub reductions: Rc<Reductions>,
     pub display_p3: bool,
 }
 
@@ -1057,14 +1058,15 @@ fn paint_planes(
 ) -> Result<()> {
     match (painted.effects, painted.through) {
         (Some((effects, place, zoom)), _) => {
-            clip_effects::paint_clip(canvas, picture, effects, place, view, zoom)?;
+            let source = (picture, &*painted.reductions);
+            clip_effects::paint_clip(canvas, source, effects, place, view, zoom)?;
         }
         (None, Some(to_picture)) => {
+            let scale = to_picture.inverse().map_or(1.0, Affine::scale);
             let to_picture = to_picture.after(view.unwrap_or(Affine::IDENTITY));
-            if painted.level > 0 {
-                canvas.paint_reduced_through(picture, to_picture, painted.level, painted.alpha);
-            } else {
-                canvas.paint_picture_through(picture, to_picture, painted.alpha);
+            match painted.reductions.drawn_at(scale, canvas, picture) {
+                Some(reduced) => canvas.paint_reduced_through(reduced, to_picture, painted.alpha),
+                None => canvas.paint_picture_through(picture, to_picture, painted.alpha),
             }
         }
         (None, None) => paint_viewed(canvas, picture, painted.at, painted.alpha, view),
@@ -1304,13 +1306,43 @@ enum Drawn {
     Placed,
     Zoomable(Frame),
     Framed,
+    Cropped(Effects),
 }
 
-type Ready = (usize, Frame, (i64, i64), bool, Drawn);
+struct Ready {
+    sample: usize,
+    picture: Frame,
+    at: (i64, i64),
+    display_p3: bool,
+    drawn: Drawn,
+    reductions: Rc<Reductions>,
+}
 
-fn framed_in_linear_light(picture: &Frame, placement: Placement) -> bool {
-    let (width, height) = picture.size();
-    matches!(picture, Frame::Wide(_)) && placement.crop == (0, 0, width, height)
+fn prepared(picture: Frame, layer: &Layer, zoomed: bool) -> Result<(Frame, (i64, i64), Drawn)> {
+    if layer.effects.is_some() {
+        return Ok((picture, (0, 0), Drawn::Placed));
+    }
+    let size = picture.size();
+    let placement = place(size, layer.rect, layer.fit);
+    let framing = zoom::Framing::new(size, zoom::bounds(layer.rect), layer.fit);
+    let whole = placement.crop == (0, 0, size.0, size.1);
+    let shrinks = cursor_layer::sprite_level(framing.scale.0.min(framing.scale.1)) > 0;
+    if whole && (shrinks || matches!(picture, Frame::Wide(_))) {
+        return Ok((picture, placement.at, Drawn::Framed));
+    }
+    if shrinks {
+        let cropped = Effects {
+            crop: Some(framing.crop_of(size)),
+            ..Effects::default()
+        };
+        return Ok((picture, placement.at, Drawn::Cropped(cropped)));
+    }
+    let drawn = if zoomed {
+        Drawn::Zoomable(picture.clone())
+    } else {
+        Drawn::Placed
+    };
+    Ok((shaped_decoded(picture, placement)?, placement.at, drawn))
 }
 
 fn framed_view(
@@ -1318,22 +1350,14 @@ fn framed_view(
     lens: &Lens,
     index: usize,
     frame: u64,
-    picture: &Frame,
-) -> Option<(Affine, u32)> {
-    if !matches!(picture, Frame::Wide(_)) {
-        return None;
-    }
-    let size = picture.size();
+    size: (usize, usize),
+) -> Option<Affine> {
     let state = lens.state(index, frame);
     if state == State::IDENTITY && place(size, layer.rect, layer.fit).scaled == size {
         return None;
     }
     let framing = zoom::Framing::new(size, zoom::bounds(layer.rect), layer.fit);
-    let scale = framing.scale.0.min(framing.scale.1) * state.scale;
-    Some((
-        framing.through(state),
-        cursor_layer::sprite_level(scale) as u32,
-    ))
+    Some(framing.through(state))
 }
 
 struct Reel {
@@ -1871,7 +1895,10 @@ pub(super) fn composite(
                     }
                     None => 0,
                 };
-                if ready[index].as_ref().is_none_or(|(at, ..)| *at != key) {
+                if ready[index]
+                    .as_ref()
+                    .is_none_or(|shown| shown.sample != key)
+                {
                     let (picture, display_p3) = match (&clips[index], reels[index].as_mut()) {
                         (Some(_), Some(reel)) => match reel.picture(key)?.clone() {
                             Frame::Eight(picture)
@@ -1890,58 +1917,49 @@ pub(super) fn composite(
                             timeline.color == ColorSpace::DisplayP3,
                         ),
                     };
-                    let (picture, at, drawn) = if layer.effects.is_some() {
-                        (picture, (0, 0), Drawn::Placed)
-                    } else {
-                        let placement = place(picture.size(), layer.rect, layer.fit);
-                        if framed_in_linear_light(&picture, placement) {
-                            (picture, placement.at, Drawn::Framed)
-                        } else {
-                            let drawn = if timeline.zooms.is_empty() {
-                                Drawn::Placed
-                            } else {
-                                Drawn::Zoomable(picture.clone())
-                            };
-                            (shaped_decoded(picture, placement)?, placement.at, drawn)
-                        }
-                    };
-                    ready[index] = Some((key, picture, at, display_p3, drawn));
+                    let zoomed = !timeline.zooms.is_empty();
+                    let (picture, at, drawn) = prepared(picture, layer, zoomed)?;
+                    ready[index] = Some(Ready {
+                        sample: key,
+                        picture,
+                        at,
+                        display_p3,
+                        drawn,
+                        reductions: Rc::default(),
+                    });
                 }
                 let alpha = layer.alpha(frame);
                 if alpha > 0.0 && ready[index].is_some() {
                     painted.push((index, alpha));
                 }
             }
-            let framed: Vec<Option<(Affine, u32)>> = painted
-                .iter()
-                .map(|&(index, _)| match ready[index].as_ref()? {
-                    (_, picture, _, _, Drawn::Framed) => {
-                        let layer = &timeline.layers[index];
-                        framed_view(layer, &media.lens, index, frame, picture)
-                    }
-                    _ => None,
-                })
-                .collect();
             let layers: Vec<Painted<'_>> = painted
                 .iter()
-                .zip(&framed)
-                .filter_map(|(&(index, alpha), framed)| {
+                .filter_map(|&(index, alpha)| {
                     let layer = &timeline.layers[index];
-                    let (_, picture, at, display_p3, drawn) = ready[index].as_ref()?;
-                    let through = match (drawn, framed) {
-                        (Drawn::Zoomable(raw), _) => {
+                    let shown = ready[index].as_ref()?;
+                    let (picture, through) = match &shown.drawn {
+                        Drawn::Zoomable(raw) => {
                             let view = media.lens.picture_view(index, frame, raw.size());
-                            view.map(|view| (raw, view))
+                            (view.map_or(&shown.picture, |_| raw), view)
                         }
-                        (Drawn::Framed, Some((view, _))) => Some((picture, *view)),
-                        _ => None,
+                        Drawn::Framed => {
+                            let size = shown.picture.size();
+                            let view = framed_view(layer, &media.lens, index, frame, size);
+                            (&shown.picture, view)
+                        }
+                        Drawn::Placed | Drawn::Cropped(_) => (&shown.picture, None),
+                    };
+                    let effects = match &shown.drawn {
+                        Drawn::Cropped(cropped) => Some(cropped),
+                        _ => layer.effects.as_ref(),
                     };
                     Some(Painted {
-                        picture: through.map_or(picture, |(raw, _)| raw),
-                        at: *at,
+                        picture,
+                        at: shown.at,
                         alpha,
-                        display_p3: *display_p3,
-                        effects: layer.effects.as_ref().map(|effects| {
+                        display_p3: shown.display_p3,
+                        effects: effects.map(|effects| {
                             (
                                 effects,
                                 Place {
@@ -1953,8 +1971,8 @@ pub(super) fn composite(
                                 media.lens.state(index, frame),
                             )
                         }),
-                        through: through.map(|(_, view)| view),
-                        level: framed.map_or(0, |(_, level)| level),
+                        through,
+                        reductions: Rc::clone(&shown.reductions),
                     })
                 })
                 .collect();

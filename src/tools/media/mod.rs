@@ -81,6 +81,8 @@ mod hdr_parity_tests;
 #[cfg(test)]
 mod hevc_tests;
 mod ima4;
+#[cfg(test)]
+mod large_screen_parity_tests;
 mod leveler;
 mod linear;
 mod lossless;
