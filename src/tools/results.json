@@ -8736,6 +8736,9 @@
     "audio": [
       "boolean"
     ],
+    "audio_codec": [
+      "string"
+    ],
     "channels": [
       "number"
     ],

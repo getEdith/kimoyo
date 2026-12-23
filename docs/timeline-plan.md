@@ -109,8 +109,9 @@ fronts stay at full level, the centre and surrounds are added at -3 dB (in
 mono the centre stays at full level, the fronts are added at -3 dB and the
 surrounds at -6 dB, or -3 dB when the file's layout names them back
 surrounds) and the low-frequency channel is left out. A file with six channels
-and no layout, or a wrong one, is read as 5.1, so its voice channel is kept. PCM sound clips at full level; AAC
-keeps what is above it. Sound that ends early is followed by silence.
+and no layout, or a wrong one, is read as 5.1, so its voice channel is kept. PCM
+sound clips at full level; AAC keeps what is above it. Sound that ends early is
+followed by silence.
 
 | field | default | meaning |
 |---|---|---|

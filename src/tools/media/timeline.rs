@@ -2120,7 +2120,7 @@ fn render_video(args: &Args, timeline: &Timeline) -> Result<Output> {
             "segments": segments.len(),
             "container": ext,
             "audio": sound.is_some(),
-            "audio_codec": sound.as_ref().map(Track::codec),
+            "audio_codec": sound.as_ref().map_or("none", Track::codec),
             "sha256": digest,
         }),
     );
