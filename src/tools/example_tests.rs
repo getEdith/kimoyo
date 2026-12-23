@@ -894,6 +894,8 @@ fn boundary_values_never_panic() {
 
 const COLORLESS: &[(&str, &str)] = &[
     ("qr-scanner", "reads the code, not its colors"),
+    ("detect-faces", "finds faces, not colors"),
+    ("image-to-text", "reads the text, not its colors"),
     ("image-metadata", "reports the file and changes nothing"),
     ("exif-viewer", "reports the file and changes nothing"),
     (
