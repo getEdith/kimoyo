@@ -380,6 +380,27 @@ mod mac {
         assert_eq!(back.get_pixel(5, 30).0[3], 0);
         assert_eq!(back.get_pixel(50, 30).0[3], 255);
     }
+
+    #[test]
+    fn psd_keeps_the_color_of_translucent_pixels() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("soft.png");
+        let target = dir.path().join("soft.psd");
+        for color in [[100, 80, 160], [230, 240, 235]] {
+            let soft = RgbaImage::from_fn(60, 20, |x, _| {
+                let [red, green, blue] = color;
+                Rgba([red, green, blue, if x < 30 { 80 } else { 200 }])
+            });
+            soft.save(&source).unwrap();
+            run(
+                "image-convert",
+                json!({ "input": [source.display().to_string()], "format": "psd", "output": target.display().to_string(), "overwrite": true }),
+            )
+            .unwrap();
+            assert_eq!(super::super::load(&target).unwrap().to_rgba8(), soft);
+        }
+    }
+
     #[test]
     fn camera_data_survives_jpeg_2000_and_psd() {
         let dir = tempfile::tempdir().unwrap();

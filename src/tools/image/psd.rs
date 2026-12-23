@@ -1,6 +1,7 @@
 use image::{DynamicImage, ImageBuffer, LumaA, Rgba};
 
 const COLOR_PROFILE: u64 = 1039;
+const VERSION_INFO: u64 = 1057;
 
 pub struct Header {
     pub large: bool,
@@ -35,9 +36,9 @@ impl<'a> Reader<'a> {
             .fold(0u64, |value, byte| (value << 8) | u64::from(*byte)))
     }
 
-    fn skip_block(&mut self, bytes: usize) -> Result<(), String> {
+    fn block(&mut self, bytes: usize) -> Result<&'a [u8], String> {
         let length = usize::try_from(self.uint(bytes)?).map_err(|_| "a block is too long")?;
-        self.take(length).map(|_| ())
+        self.take(length)
     }
 }
 
@@ -78,22 +79,21 @@ pub fn profile(data: &[u8]) -> Option<Vec<u8>> {
         return None;
     }
     let mut reader = Reader { data, at: 26 };
-    reader.skip_block(4).ok()?;
-    let length = reader.uint(4).ok()? as usize;
-    let mut resources = Reader {
-        data: reader.take(length).ok()?,
-        at: 0,
-    };
-    while resources.take(4).ok()? == b"8BIM" {
-        let id = resources.uint(2).ok()?;
-        let name = resources.uint(1).ok()? as usize;
-        resources.take(name + (name + 1) % 2).ok()?;
-        let size = resources.uint(4).ok()? as usize;
-        let value = resources.take(size).ok()?;
-        if id == COLOR_PROFILE {
-            return Some(value.to_vec());
+    reader.block(4).ok()?;
+    resource(reader.block(4).ok()?, COLOR_PROFILE).map(<[u8]>::to_vec)
+}
+
+fn resource(data: &[u8], wanted: u64) -> Option<&[u8]> {
+    let mut reader = Reader { data, at: 0 };
+    while reader.take(4).ok()? == b"8BIM" {
+        let id = reader.uint(2).ok()?;
+        let name_length = reader.uint(1).ok()? as usize;
+        reader.take(name_length | 1).ok()?;
+        let value = reader.block(4).ok()?;
+        if id == wanted {
+            return Some(value);
         }
-        resources.take(size % 2).ok()?;
+        reader.take(value.len() % 2).ok()?;
     }
     None
 }
@@ -129,7 +129,23 @@ fn unpack(source: &[u8], wanted: usize) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
-type Planes = (Vec<Vec<f32>>, Option<Vec<u8>>);
+const MATTE_ROUNDING: f32 = 2.0 / 255.0;
+
+fn written_by_photoshop(resources: &[u8]) -> bool {
+    let name: Vec<u8> = "Adobe Photoshop"
+        .encode_utf16()
+        .flat_map(u16::to_be_bytes)
+        .collect();
+    resource(resources, VERSION_INFO)
+        .is_some_and(|value| memchr::memmem::find(value, &name).is_some())
+}
+
+struct Planes {
+    values: Vec<Vec<f32>>,
+    palette: Option<Vec<u8>>,
+    photoshop: bool,
+    copied_from_layer: bool,
+}
 
 fn planes(data: &[u8], header: &Header) -> Result<Planes, String> {
     let mut reader = Reader { data, at: 26 };
@@ -139,15 +155,17 @@ fn planes(data: &[u8], header: &Header) -> Result<Planes, String> {
     if header.mode == 2 && color_data.len() >= 768 {
         palette = Some(color_data[..768].to_vec());
     }
-    reader.skip_block(4)?;
-    reader.skip_block(if header.large { 8 } else { 4 })?;
+    let photoshop = written_by_photoshop(reader.block(4)?);
+    let layers = reader.block(if header.large { 8 } else { 4 })?;
     let compression = reader.uint(2)?;
     let row_bytes = (header.width * header.depth).div_ceil(8);
     let plane_bytes = row_bytes * header.height;
     let used = header.channels.min(5);
     let mut raw_planes: Vec<Vec<u8>> = Vec::with_capacity(used);
+    let first_plane;
     match compression {
         0 => {
+            first_plane = data.get(reader.at..reader.at + plane_bytes);
             for _ in 0..used {
                 raw_planes.push(reader.take(plane_bytes)?.to_vec());
             }
@@ -158,6 +176,8 @@ fn planes(data: &[u8], header: &Header) -> Result<Planes, String> {
             for _ in 0..header.channels * header.height {
                 lengths.push(reader.uint(count_size)? as usize);
             }
+            let packed_bytes: usize = lengths[..header.height].iter().sum();
+            first_plane = data.get(reader.at..reader.at + packed_bytes);
             for channel in 0..used {
                 let mut plane = Vec::with_capacity(plane_bytes);
                 for row in 0..header.height {
@@ -207,12 +227,23 @@ fn planes(data: &[u8], header: &Header) -> Result<Planes, String> {
         };
         out.push(values);
     }
-    Ok((out, palette))
+    Ok(Planes {
+        values: out,
+        palette,
+        photoshop,
+        copied_from_layer: first_plane
+            .is_some_and(|plane| memchr::memmem::find(layers, plane).is_some()),
+    })
 }
 
 pub fn decode(data: &[u8]) -> Result<DynamicImage, String> {
     let header = header(data)?;
-    let (planes, palette) = planes(data, &header)?;
+    let Planes {
+        values: planes,
+        palette,
+        photoshop,
+        copied_from_layer,
+    } = planes(data, &header)?;
     let at = |plane: usize, index: usize| -> f32 {
         planes
             .get(plane)
@@ -231,9 +262,8 @@ pub fn decode(data: &[u8]) -> Result<DynamicImage, String> {
     };
     let alpha = header.mode != 0 && planes.len() > color_channels && header.mode != 7;
     let deep = header.depth > 8;
-    let mut rgba = Vec::with_capacity(pixels * 4);
-    for index in 0..pixels {
-        let mut rgb = match header.mode {
+    let color = |index: usize| -> [f32; 3] {
+        match header.mode {
             2 => {
                 let entry = (at(0, index) * 255.0).round() as usize;
                 let table = palette.as_deref().unwrap_or_default();
@@ -254,13 +284,34 @@ pub fn decode(data: &[u8]) -> Result<DynamicImage, String> {
             }
             _ if gray => [at(0, index); 3],
             _ => [at(0, index), at(1, index), at(2, index)],
-        };
-        let opacity = if alpha {
+        }
+    };
+    let opacity_at = |index: usize| {
+        if alpha {
             at(color_channels, index)
         } else {
             1.0
-        };
-        if alpha && opacity > 0.0 && opacity < 1.0 {
+        }
+    };
+    let straight_like_its_layer = || {
+        copied_from_layer
+            && (0..pixels).any(|index| {
+                let opacity = opacity_at(index);
+                opacity > 0.0 && opacity < 1.0 && at(0, index) < 1.0
+            })
+    };
+    let could_be_matted = || {
+        (0..pixels).all(|index| {
+            let least = 1.0 - opacity_at(index) - MATTE_ROUNDING;
+            color(index).iter().all(|value| *value >= least)
+        })
+    };
+    let white_matte = alpha && (photoshop || (!straight_like_its_layer() && could_be_matted()));
+    let mut rgba = Vec::with_capacity(pixels * 4);
+    for index in 0..pixels {
+        let mut rgb = color(index);
+        let opacity = opacity_at(index);
+        if white_matte && opacity > 0.0 && opacity < 1.0 {
             for value in &mut rgb {
                 *value = ((*value - (1.0 - opacity)) / opacity).clamp(0.0, 1.0);
             }
