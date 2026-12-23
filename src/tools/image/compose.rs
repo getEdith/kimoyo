@@ -31,6 +31,8 @@ pub fn tools() -> Vec<Tool> {
                 flag("match_size", "Scale images to the same height (horizontal) or width (vertical, grid) first"),
                 flag("fill", "Grid only: give every cell the same size and scale each image to cover its cell, cropping the overflow from the center"),
                 int("width", "Scale the finished image to exactly this many pixels wide; with `fill`, the grid is laid out at this width", 100, 20_000).optional(),
+                flag("outer_gap", "Collage layout: put the gap around the outside edge too and lay the images out inside exactly `width` pixels, with one row height, one column width or equal grid cells. Needs `width`; `match_size` and `align` do not apply"),
+                super::QUALITY,
                 out("Output image (default: PNG beside the first input)"),
             ],
             image_combine,
@@ -217,6 +219,14 @@ fn image_combine(args: &Args) -> Result<Output> {
     for input in &inputs {
         images.push(load_rgba(input)?);
     }
+    if args.bool("outer_gap") {
+        let width =
+            width.ok_or_else(|| invalid("`outer_gap` lays out a collage; give its `width` too"))?;
+        let columns = args.opt_int("columns").map(|value| value as u32);
+        let canvas =
+            super::collage::render(&images, &direction, columns, fill, gap, background, width)?;
+        return finish_combined(args, &inputs, canvas);
+    }
     if fill {
         let canvas = fill_grid(
             &images,
@@ -340,7 +350,10 @@ fn finish_combined(args: &Args, inputs: &[PathBuf], canvas: RgbaImage) -> Result
         &DynamicImage::ImageRgba8(canvas),
         &target,
         format,
-        Encoding::default(),
+        Encoding {
+            quality: args.opt_int("quality").map(|quality| quality as u8),
+            ..Encoding::default()
+        },
     )?;
     let count = inputs.len();
     let mut extra = json!({ "width": total_width, "height": total_height, "images": count, "format": format.name() });

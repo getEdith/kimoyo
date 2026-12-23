@@ -13,6 +13,7 @@ mod avif_meta;
 pub(crate) mod budget;
 mod captions;
 mod carry;
+mod collage;
 mod common;
 mod compose;
 mod convert;
