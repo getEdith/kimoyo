@@ -175,6 +175,8 @@ mod thread_count_tests;
 #[cfg(target_os = "macos")]
 mod time_pitch;
 mod timeline;
+#[cfg(test)]
+mod timeline_export_tests;
 mod timeline_gif;
 #[cfg(test)]
 mod timeline_layers_tests;

@@ -1689,6 +1689,8 @@ Over MCP (`run_tool`):
 | `gif_fps` | integer, 1 to 120 | no | `15` | Pictures per second for mode gif; picture i shows the timeline at i / gif\_fps seconds |
 | `max_width` | integer, 0 to 8192 | no | `0` | Shrink a wider canvas to this width for mode gif, keeping its shape; 0 keeps the canvas size |
 | `play_once` | boolean | no | `false` | Mode gif plays once instead of looping forever |
+| `output_width` | integer, 16 to 8192 | no |  | Width in pixels to compose mode video at, even and at most the canvas width: layers, text and effects are drawn at this size rather than scaled afterwards. Without `output_height` the height keeps the canvas shape |
+| `output_height` | integer, 16 to 8192 | no |  | Height in pixels to compose mode video at, even and at most the canvas height. Without `output_width` the width keeps the canvas shape |
 | `output` | output path | no |  | Output video (.mp4 or .mov), sound (.wav, .aiff or .m4a), GIF (.gif) or, for frames, a folder |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 

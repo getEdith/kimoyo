@@ -9,7 +9,8 @@ use super::super::mp4::Sample;
 use super::super::timeline_sound::envelope;
 use super::super::wide_picture::Image as Frame;
 use super::{
-    Layer, Placement, Plan, Rect, Scaling, Sound, chunks, overlap, paint, place, reduced, shifted,
+    Drawn, Layer, Placement, Plan, Rect, Scaling, Sound, chunks, overlap, paint, place, prepared,
+    reduced, shifted,
 };
 use crate::output::Output;
 use crate::spec::validate;
@@ -233,6 +234,32 @@ fn clip_fades_ramp_opacity_over_whole_frames() {
     );
     assert!((layer.source_time(15, (10, 1)) - 0.5).abs() < 1e-9);
     assert_eq!(plan.length, 20);
+}
+
+#[test]
+fn a_smaller_output_size_shrinks_a_clip_from_its_half_size_copy() {
+    let timeline = Plan::parse(&json!({
+        "version": 2,
+        "canvas": canvas(256, 144),
+        "sources": [{ "id": "a", "path": "a.png", "kind": "image" }],
+        "clips": [{ "source": "a", "start": 0, "end": 10 }],
+    }))
+    .unwrap()
+    .resolve()
+    .unwrap();
+    let flat = Picture {
+        width: 256,
+        height: 144,
+        y: vec![128; 256 * 144],
+        u: vec![128; 128 * 72],
+        v: vec![128; 128 * 72],
+    };
+    let drawn = |timeline: &super::Timeline| {
+        let picture = Frame::Eight(flat.clone());
+        prepared(picture, &timeline.layers[0], false).unwrap().2
+    };
+    assert!(matches!(drawn(&timeline), Drawn::Placed));
+    assert!(matches!(drawn(&timeline.resized((64, 36))), Drawn::Framed));
 }
 
 #[test]

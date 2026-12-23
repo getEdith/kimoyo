@@ -158,6 +158,24 @@ a hardware encoder whatever the `speed`, and stops with an error when the
 computer has none for the codec and size. ProRes and the other modes refuse all
 three options.
 
+### Output size
+
+`output_width` and `output_height` render `video` mode smaller than the canvas.
+The whole frame is composed at that size, not rendered at the canvas size and
+scaled down: pictures, text, cursor, camera and effects are drawn on the
+smaller frame, as in Studio's export. The plan keeps its canvas pixels, and
+clip and camera rectangles and the blur of a clip's `background` shrink with
+the frame. An annotation's `blur.amount` counts output pixels and stays as
+written, so the render is the same as that of a plan whose canvas has the
+output size.
+
+Both sides are even numbers from 16 up to the canvas side. With only one of
+them set, the other follows the canvas shape, rounded to an even number. With
+both set they must keep the canvas shape to within 2 pixels, so 1920x1080 can
+become 854x480 or 852x480 but not 640x480.
+
+### Colour
+
 Colour follows Apple's ITU-R 709 convention on every platform, so a plan
 renders the same pixels as a Core Image export of the same edit: video is read
 as BT.709 limited-range Y'CbCr with chroma interpolated from the centre of each

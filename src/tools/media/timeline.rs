@@ -58,6 +58,7 @@ const DURATION_MAX: f64 = 172_800.0;
 const PRORES_SESSIONS: usize = 2;
 const DEFAULT_QUALITY: &str = "high";
 const AVERAGE_LOWEST_QP: u8 = 1;
+const SHAPE_SLACK: f64 = 2.0;
 
 pub fn tools() -> Vec<Tool> {
     vec![
@@ -86,6 +87,8 @@ pub fn tools() -> Vec<Tool> {
                 int("gif_fps", "Pictures per second for mode gif; picture i shows the timeline at i / gif_fps seconds", 1, 120).default("15"),
                 int("max_width", "Shrink a wider canvas to this width for mode gif, keeping its shape; 0 keeps the canvas size", 0, 8192).default("0"),
                 flag("play_once", "Mode gif plays once instead of looping forever"),
+                int("output_width", "Width in pixels to compose mode video at, even and at most the canvas width: layers, text and effects are drawn at this size rather than scaled afterwards. Without `output_height` the height keeps the canvas shape", SIDE_MIN as i64, SIDE_MAX as i64).optional(),
+                int("output_height", "Height in pixels to compose mode video at, even and at most the canvas height. Without `output_width` the width keeps the canvas shape", SIDE_MIN as i64, SIDE_MAX as i64).optional(),
                 out("Output video (.mp4 or .mov), sound (.wav, .aiff or .m4a), GIF (.gif) or, for frames, a folder"),
             ],
             timeline_render,
@@ -1666,19 +1669,29 @@ impl Timeline {
         let scale = (max_width as f64 / self.width as f64)
             .min(max_height as f64 / self.height as f64)
             .min(1.0);
+        self.resized((
+            even(self.width as f64 * scale).max(SIDE_MIN as usize),
+            even(self.height as f64 * scale).max(SIDE_MIN as usize),
+        ))
+    }
+
+    fn resized(&self, (width, height): (usize, usize)) -> Self {
+        let across = width as f64 / self.width as f64;
+        let down = height as f64 / self.height as f64;
+        let scale = across.min(down);
         let mut out = self.clone();
-        out.width = even(self.width as f64 * scale).max(SIDE_MIN as usize);
-        out.height = even(self.height as f64 * scale).max(SIDE_MIN as usize);
+        out.width = width;
+        out.height = height;
         if let Some(camera) = &mut out.camera {
             camera_layer::scale_rects(camera, scale);
         }
         for layer in &mut out.layers {
             let rect = layer.rect;
             layer.rect = Rect {
-                x: (rect.x as f64 * scale).round() as i64,
-                y: (rect.y as f64 * scale).round() as i64,
-                width: ((f64::from(rect.width) * scale).round() as u32).max(2),
-                height: ((f64::from(rect.height) * scale).round() as u32).max(2),
+                x: (rect.x as f64 * across).round() as i64,
+                y: (rect.y as f64 * down).round() as i64,
+                width: ((f64::from(rect.width) * across).round() as u32).max(2),
+                height: ((f64::from(rect.height) * down).round() as u32).max(2),
             };
             if let Some(effects) = &mut layer.effects {
                 effects.scaled(scale);
@@ -2133,6 +2146,40 @@ fn encoder_option(args: &Args) -> Option<&'static str> {
         .or_else(|| args.bool("require_hardware").then_some("require_hardware"))
 }
 
+fn output_size(args: &Args, canvas: (usize, usize)) -> Result<(usize, usize)> {
+    let asked = |name| args.opt_int(name).map(|value| value as usize);
+    let (asked_width, asked_height) = (asked("output_width"), asked("output_height"));
+    for (name, side, limit) in [
+        ("output_width", asked_width, canvas.0),
+        ("output_height", asked_height, canvas.1),
+    ] {
+        if side.is_some_and(|side| side % 2 != 0 || side > limit) {
+            return Err(invalid(format!(
+                "`{name}` must be an even number no larger than the canvas, which is {}x{}",
+                canvas.0, canvas.1
+            )));
+        }
+    }
+    let shape = canvas.0 as f64 / canvas.1 as f64;
+    let least = SIDE_MIN as usize;
+    match (asked_width, asked_height) {
+        (None, None) => Ok(canvas),
+        (Some(width), None) => Ok((width, even(width as f64 / shape).max(least))),
+        (None, Some(height)) => Ok((even(height as f64 * shape).max(least), height)),
+        (Some(width), Some(height)) => {
+            let across = (width as f64 - height as f64 * shape).abs();
+            let down = (height as f64 - width as f64 / shape).abs();
+            if across.min(down) > SHAPE_SLACK {
+                return Err(invalid(format!(
+                    "`output_width` {width} and `output_height` {height} do not keep the shape of the {}x{} canvas; set only one of them to have the other worked out",
+                    canvas.0, canvas.1
+                )));
+            }
+            Ok((width, height))
+        }
+    }
+}
+
 fn timeline_render(args: &Args) -> Result<Output> {
     let timeline = Plan::read(args.str("plan")?)?.resolve()?;
     let mode = args.str("mode")?;
@@ -2143,11 +2190,21 @@ fn timeline_render(args: &Args) -> Result<Output> {
             "`{name}` applies to mode video, not to mode {mode}"
         )));
     }
+    if mode != "video"
+        && let Some(name) = ["output_width", "output_height"]
+            .into_iter()
+            .find(|name| args.opt_int(name).is_some())
+    {
+        return Err(invalid(format!("`{name}` applies only to mode video")));
+    }
     match mode {
         "frames" => render_stills(args, &timeline),
         "audio" => render_audio(args, &timeline),
         "gif" => timeline_gif::render_gif(args, &timeline),
-        _ => render_video(args, &timeline),
+        _ => {
+            let size = output_size(args, (timeline.width, timeline.height))?;
+            render_video(args, &timeline.resized(size))
+        }
     }
 }
 
