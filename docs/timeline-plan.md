@@ -370,6 +370,11 @@ cursor, camera and transitions. The `eq` filter rounds each encoded channel to
 the other way from Studio's GPU export; that is rare, about one pixel in
 300,000.
 
+Pictures used as clips, image annotations or wallpaper are converted from their
+color profile (sRGB when they have none) straight to the canvas's color space,
+one channel clipped at a time as Studio does. On a `display-p3` canvas, Display
+P3 pictures keep colors that sRGB cannot hold.
+
 With `canvas.color` `display-p3` every frame is converted from BT.709 to Display
 P3 primaries in linear light and stored with the sRGB transfer. Videos are
 tagged with colour primaries 12 (P3-D65), transfer 13 (sRGB) and matrix 1

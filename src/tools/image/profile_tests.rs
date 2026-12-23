@@ -1,5 +1,6 @@
 use std::fs;
 use std::io::Cursor;
+use std::path::Path;
 
 use image::codecs::jpeg::JpegEncoder;
 use image::codecs::png::PngEncoder;
@@ -9,7 +10,7 @@ use lopdf::Document;
 use moxcms::{ColorProfile, DataColorSpace, ToneReprCurve};
 use serde_json::{Value, json};
 
-use super::common::{Format, decode_bytes, load, load_as_stored};
+use super::common::{Format, decode_bytes, decoder_for, load, sniff};
 use super::profile::{FrameColors, from_tags, to_srgb};
 use crate::cli::run_tool;
 use crate::output::Output;
@@ -124,6 +125,15 @@ fn check(image: &DynamicImage, most: i32) {
         }
     }
     assert!(total <= 48, "the patches are {total} levels off in sum");
+}
+
+fn load_as_stored(path: &Path) -> anyhow::Result<DynamicImage> {
+    let bytes = fs::read(path)?;
+    let format = sniff(&bytes).unwrap();
+    Ok(DynamicImage::from_decoder(decoder_for(
+        Cursor::new(bytes.as_slice()),
+        format,
+    )?)?)
 }
 
 #[test]

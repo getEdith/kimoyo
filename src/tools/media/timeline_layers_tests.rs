@@ -219,6 +219,7 @@ fn blur_box(mode: &str, amount: u32, position: (u32, u32)) -> Box<dyn Overlay> {
         STRIPED,
         (30, 1),
         1,
+        crate::tools::image::profile::Space::Srgb,
     )
     .unwrap()
     .unwrap()

@@ -68,7 +68,7 @@ Decoding uses Symphonia with pure-Rust decoders for Opus, AC-3 and E-AC-3, DTS, 
 - HEIC and AVIF are written lossy only. Encoding is slower than JPEG: about 1 second for a 12-megapixel photo as HEIC, and 8 seconds (HEIC) or 6 seconds (AVIF) for 36 megapixels on a recent laptop. HEIC image sequences (`.heics`) are read as their first image, HEIC holding H.264 (`avci`) is not read, and HDR photos are read as their standard-range image, without the gain map.
 - PSD files are read through their flattened composite image. Layers, adjustment layers and smart objects are not rendered, so a file saved without "Maximize compatibility" reads as blank. ZIP-compressed composites and Lab colour are not supported.
 - Color profiles are converted to sRGB while reading, so colors outside sRGB are clipped to the nearest one it holds. CMYK pictures are converted without their profile and can look different from Photoshop or Preview. A broken profile counts as sRGB.
-- HDR pictures (HLG or PQ) other than HEIC are not tone mapped: their brightness and colors stay as stored, and the result says so in `notes`. Pictures placed in a [timeline plan](timeline-plan.md) are read without their color profile.
+- HDR pictures (HLG or PQ) other than HEIC are not tone mapped: their brightness and colors stay as stored, and the result says so in `notes`.
 - WebP output is always lossless. That suits graphics and screenshots, but a photo converted to WebP is usually larger than the JPEG it came from. Use JPEG output (with `--quality`) when size matters.
 - DDS files can be read but not written.
 - Output formats are PNG, JPEG, WebP (lossless), HEIC, AVIF, GIF, BMP, TIFF, ICO, ICNS, QOI, TGA, PPM, HDR and farbfeld. There is no JPEG XL output.

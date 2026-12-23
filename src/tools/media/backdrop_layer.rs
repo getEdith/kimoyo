@@ -8,11 +8,12 @@ use super::common::invalid;
 use super::cursor_layer::FloatRect;
 use super::h264::Picture;
 use super::linear::{
-    Affine, LinearCanvas, Output, linear_to_srgb, linear_to_video_gamma_extended, srgb_to_linear,
-    ycbcr_through,
+    Affine, LinearCanvas, Output, linear_from_display_p3, linear_to_srgb,
+    linear_to_video_gamma_extended, srgb_to_linear, ycbcr_through,
 };
 use super::timeline::Kind;
 use super::transition_layer::blur;
+use crate::tools::image::profile::Space;
 
 const PADDING_MAX: f64 = 25.0;
 const RADIUS_MAX: f64 = 50.0;
@@ -153,8 +154,8 @@ fn integral(length: f64) -> f64 {
     (length - 1e-6).ceil()
 }
 
-fn wallpaper(canvas: &mut LinearCanvas, path: &Path) -> Result<()> {
-    let image = image::open(path)
+fn wallpaper(canvas: &mut LinearCanvas, path: &Path, space: Space) -> Result<()> {
+    let image = crate::tools::image::load_in(path, space)
         .with_context(|| format!("cannot read the backdrop wallpaper {}", path.display()))?
         .to_rgba8();
     let (paper_width, paper_height) = (image.width() as usize, image.height() as usize);
@@ -168,12 +169,13 @@ fn wallpaper(canvas: &mut LinearCanvas, path: &Path) -> Result<()> {
         .pixels()
         .map(|pixel| {
             let alpha = f32::from(pixel[3]) / 255.0;
-            [
-                srgb_to_linear(f32::from(pixel[0]) / 255.0) * alpha,
-                srgb_to_linear(f32::from(pixel[1]) / 255.0) * alpha,
-                srgb_to_linear(f32::from(pixel[2]) / 255.0) * alpha,
-                alpha,
-            ]
+            let linear = [0, 1, 2].map(|channel| srgb_to_linear(f32::from(pixel[channel]) / 255.0));
+            let [red, green, blue] = if space == Space::DisplayP3 {
+                linear_from_display_p3(linear)
+            } else {
+                linear
+            };
+            [red * alpha, green * alpha, blue * alpha, alpha]
         })
         .collect();
     let texel = |x: i64, y: i64| {
@@ -207,12 +209,16 @@ fn wallpaper(canvas: &mut LinearCanvas, path: &Path) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn render(backdrop: &Backdrop, (width, height): (usize, usize)) -> Result<LinearCanvas> {
+pub(super) fn render(
+    backdrop: &Backdrop,
+    (width, height): (usize, usize),
+    space: Space,
+) -> Result<LinearCanvas> {
     let mut canvas = LinearCanvas::blank(width, height, Output::Rec709);
     match &backdrop.fill {
         Fill::Color(color) => solid(&mut canvas, *color),
         Fill::Gradient(start, end) => gradient(&mut canvas, *start, *end),
-        Fill::Wallpaper(path) => wallpaper(&mut canvas, path)?,
+        Fill::Wallpaper(path) => wallpaper(&mut canvas, path, space)?,
     }
     blur(&mut canvas, backdrop.blur * width as f64 / BLUR_WIDTH);
     Ok(canvas)
@@ -257,7 +263,12 @@ fn encode_extended(output: Output, linear: f32) -> f32 {
     }
 }
 
-fn sampled(framed: &Framed<'_>, output: Output, x: usize, y: usize) -> Option<[f32; 4]> {
+fn sampled(
+    framed: &Framed<'_>,
+    (output, pictures): (Output, Output),
+    x: usize,
+    y: usize,
+) -> Option<[f32; 4]> {
     let (left, top, width, height) = framed.source;
     let (width, height) = (width as f32, height as f32);
     let (u, v) = framed.to_source.apply(x as f32 + 0.5, y as f32 + 0.5);
@@ -268,7 +279,14 @@ fn sampled(framed: &Framed<'_>, output: Output, x: usize, y: usize) -> Option<[f
     let column = u.clamp(0.5, (width - 0.5).max(0.5)) + left as f32;
     let line = v.clamp(0.5, (height - 0.5).max(0.5)) + top as f32;
     let encoded = ycbcr_through(framed.picture, column, line);
-    let linear = (framed.grade)(encoded.map(|value| output.to_linear(value)));
+    let linear = encoded.map(|value| pictures.to_linear(value));
+    let linear = (framed.grade)(
+        if pictures == Output::DisplayP3 && output == Output::Rec709 {
+            linear_from_display_p3(linear)
+        } else {
+            linear
+        },
+    );
     let premultiplied = if alpha < 1.0 {
         linear.map(|value| output.to_linear(encode_extended(output, value) * alpha))
     } else {
@@ -291,7 +309,7 @@ fn span(low: f64, high: f64, limit: usize) -> std::ops::Range<usize> {
 
 pub(super) fn paint_framed(canvas: &mut LinearCanvas, framed: &Framed<'_>, frame: Frame) {
     let size = (canvas.width, canvas.height);
-    let output = canvas.output;
+    let spaces = (canvas.output, canvas.pictures());
     let Some(forward) = framed.to_source.inverse() else {
         return;
     };
@@ -310,7 +328,7 @@ pub(super) fn paint_framed(canvas: &mut LinearCanvas, framed: &Framed<'_>, frame
         let lines = span(rect.y - fringe, rect.y + rect.height + fringe, size.1);
         canvas.rows(lines, |y, row| {
             for x in columns.clone() {
-                if let Some(over) = sampled(framed, output, x, y) {
+                if let Some(over) = sampled(framed, spaces, x, y) {
                     let keep = 1.0 - over[3];
                     row[x] = std::array::from_fn(|channel| over[channel] + row[x][channel] * keep);
                 }
@@ -348,7 +366,7 @@ pub(super) fn paint_framed(canvas: &mut LinearCanvas, framed: &Framed<'_>, frame
             if weight <= 0.0 {
                 continue;
             }
-            let over = sampled(framed, output, x, y).unwrap_or([0.0; 4]);
+            let over = sampled(framed, spaces, x, y).unwrap_or([0.0; 4]);
             row[x] = std::array::from_fn(|channel| {
                 over[channel] * weight + row[x][channel] * (1.0 - weight)
             });

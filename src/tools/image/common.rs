@@ -24,7 +24,8 @@ use image::{
 };
 use serde_json::{Map, Value, json};
 
-use super::{formats, profile};
+use super::formats;
+use super::profile::{self, Space};
 use crate::output::{self, Output};
 use crate::spec::{Args, Invalid};
 
@@ -320,13 +321,17 @@ fn unsupported(path: &Path) -> anyhow::Error {
 }
 
 pub fn load(path: &Path) -> Result<DynamicImage> {
-    load_with(path, |decoder| {
-        profile::read_named(decoder, &path.display().to_string())
-    })
+    load_in(path, Space::Srgb)
 }
 
-pub fn load_as_stored(path: &Path) -> Result<DynamicImage> {
-    load_with(path, DynamicImage::from_decoder)
+pub fn load_in(path: &Path, space: Space) -> Result<DynamicImage> {
+    if space == Space::DisplayP3 && detect(path)? == Format::Heic {
+        let bytes = fs::read(path).with_context(|| format!("failed to read {}", path.display()))?;
+        return formats::heic_display_p3(&bytes).map_err(|error| undecodable(path, &error));
+    }
+    load_with(path, |decoder| {
+        profile::read_named(decoder, &path.display().to_string(), space)
+    })
 }
 
 fn load_with(

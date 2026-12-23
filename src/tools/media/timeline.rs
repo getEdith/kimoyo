@@ -40,6 +40,7 @@ use super::zoom::{self, Lens, LensClip, State, Zoom, ZoomSpec};
 use crate::output::{self, Output};
 use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, flag, int, list, out, text};
+use crate::tools::image::profile::Space as PictureSpace;
 use crate::{aliases, examples, params};
 
 const SIDE_MIN: u32 = 16;
@@ -145,6 +146,15 @@ pub(super) enum ColorSpace {
     #[default]
     Rec709,
     DisplayP3,
+}
+
+impl ColorSpace {
+    const fn pictures(self) -> PictureSpace {
+        match self {
+            Self::Rec709 => PictureSpace::Srgb,
+            Self::DisplayP3 => PictureSpace::DisplayP3,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, Deserialize)]
@@ -1250,8 +1260,12 @@ fn wanted(layer: &Layer, clip: &Clip, frames: &[u64], rate: (u32, u32)) -> Vec<u
     list
 }
 
-fn still(path: &Path) -> Result<Picture> {
-    let image = crate::tools::image::load_as_stored(path)
+fn still(path: &Path, color: ColorSpace) -> Result<Picture> {
+    let space = match color {
+        ColorSpace::Rec709 => PictureSpace::Video,
+        ColorSpace::DisplayP3 => PictureSpace::DisplayP3,
+    };
+    let image = crate::tools::image::load_in(path, space)
         .with_context(|| format!("cannot read the picture {}", path.display()))?
         .to_rgb8();
     Ok(planes(&image))
@@ -1286,7 +1300,13 @@ impl Media {
         let backdrop = timeline
             .backdrop
             .as_ref()
-            .map(|backdrop| backdrop_layer::render(backdrop, (timeline.width, timeline.height)))
+            .map(|backdrop| {
+                backdrop_layer::render(
+                    backdrop,
+                    (timeline.width, timeline.height),
+                    timeline.color.pictures(),
+                )
+            })
             .transpose()?;
         Ok(Self {
             clips,
@@ -1411,6 +1431,7 @@ fn overlays(
             size,
             timeline.rate,
             timeline.length,
+            timeline.color.pictures(),
         )?,
         None => None,
     };
@@ -1667,7 +1688,10 @@ fn composite(
                                 (picture, false)
                             }
                         }
-                        _ => (still(&timeline.sources[layer.source].path)?, false),
+                        _ => (
+                            still(&timeline.sources[layer.source].path, timeline.color)?,
+                            timeline.color == ColorSpace::DisplayP3,
+                        ),
                     };
                     let (mut picture, at, mut raw) = if layer.effects.is_some() {
                         (picture, (0, 0), None)

@@ -36,7 +36,7 @@ mod property_tests;
 mod tests;
 
 pub use common::{
-    Encoding, Format, READABLE, decoder_for, encode, load, load_as_stored, parallel, parse_color,
+    Encoding, Format, READABLE, decoder_for, encode, load, load_in, parallel, parse_color,
     save_png, sniff,
 };
 
