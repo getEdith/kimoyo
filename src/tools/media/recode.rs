@@ -101,8 +101,8 @@ pub(super) fn recode(
     let mut sources: Vec<usize> = wanted.keys().copied().collect();
     sources.sort_by_key(|index| rank.get(index).copied().unwrap_or(usize::MAX));
     let size = plan.size;
-    let workers = clip.workers(usize::MAX, size);
-    let jobs = clip.range_jobs(&sources, workers * 3, false)?;
+    let parts = h264::segment_count(sources.len(), clip.fps());
+    let jobs = clip.range_jobs(&sources, parts, false)?;
     let workers = clip.workers(jobs.len(), size);
     let parts = Parts::new(target, jobs.len());
     let settings = Settings {

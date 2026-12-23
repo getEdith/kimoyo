@@ -12,6 +12,9 @@ use rav1e::prelude::{Config, Context, EncoderConfig, EncoderStatus, FrameType, R
 
 use super::h264::{Picture, Signal, encoded_size};
 
+const TILE_PIXELS: usize = 960 * 540;
+const TILES_MAX: usize = 16;
+
 #[derive(Debug, Clone, Copy)]
 pub struct Settings {
     pub width: usize,
@@ -45,6 +48,10 @@ pub fn speed(name: &str) -> u8 {
         "quality" => 7,
         _ => 9,
     }
+}
+
+pub fn tiles(width: usize, height: usize) -> usize {
+    (width * height).div_ceil(TILE_PIXELS).clamp(1, TILES_MAX)
 }
 
 fn colour(signal: Signal) -> Option<ColorDescription> {
