@@ -1173,7 +1173,7 @@ fn striped(x: u32) -> image::Rgb<u8> {
     image::Rgb(if x % 4 < 2 { [0; 3] } else { [255; 3] })
 }
 
-fn half_light(pixel: &image::Rgb<u8>) -> bool {
+fn half_light(pixel: image::Rgb<u8>) -> bool {
     pixel.0.iter().all(|code| code.abs_diff(HALF_LIGHT) <= 1)
 }
 
@@ -1193,7 +1193,7 @@ fn a_shrunk_clip_mixes_its_half_size_copy_in_linear_light_inside_its_rect() {
         let outside = *frame.get_pixel(0, 0);
         for (x, y, pixel) in frame.enumerate_pixels() {
             if (8..16).contains(&x) && (8..16).contains(&y) {
-                assert!(half_light(pixel), "{clip} ({x}, {y}) {pixel:?}");
+                assert!(half_light(*pixel), "{clip} ({x}, {y}) {pixel:?}");
             } else {
                 assert_eq!(*pixel, outside, "{clip} ({x}, {y})");
             }
@@ -1206,9 +1206,9 @@ fn a_zoom_past_the_switch_reads_the_full_size_picture() {
     let picture = image::RgbImage::from_fn(256, 144, |x, _| striped(x));
     let zoom = |scale: f64| json!([{ "start": 0, "end": 60, "scale": scale }]);
     let small = drawn_card(json!({}), zoom(1.0), &picture);
-    assert!(small.pixels().all(half_light));
+    assert!(small.pixels().all(|pixel| half_light(*pixel)));
     let large = drawn_card(json!({}), zoom(4.0), &picture);
-    assert!(large.pixels().all(|pixel| !half_light(pixel)));
+    assert!(large.pixels().all(|pixel| !half_light(*pixel)));
 }
 
 #[test]
@@ -1223,7 +1223,7 @@ fn a_shrunk_clip_background_is_drawn_from_its_half_size_copy() {
         .enumerate_pixels()
         .filter(|(x, y, _)| *x >= 16 && *y >= 16);
     for (x, y, pixel) in shown {
-        assert!(half_light(pixel), "({x}, {y}) {pixel:?}");
+        assert!(half_light(*pixel), "({x}, {y}) {pixel:?}");
     }
 }
 
