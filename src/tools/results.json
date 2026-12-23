@@ -8762,6 +8762,9 @@
     "channels": [
       "number"
     ],
+    "color": [
+      "string"
+    ],
     "container": [
       "string"
     ],
