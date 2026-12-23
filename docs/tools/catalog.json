@@ -179,7 +179,7 @@
     {
       "name": "image-convert",
       "category": "image",
-      "summary": "Convert images between PNG, JPEG, WebP (lossless), HEIC, AVIF, GIF, BMP, TIFF, ICO, ICNS, QOI, TGA, PNM, HDR and farbfeld (JPEG XL, PSD, JPEG 2000, OpenEXR and DDS are read too), optionally shrinking them; animated GIF, WebP and PNG stay animated when written as GIF or PNG",
+      "summary": "Convert images between PNG, JPEG, WebP (lossless), HEIC, AVIF, GIF, BMP, TIFF, ICO, ICNS, QOI, TGA, PNM, HDR and farbfeld, plus JPEG 2000 and PSD on macOS (JPEG XL, PSD, JPEG 2000, OpenEXR and DDS are read everywhere; camera RAW such as DNG, CR2, NEF and ARW on macOS), optionally shrinking them; animated GIF, WebP and PNG stay animated when written as GIF or PNG",
       "writesFiles": true,
       "terminal": false,
       "device": false,
@@ -247,6 +247,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "photo-edit",
         "render-image-edit"
@@ -410,6 +411,20 @@
         "ocr",
         "image-ocr",
         "extract-text-from-image"
+      ]
+    },
+    {
+      "name": "image-upscale",
+      "category": "image",
+      "summary": "Enlarge images 1.5 to 4 times with Lanczos resampling, light edge-preserving noise reduction first and gentle sharpening after; animations stay animated",
+      "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
+      "macosOnly": false,
+      "aliases": [
+        "upscale-image",
+        "enlarge-image"
       ]
     },
     {

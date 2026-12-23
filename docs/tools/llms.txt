@@ -1,6 +1,6 @@
 # Kimoyo
 
-> 471 local tools (plus 1083 aliases) for images, PDFs, audio, video containers, data, text, encoding, hashing, keys, colors, QR codes and calculators in one native binary, with a built-in MCP server.
+> 473 local tools (plus 1087 aliases) for images, PDFs, audio, video containers, data, text, encoding, hashing, keys, colors, QR codes and calculators in one native binary, with a built-in MCP server.
 
 Install with `npm i -g kimoyo` or `curl -fsSL https://kimoyo.pulkit.page/install.sh | sh`. Run `kimoyo <tool> --help`, `kimoyo describe <tool> --json` for the JSON Schema, and `kimoyo mcp install` to connect Claude Code, Codex, Cursor, VS Code, Windsurf and Gemini CLI. Over MCP the default tools are search_tools, describe_tool and run_tool; `kimoyo mcp --tools all` exposes every tool directly.
 
@@ -20,8 +20,9 @@ Install with `npm i -g kimoyo` or `curl -fsSL https://kimoyo.pulkit.page/install
 - `image-combine`: Join images side by side, stacked vertically or in a grid, with optional gaps
 - `image-compare`: Compare two images pixel by pixel: count differences, compute PSNR and write a highlighted difference image
 - `image-compress`: Shrink image files: re-encode JPEG, HEIC or AVIF at a chosen quality, recompress PNG losslessly or reduce it to a palette, optionally downscale
-- `image-convert`: Convert images between PNG, JPEG, WebP (lossless), HEIC, AVIF, GIF, BMP, TIFF, ICO, ICNS, QOI, TGA, PNM, HDR and farbfeld (JPEG XL, PSD, JPEG 2000, OpenEXR and DDS are read too), optionally shrinking them; animated GIF, WebP and PNG stay animated when written as GIF or PNG
+- `image-convert`: Convert images between PNG, JPEG, WebP (lossless), HEIC, AVIF, GIF, BMP, TIFF, ICO, ICNS, QOI, TGA, PNM, HDR and farbfeld, plus JPEG 2000 and PSD on macOS (JPEG XL, PSD, JPEG 2000, OpenEXR and DDS are read everywhere; camera RAW such as DNG, CR2, NEF and ARW on macOS), optionally shrinking them; animated GIF, WebP and PNG stay animated when written as GIF or PNG
 - `image-crop`: Crop images to a rectangle or to an aspect ratio such as 16:9 or 1:1
+- `image-edit`: Render a photo edit plan: rotate, flip, straighten and crop, adjust light and color, apply a film look, redact areas, add text, shapes, drawings, stickers and pictures, and frame the result
 - `image-filter`: Apply a photo filter or effect: grayscale, sepia, invert, posterize, threshold, emboss, edges, sketch, solarize, blur, sharpen, gamma, hue shift, vignette, film grain, colorize or duotone
 - `image-metadata`: Show an image's format, dimensions, color type, file size, EXIF fields and other embedded metadata
 - `image-pixelate`: Pixelate whole images into large square blocks
@@ -33,6 +34,7 @@ Install with `npm i -g kimoyo` or `curl -fsSL https://kimoyo.pulkit.page/install
 - `image-to-ico`: Make a multi-size Windows .ico icon from an image
 - `image-to-svg`: Trace a bitmap into a scalable SVG: color layers for logos, icons and illustrations, or black and white for scans and line art
 - `image-to-text`: Recognize the text in an image (OCR) on device with Apple's Vision framework, laid out in reading order with a box and confidence for every line (macOS only)
+- `image-upscale`: Enlarge images 1.5 to 4 times with Lanczos resampling, light edge-preserving noise reduction first and gentle sharpening after; animations stay animated
 - `image-view`: Show an image in the terminal using kitty, iTerm2 or sixel graphics, or colored half blocks anywhere else
 - `image-watermark`: Watermark images with text or a logo, in a corner or tiled across the whole image
 - `meme-generator`: Make a classic meme: bold white text with a black outline at the top and bottom of an image

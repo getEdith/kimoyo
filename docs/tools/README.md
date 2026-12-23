@@ -1,10 +1,10 @@
 # Tool reference
 
-Generated from the registry by `kimoyo docs`. 471 tools and 1083 aliases.
+Generated from the registry by `kimoyo docs`. 473 tools and 1087 aliases.
 
 | Category | Tools |
 | --- | --- |
-| [Images](./image.md) | 35 |
+| [Images](./image.md) | 37 |
 | [PDF](./pdf.md) | 59 |
 | [Audio and video](./media.md) | 62 |
 | [Data, JSON and CSV](./data.md) | 52 |
