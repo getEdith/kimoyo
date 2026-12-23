@@ -223,6 +223,7 @@ fn text_layout_follows_words_that_run_sideways() {
             doc.save(&path).unwrap();
             let shown = layout(&path);
             let line = &shown["lines"][0];
+            assert_eq!(shown["rotation"], degrees);
             assert_eq!(line["text"], "Sideways");
             assert_eq!(line["angle"], degrees, "{degrees} {source:?}");
             let [bx, by, bw, bh] = [0, 1, 2, 3].map(|i| line["box"][i].as_f64().unwrap());
@@ -437,4 +438,45 @@ fn searchable_redaction_covers_and_keeps_the_same_words() {
         }
         json!({ "matches": done["matches"], "pages": done["pages_redacted"] })
     });
+}
+
+#[test]
+fn searchable_redaction_follows_words_that_run_sideways() {
+    let dir = tempfile::tempdir().unwrap();
+    for degrees in [0, 90, 180, 270] {
+        for source in [Source::Page, Source::Tree, Source::TreeCropped] {
+            let path = dir.path().join("sideways.pdf");
+            page(&path, degrees, source, "");
+            let mut doc = Document::load(&path).unwrap();
+            let id = doc.get_pages()[&1];
+            let text = b"BT /F1 18 Tf 60 120 Td (Keep Secret word) Tj 0 -30 Td (Next line) Tj ET";
+            doc.change_page_content(id, text.to_vec()).unwrap();
+            doc.save(&path).unwrap();
+            let out = dir.path().join(format!("{degrees}-{source:?}.pdf"));
+            tool(
+                "pdf-redact",
+                &json!({ "terms": ["secret"], "searchable": true, "dpi": 144 }),
+                &path,
+                &out,
+            );
+            let (before, after) = (layout(&path), layout(&out));
+            let words = |shown: &Value| -> Vec<(String, Value)> {
+                shown["lines"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .flat_map(|line| line["words"].as_array().unwrap())
+                    .filter(|word| word["text"] != "Secret")
+                    .map(|word| (word["text"].to_string(), word["box"].clone()))
+                    .collect()
+            };
+            let (before, after) = (words(&before), words(&after));
+            assert_eq!(before.len(), 4);
+            assert_eq!(before.len(), after.len(), "{degrees} {source:?}: {after:?}");
+            for ((text, wanted), (kept, found)) in before.iter().zip(&after) {
+                assert_eq!(text, kept, "{degrees} {source:?}");
+                assert_close(wanted, found, 6.0, &format!("{degrees} {source:?} {text}"));
+            }
+        }
+    }
 }

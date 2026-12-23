@@ -1478,6 +1478,7 @@ mod tests {
     use serde_json::{Map, json};
 
     use super::*;
+    use crate::tools::pdf::raster::Layer;
     use crate::tools::pdf::render::open_pdf;
 
     fn run(name: &str, args: Value) -> Result<Output> {
@@ -1592,6 +1593,67 @@ mod tests {
         }
         assert!(text.contains("Public line stays."), "{text}");
         assert!(text.contains("Signed by"), "{text}");
+    }
+
+    #[test]
+    fn the_final_check_reads_the_searchable_copy_of_a_page() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("in.pdf");
+        run(
+            "text-to-pdf",
+            json!({ "text": "Public line stays.\n", "output": input.display().to_string() }),
+        )
+        .unwrap();
+        let before = open_pdf_bytes(std::fs::read(&input).unwrap(), None, "in").unwrap();
+        let rules = vec![
+            Rule::literal(
+                "Agent Smith".to_owned(),
+                "Agent Smith".to_owned(),
+                false,
+                false,
+            )
+            .unwrap(),
+        ];
+        let terms: Vec<Term<'_>> = rules.iter().map(Rule::term).collect();
+        let hole = Rect::new(300.0, 300.0, 400.0, 340.0);
+        let problems = |text: &str, at: (f64, f64)| {
+            let mut doc = Document::load(&input).unwrap();
+            let id = page_ids(&doc)[0];
+            let image = RgbaImage::from_pixel(595, 842, Rgba([0, 0, 0, 255]));
+            let mut font = Font::new(&mut doc, Face3::Regular).unwrap();
+            let layer = Layer {
+                text: text.to_owned(),
+                start: [at.0, at.1],
+                length: 80.0,
+                size: 12.0,
+                angle: 0,
+            };
+            let ops = invisible_text(&mut font, &[layer], 842.0);
+            replace_page(&mut doc, id, &image, 595.0, 842.0, Some((ops, font.id))).unwrap();
+            font.embed(&mut doc).unwrap();
+            drop(doc.prune_objects());
+            check(
+                &to_bytes(&mut doc).unwrap(),
+                &terms,
+                &[true],
+                &Covered {
+                    before: &before,
+                    pages: &[1],
+                    boxes: &[(1, hole)],
+                    color: [0.0, 0.0, 0.0],
+                    scale: 1.0,
+                },
+                "leaky",
+            )
+            .unwrap()
+        };
+        assert_eq!(problems("harmless", (60.0, 600.0)), Vec::<String>::new());
+        assert_eq!(
+            problems("harmless", (310.0, 325.0)),
+            ["page 1 still has text under a box"]
+        );
+        let leaked = problems("Agent Smith", (60.0, 600.0)).join("; ");
+        assert!(leaked.contains("is still on page 1"), "{leaked}");
     }
 
     #[test]
