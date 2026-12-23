@@ -1675,6 +1675,7 @@ Over MCP (`run_tool`):
 | `start_frame` | integer, 0 to 20736000 | no |  | First timeline frame to render (mode video or audio) |
 | `end_frame` | integer, 1 to 20736000 | no |  | Timeline frame to stop before (mode video or audio) |
 | `codec` | one of: h264, hevc, prores | no | `h264` | Video codec for mode video: h264 works everywhere; hevc (MP4 or MOV) and prores (MOV) are encoded by Apple's VideoToolbox and work only on macOS |
+| `bit_depth` | one of: 8, 10 | no | `8` | Bits per sample for mode video: 10 writes HEVC Main 10 and needs `codec` hevc, which VideoToolbox encodes on macOS |
 | `prores_profile` | one of: 422-proxy, 422-lt, 422, 422-hq, 4444 | no |  | ProRes flavour with `codec` prores (default 422-hq) |
 | `quality` | one of: best, high, medium, low | no | `high` | Picture quality; higher keeps more detail and makes larger files |
 | `speed` | one of: fast, balanced, quality, hardware | no | `balanced` | Encoder effort: fast, balanced, quality (slowest, smallest files), or hardware (the GPU video encoder on macOS: much faster, larger files; other systems use balanced) |
