@@ -320,6 +320,66 @@ fn unsupported(path: &Path) -> anyhow::Error {
     ))
 }
 
+fn jpeg_complete(bytes: &[u8]) -> bool {
+    let mut at = 2;
+    while at + 4 <= bytes.len() {
+        if bytes[at] != 0xFF {
+            return false;
+        }
+        let marker = bytes[at + 1];
+        if marker == 0xFF {
+            at += 1;
+            continue;
+        }
+        if marker == 0xD9 {
+            return true;
+        }
+        if (0xD0..=0xD7).contains(&marker) || marker == 0x01 {
+            at += 2;
+            continue;
+        }
+        let length = usize::from(u16::from_be_bytes([bytes[at + 2], bytes[at + 3]]));
+        if marker == 0xDA {
+            return bytes
+                .get(at + 2 + length..)
+                .is_some_and(|rest| rest.windows(2).any(|pair| pair == [0xFF, 0xD9]));
+        }
+        at += 2 + length;
+    }
+    false
+}
+
+fn png_complete(bytes: &[u8]) -> bool {
+    let mut at = 8;
+    while at + 8 <= bytes.len() {
+        let length = u32::from_be_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]]);
+        if &bytes[at + 4..at + 8] == b"IEND" {
+            return true;
+        }
+        at += 12 + length as usize;
+    }
+    false
+}
+
+pub fn ensure_complete(path: &Path, format: Format) -> Result<()> {
+    let check: fn(&[u8]) -> bool = match format {
+        Format::Jpeg => jpeg_complete,
+        Format::Png => png_complete,
+        _ => return Ok(()),
+    };
+    let bytes = fs::read(path).with_context(|| format!("failed to read {}", path.display()))?;
+    if check(&bytes) {
+        return Ok(());
+    }
+    let name = path.file_name().map_or_else(
+        || path.display().to_string(),
+        |name| name.to_string_lossy().into_owned(),
+    );
+    Err(invalid(format!(
+        "{name} is incomplete. It may not have finished downloading or copying."
+    )))
+}
+
 pub fn load(path: &Path) -> Result<DynamicImage> {
     load_in(path, Space::Srgb)
 }
@@ -338,7 +398,8 @@ fn load_with(
     path: &Path,
     read: impl FnOnce(Box<dyn ImageDecoder>) -> ImageResult<DynamicImage>,
 ) -> Result<DynamicImage> {
-    let (_, mut decoder) = open_decoder(path)?;
+    let (format, mut decoder) = open_decoder(path)?;
+    ensure_complete(path, format)?;
     crate::tools::guard_decoder(&mut decoder, &path.display().to_string())?;
     let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
     let mut image = read(decoder).map_err(|error| undecodable(path, &error))?;
@@ -699,6 +760,20 @@ pub fn encode(image: &DynamicImage, format: Format, options: Encoding) -> Result
 pub fn save(image: &DynamicImage, path: &Path, format: Format, options: Encoding) -> Result<()> {
     let bytes = encode(image, format, options)?;
     output::write(path, &bytes)
+}
+
+pub fn copy_unchanged(input: &Path, target: &Path, detected: Format, format: Format) -> Result<()> {
+    if detected == format {
+        let bytes =
+            fs::read(input).with_context(|| format!("failed to read {}", input.display()))?;
+        return output::write(target, &bytes);
+    }
+    if let Some(animation) = super::animation::read(input, detected)? {
+        if super::animation::animates(format) {
+            return output::write(target, &super::animation::encode(animation, format)?);
+        }
+    }
+    save(&load(input)?, target, format, Encoding::default())
 }
 
 pub fn requested_format(args: &Args) -> Result<Option<Format>> {

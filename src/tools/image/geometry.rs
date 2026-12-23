@@ -57,6 +57,8 @@ pub fn tools() -> Vec<Tool> {
                 int("height", "Crop height in pixels", 1, 100_000).optional(),
                 short("aspect", "Crop to the largest area with this aspect ratio, for example 16:9").len(3, 11).optional(),
                 choice("anchor", "Which part to keep for an aspect crop, or where x/y are measured from when they are omitted", &["center", "top", "bottom", "left", "right", "top-left", "top-right", "bottom-left", "bottom-right"]).default("center"),
+                flag("trim", "Crop away plain borders whose color matches the top-left pixel; animations are cropped to the content of all their frames"),
+                float("tolerance", "How far a border pixel may differ from the top-left pixel on any channel and still be trimmed, in percent", 0.0, 50.0).default("8"),
                 out(OUT_HELP),
             ],
             image_crop,
@@ -65,6 +67,7 @@ pub fn tools() -> Vec<Tool> {
             example("Crop to 16:9", r##"{"input":["{photo}"],"aspect":"16:9","output":"{out}/wide.jpg"}"##).expect("height: 450"),
             example("Cut out a rectangle", r##"{"input":["{image}"],"x":200,"y":120,"width":240,"height":160,"output":"{out}/box.png"}"##).expect("width: 240"),
             example("Square from the top", r##"{"input":["{photo}"],"aspect":"1:1","anchor":"top","output":"{out}/square.jpg"}"##).expect("width: 600"),
+            example("Trim plain borders", r##"{"input":["{scan}"],"trim":true,"output":"{out}/trimmed.png"}"##).expect("trimmed"),
         ])
         .writes()
         .aliases(aliases![alias("batch-crop", "Crop many images the same way at once")]),
@@ -267,6 +270,17 @@ fn anchored(anchor: &str, outer: (u32, u32), inner: (u32, u32)) -> (u32, u32) {
 }
 
 fn image_crop(args: &Args) -> Result<Output> {
+    if args.bool("trim") {
+        if ["x", "y", "width", "height", "aspect"]
+            .iter()
+            .any(|key| args.has(key))
+        {
+            return Err(invalid(
+                "`trim` finds the crop by itself; leave out `x`, `y`, `width`, `height` and `aspect`",
+            ));
+        }
+        return super::trim::trim_borders(args, args.f64("tolerance")? / 100.0);
+    }
     let aspect = args.opt_str("aspect").map(parse_aspect).transpose()?;
     let rect = (
         args.opt_int("x").map(|v| v as u32),

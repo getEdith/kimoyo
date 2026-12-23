@@ -4056,6 +4056,9 @@
     "height": [
       "number"
     ],
+    "trimmed": [
+      "boolean"
+    ],
     "width": [
       "number"
     ]
@@ -4301,6 +4304,23 @@
     ],
     "lines": [
       "array"
+    ],
+    "width": [
+      "number"
+    ]
+  },
+  "image-upscale": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "height": [
+      "number"
     ],
     "width": [
       "number"
