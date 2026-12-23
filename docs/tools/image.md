@@ -1,10 +1,12 @@
 # Images
 
-33 tools.
+35 tools.
 
 - [`add-caption`](#add-caption): Add a caption bar with text above or below images
 - [`add-text`](#add-text): Draw text anywhere on images, with size, color, opacity, outline and wrapping
+- [`blur-faces`](#blur-faces): Hide faces, and optionally text and license plates, by blurring, pixelating or covering them, found on device with Apple's Vision framework; animations stay animated and images with nothing to hide are copied unchanged (macOS only)
 - [`circle-crop`](#circle-crop): Cut a centered circle out of images, for avatars and profile pictures
+- [`detect-faces`](#detect-faces): Find the faces in an image, and optionally its text areas, on device with Apple's Vision framework; boxes are fractions of the image with the origin at the top left (macOS only)
 - [`gif-frames`](#gif-frames): Extract every frame of an animated GIF, WebP or PNG as separate PNG images, with the delay of each frame in `delays_ms` (pass it to gif-maker `delays` to rebuild the animation with the same timing)
 - [`gif-maker`](#gif-maker): Make an animated GIF from a sequence of images
 - [`green-screen-remover`](#green-screen-remover): Remove a green or blue screen (chroma key) with soft edges and color spill suppression
@@ -16,7 +18,6 @@
 - [`image-compress`](#image-compress): Shrink image files: re-encode JPEG, HEIC or AVIF at a chosen quality, recompress PNG losslessly or reduce it to a palette, optionally downscale
 - [`image-convert`](#image-convert): Convert images between PNG, JPEG, WebP (lossless), HEIC, AVIF, GIF, BMP, TIFF, ICO, ICNS, QOI, TGA, PNM, HDR and farbfeld (JPEG XL, PSD, JPEG 2000, OpenEXR and DDS are read too), optionally shrinking them; animated GIF, WebP and PNG stay animated when written as GIF or PNG
 - [`image-crop`](#image-crop): Crop images to a rectangle or to an aspect ratio such as 16:9 or 1:1
-- [`image-edit`](#image-edit): Render a photo edit plan: rotate, flip, straighten and crop, adjust light and color, apply a film look, redact areas, add text, shapes, drawings, stickers and pictures, and frame the result
 - [`image-filter`](#image-filter): Apply a photo filter or effect: grayscale, sepia, invert, posterize, threshold, emboss, edges, sketch, solarize, blur, sharpen, gamma, hue shift, vignette, film grain, colorize or duotone
 - [`image-metadata`](#image-metadata): Show an image's format, dimensions, color type, file size, EXIF fields and other embedded metadata
 - [`image-pixelate`](#image-pixelate): Pixelate whole images into large square blocks
@@ -27,11 +28,12 @@
 - [`image-to-ascii`](#image-to-ascii): Turn an image into ASCII art as plain text, Unicode shade blocks or colored HTML
 - [`image-to-ico`](#image-to-ico): Make a multi-size Windows .ico icon from an image
 - [`image-to-svg`](#image-to-svg): Trace a bitmap into a scalable SVG: color layers for logos, icons and illustrations, or black and white for scans and line art
+- [`image-to-text`](#image-to-text): Recognize the text in an image (OCR) on device with Apple's Vision framework, laid out in reading order with a box and confidence for every line (macOS only)
 - [`image-view`](#image-view): Show an image in the terminal using kitty, iTerm2 or sixel graphics, or colored half blocks anywhere else
 - [`image-watermark`](#image-watermark): Watermark images with text or a logo, in a corner or tiled across the whole image
 - [`meme-generator`](#meme-generator): Make a classic meme: bold white text with a black outline at the top and bottom of an image
 - [`pixel-art`](#pixel-art): Turn images into pixel art with chunky pixels and a limited color palette
-- [`remove-background`](#remove-background): Make a flat background transparent: picks the color from the image edges (or uses yours) and keys it out with soft, feathered edges
+- [`remove-background`](#remove-background): Remove an image's background: key out a flat color picked from the edges (or yours) with soft, feathered edges, or on macOS cut out people, pets and objects with Apple's on-device Vision; keep the cut-out on transparency, white, a color or the blurred original
 - [`remove-metadata`](#remove-metadata): Remove EXIF (GPS location, camera serials, dates), XMP, IPTC, comments and text chunks from images before sharing them, without re-encoding JPEG, PNG, WebP, GIF, HEIC or AVIF pixels; the orientation tag and color profile are kept unless you ask
 - [`rounded-corners`](#rounded-corners): Round the corners of images with smooth, anti-aliased transparent corners
 - [`screenshot-studio`](#screenshot-studio): Beautify screenshots: add padding, a solid or gradient background, rounded corners, a drop shadow and an optional window frame
@@ -128,8 +130,7 @@ Over MCP (`run_tool`):
 | `opacity` | number, 1 to 100 | no | `100` | Text opacity in percent |
 | `stroke` | integer, 0 to 50 | no | `0` | Outline thickness in pixels |
 | `stroke_color` | text, 1 to 32 characters | no | `black` | Outline color |
-| `font` | text, 1 to 1000 characters | no | `bold` | Typeface: sans, bold or mono for the bundled Geist faces, an installed font family, full name or PostScript name, or a path to a .ttf, .otf or .ttc file |
-| `italic` | boolean | no | `false` | Use the italic face of the font, or slant it when it has none |
+| `font` | one of: sans, bold, mono | no | `bold` | Typeface |
 | `margin` | integer, 0 to 5000 | no |  | Distance from the edges in pixels (default: 4% of the shorter side) |
 | `max_width` | integer, 10 to 20000 | no |  | Wrap lines longer than this many pixels (default: the image width minus margins) |
 | `output` | output path | no |  | Output file, or a folder when several inputs are given |
@@ -138,6 +139,53 @@ Over MCP (`run_tool`):
 Writes files.
 
 Aliases: `add-text-to-image`.
+
+## blur-faces
+
+Hide faces, and optionally text and license plates, by blurring, pixelating or covering them, found on device with Apple's Vision framework; animations stay animated and images with nothing to hide are copied unchanged (macOS only)
+
+Blur the faces in a photo:
+
+```bash
+kimoyo blur-faces photo.jpg -o out/blurred.jpg
+```
+
+Pixelate faces and text:
+
+```bash
+kimoyo blur-faces photo.png --style pixelate --text -o out/hidden.png
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "blur-faces",
+  "arguments": {
+    "input": [
+      "photo.jpg"
+    ],
+    "output": "out/blurred.jpg"
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `input` | 1 to 1000 paths to existing files | yes |  | One or more image files |
+| `style` | one of: blur, pixelate, box | no | `blur` | How to hide each area |
+| `strength` | number, 1 to 100 | no | `70` | How strongly to blur or pixelate, in percent |
+| `margin` | number, 0 to 60 | no | `20` | Grow each face box by this share of its size on every side, in percent, so hair and edges are covered |
+| `text` | boolean | no | `false` | Also hide text and license plates |
+| `color` | text, 1 to 32 characters | no | `black` | Fill color for style=box |
+| `output` | output path | no |  | Output file, or a folder when several inputs are given |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
+
+Needs macOS: it runs on Apple's on-device Vision framework and reports an unsupported error on other systems.
+
+Writes files.
+
+Aliases: `anonymize-faces`, `pixelate-faces`.
 
 ## circle-crop
 
@@ -180,6 +228,44 @@ Over MCP (`run_tool`):
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
+
+## detect-faces
+
+Find the faces in an image, and optionally its text areas, on device with Apple's Vision framework; boxes are fractions of the image with the origin at the top left (macOS only)
+
+Find faces:
+
+```bash
+kimoyo detect-faces photo.jpg
+```
+
+Find faces and text:
+
+```bash
+kimoyo detect-faces photo.png --text
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "detect-faces",
+  "arguments": {
+    "input": "photo.jpg"
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `input` | path to an existing file | yes |  | Image file |
+| `text` | boolean | no | `false` | Also find text areas such as signs, documents and license plates |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
+
+Needs macOS: it runs on Apple's on-device Vision framework and reports an unsupported error on other systems.
+
+Aliases: `face-detection`.
 
 ## gif-frames
 
@@ -730,55 +816,6 @@ Writes files.
 
 Aliases: `batch-crop`.
 
-## image-edit
-
-Render a photo edit plan: rotate, flip, straighten and crop, adjust light and color, apply a film look, redact areas, add text, shapes, drawings, stickers and pictures, and frame the result
-
-Quarter turn and a warm look:
-
-```bash
-kimoyo image-edit photo.jpg --plan '{"version":1,"turns":1,"preset":"warm"}' -o out/edited.jpg
-```
-
-Crop, adjust and caption:
-
-```bash
-kimoyo image-edit photo.png --plan '{"version":1,"crop":{"x":0.1,"y":0.1,"width":0.8,"height":0.8},"adjust":{"exposure":0.2,"contrast":0.3},"layers":[{"kind":"text","text":"Hello","frame":{"x":0.1,"y":0.7,"width":0.8,"height":0.2}}]}' -o out/caption.png
-```
-
-Small preview with a polaroid frame:
-
-```bash
-kimoyo image-edit photo.jpg --plan '{"version":1,"frame":{"style":"polaroid"}}' --max-size 300 -o out/preview.png
-```
-
-Over MCP (`run_tool`):
-
-```json
-{
-  "name": "image-edit",
-  "arguments": {
-    "input": "photo.jpg",
-    "plan": "{\"version\":1,\"turns\":1,\"preset\":\"warm\"}",
-    "output": "out/edited.jpg"
-  }
-}
-```
-
-| Argument | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Source image |
-| `plan` or `plan_file` | text, 1 to 16777216 characters | yes |  | Edit plan as JSON: {version: 1, turns: 0-3, flip\_horizontal, flip\_vertical, straighten: -45..45 degrees clockwise, crop: {x, y, width, height} (0..1, top-left origin), adjust: {exposure, brightness, contrast, saturation, vibrance, warmth, tint, highlights, shadows: -1..1; sharpness, vignette, grain: 0..1}, preset: none\|mono\|noir\|chrome\|fade\|instant\|process\|tonal\|transfer\|sepia\|vivid\|warm\|cool\|vintage, preset\_strength: 0..1, layers: \[{kind: redact\|text\|shape\|drawing\|sticker\|image, frame: {x, y, width, height}, rotation, opacity, ...}\], frame: {style: solid\|rounded\|polaroid\|shadow, width, color, radius}}. See docs/image-edit-plan.md |
-| `max_size` | integer, 16 to 20000 | no |  | Fit the result within this many pixels on its longest side; the source is scaled down first, so previews render fast |
-| `format` | one of: jpeg, png, webp, heic, avif, tiff, bmp, gif, qoi, pnm, farbfeld | no |  | Output format (default: from the output extension, else the source format, else PNG) |
-| `quality` | integer, 1 to 100 | no | `92` | Quality for JPEG, WebP, HEIC and AVIF output |
-| `output` | output path | no |  | Output image |
-| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
-
-Writes files.
-
-Aliases: `photo-edit`, `render-image-edit`.
-
 ## image-filter
 
 Apply a photo filter or effect: grayscale, sepia, invert, posterize, threshold, emboss, edges, sketch, solarize, blur, sharpen, gamma, hue shift, vignette, film grain, colorize or duotone
@@ -1239,6 +1276,45 @@ Writes files.
 
 Aliases: `vectorize-image`, `png-to-svg`, `jpg-to-svg`, `image-tracer`.
 
+## image-to-text
+
+Recognize the text in an image (OCR) on device with Apple's Vision framework, laid out in reading order with a box and confidence for every line (macOS only)
+
+Read the text in a screenshot:
+
+```bash
+kimoyo image-to-text photo.png
+```
+
+Fast recognition of English text:
+
+```bash
+kimoyo image-to-text signature.png --language en-US --accuracy fast
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "image-to-text",
+  "arguments": {
+    "input": "photo.png"
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `input` | path to an existing file | yes |  | Image file |
+| `language` | one of: auto, en-US, es-ES, fr-FR, de-DE, it-IT, pt-BR, nl-NL, zh-Hans, zh-Hant, ja-JP, ko-KR, ru-RU, uk-UA, ar-SA, th-TH, vi-VT | no | `auto` | Language to recognize; auto detects it |
+| `accuracy` | one of: accurate, fast | no | `accurate` | accurate is slower and corrects words with a language model; fast is quicker and reads characters as they are |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
+
+Needs macOS: it runs on Apple's on-device Vision framework and reports an unsupported error on other systems.
+
+Aliases: `ocr`, `image-ocr`, `extract-text-from-image`.
+
 ## image-view
 
 Show an image in the terminal using kitty, iTerm2 or sixel graphics, or colored half blocks anywhere else
@@ -1324,9 +1400,7 @@ Over MCP (`run_tool`):
 | `opacity` | number, 1 to 100 | no | `50` | Watermark opacity in percent |
 | `scale` | number, 1 to 100 | no |  | Watermark width as a percentage of the image width (logo) or font size as a percentage of the image width (text) |
 | `color` | text, 1 to 32 characters | no | `white` | Text color |
-| `font` | text, 1 to 1000 characters | no |  | Typeface for text: sans, bold or mono for the bundled Geist faces, an installed font family, full name or PostScript name, or a path to a .ttf, .otf or .ttc file (default: the bundled face) |
-| `bold` | boolean | no | `true` | Use the bold face for text |
-| `angle` | number, -180 to 180 | no |  | Rotation in degrees (counter-clockwise); tiled text defaults to 30 |
+| `angle` | number, -90 to 90 | no |  | Rotation in degrees (counter-clockwise); tiled text defaults to 30 |
 | `margin` | integer, 0 to 5000 | no |  | Distance from the edges in pixels (default: 3% of the shorter side) |
 | `output` | output path | no |  | Output file, or a folder when several inputs are given |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
@@ -1372,7 +1446,6 @@ Over MCP (`run_tool`):
 | `color` | text, 1 to 32 characters | no | `white` | Text color |
 | `outline` | text, 1 to 32 characters | no | `black` | Outline color |
 | `keep_case` | boolean | no | `false` | Keep the text's case instead of using capitals |
-| `font` | text, 1 to 1000 characters | no |  | Typeface: sans, bold or mono for the bundled Geist faces, an installed font family, full name or PostScript name, or a path to a .ttf, .otf or .ttc file (default: the bundled bold face) |
 | `output` | output path | no |  | Output image |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -1425,7 +1498,7 @@ Aliases: `pixel-art-maker`.
 
 ## remove-background
 
-Make a flat background transparent: picks the color from the image edges (or uses yours) and keys it out with soft, feathered edges
+Remove an image's background: key out a flat color picked from the edges (or yours) with soft, feathered edges, or on macOS cut out people, pets and objects with Apple's on-device Vision; keep the cut-out on transparency, white, a color or the blurred original
 
 Detect and remove a flat background:
 
@@ -1437,6 +1510,12 @@ Remove an exact color and trim:
 
 ```bash
 kimoyo remove-background greenscreen.png --color '#00b140' --trim -o out/subject.png
+```
+
+Put the cut-out on white:
+
+```bash
+kimoyo remove-background greenscreen.png --color '#00b140' --fill white -o out/white.jpg
 ```
 
 Over MCP (`run_tool`):
@@ -1459,14 +1538,16 @@ Over MCP (`run_tool`):
 | `color` | text, 1 to 32 characters | no |  | Background color to remove (default: detected from the image border) |
 | `tolerance` | number, 0 to 100 | no | `12` | How different a pixel may be from the background color and still be removed, in percent |
 | `feather` | number, 0 to 50 | no | `6` | Width of the soft transition band, in percent of color distance |
-| `mode` | one of: connected, global | no | `connected` | connected removes only background touching the edges; global removes the color everywhere |
-| `trim` | boolean | no | `false` | Crop away the transparent margin afterwards |
+| `mode` | one of: connected, global, subject | no | `connected` | connected removes only background touching the edges; global removes the color everywhere; subject finds the main subject with Apple's Vision and needs macOS |
+| `fill` | one of: transparent, white, color, blur | no | `transparent` | What goes behind the cut-out: transparency, white, `fill_color` or the original image blurred |
+| `fill_color` | text, 1 to 32 characters | no | `#4A90E2` | Background color for fill=color |
+| `trim` | boolean | no | `false` | Crop to the cut-out afterwards (subject mode keeps a 2% margin) |
 | `output` | output path | no |  | Output file, or a folder when several inputs are given |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
-Aliases: `remove-white-background`.
+Aliases: `remove-white-background`, `cut-out-subject`.
 
 ## remove-metadata
 
