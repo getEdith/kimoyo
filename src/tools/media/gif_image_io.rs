@@ -6,7 +6,7 @@ use anyhow::{Context, Result, bail};
 use image::RgbImage;
 use objc2_core_foundation::{CFData, CFDictionary, CFNumber, CFRetained, CFString, CFType, CFURL};
 use objc2_core_graphics::{
-    CGBitmapInfo, CGColorRenderingIntent, CGColorSpace, CGDataProvider, CGImage,
+    CGBitmapInfo, CGColorRenderingIntent, CGColorSpace, CGDataConsumer, CGDataProvider, CGImage,
     kCGColorSpaceDisplayP3, kCGColorSpaceSRGB,
 };
 use objc2_image_io::{
@@ -60,8 +60,11 @@ impl Writer {
         let url = CFURL::from_file_path(path)
             .with_context(|| format!("{} is not a file path", path.display()))?;
         let kind = CFString::from_static_str("com.compuserve.gif");
-        let destination = unsafe { CGImageDestination::with_url(&url, &kind, count, None) }
-            .with_context(|| format!("ImageIO cannot write a GIF to {}", path.display()))?;
+        let consumer = CGDataConsumer::with_url(Some(&url))
+            .with_context(|| format!("Core Graphics cannot write to {}", path.display()))?;
+        let destination =
+            unsafe { CGImageDestination::with_data_consumer(&consumer, &kind, count, None) }
+                .with_context(|| format!("ImageIO cannot write a GIF to {}", path.display()))?;
         let looping = gif_dictionary(
             unsafe { kCGImagePropertyGIFLoopCount },
             &CFNumber::new_i32(gif.loop_count() as i32),
