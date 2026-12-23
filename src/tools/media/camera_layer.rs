@@ -350,21 +350,33 @@ fn cosited(plane: &[u8], (width, height): (usize, usize), x: f32, y: f32) -> f32
         + at(x0 + 1.0, y0 + 1.0) * fx * fy
 }
 
-pub(super) fn generator_texture(picture: &Picture) -> Result<Texture> {
+fn camera_texture(clip: &Clip, picture: Picture) -> Result<Texture> {
+    match clip.source_colors {
+        Some(colors) => generator_texture(&picture, |samples| colors.rgb(samples)),
+        None => generator_texture(&picture.limited(clip.color), generator_rgb),
+    }
+}
+
+fn generator_rgb([luma, blue, red]: [f32; 3]) -> [f32; 3] {
+    let luma = (luma - 16.0) / 219.0;
+    let cb = (blue - 128.0) / 224.0;
+    let cr = (red - 128.0) / 224.0;
+    GENERATOR_MATRIX.map(|[from_luma, from_cb, from_cr, offset]| {
+        from_luma * luma + from_cb * cb + from_cr * cr + offset
+    })
+}
+
+fn generator_texture(picture: &Picture, rgb: impl Fn([f32; 3]) -> [f32; 3]) -> Result<Texture> {
     let (width, height) = (picture.width, picture.height);
     let chroma = picture.chroma();
     let mut bytes = Vec::with_capacity(width * height * 4);
     for row in 0..height {
         for column in 0..width {
-            let luma = (f32::from(picture.y[row * width + column]) - 16.0) / 219.0;
+            let luma = f32::from(picture.y[row * width + column]);
             let (x, y) = (column as f32 / 2.0, row as f32 / 2.0);
-            let cb = (cosited(&picture.u, chroma, x, y) - 128.0) / 224.0;
-            let cr = (cosited(&picture.v, chroma, x, y) - 128.0) / 224.0;
-            for [from_luma, from_cb, from_cr, offset] in GENERATOR_MATRIX {
-                bytes.push(code_value(
-                    from_luma * luma + from_cb * cb + from_cr * cr + offset,
-                ));
-            }
+            let blue = cosited(&picture.u, chroma, x, y);
+            let red = cosited(&picture.v, chroma, x, y);
+            bytes.extend(rgb([luma, blue, red]).map(code_value));
             bytes.push(u8::MAX);
         }
     }
@@ -642,7 +654,7 @@ impl Feed {
                 break picture;
             }
         };
-        let texture = Arc::new(generator_texture(&picture.limited(self.clip.color))?);
+        let texture = Arc::new(camera_texture(&self.clip, picture)?);
         state.texture = Some((position, Arc::clone(&texture)));
         Ok(texture)
     }

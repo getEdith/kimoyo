@@ -147,6 +147,11 @@ mod sequence;
 mod skip_tests;
 mod slideshow;
 mod soundtrack;
+mod source_colors;
+#[cfg(test)]
+mod source_colors_tests;
+#[cfg(test)]
+mod source_matrix_parity_tests;
 mod speed_audio;
 #[cfg(test)]
 mod speed_audio_parity_tests;

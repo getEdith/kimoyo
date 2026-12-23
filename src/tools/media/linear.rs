@@ -29,6 +29,14 @@ impl Output {
         }
     }
 
+    pub fn to_linear_quickly(self, encoded: f32) -> f32 {
+        self.curves().to_linear.at(encoded)
+    }
+
+    pub fn encode_quickly(self, linear: f32) -> f32 {
+        self.curves().encode.at(linear)
+    }
+
     fn curves(self) -> &'static Curves {
         static REC709: OnceLock<Curves> = OnceLock::new();
         static P3: OnceLock<Curves> = OnceLock::new();
@@ -149,7 +157,7 @@ pub fn with_thread_budget<R>(threads: usize, work: impl FnOnce() -> R) -> R {
     result
 }
 
-fn default_threads() -> usize {
+pub(super) fn default_threads() -> usize {
     BUDGET.get().unwrap_or_else(crate::cpu::threads)
 }
 
@@ -608,7 +616,12 @@ impl Planes for WidePicture {
     }
 }
 
-fn chroma_at(plane: impl Fn(usize) -> f32, (width, height): (usize, usize), x: f32, y: f32) -> f32 {
+pub(super) fn chroma_at(
+    plane: impl Fn(usize) -> f32,
+    (width, height): (usize, usize),
+    x: f32,
+    y: f32,
+) -> f32 {
     let (x0, y0) = (x.floor(), y.floor());
     let (fx, fy) = (x - x0, y - y0);
     let at = |column: f32, row: f32| {

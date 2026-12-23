@@ -11,8 +11,10 @@ use super::h264_decoder::nal::{
     NalUnit, NalUnitType, SpsInfo, parse_annex_b, parse_avcc, parse_avcc_config, parse_sps_info,
 };
 use super::h264_encoder::{Encoder, EncoderConfig, Preset};
+use super::linear::Output;
 use super::media_reader::MediaReader;
 use super::picture_format::{HdrMetadata, PictureFormat};
+use super::source_colors::SourceColors;
 use super::wide_ops::Component;
 use super::wide_picture::{Delivered, Depth, Image, Images, Subsampling, WidePicture, eight};
 use anyhow::{Context, Result, anyhow};
@@ -110,6 +112,14 @@ pub struct Color {
     kr: f32,
     kb: f32,
     full: bool,
+}
+
+pub(super) const fn assumed_colors((width, height): (usize, usize)) -> (u8, u8) {
+    if width <= 704 && height <= 576 {
+        (6, 6)
+    } else {
+        (1, 1)
+    }
 }
 
 const fn assumed_matrix(height: usize) -> u8 {
@@ -842,6 +852,7 @@ pub struct Clip {
     decode_bytes: usize,
     profile: String,
     pub signal: Signal,
+    pub source_colors: Option<SourceColors>,
     pub hdr_metadata: HdrMetadata,
     pub pts: Vec<f64>,
     pub order: Vec<usize>,
@@ -2024,12 +2035,12 @@ impl Clip {
         }
         let format = PictureFormat::of_track(path, video);
         let tagged = Signal::from_format(format);
-        let signal = if matches!(opened.stream, Stream::H264 { .. }) {
+        let labels = if matches!(opened.stream, Stream::H264 { .. }) {
             tagged.or(opened.signal)
         } else {
             opened.signal.or(tagged)
-        }
-        .with_known_matrix(opened.coded.1);
+        };
+        let signal = labels.with_known_matrix(opened.coded.1);
         let orient = Orient::from_matrix(&video.matrix);
         let (width, height) = orient.size(opened.coded.0, opened.coded.1);
         Ok(Self {
@@ -2039,6 +2050,7 @@ impl Clip {
             decode_bytes: opened.decode_bytes,
             profile: opened.profile,
             signal,
+            source_colors: SourceColors::unless_bt709(labels, opened.coded),
             hdr_metadata: format.hdr_metadata,
             color: Color::new(signal.matrix, signal.full_range, opened.coded.1),
             pts,
@@ -2055,6 +2067,13 @@ impl Clip {
             #[cfg(test)]
             fail_hardware_at: AtomicUsize::new(usize::MAX),
         })
+    }
+
+    pub fn in_space(&self, space: Output, threads: usize, picture: Picture) -> Picture {
+        match self.source_colors {
+            Some(colors) => colors.picture_in(space, threads, &picture),
+            None => picture.limited(self.color),
+        }
     }
 
     pub fn video(&self) -> &Track {

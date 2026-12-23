@@ -145,6 +145,7 @@ fn write(
     data: &[u8],
     samples: Vec<Sample>,
     extra: Option<(OutTrack, Vec<u8>)>,
+    colr: Option<Vec<u8>>,
     mov: bool,
 ) {
     let mut tracks = vec![OutTrack {
@@ -154,7 +155,7 @@ fn write(
             WIDTH,
             HEIGHT,
             (super::out_codec::Codec::H264, avcc),
-            Default::default(),
+            (colr, super::picture_format::HdrMetadata::default()),
             mov,
         ),
         samples,
@@ -185,12 +186,19 @@ fn write(
 
 pub(super) fn movie(path: &Path, scene: fn(usize) -> Picture, qp: u8) {
     let (data, samples, avcc) = encoded_scene(scene, qp);
-    write(path, avcc, &data, samples, None, false);
+    write(path, avcc, &data, samples, None, None, false);
 }
 
 pub(crate) fn fixture(path: &Path) {
     let (data, samples, avcc) = encoded();
-    write(path, avcc, &data, samples, None, false);
+    write(path, avcc, &data, samples, None, None, false);
+}
+
+#[cfg(unix)]
+pub(super) fn bt709_fixture(path: &Path) {
+    let (data, samples, avcc) = encoded();
+    let colr = super::h264::bt709_colr();
+    write(path, avcc, &data, samples, None, colr, false);
 }
 
 fn with_pcm(dir: &Path) -> (PathBuf, Vec<u8>) {
@@ -224,6 +232,7 @@ fn with_pcm(dir: &Path) -> (PathBuf, Vec<u8>) {
         &data,
         samples,
         Some((track, audio.clone())),
+        None,
         true,
     );
     (path, audio)
@@ -721,7 +730,7 @@ fn unsupported_streams_are_refused_up_front() {
     let sps_at = 8;
     avcc[sps_at + 1] = 118;
     let odd = dir.path().join("mvc.mp4");
-    write(&odd, avcc, &data, samples, None, false);
+    write(&odd, avcc, &data, samples, None, None, false);
     let message = invalid_message(
         "video-thumbnails",
         json!({ "input": odd, "output": dir.path().join("t.jpg") }),
