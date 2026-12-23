@@ -191,9 +191,11 @@ printf '%s\n' '{"id":1,"tool":"pdf-to-image","args":{"input":"report.pdf","pages
 
 ```json
 {"event":"started","tool":"pdf-to-image","id":1}
-{"event":"result","text":"Wrote p1.png","data":{},"files":["p1.png"],"id":1}
+{"event":"progress","done":0.0,"total":1.0,"message":"0 of 1 pages","id":1}
+{"event":"progress","done":1.0,"total":1.0,"message":"1 of 1 pages","id":1}
+{"event":"result","text":"Wrote p1.png (20.6 KB) in 11ms\npages: 1\ndpi: 72.0\nformat: png\nimages: [{\"page\":1,\"width\":612,\"height\":792}]","data":{"files":[{"path":"p1.png","bytes":21128}],"pages":1,"dpi":72.0,"format":"png","images":[{"page":1,"width":612,"height":792}],"elapsed_ms":10.55},"files":["p1.png"],"id":1}
 {"event":"started","tool":"pdf-page-count","id":2}
-{"event":"result","text":"report.pdf: 4 pages","data":{},"files":[],"id":2}
+{"event":"result","text":"2","data":{"total":2,"files":[{"path":"report.pdf","pages":2}],"elapsed_ms":0.19},"files":[],"id":2}
 ```
 
 An app that ships its own copy of Kimoyo places a `kimoyo.managed` file next to the binary, holding the app's name. `kimoyo update` then refuses to replace that copy and names the app that manages it.
