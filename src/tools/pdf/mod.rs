@@ -1266,7 +1266,7 @@ pub fn tools() -> Vec<Tool> {
             params![
                 INPUT,
                 json_value("values", "Values to fill, like {\"name\": \"Ada\", \"agree\": true}; omit to list the fields. Checkboxes take true or false, or any string, where off, false, no and an empty string uncheck and anything else checks; radio buttons take one of their listed states").optional(),
-                json_value("fields", "Fields to add: a list of objects with `type` (text, multiline, checkbox, dropdown), `page`, x, y, width, height in points from the top-left corner of the page as displayed, and optional `name` and `options` (needed for dropdown)").optional(),
+                json_value("fields", "Fields to add: a list of objects with `type` (text, multiline, checkbox, dropdown), `page`, x, y, width, height in points from the top-left corner of the page as displayed, and optional `name` and `options` (needed for dropdown: a list, or text separated by commas)").optional(),
                 flag("detect", "Add a text field over every run of 4 or more underscores and a checkbox over every [ ], [] or box character"),
                 PASSWORD,
                 OUT_PDF,

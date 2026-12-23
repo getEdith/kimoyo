@@ -5996,6 +5996,9 @@
     "files": [
       "array"
     ],
+    "grayscale": [
+      "boolean"
+    ],
     "images_recompressed": [
       "number"
     ],
@@ -6003,6 +6006,9 @@
       "string"
     ],
     "original_bytes": [
+      "number"
+    ],
+    "pages_rasterized": [
       "number"
     ],
     "saved_bytes": [
@@ -6134,6 +6140,9 @@
     "count": [
       "number"
     ],
+    "created": [
+      "number"
+    ],
     "elapsed_ms": [
       "number"
     ],
@@ -6148,6 +6157,20 @@
     ],
     "filled": [
       "array"
+    ]
+  },
+  "pdf-grayscale": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "pages": [
+      "number"
+    ],
+    "streams_converted": [
+      "number"
     ]
   },
   "pdf-header-footer": {
@@ -6283,6 +6306,9 @@
     ]
   },
   "pdf-merge": {
+    "bookmarks": [
+      "number"
+    ],
     "elapsed_ms": [
       "number"
     ],
@@ -6465,6 +6491,9 @@
     "review_pages": [
       "array"
     ],
+    "searchable": [
+      "boolean"
+    ],
     "verified": [
       "boolean"
     ]
@@ -6497,6 +6526,23 @@
       "array"
     ],
     "pages": [
+      "number"
+    ]
+  },
+  "pdf-repair": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "method": [
+      "string"
+    ],
+    "pages": [
+      "number"
+    ],
+    "pages_as_pictures": [
       "number"
     ]
   },
@@ -6686,6 +6732,17 @@
       "string"
     ]
   },
+  "pdf-text-layout": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "pages": [
+      "array"
+    ],
+    "words": [
+      "number"
+    ]
+  },
   "pdf-to-html": {
     "elapsed_ms": [
       "number"
@@ -6738,6 +6795,32 @@
     ],
     "pages": [
       "number"
+    ]
+  },
+  "pdf-to-pdfa": {
+    "dropped_without_appearance": [
+      "array"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "fonts_not_embedded": [
+      "array"
+    ],
+    "mode": [
+      "string"
+    ],
+    "pages": [
+      "number"
+    ],
+    "pages_flattened": [
+      "number"
+    ],
+    "written_to": [
+      "string"
     ]
   },
   "pdf-to-text": {

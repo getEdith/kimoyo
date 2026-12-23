@@ -1608,7 +1608,7 @@ fn adds_form_fields_by_hand_and_by_finding_blanks() {
         "pdf-forms",
         json!({
             "input": s(&found),
-            "fields": [{ "type": "dropdown", "page": 1, "x": 300, "y": 600, "width": 120, "height": 20, "name": "plan", "options": ["Basic", "Pro"] }],
+            "fields": [{ "type": "dropdown", "page": 1, "x": 300, "y": 600, "width": 120, "height": 20, "name": "plan", "options": "Basic, Pro" }],
             "output": s(&added),
         }),
     );

@@ -510,7 +510,7 @@ impl PageText {
             target.text.push(c);
             target
                 .chars
-                .push(self.display_box(piece, start, start + share));
+                .push(Self::display_box(piece, start, start + share));
             target.size = target.size.max(piece.size);
         }
         finish(&mut lines, &mut word);
@@ -518,7 +518,7 @@ impl PageText {
         lines
     }
 
-    fn display_box(&self, piece: &Piece, x0: f64, x1: f64) -> Box2 {
+    fn display_box(piece: &Piece, x0: f64, x1: f64) -> Box2 {
         let (sin, cos) = f64::from(piece.angle).to_radians().sin_cos();
         let y0 = piece.y - ASCENT * piece.size;
         let y1 = piece.y + DESCENT * piece.size;

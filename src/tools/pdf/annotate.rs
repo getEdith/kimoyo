@@ -1168,7 +1168,9 @@ fn geometry_of(doc: &Document, annot: &Dictionary, g: &Geometry, entry: &mut Val
     let quads = numbers_of(doc, annot.get(b"QuadPoints").ok());
     if quads.len() >= 8 {
         let boxes: Vec<Value> = quads
-            .chunks_exact(8)
+            .as_chunks::<8>()
+            .0
+            .iter()
             .map(|q| {
                 let xs = [q[0], q[2], q[4], q[6]];
                 let ys = [q[1], q[3], q[5], q[7]];
@@ -1194,7 +1196,9 @@ fn geometry_of(doc: &Document, annot: &Dictionary, g: &Geometry, entry: &mut Val
                 let points = numbers_of(doc, Some(stroke));
                 Value::Array(
                     points
-                        .chunks_exact(2)
+                        .as_chunks::<2>()
+                        .0
+                        .iter()
                         .map(|p| visual_point(g, p[0], p[1]))
                         .collect(),
                 )

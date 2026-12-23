@@ -48,7 +48,10 @@ fn on_states(doc: &Document, widget: &Dictionary) -> Vec<String> {
         .ok()
         .and_then(|ap| get_dict(doc, ap))
         .and_then(|ap| ap.get(b"N").ok())
-        .and_then(|n| get_dict(doc, n))
+        .and_then(|n| match resolve(doc, n) {
+            Object::Dictionary(normal) => Some(normal),
+            _ => None,
+        })
         .map(|normal| {
             normal
                 .iter()
@@ -715,16 +718,18 @@ fn new_fields(doc: &Document, specs: &Value) -> Result<Vec<NewField>> {
         check_point(&label, &g, page, x, y)?;
         let w = obj.need_num("width", 4.0, COORD_MAX)?;
         let h = obj.need_num("height", 4.0, COORD_MAX)?;
-        let options: Vec<String> = item
-            .get("options")
-            .and_then(Value::as_array)
-            .map(|options| {
-                options
-                    .iter()
-                    .filter_map(|option| option.as_str().map(str::to_owned))
-                    .collect()
-            })
-            .unwrap_or_default();
+        let options: Vec<String> = match item.get("options") {
+            Some(Value::Array(options)) => options
+                .iter()
+                .filter_map(|option| option.as_str().map(str::to_owned))
+                .collect(),
+            Some(Value::String(options)) => options
+                .split(',')
+                .map(|option| option.trim().to_owned())
+                .filter(|option| !option.is_empty())
+                .collect(),
+            _ => Vec::new(),
+        };
         if kind == "dropdown" && options.is_empty() {
             return Err(invalid(format!(
                 "{label} is a dropdown and needs `options`"
@@ -907,7 +912,7 @@ fn add_fields(doc: &mut Document, fields: Vec<NewField>) -> Result<Vec<Value>> {
                 return Err(invalid(format!("a field named `{name}` already exists")));
             }
             Some(name) => name,
-            None => (1..)
+            None => (1..=names.len() + 1)
                 .map(|number| format!("{prefix} {number}"))
                 .find(|candidate| !names.contains(candidate))
                 .unwrap_or_default(),

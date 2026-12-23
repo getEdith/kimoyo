@@ -161,6 +161,7 @@ const POINTS: Input = Input::Number {
 const PAGE: Item = main("page", "Page", Input::Page);
 const OPACITY: Item = item("opacity", "Opacity", PERCENT);
 const COMMENT: Item = item("comment", "Comment", Input::Text);
+const FIELD_NAME: Item = main("name", "Name", Input::Text);
 
 const PARTY: &[Item] = &[
     main("name", "Name", Input::Text),
@@ -462,6 +463,21 @@ const ANNOTATIONS: &[Variant] = &[
 ];
 
 const REDACT_AREAS: &[Variant] = &[variant("area", "Black out", Mark::Area, &[PAGE])];
+const FORM_FIELDS: &[Variant] = &[
+    variant("text", "Text field", Mark::Area, &[PAGE, FIELD_NAME]),
+    variant("multiline", "Text area", Mark::Area, &[PAGE, FIELD_NAME]),
+    variant("checkbox", "Checkbox", Mark::Area, &[PAGE, FIELD_NAME]),
+    variant(
+        "dropdown",
+        "Dropdown",
+        Mark::Area,
+        &[
+            PAGE,
+            FIELD_NAME,
+            main("options", "Choices, separated by commas", Input::Text),
+        ],
+    ),
+];
 const IMAGE_REGIONS: &[Variant] = &[variant("region", "Hide area", Mark::Area, &[])];
 
 const SORT_KEYS: &[Variant] = &[variant(
@@ -597,6 +613,12 @@ pub fn shape(tool: &str, param: &str) -> Option<Shape> {
             variants: LINE_ITEM,
         },
         ("business-document", "seller" | "client" | "ship_to") => Shape::Record(PARTY),
+        ("pdf-forms", "fields") => Shape::Rows {
+            key: Some("type"),
+            template: None,
+            canvas: Canvas::Pdf,
+            variants: FORM_FIELDS,
+        },
         ("pdf-forms", "values") => Shape::FormFields,
         ("jwt-sign", "claims") => Shape::Pairs {
             form: "object",

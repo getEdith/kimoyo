@@ -242,7 +242,7 @@ mod tests {
         let ops: Vec<&str> = text.lines().collect();
         assert_eq!(ops[0], "0.299 g");
         assert_eq!(ops[1], "0.114 G");
-        assert_eq!(ops[2], "0 g");
+        assert_eq!(ops[2], "0.0 g");
         assert_eq!(ops[3], "0.5 g");
         assert_eq!(ops[4], "/P0 scn");
         assert_eq!(ops[5], "0.2 g");

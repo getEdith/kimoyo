@@ -377,7 +377,7 @@ pub fn to_pdfa(args: &Args) -> Result<Output> {
     let catalog = doc.catalog_mut().context("the PDF has no catalog")?;
     catalog.set("Metadata", metadata);
     catalog.set("OutputIntents", vec![Object::Dictionary(intent)]);
-    doc.version = "1.7".to_owned();
+    "1.7".clone_into(&mut doc.version);
     let id = blake3::hash(&to_bytes(&mut doc.clone())?).as_bytes()[..16].to_vec();
     doc.trailer.set(
         "ID",
