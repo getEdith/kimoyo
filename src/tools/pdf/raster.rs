@@ -12,7 +12,7 @@ use super::common::{
 };
 use super::draw::{Geometry, apply, fmt, rect_object, rect_of};
 use super::font::{Face3, Font};
-use super::locate::{page_text, union};
+use super::locate::{LaidWord, page_text, union};
 use super::ops::{annots, set_annots};
 use super::render::{Renderer, encode, open_pdf_bytes};
 use crate::output::Output;
@@ -24,7 +24,49 @@ const DESCENT: f64 = 0.24;
 #[derive(Debug, Clone, PartialEq)]
 pub struct Layer {
     pub text: String,
-    pub rect: [f64; 4],
+    pub start: [f64; 2],
+    pub length: f64,
+    pub size: f64,
+    pub angle: i32,
+}
+
+impl Layer {
+    fn over(words: &[&LaidWord], angle: i32) -> Self {
+        let (sin, cos) = f64::from(angle).to_radians().sin_cos();
+        let mut from = f64::INFINITY;
+        let mut to = f64::NEG_INFINITY;
+        let mut baseline = f64::NEG_INFINITY;
+        let mut size = 0.0_f64;
+        for word in words {
+            let height = (ASCENT + DESCENT) * word.size;
+            size = size.max(word.size);
+            for [x, y, w, h] in &word.chars {
+                let (middle_x, middle_y) = (x + w / 2.0, y + h / 2.0);
+                let along = middle_x * cos + middle_y * sin;
+                let across = middle_y * cos - middle_x * sin;
+                let advance = if cos.abs() >= sin.abs() {
+                    (w - height * sin.abs()) / cos.abs()
+                } else {
+                    (h - height * cos.abs()) / sin.abs()
+                };
+                let half = advance.max(0.0) / 2.0;
+                from = from.min(along - half);
+                to = to.max(along + half);
+                baseline = baseline.max(across + (ASCENT - DESCENT) / 2.0 * word.size);
+            }
+        }
+        Self {
+            text: words
+                .iter()
+                .map(|word| word.text.as_str())
+                .collect::<Vec<_>>()
+                .join(" "),
+            start: [from * cos - baseline * sin, from * sin + baseline * cos],
+            length: to - from,
+            size,
+            angle,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -37,58 +79,30 @@ pub struct Look {
 pub fn own_text(page: &Page<'_>) -> Vec<Layer> {
     page_text(page, false)
         .layout()
-        .into_iter()
-        .filter(|line| line.angle == 0)
-        .map(|line| {
-            let boxes: Vec<[f64; 4]> = line.words.iter().map(|word| union(&word.chars)).collect();
-            Layer {
-                text: line
-                    .words
-                    .iter()
-                    .map(|word| word.text.as_str())
-                    .collect::<Vec<_>>()
-                    .join(" "),
-                rect: union(&boxes),
-            }
-        })
+        .iter()
+        .map(|line| Layer::over(&line.words.iter().collect::<Vec<_>>(), line.angle))
         .collect()
 }
 
 pub fn text_outside(page: &Page<'_>, holes: &[Rect]) -> Vec<Layer> {
-    let touches = |[x, y, w, h]: [f64; 4]| {
-        let (y, h) = (y + h * 0.15, h * 0.7);
-        let word = Rect::new(x, y, x + w, y + h);
-        holes.iter().any(|hole| hole.overlaps(word))
-    };
     let mut layers = Vec::new();
     for line in page_text(page, false).layout() {
-        if line.angle != 0 {
-            continue;
-        }
-        let mut run: Vec<(&str, [f64; 4])> = Vec::new();
-        let mut flush = |run: &mut Vec<(&str, [f64; 4])>| {
-            if !run.is_empty() {
-                let boxes: Vec<[f64; 4]> = run.iter().map(|(_, rect)| *rect).collect();
-                layers.push(Layer {
-                    text: run
-                        .iter()
-                        .map(|(text, _)| *text)
-                        .collect::<Vec<_>>()
-                        .join(" "),
-                    rect: union(&boxes),
-                });
-                run.clear();
+        let touches = |word: &LaidWord| {
+            let [mut x, mut y, mut w, mut h] = union(&word.chars);
+            match line.angle {
+                0 | 180 => (y, h) = (y + h * 0.15, h * 0.7),
+                90 | 270 => (x, w) = (x + w * 0.15, w * 0.7),
+                _ => {}
             }
+            let word = Rect::new(x, y, x + w, y + h);
+            holes.iter().any(|hole| hole.overlaps(word))
         };
-        for word in &line.words {
-            let rect = union(&word.chars);
-            if touches(rect) {
-                flush(&mut run);
-            } else {
-                run.push((word.text.as_str(), rect));
+        let words: Vec<&LaidWord> = line.words.iter().collect();
+        for run in words.split(|word| touches(word)) {
+            if !run.is_empty() {
+                layers.push(Layer::over(run, line.angle));
             }
         }
-        flush(&mut run);
     }
     layers
 }
@@ -96,25 +110,27 @@ pub fn text_outside(page: &Page<'_>, holes: &[Rect]) -> Vec<Layer> {
 pub fn invisible_text(font: &mut Font, layers: &[Layer], page_height: f64) -> String {
     let mut ops = String::new();
     for layer in layers {
-        let [x, y, width, height] = layer.rect;
-        if layer.text.trim().is_empty() || width <= 0.0 || height <= 0.0 {
+        if layer.text.trim().is_empty() || layer.length <= 0.0 || layer.size <= 0.0 {
             continue;
         }
-        let size = height / (ASCENT + DESCENT);
-        let natural = f64::from(font.width(&layer.text, size as f32));
+        let natural = f64::from(font.width(&layer.text, layer.size as f32));
         let stretch = if natural > 0.0 {
-            (width / natural * 100.0).clamp(10.0, 1000.0)
+            (layer.length / natural * 100.0).clamp(10.0, 1000.0)
         } else {
             100.0
         };
-        let baseline = page_height - (y + ASCENT * size);
+        let (sin, cos) = f64::from(layer.angle).to_radians().sin_cos();
         let hex = font.encode(&layer.text);
         ops.push_str(&format!(
-            "BT 3 Tr /KimoyoText {} Tf {} Tz 1 0 0 1 {} {} Tm {hex} Tj ET\n",
-            fmt(size),
+            "BT 3 Tr /KimoyoText {} Tf {} Tz {} {} {} {} {} {} Tm {hex} Tj ET\n",
+            fmt(layer.size),
             fmt(stretch),
-            fmt(x),
-            fmt(baseline)
+            fmt(cos),
+            fmt(-sin),
+            fmt(sin),
+            fmt(cos),
+            fmt(layer.start[0]),
+            fmt(page_height - layer.start[1])
         ));
     }
     ops
@@ -304,6 +320,7 @@ mod tests {
 
     use super::{Layer, invisible_text};
     use crate::tools::pdf::font::{Face3, Font};
+    use crate::tools::pdf::locate::{LaidWord, union};
 
     #[test]
     fn invisible_text_stretches_each_line_over_its_box() {
@@ -312,16 +329,67 @@ mod tests {
         let layers = [
             Layer {
                 text: "Hello world".to_owned(),
-                rect: [72.0, 100.0, 200.0, 22.8],
+                start: [72.0, 118.0],
+                length: 200.0,
+                size: 20.0,
+                angle: 0,
+            },
+            Layer {
+                text: "Sideways".to_owned(),
+                start: [300.0, 100.0],
+                length: 80.0,
+                size: 20.0,
+                angle: 90,
             },
             Layer {
                 text: " ".to_owned(),
-                rect: [0.0, 0.0, 10.0, 10.0],
+                start: [0.0, 10.0],
+                length: 10.0,
+                size: 10.0,
+                angle: 0,
             },
         ];
         let ops = invisible_text(&mut font, &layers, 792.0);
-        assert_eq!(ops.lines().count(), 1);
+        assert_eq!(ops.lines().count(), 2);
         assert!(ops.starts_with("BT 3 Tr /KimoyoText 20 Tf "), "{ops}");
         assert!(ops.contains(" 1 0 0 1 72 674 Tm "), "{ops}");
+        assert!(ops.contains(" 0 -1 1 0 300 692 Tm "), "{ops}");
+    }
+
+    #[test]
+    fn layers_follow_the_line_at_any_angle() {
+        for angle in [0, 30, 90, 180, 200, 270] {
+            let (sin, cos) = f64::from(angle).to_radians().sin_cos();
+            let chars = (0..4)
+                .map(|index| {
+                    let from = f64::from(index) * 9.0;
+                    let corners = [
+                        (from, -18.0),
+                        (from + 9.0, -18.0),
+                        (from, 4.8),
+                        (from + 9.0, 4.8),
+                    ]
+                    .map(|(x, y)| {
+                        [
+                            300.0 + x * cos - y * sin,
+                            400.0 + x * sin + y * cos,
+                            0.0,
+                            0.0,
+                        ]
+                    });
+                    union(&corners)
+                })
+                .collect();
+            let word = LaidWord {
+                text: "word".to_owned(),
+                chars,
+                size: 20.0,
+                font: None,
+            };
+            let layer = Layer::over(&[&word], angle);
+            assert!((layer.start[0] - 300.0).abs() < 1e-6, "{angle}: {layer:?}");
+            assert!((layer.start[1] - 400.0).abs() < 1e-6, "{angle}: {layer:?}");
+            assert!((layer.length - 36.0).abs() < 1e-6, "{angle}: {layer:?}");
+        }
     }
 }

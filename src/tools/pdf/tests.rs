@@ -1540,6 +1540,83 @@ fn archives_to_pdfa_rules_without_losing_fonts_or_text() {
 }
 
 #[test]
+fn pictures_of_turned_pages_stay_searchable() {
+    let dir = tempfile::tempdir().unwrap();
+    let plain = fixture(dir.path(), "plain.pdf", 1);
+    for degrees in [90, 180, 270] {
+        let turned = dir.path().join(format!("turned-{degrees}.pdf"));
+        let mut doc = Document::load(&plain).unwrap();
+        let page = doc.get_pages()[&1];
+        doc.get_dictionary_mut(page).unwrap().set("Rotate", degrees);
+        doc.save(&turned).unwrap();
+        let source = text_of(&turned);
+        assert!(source.contains("Page 1"), "{source}");
+        let archived = dir.path().join(format!("archived-{degrees}.pdf"));
+        run(
+            "pdf-to-pdfa",
+            json!({ "input": s(&turned), "mode": "flatten", "output": s(&archived) }),
+        );
+        assert_follows_pdfa_rules(&archived, &source);
+        let redacted = dir.path().join(format!("redacted-{degrees}.pdf"));
+        run(
+            "pdf-redact",
+            json!({ "input": s(&turned), "terms": ["Page"], "searchable": true, "output": s(&redacted) }),
+        );
+        let left = text_of(&redacted);
+        assert!(!left.contains("Page"), "{degrees}: {left}");
+        assert!(left.contains('1'), "{degrees}: {left}");
+    }
+}
+
+#[test]
+fn detects_the_same_fields_however_the_page_is_turned() {
+    let dir = tempfile::tempdir().unwrap();
+    let plain = fixture(dir.path(), "plain.pdf", 1);
+    let mut upright: Option<Vec<Vec<i64>>> = None;
+    for degrees in [0, 90, 180, 270] {
+        let turned = dir.path().join(format!("blank-{degrees}.pdf"));
+        let mut doc = Document::load(&plain).unwrap();
+        let page = doc.get_pages()[&1];
+        let content =
+            b"BT /F1 12 Tf 72 600 Td (Name: __________) Tj 0 -40 Td (Agree: [ ] yes) Tj ET";
+        let contents = doc.add_object(Stream::new(dictionary! {}, content.to_vec()));
+        let dict = doc.get_dictionary_mut(page).unwrap();
+        dict.set("Contents", contents);
+        dict.set("Rotate", degrees);
+        doc.save(&turned).unwrap();
+        let found = dir.path().join(format!("found-{degrees}.pdf"));
+        let result = run(
+            "pdf-forms",
+            json!({ "input": s(&turned), "detect": true, "output": s(&found) }),
+        );
+        assert_eq!(result.data["created"], 2, "{degrees}");
+        let doc = Document::load(&found).unwrap();
+        let mut rects: Vec<Vec<i64>> = doc
+            .objects
+            .values()
+            .filter_map(|object| object.as_dict().ok())
+            .filter(|dict| dict.has(b"FT") && dict.has(b"Rect"))
+            .map(|dict| {
+                dict.get(b"Rect")
+                    .unwrap()
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|edge| edge.as_float_f64().unwrap().round() as i64)
+                    .collect()
+            })
+            .collect();
+        rects.sort();
+        assert_eq!(rects.len(), 2, "{degrees}");
+        assert_eq!(
+            &rects,
+            upright.get_or_insert_with(|| rects.clone()),
+            "{degrees}"
+        );
+    }
+}
+
+#[test]
 fn draws_lines_and_arrows_and_lists_annotation_geometry() {
     let dir = tempfile::tempdir().unwrap();
     let plain = fixture(dir.path(), "plain.pdf", 1);

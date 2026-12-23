@@ -819,18 +819,25 @@ fn detected_fields(doc: &Document, pdf: &Pdf) -> Vec<NewField> {
             })
             .collect();
         for line in page_text(page, false).layout() {
-            if line.angle != 0 {
+            if line.angle % 90 != 0 {
                 continue;
             }
+            let upright = line.angle % 180 == 0;
             for (underline, [x, y, w, h]) in underline_or_box(&line) {
-                if w <= 2.0 {
+                let (along, across) = if upright { (w, h) } else { (h, w) };
+                if along <= 2.0 {
                     continue;
                 }
                 let (x, y, w, h) = if underline {
-                    let height = (h + 6.0).max(16.0);
-                    (x, y + h - height, w, height)
+                    let room = (across + 6.0).max(16.0);
+                    match line.angle {
+                        90 => (x, y, room, h),
+                        180 => (x, y, w, room),
+                        270 => (x + w - room, y, room, h),
+                        _ => (x, y + h - room, w, room),
+                    }
                 } else {
-                    let side = h.max(12.0);
+                    let side = across.max(12.0);
                     (
                         x + w / 2.0 - side / 2.0,
                         y + h / 2.0 - side / 2.0,
