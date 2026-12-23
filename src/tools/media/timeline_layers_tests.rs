@@ -7,6 +7,7 @@ use super::linear::{Affine, FrameTime, Layer as Overlay, LinearCanvas, Output};
 use super::parity_support::{Goldens, goldens, rendered};
 use super::timeline::{Painted, Plan, changed_ranges, compose};
 use super::transition_layer::zoom_view;
+use super::wide_picture::Image;
 
 const LENGTH: u64 = 90;
 
@@ -227,7 +228,7 @@ fn blur_box(mode: &str, amount: u32, position: (u32, u32)) -> Box<dyn Overlay> {
 
 fn stripes_left(position: (u32, u32), overlay: Option<&dyn Overlay>, zoom: Option<f64>) -> f32 {
     let (width, height) = STRIPED;
-    let picture = Picture {
+    let picture = Image::Eight(Picture {
         width,
         height,
         y: (0..height)
@@ -235,13 +236,14 @@ fn stripes_left(position: (u32, u32), overlay: Option<&dyn Overlay>, zoom: Optio
             .collect(),
         u: vec![128; width * height / 4],
         v: vec![128; width * height / 4],
-    };
+    });
     let painted = [Painted {
         picture: &picture,
         at: (0, 0),
         alpha: 1.0,
         effects: None,
         through: None,
+        level: 0,
         display_p3: false,
     }];
     let transition = zoom.map(|scale| Zoom(STRIPED, scale));

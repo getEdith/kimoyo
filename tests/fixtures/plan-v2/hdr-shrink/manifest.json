@@ -1,0 +1,96 @@
+{
+  "fps" : {
+    "den" : 1,
+    "num" : 30
+  },
+  "goldens" : [
+    {
+      "composed" : [
+        0,
+        1,
+        2,
+        3,
+        11
+      ],
+      "delivery" : {
+        "bit_rate" : 40000000,
+        "codec" : "hevc10",
+        "key_frame_interval" : 120
+      },
+      "export" : "pq-shrunk\/export.mp4",
+      "export_sha256" : "0ea15e6b502118bac0ce2b157e0a9b44e97f3169a5778dfea62f51484b66c2dc",
+      "inputs" : {
+        "canvas" : "640x360, source 1920x1080, no other effects"
+      },
+      "name" : "pq-shrunk",
+      "plan" : "pq-shrunk\/project.json",
+      "samples" : [
+        0,
+        1,
+        2,
+        3,
+        11
+      ],
+      "source" : "pq.mov",
+      "stream" : {
+        "BitsPerComponent" : "10",
+        "codec" : "hvc1",
+        "ContentLightLevelInfo" : null,
+        "CVImageBufferChromaLocationTopField" : "Left",
+        "CVImageBufferColorPrimaries" : "ITU_R_709_2",
+        "CVImageBufferTransferFunction" : "ITU_R_709_2",
+        "CVImageBufferYCbCrMatrix" : "ITU_R_709_2",
+        "FormatName" : "'hvc1'",
+        "frames" : 12,
+        "FullRangeVideo" : "0",
+        "MasteringDisplayColorVolume" : null
+      }
+    },
+    {
+      "composed" : [
+        0,
+        1,
+        2,
+        3,
+        11
+      ],
+      "delivery" : {
+        "bit_rate" : 40000000,
+        "codec" : "hevc10",
+        "key_frame_interval" : 120
+      },
+      "export" : "hlg-shrunk\/export.mp4",
+      "export_sha256" : "6ba4ffb3baebaa650ec92e27d248cd9ffbfec6d45d905ad7123a54ccf2f42cc5",
+      "inputs" : {
+        "canvas" : "640x360, source 1920x1080, no other effects"
+      },
+      "name" : "hlg-shrunk",
+      "plan" : "hlg-shrunk\/project.json",
+      "samples" : [
+        0,
+        1,
+        2,
+        3,
+        11
+      ],
+      "source" : "hlg.mov",
+      "stream" : {
+        "BitsPerComponent" : "10",
+        "codec" : "hvc1",
+        "ContentLightLevelInfo" : null,
+        "CVImageBufferChromaLocationTopField" : "Left",
+        "CVImageBufferColorPrimaries" : "ITU_R_709_2",
+        "CVImageBufferTransferFunction" : "ITU_R_709_2",
+        "CVImageBufferYCbCrMatrix" : "ITU_R_709_2",
+        "FormatName" : "'hvc1'",
+        "frames" : 12,
+        "FullRangeVideo" : "0",
+        "MasteringDisplayColorVolume" : null
+      }
+    }
+  ],
+  "height" : 360,
+  "layout" : "as in the hdr set: a 16-bit grayscale PNG of 10-bit code values with Y' on top and Cb and Cr side by side below it; frame-NNNNNN.png is the decoded export, composed\/frame-NNNNNN.png the video composition before encoding",
+  "sources" : "PQ and HLG, 1920x1080, 12 frames: the pattern of the hdr set in the top half; below it lines 2 px and 3 px wide, a zone plate up to one cycle per 2 px and red and blue diagonals 4 px wide, all moving",
+  "width" : 640
+}

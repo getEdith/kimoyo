@@ -145,7 +145,7 @@ beginning, with no gap. An `in` past the source's end wraps around.
 
 | `mode` | writes | notes |
 |---|---|---|
-| `video` | `.mp4` or `.mov` with AAC sound, or 24-bit PCM in `.mov` with `audio_codec` pcm | `codec` is h264, hevc or prores (hevc and prores through VideoToolbox on macOS), `speed` picks the encoder effort or `hardware`, `quality` the picture quality, `bitrate` the AAC bitrate, `start_frame`/`end_frame` a range |
+| `video` | `.mp4` or `.mov` with AAC sound, or 24-bit PCM in `.mov` with `audio_codec` pcm | `codec` is h264, hevc or prores (hevc and prores through VideoToolbox on macOS), `bit_depth` 10 with hevc writes HEVC Main 10, `speed` picks the encoder effort or `hardware`, `quality` the picture quality, `bitrate` the AAC bitrate, `start_frame`/`end_frame` a range |
 | `frames` | `frame-NNNNNN.png` in the `output` folder | `frames` lists the frame numbers |
 | `audio` | `.wav` or `.aiff` (24-bit) or `.m4a` (AAC) | `start_frame`/`end_frame` a range |
 | `gif` | `.gif` | `gif_fps` pictures per second (default 15), `max_width` shrinks a wider canvas to that width (0 keeps it), `play_once` stops after one pass instead of looping |
@@ -163,9 +163,17 @@ Frames with any fade or partial opacity are blended in linear light, the way
 Core Image blends, then encoded back with the same gamma. Colours in a plan,
 such as `background`, are sRGB and are converted to that gamma, so `#101014`
 comes out as 17, 17, 20. Frames mode writes PNG files straight from the composite
-without chroma subsampling. HDR video sources (PQ or HLG) are tone-mapped to
-SDR with the broadcast BT.709 curve, with 203-nit reference white and
-highlights rolled off up to 1000 nits, so they look right in the 8-bit output.
+without chroma subsampling. HDR video sources (PQ or HLG) become SDR BT.709
+before anything is drawn on them, the way Studio's export turns them: on macOS
+VideoToolbox tone-maps every pixel at 10 bits, and the result then takes the
+same 1.961 gamma path as any other video. The output is SDR BT.709 with no
+mastering display or light level data, and `bit_depth` 10 with hevc keeps the
+10 bits through the composite. Every frame is tone-mapped, the first one
+included; Studio's AVFoundation export leaves the first HDR frame untouched.
+On other systems, or when VideoToolbox is unavailable, HDR sources are
+tone-mapped with the broadcast BT.709 curve, with 203-nit reference white and
+highlights rolled off up to 1000 nits, which differs from Studio. The result's
+`hdr_conversion` says which one ran: `videotoolbox` or `portable`.
 Video renders split the frames into segments that render and encode in
 parallel and join them into one track. Hardware H.264 and HEVC encode as one
 segment, because the shared hardware encoder sets the pace and more segments

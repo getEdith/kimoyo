@@ -325,12 +325,20 @@ impl Planar for WidePicture {
         }
         let (size, chroma) = ((self.width, self.height), self.chroma());
         let target = self.subsampling.chroma(width, height);
+        let most = self.max();
+        let resize = |plane: Vec<u16>, from, to| -> Result<Vec<u16>> {
+            let mut plane = resize_plane(plane, from, to)?;
+            for value in &mut plane {
+                *value = (*value).min(most);
+            }
+            Ok(plane)
+        };
         Ok(Self {
             width,
             height,
-            y: resize_plane(self.y, size, (width, height))?,
-            u: resize_plane(self.u, chroma, target)?,
-            v: resize_plane(self.v, chroma, target)?,
+            y: resize(self.y, size, (width, height))?,
+            u: resize(self.u, chroma, target)?,
+            v: resize(self.v, chroma, target)?,
             ..self
         })
     }

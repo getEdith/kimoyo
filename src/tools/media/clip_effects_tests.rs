@@ -1,3 +1,4 @@
+use super::super::h264::Picture;
 use super::*;
 
 fn spec_grade(value: serde_json::Value) -> anyhow::Result<Grade> {
