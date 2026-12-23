@@ -35,6 +35,7 @@ pub struct Rect {
 }
 
 impl Rect {
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     pub fn from_bottom_left(x: f64, y: f64, width: f64, height: f64) -> Self {
         Self {
             x,
