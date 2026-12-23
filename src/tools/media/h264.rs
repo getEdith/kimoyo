@@ -2693,6 +2693,7 @@ pub struct Settings {
     pub height: usize,
     pub qp: u8,
     pub bitrate: u32,
+    pub frames: Option<usize>,
     pub preset: Preset,
     pub fps: f64,
     pub hardware: bool,
@@ -2826,6 +2827,7 @@ pub fn encode_pictures(
     config.preset = settings.preset;
     config.qp = settings.qp;
     config.bitrate = settings.bitrate;
+    config.frames = settings.frames;
     config.crf = (settings.bitrate == 0).then_some(f64::from(settings.qp));
     config.framerate = settings.fps as f32;
     config.gop_size = (settings.fps * GOP_SECONDS).round().clamp(1.0, 600.0) as u32;

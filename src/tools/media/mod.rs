@@ -63,6 +63,8 @@ mod h264;
 mod h264_decoder;
 mod h264_encoder;
 #[cfg(test)]
+mod h264_rate_tests;
+#[cfg(test)]
 mod h264_tests;
 mod h265_decoder;
 #[cfg(test)]

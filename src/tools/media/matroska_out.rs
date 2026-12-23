@@ -319,6 +319,7 @@ pub(super) fn convert(args: &Args, clip: &Clip, format: &str) -> Result<(PathBuf
         height,
         qp: qp_of(quality),
         bitrate: 0,
+        frames: None,
         preset: h264::preset(speed),
         fps,
         hardware: h264::hardware(speed, width, height),
