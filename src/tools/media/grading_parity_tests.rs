@@ -194,6 +194,12 @@ fn timeline_render_grades_like_studio() {
     let folder = tempfile::tempdir().unwrap();
     let mut failures = Vec::new();
     for (name, frames) in &goldens.cases {
+        if cfg!(all(target_os = "macos", target_arch = "x86_64")) && name.starts_with("p3-") {
+            println!(
+                "{name}: skipped, because Studio does not run on Intel Macs and Apple's Display P3 conversion differs there"
+            );
+            continue;
+        }
         let numbers: Vec<u64> = frames.iter().map(|(frame, _)| *frame).collect();
         let out = folder.path().join(name);
         let report = render(&plan(name, &goldens.root, goldens.size), &numbers, &out);

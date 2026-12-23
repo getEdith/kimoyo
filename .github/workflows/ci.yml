@@ -38,7 +38,7 @@ jobs:
           persist-credentials: false
       - name: No em-dashes
         run: |
-          if git grep -nP "\x{2014}" -- . ':!assets'; then
+          if git grep -nIP "\x{2014}" -- . ':!assets'; then
             exit 1
           fi
       - name: No comments in Rust
@@ -81,7 +81,6 @@ jobs:
       matrix:
         include:
           - { os: ubuntu-latest, target: x86_64-unknown-linux-musl, file: kimoyo }
-          - { os: macos-latest, target: aarch64-apple-darwin, file: kimoyo }
           - { os: windows-latest, target: x86_64-pc-windows-msvc, file: kimoyo.exe }
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -97,18 +96,36 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
           key: ${{ matrix.target }}
       - run: cargo build --locked --target ${{ matrix.target }}
-      - name: The binary needs no symbol newer than the macOS it supports
-        if: runner.os == 'macOS'
-        run: .github/scripts/macos-symbols.py target/${{ matrix.target }}/debug/${{ matrix.file }}
-      - name: AVFoundation reads every frame of the MOV and MP4 files Kimoyo writes
-        if: runner.os == 'macOS'
-        run: scripts/quicktime-check.sh target/${{ matrix.target }}/debug/${{ matrix.file }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: dev-${{ runner.os }}
           path: target/${{ matrix.target }}/debug/${{ matrix.file }}
+
+  mac-binary:
+    name: Branch binary and media tests (macos-latest)
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          targets: aarch64-apple-darwin
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          key: aarch64-apple-darwin
+      - run: cargo build --locked --target aarch64-apple-darwin
+      - name: The binary needs no symbol newer than the macOS it supports
+        run: .github/scripts/macos-symbols.py target/aarch64-apple-darwin/debug/kimoyo
+      - name: AVFoundation reads every frame of the MOV and MP4 files Kimoyo writes
+        run: scripts/quicktime-check.sh target/aarch64-apple-darwin/debug/kimoyo
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: dev-macOS
+          path: target/aarch64-apple-darwin/debug/kimoyo
       - name: macOS shell installer
-        if: runner.os == 'macOS'
         env:
           KIMOYO_INSTALL_DIR: ${{ runner.temp }}/kimoyo-bin
         run: |
@@ -116,13 +133,16 @@ jobs:
           "$KIMOYO_INSTALL_DIR/kimoyo" --version
           echo "Hello World" | "$KIMOYO_INSTALL_DIR/kimoyo" kebab-case
       - name: kimoyo update sees a standalone macOS binary
-        if: runner.os == 'macOS'
         env:
           KIMOYO_INSTALL_DIR: ${{ runner.temp }}/kimoyo-bin
         run: |
-          install -m 755 target/${{ matrix.target }}/debug/${{ matrix.file }} "$KIMOYO_INSTALL_DIR/kimoyo"
+          install -m 755 target/aarch64-apple-darwin/debug/kimoyo "$KIMOYO_INSTALL_DIR/kimoyo"
           "$KIMOYO_INSTALL_DIR/kimoyo" update --check --json | tee update.json
           scripts/update-check.sh update.json standalone
+      - name: Media tests on Apple silicon
+        run: |
+          cargo test --locked --target aarch64-apple-darwin --lib tools::media::
+          cargo test --locked --target aarch64-apple-darwin --test e2e_timeline
 
   size-budget:
     name: Release size (${{ matrix.target }})
@@ -279,6 +299,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: scripts/package.sh "$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)" dist
+      - name: The Homebrew formula names the right Apple silicon archive
+        run: |
+          part="$(sed -n '/on_macos do/,/on_linux do/p' dist/kimoyo.rb | sed -n '/on_arm do/,/end/p')"
+          url="$(sed -n 's/.*url "\([^"]*\)".*/\1/p' <<<"$part")"
+          sum="$(sed -n 's/.*sha256 "\([^"]*\)".*/\1/p' <<<"$part")"
+          curl -fsSL -o apple-silicon.tar.xz "$url"
+          echo "$sum  apple-silicon.tar.xz" | sha256sum -c -
+          mkdir apple-silicon
+          tar -xJf apple-silicon.tar.xz -C apple-silicon
+          [[ "$(file apple-silicon/kimoyo)" == *Mach-O*arm64* ]]
       - name: Install each package
         run: scripts/test-packages.sh dist
       - name: Build and serve the repositories
@@ -309,8 +339,8 @@ jobs:
 
   homebrew:
     name: Homebrew formula
-    needs: packages
-    runs-on: macos-latest
+    needs: [packages, test]
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -325,7 +355,7 @@ jobs:
           path: manifests
       - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
         with:
-          name: dev-macOS
+          name: dev-macOS-Intel
           path: dev
       - name: Install, test and audit
         run: |
@@ -473,11 +503,11 @@ jobs:
   test:
     name: Test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: ${{ matrix.os == 'macos-15-intel' && 90 || 45 }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-15-intel, windows-latest]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -487,3 +517,8 @@ jobs:
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo test --locked
+      - if: matrix.os == 'macos-15-intel'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: dev-macOS-Intel
+          path: target/debug/kimoyo

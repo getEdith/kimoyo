@@ -135,6 +135,12 @@ jobs:
             fi
             scripts/size-budget.sh "$target" "dist/${assets[$index]}" | tee -a "$GITHUB_STEP_SUMMARY"
           done
+      - if: matrix.target == 'aarch64-apple-darwin'
+        name: The Apple silicon binary is signed, arm64 and needs no newer macOS
+        run: |
+          codesign --verify --strict --verbose=2 dist/kimoyo-macos-aarch64
+          test "$(lipo -archs dist/kimoyo-macos-aarch64)" = arm64
+          .github/scripts/macos-symbols.py dist/kimoyo-macos-aarch64
       - if: "!contains(matrix.target, 'windows') && matrix.target != 'aarch64-apple-darwin'"
         name: Smoke test
         shell: bash
