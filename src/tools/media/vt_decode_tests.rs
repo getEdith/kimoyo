@@ -142,7 +142,7 @@ fn videotoolbox_decodes_h264_and_hevc_exactly_like_the_software_decoders() {
 #[cfg(target_os = "macos")]
 #[test]
 fn a_videotoolbox_failure_mid_stream_resumes_in_software_from_a_keyframe() {
-    for (name, at) in [("tiny-hevc.mp4", 10), ("tiny-h264.mp4", 13)] {
+    for (name, at) in [("tiny-hevc.mp4", 11), ("tiny-h264.mp4", 14)] {
         let path = fixture(name);
         let (software, _) = decode(&path, Decoding::Software);
         let clip = Clip::open(&path).unwrap();
@@ -167,6 +167,37 @@ fn a_videotoolbox_failure_mid_stream_resumes_in_software_from_a_keyframe() {
             assert!(clip.fell_back(), "{name}");
         } else {
             assert_eq!(clip.decoder(), "software", "{name}");
+        }
+        same_pictures(name, &frames, &software);
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn a_videotoolbox_session_that_fails_before_its_first_frame_reports_software() {
+    for name in ["tiny-hevc.mp4", "tiny-h264.mp4"] {
+        let path = fixture(name);
+        let (software, _) = decode(&path, Decoding::Software);
+        let clip = Clip::open(&path).unwrap();
+        clip.set_decoding(Decoding::Hardware);
+        clip.fail_hardware_at
+            .store(0, std::sync::atomic::Ordering::SeqCst);
+        let jobs = clip.range_jobs(&clip.order, 1, false).unwrap();
+        let frames: Vec<(usize, Picture)> = clip
+            .run(&jobs, 1, &|_, frames: &mut Frames<'_>| {
+                let mut out = Vec::new();
+                while let Some(item) = frames.next()? {
+                    out.push(item);
+                }
+                Ok(out)
+            })
+            .unwrap()
+            .into_iter()
+            .flatten()
+            .collect();
+        assert_eq!(clip.decoder(), "software", "{name}");
+        if super::vt_decode::hardware_decodes(name.contains("hevc")) {
+            assert!(clip.fell_back(), "{name}");
         }
         same_pictures(name, &frames, &software);
     }

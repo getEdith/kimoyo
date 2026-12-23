@@ -2517,14 +2517,9 @@ impl Clip {
         let mut queue = Reorder::new(&job.emit);
         let mut first = job.first;
         loop {
-            self.ran.fetch_or(
-                if on_hardware(&engine) {
-                    RAN_HARDWARE
-                } else {
-                    RAN_SOFTWARE
-                },
-                Ordering::SeqCst,
-            );
+            if !on_hardware(&engine) {
+                self.ran.fetch_or(RAN_SOFTWARE, Ordering::SeqCst);
+            }
             let Some((error, index)) =
                 self.decode_span(&mut file, &mut engine, (first, job.last), &mut queue, tx)?
             else {
@@ -2551,17 +2546,18 @@ impl Clip {
         let mut bytes = Vec::new();
         let last = last.min(samples.len().saturating_sub(1));
         for (index, sample) in samples.iter().enumerate().take(last + 1).skip(first) {
+            #[cfg(test)]
+            if on_hardware(engine) && index == self.fail_hardware_at.load(Ordering::SeqCst) {
+                return Ok(Some(("injected failure".to_owned(), Some(index))));
+            }
             read_sample(file, sample, &mut bytes)?;
             let (pictures, error) = feed(engine, &bytes, index);
+            self.note_hardware_pictures(engine, &pictures);
             if !self.deliver(pictures, queue, tx)? {
                 return Ok(None);
             }
             if let Some(error) = error {
                 return Ok(Some((error, Some(index))));
-            }
-            #[cfg(test)]
-            if on_hardware(engine) && index == self.fail_hardware_at.load(Ordering::SeqCst) {
-                return Ok(Some(("injected failure".to_owned(), Some(index))));
             }
             if queue.done() {
                 return Ok(None);
@@ -2572,6 +2568,7 @@ impl Clip {
             Err(error) if on_hardware(engine) => return Ok(Some((error.to_string(), None))),
             Err(error) => return Err(error),
         };
+        self.note_hardware_pictures(engine, &rest);
         if self.deliver(rest, queue, tx)? {
             for (index, picture) in queue.drain() {
                 if tx.send(Ok((index, picture))).is_err() {
@@ -2580,6 +2577,12 @@ impl Clip {
             }
         }
         Ok(None)
+    }
+
+    fn note_hardware_pictures(&self, engine: &Engine, pictures: &Images) {
+        if on_hardware(engine) && !pictures.is_empty() {
+            self.ran.fetch_or(RAN_HARDWARE, Ordering::SeqCst);
+        }
     }
 
     fn deliver<P: Delivered>(
