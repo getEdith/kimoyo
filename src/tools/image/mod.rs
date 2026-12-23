@@ -47,6 +47,8 @@ pub mod profile_tests;
 #[cfg(test)]
 mod property_tests;
 #[cfg(test)]
+mod studio_tests;
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod vision_tests;
