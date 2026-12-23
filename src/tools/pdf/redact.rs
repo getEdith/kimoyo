@@ -23,15 +23,15 @@ use super::locate::{PageText, Query, bounds, matcher, page_text};
 use super::ops::{COORD_MAX, Obj, annots, check_point, set_annots, user_rect, visual_rect};
 use super::readings::{Found as Match, Readings, fold};
 use super::redact_check::{
-    Covered, Literal, Term, Wanted, all_layers, check, drawings, drawings_as_pages, drawn_by,
-    follow, is_drawing, stores_any,
+    Covered, Limits, Literal, Term, Wanted, all_layers, check, drawings, drawings_as_pages,
+    drawn_by, follow, is_drawing, stores_any,
 };
 use super::render::{Renderer, open_pdf_bytes};
 use crate::output::{self, Output};
 use crate::spec::{Args, ErrorKind, Partial};
 use crate::tools::dev::web::percent_decode;
 
-pub const PATTERNS: &[&str] = &["emails", "phones", "cards", "ssn", "ips", "urls"];
+pub const PATTERNS: &[&str] = &["emails", "phones", "cards", "ssn", "ips", "urls", "dates"];
 const NOTHING_MATCHED: &str = "nothing_matched";
 const LEFT_BEHIND: &str = "left_behind";
 const AREA_KEYS: &[&str] = &["page", "x", "y", "width", "height"];
@@ -42,8 +42,8 @@ pub struct Rule {
     pub regex: Regex,
     folded: Option<Regex>,
     literal: Option<Literal>,
-    min_digits: usize,
-    wraps: bool,
+    limits: Limits,
+    builtin: bool,
 }
 
 impl Rule {
@@ -63,22 +63,20 @@ impl Rule {
             }),
             label: term,
             name,
-            min_digits: 0,
-            wraps: true,
+            limits: Limits::default(),
+            builtin: false,
         })
     }
 
     fn spans(&self, text: &str) -> Vec<Range<usize>> {
         std::iter::once(&self.regex)
             .chain(&self.folded)
-            .flat_map(|regex| regex.find_iter(text))
-            .filter(|found| !found.as_str().trim().is_empty() && self.accepts(found.as_str()))
-            .map(|found| found.range())
+            .flat_map(|regex| self.limits.spans(regex, text))
             .collect()
     }
 
-    fn accepts(&self, found: &str) -> bool {
-        found.chars().filter(char::is_ascii_digit).count() >= self.min_digits
+    fn wraps(&self) -> bool {
+        !self.builtin || self.label == "dates"
     }
 
     fn matches(&self, text: &str) -> bool {
@@ -88,19 +86,18 @@ impl Rule {
     }
 
     fn scrub(&self, text: &str) -> Option<String> {
-        let mut changed = false;
-        let result = self
-            .regex
-            .replace_all(text, |captures: &regex::Captures<'_>| {
-                let found = captures.get(0).map_or("", |m| m.as_str());
-                if self.accepts(found) {
-                    changed = true;
-                    String::new()
-                } else {
-                    found.to_owned()
-                }
-            });
-        changed.then(|| result.into_owned())
+        let spans = self.limits.spans(&self.regex, text);
+        if spans.is_empty() {
+            return None;
+        }
+        let mut kept = String::with_capacity(text.len());
+        let mut from = 0;
+        for span in spans {
+            kept.push_str(&text[from..span.start]);
+            from = span.end;
+        }
+        kept.push_str(&text[from..]);
+        Some(kept)
     }
 
     fn term(&self) -> Term<'_> {
@@ -111,8 +108,8 @@ impl Rule {
                 None => Wanted::Pattern {
                     regex: &self.regex,
                     folded: self.folded.as_ref(),
-                    min_digits: self.min_digits,
-                    custom: self.wraps,
+                    limits: self.limits,
+                    custom: !self.builtin,
                 },
             },
         }
@@ -166,6 +163,16 @@ fn pattern(kind: &str) -> Result<(&'static str, usize)> {
             4,
         ),
         "urls" => (r#"(?i)\b(?:https?://|www\.)[^\s<>"']+"#, 0),
+        "dates" => (
+            r"(?ix)\b(?:
+                (?:(?:0?[1-9]|[12]\d|3[01])[/.-](?:0?[1-9]|1[0-2])|(?:0?[1-9]|1[0-2])[/.-](?:0?[1-9]|[12]\d|3[01]))[/.-]\d{2,4}
+                |(?:(?:0?[1-9]|[12]\d|3[01])\.\s(?:0?[1-9]|1[0-2])|(?:0?[1-9]|1[0-2])\.\s(?:0?[1-9]|[12]\d|3[01]))\.\s\d{2,4}(?:\.\s\d{4})?
+                |\d{4}[/.-](?:0?[1-9]|1[0-2])[/.-](?:0?[1-9]|[12]\d|3[01])(?:T\d{2}(?::?\d{2})*)?
+                |(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}
+                |\d{1,2}(?:st|nd|rd|th|\.)?\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?,?\s+\d{4}
+            )\b",
+            0,
+        ),
         other => {
             return Err(invalid(format!(
                 "`patterns` item `{other}` is not one of {}",
@@ -207,8 +214,8 @@ pub fn rules(args: &Args) -> Result<Vec<Rule>> {
             label: term,
             name,
             literal: None,
-            min_digits: 0,
-            wraps: true,
+            limits: Limits::default(),
+            builtin: false,
         });
     }
     let mut seen = HashSet::new();
@@ -221,11 +228,14 @@ pub fn rules(args: &Args) -> Result<Vec<Rule>> {
         rules.push(Rule {
             regex: Regex::new(source).context("built-in pattern failed to compile")?,
             name: format!("the {kind} pattern"),
-            label: kind,
             folded: None,
             literal: None,
-            min_digits,
-            wraps: false,
+            limits: Limits {
+                min_digits,
+                standalone: kind == "dates",
+            },
+            builtin: true,
+            label: kind,
         });
     }
     Ok(rules)
@@ -456,7 +466,7 @@ fn redact_file(args: &Args, input: &Path, path: &Path, rules: &[Rule]) -> Result
         let text = page_text(page, true);
         let readings = Readings::new(&text);
         for rule in rules {
-            for hit in readings.find(&|text| rule.spans(text), rule.wraps) {
+            for hit in readings.find(&|text| rule.spans(text), rule.wraps()) {
                 *by_rule.entry(rule.label.clone()).or_default() += 1;
                 if hit.unmeasured {
                     unmeasured.insert(number);
@@ -472,7 +482,7 @@ fn redact_file(args: &Args, input: &Path, path: &Path, rules: &[Rule]) -> Result
         }
         if let Some(before) = &previous {
             let before = Readings::new(before);
-            for rule in rules.iter().filter(|rule| rule.wraps) {
+            for rule in rules.iter().filter(|rule| rule.wraps()) {
                 for (tail, head) in before.find_across(&readings, &|text| rule.spans(text)) {
                     *by_rule.entry(rule.label.clone()).or_default() += 1;
                     for (number, part) in [(number - 1, &tail), (number, &head)] {
@@ -519,7 +529,7 @@ fn redact_file(args: &Args, input: &Path, path: &Path, rules: &[Rule]) -> Result
     }
     let pages: Vec<u32> = boxes.keys().copied().collect();
     if args.bool("dry_run") {
-        let mut out = preview(&doc, &ids, &found, &areas, &pages, &by_rule);
+        let mut out = preview(&doc, &ids, &found, &areas, &pages, &by_rule, &shown);
         out.text.push_str(&unsearched_note(&mask));
         return Ok(out);
     }
@@ -593,11 +603,14 @@ fn redact_file(args: &Args, input: &Path, path: &Path, rules: &[Rule]) -> Result
             ),
         ));
     }
-    let not_found: Vec<String> = rules
+    let (unmatched_patterns, not_found): (Vec<&Rule>, Vec<&Rule>) = rules
         .iter()
         .filter(|rule| !by_rule.contains_key(&rule.label))
-        .map(|rule| rule.label.clone())
-        .collect();
+        .partition(|rule| rule.builtin);
+    let labels = |rules: Vec<&Rule>| -> Vec<String> {
+        rules.into_iter().map(|rule| rule.label.clone()).collect()
+    };
+    let (patterns_without_match, not_found) = (labels(unmatched_patterns), labels(not_found));
     let bytes = to_bytes(&mut doc)?;
     let problems = check(
         &bytes,
@@ -641,6 +654,7 @@ fn redact_file(args: &Args, input: &Path, path: &Path, rules: &[Rule]) -> Result
             "matches": found.len(),
             "by_rule": by_rule,
             "not_found": not_found,
+            "patterns_without_match": patterns_without_match,
             "areas": areas.len(),
             "dpi": dpi,
             "removed": removed,
@@ -656,7 +670,15 @@ fn redact_file(args: &Args, input: &Path, path: &Path, rules: &[Rule]) -> Result
     } else {
         unfinished.join("\n")
     };
-    out.text = format!("{verdict}\n{}", out.text);
+    let silent = if patterns_without_match.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "\nNothing in the text matched these patterns: {}",
+            patterns_without_match.join(", ")
+        )
+    };
+    out.text = format!("{verdict}{silent}\n{}", out.text);
     if !unmeasured.is_empty() {
         out.text.push_str(&format!(
             "\nSome matched letters draw nothing that can be measured, so their boxes use the full line height: page {}.",
@@ -853,7 +875,7 @@ fn scrub_hidden(doc: &mut Document, rules: &[Rule], mask: &[bool], label: &str) 
         let readings = Readings::new(&text);
         let drawn = rules.iter().any(|rule| {
             !readings
-                .find(&|text| rule.spans(text), rule.wraps)
+                .find(&|text| rule.spans(text), rule.wraps())
                 .is_empty()
         });
         if let Ok(Object::Stream(stream)) = doc.get_object_mut(*id)
@@ -968,6 +990,7 @@ fn preview(
     areas: &[Area],
     pages: &[u32],
     by_rule: &BTreeMap<String, usize>,
+    boxes: &[(u32, Rect)],
 ) -> Output {
     let shown = |page: u32, rect: [f64; 4]| -> Vec<f64> {
         ids.get(page as usize - 1).map_or_else(Vec::new, |id| {
@@ -1009,6 +1032,13 @@ fn preview(
             "by_rule": by_rule,
             "hits": items,
             "areas": area_items,
+            "boxes": boxes
+                .iter()
+                .map(|(page, rect)| json!({
+                    "page": page,
+                    "rect": [rect.x0, rect.y0, rect.width(), rect.height()],
+                }))
+                .collect::<Vec<_>>(),
         }),
     )
 }
@@ -1530,17 +1560,19 @@ mod tests {
             regex: Regex::new(source).unwrap(),
             folded: None,
             literal: None,
-            min_digits: digits,
-            wraps: false,
+            limits: Limits {
+                min_digits: digits,
+                standalone: false,
+            },
+            builtin: true,
         };
         for (text, expected) in [
             ("call +91 98765 43215 now", "+91 98765 43215"),
             ("or 555-123-4567.", "555-123-4567"),
             ("(020) 7946 0958 office", "(020) 7946 0958"),
         ] {
-            let found = rule.regex.find(text).unwrap().as_str();
-            assert_eq!(found, expected);
-            assert!(rule.accepts(found));
+            let found: Vec<&str> = rule.spans(text).into_iter().map(|at| &text[at]).collect();
+            assert_eq!(found, [expected]);
         }
         assert_eq!(rule.scrub("room 12 34"), None);
     }
@@ -1553,6 +1585,318 @@ mod tests {
         assert_eq!(note("x-x"), "\nPage 2 was not searched.");
         assert_eq!(note("xxx------"), "\nPages 4 to 9 were not searched.");
         assert_eq!(note("-x--x-"), "\nPages 1, 3 to 4 and 6 were not searched.");
+    }
+
+    type Line<'a> = (f64, f64, &'a str);
+
+    fn lined(path: &Path, pages: &[&[Line<'_>]], extra: &str) {
+        let mut objects = vec![
+            "<</Type/Catalog/Pages 2 0 R>>".to_owned(),
+            String::new(),
+            "<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>".to_owned(),
+        ];
+        let mut kids = Vec::new();
+        for lines in pages {
+            let content: String = lines
+                .iter()
+                .map(|(x, y, text)| format!("BT /F1 14 Tf {x} {y} Td ({text}) Tj ET\n"))
+                .collect::<Vec<_>>()
+                .concat();
+            objects.push(format!(
+                "<</Length {}>>stream\n{content}endstream",
+                content.len()
+            ));
+            objects.push(format!(
+                "<</Type/Page/Parent 2 0 R/MediaBox[0 0 420 300]{extra}/Resources<</Font<</F1 3 0 R>>>>/Contents {} 0 R>>",
+                objects.len()
+            ));
+            kids.push(format!("{} 0 R", objects.len()));
+        }
+        objects[1] = format!(
+            "<</Type/Pages/Count {}/Kids[{}]>>",
+            kids.len(),
+            kids.join(" ")
+        );
+        let mut file = "%PDF-1.4\n".to_owned();
+        let mut offsets = Vec::new();
+        for (index, object) in objects.iter().enumerate() {
+            offsets.push(format!("{:010} 00000 n \n", file.len()));
+            file.push_str(&format!("{} 0 obj\n{object}\nendobj\n", index + 1));
+        }
+        let start = file.len();
+        let size = objects.len() + 1;
+        file.push_str(&format!(
+            "xref\n0 {size}\n0000000000 65535 f \n{}trailer<</Size {size}/Root 1 0 R>>\nstartxref\n{start}\n%%EOF\n",
+            offsets.concat()
+        ));
+        std::fs::write(path, file).unwrap();
+    }
+
+    fn covers_only(path: &Path, boxes: &[(u32, [f64; 4])]) {
+        let pdf = open_pdf(path, None).unwrap();
+        let scale = 2.0;
+        for (page, number) in pdf.pages().iter().zip(1u32..) {
+            let image = Renderer::new().page(page, scale).unwrap();
+            let within = |x: f64, y: f64, by: f64| {
+                boxes.iter().any(|(at, [left, top, width, height])| {
+                    *at == number
+                        && x >= left * scale - by
+                        && x <= (left + width) * scale + by
+                        && y >= top * scale - by
+                        && y <= (top + height) * scale + by
+                })
+            };
+            for (x, y, pixel) in image.enumerate_pixels() {
+                let red = pixel.0[0] > 180 && pixel.0[1] < 80;
+                let (x, y) = (f64::from(x) + 0.5, f64::from(y) + 0.5);
+                if within(x, y, -1.5) {
+                    assert!(red, "page {number}: {x},{y} is not covered");
+                }
+                if !within(x, y, 1.5) {
+                    assert!(!red, "page {number}: {x},{y} is covered");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn previews_the_boxes_that_saving_covers() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("in.pdf");
+        let out = dir.path().join("out.pdf");
+        let cases: [(&[&[Line<'_>]], usize); 4] = [
+            (&[&[(40.0, 250.0, "Meet Diana Prince today")]], 1),
+            (
+                &[&[
+                    (40.0, 250.0, "This was written for you by Diana"),
+                    (40.0, 230.0, "Prince last week in the office."),
+                ]],
+                2,
+            ),
+            (
+                &[&[
+                    (40.0, 250.0, "One more line of text"),
+                    (40.0, 60.0, "and signed by Diana"),
+                    (240.0, 250.0, "Prince on Monday."),
+                    (240.0, 230.0, "A second line."),
+                ]],
+                2,
+            ),
+            (
+                &[
+                    &[(40.0, 250.0, "Hello"), (40.0, 40.0, "Signed by Diana")],
+                    &[(40.0, 250.0, "Prince on Monday."), (40.0, 60.0, "The end")],
+                ],
+                2,
+            ),
+        ];
+        let turns = [
+            "",
+            "/Rotate 90",
+            "/Rotate 180",
+            "/Rotate 270",
+            "/CropBox[20 20 400 280]",
+            "/CropBox[20 10 400 280]/Rotate 90",
+        ];
+        for (pages, count) in cases {
+            for extra in turns {
+                lined(&input, pages, extra);
+                let request = |more: Value| {
+                    let mut args = json!({
+                        "input": input.display().to_string(),
+                        "dpi": 144,
+                        "color": "#ff0000",
+                        "overwrite": true,
+                        "output": out.display().to_string(),
+                    });
+                    args.as_object_mut()
+                        .unwrap()
+                        .extend(more.as_object().cloned().unwrap());
+                    run("pdf-redact", args).unwrap()
+                };
+                let preview = request(json!({ "terms": ["Diana Prince"], "dry_run": true }));
+                let boxes: Vec<(u32, [f64; 4])> = preview.data["boxes"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|item| {
+                        (
+                            serde_json::from_value(item["page"].clone()).unwrap(),
+                            serde_json::from_value(item["rect"].clone()).unwrap(),
+                        )
+                    })
+                    .collect();
+                assert_eq!(boxes.len(), count, "{extra}: {boxes:?}");
+                let saved = request(json!({ "terms": ["Diana Prince"] }));
+                assert_eq!(saved.data["verified"], true, "{}", saved.text);
+                covers_only(&out, &boxes);
+                let areas: Vec<Value> = boxes
+                    .iter()
+                    .map(|(page, [x, y, width, height])| {
+                        json!({ "page": page, "x": x, "y": y, "width": width, "height": height })
+                    })
+                    .collect();
+                request(json!({ "areas": areas }));
+                covers_only(&out, &boxes);
+            }
+        }
+    }
+
+    #[test]
+    fn a_pattern_without_a_match_does_not_hold_the_file_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("in.pdf");
+        let out = dir.path().join("out.pdf");
+        let redact = |terms: &[&str]| {
+            run(
+                "pdf-redact",
+                json!({
+                    "input": input.display().to_string(),
+                    "terms": terms,
+                    "patterns": ["emails", "phones"],
+                    "overwrite": true,
+                    "output": out.display().to_string(),
+                }),
+            )
+            .unwrap()
+        };
+        lined(&input, &[&[(40.0, 250.0, "Meet Diana Prince today")]], "");
+        let done = redact(&["Diana Prince"]);
+        assert_eq!(done.data["verified"], true, "{}", done.text);
+        assert_eq!(done.data["not_found"], json!([]));
+        assert_eq!(
+            done.data["patterns_without_match"],
+            json!(["emails", "phones"])
+        );
+        assert!(
+            done.text
+                .contains("Nothing in the text matched these patterns: emails, phones"),
+            "{}",
+            done.text
+        );
+        let missing = redact(&["Diana Prince", "Clark Kent"]);
+        assert_eq!(missing.data["verified"], false);
+        assert_eq!(missing.data["not_found"], json!(["Clark Kent"]));
+        let picture = dir.path().join("picture.png");
+        let mut bytes = Vec::new();
+        image::RgbImage::from_pixel(8, 8, image::Rgb([10, 90, 200]))
+            .write_with_encoder(image::codecs::png::PngEncoder::new(&mut bytes))
+            .unwrap();
+        std::fs::write(&picture, bytes).unwrap();
+        let marked = dir.path().join("marked.pdf");
+        run(
+            "pdf-watermark",
+            json!({
+                "input": input.display().to_string(),
+                "image": picture.display().to_string(),
+                "output": marked.display().to_string(),
+            }),
+        )
+        .unwrap();
+        std::fs::copy(&marked, &input).unwrap();
+        let pictured = redact(&["Diana Prince"]);
+        assert_eq!(pictured.data["verified"], false, "{}", pictured.text);
+        assert_eq!(pictured.data["review_pages"], json!([1]));
+    }
+
+    #[test]
+    fn dates_are_found_and_other_numbers_are_not() {
+        let (source, min_digits) = pattern("dates").unwrap();
+        let regex = Regex::new(source).unwrap();
+        let limits = Limits {
+            min_digits,
+            standalone: true,
+        };
+        let found = |text: &str| -> Vec<String> {
+            limits
+                .spans(&regex, text)
+                .into_iter()
+                .map(|at| text[at].to_owned())
+                .collect()
+        };
+        for date in [
+            "22.12.2026",
+            "22.12.26",
+            "1.2.26",
+            "12.22.26",
+            "12/22/2026",
+            "22/12/26",
+            "1/2/26",
+            "22-12-2026",
+            "12-22-26",
+            "22.12-2026",
+            "22/12.026",
+            "2026-12-22",
+            "2026/12/22",
+            "2026.12.22",
+            "2026-12-22T10:30:00",
+            "22 December 2026",
+            "22. December 2026",
+            "22nd December 2026",
+            "Dec 22, 2026",
+            "Dec 22 2026",
+            "Dec. 22, 2026",
+            "Sept. 3 2026",
+            "december 1, 2026",
+            "December 22nd, 2026",
+        ] {
+            for text in [
+                format!("due {date}, then"),
+                format!("1. {date}."),
+                format!("({date})"),
+            ] {
+                assert_eq!(found(&text), [date], "{text}");
+            }
+        }
+        assert_eq!(found("22.12.26-24.12.26"), ["22.12.26", "24.12.26"]);
+        assert_eq!(found("ref 12-22-2026-5"), ["12-22-2026"]);
+        assert_eq!(found("version 1.12.26"), ["1.12.26"]);
+        assert_eq!(found("due 22. 12. 2026."), ["22. 12. 2026"]);
+        assert_eq!(found("1. 22. 12. 2026."), ["1. 22. 12. 2026"]);
+        for other in [
+            "10.12.20.26",
+            "192.168.10.12",
+            "1.10.12.26",
+            "1.12.26.2026",
+            "kimoyo 0.7.31",
+            "1.2.3",
+            "32.1.2026",
+            "13.13.2026",
+            "45/60/2026",
+            "1,234.56",
+            "1.234,56",
+            "12.500.000",
+            "$22.12",
+            "order 20261222",
+        ] {
+            assert!(found(other).is_empty(), "{other}: {:?}", found(other));
+        }
+    }
+
+    #[test]
+    fn dates_broken_over_two_lines_are_covered() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("in.pdf");
+        let out = dir.path().join("out.pdf");
+        lined(
+            &input,
+            &[&[
+                (40.0, 250.0, "The contract ends on 22 December"),
+                (40.0, 230.0, "2026 and not before."),
+            ]],
+            "",
+        );
+        let result = run(
+            "pdf-redact",
+            json!({
+                "input": input.display().to_string(),
+                "patterns": ["dates"],
+                "output": out.display().to_string(),
+            }),
+        )
+        .unwrap();
+        assert_eq!(result.data["by_rule"]["dates"], 1);
+        assert_eq!(result.data["verified"], true, "{}", result.text);
     }
 
     #[test]

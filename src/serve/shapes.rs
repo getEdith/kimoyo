@@ -618,7 +618,7 @@ pub fn shape(tool: &str, param: &str) -> Option<Shape> {
         }
         ("image-to-ico", "sizes") => Shape::Options(&["16", "24", "32", "48", "64", "128", "256"]),
         ("pdf-redact", "patterns") => {
-            Shape::Options(&["emails", "phones", "cards", "ssn", "ips", "urls"])
+            Shape::Options(&["emails", "phones", "cards", "ssn", "ips", "urls", "dates"])
         }
         ("text-redact", "kinds") => {
             Shape::Options(&["emails", "phones", "cards", "ips", "urls", "ssn"])
