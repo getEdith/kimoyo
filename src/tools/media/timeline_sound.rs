@@ -18,6 +18,7 @@ use super::video::{SoundEntry, sound_trak};
 use crate::spec::Args;
 
 const BLOCK: u64 = 4_800;
+pub(super) const MILLISECONDS: u32 = 1_000;
 const PCM_BYTES: u32 = 3;
 const PCM_FULL: f64 = 8_388_608.0;
 
@@ -58,9 +59,10 @@ pub(super) fn decoder(
         source.surround,
     ))];
     if source.rate != format.rate {
-        stages.push(Box::new(Resample::new(
+        stages.push(Box::new(Resample::aligned(
             format.channels,
-            f64::from(format.rate) / f64::from(source.rate),
+            source.rate,
+            format.rate,
         )?));
     }
     stages.extend(tail);
@@ -247,7 +249,11 @@ pub(super) fn mix_blocks(
 }
 
 pub(super) enum Track {
-    Aac(Temp),
+    Aac {
+        data: Temp,
+        format: Format,
+        frames: u64,
+    },
     Pcm {
         data: Temp,
         format: Format,
@@ -258,20 +264,29 @@ pub(super) enum Track {
 impl Track {
     pub(super) fn path(&self) -> &Path {
         match self {
-            Self::Aac(temp) | Self::Pcm { data: temp, .. } => &temp.0,
+            Self::Aac { data, .. } | Self::Pcm { data, .. } => &data.0,
         }
     }
 
     pub(super) fn out(&self, id: u32, timescale: u32) -> Result<OutTrack> {
         match self {
-            Self::Aac(temp) => aac_track(&temp.0, 0, id, timescale),
+            Self::Aac { data, .. } => aac_track(&data.0, 0, id, timescale),
             Self::Pcm { format, frames, .. } => pcm_track(id, *format, *frames, timescale),
+        }
+    }
+
+    pub(super) fn timescale(&self) -> u32 {
+        let (Self::Aac { format, frames, .. } | Self::Pcm { format, frames, .. }) = self;
+        if u32::try_from(*frames).is_ok() {
+            format.rate
+        } else {
+            MILLISECONDS
         }
     }
 
     pub(super) fn codec(&self) -> &'static str {
         match self {
-            Self::Aac(_) => "aac",
+            Self::Aac { .. } => "aac",
             Self::Pcm { .. } => "pcm",
         }
     }
@@ -344,9 +359,13 @@ pub(super) fn soundtrack(
             kbps: Some(args.uint("bitrate")?),
         };
         let mut writer = Writer::create(&temp.0, spec, format.rate, format.channels)?;
-        mix_blocks(timeline, range, format, &mut |block| writer.write(block))?;
+        let frames = mix_blocks(timeline, range, format, &mut |block| writer.write(block))?;
         writer.finish()?;
-        return Ok(Some(Track::Aac(temp)));
+        return Ok(Some(Track::Aac {
+            data: temp,
+            format,
+            frames,
+        }));
     }
     let mut file = BufWriter::new(
         File::create(&temp.0).with_context(|| format!("failed to create {}", temp.0.display()))?,

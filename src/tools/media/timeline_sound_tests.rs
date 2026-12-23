@@ -6,6 +6,7 @@ use serde_json::{Map, Value, json};
 use super::decode::Source;
 use super::encode::{Container, Depth, Spec, Writer};
 use super::lossy::Codec;
+use super::mp4;
 use crate::spec::validate;
 
 const FPS: f64 = 30.0;
@@ -420,4 +421,79 @@ fn pcm_sound_needs_a_mov() {
     });
     let error = run(args.as_object().cloned().unwrap()).unwrap_err();
     assert!(error.to_string().contains(".mov"), "{error}");
+}
+
+#[test]
+fn picture_times_stay_exact_whatever_the_sound_rate() {
+    let root = tempfile::tempdir().unwrap();
+    let source = root.path().join("tone.wav");
+    wave(&source, 48_000, 3.0, &[(440.0, 0.5)], 0x4);
+    let frames = 31u64;
+    for (num, den) in [
+        (24_000u64, 1_001u64),
+        (30_000, 1_001),
+        (30, 1),
+        (60_000, 1_001),
+        (60, 1),
+    ] {
+        for (rate, codec, ext) in [
+            (None, "aac", "mp4"),
+            (Some(44_100), "aac", "mp4"),
+            (Some(48_000), "aac", "mp4"),
+            (Some(96_000), "aac", "mp4"),
+            (Some(44_100), "pcm", "mov"),
+            (Some(48_000), "pcm", "mov"),
+            (Some(96_000), "pcm", "mov"),
+        ] {
+            let name = format!("{num}-{den}-{rate:?}-{codec}.{ext}");
+            let output = root.path().join(&name);
+            let audio = if rate.is_some() {
+                json!([{"source": "sound", "start": 0}])
+            } else {
+                json!([])
+            };
+            let plan = json!({
+                "version": 2,
+                "canvas": {"width": 64, "height": 36, "fps": {"num": num, "den": den}, "frames": frames},
+                "sources": [{"id": "sound", "path": source, "kind": "audio"}],
+                "audio": audio,
+            });
+            let args = json!({
+                "plan": plan.to_string(), "output": output, "audio_codec": codec,
+                "sample_rate": rate.unwrap_or(48_000u32).to_string(),
+            });
+            run(args.as_object().cloned().unwrap()).unwrap();
+            let movie = mp4::read(&output).unwrap();
+            assert_eq!(movie.timescale, rate.unwrap_or(1_000), "{name}");
+            let track = movie.tracks.iter().find(|track| track.is_video()).unwrap();
+            let scale = i128::from(track.timescale);
+            let mut decoded = 0i128;
+            let mut shown: Vec<i128> = track
+                .samples
+                .iter()
+                .map(|sample| {
+                    let time = decoded + i128::from(sample.cts) - i128::from(track.edit.media_time);
+                    decoded += i128::from(sample.duration);
+                    time
+                })
+                .collect();
+            shown.sort_unstable();
+            assert_eq!(shown.len() as u64, frames, "{name}");
+            for (index, time) in shown.iter().enumerate() {
+                assert_eq!(
+                    time * i128::from(num),
+                    index as i128 * i128::from(den) * scale,
+                    "{name}: frame {index}"
+                );
+            }
+            let clock = i128::from(movie.timescale);
+            let end = i128::from(frames * den);
+            for length in [track.edit.duration.unwrap(), movie.duration] {
+                let length = i128::from(length) * i128::from(num);
+                assert!(length >= end * clock, "{name}: ends before the last frame");
+            }
+            let picture = i128::from(track.edit.duration.unwrap()) * i128::from(num);
+            assert!(picture < end * clock + i128::from(num), "{name}: runs on");
+        }
+    }
 }

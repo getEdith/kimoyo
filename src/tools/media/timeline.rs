@@ -1920,6 +1920,10 @@ fn encode_parallel(
     })
 }
 
+fn covering(value: u64, from: u32, to: u32) -> u64 {
+    (u128::from(value) * u128::from(to)).div_ceil(u128::from(from.max(1))) as u64
+}
+
 fn write_segments(
     path: &Path,
     segments: &[Segment],
@@ -1954,6 +1958,7 @@ fn write_segments(
     let timescale = num * tick;
     let step = u64::from(den * tick);
     let base = usize::from(sound.is_some());
+    let clock = sound.map_or(timeline_sound::MILLISECONDS, Track::timescale);
     let mut entries: Vec<(u64, u32, bool, u64)> = Vec::new();
     for (part, segment) in segments.iter().enumerate() {
         let mut offset = 0u64;
@@ -2012,11 +2017,11 @@ fn write_segments(
         samples,
         timescale,
         pcm_frame: None,
-        edits: vec![(mp4::scale(media, timescale, 1000), shift as i64)],
+        edits: vec![(covering(media, timescale, clock), shift as i64)],
         ctts_signed: false,
     }];
     if let Some(sound) = sound {
-        tracks.push(sound.out(2, 1000)?);
+        tracks.push(sound.out(2, clock)?);
     }
     let ftyp = if mov {
         mp4::ftyp_box(*b"qt  ", &[b"qt  "])
@@ -2027,8 +2032,8 @@ fn write_segments(
     };
     let layout = Layout {
         ftyp,
-        moov: Node::parent(*b"moov", vec![super::lossy::mvhd(1000, 3)]),
-        timescale: 1000,
+        moov: Node::parent(*b"moov", vec![super::lossy::mvhd(clock, 3)]),
+        timescale: clock,
         duration: None,
     };
     let mut sources: Vec<&Path> = sound.map(Track::path).into_iter().collect();
