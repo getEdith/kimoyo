@@ -4,9 +4,11 @@ use image::{DynamicImage, Rgba, RgbaImage};
 
 use super::common::{OUT_HELP, color_arg, invalid, load_rgba, map_each, overlay};
 use super::text_draw::{Align, Face, Mask, Styled, block_size, fit_size, paint, wrap};
+use super::typeset::{self, FontSet};
 use crate::output::Output;
 use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, file, flag, float, int, out, short};
+use crate::tools::fonts;
 use crate::{aliases, examples, params};
 
 const POSITIONS: &[&str] = &[
@@ -35,6 +37,7 @@ pub fn tools() -> Vec<Tool> {
                 short("color", "Text color").len(1, 32).default("white"),
                 short("outline", "Outline color").len(1, 32).default("black"),
                 flag("keep_case", "Keep the text's case instead of using capitals"),
+                short("font", "Typeface: sans, bold or mono for the bundled Geist faces, an installed font family, full name or PostScript name, or a path to a .ttf, .otf or .ttc file (default: the bundled bold face)").len(1, 1_000).optional(),
                 out("Output image"),
             ],
             meme,
@@ -81,7 +84,8 @@ pub fn tools() -> Vec<Tool> {
                 float("opacity", "Text opacity in percent", 1.0, 100.0).default("100"),
                 int("stroke", "Outline thickness in pixels", 0, 50).default("0"),
                 short("stroke_color", "Outline color").len(1, 32).default("black"),
-                choice("font", "Typeface", &["sans", "bold", "mono"]).default("bold"),
+                short("font", "Typeface: sans, bold or mono for the bundled Geist faces, an installed font family, full name or PostScript name, or a path to a .ttf, .otf or .ttc file").len(1, 1_000).default("bold"),
+                flag("italic", "Use the italic face of the font, or slant it when it has none"),
                 int("margin", "Distance from the edges in pixels (default: 4% of the shorter side)", 0, 5_000).optional(),
                 int("max_width", "Wrap lines longer than this many pixels (default: the image width minus margins)", 10, 20_000).optional(),
                 out(OUT_HELP),
@@ -106,7 +110,9 @@ pub fn tools() -> Vec<Tool> {
                 float("opacity", "Watermark opacity in percent", 1.0, 100.0).default("50"),
                 float("scale", "Watermark width as a percentage of the image width (logo) or font size as a percentage of the image width (text)", 1.0, 100.0).optional(),
                 short("color", "Text color").len(1, 32).default("white"),
-                float("angle", "Rotation in degrees (counter-clockwise); tiled text defaults to 30", -90.0, 90.0).optional(),
+                short("font", "Typeface for text: sans, bold or mono for the bundled Geist faces, an installed font family, full name or PostScript name, or a path to a .ttf, .otf or .ttc file (default: the bundled face)").len(1, 1_000).optional(),
+                flag("bold", "Use the bold face for text").default("true"),
+                float("angle", "Rotation in degrees (counter-clockwise); tiled text defaults to 30", -180.0, 180.0).optional(),
                 int("margin", "Distance from the edges in pixels (default: 3% of the shorter side)", 0, 5_000).optional(),
                 out(OUT_HELP),
             ],
@@ -159,6 +165,10 @@ fn meme(args: &Args) -> Result<Output> {
     let fill = color_arg(args, "color", "white")?;
     let outline = color_arg(args, "outline", "black")?;
     let size = args.opt_int("size").map(|v| v as f32);
+    if let Some(name) = args.opt_str("font") {
+        let fonts = typeset::font_for(name, false, false)?;
+        return meme_with(args, &fonts, [top, bottom], keep_case, fill, outline, size);
+    }
     let font = Face::Bold.font()?;
     map_each(args, "meme", false, |image, _| {
         let mut canvas = image.to_rgba8();
@@ -199,6 +209,60 @@ fn meme(args: &Args) -> Result<Output> {
         }
         Ok(DynamicImage::ImageRgba8(canvas))
     })
+}
+
+fn meme_with(
+    args: &Args,
+    fonts: &FontSet,
+    texts: [Option<&str>; 2],
+    keep_case: bool,
+    fill: Rgba<u8>,
+    outline: Rgba<u8>,
+    size: Option<f32>,
+) -> Result<Output> {
+    map_each(args, "meme", false, |image, _| {
+        let mut canvas = image.to_rgba8();
+        let (w, h) = canvas.dimensions();
+        let max_width = w as f32 * 0.94;
+        let max_height = h as f32 * 0.3;
+        for (text, at_top) in texts.into_iter().zip([true, false]) {
+            let Some(text) = text else { continue };
+            let text = if keep_case {
+                text.to_owned()
+            } else {
+                text.to_uppercase()
+            };
+            let block = match size {
+                Some(size) => fonts.layout(&text, size, Some(max_width)),
+                None => typeset::fit(fonts, &text, max_width, max_height, h as f32 / 7.0),
+            };
+            let stroke = (block.size / 14.0).round().max(1.0);
+            let mark = typeset::text_image(
+                fonts,
+                &block,
+                typeset::Align::Center,
+                fill,
+                Some((outline, stroke)),
+            );
+            let margin = i64::from(h / 40);
+            let x = (i64::from(w) - i64::from(mark.width())) / 2;
+            let y = if at_top {
+                margin
+            } else {
+                i64::from(h) - i64::from(mark.height()) - margin
+            };
+            overlay(&mut canvas, &mark, x, y, 1.0);
+        }
+        Ok(DynamicImage::ImageRgba8(canvas))
+    })
+}
+
+fn typeset_align(align: Align) -> typeset::Align {
+    match align {
+        Align::Left => typeset::Align::Left,
+        Align::Center => typeset::Align::Center,
+        Align::Right => typeset::Align::Right,
+    }
 }
 
 fn add_caption(args: &Args) -> Result<Output> {
@@ -256,7 +320,8 @@ fn add_text(args: &Args) -> Result<Output> {
     let stroke_color = color_arg(args, "stroke_color", "black")?;
     let opacity = args.f64("opacity")? as f32 / 100.0;
     let stroke = args.uint("stroke")?;
-    let font = face(args.str("font")?).font()?;
+    let font_name = args.str("font")?;
+    let italic = args.bool("italic");
     let align = if position.ends_with("left") || position == "left" {
         Align::Left
     } else if position.ends_with("right") || position == "right" {
@@ -264,6 +329,12 @@ fn add_text(args: &Args) -> Result<Output> {
     } else {
         Align::Center
     };
+    let modern = if fonts::is_bundled(font_name) && !italic {
+        None
+    } else {
+        Some(typeset::font_for(font_name, false, italic)?)
+    };
+    let font = face(font_name).font()?;
     map_each(args, "text", false, |image, _| {
         let mut canvas = image.to_rgba8();
         let (w, h) = canvas.dimensions();
@@ -276,6 +347,25 @@ fn add_text(args: &Args) -> Result<Output> {
         let max_width = args
             .opt_int("max_width")
             .map_or_else(|| (w as f32 - margin as f32 * 2.0).max(size), |v| v as f32);
+        if let Some(fonts) = &modern {
+            let block = fonts.layout(&text, size, Some(max_width));
+            let mark = typeset::text_image(
+                fonts,
+                &block,
+                typeset_align(align),
+                color,
+                (stroke > 0).then_some((stroke_color, stroke as f32)),
+            );
+            let (mut x, mut y) = place(&position, (w, h), mark.dimensions(), margin);
+            if let Some(fx) = args.opt_int("x") {
+                x = fx;
+            }
+            if let Some(fy) = args.opt_int("y") {
+                y = fy;
+            }
+            overlay(&mut canvas, &mark, x, y, opacity);
+            return Ok(DynamicImage::ImageRgba8(canvas));
+        }
         let lines = wrap(&font, size, &text, Some(max_width));
         let styled = Styled {
             font: &font,
@@ -334,7 +424,15 @@ fn watermark(args: &Args) -> Result<Output> {
     let angle = args
         .opt_f64("angle")
         .unwrap_or(if tiled && text.is_some() { 30.0 } else { 0.0 });
-    let font = Face::Bold.font()?;
+    let bold = args
+        .value("bold")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(true);
+    let modern = match args.opt_str("font") {
+        Some(name) if text.is_some() => Some(typeset::font_for(name, bold, false)?),
+        _ => None,
+    };
+    let font = if bold { Face::Bold } else { Face::Regular }.font()?;
     map_each(args, "watermarked", false, |image, _| {
         let mut canvas = image.to_rgba8();
         let (w, h) = canvas.dimensions();
@@ -347,29 +445,53 @@ fn watermark(args: &Args) -> Result<Output> {
                     .opt_f64("scale")
                     .unwrap_or(if tiled { 4.0 } else { 5.0 });
                 let size = (w as f32 * percent as f32 / 100.0).max(8.0);
-                let lines = wrap(&font, size, text, None);
-                let (bw, _) = block_size(&font, size, &lines);
-                if bw > w as f32 * 2.0 && !tiled {
-                    return Err(invalid(
-                        "the watermark text is far wider than the image; lower `scale`",
-                    ));
+                if let Some(fonts) = &modern {
+                    let block = fonts.layout(text, size, None);
+                    if block.width() > w as f32 * 2.0 && !tiled {
+                        return Err(invalid(
+                            "the watermark text is far wider than the image; lower `scale`",
+                        ));
+                    }
+                    let shadow = typeset::text_image(
+                        fonts,
+                        &block,
+                        typeset::Align::Center,
+                        Rgba([0, 0, 0, 90]),
+                        None,
+                    );
+                    let fill =
+                        typeset::text_image(fonts, &block, typeset::Align::Center, color, None);
+                    let offset = (size / 24.0).ceil().max(1.0) as i64;
+                    let mut composed =
+                        RgbaImage::new(fill.width() + offset as u32, fill.height() + offset as u32);
+                    overlay(&mut composed, &shadow, offset, offset, 1.0);
+                    overlay(&mut composed, &fill, 0, 0, 1.0);
+                    composed
+                } else {
+                    let lines = wrap(&font, size, text, None);
+                    let (bw, _) = block_size(&font, size, &lines);
+                    if bw > w as f32 * 2.0 && !tiled {
+                        return Err(invalid(
+                            "the watermark text is far wider than the image; lower `scale`",
+                        ));
+                    }
+                    let styled = Styled {
+                        font: &font,
+                        size,
+                        lines,
+                        align: Align::Center,
+                        stroke: 0,
+                    };
+                    let (mask, _) = styled.masks();
+                    let shadow = mask_image(&mask, Rgba([0, 0, 0, 90]));
+                    let fill = mask_image(&mask, color);
+                    let offset = (size / 24.0).ceil().max(1.0) as i64;
+                    let mut composed =
+                        RgbaImage::new(fill.width() + offset as u32, fill.height() + offset as u32);
+                    overlay(&mut composed, &shadow, offset, offset, 1.0);
+                    overlay(&mut composed, &fill, 0, 0, 1.0);
+                    composed
                 }
-                let styled = Styled {
-                    font: &font,
-                    size,
-                    lines,
-                    align: Align::Center,
-                    stroke: 0,
-                };
-                let (mask, _) = styled.masks();
-                let shadow = mask_image(&mask, Rgba([0, 0, 0, 90]));
-                let fill = mask_image(&mask, color);
-                let offset = (size / 24.0).ceil().max(1.0) as i64;
-                let mut composed =
-                    RgbaImage::new(fill.width() + offset as u32, fill.height() + offset as u32);
-                overlay(&mut composed, &shadow, offset, offset, 1.0);
-                overlay(&mut composed, &fill, 0, 0, 1.0);
-                composed
             }
             (None, Some(logo)) => {
                 let percent = args

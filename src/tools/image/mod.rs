@@ -20,6 +20,7 @@ mod pixel;
 pub(crate) mod profile;
 mod psd;
 pub(crate) mod text_draw;
+pub(crate) mod typeset;
 mod vector;
 
 #[cfg(test)]

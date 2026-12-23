@@ -1733,6 +1733,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2660c5e9157bf76d2db1294e4a9feba604ef610819a3b591088d0d8392a3290f"
 dependencies = [
  "log",
+ "memmap2",
  "slotmap",
  "tinyvec",
 ]
@@ -2990,6 +2991,7 @@ dependencies = [
  "filmcraft-vp9",
  "flacenc",
  "flate2",
+ "fontdb",
  "getrandom 0.4.3",
  "gif",
  "glob",
@@ -3092,6 +3094,7 @@ dependencies = [
  "sha3",
  "signal-hook",
  "similar",
+ "skrifa 0.49.0",
  "sqlformat",
  "ssh-key",
  "strsim",
@@ -3382,6 +3385,15 @@ name = "memchr"
 version = "2.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
+
+[[package]]
+name = "memmap2"
+version = "0.9.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6b0ca1155a9ecc25aa12e8313a119f32edf0255fea2f44839c4ac0a12b2ac157"
+dependencies = [
+ "libc",
+]
 
 [[package]]
 name = "mime"
