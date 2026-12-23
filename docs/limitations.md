@@ -74,7 +74,8 @@ Decoding uses Symphonia with pure-Rust decoders for Opus, AC-3 and E-AC-3, DTS, 
 - DDS files can be read but not written.
 - Output formats are PNG, JPEG, WebP (lossless), HEIC, AVIF, GIF, BMP, TIFF, ICO, ICNS, QOI, TGA, PPM, HDR and farbfeld. There is no JPEG XL output.
 - `remove-background` and `green-screen-remover` key out a flat or chroma color. They are not AI subject segmentation, so a busy background stays.
-- Text drawn into images, SVG renders and generated graphics uses the bundled Geist fonts. SVG text that asks for other fonts falls back to them.
+- SVG renders and generated graphics use the bundled Geist fonts, and SVG text that asks for other fonts falls back to them. `image-edit`, `add-text`, `image-watermark` and `meme-generator` also take installed fonts and font files. Color emoji come from the system's emoji font when it uses bitmap (`sbix` or `CBDT`) or outline glyphs; emoji fonts that draw with `COLR` layers or SVG glyphs are drawn as one-color outlines.
+- `image-edit` reproduces Edith Studio's Core Image photo editor. The film looks, vibrance, highlights and shadows, the highlight tone curve and white balance are tables measured from Core Image by `scripts/photo-effect-luts.swift`, so they match it to within a few levels on every platform. Film grain is random noise with the same strength and spread as Core Image's, not the same pattern. Text is shaped with HarfRust and drawn with tiny-skia, so its glyph edges, kerning and line breaks can differ by a pixel or a word from Core Text. Colors pushed above white by one adjustment and pulled back by a later one are approximated.
 
 ## PDF
 

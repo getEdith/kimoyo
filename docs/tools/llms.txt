@@ -1,6 +1,6 @@
 # Kimoyo
 
-> 468 local tools (plus 1076 aliases) for images, PDFs, audio, video containers, data, text, encoding, hashing, keys, colors, QR codes and calculators in one native binary, with a built-in MCP server.
+> 469 local tools (plus 1078 aliases) for images, PDFs, audio, video containers, data, text, encoding, hashing, keys, colors, QR codes and calculators in one native binary, with a built-in MCP server.
 
 Install with `npm i -g kimoyo` or `curl -fsSL https://kimoyo.pulkit.page/install.sh | sh`. Run `kimoyo <tool> --help`, `kimoyo describe <tool> --json` for the JSON Schema, and `kimoyo mcp install` to connect Claude Code, Codex, Cursor, VS Code, Windsurf and Gemini CLI. Over MCP the default tools are search_tools, describe_tool and run_tool; `kimoyo mcp --tools all` exposes every tool directly.
 
@@ -20,6 +20,7 @@ Install with `npm i -g kimoyo` or `curl -fsSL https://kimoyo.pulkit.page/install
 - `image-compress`: Shrink image files: re-encode JPEG, HEIC or AVIF at a chosen quality, recompress PNG losslessly or reduce it to a palette, optionally downscale
 - `image-convert`: Convert images between PNG, JPEG, WebP (lossless), HEIC, AVIF, GIF, BMP, TIFF, ICO, ICNS, QOI, TGA, PNM, HDR and farbfeld (JPEG XL, PSD, JPEG 2000, OpenEXR and DDS are read too), optionally shrinking them; animated GIF, WebP and PNG stay animated when written as GIF or PNG
 - `image-crop`: Crop images to a rectangle or to an aspect ratio such as 16:9 or 1:1
+- `image-edit`: Render a photo edit plan: rotate, flip, straighten and crop, adjust light and color, apply a film look, redact areas, add text, shapes, drawings, stickers and pictures, and frame the result
 - `image-filter`: Apply a photo filter or effect: grayscale, sepia, invert, posterize, threshold, emboss, edges, sketch, solarize, blur, sharpen, gamma, hue shift, vignette, film grain, colorize or duotone
 - `image-metadata`: Show an image's format, dimensions, color type, file size, EXIF fields and other embedded metadata
 - `image-pixelate`: Pixelate whole images into large square blocks

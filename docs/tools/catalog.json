@@ -199,6 +199,19 @@
       ]
     },
     {
+      "name": "image-edit",
+      "category": "image",
+      "summary": "Render a photo edit plan: rotate, flip, straighten and crop, adjust light and color, apply a film look, redact areas, add text, shapes, drawings, stickers and pictures, and frame the result",
+      "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
+      "aliases": [
+        "photo-edit",
+        "render-image-edit"
+      ]
+    },
+    {
       "name": "image-filter",
       "category": "image",
       "summary": "Apply a photo filter or effect: grayscale, sepia, invert, posterize, threshold, emboss, edges, sketch, solarize, blur, sharpen, gamma, hue shift, vignette, film grain, colorize or duotone",

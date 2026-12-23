@@ -18,6 +18,8 @@ kimoyo mcp install
 - [CLI reference](cli.md): how every command takes its arguments, reads standard input and files, names its output, prints JSON and reports errors.
 - [Recipes](recipes.md): real multi-step workflows, from web-ready photos to invoice PDFs and podcast audio.
 - [Supported formats](formats.md): what each area reads and writes.
+- [Image edit plans](image-edit-plan.md): the JSON plan `image-edit` renders: geometry, adjustments, film looks, redaction, text, shapes, stickers, frames and fonts.
+- [Timeline plans](timeline-plan.md): the JSON plan `timeline-render` renders into video, stills or sound.
 - [Tool reference](tools/README.md): every tool with its arguments, types, ranges, defaults and examples, generated from the registry.
 - [Rust library](library.md): call any tool in-process from a Rust program, with typed functions for images, video and audio.
 
