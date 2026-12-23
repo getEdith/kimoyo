@@ -97,13 +97,13 @@ pub fn write_p_slice_header(
     w.write_se(0);
 }
 
-pub fn write_idr_slice_header(w: &mut BitWriter, cfg: &EncoderConfig, qp: u8) {
+pub fn write_idr_slice_header(w: &mut BitWriter, cfg: &EncoderConfig, qp: u8, idr_pic_id: u32) {
     w.write_ue(0);
     w.write_ue(SLICE_TYPE_I_ALL);
     w.write_ue(0);
     w.write_bits(0, 4);
 
-    w.write_ue(0);
+    w.write_ue(idr_pic_id);
     w.write_bits(0, 8);
 
     w.write_bit(false);

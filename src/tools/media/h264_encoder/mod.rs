@@ -340,6 +340,7 @@ pub struct Encoder {
     last_qp: u8,
 
     since_idr: u32,
+    idr_pic_id: u32,
 
     force_idr: bool,
 
@@ -584,6 +585,7 @@ impl Encoder {
             output_order: Vec::new(),
             last_qp: 0,
             since_idr: 0,
+            idr_pic_id: 0,
             force_idr: false,
             keyframe_requested: false,
             last_src: None,
@@ -956,6 +958,11 @@ impl Encoder {
             || self.since_idr == 0
             || self.since_idr >= self.cfg.gop_size;
         if is_idr {
+            self.idr_pic_id = if self.since_idr == 1 {
+                self.idr_pic_id ^ 1
+            } else {
+                0
+            };
             self.gop_index = 0;
             self.next_frame_num = 0;
             self.refs.clear();
@@ -1004,7 +1011,7 @@ impl Encoder {
                 self.pps_nal.nal_type,
                 &self.pps_nal.rbsp,
             );
-            slice::write_idr_slice_header(&mut w, &self.cfg, qp);
+            slice::write_idr_slice_header(&mut w, &self.cfg, qp, self.idr_pic_id);
 
             let r = if self.cfg.cabac {
                 mb16::encode_slice_data_cabac_intra(
@@ -1559,7 +1566,7 @@ fn code_picture(
     let (nal_type, nal_ref_idc, recon) = if is_idr {
         sps.to_nal().write_annex_b(&mut out);
         pps.to_nal().write_annex_b(&mut out);
-        slice::write_idr_slice_header(&mut w, cfg, qp);
+        slice::write_idr_slice_header(&mut w, cfg, qp, 0);
         let mut r = if cfg.cabac {
             mb16::encode_slice_data_cabac_intra(&mut w, cfg, frame, qp, qpo, aq_probe)
         } else {
