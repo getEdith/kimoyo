@@ -250,10 +250,11 @@ mod tests {
     }
 
     fn session(requests: &[Value]) -> Vec<Value> {
-        let input: String = requests
+        let input = requests
             .iter()
-            .map(|request| format!("{request}\n"))
-            .collect();
+            .map(Value::to_string)
+            .collect::<Vec<_>>()
+            .join("\n");
         let capture = Capture::default();
         serve(input.as_bytes(), Box::new(capture.clone())).unwrap();
         let bytes = capture.0.lock().unwrap().clone();

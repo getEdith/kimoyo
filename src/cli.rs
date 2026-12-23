@@ -229,9 +229,19 @@ fn root() -> Command {
     command
 }
 
-const BUILTINS: [&str; 11] = [
-    "list", "search", "describe", "run", "catalog", "mcp", "serve", "update", "docs", CHILD,
+const BUILTINS: [&str; 12] = [
+    "list",
+    "search",
+    "describe",
+    "run",
+    "catalog",
+    "mcp",
+    "serve",
+    "update",
+    "docs",
+    CHILD,
     PREVIEW,
+    crate::session::NAME,
 ];
 
 const PREVIEW: &str = "timeline-preview";
