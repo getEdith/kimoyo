@@ -1,0 +1,321 @@
+{
+  "composed_layout" : "composed\/frame-NNNNNN.png is the same frame of the export's video composition before encoding: AVAssetReaderVideoCompositionOutput over the pipeline's composition with the delivery colour properties (BT.709), read as kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange, laid out like the stream samples; it carries no encoder noise, which differs between runs of the hardware HEVC encoder",
+  "fps" : {
+    "den" : 1,
+    "num" : 30
+  },
+  "goldens" : [
+    {
+      "composed" : [
+        0,
+        1,
+        15,
+        30,
+        59
+      ],
+      "delivery" : {
+        "bit_rate" : 40000000,
+        "codec" : "hevc10",
+        "key_frame_interval" : 120
+      },
+      "export" : "pq-plain\/export.mp4",
+      "export_sha256" : "31265bbe6d5979e4d062d04f9cf5653ad482b33c57af52ac6ecbe0bec889e679",
+      "inputs" : {
+        "effects" : "none"
+      },
+      "name" : "pq-plain",
+      "plan" : "pq-plain\/project.json",
+      "samples" : [
+        0,
+        1,
+        15,
+        30,
+        59
+      ],
+      "source" : "pq.mov",
+      "stream" : {
+        "BitsPerComponent" : "10",
+        "codec" : "hvc1",
+        "ContentLightLevelInfo" : null,
+        "CVImageBufferChromaLocationTopField" : "Left",
+        "CVImageBufferColorPrimaries" : "ITU_R_709_2",
+        "CVImageBufferTransferFunction" : "ITU_R_709_2",
+        "CVImageBufferYCbCrMatrix" : "ITU_R_709_2",
+        "FormatName" : "'hvc1'",
+        "frames" : 60,
+        "FullRangeVideo" : "0",
+        "MasteringDisplayColorVolume" : null
+      }
+    },
+    {
+      "composed" : [
+        0,
+        1,
+        15,
+        30,
+        59
+      ],
+      "delivery" : {
+        "bit_rate" : 40000000,
+        "codec" : "hevc10",
+        "key_frame_interval" : 120
+      },
+      "export" : "pq-grade\/export.mp4",
+      "export_sha256" : "c68da4e02644c0856bce0ca1216de4aceabdf2cb71e10de4a62513c4ac5cb901",
+      "inputs" : {
+        "effects" : "exposure 0.5, brightness 0.05, contrast 1.3, saturation 1.6"
+      },
+      "name" : "pq-grade",
+      "plan" : "pq-grade\/project.json",
+      "samples" : [
+        0,
+        1,
+        15,
+        30,
+        59
+      ],
+      "source" : "pq.mov",
+      "stream" : {
+        "BitsPerComponent" : "10",
+        "codec" : "hvc1",
+        "ContentLightLevelInfo" : null,
+        "CVImageBufferChromaLocationTopField" : "Left",
+        "CVImageBufferColorPrimaries" : "ITU_R_709_2",
+        "CVImageBufferTransferFunction" : "ITU_R_709_2",
+        "CVImageBufferYCbCrMatrix" : "ITU_R_709_2",
+        "FormatName" : "'hvc1'",
+        "frames" : 60,
+        "FullRangeVideo" : "0",
+        "MasteringDisplayColorVolume" : null
+      }
+    },
+    {
+      "composed" : [
+        0,
+        1,
+        15,
+        30,
+        59
+      ],
+      "delivery" : {
+        "bit_rate" : 40000000,
+        "codec" : "hevc10",
+        "key_frame_interval" : 120
+      },
+      "export" : "pq-backdrop-cursor\/export.mp4",
+      "export_sha256" : "52c10ff9b816159c53c1fae9da7bf45a6f3a85426c3c028e809be568a7d34cb5",
+      "inputs" : {
+        "backdrop" : "#101014, padding 10, corner radius 12, shadow 40",
+        "cursor" : "visible with click highlight, pq.mov.cursor.json"
+      },
+      "name" : "pq-backdrop-cursor",
+      "plan" : "pq-backdrop-cursor\/project.json",
+      "samples" : [
+        0,
+        1,
+        15,
+        30,
+        59
+      ],
+      "source" : "pq.mov",
+      "stream" : {
+        "BitsPerComponent" : "10",
+        "codec" : "hvc1",
+        "ContentLightLevelInfo" : null,
+        "CVImageBufferChromaLocationTopField" : "Left",
+        "CVImageBufferColorPrimaries" : "ITU_R_709_2",
+        "CVImageBufferTransferFunction" : "ITU_R_709_2",
+        "CVImageBufferYCbCrMatrix" : "ITU_R_709_2",
+        "FormatName" : "'hvc1'",
+        "frames" : 60,
+        "FullRangeVideo" : "0",
+        "MasteringDisplayColorVolume" : null
+      }
+    },
+    {
+      "composed" : [
+        0,
+        1,
+        15,
+        30,
+        59
+      ],
+      "delivery" : {
+        "bit_rate" : 40000000,
+        "codec" : "hevc10",
+        "key_frame_interval" : 120
+      },
+      "export" : "hlg-plain\/export.mp4",
+      "export_sha256" : "e96a12d15a61b62af1137c44d7957c01fb971639354861b0058612f67b15b925",
+      "inputs" : {
+        "effects" : "none"
+      },
+      "name" : "hlg-plain",
+      "plan" : "hlg-plain\/project.json",
+      "samples" : [
+        0,
+        1,
+        15,
+        30,
+        59
+      ],
+      "source" : "hlg.mov",
+      "stream" : {
+        "BitsPerComponent" : "10",
+        "codec" : "hvc1",
+        "ContentLightLevelInfo" : null,
+        "CVImageBufferChromaLocationTopField" : "Left",
+        "CVImageBufferColorPrimaries" : "ITU_R_709_2",
+        "CVImageBufferTransferFunction" : "ITU_R_709_2",
+        "CVImageBufferYCbCrMatrix" : "ITU_R_709_2",
+        "FormatName" : "'hvc1'",
+        "frames" : 60,
+        "FullRangeVideo" : "0",
+        "MasteringDisplayColorVolume" : null
+      }
+    },
+    {
+      "composed" : [
+        0,
+        1,
+        15,
+        30,
+        59
+      ],
+      "delivery" : {
+        "bit_rate" : 40000000,
+        "codec" : "hevc10",
+        "key_frame_interval" : 120
+      },
+      "export" : "hlg-grade\/export.mp4",
+      "export_sha256" : "e044fa5cc67c46d0e1e32a0a57d1845bc1e0fe0f9857a2bcca97a6a556e80f72",
+      "inputs" : {
+        "effects" : "exposure 0.5, brightness 0.05, contrast 1.3, saturation 1.6"
+      },
+      "name" : "hlg-grade",
+      "plan" : "hlg-grade\/project.json",
+      "samples" : [
+        0,
+        1,
+        15,
+        30,
+        59
+      ],
+      "source" : "hlg.mov",
+      "stream" : {
+        "BitsPerComponent" : "10",
+        "codec" : "hvc1",
+        "ContentLightLevelInfo" : null,
+        "CVImageBufferChromaLocationTopField" : "Left",
+        "CVImageBufferColorPrimaries" : "ITU_R_709_2",
+        "CVImageBufferTransferFunction" : "ITU_R_709_2",
+        "CVImageBufferYCbCrMatrix" : "ITU_R_709_2",
+        "FormatName" : "'hvc1'",
+        "frames" : 60,
+        "FullRangeVideo" : "0",
+        "MasteringDisplayColorVolume" : null
+      }
+    },
+    {
+      "composed" : [
+        0,
+        1,
+        15,
+        30,
+        59
+      ],
+      "delivery" : {
+        "bit_rate" : 40000000,
+        "codec" : "hevc10",
+        "key_frame_interval" : 120
+      },
+      "export" : "hlg-backdrop-cursor\/export.mp4",
+      "export_sha256" : "32f3f690a0a7aa1342057756651b860b37c18a05fd40d98d1e8859dd444d3bca",
+      "inputs" : {
+        "backdrop" : "#101014, padding 10, corner radius 12, shadow 40",
+        "cursor" : "visible with click highlight, hlg.mov.cursor.json"
+      },
+      "name" : "hlg-backdrop-cursor",
+      "plan" : "hlg-backdrop-cursor\/project.json",
+      "samples" : [
+        0,
+        1,
+        15,
+        30,
+        59
+      ],
+      "source" : "hlg.mov",
+      "stream" : {
+        "BitsPerComponent" : "10",
+        "codec" : "hvc1",
+        "ContentLightLevelInfo" : null,
+        "CVImageBufferChromaLocationTopField" : "Left",
+        "CVImageBufferColorPrimaries" : "ITU_R_709_2",
+        "CVImageBufferTransferFunction" : "ITU_R_709_2",
+        "CVImageBufferYCbCrMatrix" : "ITU_R_709_2",
+        "FormatName" : "'hvc1'",
+        "frames" : 60,
+        "FullRangeVideo" : "0",
+        "MasteringDisplayColorVolume" : null
+      }
+    }
+  ],
+  "height" : 360,
+  "notes" : {
+    "composition" : "CIFilter-handler video composition, working space extended linear sRGB, output colour space ITU-R BT.709, composition colour properties BT.709",
+    "export" : "VideoRenderPipeline.export with VideoDeliverySettings codec hevc10 (HEVC Main 10, 40 Mb\/s, key frame every 120): AVAssetReaderVideoCompositionOutput as kCVPixelFormatType_64RGBAHalf through the video composition, colour properties of the delivery colour space, written by AVAssetWriter",
+    "stream" : "format description extensions of the first video track: colour tags, bit depth, range, MasteringDisplayColorVolume and ContentLightLevelInfo as hex when present"
+  },
+  "pixel_layout" : "frame-NNNNNN.png is decoded picture NNNNNN of the stream, read with AVAssetReaderTrackOutput as kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange (the stream's own 10-bit 4:2:0 samples, no conversion), written as a 16-bit grayscale PNG 640x540 holding the 10-bit code values unscaled: rows 0-359 are Y', rows 360-539 hold Cb in columns 0-319 and Cr in columns 320-639",
+  "source_pattern" : {
+    "edges" : "every boundary between bands, patches, bars and ramps blends over 12 pixels with a smoothstep in the signal domain, so chroma filters and encoder decisions at hard saturated edges do not dominate the samples",
+    "encoding" : "BT.2020 non-constant-luminance Y'CbCr, 10-bit video range, chroma from the 2x2 average of R'G'B', HEVC Main 10 at 40 Mb\/s through AVAssetWriter; PQ carries mastering display P3-D65 1000\/0.0001 nits and MaxCLL 1000, MaxFALL 400",
+    "rows 0-89" : "neutral ramp of the transfer's signal from 0 to 1 across the width",
+    "rows 90-179" : "14 neutral patches at 0, 1, 10, 50, 100, 150, 203, 300, 500, 700, 1000, 2000, 4000, 10000 nits (HLG: inverse OOTF for a 1000 nit display, system gamma 1.2)",
+    "rows 180-269" : "BT.2020 bars red, green, blue, cyan, magenta, yellow, white, black at the 203 nit signal (rows 180-224) and the 1000 nit signal (rows 225-269)",
+    "rows 270-359" : "red, green and blue ramps in thirds, moving by a quarter of the signal range over the clip"
+  },
+  "sources" : {
+    "hlg.mov" : {
+      "samples" : [
+        0,
+        30
+      ],
+      "samples_folder" : "hlg-source",
+      "stream" : {
+        "BitsPerComponent" : "10",
+        "codec" : "hvc1",
+        "ContentLightLevelInfo" : null,
+        "CVImageBufferChromaLocationTopField" : "Left",
+        "CVImageBufferColorPrimaries" : "ITU_R_2020",
+        "CVImageBufferTransferFunction" : "ITU_R_2100_HLG",
+        "CVImageBufferYCbCrMatrix" : "ITU_R_2020",
+        "FormatName" : "HEVC",
+        "frames" : 60,
+        "FullRangeVideo" : "0",
+        "MasteringDisplayColorVolume" : null
+      }
+    },
+    "pq.mov" : {
+      "samples" : [
+        0,
+        30
+      ],
+      "samples_folder" : "pq-source",
+      "stream" : {
+        "BitsPerComponent" : "10",
+        "codec" : "hvc1",
+        "ContentLightLevelInfo" : "03e80190",
+        "CVImageBufferChromaLocationTopField" : "Left",
+        "CVImageBufferColorPrimaries" : "ITU_R_2020",
+        "CVImageBufferTransferFunction" : "SMPTE_ST_2084_PQ",
+        "CVImageBufferYCbCrMatrix" : "ITU_R_2020",
+        "FormatName" : "HEVC",
+        "frames" : 60,
+        "FullRangeVideo" : "0",
+        "MasteringDisplayColorVolume" : "33c286c41d4c0bb884d03e803d1340420098968000000001"
+      }
+    }
+  },
+  "width" : 640
+}

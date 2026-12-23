@@ -1,0 +1,266 @@
+{
+  "fps" : {
+    "den" : 1,
+    "num" : 30
+  },
+  "goldens" : [
+    {
+      "composed" : [
+        0,
+        1,
+        9,
+        13,
+        30,
+        50
+      ],
+      "delivery" : {
+        "bit_rate" : 40000000,
+        "codec" : "hevc10",
+        "key_frame_interval" : 120
+      },
+      "export" : "pq-zoom\/export.mp4",
+      "export_sha256" : "6b82553dbf74857c64f4a5fbf83c655eaea88d49e9869cec79e9d42f16ce064c",
+      "height" : 360,
+      "inputs" : {
+        "zoom" : "300-1700 ms, depth 3 (scale 1.8), focus 0.3,0.4, manual"
+      },
+      "name" : "pq-zoom",
+      "plan" : "pq-zoom\/project.json",
+      "samples" : [
+        0,
+        1,
+        9,
+        13,
+        30,
+        50
+      ],
+      "source" : "pq.mov",
+      "stream" : {
+        "BitsPerComponent" : "10",
+        "codec" : "hvc1",
+        "ContentLightLevelInfo" : null,
+        "CVImageBufferChromaLocationTopField" : "Left",
+        "CVImageBufferColorPrimaries" : "ITU_R_709_2",
+        "CVImageBufferTransferFunction" : "ITU_R_709_2",
+        "CVImageBufferYCbCrMatrix" : "ITU_R_709_2",
+        "FormatName" : "'hvc1'",
+        "frames" : 60,
+        "FullRangeVideo" : "0",
+        "MasteringDisplayColorVolume" : null
+      },
+      "width" : 640
+    },
+    {
+      "composed" : [
+        0,
+        1,
+        30
+      ],
+      "delivery" : {
+        "bit_rate" : 40000000,
+        "codec" : "hevc10",
+        "key_frame_interval" : 120
+      },
+      "export" : "pq-resized\/export.mp4",
+      "export_sha256" : "b3f153adebd465c03472a20681de105dd8cec6f0d7b598bd37d9c6b46e74cb6b",
+      "height" : 540,
+      "inputs" : {
+        "canvas" : "960x540, source 640x360, no other effects"
+      },
+      "name" : "pq-resized",
+      "plan" : "pq-resized\/project.json",
+      "samples" : [
+        0,
+        1,
+        30
+      ],
+      "source" : "pq.mov",
+      "stream" : {
+        "BitsPerComponent" : "10",
+        "codec" : "hvc1",
+        "ContentLightLevelInfo" : null,
+        "CVImageBufferChromaLocationTopField" : "Left",
+        "CVImageBufferColorPrimaries" : "ITU_R_709_2",
+        "CVImageBufferTransferFunction" : "ITU_R_709_2",
+        "CVImageBufferYCbCrMatrix" : "ITU_R_709_2",
+        "FormatName" : "'hvc1'",
+        "frames" : 60,
+        "FullRangeVideo" : "0",
+        "MasteringDisplayColorVolume" : null
+      },
+      "width" : 960
+    },
+    {
+      "composed" : [
+        0,
+        1,
+        30,
+        59
+      ],
+      "delivery" : {
+        "bit_rate" : 40000000,
+        "codec" : "hevc10",
+        "key_frame_interval" : 120
+      },
+      "export" : "pq-cropped\/export.mp4",
+      "export_sha256" : "2dfd19a3e1b03f16029fff0535371298d98051ecdedb0200d03da668b5830963",
+      "height" : 360,
+      "inputs" : {
+        "crop" : "0.2,0.1 0.6x0.7, no other effects"
+      },
+      "name" : "pq-cropped",
+      "plan" : "pq-cropped\/project.json",
+      "samples" : [
+        0,
+        1,
+        30,
+        59
+      ],
+      "source" : "pq.mov",
+      "stream" : {
+        "BitsPerComponent" : "10",
+        "codec" : "hvc1",
+        "ContentLightLevelInfo" : null,
+        "CVImageBufferChromaLocationTopField" : "Left",
+        "CVImageBufferColorPrimaries" : "ITU_R_709_2",
+        "CVImageBufferTransferFunction" : "ITU_R_709_2",
+        "CVImageBufferYCbCrMatrix" : "ITU_R_709_2",
+        "FormatName" : "'hvc1'",
+        "frames" : 60,
+        "FullRangeVideo" : "0",
+        "MasteringDisplayColorVolume" : null
+      },
+      "width" : 640
+    },
+    {
+      "composed" : [
+        0,
+        1,
+        9,
+        13,
+        30,
+        50
+      ],
+      "delivery" : {
+        "bit_rate" : 40000000,
+        "codec" : "hevc10",
+        "key_frame_interval" : 120
+      },
+      "export" : "hlg-zoom\/export.mp4",
+      "export_sha256" : "e0b9780005cfe746833ec9a3aa9b6a430d7956aa6c88fa382dd302a3b5b6abb6",
+      "height" : 360,
+      "inputs" : {
+        "zoom" : "300-1700 ms, depth 3 (scale 1.8), focus 0.3,0.4, manual"
+      },
+      "name" : "hlg-zoom",
+      "plan" : "hlg-zoom\/project.json",
+      "samples" : [
+        0,
+        1,
+        9,
+        13,
+        30,
+        50
+      ],
+      "source" : "hlg.mov",
+      "stream" : {
+        "BitsPerComponent" : "10",
+        "codec" : "hvc1",
+        "ContentLightLevelInfo" : null,
+        "CVImageBufferChromaLocationTopField" : "Left",
+        "CVImageBufferColorPrimaries" : "ITU_R_709_2",
+        "CVImageBufferTransferFunction" : "ITU_R_709_2",
+        "CVImageBufferYCbCrMatrix" : "ITU_R_709_2",
+        "FormatName" : "'hvc1'",
+        "frames" : 60,
+        "FullRangeVideo" : "0",
+        "MasteringDisplayColorVolume" : null
+      },
+      "width" : 640
+    },
+    {
+      "composed" : [
+        0,
+        1,
+        30
+      ],
+      "delivery" : {
+        "bit_rate" : 40000000,
+        "codec" : "hevc10",
+        "key_frame_interval" : 120
+      },
+      "export" : "hlg-resized\/export.mp4",
+      "export_sha256" : "d29131728243b7ae728ef53ca38f1d5468c11a607adb7fcc0b1d75895d4cfe90",
+      "height" : 540,
+      "inputs" : {
+        "canvas" : "960x540, source 640x360, no other effects"
+      },
+      "name" : "hlg-resized",
+      "plan" : "hlg-resized\/project.json",
+      "samples" : [
+        0,
+        1,
+        30
+      ],
+      "source" : "hlg.mov",
+      "stream" : {
+        "BitsPerComponent" : "10",
+        "codec" : "hvc1",
+        "ContentLightLevelInfo" : null,
+        "CVImageBufferChromaLocationTopField" : "Left",
+        "CVImageBufferColorPrimaries" : "ITU_R_709_2",
+        "CVImageBufferTransferFunction" : "ITU_R_709_2",
+        "CVImageBufferYCbCrMatrix" : "ITU_R_709_2",
+        "FormatName" : "'hvc1'",
+        "frames" : 60,
+        "FullRangeVideo" : "0",
+        "MasteringDisplayColorVolume" : null
+      },
+      "width" : 960
+    },
+    {
+      "composed" : [
+        0,
+        1,
+        30,
+        59
+      ],
+      "delivery" : {
+        "bit_rate" : 40000000,
+        "codec" : "hevc10",
+        "key_frame_interval" : 120
+      },
+      "export" : "hlg-cropped\/export.mp4",
+      "export_sha256" : "3c70b26a2b94a82c5362e055399e4c7b559212cf5cf1e817f0d9325ba107e7b7",
+      "height" : 360,
+      "inputs" : {
+        "crop" : "0.2,0.1 0.6x0.7, no other effects"
+      },
+      "name" : "hlg-cropped",
+      "plan" : "hlg-cropped\/project.json",
+      "samples" : [
+        0,
+        1,
+        30,
+        59
+      ],
+      "source" : "hlg.mov",
+      "stream" : {
+        "BitsPerComponent" : "10",
+        "codec" : "hvc1",
+        "ContentLightLevelInfo" : null,
+        "CVImageBufferChromaLocationTopField" : "Left",
+        "CVImageBufferColorPrimaries" : "ITU_R_709_2",
+        "CVImageBufferTransferFunction" : "ITU_R_709_2",
+        "CVImageBufferYCbCrMatrix" : "ITU_R_709_2",
+        "FormatName" : "'hvc1'",
+        "frames" : 60,
+        "FullRangeVideo" : "0",
+        "MasteringDisplayColorVolume" : null
+      },
+      "width" : 640
+    }
+  ],
+  "layout" : "as in the hdr set, at each golden's own width and height: a 16-bit grayscale PNG of 10-bit code values with Y' on top and Cb and Cr side by side below it; frame-NNNNNN.png is the decoded export, composed\/frame-NNNNNN.png the video composition before encoding",
+  "sources" : "the PQ and HLG pattern of the hdr set, 640x360, 60 frames"
+}
