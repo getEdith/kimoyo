@@ -38,7 +38,7 @@ jobs:
           persist-credentials: false
       - name: No em-dashes
         run: |
-          if git grep -nP "\x{2014}" -- . ':!assets'; then
+          if git grep -nIP "\x{2014}" -- . ':!assets'; then
             exit 1
           fi
       - name: No comments in Rust
