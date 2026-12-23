@@ -1286,8 +1286,7 @@ impl Encoder {
         {
             let n = crate::tools::media::h264_encoder::knob("RUSTY_THREADS")
                 .and_then(|v| v.parse().ok())
-                .or_else(|| std::thread::available_parallelism().map(|n| n.get()).ok())
-                .unwrap_or(1)
+                .unwrap_or_else(crate::cpu::threads)
                 .min(gops.len());
             let encode_gop = &encode_gop;
             std::thread::scope(|s| {

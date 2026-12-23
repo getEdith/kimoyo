@@ -336,6 +336,7 @@ pub(super) fn convert(args: &Args, clip: &Clip, format: &str) -> Result<(PathBuf
         fps,
         signal: clip.signal,
         tiles,
+        threads: (threads / workers).max(1),
     };
     let segments = clip.run(&jobs, workers, &|index, frames: &mut Frames<'_>| {
         let part = files.path(index)?;

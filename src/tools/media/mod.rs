@@ -159,6 +159,8 @@ mod tests;
 mod text_parity_tests;
 #[cfg(test)]
 mod theora_tests;
+#[cfg(test)]
+mod thread_count_tests;
 #[cfg(target_os = "macos")]
 mod time_pitch;
 mod timeline;

@@ -288,3 +288,32 @@ fn painting_a_canvas_through_the_identity_blends_it_unchanged() {
         }
     }
 }
+
+#[test]
+fn kimoyo_threads_caps_the_threads_that_draw() {
+    if std::env::var_os("KIMOYO_DRAWING_PROBE").is_none() {
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .env("KIMOYO_DRAWING_PROBE", "1")
+            .env("KIMOYO_THREADS", "2")
+            .args([
+                "--exact",
+                "tools::media::linear::tests::kimoyo_threads_caps_the_threads_that_draw",
+                "--test-threads=1",
+            ])
+            .status()
+            .unwrap();
+        assert!(status.success());
+        return;
+    }
+    assert_eq!(crate::cpu::threads(), 2);
+    let mut canvas = LinearCanvas::filled(640, 360, Output::Rec709, [0.5; 3]);
+    canvas.rows(0..360, |row, pixels| {
+        for pixel in pixels {
+            pixel[0] = row as f32 / 360.0;
+        }
+    });
+    canvas.to_rgb8().unwrap();
+    canvas.to_picture();
+    let peak = drawing_peak();
+    assert!((1..=2).contains(&peak), "{peak} threads drew at once");
+}

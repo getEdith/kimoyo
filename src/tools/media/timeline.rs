@@ -1967,7 +1967,7 @@ fn encode_parallel(
                     let (tx, rx) = sync_channel::<Result<(usize, Picture)>>(2);
                     std::thread::scope(|inner| {
                         inner.spawn(move || {
-                            let budget = (linear::cores() / pieces.len()).max(1);
+                            let budget = (crate::cpu::threads() / pieces.len()).max(1);
                             let outcome = linear::with_thread_budget(budget, || {
                                 render_frames(timeline, media, piece, &mut |frame, picture| {
                                     tx.send(Ok((frame as usize, picture)))

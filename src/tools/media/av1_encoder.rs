@@ -21,6 +21,7 @@ pub struct Settings {
     pub fps: f64,
     pub signal: Signal,
     pub tiles: usize,
+    pub threads: usize,
 }
 
 pub struct Segment {
@@ -87,6 +88,7 @@ fn context(settings: &Settings, width: usize, height: usize) -> Result<Context<u
     };
     Config::new()
         .with_encoder_config(config)
+        .with_threads(settings.threads)
         .new_context()
         .map_err(|error| anyhow!("the AV1 encoder rejected the settings: {error}"))
 }
