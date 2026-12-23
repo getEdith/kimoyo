@@ -13,11 +13,12 @@ use super::lossy::Codec;
 use super::mp4::{self, OutTrack, Sample};
 use super::soundtrack::{Temp, aac_track};
 use super::speed_audio::{self, Stretched};
-use super::timeline::{RATE, Sound, Timeline, aligned};
+use super::timeline::{RATE, Sound, Timeline, VolumePoint, aligned};
 use super::video::{SoundEntry, sound_trak};
 use crate::spec::Args;
 
 const BLOCK: u64 = 4_800;
+const ROUNDING: f64 = 1e-6;
 pub(super) const MILLISECONDS: u32 = 1_000;
 const PCM_BYTES: u32 = 3;
 const PCM_FULL: f64 = 8_388_608.0;
@@ -72,10 +73,66 @@ pub(super) fn decoder(
 enum Voice {
     Decoded(Box<Decoded>),
     Stretched { audio: Arc<Stretched>, at: u64 },
+    Looped(Looped),
+}
+
+struct Looped {
+    audio: Arc<Stretched>,
+    pass: f64,
+    at: u64,
+}
+
+impl Looped {
+    fn open(path: &Path, sound: &Sound, into: u64, format: Format) -> Result<Self> {
+        let audio = speed_audio::stretched(path, sound.speed, format)?;
+        let rate = f64::from(format.rate);
+        let from = if audio.seconds > 0.0 {
+            (sound.from / sound.speed) % audio.seconds
+        } else {
+            0.0
+        };
+        Ok(Self {
+            pass: audio.seconds * rate,
+            at: sample_at(from, rate) + into,
+            audio,
+        })
+    }
+
+    fn take(&mut self, frames: usize, width: usize, out: &mut Vec<f32>) -> Result<()> {
+        out.clear();
+        if self.audio.frames() == 0 || self.pass < 1.0 {
+            out.resize(frames * width, 0.0);
+            return Ok(());
+        }
+        let starts = |pass: f64| (pass * self.pass).round() as u64;
+        let mut part = Vec::new();
+        let mut left = frames as u64;
+        while left > 0 {
+            let mut pass = (self.at as f64 / self.pass).floor();
+            if starts(pass + 1.0) <= self.at {
+                pass += 1.0;
+            } else if starts(pass) > self.at {
+                pass -= 1.0;
+            }
+            let within = (self.at - starts(pass)).min(self.audio.frames() - 1);
+            let kept = (self.audio.frames() - within).min(left);
+            let count = kept.min(starts(pass + 1.0) - self.at);
+            self.audio.read(within, count as usize, &mut part)?;
+            out.extend_from_slice(&part);
+            self.at += count;
+            left -= count;
+        }
+        Ok(())
+    }
 }
 
 impl Voice {
-    fn open(path: &Path, skip_seconds: f64, speed: f64, format: Format) -> Result<Self> {
+    fn open(path: &Path, sound: &Sound, into: u64, format: Format) -> Result<Self> {
+        if sound.looped {
+            return Ok(Self::Looped(Looped::open(path, sound, into, format)?));
+        }
+        let speed = sound.speed;
+        let skip_seconds = sound.from + into as f64 / f64::from(format.rate) * speed;
         if speed == 1.0 {
             return Ok(Self::Decoded(Box::new(Decoded::open(
                 path,
@@ -91,8 +148,9 @@ impl Voice {
         })
     }
 
-    fn take(&mut self, frames: usize, out: &mut Vec<f32>) -> Result<()> {
+    fn take(&mut self, frames: usize, width: usize, out: &mut Vec<f32>) -> Result<()> {
         match self {
+            Self::Looped(looped) => looped.take(frames, width, out),
             Self::Decoded(decoded) => decoded.take(frames, out),
             Self::Stretched { audio, at } => {
                 audio.read(*at, frames, out)?;
@@ -166,8 +224,28 @@ impl Decoded {
     }
 }
 
+fn sample_at(seconds: f64, rate: f64) -> u64 {
+    seconds.mul_add(rate, ROUNDING).round().max(0.0) as u64
+}
+
+fn level_at(points: &[VolumePoint], local: f64) -> f64 {
+    let next = points.partition_point(|point| point.time <= local);
+    match (
+        next.checked_sub(1).map(|index| points[index]),
+        points.get(next),
+    ) {
+        (Some(before), Some(after)) => {
+            let share = (local - before.time) / (after.time - before.time);
+            (after.level - before.level).mul_add(share, before.level)
+        }
+        (Some(only), None) => only.level,
+        (None, Some(only)) => only.level,
+        (None, None) => 1.0,
+    }
+}
+
 pub(super) fn envelope(sound: &Sound, local: f64, span: Option<f64>) -> f32 {
-    let mut gain = sound.gain;
+    let mut gain = sound.gain * level_at(&sound.volume, local) as f32;
     if sound.fade_in > 0.0 && local < sound.fade_in {
         gain *= (local / sound.fade_in).clamp(0.0, 1.0) as f32;
     }
@@ -196,11 +274,11 @@ pub(super) fn mix_blocks(
         let Some(sound) = aligned(sound, &timeline.sources[sound.source].path) else {
             continue;
         };
-        let start = (sound.start * rate).round() as u64;
-        let span = sound
+        let start = sample_at(sound.start, rate);
+        let stop = sound
             .duration
-            .map(|duration| (duration * rate).round() as u64);
-        sounds.push((sound, start, span));
+            .map(|duration| sample_at(sound.start + duration, rate));
+        sounds.push((sound, start, stop));
     }
     let mut voices: Vec<Option<Voice>> = (0..sounds.len()).map(|_| None).collect();
     let mut mixed = Vec::new();
@@ -210,8 +288,9 @@ pub(super) fn mix_blocks(
         let length = (finish - position).min(BLOCK);
         mixed.clear();
         mixed.resize(length as usize * width, 0.0f32);
-        for (index, (sound, start, span)) in sounds.iter().enumerate() {
-            let stop = span.map_or(u64::MAX, |span| start.saturating_add(span));
+        for (index, (sound, start, stop)) in sounds.iter().enumerate() {
+            let span = stop.map(|stop| (stop - start) as f64 / rate);
+            let stop = stop.unwrap_or(u64::MAX);
             let (from, to) = (position.max(*start), (position + length).min(stop));
             if from >= to {
                 if position >= stop {
@@ -220,22 +299,20 @@ pub(super) fn mix_blocks(
                 continue;
             }
             if voices[index].is_none() {
-                let skip = sound.from + (from - start) as f64 / rate * sound.speed;
                 voices[index] = Some(Voice::open(
                     &timeline.sources[sound.source].path,
-                    skip,
-                    sound.speed,
+                    sound,
+                    from - start,
                     format,
                 )?);
             }
             let Some(voice) = voices[index].as_mut() else {
                 continue;
             };
-            voice.take((to - from) as usize, &mut part)?;
-            let span_seconds = span.map(|span| span as f64 / rate);
+            voice.take((to - from) as usize, width, &mut part)?;
             for (offset, frame) in part.chunks_exact(width).enumerate() {
                 let local = (from - start + offset as u64) as f64 / rate;
-                let gain = envelope(sound, local, span_seconds);
+                let gain = envelope(sound, local, span);
                 let slot = ((from - position) as usize + offset) * width;
                 for (mixed, sample) in mixed[slot..].iter_mut().zip(frame) {
                     *mixed += sample * gain;

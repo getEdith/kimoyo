@@ -79,13 +79,16 @@ sound track when a clip plays their sound. Any file `video-inspector` or
 ### clips
 
 Clips are drawn in plan order, so a later clip covers an earlier one where they
-overlap. A clip is shown on frames `start` up to, not including, `end`.
+overlap. A clip is shown on frames `start` up to, not including, `end`. In a
+version 2 plan both may lie between two frames, such as 30.369: the picture then
+changes on the first frame at or after that moment, and the clip's own sound
+changes at the moment itself, on the nearest sample.
 
 | field | default | meaning |
 |---|---|---|
 | `source` | | a video or image source id |
 | `start`, `end` | | output frames |
-| `in` | 0 | source second shown on the clip's first frame |
+| `in` | 0 | source second the clip starts from, at `start` |
 | `speed` | 1 | source seconds per output second, 0.0625 to 16 |
 | `fit` | `fit` | `fit` shows the whole picture inside `rect`, `fill` covers `rect` and crops the middle, `stretch` scales to `rect` |
 | `rect` | whole canvas | `{x, y, width, height}`; may reach past the canvas edges, up to 32768 pixels away |
@@ -116,15 +119,27 @@ followed by silence.
 | field | default | meaning |
 |---|---|---|
 | `source` | | an audio or video source id |
-| `start` | | output frame the sound starts on, before the timeline's end |
+| `start` | | output frame the sound starts on, before the timeline's end; may lie between two frames in plan version 2 |
 | `in` | 0 | source second to start from |
 | `duration` | rest of the source | seconds to play, at most 172800 |
 | `gain_db` | 0 | -60 to 30 dB |
 | `fade_in`, `fade_out` | 0 | seconds; `fade_out` needs `duration` |
 | `speed` | 1 | source seconds per output second, 0.0625 to 16, pitch kept; needs plan version 2 |
+| `volume` | none | `[{time, level}]`: a volume curve, see below; needs plan version 2 |
+| `loop` | false | start again from the source's beginning each time it ends, until `duration` or the timeline's end; needs plan version 2 |
 
 `duration` and the fades count output seconds, so a sound at `speed` 2 plays
 `2 * duration` seconds of its source.
+
+`volume` is a curve of points in time order: `time` counts seconds from the
+sound's start and `level` runs from 0 to 1. The level moves in a straight line
+from one point to the next, and holds the first level before the first point and
+the last level after the last one. Where points share a time the level jumps: the
+later point in the list wins from that sample on. The curve multiplies `gain_db`
+and the fades.
+
+A looped sound starts at `in` and every later pass starts at the source's
+beginning, with no gap. An `in` past the source's end wraps around.
 
 ## Outputs
 

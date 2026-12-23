@@ -155,6 +155,8 @@ fn clip_sound_follows_the_first_video_frame() {
         fade_out: 0.0,
         speed: 1.0,
         implicit: true,
+        volume: Vec::new(),
+        looped: false,
     };
     let later = shifted(&sound, 0.5).unwrap();
     assert!((later.from - 0.7).abs() < 1e-9 && (later.start - 1.0).abs() < 1e-9);
@@ -243,6 +245,8 @@ fn sound_envelopes_fade_in_and_out() {
         fade_out: 2.0,
         speed: 1.0,
         implicit: false,
+        volume: Vec::new(),
+        looped: false,
     };
     assert!((envelope(&sound, 0.5, Some(4.0)) - 0.25).abs() < 1e-6);
     assert!((envelope(&sound, 1.5, Some(4.0)) - 0.5).abs() < 1e-6);
@@ -621,6 +625,7 @@ fn segments_split_frames_and_count_overlapping_video_layers() {
         start,
         end,
         from: 0.0,
+        clock: 0.0,
         speed: 1.0,
         fit: Scaling::Fit,
         rect: Rect {

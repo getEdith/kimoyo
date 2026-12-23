@@ -162,6 +162,8 @@ mod timeline_layers_tests;
 mod timeline_sound;
 #[cfg(test)]
 mod timeline_sound_tests;
+#[cfg(test)]
+mod timeline_timing_tests;
 mod tonemap;
 mod transition_layer;
 #[cfg(test)]
