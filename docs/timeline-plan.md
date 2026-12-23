@@ -158,12 +158,16 @@ half-precision value), not the broadcast BT.709
 curve, that turns into a straight line of slope 1/16 below code value 14, the
 way Apple's colour management limits the curve's slope near black. Values that
 Y'CbCr puts below zero stay negative through blends instead of clipping to
-black. Frames where every picture is opaque are copied as Y'CbCr.
-Frames with any fade or partial opacity are blended in linear light, the way
-Core Image blends, then encoded back with the same gamma. Colours in a plan,
-such as `background`, are sRGB and are converted to that gamma, so `#101014`
-comes out as 17, 17, 20. Frames mode writes PNG files straight from the composite
-without chroma subsampling. HDR video sources (PQ or HLG) become SDR BT.709
+black. A video or picture clip drawn at about 0.435 of its size or less, such
+as a 5120x2880 screen on a 1920x1080 canvas, is sampled in linear light from a
+half-size copy, as Core Image does, and halved again for each further halving
+of that scale. Frames where every picture is opaque and none is shrunk that far
+are copied as Y'CbCr. Frames with any fade or partial opacity are blended in
+linear light, the way Core Image blends, then encoded back with the same gamma.
+Colours in a plan, such as `background`, are sRGB and are converted to that
+gamma, so `#101014` comes out as 17, 17, 20. Frames mode writes PNG files
+straight from the composite without chroma subsampling.
+HDR video sources (PQ or HLG) become SDR BT.709
 before anything is drawn on them, the way Studio's export turns them: on macOS
 VideoToolbox tone-maps every pixel at 10 bits, and the result then takes the
 same 1.961 gamma path as any other video. The output is SDR BT.709 with no
