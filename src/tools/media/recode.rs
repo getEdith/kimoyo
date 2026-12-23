@@ -111,6 +111,7 @@ pub(super) fn recode(
         qp: qp_of("high"),
         bitrate: 0,
         frames: None,
+        pacing: h264::Pacing::default(),
         preset: h264::preset("balanced"),
         fps: plan.fps,
         hardware: false,

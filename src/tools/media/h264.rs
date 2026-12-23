@@ -2717,6 +2717,14 @@ impl Clip {
     }
 }
 
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Pacing {
+    pub keyframes: Option<u32>,
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    pub reorder: bool,
+    pub lowest_qp: Option<u8>,
+}
+
 #[derive(Debug, Clone, Copy)]
 pub struct Settings {
     pub width: usize,
@@ -2724,6 +2732,7 @@ pub struct Settings {
     pub qp: u8,
     pub bitrate: u32,
     pub frames: Option<usize>,
+    pub pacing: Pacing,
     pub preset: Preset,
     pub fps: f64,
     pub hardware: bool,
@@ -2733,6 +2742,14 @@ pub struct Settings {
     pub signal: Signal,
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     pub hdr_metadata: HdrMetadata,
+}
+
+impl Settings {
+    pub fn keyframe_interval(&self) -> u32 {
+        self.pacing
+            .keyframes
+            .unwrap_or_else(|| (self.fps * GOP_SECONDS).round().clamp(1.0, 600.0) as u32)
+    }
 }
 
 pub struct Segment {
@@ -2858,9 +2875,10 @@ pub fn encode_pictures(
     config.qp = settings.qp;
     config.bitrate = settings.bitrate;
     config.frames = settings.frames;
+    config.lowest_qp = settings.pacing.lowest_qp.unwrap_or(config.lowest_qp);
     config.crf = (settings.bitrate == 0).then_some(f64::from(settings.qp));
     config.framerate = settings.fps as f32;
-    config.gop_size = (settings.fps * GOP_SECONDS).round().clamp(1.0, 600.0) as u32;
+    config.gop_size = settings.keyframe_interval();
     config.min_keyint = config.min_keyint.min(config.gop_size);
     config.bframes = 2;
     config.mbtree = false;

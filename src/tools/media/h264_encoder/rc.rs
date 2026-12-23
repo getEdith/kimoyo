@@ -6,7 +6,6 @@ fn qstep(qp: u8) -> f64 {
 }
 
 const QCOMP: f64 = 0.6;
-const LOWEST_QP: f64 = 10.0;
 const HIGHEST_QP: f64 = 51.0;
 const REPAY_SECONDS: (f64, f64) = (0.3, 5.0);
 const TOLERATED_SHARE: f64 = 0.04;
@@ -54,7 +53,14 @@ pub struct RateControl {
 }
 
 impl RateControl {
-    pub fn new(bitrate: u32, framerate: f32, qp: u8, pixels: usize, frames: Option<usize>) -> Self {
+    pub fn new(
+        bitrate: u32,
+        framerate: f32,
+        qp: u8,
+        pixels: usize,
+        frames: Option<usize>,
+        lowest_qp: u8,
+    ) -> Self {
         let bitrate = bitrate as f64;
         let framerate = (framerate as f64).max(1.0);
         let target_per_frame = bitrate / framerate;
@@ -71,7 +77,7 @@ impl RateControl {
             buffer_size,
             fullness: buffer_size * 0.5,
             base_qp: first_qp,
-            qp_min: LOWEST_QP,
+            qp_min: f64::from(lowest_qp),
             qp_max: HIGHEST_QP,
             k_p: 0.0,
             k_i: 0.0,
@@ -97,7 +103,7 @@ impl RateControl {
 
     pub fn pick_qp(&self, is_idr: bool, complexity: f64) -> u8 {
         if !is_idr && self.can_sharpen(complexity) {
-            return rusty_h264_common::fmath::round((self.last_qp - STILL_JUMP).max(LOWEST_QP))
+            return rusty_h264_common::fmath::round((self.last_qp - STILL_JUMP).max(self.qp_min))
                 as u8;
         }
         let deviation = self.fullness - self.buffer_size * 0.5;
@@ -180,7 +186,7 @@ impl RateControl {
             frames_left * self.target_per_frame - (self.fullness - self.buffer_size * 0.5).max(0.0);
         self.skipped
             && still
-            && self.last_qp > LOWEST_QP
+            && self.last_qp > self.qp_min
             && self.coded_bits < spare * STILL_SPARE_SHARE
     }
 

@@ -1,6 +1,5 @@
 #![allow(unsafe_code)]
 
-use std::collections::VecDeque;
 use std::ffi::{c_int, c_void};
 use std::fs::{self, File};
 use std::io::{BufWriter, Write as _};
@@ -48,7 +47,7 @@ use objc2_video_toolbox::{
     kVTVideoEncoderSpecification_RequireHardwareAcceleratedVideoEncoder,
 };
 
-use super::h264::{GOP_SECONDS, Picture, Segment, Settings, Signal, encoded_size};
+use super::h264::{Pacing, Picture, Segment, Settings, Signal, encoded_size};
 use super::out_codec::{Codec, ProRes};
 use super::picture_format::HdrMetadata;
 use super::wide_ops::Planar as _;
@@ -56,7 +55,7 @@ use super::wide_picture::{Subsampling, WidePicture};
 
 struct Sink {
     codec: Codec,
-    frames: VecDeque<Vec<u8>>,
+    frames: Vec<(usize, Vec<u8>)>,
     vps: Vec<u8>,
     sps: Vec<u8>,
     pps: Vec<u8>,
@@ -67,7 +66,7 @@ impl Sink {
     const fn new(codec: Codec) -> Self {
         Self {
             codec,
-            frames: VecDeque::new(),
+            frames: Vec::new(),
             vps: Vec::new(),
             sps: Vec::new(),
             pps: Vec::new(),
@@ -249,6 +248,7 @@ pub fn available(width: usize, height: usize) -> bool {
         qp: 26,
         bitrate: 0,
         frames: None,
+        pacing: Pacing::default(),
         preset: super::h264_encoder::Preset::Balanced,
         fps: 30.0,
         hardware: true,
@@ -260,7 +260,12 @@ pub fn available(width: usize, height: usize) -> bool {
     Session::open(&settings).is_ok()
 }
 
-pub fn support(codec: Codec, width: usize, height: usize) -> Result<()> {
+pub fn support(
+    codec: Codec,
+    (width, height): (usize, usize),
+    depth: u8,
+    hardware: bool,
+) -> Result<()> {
     let (width, height) = encoded_size(width, height);
     let settings = Settings {
         width,
@@ -268,11 +273,12 @@ pub fn support(codec: Codec, width: usize, height: usize) -> Result<()> {
         qp: 26,
         bitrate: 0,
         frames: None,
+        pacing: Pacing::default(),
         preset: super::h264_encoder::Preset::Balanced,
         fps: 30.0,
-        hardware: false,
+        hardware,
         codec,
-        depth: 8,
+        depth,
         signal: UNTAGGED,
         hdr_metadata: HdrMetadata::default(),
     };
@@ -281,7 +287,7 @@ pub fn support(codec: Codec, width: usize, height: usize) -> Result<()> {
 
 unsafe extern "C-unwind" fn delivered(
     sink: *mut c_void,
-    _frame: *mut c_void,
+    frame: *mut c_void,
     status: i32,
     _flags: VTEncodeInfoFlags,
     sample: *mut CMSampleBuffer,
@@ -300,12 +306,12 @@ unsafe extern "C-unwind" fn delivered(
             .get_or_insert_with(|| "the hardware encoder dropped a frame".to_owned());
         return;
     };
-    if let Err(error) = unsafe { collect(sample, &mut sink) } {
+    if let Err(error) = unsafe { collect(sample, frame.addr(), &mut sink) } {
         sink.failure.get_or_insert(error);
     }
 }
 
-unsafe fn collect(sample: &CMSampleBuffer, sink: &mut Sink) -> Result<(), String> {
+unsafe fn collect(sample: &CMSampleBuffer, position: usize, sink: &mut Sink) -> Result<(), String> {
     let block = unsafe { sample.data_buffer() }.ok_or("the hardware encoder returned no data")?;
     let length = unsafe { block.data_length() };
     let mut bytes = vec![0u8; length];
@@ -337,7 +343,7 @@ unsafe fn collect(sample: &CMSampleBuffer, sink: &mut Sink) -> Result<(), String
             sink.pps = unsafe { parameter_set(&description, false, 1, None) }?;
         }
     }
-    sink.frames.push_back(bytes);
+    sink.frames.push((position, bytes));
     Ok(())
 }
 
@@ -396,7 +402,7 @@ impl Session {
         let format = pixel_format(settings)?;
         let sink = Box::new(Mutex::new(Sink::new(codec)));
         let require: &CFType = CFBoolean::new(true);
-        let specification = (codec == Codec::H264).then(|| {
+        let specification = (codec == Codec::H264 || settings.hardware).then(|| {
             CFDictionary::<CFString, CFType>::from_slices(
                 &[unsafe { kVTVideoEncoderSpecification_RequireHardwareAcceleratedVideoEncoder }],
                 &[require],
@@ -450,14 +456,14 @@ impl Session {
     }
 
     fn configure_rate(&self, settings: &Settings, fps: f64) -> Result<()> {
-        let keyint = (fps * GOP_SECONDS).round().clamp(1.0, 600.0) as i32;
+        let keyint = i32::try_from(settings.keyframe_interval())?;
         self.set(
             unsafe { kVTCompressionPropertyKey_RealTime },
             CFBoolean::new(false),
         )?;
         self.set(
             unsafe { kVTCompressionPropertyKey_AllowFrameReordering },
-            CFBoolean::new(false),
+            CFBoolean::new(settings.pacing.reorder),
         )?;
         let profile = if settings.codec == Codec::Hevc && settings.depth > 8 {
             unsafe { kVTProfileLevel_HEVC_Main10_AutoLevel }
@@ -558,6 +564,7 @@ impl Session {
                 self.timescale,
             )
         };
+        let position = ptr::without_provenance_mut(usize::try_from(self.frame)?);
         self.frame += 1;
         let status = unsafe {
             self.compressor.encode_frame(
@@ -565,7 +572,7 @@ impl Session {
                 time,
                 kCMTimeInvalid,
                 None,
-                ptr::null_mut(),
+                position,
                 ptr::null_mut(),
             )
         };
@@ -590,8 +597,8 @@ impl Session {
         }
     }
 
-    fn take(&self) -> Result<Vec<Vec<u8>>> {
-        Ok(self.sink()?.frames.drain(..).collect())
+    fn take(&self) -> Result<Vec<(usize, Vec<u8>)>> {
+        Ok(std::mem::take(&mut self.sink()?.frames))
     }
 }
 
@@ -634,13 +641,13 @@ fn write_nals(codec: Codec, frame: &[u8], out: &mut impl std::io::Write) -> Resu
 }
 
 fn write_frames(
-    frames: Vec<Vec<u8>>,
-    pending: &mut VecDeque<usize>,
+    frames: Vec<(usize, Vec<u8>)>,
+    inputs: &[usize],
     segment: &mut Segment,
     out: &mut impl std::io::Write,
 ) -> Result<()> {
-    for frame in frames {
-        let index = pending.pop_front().ok_or_else(|| {
+    for (position, frame) in frames {
+        let index = *inputs.get(position).ok_or_else(|| {
             anyhow!("internal error: the hardware encoder returned an extra picture")
         })?;
         let (bytes, key) = if segment.codec.is_prores() {
@@ -707,19 +714,20 @@ fn encode<P: Raster>(
         sps: Vec::new(),
         pps: Vec::new(),
     };
-    let mut pending = VecDeque::new();
+    let mut inputs = Vec::new();
     while let Some((index, picture)) = next()? {
         let picture = prepare(picture, (width, height))?;
-        pending.push_back(index);
+        inputs.push(index);
         session.push(&picture)?;
-        write_frames(session.take()?, &mut pending, &mut segment, &mut out)?;
+        write_frames(session.take()?, &inputs, &mut segment, &mut out)?;
     }
     session.complete()?;
-    write_frames(session.take()?, &mut pending, &mut segment, &mut out)?;
-    if !pending.is_empty() {
+    write_frames(session.take()?, &inputs, &mut segment, &mut out)?;
+    if segment.samples.len() != inputs.len() {
         return Err(anyhow!(
-            "internal error: the hardware encoder returned no picture for {} frame(s)",
-            pending.len()
+            "internal error: the hardware encoder returned {} picture(s) for {} frame(s)",
+            segment.samples.len(),
+            inputs.len()
         ));
     }
     let sink = session.sink()?;

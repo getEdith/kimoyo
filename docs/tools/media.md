@@ -1677,8 +1677,11 @@ Over MCP (`run_tool`):
 | `codec` | one of: h264, hevc, prores | no | `h264` | Video codec for mode video: h264 works everywhere; hevc (MP4 or MOV) and prores (MOV) are encoded by Apple's VideoToolbox and work only on macOS |
 | `bit_depth` | one of: 8, 10 | no | `8` | Bits per sample for mode video: 10 writes HEVC Main 10 and needs `codec` hevc, which VideoToolbox encodes on macOS |
 | `prores_profile` | one of: 422-proxy, 422-lt, 422, 422-hq, 4444 | no |  | ProRes flavour with `codec` prores (default 422-hq) |
-| `quality` | one of: best, high, medium, low | no | `high` | Picture quality; higher keeps more detail and makes larger files |
+| `quality` | one of: best, high, medium, low | no |  | Picture quality for h264 or hevc; higher keeps more detail and makes larger files. high when neither `quality` nor `video_bitrate` is given |
+| `video_bitrate` | integer, 100 to 1000000 | no |  | Average video bitrate in kbps for h264 or hevc, instead of `quality`, with no peak limit; simple pictures use less |
+| `keyframe_interval` | integer, 1 to 10000 | no |  | Most frames from one keyframe to the next for h264 or hevc; ten seconds of frames, at most 600, when not given |
 | `speed` | one of: fast, balanced, quality, hardware | no | `balanced` | Encoder effort: fast, balanced, quality (slowest, smallest files), or hardware (the GPU video encoder on macOS: much faster, larger files; other systems use balanced) |
+| `require_hardware` | boolean | no | `false` | Encode h264 or hevc on a hardware encoder whatever the `speed`, and stop with an error when this computer has none for that codec and size |
 | `bitrate` | integer, 32 to 320 | no | `192` | AAC bitrate in kbps for the sound |
 | `audio_codec` | one of: aac, pcm | no | `aac` | Sound in mode video: aac, or pcm for uncompressed 24-bit sound (MOV only) |
 | `sample_rate` | one of: 44100, 48000, 96000 | no | `48000` | Sample rate of the sound in Hz |

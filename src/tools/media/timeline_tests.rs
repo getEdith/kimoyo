@@ -5,6 +5,7 @@ use serde_json::{Map, Value, json};
 use super::super::decode::Source;
 use super::super::h264::Picture;
 use super::super::linear::{self, LinearCanvas};
+use super::super::mp4::Sample;
 use super::super::timeline_sound::envelope;
 use super::super::wide_picture::Image as Frame;
 use super::{
@@ -1311,4 +1312,240 @@ fn resizing_a_10_bit_edge_stays_inside_10_bits() {
         panic!("the picture lost its depth");
     };
     assert!(shaped.y.iter().all(|value| *value <= 1023));
+}
+
+const RATE_FRAMES: usize = 90;
+
+fn moving_grain(dir: &Path) -> Value {
+    let mut state = 7u32;
+    let grain = image::RgbImage::from_fn(320, 180, |x, _| {
+        state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        let level = (state >> 24) as u8 / 2 + (x / 4) as u8;
+        image::Rgb([level, level / 2 + 40, 200 - level / 2])
+    });
+    let path = dir.join("grain.png");
+    grain.save(&path).unwrap();
+    json!({
+        "version": 2,
+        "canvas": { "width": 320, "height": 180, "fps": { "num": 30, "den": 1 }, "frames": RATE_FRAMES },
+        "sources": [{ "id": "grain", "path": path, "kind": "image" }],
+        "clips": [{
+            "source": "grain", "start": 0, "end": RATE_FRAMES,
+            "keyframes": [
+                { "time": 0, "scale": 1.5, "x": -0.2 },
+                { "time": 3, "scale": 2.5, "x": 0.2, "rotation": 20 }
+            ]
+        }]
+    })
+}
+
+fn with_options(plan: &Value, output: &Path, options: &Value) -> Value {
+    let mut args = json!({ "plan": plan, "output": output });
+    for (key, value) in options.as_object().unwrap() {
+        args[key] = value.clone();
+    }
+    args
+}
+
+fn average_rate_encoders() -> Vec<Value> {
+    let mut encoders = vec![json!({ "codec": "h264" })];
+    if cfg!(target_os = "macos") {
+        encoders.push(json!({ "codec": "hevc" }));
+        encoders.push(json!({ "codec": "hevc", "bit_depth": "10" }));
+        if super::super::h264::hardware("hardware", 320, 180) {
+            encoders.push(json!({ "codec": "h264", "speed": "hardware" }));
+        }
+    }
+    encoders
+}
+
+fn video_samples(path: &Path) -> Vec<Sample> {
+    super::super::video::open_movie(path)
+        .unwrap()
+        .tracks
+        .into_iter()
+        .find(|track| track.coded_size.is_some())
+        .unwrap()
+        .samples
+}
+
+fn luma(path: &Path) -> Vec<Vec<u8>> {
+    use super::super::h264::{Clip, Frames};
+    let clip = Clip::open(path).unwrap();
+    let (jobs, _) = clip.segments(0, (320, 180)).unwrap();
+    clip.run(&jobs, 1, &|_, frames: &mut Frames<'_>| {
+        let mut out = Vec::new();
+        while let Some((_, picture)) = frames.next()? {
+            out.push(picture.y);
+        }
+        Ok(out)
+    })
+    .unwrap()
+    .into_iter()
+    .flatten()
+    .collect()
+}
+
+fn distance(left: &[u8], right: &[u8]) -> f64 {
+    left.iter()
+        .zip(right)
+        .map(|(a, b)| f64::from(a.abs_diff(*b)))
+        .sum::<f64>()
+        / left.len() as f64
+}
+
+fn assert_same_order(frames: &[Vec<u8>], expected: &[Vec<u8>], name: &Value) {
+    assert_eq!(frames.len(), expected.len(), "{name}");
+    for at in 1..expected.len() - 1 {
+        let own = distance(&frames[at], &expected[at]);
+        assert!(
+            own < distance(&frames[at], &expected[at - 1])
+                && own < distance(&frames[at], &expected[at + 1]),
+            "{name}: frame {at} is out of order"
+        );
+    }
+}
+
+#[test]
+fn an_average_bitrate_sets_the_size_and_keeps_the_frame_order() {
+    let dir = tempfile::tempdir().unwrap();
+    let plan = moving_grain(dir.path());
+    let plain = dir.path().join("plain.mp4");
+    ok(
+        "timeline-render",
+        with_options(&plan, &plain, &json!({ "quality": "best" })),
+    );
+    let expected = luma(&plain);
+    assert_eq!(expected.len(), RATE_FRAMES);
+    for (index, encoder) in average_rate_encoders().into_iter().enumerate() {
+        let own_rate_control = encoder == json!({ "codec": "h264" });
+        let mut rates = Vec::new();
+        for kbps in [1_000u32, 4_000] {
+            let mut options = encoder.clone();
+            options["video_bitrate"] = json!(kbps);
+            let path = dir.path().join(format!("{index}-{kbps}.mp4"));
+            ok("timeline-render", with_options(&plan, &path, &options));
+            let bytes: u64 = video_samples(&path)
+                .iter()
+                .map(|sample| u64::from(sample.size))
+                .sum();
+            let measured = bytes as f64 * 8.0 * 30.0 / RATE_FRAMES as f64 / 1000.0;
+            let ratio = measured / f64::from(kbps);
+            println!("{options}: {measured} kbps");
+            let lowest = if own_rate_control { 0.85 } else { 0.0 };
+            assert!(
+                (lowest..=1.15).contains(&ratio),
+                "{options}: {measured} kbps"
+            );
+            assert_same_order(&luma(&path), &expected, &options);
+            rates.push(measured);
+        }
+        assert!(rates[1] > rates[0], "{encoder}: {rates:?} kbps");
+    }
+}
+
+#[test]
+fn a_keyframe_interval_bounds_every_group_of_pictures() {
+    let dir = tempfile::tempdir().unwrap();
+    let plan = moving_grain(dir.path());
+    let plain = dir.path().join("plain.mp4");
+    ok(
+        "timeline-render",
+        with_options(&plan, &plain, &json!({ "quality": "best" })),
+    );
+    let expected = luma(&plain);
+    for (index, encoder) in average_rate_encoders().into_iter().enumerate() {
+        for (rate, value) in [("video_bitrate", json!(2_000)), ("quality", json!("high"))] {
+            for interval in [1usize, 15] {
+                let mut options = encoder.clone();
+                options[rate] = value.clone();
+                options["keyframe_interval"] = json!(interval);
+                let path = dir.path().join(format!("{index}-{rate}-{interval}.mp4"));
+                ok("timeline-render", with_options(&plan, &path, &options));
+                let samples = video_samples(&path);
+                assert_eq!(samples.len(), RATE_FRAMES, "{options}");
+                let mut keyframes: Vec<usize> =
+                    (0..samples.len()).filter(|&at| samples[at].sync).collect();
+                assert_eq!(keyframes[0], 0, "{options}");
+                keyframes.push(samples.len());
+                assert!(
+                    keyframes
+                        .windows(2)
+                        .all(|pair| pair[1] - pair[0] <= interval),
+                    "{options}: {keyframes:?}"
+                );
+                assert!(
+                    keyframes.len() - 1 <= 2 * RATE_FRAMES / interval,
+                    "{options}: {keyframes:?}"
+                );
+                assert_same_order(&luma(&path), &expected, &options);
+            }
+        }
+    }
+}
+
+#[test]
+fn encoder_options_are_refused_where_they_cannot_apply() {
+    let plan = json!({
+        "version": 1,
+        "canvas": { "width": 64, "height": 36, "fps": { "num": 30, "den": 1 }, "frames": 30 },
+        "sources": []
+    });
+    let refused = |options: Value| error(with_options(&plan, Path::new("unused.mp4"), &options));
+    assert!(
+        refused(json!({ "quality": "high", "video_bitrate": 4000 }))
+            .contains("either `quality` or `video_bitrate`")
+    );
+    for (name, value) in [
+        ("video_bitrate", json!(4000)),
+        ("keyframe_interval", json!(60)),
+        ("require_hardware", json!(true)),
+    ] {
+        let with = |mut options: Value| {
+            options[name] = value.clone();
+            refused(options)
+        };
+        let message = with(json!({ "codec": "prores" }));
+        assert!(
+            message.contains(&format!("`{name}` needs `codec` h264 or hevc")),
+            "{message}"
+        );
+        for mode in ["frames", "audio", "gif"] {
+            let message = with(json!({ "mode": mode, "frames": ["0"] }));
+            assert!(
+                message.contains(&format!(
+                    "`{name}` applies to mode video, not to mode {mode}"
+                )),
+                "{message}"
+            );
+        }
+    }
+    for (name, value) in [
+        ("video_bitrate", 99),
+        ("video_bitrate", 1_000_001),
+        ("keyframe_interval", 0),
+        ("keyframe_interval", 10_001),
+    ] {
+        assert!(refused(json!({ name: value })).contains(name));
+    }
+}
+
+#[test]
+fn a_required_hardware_encoder_is_used_or_reported_missing() {
+    let dir = tempfile::tempdir().unwrap();
+    let plan = moving_grain(dir.path());
+    for codec in ["h264", "hevc"] {
+        let path = dir.path().join(format!("{codec}.mp4"));
+        let options = json!({ "codec": codec, "require_hardware": true });
+        let outcome = run("timeline-render", with_options(&plan, &path, &options));
+        assert!(outcome.is_err() || cfg!(target_os = "macos"));
+        match outcome {
+            Ok(report) => assert_eq!(report.data["video_encoder"], "hardware"),
+            Err(error) => {
+                let message = format!("{error:#}");
+                assert!(message.contains("`require_hardware`"), "{message}");
+                assert!(!path.exists());
+            }
+        }
+    }
 }

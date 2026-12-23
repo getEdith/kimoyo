@@ -417,6 +417,7 @@ pub(super) fn reencode(
         qp: settings.0,
         bitrate: settings.1,
         frames: None,
+        pacing: h264::Pacing::default(),
         preset: h264::preset(args.str("speed")?),
         fps: clip.fps(),
         hardware: codec == Codec::H264
