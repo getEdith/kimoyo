@@ -89,10 +89,16 @@ fn composed(plan: &Value, frames: &[u64]) -> BTreeMap<u64, WidePicture> {
     let timeline = Plan::parse(plan).unwrap().resolve().unwrap();
     let media = Media::open(&timeline, Some(frames)).unwrap();
     let mut out = BTreeMap::new();
-    render_wide(&timeline, &media, frames, 10, &mut |frame, picture| {
-        out.insert(frame, picture);
-        Ok(())
-    })
+    render_wide(
+        &timeline,
+        &media,
+        frames,
+        (10, Subsampling::Yuv420),
+        &mut |frame, picture| {
+            out.insert(frame, picture);
+            Ok(())
+        },
+    )
     .unwrap();
     out
 }

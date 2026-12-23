@@ -10,7 +10,7 @@ use super::parity_support::{goldens, rendered};
 use super::text_parity_tests::{
     FROZEN_COMBOS, ZOOMED, annotations, same_text_rendering_as_goldens, shown, with, zoomed_plan,
 };
-use super::timeline::{Composite, Media, Plan, composite};
+use super::timeline::{Composite, Media, Plan, Surface, composite};
 
 const LENGTH: u64 = 90;
 const CANVAS: (f64, f64) = (640.0, 360.0);
@@ -232,13 +232,20 @@ fn drawn(plan: &Value, frame: u64) -> LinearCanvas {
     let timeline = Plan::parse(plan).and_then(Plan::resolve).unwrap();
     let media = Media::open(&timeline, Some(&[frame])).unwrap();
     let mut canvas = None;
-    composite(&timeline, &media, &[frame], false, true, &mut |_, made| {
-        canvas = Some(match made {
-            Composite::Linear(made) => made,
-            Composite::Picture(made) => LinearCanvas::from_picture(&made, Output::Rec709),
-        });
-        Ok(())
-    })
+    composite(
+        &timeline,
+        &media,
+        &[frame],
+        false,
+        Surface::Rgb,
+        &mut |_, made| {
+            canvas = Some(match made {
+                Composite::Linear(made) => made,
+                Composite::Picture(made) => LinearCanvas::from_picture(&made, Output::Rec709),
+            });
+            Ok(())
+        },
+    )
     .unwrap();
     canvas.unwrap()
 }

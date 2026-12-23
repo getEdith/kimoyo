@@ -9,8 +9,8 @@ use super::super::mp4::Sample;
 use super::super::timeline_sound::envelope;
 use super::super::wide_picture::Image as Frame;
 use super::{
-    Drawn, Layer, Placement, Plan, Rect, Scaling, Sound, chunks, overlap, paint, place, prepared,
-    reduced, shifted,
+    Drawn, Layer, Placement, Plan, Rect, Scaling, Sound, Surface, chunks, overlap, paint, place,
+    prepared, reduced, shifted,
 };
 use crate::output::Output;
 use crate::spec::validate;
@@ -256,7 +256,9 @@ fn a_smaller_output_size_shrinks_a_clip_from_its_half_size_copy() {
     };
     let drawn = |timeline: &super::Timeline| {
         let picture = Frame::Eight(flat.clone());
-        prepared(picture, &timeline.layers[0], false).unwrap().2
+        prepared(picture, &timeline.layers[0], false, false, Surface::Eight)
+            .unwrap()
+            .2
     };
     assert!(matches!(drawn(&timeline), Drawn::Placed));
     assert!(matches!(drawn(&timeline.resized((64, 36))), Drawn::Framed));

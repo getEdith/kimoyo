@@ -11,7 +11,7 @@ use std::thread::Scope;
 use anyhow::{Context, Result, anyhow};
 use fast_image_resize::images::{Image, ImageRef};
 use fast_image_resize::{FilterType, PixelType, ResizeAlg, ResizeOptions, Resizer};
-use image::{Rgb, RgbImage};
+use image::{ImageBuffer, Rgb, RgbImage};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -30,7 +30,7 @@ use super::linear::{
     Region, code_value, srgb_to_linear, ycbcr_at,
 };
 use super::mp4::{self, Layout, Node, OutTrack, Sample};
-use super::out_codec::{Codec as VideoCodec, PRORES_PROFILE};
+use super::out_codec::{Codec as VideoCodec, PRORES_PROFILE, ProRes};
 use super::reencode::{SPEED, qp_of};
 use super::soundtrack::planes;
 use super::timeline_gif;
@@ -59,6 +59,7 @@ const PRORES_SESSIONS: usize = 2;
 const DEFAULT_QUALITY: &str = "high";
 const AVERAGE_LOWEST_QP: u8 = 1;
 const SHAPE_SLACK: f64 = 2.0;
+const WORKING_DEPTH: u8 = 12;
 
 pub fn tools() -> Vec<Tool> {
     vec![
@@ -73,7 +74,7 @@ pub fn tools() -> Vec<Tool> {
                 int("start_frame", "First timeline frame to render (mode video or audio)", 0, FRAMES_MAX as i64).optional(),
                 int("end_frame", "Timeline frame to stop before (mode video or audio)", 1, FRAMES_MAX as i64).optional(),
                 choice("codec", "Video codec for mode video: h264 works everywhere; hevc (MP4 or MOV) and prores (MOV) are encoded by Apple's VideoToolbox and work only on macOS", &["h264", "hevc", "prores"]).default("h264"),
-                choice("bit_depth", "Bits per sample for mode video: 10 writes HEVC Main 10 and needs `codec` hevc, which VideoToolbox encodes on macOS", &["8", "10"]).default("8"),
+                choice("bit_depth", "Bits per sample for mode video: auto writes ProRes at the depth of its format, 10 bits for the 422 profiles and 12 for 4444, and everything else at 8; 10 writes HEVC Main 10 or 10-bit ProRes and 12 writes ProRes 4444, which VideoToolbox encodes on macOS; 8 always writes 8 bits", &["auto", "8", "10", "12"]).default("auto"),
                 PRORES_PROFILE,
                 choice("quality", "Picture quality for h264 or hevc; higher keeps more detail and makes larger files. high when neither `quality` nor `video_bitrate` is given", &["best", "high", "medium", "low"]).optional(),
                 int("video_bitrate", "Average video bitrate in kbps for h264 or hevc, instead of `quality`, with no peak limit; simple pictures use less", 100, 1_000_000).optional(),
@@ -87,6 +88,7 @@ pub fn tools() -> Vec<Tool> {
                 int("gif_fps", "Pictures per second for mode gif; picture i shows the timeline at i / gif_fps seconds", 1, 120).default("15"),
                 int("max_width", "Shrink a wider canvas to this width for mode gif, keeping its shape; 0 keeps the canvas size", 0, 8192).default("0"),
                 flag("play_once", "Mode gif plays once instead of looping forever"),
+                choice("output_color", "Colour space of the picture for every mode but audio: canvas keeps the plan's `canvas.color`; rec709 and display-p3 convert the picture to that space and tag it accordingly whatever the plan says", &["canvas", "rec709", "display-p3"]).default("canvas"),
                 int("output_width", "Width in pixels to compose mode video at, even and at most the canvas width: layers, text and effects are drawn at this size rather than scaled afterwards. Without `output_height` the height keeps the canvas shape", SIDE_MIN as i64, SIDE_MAX as i64).optional(),
                 int("output_height", "Height in pixels to compose mode video at, even and at most the canvas height. Without `output_width` the width keeps the canvas shape", SIDE_MIN as i64, SIDE_MAX as i64).optional(),
                 out("Output video (.mp4 or .mov), sound (.wav, .aiff or .m4a), GIF (.gif) or, for frames, a folder"),
@@ -161,6 +163,13 @@ pub(super) enum ColorSpace {
 }
 
 impl ColorSpace {
+    const fn name(self) -> &'static str {
+        match self {
+            Self::Rec709 => "rec709",
+            Self::DisplayP3 => "display-p3",
+        }
+    }
+
     const fn pictures(self) -> PictureSpace {
         match self {
             Self::Rec709 => PictureSpace::Srgb,
@@ -962,6 +971,19 @@ pub(super) fn to_rgb(picture: &Picture) -> Result<RgbImage> {
         .ok_or_else(|| anyhow!("internal error: the frame has the wrong size"))
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Surface {
+    Eight,
+    Rgb,
+    Wide(Subsampling),
+}
+
+impl Surface {
+    const fn deep(self) -> bool {
+        matches!(self, Self::Wide(Subsampling::Yuv422 | Subsampling::Yuv444))
+    }
+}
+
 pub(super) enum Composite {
     Picture(Picture),
     Linear(LinearCanvas),
@@ -975,10 +997,12 @@ impl Composite {
         }
     }
 
-    fn into_wide(self, depth: u8) -> Result<WidePicture> {
+    fn into_wide(self, depth: u8, subsampling: Subsampling) -> Result<WidePicture> {
         match self {
-            Self::Picture(picture) => Ok(WidePicture::from_8bit(picture, depth)),
-            Self::Linear(canvas) => canvas.to_wide_picture(depth),
+            Self::Picture(picture) => {
+                Ok(WidePicture::from_8bit(picture, depth).resampled(subsampling))
+            }
+            Self::Linear(canvas) => canvas.to_wide_picture(depth, subsampling),
         }
     }
 
@@ -1158,13 +1182,13 @@ fn hdr_report(media: &Media, output: &mut Output) {
 }
 
 #[cfg(target_os = "macos")]
-fn display_p3_report(timeline: &Timeline, output: &mut Output) {
+fn display_p3_report(timeline: &Timeline, surface: Surface, output: &mut Output) {
     if timeline.color != ColorSpace::DisplayP3 {
         return;
     }
-    let unavailable = super::vt_transfer::unavailable();
+    let unavailable = super::vt_transfer::unavailable().filter(|_| !surface.deep());
     if let Some(object) = output.data.as_object_mut() {
-        let path = if unavailable.is_some() {
+        let path = if surface.deep() || unavailable.is_some() {
             "portable"
         } else {
             "videotoolbox"
@@ -1182,7 +1206,7 @@ fn display_p3_report(timeline: &Timeline, output: &mut Output) {
 }
 
 #[cfg(not(target_os = "macos"))]
-fn display_p3_report(timeline: &Timeline, output: &mut Output) {
+fn display_p3_report(timeline: &Timeline, _surface: Surface, output: &mut Output) {
     if timeline.color != ColorSpace::DisplayP3 {
         return;
     }
@@ -1326,7 +1350,13 @@ struct Ready {
     reductions: Rc<Reductions>,
 }
 
-fn prepared(picture: Frame, layer: &Layer, zoomed: bool) -> Result<(Frame, (i64, i64), Drawn)> {
+fn prepared(
+    picture: Frame,
+    layer: &Layer,
+    zoomed: bool,
+    hdr: bool,
+    surface: Surface,
+) -> Result<(Frame, (i64, i64), Drawn)> {
     if layer.effects.is_some() {
         return Ok((picture, (0, 0), Drawn::Placed));
     }
@@ -1335,7 +1365,7 @@ fn prepared(picture: Frame, layer: &Layer, zoomed: bool) -> Result<(Frame, (i64,
     let framing = zoom::Framing::new(size, zoom::bounds(layer.rect), layer.fit);
     let whole = placement.crop == (0, 0, size.0, size.1);
     let shrinks = cursor_layer::sprite_level(framing.scale.0.min(framing.scale.1)) > 0;
-    if whole && (shrinks || matches!(picture, Frame::Wide(_))) {
+    if whole && (shrinks || (hdr && matches!(picture, Frame::Wide(_)))) {
         return Ok((picture, placement.at, Drawn::Framed));
     }
     if shrinks {
@@ -1349,6 +1379,11 @@ fn prepared(picture: Frame, layer: &Layer, zoomed: bool) -> Result<(Frame, (i64,
         Drawn::Zoomable(picture.clone())
     } else {
         Drawn::Placed
+    };
+    let picture = if surface.deep() && placement.scaled != size {
+        deepened(picture)
+    } else {
+        picture
     };
     Ok((shaped_decoded(picture, placement)?, placement.at, drawn))
 }
@@ -1379,6 +1414,7 @@ impl Reel {
         clip: &'scope Clip,
         space: Space,
         wanted: &[usize],
+        surface: Surface,
     ) -> Result<Self> {
         let jobs = clip.sparse_jobs(wanted)?;
         let threads = linear::default_threads();
@@ -1386,6 +1422,10 @@ impl Reel {
         scope.spawn(move || {
             let outcome = if is_hdr(clip.signal.transfer) {
                 sdr_frames(clip, &jobs, &tx)
+            } else if surface.deep()
+                && (clip.source_colors.is_some() || clip.bit_depth() > 8 || clip.color.full())
+            {
+                deep_frames(clip, threads, &jobs, &tx)
             } else {
                 clip.run(&jobs, 1, &|_, frames: &mut Frames<'_>| {
                     while let Some((index, picture)) = frames.next()? {
@@ -1457,6 +1497,31 @@ fn sdr_frames(clip: &Clip, jobs: &[h264::Job], tx: &PictureSender) -> Result<()>
     .map(drop)
 }
 
+fn deep_frames(clip: &Clip, threads: usize, jobs: &[h264::Job], tx: &PictureSender) -> Result<()> {
+    clip.run_full_depth(jobs, 1, &|_, frames: &mut Frames<'_, Frame>| {
+        while let Some((index, image)) = frames.next()? {
+            let picture = match (clip.source_colors, deepened(image)) {
+                (Some(colors), Frame::Wide(wide)) => {
+                    Frame::Wide(colors.wide_in(threads, &wide, WORKING_DEPTH)?)
+                }
+                (_, picture) => picture.limited(clip.color),
+            };
+            if tx.send(Ok((index, picture))).is_err() {
+                break;
+            }
+        }
+        Ok(())
+    })
+    .map(drop)
+}
+
+fn deepened(image: Frame) -> Frame {
+    match image {
+        Frame::Eight(picture) => Frame::Wide(WidePicture::from_8bit(picture, WORKING_DEPTH)),
+        wide @ Frame::Wide(_) => wide,
+    }
+}
+
 fn sample_of(layer: &Layer, clip: &Clip, frame: u64, rate: (u32, u32)) -> usize {
     clip.frame_at(clip.first_pts() + layer.source_time(frame, rate))
 }
@@ -1471,15 +1536,32 @@ fn wanted(layer: &Layer, clip: &Clip, frames: &[u64], rate: (u32, u32)) -> Vec<u
     list
 }
 
-fn still(path: &Path, color: ColorSpace) -> Result<Picture> {
+fn still(path: &Path, color: ColorSpace, surface: Surface) -> Result<Frame> {
     let space = match color {
         ColorSpace::Rec709 => PictureSpace::Video,
         ColorSpace::DisplayP3 => PictureSpace::DisplayP3,
     };
     let image = crate::tools::image::load_in(path, space)
-        .with_context(|| format!("cannot read the picture {}", path.display()))?
-        .to_rgb8();
-    Ok(planes(&image))
+        .with_context(|| format!("cannot read the picture {}", path.display()))?;
+    if surface.deep() {
+        return deep_still(&image.to_rgb16()).map(Frame::Wide);
+    }
+    Ok(Frame::Eight(planes(&image.to_rgb8())))
+}
+
+fn deep_still(image: &ImageBuffer<Rgb<u16>, Vec<u16>>) -> Result<WidePicture> {
+    let unit = f32::from(1u16 << (WORKING_DEPTH - 8));
+    let code = |value: f32| (value * unit).round() as u16;
+    let mut planes = [(); 3].map(|()| Vec::with_capacity(image.pixels().len()));
+    for Rgb(pixel) in image.pixels() {
+        let [red, green, blue] = pixel.map(|channel| f32::from(channel) / f32::from(u16::MAX));
+        let luma = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+        planes[0].push(code(16.0 + 219.0 * luma));
+        planes[1].push(code(128.0 + 224.0 * (blue - luma) / 1.8556));
+        planes[2].push(code(128.0 + 224.0 * (red - luma) / 1.5748));
+    }
+    let size = (image.width() as usize, image.height() as usize);
+    WidePicture::new(size, WORKING_DEPTH, Subsampling::Yuv444, planes)
 }
 
 pub(super) struct Media {
@@ -1823,21 +1905,32 @@ pub(super) fn render_frames(
     frames: &[u64],
     sink: &mut dyn FnMut(u64, Picture) -> Result<()>,
 ) -> Result<()> {
-    composite(timeline, media, frames, false, false, &mut |frame, made| {
-        sink(frame, made.into_picture())
-    })
+    composite(
+        timeline,
+        media,
+        frames,
+        false,
+        Surface::Eight,
+        &mut |frame, made| sink(frame, made.into_picture()),
+    )
 }
 
 pub(super) fn render_wide(
     timeline: &Timeline,
     media: &Media,
     frames: &[u64],
-    depth: u8,
+    (depth, subsampling): (u8, Subsampling),
     sink: &mut dyn FnMut(u64, WidePicture) -> Result<()>,
 ) -> Result<()> {
-    composite(timeline, media, frames, false, true, &mut |frame, made| {
-        sink(frame, made.into_wide(depth)?)
-    })
+    let surface = Surface::Wide(subsampling);
+    composite(
+        timeline,
+        media,
+        frames,
+        false,
+        surface,
+        &mut |frame, made| sink(frame, made.into_wide(depth, subsampling)?),
+    )
 }
 
 pub(super) fn render_images(
@@ -1846,9 +1939,14 @@ pub(super) fn render_images(
     frames: &[u64],
     sink: &mut dyn FnMut(u64, RgbImage) -> Result<()>,
 ) -> Result<()> {
-    composite(timeline, media, frames, false, true, &mut |frame, made| {
-        sink(frame, made.to_rgb()?)
-    })
+    composite(
+        timeline,
+        media,
+        frames,
+        false,
+        Surface::Rgb,
+        &mut |frame, made| sink(frame, made.to_rgb()?),
+    )
 }
 
 pub(super) fn render_snapped(
@@ -1862,7 +1960,7 @@ pub(super) fn render_snapped(
         media,
         &[frame],
         true,
-        false,
+        Surface::Eight,
         &mut |frame, made| sink(frame, made.into_picture()),
     )
 }
@@ -1872,7 +1970,7 @@ pub(super) fn composite(
     media: &Media,
     frames: &[u64],
     snap: bool,
-    rgb: bool,
+    surface: Surface,
     sink: &mut dyn FnMut(u64, Composite) -> Result<()>,
 ) -> Result<()> {
     let clips = &media.clips;
@@ -1916,7 +2014,8 @@ pub(super) fn composite(
                                 .into_iter()
                                 .map(fetch)
                                 .collect::<Result<Vec<_>>>()?;
-                            reels[index] = Some(Reel::start(scope, clip, space, &list)?);
+                            let reel = Reel::start(scope, clip, space, &list, surface)?;
+                            reels[index] = Some(reel);
                         }
                         fetch(sample_of(layer, clip, frame, timeline.rate))?
                     }
@@ -1933,6 +2032,8 @@ pub(super) fn composite(
                             {
                                 if clip.source_colors.is_some() {
                                     (Frame::Eight(picture), true)
+                                } else if surface.deep() {
+                                    (Frame::Eight(picture), false)
                                 } else {
                                     let (picture, converted) = in_display_p3(picture)?;
                                     (Frame::Eight(picture), converted)
@@ -1941,15 +2042,17 @@ pub(super) fn composite(
                             picture => (picture, false),
                         },
                         _ => (
-                            Frame::Eight(still(
+                            still(
                                 &timeline.sources[layer.source].path,
                                 timeline.color,
-                            )?),
+                                surface,
+                            )?,
                             timeline.color == ColorSpace::DisplayP3,
                         ),
                     };
                     let zoomed = !timeline.zooms.is_empty();
-                    let (picture, at, drawn) = prepared(picture, layer, zoomed)?;
+                    let (picture, at, drawn) =
+                        prepared(picture, layer, zoomed, hdr[index], surface)?;
                     ready[index] = Some(Ready {
                         sample: key,
                         picture,
@@ -2022,6 +2125,7 @@ pub(super) fn composite(
             let translucent = if backdrop.is_some()
                 || view_of(&overlays, time).is_some()
                 || timeline.color == ColorSpace::DisplayP3
+                || surface.deep()
             {
                 Some(0)
             } else {
@@ -2036,9 +2140,9 @@ pub(super) fn composite(
                     .or_else(|| (!overlays.is_empty()).then_some(layers.len()))
             };
             let made = match translucent {
-                Some(_) if rgb || backdrop.is_some() => Composite::Linear(linear_composite(
-                    timeline, backdrop, &layers, &overlays, time,
-                )?),
+                Some(_) if surface != Surface::Eight || backdrop.is_some() => Composite::Linear(
+                    linear_composite(timeline, backdrop, &layers, &overlays, time)?,
+                ),
                 Some(first) => Composite::Picture(blend_region(
                     &background,
                     &layers,
@@ -2181,8 +2285,16 @@ fn output_size(args: &Args, canvas: (usize, usize)) -> Result<(usize, usize)> {
 }
 
 fn timeline_render(args: &Args) -> Result<Output> {
-    let timeline = Plan::read(args.str("plan")?)?.resolve()?;
+    let mut timeline = Plan::read(args.str("plan")?)?.resolve()?;
     let mode = args.str("mode")?;
+    match args.str("output_color")? {
+        "canvas" => {}
+        _ if mode == "audio" => {
+            return Err(invalid("`output_color` does not apply to mode audio"));
+        }
+        "display-p3" => timeline.color = ColorSpace::DisplayP3,
+        _ => timeline.color = ColorSpace::Rec709,
+    }
     if mode != "video"
         && let Some(name) = encoder_option(args)
     {
@@ -2296,7 +2408,7 @@ fn encode_parallel(
                             timeline,
                             media,
                             piece,
-                            settings.depth,
+                            (settings.depth, settings.codec.subsampling()),
                             &mut |frame, picture| send(frame, Frame::Wide(picture)),
                         )
                     } else {
@@ -2324,10 +2436,8 @@ fn encode_parallel(
                 h264::encode_wide(
                     &mut || {
                         Ok(next()?.map(|(index, picture)| {
-                            (
-                                index,
-                                picture.into_wide(settings.depth, Subsampling::Yuv420),
-                            )
+                            let subsampling = settings.codec.subsampling();
+                            (index, picture.into_wide(settings.depth, subsampling))
                         }))
                     },
                     settings,
@@ -2501,6 +2611,23 @@ fn write_segments(
     Ok(media as f64 / f64::from(timescale))
 }
 
+fn sample_depth(asked: &str, codec: VideoCodec) -> Result<u8> {
+    let full = codec == VideoCodec::ProRes(ProRes::Full);
+    match asked {
+        "12" if !full => Err(invalid(
+            "`bit_depth` 12 needs `codec` prores with `prores_profile` 4444",
+        )),
+        "10" if codec == VideoCodec::H264 => Err(invalid(
+            "`bit_depth` 10 needs `codec` hevc, which writes HEVC Main 10, or prores; H.264 is written at 8 bits",
+        )),
+        "8" => Ok(8),
+        "10" => Ok(10),
+        _ if full => Ok(12),
+        _ if codec.is_prores() => Ok(10),
+        _ => Ok(8),
+    }
+}
+
 fn render_video(args: &Args, timeline: &Timeline) -> Result<Output> {
     check_output_ext(args, &["mp4", "mov"])?;
     let codec = VideoCodec::from_args(args)?;
@@ -2531,21 +2658,13 @@ fn render_video(args: &Args, timeline: &Timeline) -> Result<Output> {
     if args.str("audio_codec")? == "pcm" && ext != "mov" {
         return Err(invalid("`audio_codec` pcm needs a .mov output"));
     }
-    let depth: u8 = if args.str("bit_depth")? == "10" {
-        10
-    } else {
-        8
-    };
-    if depth == 10 && codec != VideoCodec::Hevc {
-        return Err(invalid(
-            "`bit_depth` 10 needs `codec` hevc, which writes HEVC Main 10",
-        ));
-    }
     let required = args.bool("require_hardware");
+    if !required {
+        codec.require(timeline.width, timeline.height)?;
+    }
+    let depth = sample_depth(args.str("bit_depth")?, codec)?;
     if required {
         codec.require_hardware((timeline.width, timeline.height), depth)?;
-    } else {
-        codec.require(timeline.width, timeline.height)?;
     }
     let mov = ext == "mov";
     let (first, last) = range(args, timeline.length)?;
@@ -2619,6 +2738,7 @@ fn render_video(args: &Args, timeline: &Timeline) -> Result<Output> {
             "duration": seconds(length),
             "video_codec": codec.name(depth),
             "bit_depth": depth,
+            "color": timeline.color.name(),
             "video_encoder": if settings.hardware { "hardware" } else if codec == VideoCodec::H264 { "software" } else { "videotoolbox" },
             "segments": segments.len(),
             "container": ext,
@@ -2627,7 +2747,12 @@ fn render_video(args: &Args, timeline: &Timeline) -> Result<Output> {
             "sha256": digest,
         }),
     );
-    display_p3_report(timeline, &mut output);
+    let surface = if depth > 8 {
+        Surface::Wide(codec.subsampling())
+    } else {
+        Surface::Eight
+    };
+    display_p3_report(timeline, surface, &mut output);
     hdr_report(&media, &mut output);
     Ok(output)
 }
@@ -2731,7 +2856,7 @@ fn render_stills(args: &Args, timeline: &Timeline) -> Result<Output> {
             "frames": frames,
         }),
     );
-    display_p3_report(timeline, &mut output);
+    display_p3_report(timeline, Surface::Rgb, &mut output);
     hdr_report(&media, &mut output);
     Ok(output)
 }
