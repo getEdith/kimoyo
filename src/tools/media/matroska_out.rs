@@ -299,16 +299,7 @@ pub(super) fn convert(args: &Args, clip: &Clip, format: &str) -> Result<(PathBuf
     let quality = args.str("quality")?;
     let speed = args.str("speed")?;
     let fps = clip.fps();
-    let cap = h264::workers_cap();
-    let parts = match codec {
-        VideoCodec::H264 => cap,
-        VideoCodec::Av1 => {
-            let span = fps.round().max(1.0) as usize;
-            cap.min(clip.order.len() / span).max(1)
-        }
-    };
-    let threads = crate::cpu::threads();
-    let tiles = (2 * threads / parts).clamp(1, 16);
+    let parts = h264::segment_count(clip.order.len(), fps);
     let jobs = clip.range_jobs(&clip.order, parts, true)?;
     let workers = clip.workers(jobs.len(), (width, height));
     let files = Parts::new(&target, jobs.len());
@@ -335,8 +326,8 @@ pub(super) fn convert(args: &Args, clip: &Clip, format: &str) -> Result<(PathBuf
         speed: av1_encoder::speed(speed),
         fps,
         signal: clip.signal,
-        tiles,
-        threads: (threads / workers).max(1),
+        tiles: av1_encoder::tiles(width, height),
+        threads: (crate::cpu::threads() / workers).max(1),
     };
     let segments = clip.run(&jobs, workers, &|index, frames: &mut Frames<'_>| {
         let part = files.path(index)?;
