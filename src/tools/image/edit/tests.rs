@@ -9,6 +9,7 @@ use crate::output::Output;
 use crate::registry;
 use crate::spec::{Invalid, validate};
 use crate::tools::fonts;
+use crate::tools::image::profile_tests;
 
 fn run(name: &str, args: Value) -> anyhow::Result<Output> {
     let found = registry::find(name).unwrap();
@@ -471,4 +472,85 @@ fn image_edit_keeps_animations() {
     let still = dir.path().join("still.jpg");
     let output = run("image-edit", json!({"input": input.display().to_string(), "plan": "{\"version\":1}", "output": still.display().to_string()})).unwrap();
     assert!(output.data.get("warnings").is_some());
+}
+
+const STUDIO_OVERSHOOT: [(u32, i32); 2] = [(80, 8), (450, 33)];
+const OVERSHOOT_MARGIN: i32 = 2;
+
+#[test]
+fn scaled_edges_overshoot_no_more_than_studio() {
+    const DARK: u8 = 64;
+    const LIGHT: u8 = 192;
+    let picture = RgbaImage::from_fn(1200, 800, |x, y| {
+        let inside = (300..900).contains(&x) && (200..600).contains(&y);
+        let level = if inside { LIGHT } else { DARK };
+        Rgba([level, level, level, 255])
+    });
+    for (longest, studio) in STUDIO_OVERSHOOT {
+        let scaled = geometry::fitted(picture.clone(), longest).unwrap();
+        assert_eq!(scaled.dimensions(), (longest, longest * 2 / 3));
+        let levels = || scaled.pixels().map(|pixel| i32::from(pixel.0[0]));
+        let above = levels().max().unwrap() - i32::from(LIGHT);
+        let below = i32::from(DARK) - levels().min().unwrap();
+        let most = studio + OVERSHOOT_MARGIN;
+        assert!(
+            above <= most && below <= most,
+            "{longest} px: {above} above and {below} below the picture's levels, Studio reaches {studio}"
+        );
+        assert_eq!(scaled.get_pixel(0, 0), picture.get_pixel(0, 0));
+        assert_eq!(
+            scaled.get_pixel(longest / 2, longest / 3),
+            picture.get_pixel(600, 400)
+        );
+    }
+}
+
+#[test]
+fn image_edit_converts_color_profiles() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("p3.png");
+    std::fs::write(&input, profile_tests::patches("png", true)).unwrap();
+    let layered = json!({"version": 1, "layers": [{"kind": "image", "path": input, "frame": {"x": 0, "y": 0, "width": 1, "height": 1}}]});
+    let blank = save(dir.path(), "blank.png", &flat(640, 400, [0, 0, 0, 255]));
+    for (name, source, plan) in [
+        ("source.png", &input, json!({"version": 1})),
+        ("layer.png", &blank, layered),
+    ] {
+        let target = dir.path().join(name);
+        run(
+            "image-edit",
+            json!({"input": source, "plan": plan.to_string(), "output": target}),
+        )
+        .unwrap();
+        let edited = image::open(&target).unwrap().to_rgb8();
+        let shown = edited.get_pixel(80, 250).0;
+        for (got, want) in shown.into_iter().zip([219u8, 94, 32]) {
+            assert!(
+                got.abs_diff(want) <= 1,
+                "{name}: {shown:?} is not the P3 patch in sRGB"
+            );
+        }
+    }
+}
+
+#[test]
+fn scaling_keeps_the_color_of_see_through_edges() {
+    let color = [100, 60, 180];
+    let picture = RgbaImage::from_fn(700, 500, |x, y| {
+        let shown = (150..550).contains(&x) && (100..400).contains(&y);
+        let [red, green, blue] = color;
+        Rgba([red, green, blue, if shown { 255 } else { 0 }])
+    });
+    let scaled = geometry::fitted(picture, 90).unwrap();
+    let mut soft = 0;
+    for pixel in scaled.pixels().filter(|pixel| pixel.0[3] >= 32) {
+        soft += usize::from(pixel.0[3] < 224);
+        for (got, want) in pixel.0.into_iter().zip(color) {
+            assert!(
+                got.abs_diff(want) <= want / 8 + 2,
+                "{pixel:?} is not the color {color:?}"
+            );
+        }
+    }
+    assert!(soft > 0, "no pixel is partly see-through");
 }
