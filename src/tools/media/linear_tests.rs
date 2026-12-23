@@ -237,6 +237,17 @@ fn sampling_between_texels_rounds_the_weights_to_a_grid_of_256_steps() {
 }
 
 #[test]
+fn sampling_between_texels_rounds_the_value_to_sixteenths_of_a_code() {
+    let mut picture = flat(4, 2, 100, 128, 128);
+    picture.y[1] = 101;
+    picture.y[5] = 101;
+    let luma = |u: f32| ycbcr_through(&picture, u + 0.5, 0.5)[1] * 219.0 + 16.0;
+    for (weight, value) in [(119.0, 100.4375), (137.0, 100.5625), (250.0, 101.0)] {
+        assert!((luma(weight / 256.0) - value).abs() < 1e-3, "{weight}");
+    }
+}
+
+#[test]
 fn painting_through_fades_the_picture_edge_over_one_texel() {
     let picture = flat(4, 4, 235, 128, 128);
     let mut canvas = LinearCanvas::blank(8, 4, Output::Rec709);

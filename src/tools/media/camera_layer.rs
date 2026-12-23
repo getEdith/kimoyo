@@ -1,18 +1,20 @@
+use std::borrow::Cow;
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, sync_channel};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use anyhow::{Context, Result, anyhow};
 use serde::Deserialize;
 use serde_json::Value;
 
 use super::common::invalid;
-use super::cursor_layer::{FloatRect, Scene};
+use super::cursor_layer::{FloatRect, Scene, sprite_level};
 use super::h264::{Clip, Frames, Picture};
 use super::linear::{
     Encoding, FrameTime, Layer, LinearCanvas, Output, Region, Texture, code_value, gaussian_alpha,
 };
+use super::zoom::Lens;
 
 const TICKS_PER_SECOND: f64 = 600.0;
 const PTS_SLACK: f64 = 1e-6;
@@ -20,8 +22,8 @@ const EASE_SECONDS: f64 = 0.25;
 const RADIUS_PERCENT: f64 = 12.0;
 const RADIUS_MAX: f64 = 50.0;
 const SHADOW_MAX: f64 = 100.0;
-const BLUR_PER_WIDTH: f64 = 70.0;
-const DROP_PER_HEIGHT: f64 = 100.0;
+pub(super) const BLUR_PER_WIDTH: f64 = 70.0;
+pub(super) const DROP_PER_HEIGHT: f64 = 100.0;
 const CHUNK: usize = 120;
 const AHEAD: usize = 2;
 
@@ -61,6 +63,22 @@ struct FeedSpec {
     #[serde(default)]
     offset: f64,
     rect: Option<RectSpec>,
+    shrink_on_zoom: Option<ShrinkSpec>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ShrinkSpec {
+    center: PointSpec,
+    width: f64,
+    margin: f64,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PointSpec {
+    x: f64,
+    y: f64,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize)]
@@ -119,6 +137,7 @@ struct WindowSpec {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Span {
+    pub layer: usize,
     pub start: u64,
     pub end: u64,
     pub from: f64,
@@ -132,12 +151,15 @@ pub(super) struct Timing {
 }
 
 impl Timing {
-    pub(super) fn camera_seconds(&self, frame: u64, (num, den): (u32, u32)) -> Option<f64> {
-        let span = self
-            .spans
+    fn span(&self, frame: u64) -> Option<&Span> {
+        self.spans
             .iter()
             .rev()
-            .find(|span| frame >= span.start && frame < span.end)?;
+            .find(|span| frame >= span.start && frame < span.end)
+    }
+
+    pub(super) fn camera_seconds(&self, frame: u64, (num, den): (u32, u32)) -> Option<f64> {
+        let span = self.span(frame)?;
         let into = (frame - span.start) as f64;
         let source = span.from + into * f64::from(den) / f64::from(num) * span.speed;
         let seconds = source - self.offset;
@@ -231,24 +253,43 @@ pub(super) fn coverage(mask: FloatRect, radius: f64, x: f64, y: f64) -> f32 {
     (0.5 - distance).clamp(0.0, 1.0) as f32
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Shrink {
+    pub center: (f64, f64),
+    pub width: f64,
+    pub margin: f64,
+    pub aspect: f64,
+}
+
+impl Shrink {
+    pub(super) fn rect(&self, (width, height): (f64, f64), zoom: f64) -> FloatRect {
+        let margin = self.margin;
+        let pip_width = (self.width / zoom.sqrt()).min((height - 2.0 * margin) * self.aspect);
+        let pip_height = pip_width / self.aspect;
+        FloatRect {
+            x: margin.max((width - margin - pip_width).min(self.center.0 - pip_width / 2.0)),
+            y: (height - margin - pip_height).min(margin.max(self.center.1 - pip_height / 2.0)),
+            width: pip_width,
+            height: pip_height,
+        }
+    }
+}
+
 #[cfg(test)]
 pub(super) fn studio_rect(
-    (width, height): (f64, f64),
-    (camera_width, camera_height): (f64, f64),
+    canvas: (f64, f64),
+    camera: (f64, f64),
     size_percent: f64,
     (cx, cy): (f64, f64),
     margin_percent: f64,
 ) -> FloatRect {
-    let margin = width.min(height) * margin_percent / 100.0;
-    let pip_width =
-        (width * size_percent / 100.0).min((height - 2.0 * margin) * camera_width / camera_height);
-    let pip_height = pip_width * camera_height / camera_width;
-    FloatRect {
-        x: margin.max((width - margin - pip_width).min(width * cx - pip_width / 2.0)),
-        y: (height - margin - pip_height).min(margin.max(height * cy - pip_height / 2.0)),
-        width: pip_width,
-        height: pip_height,
+    Shrink {
+        center: (canvas.0 * cx, canvas.1 * cy),
+        width: canvas.0 * size_percent / 100.0,
+        margin: canvas.0.min(canvas.1) * margin_percent / 100.0,
+        aspect: camera.0 / camera.1,
     }
+    .rect(canvas, 1.0)
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -330,8 +371,44 @@ pub(super) fn generator_texture(picture: &Picture) -> Result<Texture> {
     Texture::from_rgba8_premultiplied(width, height, &bytes, Encoding::Output)
 }
 
-fn camera_sample(texture: &Texture, output: Output, u: f64, v: f64) -> [f32; 4] {
-    let [red, green, blue, alpha] = texture.sample((u - 0.5) as f32, (v - 0.5) as f32);
+struct Shot<'a> {
+    texture: Cow<'a, Texture>,
+    step: f64,
+    output: Option<Output>,
+}
+
+impl<'a> Shot<'a> {
+    fn new(texture: &'a Texture, output: Output, scale: f64) -> Self {
+        let level = sprite_level(scale);
+        if level == 0 {
+            return Self {
+                texture: Cow::Borrowed(texture),
+                step: 1.0,
+                output: Some(output),
+            };
+        }
+        let mut reduced = texture
+            .halved()
+            .linearized(&|texel| linear_texel(texel, output));
+        for _ in 1..level {
+            reduced = reduced.halved();
+        }
+        Self {
+            texture: Cow::Owned(reduced),
+            step: f64::from(1u32 << level),
+            output: None,
+        }
+    }
+
+    fn at(&self, u: f64, v: f64) -> [f32; 4] {
+        let (u, v) = (u / self.step - 0.5, v / self.step - 0.5);
+        let texel = self.texture.sample(u as f32, v as f32);
+        self.output
+            .map_or(texel, |output| linear_texel(texel, output))
+    }
+}
+
+fn linear_texel([red, green, blue, alpha]: [f32; 4], output: Output) -> [f32; 4] {
     if alpha <= 0.0 {
         return [0.0; 4];
     }
@@ -370,7 +447,7 @@ pub(super) fn paint_pip(
         return;
     }
     let (texture_width, texture_height) = (texture.width as f64, texture.height as f64);
-    let output = canvas.output;
+    let shot = Shot::new(texture, canvas.output, rect.width / texture_width);
     let columns = covered_span(mask.x, mask.width, canvas.width);
     let lines = covered_span(mask.y, mask.height, canvas.height);
     canvas.rows(lines, |row_index, row| {
@@ -386,7 +463,7 @@ pub(super) fn paint_pip(
             if pip.mirror {
                 u = texture_width - u;
             }
-            let over = camera_sample(texture, output, u, v);
+            let over = shot.at(u, v);
             let under = row[column];
             row[column] = std::array::from_fn(|channel| {
                 over[channel] * weight + under[channel] * (1.0 - weight)
@@ -409,7 +486,7 @@ pub(super) fn paint_fullscreen(
     let scale = (width / texture_width).max(height / texture_height);
     let left = (width - texture_width * scale) / 2.0;
     let top = (height - texture_height * scale) / 2.0;
-    let output = canvas.output;
+    let shot = Shot::new(texture, canvas.output, scale);
     let columns = canvas.width;
     canvas.rows(0..canvas.height, |row_index, row| {
         let v = (row_index as f64 + 0.5 - top) / scale;
@@ -418,7 +495,7 @@ pub(super) fn paint_fullscreen(
             if mirror {
                 u = texture_width - u;
             }
-            let over = camera_sample(texture, output, u, v);
+            let over = shot.at(u, v);
             if over[3] <= 0.0 {
                 continue;
             }
@@ -473,10 +550,11 @@ struct Decoding {
 struct Feed {
     timing: Timing,
     pip: Option<Pip>,
+    shrink: Option<Shrink>,
     clip: Arc<Clip>,
     order: Vec<usize>,
     times: Vec<f64>,
-    shadow: OnceLock<Option<ShadowMask>>,
+    shadow: Mutex<Option<(Pip, Arc<ShadowMask>)>>,
     decoding: Mutex<Decoding>,
 }
 
@@ -487,14 +565,19 @@ impl Feed {
             .map(|seconds| shown(&self.times, seconds))
     }
 
-    fn shadow(&self, canvas: (usize, usize)) -> Option<&ShadowMask> {
-        self.shadow
-            .get_or_init(|| {
-                self.pip
-                    .filter(|pip| pip.shadow > 0.0)
-                    .map(|pip| shadow_mask(canvas, &pip))
-            })
-            .as_ref()
+    fn shadow(&self, canvas: (usize, usize), pip: &Pip) -> Option<Arc<ShadowMask>> {
+        if pip.shadow <= 0.0 {
+            return None;
+        }
+        let mut kept = self.shadow.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((drawn, mask)) = &*kept
+            && drawn == pip
+        {
+            return Some(Arc::clone(mask));
+        }
+        let mask = Arc::new(shadow_mask(canvas, pip));
+        *kept = Some((*pip, Arc::clone(&mask)));
+        Some(mask)
     }
 
     fn start(&self, position: usize) -> Result<Reel> {
@@ -572,16 +655,33 @@ struct Camera {
     mirror: bool,
     feeds: Vec<Feed>,
     fullscreen: Vec<Fullscreen>,
+    lens: Option<Arc<Lens>>,
 }
 
 impl Camera {
+    fn pip(&self, feed: &Feed, frame: u64) -> Option<Pip> {
+        let pip = feed.pip?;
+        let Some(shrink) = feed.shrink else {
+            return Some(pip);
+        };
+        let layer = feed.timing.span(frame)?.layer;
+        let zoom = self
+            .lens
+            .as_ref()
+            .map_or(1.0, |lens| lens.state(layer, frame).scale);
+        Some(Pip {
+            rect: shrink.rect((self.width as f64, self.height as f64), zoom),
+            ..pip
+        })
+    }
+
     fn amount(&self, frame: u64) -> f64 {
         fullscreen_amount(&self.fullscreen, frame as f64)
     }
 
     fn pips(&self, frame: u64) -> impl Iterator<Item = (&Feed, Pip, usize)> {
         self.feeds.iter().filter_map(move |feed| {
-            let pip = feed.pip?;
+            let pip = self.pip(feed, frame)?;
             Some((feed, pip, feed.position(frame, self.rate)?))
         })
     }
@@ -611,7 +711,9 @@ impl Layer for PipLayer {
         let canvas = (camera.width, camera.height);
         camera
             .pips(time.frame)
-            .filter_map(|(feed, pip, _)| pip_region(canvas, &pip, feed.shadow(canvas)))
+            .filter_map(|(feed, pip, _)| {
+                pip_region(canvas, &pip, feed.shadow(canvas, &pip).as_deref())
+            })
             .reduce(Region::union)
     }
 
@@ -619,7 +721,7 @@ impl Layer for PipLayer {
         let size = (self.camera.width, self.camera.height);
         for (feed, pip, position) in self.camera.pips(time.frame) {
             let texture = feed.texture(position)?;
-            paint_pip(canvas, &texture, &pip, feed.shadow(size));
+            paint_pip(canvas, &texture, &pip, feed.shadow(size, &pip).as_deref());
         }
         Ok(())
     }
@@ -716,11 +818,38 @@ fn pip_rect(owner: &str, rect: Option<RectSpec>) -> Result<FloatRect> {
     })
 }
 
+fn shrink(owner: &str, spec: ShrinkSpec, rect: FloatRect) -> Result<Shrink> {
+    let ShrinkSpec {
+        center,
+        width,
+        margin,
+    } = spec;
+    if ![center.x, center.y, width, margin].into_iter().all(finite) || width <= 0.0 || margin < 0.0
+    {
+        return Err(invalid(format!(
+            "{owner}: `shrink_on_zoom` needs finite numbers, a `width` above 0 and a `margin` of 0 or more"
+        )));
+    }
+    Ok(Shrink {
+        center: (center.x, center.y),
+        width,
+        margin,
+        aspect: rect.width / rect.height,
+    })
+}
+
+struct CheckedFeed {
+    owner: String,
+    path: PathBuf,
+    pip: Option<Pip>,
+    shrink: Option<Shrink>,
+}
+
 struct Checked {
     spec: CameraSpec,
     fullscreen: Vec<Fullscreen>,
     pip_shown: bool,
-    feeds: Vec<(String, PathBuf, Option<Pip>)>,
+    feeds: Vec<CheckedFeed>,
 }
 
 fn checked(plan_camera: &Value, videos: &[(String, PathBuf)], rate: (u32, u32)) -> Result<Checked> {
@@ -786,7 +915,16 @@ fn checked(plan_camera: &Value, videos: &[(String, PathBuf)], rate: (u32, u32)) 
         } else {
             None
         };
-        checked.push((owner, path, pip));
+        let shrink = match (feed.shrink_on_zoom, pip) {
+            (Some(spec), Some(pip)) => Some(shrink(&owner, spec, pip.rect)?),
+            _ => None,
+        };
+        checked.push(CheckedFeed {
+            owner,
+            path,
+            pip,
+            shrink,
+        });
     }
     Ok(Checked {
         spec,
@@ -800,9 +938,19 @@ pub fn scale_rects(plan_camera: &mut Value, scale: f64) {
     let Some(feeds) = plan_camera.get_mut("feeds").and_then(Value::as_array_mut) else {
         return;
     };
-    for rect in feeds.iter_mut().filter_map(|feed| feed.get_mut("rect")) {
-        for key in ["x", "y", "width", "height"] {
-            if let Some(field) = rect.get_mut(key)
+    let fields = [
+        "/rect/x",
+        "/rect/y",
+        "/rect/width",
+        "/rect/height",
+        "/shrink_on_zoom/center/x",
+        "/shrink_on_zoom/center/y",
+        "/shrink_on_zoom/width",
+        "/shrink_on_zoom/margin",
+    ];
+    for feed in feeds {
+        for path in fields {
+            if let Some(field) = feed.pointer_mut(path)
                 && let Some(number) = field.as_f64()
             {
                 *field = Value::from(number * scale);
@@ -815,7 +963,11 @@ pub fn check(plan_camera: &Value, videos: &[(String, PathBuf)], rate: (u32, u32)
     checked(plan_camera, videos, rate).map(drop)
 }
 
-pub fn layers(plan_camera: &Value, scene: &Scene) -> Result<Vec<Box<dyn Layer>>> {
+pub(super) fn layers(
+    plan_camera: &Value,
+    scene: &Scene,
+    lens: Option<Arc<Lens>>,
+) -> Result<Vec<Box<dyn Layer>>> {
     let Checked {
         spec,
         fullscreen,
@@ -826,7 +978,20 @@ pub fn layers(plan_camera: &Value, scene: &Scene) -> Result<Vec<Box<dyn Layer>>>
         return Ok(Vec::new());
     }
     let mut feeds = Vec::with_capacity(checked.len());
-    for ((owner, path, pip), feed) in checked.into_iter().zip(&spec.feeds) {
+    for (checked, feed) in checked.into_iter().zip(&spec.feeds) {
+        let CheckedFeed {
+            owner,
+            path,
+            pip,
+            shrink,
+        } = checked;
+        if let Some(shrink) = shrink
+            && 2.0 * shrink.margin >= scene.width.min(scene.height) as f64
+        {
+            return Err(invalid(format!(
+                "{owner}: `shrink_on_zoom.margin` leaves no room on the canvas"
+            )));
+        }
         let clip = Clip::open(&path).map_err(|error| {
             invalid(format!(
                 "{owner}: cannot read the camera video {}: {error:#}",
@@ -850,6 +1015,7 @@ pub fn layers(plan_camera: &Value, scene: &Scene) -> Result<Vec<Box<dyn Layer>>>
             .iter()
             .filter(|clip| clip.source == feed.follows)
             .map(|clip| Span {
+                layer: clip.layer,
                 start: clip.start,
                 end: clip.end,
                 from: clip.from,
@@ -862,10 +1028,11 @@ pub fn layers(plan_camera: &Value, scene: &Scene) -> Result<Vec<Box<dyn Layer>>>
                 offset: feed.offset,
             },
             pip,
+            shrink,
             order: clip.order.clone(),
             times,
             clip: Arc::new(clip),
-            shadow: OnceLock::new(),
+            shadow: Mutex::new(None),
             decoding: Mutex::new(Decoding::default()),
         });
     }
@@ -876,6 +1043,7 @@ pub fn layers(plan_camera: &Value, scene: &Scene) -> Result<Vec<Box<dyn Layer>>>
         mirror: spec.mirror,
         feeds,
         fullscreen,
+        lens,
     });
     let mut out: Vec<Box<dyn Layer>> = Vec::with_capacity(2);
     if pip_shown {

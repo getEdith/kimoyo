@@ -218,15 +218,15 @@ so the frames exactly at either end are untouched. Its intensity is
 `1 - |t - cut| / (duration / 2)`, 1 on the cut, and its eased intensity is
 `x * x * (3 - 2 * x)` of that. `blur` first blurs the frame with a Gaussian
 whose standard deviation is `max(width, height) * 0.025 * eased` pixels,
-averaged over each pixel and repeating the edge pixels outwards. Core Image
-works out blurs wider than about 2 pixels on smaller copies of the frame, so
-the two can differ by a code value, and by a few more on canvases wide enough
-for radii past about 13 pixels. `zoom` first scales the frame by
-`1 + 0.2 * eased` about the canvas centre: every picture is drawn through that
-view, its Y'CbCr planes sampled between texels the way a GPU does, with weights
-rounded to 1/256. Every kind then mixes the frame with black, or white for
-`flash`, in linear light, by the plain intensity. Where two transitions
-overlap, the one with the earlier cut wins.
+repeating the edge pixels outwards. Blurs of whole frames and backdrops, and the
+shadow and rounded corners of a framed clip, match Studio exactly on macOS, where
+Core Image draws them; on Linux and Windows blurs are a true Gaussian, and all of
+these can differ slightly.
+`zoom` first scales the frame by `1 + 0.2 * eased` about the canvas centre:
+every picture is drawn through that view, its Y'CbCr planes sampled between texels the way a GPU does, with weights
+rounded to 1/256 and the result to 1/16 of an 8-bit code. Every kind then mixes
+the frame with black, or white for `flash`, in linear light, by the plain
+intensity. Where two transitions overlap, the one with the earlier cut wins.
 
 Studio asks for 0.2 to 2 seconds and shortens a transition to the shorter of
 the two clips it joins: write `duration` as `min(requested, outgoing,
@@ -290,17 +290,20 @@ them with the picture, and they draw only on frames where such a clip is shown.
 
 The sample shown is the last one at or before the source time, and the pointer
 hides when that sample is more than 150 ms old or is not `visible`, or when it
-falls outside the part of the picture a clip shows.
+falls outside the part of the picture a clip shows, its `crop` included. The
+pointer and the halo move with the clip's `crop`, `keyframes` and the backdrop's
+padding; keyframes neither scale nor turn the pointer itself.
 
 ### camera
 
 | field | default | meaning |
 |---|---|---|
-| `feeds` | | one or more `{source, follows, offset, rect}` |
+| `feeds` | | one or more `{source, follows, offset, rect, shrink_on_zoom}` |
 | `feeds[].source` | | the camera's video source id |
 | `feeds[].follows` | | the screen video source the camera was recorded with; each screen source has at most one feed |
 | `feeds[].offset` | 0 | seconds into the screen source where the camera's first frame belongs |
 | `feeds[].rect` | | picture-in-picture box `{x, y, width, height}` in canvas pixels, fractions allowed; needed unless `layout` is `none` |
+| `feeds[].shrink_on_zoom` | none | `{center: {x, y}, width, margin}` in canvas pixels, all three required: the box shrinks while a zoom is active, see below |
 | `layout` | `pip` | `pip` draws the picture-in-picture, `none` only the fullscreen moments |
 | `mask` | `{"shape": "rectangle", "radius": 12}` | `shape` is `rectangle`, `rounded`, `circle` or `square`; circle and square cut the centre square of `rect`; `radius` is the rounded corner in percent of the shorter side, 0 to 50 |
 | `mirror` | false | flip the camera left to right |
@@ -314,14 +317,29 @@ after the camera ends. Camera pictures convert the way Apple's
 top-left of each 2x2 block, Apple's measured Y'CbCr matrix and 8-bit RGB. The
 camera's fullscreen fade is a smoothstep, as in Studio.
 
+`shrink_on_zoom` is Studio's "shrink during zoom" camera option. With it the box
+is worked out for every frame from the zoom scale `s` of the clip the feed
+follows, 1 when no zoom is active, and `rect` only gives its aspect ratio:
+
+- width is `width / sqrt(s)`, and at most what fits the canvas height less
+  `margin` above and below; height follows the aspect ratio
+- the box is centred on `center`, then moved to stay `margin` inside the canvas
+
+The mask, its rounded corners and the shadow follow the smaller box; the
+shadow's blur and offset and the fullscreen moments do not change. From Studio's
+settings, `center` is the canvas size times `cx` and `cy`, `width` is the canvas
+width times the camera size, and `margin` is the shorter canvas side times the
+camera margin.
+
 ## Clip effects and Display P3 (plan version 2)
 
 A version 2 clip may add `crop`, `keyframes`, `grade` and `background`, and the
 canvas may set `color` to `display-p3`; version 1 plans refuse them. A clip
 with any of these is placed the way Studio places a clip: the cropped picture
 is scaled into its `rect` by its `fit`, centred, then scaled, rotated and moved
-about its centre by the keyframes, and drawn between pixels in linear light
-with soft edges.
+about its centre by the keyframes, and drawn between pixels in linear light. A
+picture that leaves part of the canvas free fades out over one source pixel at
+its edges; one that covers the canvas does not.
 
 ```json
 {
@@ -367,8 +385,9 @@ the last. Exposure always applies; brightness, contrast and saturation apply in
 the clip with `native` and to the finished frame with `ffmpeg709`, before the
 cursor, camera and transitions. The `eq` filter rounds each encoded channel to
 8 bits first, so a value that lands exactly halfway between two codes can round
-the other way from Studio's GPU export; that is rare, about one pixel in
-300,000.
+the other way from Studio's GPU export, which the grade can turn into a few code
+values. That is rare, about one pixel in 150,000 inside the picture and one in
+100 along a picture edge that fades out between two pixels.
 
 Pictures used as clips, image annotations or wallpaper are converted from their
 color profile (sRGB when they have none) straight to the canvas's color space,
@@ -433,17 +452,18 @@ a recording. Version 1 plans refuse it.
 | `radius` | 0 | corner radius as a percent of the drawn picture's shorter side, 0 to 50 |
 | `shadow` | 0 | drop shadow opacity in percent, 0 to 100: the corner-rounded shape in black, Gaussian blurred by the canvas width / 70 and moved down by the canvas height / 100 |
 | `gradient` | none | sRGB end colour of a linear gradient from `canvas.background` at the top-left corner to this colour at the bottom-right, mixed in linear light |
-| `wallpaper` | none | id of a `kind: image` source that fills the canvas: scaled to cover it and centred, sampled bilinearly in linear light with its edge pixels repeated |
+| `wallpaper` | none | id of a `kind: image` source that fills the canvas: scaled to cover it and centred, sampled bilinearly in linear light, in 12-bit steps like a GPU, with the pixels at the edge of the canvas repeated |
 | `blur` | 0 | Gaussian blur of the backdrop in linear light, as Studio's background blur: the radius in pixels for a 1920 wide canvas, 0 to 1000, scaled with the canvas width |
 
 Without `gradient` or `wallpaper` the backdrop is `canvas.background`; a plan
 sets at most one of the two. Every clip of a plan with a backdrop is placed the
 way clip effects place it, and the clip's cursor follows the padding. With a
 `radius` or `shadow`, the clip is cut to the rounded rectangle around its drawn
-picture, with soft edges, after the shadow is laid on the backdrop. Studio
+picture, grown to whole pixels, with soft edges, after the shadow is laid on the backdrop. Studio
 centres a wallpaper using the size of its scaled picture rounded up to whole
-pixels, and so does Kimoyo. A padded clip whose edge falls between pixels gets
-Core Image's soft edge: the edge pixel takes the coverage of the nearest source
+pixels, and so does Kimoyo; when less than one pixel of the scaled picture falls
+outside the canvas, both sample its sRGB values instead. A padded clip whose
+edge falls between pixels gets Core Image's soft edge: the edge pixel takes the coverage of the nearest source
 pixel, and its colour is scaled by that coverage in the video's gamma before it
 turns linear, which darkens the edge the way Studio's export does.
 
@@ -502,10 +522,11 @@ rectangle or the canvas, so a focus near an edge shows the background beside
 the picture, and a padded clip spills over its padding. While a zoom is
 changing the picture, each clip is drawn from its full-size decoded frame
 through that transform, its Y'CbCr planes sampled between texels the way a GPU
-does, with weights rounded to 1/256. A picture edge that falls inside the
-canvas fades out over one texel, as if the picture were transparent beyond it,
-with the fade applied to the encoded colour before it is linearized, as Core
-Image does; an edge on or past the canvas border is cut hard.
+does, with weights rounded to 1/256 and the result to 1/16 of an 8-bit code. A
+picture edge that falls inside the canvas fades out over one texel, as if the
+picture were transparent beyond it, with the fade applied to the encoded colour
+before it is linearized, as Core Image does; an edge on or past the canvas
+border is cut hard.
 
 `follow_cursor` reads the samples file of the plan's `cursor` track for the
 clip's source when there is one, and otherwise `<video>.cursor.json` next to
@@ -531,9 +552,9 @@ the soft edges of clip effects.
 The cursor pointer and the click halo follow the zoom: their positions go
 through the same transform as the clip they belong to, and the pointer is drawn
 `scale` times larger, while the halo keeps its size. The picture-in-picture and
-fullscreen camera stay outside the zoom, at their own place and size. Studio's
-"shrink during zoom" camera option is not part of the plan. A `zoom`
-transition still scales everything, zoomed clips included, after the zoom.
+fullscreen camera stay outside the zoom, at their own place and size, unless the
+feed sets `shrink_on_zoom`. A `zoom` transition still scales
+everything, zoomed clips included, after the zoom.
 
 ## Annotations (plan version 2)
 

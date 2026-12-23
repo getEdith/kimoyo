@@ -8,7 +8,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use super::common::invalid;
-use super::linear::{Encoding, FrameTime, Layer, LinearCanvas, Region};
+use super::linear::{Encoding, FrameTime, Layer, LinearCanvas, Region, Texture, linearize};
 use super::zoom::Lens;
 
 pub(super) const SPRITE: &[u8] =
@@ -26,6 +26,7 @@ const TIME_SLACK_MS: f64 = 1e-6;
 const HALO_SRGB: [f32; 3] = [1.0, 0.7, 0.1];
 const HALO_ALPHA: f32 = 0.8;
 const SPRITE_LEVELS: usize = 7;
+const SPRITE_SWITCH: f64 = 0.435_275_281_648_062_1;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FloatRect {
@@ -35,7 +36,6 @@ pub struct FloatRect {
     pub height: f64,
 }
 
-#[cfg(test)]
 impl FloatRect {
     pub const WHOLE: Self = Self {
         x: 0.0,
@@ -178,85 +178,19 @@ struct Cursor {
 
 pub struct PointerLayer {
     cursor: Arc<Cursor>,
-    sprite: OnceLock<Vec<Level>>,
+    sprite: OnceLock<Vec<Texture>>,
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub(super) struct Level {
-    pub width: usize,
-    pub height: usize,
-    pub texels: Vec<[f32; 4]>,
-}
-
-impl Level {
-    fn texel(&self, x: i64, y: i64) -> [f32; 4] {
-        if x < 0 || y < 0 || x >= self.width as i64 || y >= self.height as i64 {
-            return [0.0; 4];
-        }
-        self.texels[y as usize * self.width + x as usize]
-    }
-
-    fn sample(&self, u: f32, v: f32) -> [f32; 4] {
-        let (x0, y0) = (u.floor(), v.floor());
-        let (fx, fy) = (u - x0, v - y0);
-        let (x0, y0) = (x0 as i64, y0 as i64);
-        let mut out = [0.0f32; 4];
-        for (texel, weight) in [
-            (self.texel(x0, y0), (1.0 - fx) * (1.0 - fy)),
-            (self.texel(x0 + 1, y0), fx * (1.0 - fy)),
-            (self.texel(x0, y0 + 1), (1.0 - fx) * fy),
-            (self.texel(x0 + 1, y0 + 1), fx * fy),
-        ] {
-            for (sum, value) in out.iter_mut().zip(texel) {
-                *sum += value * weight;
-            }
-        }
-        out
-    }
-
-    fn halved(&self) -> Self {
-        let (width, height) = (self.width.div_ceil(2), self.height.div_ceil(2));
-        let mut texels = Vec::with_capacity(width * height);
-        for y in 0..height as i64 {
-            for x in 0..width as i64 {
-                let mut sum = [0.0f32; 4];
-                for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
-                    let texel = self.texel(2 * x + dx, 2 * y + dy);
-                    for (total, value) in sum.iter_mut().zip(texel) {
-                        *total += value * 0.25;
-                    }
-                }
-                texels.push(sum);
-            }
-        }
-        Self {
-            width,
-            height,
-            texels,
-        }
-    }
-
-    fn linearized(&self, linearize: &dyn Fn([f32; 4]) -> [f32; 4]) -> Self {
-        Self {
-            texels: self.texels.iter().map(|&texel| linearize(texel)).collect(),
-            ..self.clone()
-        }
-    }
-}
-
-pub(super) fn sprite_levels(linearize: &dyn Fn([f32; 4]) -> [f32; 4]) -> Vec<Level> {
-    let encoded = Level {
-        width: SPRITE_SIZE.0,
-        height: SPRITE_SIZE.1,
-        texels: SPRITE
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .map(|px| px.map(|value| f32::from(value) / 255.0))
-            .collect(),
-    };
-    let mut levels = vec![encoded.linearized(linearize)];
+pub(super) fn sprite_levels(linearize: &dyn Fn([f32; 4]) -> [f32; 4]) -> Vec<Texture> {
+    let texels = SPRITE
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|px| px.map(|value| f32::from(value) / 255.0))
+        .collect();
+    let encoded = Texture::from_texels(SPRITE_SIZE.0, SPRITE_SIZE.1, texels, Encoding::Srgb);
     let mut current = encoded.halved().linearized(linearize);
+    let mut levels = vec![encoded];
     for _ in 2..SPRITE_LEVELS {
         let next = current.halved();
         levels.push(std::mem::replace(&mut current, next));
@@ -267,7 +201,7 @@ pub(super) fn sprite_levels(linearize: &dyn Fn([f32; 4]) -> [f32; 4]) -> Vec<Lev
 
 pub(super) fn sprite_level(scale: f64) -> usize {
     let mut level = 0;
-    while level + 1 < SPRITE_LEVELS && scale * f64::from(1u32 << level) <= 0.5 {
+    while level + 1 < SPRITE_LEVELS && scale * f64::from(1u32 << level) <= SPRITE_SWITCH {
         level += 1;
     }
     level
@@ -618,12 +552,13 @@ impl Layer for HaloLayer {
     }
 }
 
-fn paint_pointer(canvas: &mut LinearCanvas, levels: &[Level], (x, y): (f64, f64), scale: f64) {
+fn paint_pointer(canvas: &mut LinearCanvas, levels: &[Texture], (x, y): (f64, f64), scale: f64) {
     let index = sprite_level(scale);
     let Some(level) = levels.get(index) else {
         return;
     };
     let step = scale * f64::from(1u32 << index);
+    let output = canvas.output;
     let (left, top) = (x - HOTSPOT * scale, y - HOTSPOT * scale);
     let span = |start: f64, length: usize, limit: usize| {
         let low = (start.floor() - 1.0).clamp(0.0, limit as f64) as usize;
@@ -636,9 +571,12 @@ fn paint_pointer(canvas: &mut LinearCanvas, levels: &[Level], (x, y): (f64, f64)
         let v = ((row_index as f64 + 0.5 - top) / step - 0.5) as f32;
         for column in columns.clone() {
             let u = ((column as f64 + 0.5 - left) / step - 0.5) as f32;
-            let over = level.sample(u, v);
+            let mut over = level.sample(u, v);
             if over[3] <= 0.0 {
                 continue;
+            }
+            if index == 0 {
+                over = linearize(output, over, Encoding::Srgb);
             }
             let keep = 1.0 - over[3];
             for (under, value) in row[column].iter_mut().zip(over) {

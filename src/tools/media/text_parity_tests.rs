@@ -12,8 +12,8 @@ const RATE: (u32, u32) = (30, 1);
 const LENGTH: u64 = 60;
 const SHARED: [&str; 2] = ["screen.mov", "overlay.png"];
 const FROZEN: &str = "KIMOYO_TEXT_GOLDENS";
-const FROZEN_COMBOS: &str = "KIMOYO_COMBO_GOLDENS";
-const ZOOMED: &str = "transition-zoom-";
+pub(super) const FROZEN_COMBOS: &str = "KIMOYO_COMBO_GOLDENS";
+pub(super) const ZOOMED: &str = "transition-zoom-";
 
 const GOLDEN_MACOS: u64 = 27;
 
@@ -28,7 +28,7 @@ fn macos_major() -> Option<u64> {
     product.split('.').next()?.parse().ok()
 }
 
-fn same_text_rendering_as_goldens() -> bool {
+pub(super) fn same_text_rendering_as_goldens() -> bool {
     macos_major().is_some_and(|major| major >= GOLDEN_MACOS)
 }
 
@@ -42,7 +42,7 @@ fn fixture() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/plan-v2/text")
 }
 
-fn shown(start: u64, end: u64, position: (f64, f64), size: (f64, f64)) -> Value {
+pub(super) fn shown(start: u64, end: u64, position: (f64, f64), size: (f64, f64)) -> Value {
     json!({
         "start": start,
         "end": end,
@@ -51,12 +51,12 @@ fn shown(start: u64, end: u64, position: (f64, f64), size: (f64, f64)) -> Value 
     })
 }
 
-fn with(mut base: Value, key: &str, value: Value) -> Value {
+pub(super) fn with(mut base: Value, key: &str, value: Value) -> Value {
     base[key] = value;
     base
 }
 
-fn annotations(name: &str) -> Value {
+pub(super) fn annotations(name: &str) -> Value {
     let caption = (60.0, 12.0);
     let overlay = (25.0, 16.0);
     match name {
@@ -242,6 +242,20 @@ fn zoomed_annotations(name: &str) -> Value {
     }
 }
 
+pub(super) fn zoomed_plan(root: &Path, name: &str) -> Value {
+    json!({
+        "version": 2,
+        "canvas": {"width": 640, "height": 360, "fps": {"num": 30, "den": 1}, "frames": 90},
+        "sources": [{"id": "screen", "path": root.join("screen.mov"), "kind": "video"}],
+        "clips": [
+            {"source": "screen", "start": 0, "end": 30, "in": 0, "mute": true},
+            {"source": "screen", "start": 30, "end": 90, "in": 1, "mute": true}
+        ],
+        "transitions": [{"at": 30, "kind": "zoom", "duration": 0.6}],
+        "annotations": zoomed_annotations(name),
+    })
+}
+
 #[test]
 fn annotations_follow_a_zoom_transition_like_studio() {
     let fixture =
@@ -253,21 +267,7 @@ fn annotations_follow_a_zoom_transition_like_studio() {
     assert_eq!(goldens.cases.len(), 4);
     check_cases_within(
         &goldens,
-        |name| {
-            json!({
-                "version": 2,
-                "canvas": {"width": 640, "height": 360, "fps": {"num": 30, "den": 1}, "frames": 90},
-                "sources": [
-                    {"id": "screen", "path": goldens.root.join("screen.mov"), "kind": "video"}
-                ],
-                "clips": [
-                    {"source": "screen", "start": 0, "end": 30, "in": 0, "mute": true},
-                    {"source": "screen", "start": 30, "end": 90, "in": 1, "mute": true}
-                ],
-                "transitions": [{"at": 30, "kind": "zoom", "duration": 0.6}],
-                "annotations": zoomed_annotations(name),
-            })
-        },
+        |name| zoomed_plan(&goldens.root, name),
         |name, worst| {
             let drawn_text = name.ends_with("caption") || name.ends_with("text");
             worst <= 2 || (drawn_text && !same_text_rendering_as_goldens())

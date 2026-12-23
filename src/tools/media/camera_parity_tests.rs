@@ -95,7 +95,7 @@ fn camera_layers_match_studio_goldens() {
     let mut failures = Vec::new();
     for (name, frames) in &goldens.cases {
         let plan = plan(name, (width as f64, height as f64), camera_size, length);
-        let drawn = layers(&plan, &scene).unwrap();
+        let drawn = layers(&plan, &scene, None).unwrap();
         let drawn: Vec<&dyn Layer> = drawn.iter().map(Box::as_ref).collect();
         let worst = compare(name, frames, &screens, RATE, &drawn);
         if worst > 2 {

@@ -1,6 +1,7 @@
+use anyhow::Result;
 use serde::Deserialize;
 
-use super::backdrop_layer::{self, Frame, Framed};
+use super::backdrop_layer::{self, Frame};
 use super::common::invalid;
 use super::h264::Picture;
 use super::linear::{
@@ -567,10 +568,10 @@ pub(super) fn paint_clip(
     place: Place,
     view: Option<Affine>,
     zoom: State,
-) {
+) -> Result<()> {
     let size = (canvas.width, canvas.height);
     if let Some(background) = effects.background {
-        paint_background(canvas, picture, effects, background, view);
+        paint_background(canvas, picture, effects, background, view)?;
     }
     let picture_size = (picture.width as f64, picture.height as f64);
     let (forward, source) = zoomed_placement(picture_size, effects, place, size, zoom);
@@ -579,14 +580,9 @@ pub(super) fn paint_clip(
     if let Some(to_source) = forward.inverse() {
         let to_source = view.map_or(to_source, |view| then(view, to_source));
         if let Some(frame) = effects.frame {
-            let framed = Framed {
-                picture,
-                to_source,
-                source,
-                opacity: place.opacity,
-                grade: &graded,
-            };
-            backdrop_layer::paint_framed(canvas, &framed, frame);
+            let mapped = canvas.mapped(picture, to_source, source, place.opacity, &graded);
+            let size = (source.2, source.3);
+            backdrop_layer::paint_framed(canvas, &mapped, forward, size, frame, view)?;
         } else {
             canvas.paint_mapped(picture, to_source, source, place.opacity, &graded);
         }
@@ -594,6 +590,7 @@ pub(super) fn paint_clip(
     if effects.grade.mode == GradeMode::Ffmpeg709 {
         apply_eq709(canvas, &effects.grade);
     }
+    Ok(())
 }
 
 fn paint_background(
@@ -602,7 +599,7 @@ fn paint_background(
     effects: &Effects,
     background: Background,
     view: Option<Affine>,
-) {
+) -> Result<()> {
     let (width, height) = (canvas.width, canvas.height);
     let source = (picture.width as f64, picture.height as f64);
     let fit = match background.fit {
@@ -613,7 +610,7 @@ fn paint_background(
     let centre = (width as f64 / 2.0, height as f64 / 2.0);
     let forward = placing(source, base, 0.0, ((0.5, 0.5), centre));
     let Some(to_source) = forward.inverse() else {
-        return;
+        return Ok(());
     };
     let to_source = view.map_or(to_source, |view| then(view, to_source));
     let grade = effects.grade.native();
@@ -621,7 +618,7 @@ fn paint_background(
     let graded = |rgb: [f32; 3]| grade.map_or(rgb, |grade| grade.apply(rgb));
     if background.blur <= 0.0 {
         canvas.paint_mapped(picture, to_source, whole, 1.0, &graded);
-        return;
+        return Ok(());
     }
     let corners = [
         (0.0, 0.0),
@@ -640,7 +637,7 @@ fn paint_background(
     let (left, right) = span(|point| point.0, width);
     let (top, bottom) = span(|point| point.1, height);
     if right <= left || bottom <= top {
-        return;
+        return Ok(());
     }
     let shift = Affine {
         tx: left as f32,
@@ -651,7 +648,7 @@ fn paint_background(
     layer.sample_mapped(picture, then(shift, to_source), &|rgb| {
         graded(rgb).map(|value| linear_to_srgb(value.clamp(0.0, 1.0)))
     });
-    blur(&mut layer, background.blur);
+    blur(&mut layer, background.blur)?;
     canvas.rows(top..bottom, |y, row| {
         for (x, pixel) in row[left..right].iter_mut().enumerate() {
             let blurred = layer.pixel(x, y - top);
@@ -663,6 +660,7 @@ fn paint_background(
             ];
         }
     });
+    Ok(())
 }
 
 #[cfg(test)]

@@ -295,6 +295,16 @@ objc2-core-graphics = { version = "0.3", default-features = false, features = [
   "CGImage",
   "CGPath",
 ] }
+objc2-core-image = { version = "0.3", default-features = false, features = [
+  "std",
+  "CIColor",
+  "CIContext",
+  "CIFilter",
+  "CIImage",
+  "CIVector",
+  "objc2-core-foundation",
+  "objc2-core-graphics",
+] }
 objc2-core-text = { version = "0.3", default-features = false, features = [
   "std",
   "CTFont",
@@ -324,8 +334,10 @@ objc2-av-foundation = { version = "0.3", default-features = false, features = [
 objc2-foundation = { version = "0.3", default-features = false, features = [
   "std",
   "NSArray",
+  "NSData",
   "NSDictionary",
   "NSError",
+  "NSNull",
   "NSObject",
   "NSString",
   "NSURL",

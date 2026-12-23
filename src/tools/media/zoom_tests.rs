@@ -242,6 +242,9 @@ fn clips_with_effects_zoom_through_their_own_placement() {
     let plain = lens(whole, None);
     let effected = lens(whole, Some(Effects::default()));
     assert!(effected.picture_view(0, 45, (640, 360)).is_none());
+    let (idle, scale) = effected.placing(0, 0).unwrap();
+    near(idle.apply(0.25, 0.75), (160.0, 270.0));
+    assert!((scale - 1.0).abs() < 1e-9);
     let (with_effects, _) = effected.placing(0, 45).unwrap();
     let (without, _) = plain.placing(0, 45).unwrap();
     for point in [(0.0, 0.0), (0.25, 0.75), (1.0, 1.0)] {

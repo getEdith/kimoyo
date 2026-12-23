@@ -219,14 +219,6 @@ pub fn linear_to_video_gamma(value: f32) -> f32 {
     }
 }
 
-pub fn linear_to_video_gamma_extended(value: f32) -> f32 {
-    if value < video_toe() * VIDEO_TOE_SLOPE {
-        value / VIDEO_TOE_SLOPE
-    } else {
-        value.powf(1.0 / VIDEO_GAMMA)
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FrameTime {
     pub frame: u64,
@@ -478,6 +470,29 @@ impl Texture {
         self.texels[y as usize * self.width + x as usize]
     }
 
+    pub fn halved(&self) -> Self {
+        let (width, height) = (self.width.div_ceil(2), self.height.div_ceil(2));
+        let mut texels = Vec::with_capacity(width * height);
+        for y in 0..height as i64 {
+            for x in 0..width as i64 {
+                let mut sum = [0.0f32; 4];
+                for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+                    let texel = self.texel(2 * x + dx, 2 * y + dy);
+                    for (total, value) in sum.iter_mut().zip(texel) {
+                        *total += value * 0.25;
+                    }
+                }
+                texels.push(sum);
+            }
+        }
+        Self::from_texels(width, height, texels, self.encoding)
+    }
+
+    pub fn linearized(&self, linearize: &dyn Fn([f32; 4]) -> [f32; 4]) -> Self {
+        let texels = self.texels.iter().map(|&texel| linearize(texel)).collect();
+        Self::from_texels(self.width, self.height, texels, self.encoding)
+    }
+
     pub fn sample(&self, u: f32, v: f32) -> [f32; 4] {
         let (x0, y0) = (u.floor(), v.floor());
         let (fx, fy) = (u - x0, v - y0);
@@ -513,6 +528,7 @@ fn chroma_at(plane: &[u8], (width, height): (usize, usize), x: f32, y: f32) -> f
 }
 
 const FILTER_STEPS: f32 = 256.0;
+const SAMPLE_STEPS: f32 = 16.0;
 
 fn filtered(plane: &[u8], (width, height): (usize, usize), x: f32, y: f32) -> f32 {
     let (left, top) = (x.floor(), y.floor());
@@ -523,10 +539,11 @@ fn filtered(plane: &[u8], (width, height): (usize, usize), x: f32, y: f32) -> f3
         let row = (row as i64).clamp(0, height as i64 - 1) as usize;
         f32::from(plane[row * width + column])
     };
-    at(left, top) * (1.0 - fx) * (1.0 - fy)
+    let mixed = at(left, top) * (1.0 - fx) * (1.0 - fy)
         + at(left + 1.0, top) * fx * (1.0 - fy)
         + at(left, top + 1.0) * (1.0 - fx) * fy
-        + at(left + 1.0, top + 1.0) * fx * fy
+        + at(left + 1.0, top + 1.0) * fx * fy;
+    (mixed * SAMPLE_STEPS).round() / SAMPLE_STEPS
 }
 
 const EDGE_SLACK: f32 = 1e-3;
@@ -604,7 +621,7 @@ fn blend(under: &mut [f32; 4], over: [f32; 4]) {
     }
 }
 
-fn linearize(output: Output, sample: [f32; 4], encoding: Encoding) -> [f32; 4] {
+pub(super) fn linearize(output: Output, sample: [f32; 4], encoding: Encoding) -> [f32; 4] {
     let alpha = sample[3];
     if alpha <= 0.0 {
         return [0.0; 4];
@@ -697,6 +714,45 @@ impl Decode {
             return linear;
         }
         linear_from_display_p3(linear)
+    }
+}
+
+pub struct Mapped<'a> {
+    picture: &'a Picture,
+    to_source: Affine,
+    source: (f32, f32, f32, f32),
+    opacity: f32,
+    grade: &'a (dyn Fn([f32; 3]) -> [f32; 3] + Sync),
+    decode: Decode,
+    covers: bool,
+    cropped: bool,
+}
+
+impl Mapped<'_> {
+    pub fn at(&self, x: usize, y: usize) -> Option<[f32; 4]> {
+        let (left, top, width, height) = self.source;
+        let (u, v) = self.to_source.apply(x as f32 + 0.5, y as f32 + 0.5);
+        let faded =
+            |position: f32, length: f32| (0.5 + position.min(length - position)).clamp(0.0, 1.0);
+        let alpha = if self.covers {
+            1.0
+        } else {
+            faded(u, width) * faded(v, height)
+        };
+        if alpha <= 0.0 || self.opacity <= 0.0 {
+            return None;
+        }
+        let encoded = ycbcr_through(self.picture, u + left, v + top);
+        let linear = if alpha >= 1.0 || self.cropped {
+            self.decode.at(encoded)
+        } else {
+            self.decode
+                .at(encoded.map(|value| value * alpha))
+                .map(|value| value / alpha)
+        };
+        let alpha = alpha * self.opacity;
+        let [red, green, blue] = (self.grade)(linear).map(|value| value * alpha);
+        Some([red, green, blue, alpha])
     }
 }
 
@@ -795,6 +851,11 @@ impl LinearCanvas {
         });
     }
 
+    pub fn show_canvas_through(&mut self, above: &Self, canvas_to_above: Affine) {
+        self.pixels.fill([0.0; 4]);
+        self.paint_canvas_through(above, canvas_to_above);
+    }
+
     pub fn paint_canvas_through(&mut self, above: &Self, canvas_to_above: Affine) {
         let (width, height) = (above.width as i64, above.height as i64);
         let texel = |x: i64, y: i64| {
@@ -831,40 +892,50 @@ impl LinearCanvas {
         });
     }
 
+    pub fn mapped<'a>(
+        &self,
+        picture: &'a Picture,
+        to_source: Affine,
+        source: (f64, f64, f64, f64),
+        opacity: f32,
+        grade: &'a (dyn Fn([f32; 3]) -> [f32; 3] + Sync),
+    ) -> Mapped<'a> {
+        let (left, top, width, height) = source;
+        let (left, top, width, height) = (left as f32, top as f32, width as f32, height as f32);
+        let (right, bottom) = (self.width as f32, self.height as f32);
+        let covers = [(0.0, 0.0), (right, 0.0), (0.0, bottom), (right, bottom)]
+            .into_iter()
+            .all(|(x, y)| {
+                let (u, v) = to_source.apply(x, y);
+                (-EDGE_SLACK..=width + EDGE_SLACK).contains(&u)
+                    && (-EDGE_SLACK..=height + EDGE_SLACK).contains(&v)
+            });
+        Mapped {
+            picture,
+            to_source,
+            source: (left, top, width, height),
+            opacity,
+            grade,
+            decode: self.decode(),
+            covers,
+            cropped: width < picture.width as f32 || height < picture.height as f32,
+        }
+    }
+
     pub fn paint_mapped(
         &mut self,
         picture: &Picture,
         to_source: Affine,
-        (left, top, width, height): (f64, f64, f64, f64),
+        source: (f64, f64, f64, f64),
         opacity: f32,
         grade: &(dyn Fn([f32; 3]) -> [f32; 3] + Sync),
     ) {
-        if opacity <= 0.0 {
-            return;
-        }
-        let Some(forward) = to_source.inverse() else {
-            return;
-        };
-        let across = forward.a.hypot(forward.b) * 2.0;
-        let down = forward.c.hypot(forward.d) * 2.0;
-        let (left, top, width, height) = (left as f32, top as f32, width as f32, height as f32);
-        let decode = self.decode();
-        let lines = 0..self.height;
-        self.rows(lines, |y, row| {
+        let mapped = self.mapped(picture, to_source, source, opacity, grade);
+        self.rows(0..self.height, |y, row| {
             for (x, pixel) in row.iter_mut().enumerate() {
-                let (u, v) = to_source.apply(x as f32 + 0.5, y as f32 + 0.5);
-                if !(0.0..=width).contains(&u) || !(0.0..=height).contains(&v) {
-                    continue;
+                if let Some(over) = mapped.at(x, y) {
+                    blend(pixel, over);
                 }
-                let coverage = (across * u.min(width - u)).clamp(0.0, 1.0)
-                    * (down * v.min(height - v)).clamp(0.0, 1.0);
-                let alpha = coverage * opacity;
-                if alpha <= 0.0 {
-                    continue;
-                }
-                let encoded = ycbcr_through(picture, u + left, v + top);
-                let [r, g, b] = grade(decode.at(encoded));
-                blend(pixel, [r * alpha, g * alpha, b * alpha, alpha]);
             }
         });
     }
@@ -947,6 +1018,11 @@ impl LinearCanvas {
 
     pub fn pixel(&self, x: usize, y: usize) -> [f32; 4] {
         self.pixels[y * self.width + x]
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(super) fn pixels_mut(&mut self) -> &mut [[f32; 4]] {
+        &mut self.pixels
     }
 
     pub fn over(&mut self, x: usize, y: usize, linear: [f32; 4]) {

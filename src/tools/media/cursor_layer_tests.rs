@@ -390,23 +390,27 @@ fn the_sprite_shrinks_by_halves_first_in_srgb_then_in_linear_light() {
         }
     }
     assert!(mean[3] > 0.0 && mean[3] < 1.0, "{mean:?}");
-    let texel = levels[1].texels[y * 32 + x];
+    let texel = levels[1].texel(x as i64, y as i64);
     let expected = srgb_to_linear(mean[0] / mean[3]) * mean[3];
     assert!((texel[0] - expected).abs() < 1e-4, "{texel:?} {expected}");
     assert!((texel[3] - mean[3]).abs() < 1e-6);
-    let parent = |px: usize, py: usize| levels[1].texels[py * 32 + px];
+    let parent = |px: i64, py: i64| levels[1].texel(px, py);
     let averaged: f32 = [(6, 40), (7, 40), (6, 41), (7, 41)]
         .iter()
         .map(|&(px, py)| parent(px, py)[0] / 4.0)
         .sum();
-    assert!((levels[2].texels[20 * 16 + 3][0] - averaged).abs() < 1e-6);
+    assert!((levels[2].texel(3, 20)[0] - averaged).abs() < 1e-6);
 }
 
 #[test]
-fn the_sprite_level_keeps_the_last_step_above_half_size() {
+fn the_sprite_level_switches_where_core_image_does() {
     assert_eq!(sprite_level(1.0), 0);
     assert_eq!(sprite_level(0.6), 0);
-    assert_eq!(sprite_level(0.5), 1);
+    assert_eq!(sprite_level(0.436), 0);
+    assert_eq!(sprite_level(0.435), 1);
+    assert_eq!(sprite_level(0.7 / 3.0), 1);
+    assert_eq!(sprite_level(0.218), 1);
+    assert_eq!(sprite_level(0.217), 2);
     assert_eq!(sprite_level(0.4167), 1);
     assert_eq!(sprite_level(1.0 / 6.0), 2);
     assert_eq!(sprite_level(0.01), 6);

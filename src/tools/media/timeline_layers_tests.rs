@@ -383,6 +383,13 @@ fn layer_changes_rerender_everything_and_previews_scale_the_camera() {
     assert_eq!(changed_ranges(&plain, &plain), Vec::<[u64; 2]>::new());
     assert_eq!(changed_ranges(&plain, &with_camera), vec![[0, 30]]);
     assert_eq!(changed_ranges(&plain, &with_cursor), vec![[0, 30]]);
+    let mut shrinking = feed();
+    shrinking["shrink_on_zoom"] = json!({"center": {"x": 50, "y": 37}, "width": 20, "margin": 2});
+    let shrunk = resolve(&json!({"camera": {"feeds": [shrinking]}})).fitted((32, 24));
+    assert_eq!(
+        shrunk.camera.unwrap()["feeds"][0]["shrink_on_zoom"],
+        json!({"center": {"x": 25.0, "y": 18.5}, "width": 10.0, "margin": 1.0})
+    );
     let half = with_camera.fitted((32, 24));
     let rect = &half.camera.unwrap()["feeds"][0]["rect"];
     assert_eq!(

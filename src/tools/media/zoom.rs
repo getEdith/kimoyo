@@ -327,12 +327,12 @@ impl Lens {
 
     pub(super) fn placing(&self, index: usize, frame: u64) -> Option<(Affine, f64)> {
         let state = self.state(index, frame);
-        if state == State::IDENTITY {
+        let clip = self.clips.get(index)?;
+        let layer = &clip.layer;
+        if state == State::IDENTITY && layer.effects.is_none() {
             return None;
         }
-        let clip = self.clips.get(index)?;
         let (width, height) = clip.picture?;
-        let layer = &clip.layer;
         let from_fraction = Affine {
             a: width as f32,
             d: height as f32,
