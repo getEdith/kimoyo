@@ -1,6 +1,6 @@
 # Images
 
-32 tools.
+33 tools.
 
 - [`add-caption`](#add-caption): Add a caption bar with text above or below images
 - [`add-text`](#add-text): Draw text anywhere on images, with size, color, opacity, outline and wrapping
@@ -16,6 +16,7 @@
 - [`image-compress`](#image-compress): Shrink image files: re-encode JPEG, HEIC or AVIF at a chosen quality, recompress PNG losslessly or reduce it to a palette, optionally downscale
 - [`image-convert`](#image-convert): Convert images between PNG, JPEG, WebP (lossless), HEIC, AVIF, GIF, BMP, TIFF, ICO, ICNS, QOI, TGA, PNM, HDR and farbfeld (JPEG XL, PSD, JPEG 2000, OpenEXR and DDS are read too), optionally shrinking them; animated GIF, WebP and PNG stay animated when written as GIF or PNG
 - [`image-crop`](#image-crop): Crop images to a rectangle or to an aspect ratio such as 16:9 or 1:1
+- [`image-edit`](#image-edit): Render a photo edit plan: rotate, flip, straighten and crop, adjust light and color, apply a film look, redact areas, add text, shapes, drawings, stickers and pictures, and frame the result
 - [`image-filter`](#image-filter): Apply a photo filter or effect: grayscale, sepia, invert, posterize, threshold, emboss, edges, sketch, solarize, blur, sharpen, gamma, hue shift, vignette, film grain, colorize or duotone
 - [`image-metadata`](#image-metadata): Show an image's format, dimensions, color type, file size, EXIF fields and other embedded metadata
 - [`image-pixelate`](#image-pixelate): Pixelate whole images into large square blocks
@@ -127,7 +128,8 @@ Over MCP (`run_tool`):
 | `opacity` | number, 1 to 100 | no | `100` | Text opacity in percent |
 | `stroke` | integer, 0 to 50 | no | `0` | Outline thickness in pixels |
 | `stroke_color` | text, 1 to 32 characters | no | `black` | Outline color |
-| `font` | one of: sans, bold, mono | no | `bold` | Typeface |
+| `font` | text, 1 to 1000 characters | no | `bold` | Typeface: sans, bold or mono for the bundled Geist faces, an installed font family, full name or PostScript name, or a path to a .ttf, .otf or .ttc file |
+| `italic` | boolean | no | `false` | Use the italic face of the font, or slant it when it has none |
 | `margin` | integer, 0 to 5000 | no |  | Distance from the edges in pixels (default: 4% of the shorter side) |
 | `max_width` | integer, 10 to 20000 | no |  | Wrap lines longer than this many pixels (default: the image width minus margins) |
 | `output` | output path | no |  | Output file, or a folder when several inputs are given |
@@ -728,6 +730,55 @@ Writes files.
 
 Aliases: `batch-crop`.
 
+## image-edit
+
+Render a photo edit plan: rotate, flip, straighten and crop, adjust light and color, apply a film look, redact areas, add text, shapes, drawings, stickers and pictures, and frame the result
+
+Quarter turn and a warm look:
+
+```bash
+kimoyo image-edit photo.jpg --plan '{"version":1,"turns":1,"preset":"warm"}' -o out/edited.jpg
+```
+
+Crop, adjust and caption:
+
+```bash
+kimoyo image-edit photo.png --plan '{"version":1,"crop":{"x":0.1,"y":0.1,"width":0.8,"height":0.8},"adjust":{"exposure":0.2,"contrast":0.3},"layers":[{"kind":"text","text":"Hello","frame":{"x":0.1,"y":0.7,"width":0.8,"height":0.2}}]}' -o out/caption.png
+```
+
+Small preview with a polaroid frame:
+
+```bash
+kimoyo image-edit photo.jpg --plan '{"version":1,"frame":{"style":"polaroid"}}' --max-size 300 -o out/preview.png
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "image-edit",
+  "arguments": {
+    "input": "photo.jpg",
+    "plan": "{\"version\":1,\"turns\":1,\"preset\":\"warm\"}",
+    "output": "out/edited.jpg"
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `input` | path to an existing file | yes |  | Source image |
+| `plan` or `plan_file` | text, 1 to 16777216 characters | yes |  | Edit plan as JSON: {version: 1, turns: 0-3, flip\_horizontal, flip\_vertical, straighten: -45..45 degrees clockwise, crop: {x, y, width, height} (0..1, top-left origin), adjust: {exposure, brightness, contrast, saturation, vibrance, warmth, tint, highlights, shadows: -1..1; sharpness, vignette, grain: 0..1}, preset: none\|mono\|noir\|chrome\|fade\|instant\|process\|tonal\|transfer\|sepia\|vivid\|warm\|cool\|vintage, preset\_strength: 0..1, layers: \[{kind: redact\|text\|shape\|drawing\|sticker\|image, frame: {x, y, width, height}, rotation, opacity, ...}\], frame: {style: solid\|rounded\|polaroid\|shadow, width, color, radius}}. See docs/image-edit-plan.md |
+| `max_size` | integer, 16 to 20000 | no |  | Fit the result within this many pixels on its longest side; the source is scaled down first, so previews render fast |
+| `format` | one of: jpeg, png, webp, heic, avif, tiff, bmp, gif, qoi, pnm, farbfeld | no |  | Output format (default: from the output extension, else the source format, else PNG) |
+| `quality` | integer, 1 to 100 | no | `92` | Quality for JPEG, WebP, HEIC and AVIF output |
+| `output` | output path | no |  | Output image |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
+
+Writes files.
+
+Aliases: `photo-edit`, `render-image-edit`.
+
 ## image-filter
 
 Apply a photo filter or effect: grayscale, sepia, invert, posterize, threshold, emboss, edges, sketch, solarize, blur, sharpen, gamma, hue shift, vignette, film grain, colorize or duotone
@@ -1273,7 +1324,9 @@ Over MCP (`run_tool`):
 | `opacity` | number, 1 to 100 | no | `50` | Watermark opacity in percent |
 | `scale` | number, 1 to 100 | no |  | Watermark width as a percentage of the image width (logo) or font size as a percentage of the image width (text) |
 | `color` | text, 1 to 32 characters | no | `white` | Text color |
-| `angle` | number, -90 to 90 | no |  | Rotation in degrees (counter-clockwise); tiled text defaults to 30 |
+| `font` | text, 1 to 1000 characters | no |  | Typeface for text: sans, bold or mono for the bundled Geist faces, an installed font family, full name or PostScript name, or a path to a .ttf, .otf or .ttc file (default: the bundled face) |
+| `bold` | boolean | no | `true` | Use the bold face for text |
+| `angle` | number, -180 to 180 | no |  | Rotation in degrees (counter-clockwise); tiled text defaults to 30 |
 | `margin` | integer, 0 to 5000 | no |  | Distance from the edges in pixels (default: 3% of the shorter side) |
 | `output` | output path | no |  | Output file, or a folder when several inputs are given |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
@@ -1319,6 +1372,7 @@ Over MCP (`run_tool`):
 | `color` | text, 1 to 32 characters | no | `white` | Text color |
 | `outline` | text, 1 to 32 characters | no | `black` | Outline color |
 | `keep_case` | boolean | no | `false` | Keep the text's case instead of using capitals |
+| `font` | text, 1 to 1000 characters | no |  | Typeface: sans, bold or mono for the bundled Geist faces, an installed font family, full name or PostScript name, or a path to a .ttf, .otf or .ttc file (default: the bundled bold face) |
 | `output` | output path | no |  | Output image |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
