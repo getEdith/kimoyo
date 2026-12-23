@@ -25,6 +25,8 @@ pub fn tools() -> Vec<Tool> {
                 choice("fill", "What goes behind the cut-out: transparency, white, `fill_color` or the original image blurred", &["transparent", "white", "color", "blur"]).default("transparent"),
                 short("fill_color", "Background color for fill=color").len(1, 32).default("#4A90E2"),
                 flag("trim", "Crop to the cut-out afterwards (subject mode keeps a 2% margin)"),
+                super::QUALITY,
+                super::KEEP_METADATA,
                 out(OUT_HELP),
             ],
             remove_background,

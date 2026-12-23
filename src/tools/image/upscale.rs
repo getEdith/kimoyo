@@ -23,6 +23,8 @@ pub fn tools() -> Vec<Tool> {
                 float("scale", "How many times larger to make each side", 1.5, 4.0).default("2"),
                 flag("denoise", "Smooth light noise before scaling, keeping edges").default("true"),
                 flag("sharpen", "Sharpen after scaling with an unsharp mask (radius 1.2 x scale pixels, amount 45%)").default("true"),
+                super::QUALITY,
+                super::KEEP_METADATA,
                 out(OUT_HELP),
             ],
             image_upscale,

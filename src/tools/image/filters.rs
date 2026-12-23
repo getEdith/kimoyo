@@ -115,6 +115,8 @@ pub fn tools() -> Vec<Tool> {
                 float("tint", "Tint: negative is greener, positive more magenta", -100.0, 100.0).default("0"),
                 float("highlights", "Recover (negative) or boost (positive) highlights", -100.0, 100.0).default("0"),
                 float("shadows", "Lift (positive) or deepen (negative) shadows", -100.0, 100.0).default("0"),
+                super::QUALITY,
+                super::KEEP_METADATA,
                 out(OUT_HELP),
             ],
             image_adjust,

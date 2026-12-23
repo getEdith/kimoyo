@@ -49,7 +49,7 @@ pub fn tools() -> Vec<Tool> {
                 int(
                     "width",
                     "Frame width in pixels (default: the first frame's width, at most 800)",
-                    16,
+                    1,
                     4_000
                 )
                 .optional(),
@@ -145,8 +145,9 @@ fn gif_maker(args: &Args) -> Result<Output> {
     let width = args
         .opt_int("width")
         .map_or_else(|| first.width().min(800), |w| w as u32);
-    let height =
-        ((u64::from(first.height()) * u64::from(width)) / u64::from(first.width())).max(1) as u32;
+    let height = (f64::from(width) * f64::from(first.height()) / f64::from(first.width()))
+        .round()
+        .max(1.0) as u32;
     let mut sized = Vec::with_capacity(frames.len());
     for frame in &frames {
         let fitted = DynamicImage::ImageRgba8(frame.clone())

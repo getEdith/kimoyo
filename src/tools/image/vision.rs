@@ -7,8 +7,8 @@ use serde_json::{Value, json};
 
 use super::animation::{self, Animation};
 use super::common::{
-    Encoding, Format, OUT_HELP, color_arg, detect, flatten, inputs_of, load, over, parallel,
-    pick_format, save, summary,
+    Format, OUT_HELP, color_arg, copy_unchanged, detect, flatten, inputs_of, load, over, parallel,
+    pick_format, save_as, summary,
 };
 use crate::output::{self, Output};
 use crate::progress::Tracker;
@@ -183,6 +183,8 @@ pub fn tools() -> Vec<Tool> {
                 float("margin", "Grow each face box by this share of its size on every side, in percent, so hair and edges are covered", 0.0, 60.0).default("20"),
                 flag("text", "Also hide text and license plates"),
                 short("color", "Fill color for style=box").len(1, 32).default("black"),
+                super::QUALITY,
+                super::KEEP_METADATA,
                 out(OUT_HELP),
             ],
             blur_faces,
@@ -517,21 +519,9 @@ struct Blurred {
     warning: Option<String>,
 }
 
-fn copy_unchanged(input: &Path, target: &Path, detected: Format, format: Format) -> Result<()> {
-    if detected == format {
-        let bytes = std::fs::read(input)
-            .map_err(|error| anyhow::anyhow!("failed to read {}: {error}", input.display()))?;
-        return output::write(target, &bytes);
-    }
-    if let Some(animation) = animation::read(input, detected)? {
-        if animation::animates(format) {
-            return output::write(target, &animation::encode(animation, format)?);
-        }
-    }
-    save(&load(input)?, target, format, Encoding::default())
-}
-
+#[expect(clippy::too_many_arguments)]
 fn blur_one(
+    args: &Args,
     input: &Path,
     target: &Path,
     detected: Format,
@@ -586,11 +576,12 @@ fn blur_one(
     if hidden.faces + hidden.texts == 0 && warning.is_none() {
         copy_unchanged(input, target, detected, format)?;
     } else {
-        save(
+        save_as(
+            args,
             &DynamicImage::ImageRgba8(hidden.image),
+            (input, detected),
             target,
             format,
-            Encoding::default(),
         )?;
     }
     Ok(Blurred {
@@ -658,7 +649,9 @@ fn blur_faces(args: &Args) -> Result<Output> {
         .map(|((input, target), (found, format))| (input, target, found, format))
         .collect();
     let results = parallel(&jobs, |(input, target, found, format)| {
-        blur_one(input, target, *found, *format, margin, with_text, redaction)
+        blur_one(
+            args, input, target, *found, *format, margin, with_text, redaction,
+        )
     })?;
     let sizes: Vec<(u32, u32, Format)> = results
         .iter()

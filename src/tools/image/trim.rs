@@ -7,7 +7,7 @@ use serde_json::json;
 
 use super::animation::{self, Animation};
 use super::common::{
-    Encoding, Format, copy_unchanged, detect, inputs_of, load, parallel, pick_format, save, summary,
+    Format, copy_unchanged, detect, inputs_of, load, parallel, pick_format, save_as, summary,
 };
 use crate::output::{self, Output};
 use crate::spec::Args;
@@ -121,6 +121,7 @@ struct Trimmed {
 }
 
 fn trim_one(
+    args: &Args,
     input: &Path,
     target: &Path,
     detected: Format,
@@ -186,11 +187,12 @@ fn trim_one(
     if bounds.is_none() && warning.is_none() {
         copy_unchanged(input, target, detected, format)?;
     } else {
-        save(
+        save_as(
+            args,
             &DynamicImage::ImageRgba8(result),
+            (input, detected),
             target,
             format,
-            Encoding::default(),
         )?;
     }
     Ok(Trimmed {
@@ -233,7 +235,7 @@ pub fn trim_borders(args: &Args, tolerance: f64) -> Result<Output> {
         .map(|((input, target), (found, format))| (input, target, found, format))
         .collect();
     let results = parallel(&jobs, |(input, target, found, format)| {
-        trim_one(input, target, *found, *format, tolerance)
+        trim_one(args, input, target, *found, *format, tolerance)
     })?;
     let sizes: Vec<(u32, u32, Format)> = results
         .iter()
