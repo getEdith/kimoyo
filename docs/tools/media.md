@@ -1679,10 +1679,13 @@ Over MCP (`run_tool`):
 | `quality` | one of: best, high, medium, low | no | `high` | Picture quality; higher keeps more detail and makes larger files |
 | `speed` | one of: fast, balanced, quality, hardware | no | `balanced` | Encoder effort: fast, balanced, quality (slowest, smallest files), or hardware (the GPU video encoder on macOS: much faster, larger files; other systems use balanced) |
 | `bitrate` | integer, 32 to 320 | no | `192` | AAC bitrate in kbps for the sound |
+| `audio_codec` | one of: aac, pcm | no | `aac` | Sound in mode video: aac, or pcm for uncompressed 24-bit sound (MOV only) |
+| `sample_rate` | one of: 44100, 48000, 96000 | no | `48000` | Sample rate of the sound in Hz |
+| `channels` | one of: mono, stereo | no | `stereo` | Channels of the sound; mono keeps what is in every channel |
 | `gif_fps` | integer, 1 to 120 | no | `15` | Pictures per second for mode gif; picture i shows the timeline at i / gif\_fps seconds |
 | `max_width` | integer, 0 to 8192 | no | `0` | Shrink a wider canvas to this width for mode gif, keeping its shape; 0 keeps the canvas size |
 | `play_once` | boolean | no | `false` | Mode gif plays once instead of looping forever |
-| `output` | output path | no |  | Output video (.mp4 or .mov), sound (.wav or .m4a), GIF (.gif) or, for frames, a folder |
+| `output` | output path | no |  | Output video (.mp4 or .mov), sound (.wav, .aiff or .m4a), GIF (.gif) or, for frames, a folder |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.

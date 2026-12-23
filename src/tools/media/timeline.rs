@@ -23,21 +23,17 @@ use super::clip_effects::{
 };
 use super::common::{check_output_ext, invalid, same_file, seconds};
 use super::cursor_layer::{self, FloatRect, Scene, SceneClip};
-use super::decode::Source;
-use super::dsp::{Chain, Channels, Mapping, Resample, Stage};
-use super::encode::{Container, Depth, Spec, Writer};
 use super::h264::{self, Clip, Frames, Parts, Picture, Segment, Settings, avcc_record, video_trak};
 use super::linear::{
     self, Affine, FrameTime, Layer as Overlay, LinearCanvas, Output as Space, Region, code_value,
     srgb_to_linear, ycbcr_at,
 };
-use super::lossy::Codec;
 use super::mp4::{self, Layout, Node, OutTrack, Sample};
 use super::out_codec::{Codec as VideoCodec, PRORES_PROFILE};
 use super::reencode::{QUALITY, SPEED, qp_of};
-use super::soundtrack::{Temp, aac_track, planes};
-use super::speed_audio::{self, Stretched};
+use super::soundtrack::planes;
 use super::timeline_gif;
+use super::timeline_sound::{self, Track};
 use super::tonemap::{ToSdr, is_hdr};
 use super::transition_layer::{self, Edge, TransitionSpec};
 use super::zoom::{self, Lens, LensClip, State, Zoom, ZoomSpec};
@@ -49,7 +45,6 @@ use crate::{aliases, examples, params};
 const SIDE_MIN: u32 = 16;
 const SIDE_MAX: u32 = 8192;
 pub(super) const RATE: u32 = 48_000;
-const BLOCK: u64 = 4_800;
 const FRAMES_MAX: u64 = 24 * 3600 * 240;
 const SPEED_MIN: f64 = 0.0625;
 const SPEED_MAX: f64 = 16.0;
@@ -74,10 +69,13 @@ pub fn tools() -> Vec<Tool> {
                 QUALITY,
                 SPEED,
                 int("bitrate", "AAC bitrate in kbps for the sound", 32, 320).default("192"),
+                choice("audio_codec", "Sound in mode video: aac, or pcm for uncompressed 24-bit sound (MOV only)", &["aac", "pcm"]).default("aac"),
+                choice("sample_rate", "Sample rate of the sound in Hz", &["44100", "48000", "96000"]).default("48000"),
+                choice("channels", "Channels of the sound; mono keeps what is in every channel", &["mono", "stereo"]).default("stereo"),
                 int("gif_fps", "Pictures per second for mode gif; picture i shows the timeline at i / gif_fps seconds", 1, 120).default("15"),
                 int("max_width", "Shrink a wider canvas to this width for mode gif, keeping its shape; 0 keeps the canvas size", 0, 8192).default("0"),
                 flag("play_once", "Mode gif plays once instead of looping forever"),
-                out("Output video (.mp4 or .mov), sound (.wav or .m4a), GIF (.gif) or, for frames, a folder"),
+                out("Output video (.mp4 or .mov), sound (.wav, .aiff or .m4a), GIF (.gif) or, for frames, a folder"),
             ],
             timeline_render,
         )
@@ -167,7 +165,7 @@ pub(super) enum Kind {
 #[serde(deny_unknown_fields)]
 pub(super) struct SourceSpec {
     id: String,
-    path: PathBuf,
+    pub(super) path: PathBuf,
     kind: Kind,
 }
 
@@ -1719,7 +1717,7 @@ fn sound_lead(path: &Path) -> Option<f64> {
     Some(clip.first_pts() - start)
 }
 
-fn aligned(sound: &Sound, path: &Path) -> Option<Sound> {
+pub(super) fn aligned(sound: &Sound, path: &Path) -> Option<Sound> {
     if !sound.implicit {
         return Some(sound.clone());
     }
@@ -1741,199 +1739,6 @@ pub(super) fn shifted(sound: &Sound, lead: f64) -> Option<Sound> {
         sound.from = from;
     }
     Some(sound)
-}
-
-pub(super) fn decoder(path: &Path, tail: Vec<Box<dyn Stage>>) -> Result<(Source, Chain)> {
-    let source = Source::open(path)
-        .with_context(|| format!("cannot read the sound in {}", path.display()))?;
-    let mut stages: Vec<Box<dyn Stage>> = vec![Box::new(Channels::new(
-        source.channels.max(1),
-        2,
-        Mapping::Fit,
-    ))];
-    if source.rate != RATE {
-        stages.push(Box::new(Resample::new(
-            2,
-            f64::from(RATE) / f64::from(source.rate),
-        )?));
-    }
-    stages.extend(tail);
-    Ok((source, Chain::new(stages)))
-}
-
-enum Voice {
-    Decoded(Box<Decoded>),
-    Stretched { audio: Arc<Stretched>, at: u64 },
-}
-
-impl Voice {
-    fn open(path: &Path, skip_seconds: f64, speed: f64) -> Result<Self> {
-        if speed == 1.0 {
-            return Ok(Self::Decoded(Box::new(Decoded::open(path, skip_seconds)?)));
-        }
-        Ok(Self::Stretched {
-            audio: speed_audio::stretched(path, speed)?,
-            at: (skip_seconds / speed * f64::from(RATE)).round().max(0.0) as u64,
-        })
-    }
-
-    fn take(&mut self, frames: usize, out: &mut Vec<f32>) -> Result<()> {
-        match self {
-            Self::Decoded(decoded) => decoded.take(frames, out),
-            Self::Stretched { audio, at } => {
-                audio.read(*at, frames, out)?;
-                *at += frames as u64;
-                Ok(())
-            }
-        }
-    }
-}
-
-struct Decoded {
-    source: Source,
-    chain: Chain,
-    pending: Vec<f32>,
-    read: usize,
-    done: bool,
-}
-
-impl Decoded {
-    fn open(path: &Path, skip_seconds: f64) -> Result<Self> {
-        let (mut source, mut chain) = decoder(path, Vec::new())?;
-        let channels = source.channels.max(1);
-        let mut skip = (skip_seconds * f64::from(source.rate)).round() as usize * channels;
-        let mut pending = Vec::new();
-        let mut done = false;
-        while skip > 0 {
-            let Some(block) = source.next_block()? else {
-                done = true;
-                break;
-            };
-            if block.len() <= skip {
-                skip -= block.len();
-                continue;
-            }
-            let rest = block[skip..].to_vec();
-            skip = 0;
-            pending.extend_from_slice(chain.push(&rest)?);
-        }
-        Ok(Self {
-            source,
-            chain,
-            pending,
-            read: 0,
-            done,
-        })
-    }
-
-    fn take(&mut self, frames: usize, out: &mut Vec<f32>) -> Result<()> {
-        out.clear();
-        let wanted = frames * 2;
-        while self.pending.len() - self.read < wanted && !self.done {
-            self.pending.drain(..self.read);
-            self.read = 0;
-            if let Some(block) = self.source.next_block()? {
-                let block = block.to_vec();
-                let processed = self.chain.push(&block)?.to_vec();
-                self.pending.extend_from_slice(&processed);
-            } else {
-                let rest = self.chain.finish()?.to_vec();
-                self.pending.extend_from_slice(&rest);
-                self.done = true;
-            }
-        }
-        let available = (self.pending.len() - self.read).min(wanted);
-        out.extend_from_slice(&self.pending[self.read..self.read + available]);
-        self.read += available;
-        out.resize(wanted, 0.0);
-        Ok(())
-    }
-}
-
-pub(super) fn envelope(sound: &Sound, local: f64, span: Option<f64>) -> f32 {
-    let mut gain = sound.gain;
-    if sound.fade_in > 0.0 && local < sound.fade_in {
-        gain *= (local / sound.fade_in).clamp(0.0, 1.0) as f32;
-    }
-    if let Some(span) = span
-        && sound.fade_out > 0.0
-        && local > span - sound.fade_out
-    {
-        gain *= ((span - local) / sound.fade_out).clamp(0.0, 1.0) as f32;
-    }
-    gain
-}
-
-fn mix(timeline: &Timeline, range: (u64, u64), writer: &mut Writer) -> Result<u64> {
-    mix_blocks(timeline, range, &mut |block| writer.write(block))
-}
-
-pub(super) fn mix_blocks(
-    timeline: &Timeline,
-    (first, last): (u64, u64),
-    sink: &mut dyn FnMut(&[f32]) -> Result<()>,
-) -> Result<u64> {
-    let (num, den) = timeline.rate;
-    let at = |frame: u64| {
-        (frame as f64 * f64::from(den) / f64::from(num) * f64::from(RATE)).round() as u64
-    };
-    let (begin, finish) = (at(first), at(last));
-    let mut sounds: Vec<(Sound, u64, Option<u64>)> = Vec::new();
-    for sound in &timeline.sounds {
-        let Some(sound) = aligned(sound, &timeline.sources[sound.source].path) else {
-            continue;
-        };
-        let start = (sound.start * f64::from(RATE)).round() as u64;
-        let span = sound
-            .duration
-            .map(|duration| (duration * f64::from(RATE)).round() as u64);
-        sounds.push((sound, start, span));
-    }
-    let mut voices: Vec<Option<Voice>> = (0..sounds.len()).map(|_| None).collect();
-    let mut mixed = Vec::new();
-    let mut part = Vec::new();
-    let mut position = begin;
-    while position < finish {
-        let length = (finish - position).min(BLOCK);
-        mixed.clear();
-        mixed.resize(length as usize * 2, 0.0f32);
-        for (index, (sound, start, span)) in sounds.iter().enumerate() {
-            let stop = span.map_or(u64::MAX, |span| start.saturating_add(span));
-            let (from, to) = (position.max(*start), (position + length).min(stop));
-            if from >= to {
-                if position >= stop {
-                    voices[index] = None;
-                }
-                continue;
-            }
-            if voices[index].is_none() {
-                let skip = sound.from + (from - start) as f64 / f64::from(RATE) * sound.speed;
-                voices[index] = Some(Voice::open(
-                    &timeline.sources[sound.source].path,
-                    skip,
-                    sound.speed,
-                )?);
-            }
-            let Some(voice) = voices[index].as_mut() else {
-                continue;
-            };
-            voice.take((to - from) as usize, &mut part)?;
-            let span_seconds = span.map(|span| span as f64 / f64::from(RATE));
-            for (offset, pair) in part.as_chunks::<2>().0.iter().enumerate() {
-                let local = (from - start + offset as u64) as f64 / f64::from(RATE);
-                let gain = envelope(sound, local, span_seconds);
-                let slot = ((from - position) as usize + offset) * 2;
-                mixed[slot] += pair[0] * gain;
-                mixed[slot + 1] += pair[1] * gain;
-            }
-        }
-        for sample in &mut mixed {
-            *sample = sample.clamp(-1.0, 1.0);
-        }
-        sink(&mixed)?;
-        position += length;
-    }
-    Ok(finish - begin)
 }
 
 pub(super) fn sha256(path: &Path) -> Result<String> {
@@ -2115,12 +1920,16 @@ fn encode_parallel(
     })
 }
 
+fn covering(value: u64, from: u32, to: u32) -> u64 {
+    (u128::from(value) * u128::from(to)).div_ceil(u128::from(from.max(1))) as u64
+}
+
 fn write_segments(
     path: &Path,
     segments: &[Segment],
     timeline: &Timeline,
     first: u64,
-    sound: Option<&Path>,
+    sound: Option<&Track>,
     mov: bool,
 ) -> Result<f64> {
     let lead = segments
@@ -2149,6 +1958,7 @@ fn write_segments(
     let timescale = num * tick;
     let step = u64::from(den * tick);
     let base = usize::from(sound.is_some());
+    let clock = sound.map_or(timeline_sound::MILLISECONDS, Track::timescale);
     let mut entries: Vec<(u64, u32, bool, u64)> = Vec::new();
     for (part, segment) in segments.iter().enumerate() {
         let mut offset = 0u64;
@@ -2207,11 +2017,11 @@ fn write_segments(
         samples,
         timescale,
         pcm_frame: None,
-        edits: vec![(mp4::scale(media, timescale, 1000), shift as i64)],
+        edits: vec![(covering(media, timescale, clock), shift as i64)],
         ctts_signed: false,
     }];
     if let Some(sound) = sound {
-        tracks.push(aac_track(sound, 0, 2, 1000)?);
+        tracks.push(sound.out(2, clock)?);
     }
     let ftyp = if mov {
         mp4::ftyp_box(*b"qt  ", &[b"qt  "])
@@ -2222,11 +2032,11 @@ fn write_segments(
     };
     let layout = Layout {
         ftyp,
-        moov: Node::parent(*b"moov", vec![super::lossy::mvhd(1000, 3)]),
-        timescale: 1000,
+        moov: Node::parent(*b"moov", vec![super::lossy::mvhd(clock, 3)]),
+        timescale: clock,
         duration: None,
     };
-    let mut sources: Vec<&Path> = sound.into_iter().collect();
+    let mut sources: Vec<&Path> = sound.map(Track::path).into_iter().collect();
     sources.extend(segments.iter().map(|segment| segment.part.as_path()));
     mp4::write(&sources, path, &layout, &tracks, &[])?;
     Ok(media as f64 / f64::from(timescale))
@@ -2246,6 +2056,9 @@ fn render_video(args: &Args, timeline: &Timeline) -> Result<Output> {
         .filter(|ext| ext == "mov" || ext == "mp4")
         .unwrap_or_else(|| if codec.is_prores() { "mov" } else { "mp4" }.to_owned());
     codec.check_container(&ext)?;
+    if args.str("audio_codec")? == "pcm" && ext != "mov" {
+        return Err(invalid("`audio_codec` pcm needs a .mov output"));
+    }
     codec.require(timeline.width, timeline.height)?;
     let mov = ext == "mov";
     let (first, last) = range(args, timeline.length)?;
@@ -2258,21 +2071,7 @@ fn render_video(args: &Args, timeline: &Timeline) -> Result<Output> {
         fs::create_dir_all(parent)
             .with_context(|| format!("failed to create {}", parent.display()))?;
     }
-    let sound = || -> Result<Option<Temp>> {
-        if timeline.sounds.is_empty() {
-            return Ok(None);
-        }
-        let temp = Temp::near(&path);
-        let spec = Spec {
-            container: Container::Lossy(Codec::M4a),
-            depth: Depth::I16,
-            kbps: Some(args.uint("bitrate")?),
-        };
-        let mut writer = Writer::create(&temp.0, spec, RATE, 2)?;
-        mix(timeline, (first, last), &mut writer)?;
-        writer.finish()?;
-        Ok(Some(temp))
-    };
+    let sound = || timeline_sound::soundtrack(args, timeline, (first, last), &path);
     let speed = args.str("speed")?;
     let settings = Settings {
         width: timeline.width,
@@ -2303,14 +2102,7 @@ fn render_video(args: &Args, timeline: &Timeline) -> Result<Output> {
             .map_err(|_| anyhow!("the sound mixer stopped unexpectedly"))?;
         Ok::<_, anyhow::Error>((segments?, sound?))
     })?;
-    let length = write_segments(
-        &path,
-        &segments,
-        timeline,
-        first,
-        sound.as_ref().map(|temp| temp.0.as_path()),
-        mov,
-    )?;
+    let length = write_segments(&path, &segments, timeline, first, sound.as_ref(), mov)?;
     drop(parts);
     let digest = sha256(&path)?;
     let mut output = Output::written(
@@ -2328,6 +2120,7 @@ fn render_video(args: &Args, timeline: &Timeline) -> Result<Output> {
             "segments": segments.len(),
             "container": ext,
             "audio": sound.is_some(),
+            "audio_codec": sound.as_ref().map_or("none", Track::codec),
             "sha256": digest,
         }),
     );
@@ -2336,7 +2129,7 @@ fn render_video(args: &Args, timeline: &Timeline) -> Result<Output> {
 }
 
 fn render_audio(args: &Args, timeline: &Timeline) -> Result<Output> {
-    check_output_ext(args, &["wav", "m4a"])?;
+    check_output_ext(args, &["wav", "aiff", "aif", "m4a"])?;
     let (first, last) = range(args, timeline.length)?;
     let ext = args
         .opt_path("output")
@@ -2344,7 +2137,7 @@ fn render_audio(args: &Args, timeline: &Timeline) -> Result<Output> {
             path.extension()
                 .map(|ext| ext.to_string_lossy().to_ascii_lowercase())
         })
-        .filter(|ext| ext == "m4a")
+        .filter(|ext| ["m4a", "aiff", "aif"].contains(&ext.as_str()))
         .unwrap_or_else(|| "wav".to_owned());
     let path = output::target(args, None, "timeline", "", &ext);
     check_inputs(timeline, &path)?;
@@ -2355,32 +2148,18 @@ fn render_audio(args: &Args, timeline: &Timeline) -> Result<Output> {
         fs::create_dir_all(parent)
             .with_context(|| format!("failed to create {}", parent.display()))?;
     }
-    let spec = if ext == "m4a" {
-        Spec {
-            container: Container::Lossy(Codec::M4a),
-            depth: Depth::I16,
-            kbps: Some(args.uint("bitrate")?),
-        }
-    } else {
-        Spec {
-            container: Container::Wav,
-            depth: Depth::I24,
-            kbps: None,
-        }
-    };
-    let mut writer = Writer::create(&path, spec, RATE, 2)?;
-    let samples = mix(timeline, (first, last), &mut writer)?;
-    writer.finish()?;
+    let (format, samples) =
+        timeline_sound::write_audio(args, timeline, (first, last), &path, &ext)?;
     let digest = sha256(&path)?;
     Ok(Output::written(
         &[path],
         json!({
             "mode": "audio",
             "format": ext,
-            "sample_rate": RATE,
-            "channels": 2,
+            "sample_rate": format.rate,
+            "channels": format.channels,
             "samples": samples,
-            "duration": seconds(samples as f64 / f64::from(RATE)),
+            "duration": seconds(samples as f64 / f64::from(format.rate)),
             "start_frame": first,
             "frames": last - first,
             "sha256": digest,

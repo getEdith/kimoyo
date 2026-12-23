@@ -21,9 +21,9 @@ use super::preview_audio::{Feed, Output};
 #[cfg(not(target_os = "macos"))]
 use super::preview_no_audio::{Feed, Output};
 use super::timeline::{
-    Media, Plan, RATE, Timeline, changed_ranges, mix_blocks, render_frames, render_images,
-    render_snapped,
+    Media, Plan, RATE, Timeline, changed_ranges, render_frames, render_images, render_snapped,
 };
+use super::timeline_sound::{PREVIEW, mix_blocks};
 use crate::spec::ErrorKind;
 
 const PROTOCOL: u32 = 1;
@@ -484,7 +484,7 @@ fn sound_thread(
         let mut chain = ((rate - 1.0).abs() > f64::EPSILON)
             .then(|| Chain::new(vec![Box::new(Stretch::new(2, RATE, rate)) as Box<dyn Stage>]));
         for (first, last) in course.runs() {
-            let outcome = mix_blocks(&shared.timeline, (first, last), &mut |block| {
+            let outcome = mix_blocks(&shared.timeline, (first, last), PREVIEW, &mut |block| {
                 while feed.buffered_seconds(RATE) > AUDIO_AHEAD {
                     if stop.load(Ordering::Relaxed) {
                         return Err(anyhow!("stopped"));
@@ -494,9 +494,10 @@ fn sound_thread(
                 if stop.load(Ordering::Relaxed) {
                     return Err(anyhow!("stopped"));
                 }
+                let block: Vec<f32> = block.iter().map(|sample| sample.clamp(-1.0, 1.0)).collect();
                 match chain.as_mut() {
-                    Some(chain) => feed.push(chain.push(block)?),
-                    None => feed.push(block),
+                    Some(chain) => feed.push(chain.push(&block)?),
+                    None => feed.push(&block),
                 }
                 Ok(())
             });

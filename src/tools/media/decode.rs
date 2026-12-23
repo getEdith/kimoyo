@@ -32,6 +32,7 @@ use symphonia::core::packet::Packet;
 use symphonia::core::units::{Duration, Timestamp};
 
 use super::ape::ApeFrames;
+use super::channel_order::Surround;
 use super::elementary::{self, Frames};
 use super::media_reader::MediaReader;
 use super::{avi, mp4, mpeg_movie, mpegps, mpegts};
@@ -101,6 +102,7 @@ pub struct Source {
     track_id: u32,
     pub rate: u32,
     pub channels: usize,
+    pub surround: Surround,
     pub frames_hint: Option<u64>,
     pub container: String,
     pub codec: String,
@@ -1015,6 +1017,7 @@ impl Source {
             track_id: 0,
             rate,
             channels,
+            surround: Surround::Side,
             frames_hint,
             container: label.to_owned(),
             codec: label.to_owned(),
@@ -1196,6 +1199,15 @@ impl Source {
                 CODEC_ID_PCM_F64BE_PLANAR,
             ]
             .contains(&params.codec);
+        let surround = match &params.channels {
+            Some(symphonia::core::audio::Channels::Positioned(positions))
+                if params.codec != CODEC_ID_AAC
+                    && positions.contains(symphonia::core::audio::Position::REAR_LEFT) =>
+            {
+                Surround::Back
+            }
+            _ => Surround::Side,
+        };
         let mut source = Self {
             format,
             decoder: Some(decoder),
@@ -1206,6 +1218,7 @@ impl Source {
                 .as_ref()
                 .map(symphonia::core::audio::Channels::count)
                 .unwrap_or_default(),
+            surround,
             frames_hint,
             container,
             codec,

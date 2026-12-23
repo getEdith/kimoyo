@@ -157,3 +157,42 @@ pub fn downmix(channels: usize, to: usize) -> Option<Vec<Vec<f32>>> {
         _ => None,
     }
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Surround {
+    Side,
+    Back,
+}
+
+pub fn full_level(channels: usize, to: usize, surround: Surround) -> Option<Vec<Vec<f32>>> {
+    let half = std::f32::consts::FRAC_1_SQRT_2;
+    match (channels, to) {
+        (1, _) => return Some(vec![vec![1.0]; to]),
+        (2, 1) => return Some(vec![vec![half, half]]),
+        (2, 2) => return Some(vec![vec![1.0, 0.0], vec![0.0, 1.0]]),
+        _ => {}
+    }
+    let behind = if surround == Surround::Back {
+        half
+    } else {
+        0.5
+    };
+    let gains: Vec<[f32; 3]> = speakers(channels)?
+        .iter()
+        .map(|speaker| match speaker {
+            Speaker::Left => [1.0, 0.0, half],
+            Speaker::Right => [0.0, 1.0, half],
+            Speaker::Center => [half, half, 1.0],
+            Speaker::Lfe => [0.0, 0.0, 0.0],
+            Speaker::LeftSurround => [half, 0.0, behind],
+            Speaker::RightSurround => [0.0, half, behind],
+            Speaker::BackCenter => [0.5, 0.5, 0.5],
+        })
+        .collect();
+    let row = |index: usize| gains.iter().map(|gain| gain[index]).collect();
+    match to {
+        1 => Some(vec![row(2)]),
+        2 => Some(vec![row(0), row(1)]),
+        _ => None,
+    }
+}

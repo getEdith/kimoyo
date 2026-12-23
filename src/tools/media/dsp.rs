@@ -226,6 +226,17 @@ impl Channels {
     }
 }
 
+impl Channels {
+    pub fn full_level(from: usize, to: usize, surround: super::channel_order::Surround) -> Self {
+        Self {
+            from,
+            to,
+            mapping: Mapping::Mix,
+            downmix: super::channel_order::full_level(from, to, surround),
+        }
+    }
+}
+
 impl Stage for Channels {
     fn push(&mut self, input: &[f32], out: &mut Vec<f32>) -> Result<()> {
         let from = self.from;
@@ -280,6 +291,16 @@ impl Stage for Channels {
     }
 }
 
+const ALIGNED_LENGTH: usize = 256;
+
+fn greatest_common_divisor(a: u32, b: u32) -> u32 {
+    if b == 0 {
+        a
+    } else {
+        greatest_common_divisor(b, a % b)
+    }
+}
+
 pub struct Resample {
     inner: Async<f32>,
     channels: usize,
@@ -293,7 +314,23 @@ pub struct Resample {
 
 impl Resample {
     pub fn new(channels: usize, ratio: f64) -> Result<Self> {
-        let params = SincInterpolationParameters::new(128, WindowFunction::BlackmanHarris2)
+        Self::with_length(channels, ratio, 128)
+    }
+
+    pub fn aligned(channels: usize, from: u32, to: u32) -> Result<Self> {
+        let mut resample =
+            Self::with_length(channels, f64::from(to) / f64::from(from), ALIGNED_LENGTH)?;
+        let common = greatest_common_divisor(from, to);
+        let (step_in, step_out) = ((from / common) as usize, (to / common) as usize);
+        let half = ALIGNED_LENGTH / 2;
+        let steps = half.div_ceil(step_in);
+        resample.pending = vec![0.0; (steps * step_in - half) * channels];
+        resample.skip = steps * step_out - 1;
+        Ok(resample)
+    }
+
+    fn with_length(channels: usize, ratio: f64, length: usize) -> Result<Self> {
+        let params = SincInterpolationParameters::new(length, WindowFunction::BlackmanHarris2)
             .oversampling_factor(256)
             .interpolation(SincInterpolationType::Quadratic);
         let inner = Async::<f32>::new_sinc(ratio, 1.0, &params, 1024, channels, FixedAsync::Input)

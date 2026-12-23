@@ -5,9 +5,9 @@ use serde_json::{Map, Value, json};
 use super::super::decode::Source;
 use super::super::h264::Picture;
 use super::super::linear::{self, LinearCanvas};
+use super::super::timeline_sound::envelope;
 use super::{
-    Layer, Placement, Plan, Rect, Scaling, Sound, chunks, envelope, overlap, paint, place, reduced,
-    shifted,
+    Layer, Placement, Plan, Rect, Scaling, Sound, chunks, overlap, paint, place, reduced, shifted,
 };
 use crate::output::Output;
 use crate::spec::validate;

@@ -7,35 +7,37 @@ use std::time::SystemTime;
 use anyhow::{Context, Result, anyhow};
 
 use super::dsp::Stage;
-use super::timeline::decoder;
+use super::timeline_sound::{Format, decoder};
 
 const KEPT: usize = 4;
-const BYTES: u64 = 8;
+const BYTES: usize = 4;
 
-type Key = (PathBuf, Option<SystemTime>, u64, u64);
+type Key = (PathBuf, Option<SystemTime>, u64, u64, u32, usize);
 
 static CACHE: Mutex<Vec<(Key, Arc<Stretched>)>> = Mutex::new(Vec::new());
 
 pub(super) struct Stretched {
     file: Mutex<File>,
     frames: u64,
+    channels: usize,
 }
 
 impl Stretched {
     pub(super) fn read(&self, at: u64, frames: usize, out: &mut Vec<f32>) -> Result<()> {
         out.clear();
-        out.resize(frames * 2, 0.0);
+        out.resize(frames * self.channels, 0.0);
         if at >= self.frames {
             return Ok(());
         }
         let count = (self.frames - at).min(frames as u64) as usize;
-        let mut bytes = vec![0u8; count * BYTES as usize];
+        let frame = self.channels * BYTES;
+        let mut bytes = vec![0u8; count * frame];
         {
             let mut file = self
                 .file
                 .lock()
                 .map_err(|_| anyhow!("the stretched sound is unavailable"))?;
-            file.seek(SeekFrom::Start(at * BYTES))?;
+            file.seek(SeekFrom::Start(at * frame as u64))?;
             file.read_exact(&mut bytes)
                 .context("cannot read the stretched sound")?;
         }
@@ -46,7 +48,7 @@ impl Stretched {
     }
 }
 
-pub(super) fn stretched(path: &Path, speed: f64) -> Result<Arc<Stretched>> {
+pub(super) fn stretched(path: &Path, speed: f64, format: Format) -> Result<Arc<Stretched>> {
     let metadata =
         std::fs::metadata(path).with_context(|| format!("cannot read {}", path.display()))?;
     let key = (
@@ -54,6 +56,8 @@ pub(super) fn stretched(path: &Path, speed: f64) -> Result<Arc<Stretched>> {
         metadata.modified().ok(),
         metadata.len(),
         speed.to_bits(),
+        format.rate,
+        format.channels,
     );
     {
         let mut cache = CACHE
@@ -66,7 +70,7 @@ pub(super) fn stretched(path: &Path, speed: f64) -> Result<Arc<Stretched>> {
             return Ok(audio);
         }
     }
-    let audio = Arc::new(render(path, speed)?);
+    let audio = Arc::new(render(path, speed, format)?);
     let mut cache = CACHE
         .lock()
         .map_err(|_| anyhow!("the stretched sound cache is unavailable"))?;
@@ -77,13 +81,14 @@ pub(super) fn stretched(path: &Path, speed: f64) -> Result<Arc<Stretched>> {
     Ok(audio)
 }
 
-fn render(path: &Path, speed: f64) -> Result<Stretched> {
+fn render(path: &Path, speed: f64, format: Format) -> Result<Stretched> {
     let mut file =
         tempfile::tempfile().context("cannot create a temporary file for stretched sound")?;
-    let frames = stretch(path, speed, &mut file)?;
+    let frames = stretch(path, speed, format, &mut file)?;
     Ok(Stretched {
         file: Mutex::new(file),
         frames,
+        channels: format.channels,
     })
 }
 
@@ -106,35 +111,36 @@ fn write_to(
 
 fn decode(
     path: &Path,
+    format: Format,
     tail: Vec<Box<dyn Stage>>,
     sink: &mut dyn FnMut(&[f32]) -> Result<()>,
 ) -> Result<u64> {
-    let (mut source, mut chain) = decoder(path, tail)?;
+    let (mut source, mut chain) = decoder(path, format, tail)?;
     let mut frames = 0;
     while let Some(block) = source.next_block()? {
         let made = chain.push(block)?;
-        frames += (made.len() / 2) as u64;
+        frames += (made.len() / format.channels) as u64;
         sink(made)?;
     }
     let made = chain.finish()?;
-    frames += (made.len() / 2) as u64;
+    frames += (made.len() / format.channels) as u64;
     sink(made)?;
     Ok(frames)
 }
 
 #[cfg(target_os = "macos")]
-fn stretch(path: &Path, speed: f64, file: &mut File) -> Result<u64> {
+fn stretch(path: &Path, speed: f64, format: Format, file: &mut File) -> Result<u64> {
     let folder = tempfile::tempdir().context("cannot create a temporary folder for sound")?;
     let wav = folder.path().join("sound.wav");
     let spec = hound::WavSpec {
-        channels: 2,
-        sample_rate: super::timeline::RATE,
+        channels: format.channels as u16,
+        sample_rate: format.rate,
         bits_per_sample: 32,
         sample_format: hound::SampleFormat::Float,
     };
     let mut writer = hound::WavWriter::create(&wav, spec)
         .with_context(|| format!("cannot write {}", wav.display()))?;
-    let frames = decode(path, Vec::new(), &mut |block| {
+    let frames = decode(path, format, Vec::new(), &mut |block| {
         for sample in block {
             writer.write_sample(*sample)?;
         }
@@ -144,25 +150,27 @@ fn stretch(path: &Path, speed: f64, file: &mut File) -> Result<u64> {
         writer.finalize()?;
         return Ok(0);
     }
-    let padding = (f64::from(super::timeline::RATE) * speed.max(1.0)).round() as u64;
-    for _ in 0..padding * 2 {
+    let padding = (f64::from(format.rate) * speed.max(1.0)).round() as u64;
+    for _ in 0..padding * format.channels as u64 {
         writer.write_sample(0.0f32)?;
     }
     writer.finalize()?;
     let wanted = (frames as f64 / speed).round() as u64;
     write_to(file, |sink| {
         let mut left = wanted;
-        super::time_pitch::stretch(&wav, speed, &mut |block| {
-            let kept = (block.len() / 2).min(left as usize);
+        super::time_pitch::stretch(&wav, speed, format, &mut |block| {
+            let kept = (block.len() / format.channels).min(left as usize);
             left -= kept as u64;
-            sink(&block[..kept * 2])
+            sink(&block[..kept * format.channels])
         })?;
         Ok(wanted - left)
     })
 }
 
 #[cfg(not(target_os = "macos"))]
-fn stretch(path: &Path, speed: f64, file: &mut File) -> Result<u64> {
-    let stretcher = super::dsp::Stretch::new(2, super::timeline::RATE, speed);
-    write_to(file, |sink| decode(path, vec![Box::new(stretcher)], sink))
+fn stretch(path: &Path, speed: f64, format: Format, file: &mut File) -> Result<u64> {
+    let stretcher = super::dsp::Stretch::new(format.channels, format.rate, speed);
+    write_to(file, |sink| {
+        decode(path, format, vec![Box::new(stretcher)], sink)
+    })
 }
