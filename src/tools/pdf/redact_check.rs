@@ -135,6 +135,15 @@ pub fn check(
         sheets.push(sheet);
     }
     let finished = open_pdf_bytes(bytes.to_vec(), None, label)?;
+    let place = |index: usize| format!("page {}", index + 1);
+    let kept_text = covered.pages.iter().any(|number| {
+        sheets
+            .get(*number as usize - 1)
+            .is_some_and(|sheet| !sheet.atoms.is_empty())
+    });
+    if kept_text {
+        check_sheets(&sheets, terms, &place, &mut problems);
+    }
     for number in covered.pages {
         let index = *number as usize - 1;
         let (Some(before), Some(after), Some(sheet)) = (
@@ -147,7 +156,6 @@ pub fn check(
         };
         *sheet = still_visible(before, after, *number, covered, &mut problems)?;
     }
-    let place = |index: usize| format!("page {}", index + 1);
     check_sheets(&sheets, terms, &place, &mut problems);
     let hidden = drawings(&doc)
         .into_iter()
@@ -177,6 +185,13 @@ fn still_visible(
         .filter(|(page, _)| *page == number)
         .map(|(_, area)| area.inflate(0.01, 0.01))
         .collect();
+    let kept = Sheet::read(after).atoms;
+    if kept
+        .iter()
+        .any(|atom| boxes.iter().any(|area| area.contains(atom.middle())))
+    {
+        problems.insert(format!("page {number} still has text under a box"));
+    }
     let (under, open): (Vec<Atom>, Vec<Atom>) =
         Sheet::read(before).atoms.into_iter().partition(|atom| {
             boxes.iter().any(|area| {

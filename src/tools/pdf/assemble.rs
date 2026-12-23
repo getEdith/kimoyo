@@ -165,25 +165,115 @@ fn write_picks(
     Ok((path, picks.len()))
 }
 
+pub struct Mark {
+    pub level: usize,
+    pub title: String,
+    pub page: u32,
+}
+
+pub fn add_outline(doc: &mut Document, marks: &[Mark]) -> Result<()> {
+    if marks.is_empty() {
+        return Ok(());
+    }
+    let pages: Vec<ObjectId> = doc.get_pages().into_values().collect();
+    let root = doc.new_object_id();
+    let ids: Vec<ObjectId> = marks.iter().map(|_| doc.new_object_id()).collect();
+    let mut items = Vec::with_capacity(marks.len());
+    let mut kids: Vec<Vec<usize>> = vec![Vec::new(); marks.len()];
+    let mut top = Vec::new();
+    let mut open: Vec<usize> = Vec::new();
+    for (index, mark) in marks.iter().enumerate() {
+        while open
+            .last()
+            .is_some_and(|parent| marks[*parent].level >= mark.level)
+        {
+            open.pop();
+        }
+        let parent = open.last().copied();
+        let siblings = match parent {
+            Some(parent) => &mut kids[parent],
+            None => &mut top,
+        };
+        let page = *pages
+            .get(mark.page.saturating_sub(1) as usize)
+            .context("a bookmark points past the last page")?;
+        let mut item = dictionary! {
+            "Title" => lopdf::text_string(&mark.title),
+            "Parent" => parent.map_or(root, |parent| ids[parent]),
+            "Dest" => vec![Object::Reference(page), Object::Name(b"Fit".to_vec())],
+        };
+        if let Some(before) = siblings.last().copied() {
+            item.set("Prev", ids[before]);
+            let before: &mut Dictionary = &mut items[before];
+            before.set("Next", ids[index]);
+        }
+        siblings.push(index);
+        items.push(item);
+        open.push(index);
+    }
+    let link = |dict: &mut Dictionary, kids: &[usize]| {
+        if let (Some(first), Some(last)) = (kids.first(), kids.last()) {
+            dict.set("First", ids[*first]);
+            dict.set("Last", ids[*last]);
+            dict.set("Count", kids.len() as i64);
+        }
+    };
+    for ((id, mut item), kids) in ids.iter().zip(items).zip(&kids) {
+        link(&mut item, kids);
+        doc.objects.insert(*id, Object::Dictionary(item));
+    }
+    let mut outlines = dictionary! { "Type" => "Outlines" };
+    link(&mut outlines, &top);
+    doc.objects.insert(root, Object::Dictionary(outlines));
+    let catalog = doc.catalog_mut().context("the merged PDF has no catalog")?;
+    catalog.set("Outlines", root);
+    catalog.set("PageMode", "UseOutlines");
+    Ok(())
+}
+
 pub fn merge(args: &Args) -> Result<Output> {
     let inputs = args.paths("input");
     if inputs.len() < 2 {
         return Err(invalid("give at least two PDF files to merge"));
     }
+    let bookmarks = args.bool("bookmarks");
     let mut docs = Vec::with_capacity(inputs.len());
     let mut picks = Vec::new();
+    let mut marks = Vec::new();
     for (index, path) in inputs.iter().enumerate() {
         let doc = load(args, path)?;
+        let start = picks.len() as u32;
+        let depth = usize::from(bookmarks);
+        if bookmarks {
+            let title = path
+                .file_stem()
+                .map_or_else(String::new, |stem| stem.to_string_lossy().into_owned());
+            marks.push(Mark {
+                level: 1,
+                title,
+                page: start + 1,
+            });
+        }
+        for (level, title, page) in super::navigate::outline(&doc) {
+            if let Some(page) = page {
+                marks.push(Mark {
+                    level: level + depth,
+                    title,
+                    page: start + page,
+                });
+            }
+        }
         picks.extend((1..=count(&doc)).map(|page| Pick::new(index, page)));
         docs.push(doc);
     }
     let mut out = assemble(&docs, &picks)?;
+    add_outline(&mut out, &marks)?;
     let first = inputs.first().context("no inputs")?;
     let path = pdf_target(args, first, "merged");
     save(&mut out, &path)?;
     Ok(Output::written(
         &[path],
-        json!({ "pages": picks.len(), "files_merged": inputs.len() }),
+        json!({ "pages": picks.len(), "files_merged": inputs.len(), "bookmarks": marks.len() }),
     ))
 }
 

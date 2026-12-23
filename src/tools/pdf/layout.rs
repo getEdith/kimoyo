@@ -9,7 +9,7 @@ use super::common::{
 };
 use super::draw::{
     Canvas, Geometry, add_resource, fmt, multiply, overlay, page_content, page_resources,
-    rect_object, transform_page,
+    rect_object, transform_page, transform_page_within,
 };
 use super::render::{Renderer, content_bounds, ink_ratio, open_pdf};
 use crate::output::Output;
@@ -326,6 +326,7 @@ pub fn resize(args: &Args) -> Result<Output> {
     let (short, long) = paper_size(args.str("size")?).context("unknown paper size")?;
     let orientation = args.str("orientation")?;
     let margin = args.f64("margin")?;
+    let fill = args.str("fit")? == "fill";
     let mut resized = 0;
     for (id, chosen) in ids.iter().zip(&mask) {
         if !chosen {
@@ -347,11 +348,16 @@ pub fn resize(args: &Args) -> Result<Output> {
         if avail_w <= 1.0 || avail_h <= 1.0 {
             return Err(invalid("the margin leaves no room on the page"));
         }
-        let scale = (avail_w / g.width).min(avail_h / g.height);
+        let scale = if fill {
+            (avail_w / g.width).max(avail_h / g.height)
+        } else {
+            (avail_w / g.width).min(avail_h / g.height)
+        };
         let dx = margin + (avail_w - g.width * scale) / 2.0;
         let dy = margin + (avail_h - g.height * scale) / 2.0;
         let matrix = multiply(g.to_visual(), [scale, 0.0, 0.0, scale, dx, dy]);
-        transform_page(&mut doc, *id, matrix, w, h)?;
+        let clip = fill.then_some([margin, margin, avail_w, avail_h]);
+        transform_page_within(&mut doc, *id, matrix, w, h, clip)?;
         resized += 1;
     }
     let path = pdf_target(args, &input, args.str("size")?);
@@ -439,17 +445,21 @@ fn numbers(doc: &Document, object: Option<&Object>, fallback: &[f64]) -> Vec<f64
     }
 }
 
-pub fn flatten(args: &Args) -> Result<Output> {
-    let input = args.path("input")?;
-    let mut doc = load(args, &input)?;
+pub struct Flattened {
+    pub count: usize,
+    pub dropped: Vec<serde_json::Value>,
+    pub had_form: bool,
+}
+
+pub fn flatten_annotations(doc: &mut Document) -> Result<Flattened> {
     let mut flattened = 0;
     let mut dropped = Vec::new();
-    for (page_index, id) in page_ids(&doc).into_iter().enumerate() {
+    for (page_index, id) in page_ids(doc).into_iter().enumerate() {
         let annots: Vec<Object> = doc
             .get_dictionary(id)
             .ok()
             .and_then(|page| page.get(b"Annots").ok())
-            .map(|annots| match resolve(&doc, annots) {
+            .map(|annots| match resolve(doc, annots) {
                 Object::Array(items) => items.clone(),
                 _ => Vec::new(),
             })
@@ -461,7 +471,7 @@ pub fn flatten(args: &Args) -> Result<Output> {
         let mut canvas = Canvas::default();
         let mut placed = Vec::new();
         for annot_ref in annots {
-            let Some(annot) = get_dict(&doc, &annot_ref).cloned() else {
+            let Some(annot) = get_dict(doc, &annot_ref).cloned() else {
                 continue;
             };
             let subtype = annot
@@ -469,7 +479,7 @@ pub fn flatten(args: &Args) -> Result<Output> {
                 .ok()
                 .and_then(name_of)
                 .unwrap_or_default();
-            let describe = || dropped_annotation(&doc, &annot, page_index + 1, &subtype);
+            let describe = || dropped_annotation(doc, &annot, page_index + 1, &subtype);
             if subtype == "Link" {
                 keep.push(annot_ref);
                 continue;
@@ -480,21 +490,21 @@ pub fn flatten(args: &Args) -> Result<Output> {
             let flags = annot
                 .get(b"F")
                 .ok()
-                .and_then(|f| number(&doc, f))
+                .and_then(|f| number(doc, f))
                 .unwrap_or(0.0) as i64;
             let hidden = flags & 2 != 0 || flags & 32 != 0;
-            let Some(stream_id) = appearance(&doc, &annot).filter(|_| !hidden) else {
+            let Some(stream_id) = appearance(doc, &annot).filter(|_| !hidden) else {
                 dropped.push(describe());
                 continue;
             };
-            let rect = numbers(&doc, annot.get(b"Rect").ok(), &[]);
+            let rect = numbers(doc, annot.get(b"Rect").ok(), &[]);
             let Ok(Object::Stream(form)) = doc.get_object(stream_id) else {
                 dropped.push(describe());
                 continue;
             };
-            let bbox = numbers(&doc, form.dict.get(b"BBox").ok(), &[0.0, 0.0, 1.0, 1.0]);
+            let bbox = numbers(doc, form.dict.get(b"BBox").ok(), &[0.0, 0.0, 1.0, 1.0]);
             let matrix = numbers(
-                &doc,
+                doc,
                 form.dict.get(b"Matrix").ok(),
                 &[1.0, 0.0, 0.0, 1.0, 0.0, 0.0],
             );
@@ -539,13 +549,7 @@ pub fn flatten(args: &Args) -> Result<Output> {
                 form.dict.set("Type", "XObject");
                 form.dict.set("Subtype", "Form");
             }
-            let name = add_resource(
-                &mut doc,
-                id,
-                "XObject",
-                "KmAp",
-                Object::Reference(stream_id),
-            )?;
+            let name = add_resource(doc, id, "XObject", "KmAp", Object::Reference(stream_id))?;
             canvas.raw(&format!(
                 "q {} {} {} {} {} {} cm /{name} Do Q",
                 fmt(matrix[0]),
@@ -558,7 +562,7 @@ pub fn flatten(args: &Args) -> Result<Output> {
             flattened += 1;
         }
         if !canvas.ops.is_empty() {
-            overlay(&mut doc, id, canvas, false)?;
+            overlay(doc, id, canvas, false)?;
         }
         let page = doc
             .get_dictionary_mut(id)
@@ -572,11 +576,22 @@ pub fn flatten(args: &Args) -> Result<Output> {
     let had_form = doc
         .catalog_mut()
         .is_ok_and(|catalog| catalog.remove(b"AcroForm").is_some());
+    Ok(Flattened {
+        count: flattened,
+        dropped,
+        had_form,
+    })
+}
+
+pub fn flatten(args: &Args) -> Result<Output> {
+    let input = args.path("input")?;
+    let mut doc = load(args, &input)?;
+    let flattened = flatten_annotations(&mut doc)?;
     let path = pdf_target(args, &input, "flattened");
     save(&mut doc, &path)?;
     Ok(Output::written(
         &[path],
-        json!({ "annotations_flattened": flattened, "dropped_without_appearance": dropped, "form_removed": had_form }),
+        json!({ "annotations_flattened": flattened.count, "dropped_without_appearance": flattened.dropped, "form_removed": flattened.had_form }),
     ))
 }
 

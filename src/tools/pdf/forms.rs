@@ -1,13 +1,17 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use anyhow::Result;
+use hayro::hayro_syntax::Pdf;
 use lopdf::{Dictionary, Document, Object, ObjectId, Stream, dictionary};
 use serde_json::{Map, Value, json};
 
 use super::common::{
     get_dict, invalid, name_of, number, open, pdf_target, resolve, save, text_of, unsupported,
 };
-use super::draw::fmt;
+use super::draw::{Geometry, annotation_pages, fmt, rect_of};
+use super::locate::{LaidLine, page_text, union};
+use super::ops::{COORD_MAX, Obj, annots, check_point, set_annots, user_rect, visual_rect};
+use super::render::open_pdf_bytes;
 use crate::output::Output;
 use crate::spec::Args;
 
@@ -194,12 +198,41 @@ fn fields_of(doc: &Document) -> Vec<Field> {
     fields
 }
 
-fn describe(field: &Field) -> Value {
+fn widgets(doc: &Document, field: &Field, pages: &HashMap<ObjectId, (u32, ObjectId)>) -> Value {
+    let boxes: Vec<Value> = field
+        .widgets
+        .iter()
+        .filter_map(|widget| {
+            let (number, page) = pages.get(widget)?;
+            let rect = doc
+                .get_dictionary(*widget)
+                .ok()?
+                .get(b"Rect")
+                .ok()
+                .and_then(|rect| rect_of(doc, rect))?;
+            let geometry = Geometry::of(doc, *page);
+            let shown = visual_rect(&geometry, rect).map(|value| (value * 100.0).round() / 100.0);
+            let mut item = json!({ "page": number, "box": shown });
+            let state = doc
+                .get_dictionary(*widget)
+                .ok()
+                .and_then(|dict| on_states(doc, dict).into_iter().next());
+            if let Some(state) = state {
+                item["state"] = json!(state);
+            }
+            Some(item)
+        })
+        .collect();
+    Value::Array(boxes)
+}
+
+fn describe(doc: &Document, field: &Field, pages: &HashMap<ObjectId, (u32, ObjectId)>) -> Value {
     let mut item = json!({
         "name": field.name,
         "type": field.kind,
         "value": field.value,
         "read_only": field.flags & READ_ONLY != 0,
+        "widgets": widgets(doc, field, pages),
     });
     if !field.options.is_empty() {
         item["options"] = json!(field.options);
@@ -222,9 +255,44 @@ fn shown(value: &Value) -> String {
     }
 }
 
+fn create(args: &Args, input: &std::path::Path, mut doc: Document) -> Result<Output> {
+    let mut wanted = match args.value("fields") {
+        Some(specs) => new_fields(&doc, specs)?,
+        None => Vec::new(),
+    };
+    if args.bool("detect") {
+        let bytes = super::common::to_bytes(&mut doc.clone())?;
+        let pdf = open_pdf_bytes(bytes, None, &input.display().to_string())?;
+        wanted.extend(detected_fields(&doc, &pdf));
+    }
+    if wanted.is_empty() {
+        return Ok(Output::with(
+            "No blanks or boxes found to turn into fields",
+            json!({ "created": 0, "fields": [] }),
+        ));
+    }
+    let created = add_fields(&mut doc, wanted)?;
+    let path = pdf_target(args, input, "form");
+    save(&mut doc, &path)?;
+    let mut out = Output::written(
+        &[path],
+        json!({ "created": created.len(), "fields": created }),
+    );
+    out.text = format!("{}\n{}", field_summary(&created, "Added"), out.text);
+    Ok(out)
+}
+
 pub fn forms(args: &Args) -> Result<Output> {
     let input = args.path("input")?;
     let mut doc = open(&input, args.opt_str("password"))?;
+    if args.value("fields").is_some() || args.bool("detect") {
+        if args.value("values").is_some() {
+            return Err(invalid(
+                "pass `values` to fill, or `fields` or `detect` to add fields, not both",
+            ));
+        }
+        return create(args, &input, doc);
+    }
     let fields = fields_of(&doc);
     let Some(values) = args.value("values") else {
         if fields.is_empty() {
@@ -251,7 +319,11 @@ pub fn forms(args: &Args) -> Result<Output> {
                 text.push_str(&format!(" [{}]", field.states.join(", ")));
             }
         }
-        let items: Vec<Value> = fields.iter().map(describe).collect();
+        let pages = annotation_pages(&doc);
+        let items: Vec<Value> = fields
+            .iter()
+            .map(|field| describe(&doc, field, &pages))
+            .collect();
         return Ok(Output::with(
             text,
             json!({ "count": fields.len(), "fields": items }),
@@ -595,4 +667,361 @@ fn text_appearance(
         "AP",
         Object::Dictionary(dictionary! { "N" => appearance }),
     );
+}
+
+struct NewField {
+    kind: String,
+    page: u32,
+    rect: [f64; 4],
+    name: Option<String>,
+    options: Vec<String>,
+}
+
+fn new_fields(doc: &Document, specs: &Value) -> Result<Vec<NewField>> {
+    let items = specs
+        .as_array()
+        .filter(|items| (1..=500).contains(&items.len()))
+        .ok_or_else(|| invalid("`fields` must be a list of 1 to 500 field objects"))?;
+    let pages = doc.get_pages();
+    let mut found = Vec::new();
+    for (index, item) in items.iter().enumerate() {
+        let label = format!("fields[{index}]");
+        let obj = Obj::new(
+            item,
+            &label,
+            &[
+                "type", "page", "x", "y", "width", "height", "name", "options",
+            ],
+        )?;
+        let kind = obj
+            .text("type", 20)?
+            .map(str::to_owned)
+            .ok_or_else(|| invalid(format!("{label} is missing `type`")))?;
+        if !["text", "multiline", "checkbox", "dropdown"].contains(&kind.as_str()) {
+            return Err(invalid(format!(
+                "{label}.type must be text, multiline, checkbox or dropdown"
+            )));
+        }
+        let page = obj.need_num("page", 1.0, 100_000.0)? as u32;
+        let id = *pages.get(&page).ok_or_else(|| {
+            invalid(format!(
+                "{label}.page {page} is past the last page, {}",
+                pages.len()
+            ))
+        })?;
+        let g = Geometry::of(doc, id);
+        let x = obj.need_num("x", -COORD_MAX, COORD_MAX)?;
+        let y = obj.need_num("y", -COORD_MAX, COORD_MAX)?;
+        check_point(&label, &g, page, x, y)?;
+        let w = obj.need_num("width", 4.0, COORD_MAX)?;
+        let h = obj.need_num("height", 4.0, COORD_MAX)?;
+        let options: Vec<String> = item
+            .get("options")
+            .and_then(Value::as_array)
+            .map(|options| {
+                options
+                    .iter()
+                    .filter_map(|option| option.as_str().map(str::to_owned))
+                    .collect()
+            })
+            .unwrap_or_default();
+        if kind == "dropdown" && options.is_empty() {
+            return Err(invalid(format!(
+                "{label} is a dropdown and needs `options`"
+            )));
+        }
+        found.push(NewField {
+            kind,
+            page,
+            rect: user_rect(&g, x, y, w, h),
+            name: obj.text("name", 200)?.map(str::to_owned),
+            options,
+        });
+    }
+    Ok(found)
+}
+
+fn underline_or_box(line: &LaidLine) -> Vec<(bool, [f64; 4])> {
+    let mut chars: Vec<(char, Option<[f64; 4]>)> = Vec::new();
+    for word in &line.words {
+        if !chars.is_empty() {
+            chars.push((' ', None));
+        }
+        chars.extend(
+            word.text
+                .chars()
+                .zip(word.chars.iter().map(|rect| Some(*rect))),
+        );
+    }
+    let cover = |from: usize, to: usize| {
+        let boxes: Vec<[f64; 4]> = chars[from..to]
+            .iter()
+            .filter_map(|(_, rect)| *rect)
+            .collect();
+        union(&boxes)
+    };
+    let is = |at: usize, wanted: char| chars.get(at).is_some_and(|(found, _)| *found == wanted);
+    let mut spots = Vec::new();
+    let mut at = 0;
+    while at < chars.len() {
+        let mut end = at;
+        while is(end, '_') {
+            end += 1;
+        }
+        if end > at {
+            if end - at >= 4 {
+                spots.push((true, cover(at, end)));
+            }
+        } else if is(at, '\u{2610}') || is(at, '\u{25a1}') {
+            end = at + 1;
+            spots.push((false, cover(at, end)));
+        } else if is(at, '[') && is(at + 1, ']') {
+            end = at + 2;
+            spots.push((false, cover(at, end)));
+        } else if is(at, '[') && is(at + 1, ' ') && is(at + 2, ']') {
+            end = at + 3;
+            spots.push((false, cover(at, end)));
+        } else {
+            end = at + 1;
+        }
+        at = end;
+    }
+    spots
+}
+
+fn overlaps(a: [f64; 4], b: [f64; 4]) -> bool {
+    a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]
+}
+
+fn detected_fields(doc: &Document, pdf: &Pdf) -> Vec<NewField> {
+    let pages = doc.get_pages();
+    let widgets = annotation_pages(doc);
+    let mut found = Vec::new();
+    for (index, page) in pdf.pages().iter().enumerate() {
+        let number = index as u32 + 1;
+        let Some(id) = pages.get(&number) else {
+            continue;
+        };
+        let g = Geometry::of(doc, *id);
+        let mut taken: Vec<[f64; 4]> = widgets
+            .iter()
+            .filter(|(_, (on, _))| *on == number)
+            .filter_map(|(widget, _)| {
+                let dict = doc.get_dictionary(*widget).ok()?;
+                let is_widget =
+                    dict.get(b"Subtype").ok().and_then(name_of).as_deref() == Some("Widget");
+                is_widget.then(|| dict.get(b"Rect").ok().and_then(|rect| rect_of(doc, rect)))?
+            })
+            .collect();
+        for line in page_text(page, false).layout() {
+            if line.angle != 0 {
+                continue;
+            }
+            for (underline, [x, y, w, h]) in underline_or_box(&line) {
+                if w <= 2.0 {
+                    continue;
+                }
+                let (x, y, w, h) = if underline {
+                    let height = (h + 6.0).max(16.0);
+                    (x, y + h - height, w, height)
+                } else {
+                    let side = h.max(12.0);
+                    (
+                        x + w / 2.0 - side / 2.0,
+                        y + h / 2.0 - side / 2.0,
+                        side,
+                        side,
+                    )
+                };
+                let rect = user_rect(&g, x, y, w, h);
+                if taken.iter().any(|other| overlaps(*other, rect)) {
+                    continue;
+                }
+                taken.push(rect);
+                found.push(NewField {
+                    kind: if underline { "text" } else { "checkbox" }.to_owned(),
+                    page: number,
+                    rect,
+                    name: None,
+                    options: Vec::new(),
+                });
+            }
+        }
+    }
+    found
+}
+
+fn ensure_acroform(doc: &mut Document) -> Result<ObjectId> {
+    if let Some(Ok(id)) = acroform_id(doc) {
+        return Ok(id);
+    }
+    let existing = match acroform_id(doc) {
+        Some(Err(dict)) => dict,
+        _ => Dictionary::new(),
+    };
+    let id = doc.add_object(existing);
+    doc.catalog_mut()?.set("AcroForm", id);
+    Ok(id)
+}
+
+fn checkbox_look(doc: &mut Document, width: f64, height: f64, on: bool) -> ObjectId {
+    let side = width.min(height);
+    let mark = if on {
+        format!(
+            "0 g\nq 1.5 w 1 J 1 j {} {} m {} {} l {} {} l S Q\n",
+            fmt(side * 0.22),
+            fmt(side * 0.52),
+            fmt(side * 0.42),
+            fmt(side * 0.28),
+            fmt(side * 0.8),
+            fmt(side * 0.75)
+        )
+    } else {
+        String::new()
+    };
+    doc.add_object(Stream::new(
+        dictionary! {
+            "Type" => "XObject",
+            "Subtype" => "Form",
+            "BBox" => vec![0.into(), 0.into(), Object::Real(width), Object::Real(height)],
+        },
+        mark.into_bytes(),
+    ))
+}
+
+fn add_fields(doc: &mut Document, fields: Vec<NewField>) -> Result<Vec<Value>> {
+    let mut names: HashSet<String> = fields_of(doc).into_iter().map(|field| field.name).collect();
+    let form_id = ensure_acroform(doc)?;
+    let font = form_font(doc);
+    let pages = doc.get_pages();
+    let mut created = Vec::new();
+    let mut roots = Vec::new();
+    for field in fields {
+        let prefix = if field.kind == "checkbox" {
+            "Check"
+        } else {
+            "Field"
+        };
+        let name = match field.name {
+            Some(name) if names.contains(&name) => {
+                return Err(invalid(format!("a field named `{name}` already exists")));
+            }
+            Some(name) => name,
+            None => (1..)
+                .map(|number| format!("{prefix} {number}"))
+                .find(|candidate| !names.contains(candidate))
+                .unwrap_or_default(),
+        };
+        names.insert(name.clone());
+        let page_id = pages[&field.page];
+        let [x0, y0, x1, y1] = field.rect;
+        let (width, height) = (x1 - x0, y1 - y0);
+        let size = (height * 0.6).clamp(8.0, 12.0);
+        let mut widget = dictionary! {
+            "Type" => "Annot",
+            "Subtype" => "Widget",
+            "T" => lopdf::text_string(&name),
+            "Rect" => vec![Object::Real(x0), Object::Real(y0), Object::Real(x1), Object::Real(y1)],
+            "P" => page_id,
+            "F" => 4,
+            "MK" => dictionary! {
+                "BG" => vec![Object::Real(0.86), Object::Real(0.91), Object::Real(1.0)],
+                "BC" => vec![Object::Real(0.35), Object::Real(0.45), Object::Real(0.7)],
+            },
+            "BS" => dictionary! { "W" => 1, "S" => "S" },
+            "DA" => Object::string_literal(format!("/{} {} Tf 0 g", font.name, fmt(size))),
+        };
+        match field.kind.as_str() {
+            "checkbox" => {
+                widget.set("FT", "Btn");
+                widget.set("V", "Off");
+                widget.set("AS", "Off");
+                let yes = checkbox_look(doc, width, height, true);
+                let off = checkbox_look(doc, width, height, false);
+                widget.set(
+                    "AP",
+                    dictionary! { "N" => dictionary! { "Yes" => yes, "Off" => off } },
+                );
+            }
+            "dropdown" => {
+                widget.set("FT", "Ch");
+                widget.set("Ff", COMBO);
+                widget.set(
+                    "Opt",
+                    field
+                        .options
+                        .iter()
+                        .map(|option| lopdf::text_string(option))
+                        .collect::<Vec<_>>(),
+                );
+                widget.set("V", lopdf::text_string(&field.options[0]));
+            }
+            "multiline" => {
+                widget.set("FT", "Tx");
+                widget.set("Ff", MULTILINE);
+            }
+            _ => widget.set("FT", "Tx"),
+        }
+        let id = doc.add_object(widget);
+        if field.kind == "dropdown" {
+            text_appearance(doc, id, &field.options[0], false, &font);
+        } else if field.kind != "checkbox" {
+            text_appearance(doc, id, "", field.kind == "multiline", &font);
+        }
+        let mut annots = annots(doc, page_id);
+        annots.push(Object::Reference(id));
+        set_annots(doc, page_id, annots)?;
+        roots.push(Object::Reference(id));
+        let geometry = Geometry::of(doc, page_id);
+        let shown = visual_rect(&geometry, field.rect).map(|value| (value * 100.0).round() / 100.0);
+        created.push(json!({ "name": name, "type": field.kind, "page": field.page, "box": shown }));
+    }
+    let form = doc.get_dictionary(form_id)?;
+    let mut all = match form.get(b"Fields").map(|items| resolve(doc, items)) {
+        Ok(Object::Array(items)) => items.clone(),
+        _ => Vec::new(),
+    };
+    all.extend(roots);
+    let mut resources = form
+        .get(b"DR")
+        .ok()
+        .and_then(|resources| get_dict(doc, resources))
+        .cloned()
+        .unwrap_or_default();
+    let mut fonts = resources
+        .get(b"Font")
+        .ok()
+        .and_then(|fonts| get_dict(doc, fonts))
+        .cloned()
+        .unwrap_or_default();
+    fonts.set(font.name.as_bytes().to_vec(), font.reference.clone());
+    resources.set("Font", fonts);
+    let form = doc.get_dictionary_mut(form_id)?;
+    form.set("Fields", all);
+    form.set("DR", resources);
+    form.set("NeedAppearances", true);
+    if !form.has(b"DA") {
+        form.set(
+            "DA",
+            Object::string_literal(format!("/{} 0 Tf 0 g", font.name)),
+        );
+    }
+    Ok(created)
+}
+
+fn field_summary(created: &[Value], verb: &str) -> String {
+    let mut text = format!(
+        "{verb} {} field{}",
+        created.len(),
+        if created.len() == 1 { "" } else { "s" }
+    );
+    for field in created {
+        text.push_str(&format!(
+            "\n  {} ({}) on page {}",
+            field["name"].as_str().unwrap_or_default(),
+            field["type"].as_str().unwrap_or_default(),
+            field["page"]
+        ));
+    }
+    text
 }

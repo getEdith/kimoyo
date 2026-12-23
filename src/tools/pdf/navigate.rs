@@ -388,6 +388,22 @@ fn walk_outline(
     }
 }
 
+pub fn outline(doc: &Document) -> Vec<(usize, String, Option<u32>)> {
+    let context = (page_numbers(doc), named_destinations(doc));
+    let first = doc
+        .catalog()
+        .ok()
+        .and_then(|catalog| catalog.get(b"Outlines").ok())
+        .and_then(|outlines| get_dict(doc, outlines))
+        .and_then(|outlines| outlines.get(b"First").ok());
+    let mut marks = Vec::new();
+    walk_outline(doc, first, 1, &context, &mut HashSet::new(), &mut marks);
+    marks
+        .into_iter()
+        .map(|mark| (mark.level, mark.title, mark.page))
+        .collect()
+}
+
 pub fn bookmarks(args: &Args) -> Result<Output> {
     let input = args.path("input")?;
     let doc = open(&input, args.opt_str("password"))?;

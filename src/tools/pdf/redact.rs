@@ -18,9 +18,11 @@ use super::common::{
     to_bytes,
 };
 use super::draw::{Geometry, Rgb, inherited, rect_object};
+use super::font::{Face3, Font};
 use super::images::embed_pixels;
 use super::locate::{PageText, Query, bounds, matcher, page_text};
 use super::ops::{COORD_MAX, Obj, annots, check_point, set_annots, user_rect, visual_rect};
+use super::raster::{invisible_text, text_outside};
 use super::readings::{Found as Match, Readings, fold};
 use super::redact_check::{
     Covered, Limits, Literal, Term, Wanted, all_layers, check, drawings, drawings_as_pages,
@@ -544,6 +546,12 @@ fn redact_file(args: &Args, input: &Path, path: &Path, rules: &[Rule]) -> Result
     }
     let mut dropped: HashSet<ObjectId> = HashSet::new();
     let renderer = Renderer::new();
+    let searchable = args.bool("searchable");
+    let mut font = if searchable {
+        Some(Font::new(&mut doc, Face3::Regular)?)
+    } else {
+        None
+    };
     for (page, rects) in &boxes {
         let id = *ids.get(*page as usize - 1).context("page out of range")?;
         dropped.extend(
@@ -561,7 +569,29 @@ fn redact_file(args: &Args, input: &Path, path: &Path, rules: &[Rule]) -> Result
             burn(&mut image, device, *rect, color);
         }
         let (width, height) = view.render_dimensions();
-        replace_page(&mut doc, id, &image, f64::from(width), f64::from(height))?;
+        let text = match font.as_mut() {
+            Some(font) => {
+                let holes: Vec<Rect> = shown
+                    .iter()
+                    .filter(|(number, _)| number == page)
+                    .map(|(_, area)| *area)
+                    .collect();
+                let layers = text_outside(view, &holes);
+                Some((invisible_text(font, &layers, f64::from(height)), font.id))
+            }
+            None => None,
+        };
+        replace_page(
+            &mut doc,
+            id,
+            &image,
+            f64::from(width),
+            f64::from(height),
+            text,
+        )?;
+    }
+    if let Some(font) = font {
+        font.embed(&mut doc)?;
     }
     let stored = stores_any(&doc, &rules.iter().map(Rule::term).collect::<Vec<_>>());
     let mut removed = strip_document(&mut doc, !pages.is_empty());
@@ -657,6 +687,7 @@ fn redact_file(args: &Args, input: &Path, path: &Path, rules: &[Rule]) -> Result
             "patterns_without_match": patterns_without_match,
             "areas": areas.len(),
             "dpi": dpi,
+            "searchable": searchable,
             "removed": removed,
             "verified": verified,
             "problems": problems,
@@ -1084,6 +1115,7 @@ fn replace_page(
     image: &RgbaImage,
     width: f64,
     height: f64,
+    text: Option<(String, ObjectId)>,
 ) -> Result<()> {
     let parent = doc
         .get_dictionary(id)
@@ -1093,11 +1125,16 @@ fn replace_page(
         .context("the page has no parent page tree")?;
     let rgb = DynamicImage::ImageRgb8(DynamicImage::ImageRgba8(image.clone()).to_rgb8());
     let picture = embed_pixels(doc, &rgb);
-    let ops = format!(
-        "q {} 0 0 {} 0 0 cm /KmRedacted Do Q",
+    let mut ops = format!(
+        "q {} 0 0 {} 0 0 cm /KmRedacted Do Q\n",
         super::draw::fmt(width),
         super::draw::fmt(height)
     );
+    let mut resources = dictionary! { "XObject" => dictionary! { "KmRedacted" => picture } };
+    if let Some((text, font)) = text {
+        ops.push_str(&text);
+        resources.set("Font", dictionary! { "KimoyoText" => font });
+    }
     let mut content = Stream::new(Dictionary::new(), ops.into_bytes());
     drop(content.compress());
     let content = doc.add_object(content);
@@ -1107,7 +1144,7 @@ fn replace_page(
             "Type" => "Page",
             "Parent" => parent,
             "MediaBox" => rect_object([0.0, 0.0, width, height]),
-            "Resources" => dictionary! { "XObject" => dictionary! { "KmRedacted" => picture } },
+            "Resources" => resources,
             "Contents" => content,
         }),
     );
@@ -1525,6 +1562,38 @@ mod tests {
         for secret in ["smith", "example.com", "dossier"] {
             assert!(!raw.contains(secret), "{secret} found in the file bytes");
         }
+    }
+
+    #[test]
+    fn keeps_the_rest_of_a_redacted_page_searchable() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("dated.pdf");
+        run(
+            "text-to-pdf",
+            json!({ "text": "Signed by Agent Smith on 2026-03-14.\nDue March 3, 2027 or 04/05/2027.\nPublic line stays.\n", "output": input.display().to_string() }),
+        )
+        .unwrap();
+        let out = dir.path().join("searchable.pdf");
+        let result = run(
+            "pdf-redact",
+            json!({
+                "input": input.display().to_string(),
+                "terms": ["agent smith"],
+                "patterns": ["dates"],
+                "searchable": true,
+                "dpi": 72,
+                "output": out.display().to_string(),
+            }),
+        )
+        .unwrap();
+        assert_eq!(result.data["by_rule"]["dates"], 3);
+        assert_eq!(result.data["searchable"], true);
+        let text = all_text(&out);
+        for secret in ["Smith", "2026", "March", "2027"] {
+            assert!(!text.contains(secret), "{secret} survived: {text}");
+        }
+        assert!(text.contains("Public line stays."), "{text}");
+        assert!(text.contains("Signed by"), "{text}");
     }
 
     #[test]

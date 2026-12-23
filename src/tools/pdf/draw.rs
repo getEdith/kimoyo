@@ -162,7 +162,7 @@ pub fn inherited(doc: &Document, page: ObjectId, key: &[u8]) -> Option<Object> {
     None
 }
 
-fn rect_of(doc: &Document, object: &Object) -> Option<[f64; 4]> {
+pub fn rect_of(doc: &Document, object: &Object) -> Option<[f64; 4]> {
     let Object::Array(array) = super::common::resolve(doc, object) else {
         return None;
     };
@@ -266,6 +266,26 @@ impl Geometry {
             ys.fold(f64::NEG_INFINITY, f64::max),
         ]
     }
+}
+
+pub fn annotation_pages(doc: &Document) -> std::collections::HashMap<ObjectId, (u32, ObjectId)> {
+    let mut found = std::collections::HashMap::new();
+    for (number, page) in doc.get_pages() {
+        let Some(Object::Array(items)) = doc
+            .get_dictionary(page)
+            .ok()
+            .and_then(|dict| dict.get(b"Annots").ok())
+            .map(|object| super::common::resolve(doc, object))
+        else {
+            continue;
+        };
+        for item in items {
+            if let Ok(id) = item.as_reference() {
+                found.insert(id, (number, page));
+            }
+        }
+    }
+    found
 }
 
 pub fn multiply(a: [f64; 6], b: [f64; 6]) -> [f64; 6] {
@@ -420,9 +440,29 @@ pub fn transform_page(
     width: f64,
     height: f64,
 ) -> Result<()> {
+    transform_page_within(doc, page, matrix, width, height, None)
+}
+
+pub fn transform_page_within(
+    doc: &mut Document,
+    page: ObjectId,
+    matrix: [f64; 6],
+    width: f64,
+    height: f64,
+    clip: Option<[f64; 4]>,
+) -> Result<()> {
     let resources = page_resources(doc, page);
     let mut canvas = Canvas::default();
     canvas.save();
+    if let Some([x, y, w, h]) = clip {
+        canvas.raw(&format!(
+            "{} {} {} {} re W n",
+            fmt(x),
+            fmt(y),
+            fmt(w),
+            fmt(h)
+        ));
+    }
     canvas.transform(matrix);
     wrap_content(doc, page, canvas.into_bytes(), b"\nQ\n".to_vec(), false)?;
     let annotations = doc

@@ -9,7 +9,7 @@ use super::common::{
     get_dict, invalid, load, name_of, number, page_ids, parse_pages, password, pdf_now, pdf_target,
     real, save, text_of,
 };
-use super::draw::{Geometry, Rgb, fmt};
+use super::draw::{Geometry, Rgb, apply, fmt};
 use super::font::{Face3, Font};
 use super::locate::{Quad, Query, bounds, matcher, page_text};
 use super::ops::{
@@ -30,6 +30,8 @@ pub const KINDS: &[&str] = &[
     "ink",
     "rectangle",
     "ellipse",
+    "line",
+    "arrow",
 ];
 
 const LISTED: &[&str] = &[
@@ -87,6 +89,9 @@ const FREETEXT_KEYS: &[&str] = &[
 ];
 const INK_KEYS: &[&str] = &[
     "type", "page", "paths", "width", "color", "opacity", "comment",
+];
+const LINE_KEYS: &[&str] = &[
+    "type", "page", "from", "to", "width", "color", "opacity", "comment",
 ];
 const SHAPE_KEYS: &[&str] = &[
     "type",
@@ -277,6 +282,7 @@ fn add(args: &Args) -> Result<Output> {
             }
             "ink" => vec![ink(&doc, &ids, item, &label)?],
             "rectangle" | "ellipse" => vec![shape(&doc, &ids, item, &label, &kind)?],
+            "line" | "arrow" => vec![line(&doc, &ids, item, &label, &kind)?],
             other => {
                 return Err(invalid(format!(
                     "{label}: unknown type `{other}`; use one of {}",
@@ -929,6 +935,88 @@ fn shape(doc: &Document, ids: &[ObjectId], item: &Value, label: &str, kind: &str
     })
 }
 
+fn line(doc: &Document, ids: &[ObjectId], item: &Value, label: &str, kind: &str) -> Result<Built> {
+    let obj = Obj::new(item, label, LINE_KEYS)?;
+    let page = single_page(&obj, ids)?;
+    let id = *ids.get(page as usize - 1).context("page out of range")?;
+    let g = Geometry::of(doc, id);
+    let mut ends = Vec::new();
+    for key in ["from", "to"] {
+        let spot = format!("{label}.{key}");
+        let value = item
+            .get(key)
+            .ok_or_else(|| invalid(format!("{label} is missing `{key}`, an [x, y] point")))?;
+        let values = numbers(value, &spot, 2, -COORD_MAX, COORD_MAX)?;
+        check_point(&spot, &g, page, values[0], values[1])?;
+        ends.push(user_point(&g, values[0], values[1]));
+    }
+    let (start, end) = (ends[0], ends[1]);
+    let width = obj.num("width", 0.25, 50.0)?.unwrap_or(2.0);
+    let color = obj.color("color")?.unwrap_or([0.86, 0.15, 0.15]);
+    let alpha = opacity(&obj)?;
+    let comment = obj.text("comment", 5000)?;
+    let arrow = kind == "arrow";
+    let head = (width * 4.0).max(8.0);
+    let reach = if arrow { head + width } else { width };
+    let quads = [[start, start, start, start], [end, end, end, end]];
+    let rect = grow(bounds(&quads), reach + 1.0);
+    let (resources, mut ops) = styled(alpha, false);
+    ops.push_str(&format!(
+        "{}\n{}\n{} w 1 J 1 j\n{} {} m {} {} l S\n",
+        rgb_ops(color, true),
+        rgb_ops(color, false),
+        fmt(width),
+        fmt(start.0),
+        fmt(start.1),
+        fmt(end.0),
+        fmt(end.1)
+    ));
+    if arrow {
+        let angle = (end.1 - start.1).atan2(end.0 - start.0);
+        let wing = |turn: f64| {
+            (
+                end.0 - head * (angle + turn).cos(),
+                end.1 - head * (angle + turn).sin(),
+            )
+        };
+        let (left, right) = (wing(0.45), wing(-0.45));
+        ops.push_str(&format!(
+            "{} {} m {} {} l {} {} l h f\n",
+            fmt(end.0),
+            fmt(end.1),
+            fmt(left.0),
+            fmt(left.1),
+            fmt(right.0),
+            fmt(right.1)
+        ));
+    }
+    let mut dict = base("Line", rect, Some(color), alpha);
+    dict.set(
+        "L",
+        Object::Array(vec![real(start.0), real(start.1), real(end.0), real(end.1)]),
+    );
+    dict.set("BS", dictionary! { "W" => real(width), "S" => "S" });
+    if arrow {
+        dict.set(
+            "LE",
+            vec![
+                Object::Name(b"None".to_vec()),
+                Object::Name(b"ClosedArrow".to_vec()),
+            ],
+        );
+        dict.set("IC", color_array(color));
+    }
+    if let Some(comment) = comment {
+        dict.set("Contents", text_object(comment));
+    }
+    Ok(Built {
+        page,
+        dict,
+        appearance: form(rect, None, ops, resources),
+        summary: json!({ "type": kind, "page": page, "color": hex(color) }),
+    })
+}
+
 pub fn ellipse_path(x0: f64, y0: f64, x1: f64, y1: f64) -> String {
     let k = 0.552_284_75;
     let (cx, cy) = (f64::midpoint(x0, x1), f64::midpoint(y0, y1));
@@ -1029,9 +1117,115 @@ fn collect(doc: &Document, pages: Option<&HashSet<u32>>) -> Vec<Listed> {
                     "modified": field(b"M"),
                 }),
             });
+            if let Some(listed) = found.last_mut() {
+                geometry_of(doc, annot, &g, &mut listed.entry);
+            }
         }
     }
     found
+}
+
+fn numbers_of(doc: &Document, object: Option<&Object>) -> Vec<f64> {
+    match object.map(|object| super::common::resolve(doc, object)) {
+        Some(Object::Array(items)) => items.iter().filter_map(|v| number(doc, v)).collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn visual_point(g: &Geometry, x: f64, y: f64) -> Value {
+    let (vx, vy) = apply(g.to_visual(), x, y);
+    json!([
+        (vx * 100.0).round() / 100.0,
+        ((g.height - vy) * 100.0).round() / 100.0
+    ])
+}
+
+fn color_of(doc: &Document, object: Option<&Object>) -> Option<String> {
+    let values = numbers_of(doc, object);
+    match values.as_slice() {
+        [r, g, b] => Some(hex([*r as f32, *g as f32, *b as f32])),
+        [gray] => Some(hex([*gray as f32, *gray as f32, *gray as f32])),
+        _ => None,
+    }
+}
+
+fn geometry_of(doc: &Document, annot: &Dictionary, g: &Geometry, entry: &mut Value) {
+    if let Some(opacity) = annot.get(b"CA").ok().and_then(|v| number(doc, v)) {
+        entry["opacity"] = json!(opacity);
+    }
+    if let Some(fill) = color_of(doc, annot.get(b"IC").ok()) {
+        entry["fill"] = json!(fill);
+    }
+    let width = annot
+        .get(b"BS")
+        .ok()
+        .and_then(|bs| get_dict(doc, bs))
+        .and_then(|bs| bs.get(b"W").ok())
+        .and_then(|w| number(doc, w));
+    if let Some(width) = width {
+        entry["border_width"] = json!(width);
+    }
+    let quads = numbers_of(doc, annot.get(b"QuadPoints").ok());
+    if quads.len() >= 8 {
+        let boxes: Vec<Value> = quads
+            .chunks_exact(8)
+            .map(|q| {
+                let xs = [q[0], q[2], q[4], q[6]];
+                let ys = [q[1], q[3], q[5], q[7]];
+                let rect = [
+                    xs.iter().copied().fold(f64::INFINITY, f64::min),
+                    ys.iter().copied().fold(f64::INFINITY, f64::min),
+                    xs.iter().copied().fold(f64::NEG_INFINITY, f64::max),
+                    ys.iter().copied().fold(f64::NEG_INFINITY, f64::max),
+                ];
+                json!(visual_rect(g, rect).map(|v| (v * 100.0).round() / 100.0))
+            })
+            .collect();
+        entry["rects"] = Value::Array(boxes);
+    }
+    if let Ok(ink) = annot
+        .get(b"InkList")
+        .map(|ink| super::common::resolve(doc, ink))
+        && let Object::Array(strokes) = ink
+    {
+        let paths: Vec<Value> = strokes
+            .iter()
+            .map(|stroke| {
+                let points = numbers_of(doc, Some(stroke));
+                Value::Array(
+                    points
+                        .chunks_exact(2)
+                        .map(|p| visual_point(g, p[0], p[1]))
+                        .collect(),
+                )
+            })
+            .collect();
+        entry["paths"] = Value::Array(paths);
+    }
+    let line = numbers_of(doc, annot.get(b"L").ok());
+    if line.len() == 4 {
+        entry["from"] = visual_point(g, line[0], line[1]);
+        entry["to"] = visual_point(g, line[2], line[3]);
+        let ends: Vec<String> = match annot.get(b"LE").map(|le| super::common::resolve(doc, le)) {
+            Ok(Object::Array(items)) => items
+                .iter()
+                .filter_map(|item| item.as_name().ok())
+                .map(|name| String::from_utf8_lossy(name).into_owned())
+                .collect(),
+            _ => Vec::new(),
+        };
+        if !ends.is_empty() {
+            entry["ends"] = json!(ends);
+        }
+    }
+    if let Some(appearance) = annot.get(b"DA").ok().and_then(|da| text_of(doc, da)) {
+        let words: Vec<&str> = appearance.split_whitespace().collect();
+        if let Some(at) = words.iter().position(|word| *word == "Tf")
+            && let Some(size) = at.checked_sub(1).and_then(|i| words[i].parse::<f64>().ok())
+        {
+            entry["font_size"] = json!(size);
+        }
+    }
 }
 
 fn page_filter(args: &Args, count: u32) -> Result<Option<HashSet<u32>>> {
