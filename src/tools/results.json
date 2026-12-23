@@ -8739,6 +8739,9 @@
     "audio_codec": [
       "string"
     ],
+    "bit_depth": [
+      "number"
+    ],
     "channels": [
       "number"
     ],
@@ -8772,6 +8775,9 @@
     ],
     "gif_fps": [
       "number"
+    ],
+    "hdr_conversion": [
+      "string"
     ],
     "height": [
       "number"

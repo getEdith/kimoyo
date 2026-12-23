@@ -6,6 +6,7 @@ use super::super::decode::Source;
 use super::super::h264::Picture;
 use super::super::linear::{self, LinearCanvas};
 use super::super::timeline_sound::envelope;
+use super::super::wide_picture::Image as Frame;
 use super::{
     Layer, Placement, Plan, Rect, Scaling, Sound, chunks, overlap, paint, place, reduced, shifted,
 };
@@ -764,7 +765,11 @@ fn region_blending_matches_blending_the_whole_canvas() {
     let background = textured(64, 48, 7);
     let base = textured(64, 48, 11);
     let inset = textured(20, 14, 13);
-    let layers = [painted(&base, (0, 0), 1.0), painted(&inset, (30, 20), 0.6)];
+    let decoded = [&base, &inset].map(|picture| Frame::Eight(picture.clone()));
+    let layers = [
+        painted(&decoded[0], (0, 0), 1.0),
+        painted(&decoded[1], (30, 20), 0.6),
+    ];
     let region = super::blend_region(
         &background,
         &layers,
@@ -832,7 +837,8 @@ fn overlays_blend_only_inside_their_bounds() {
     };
     let background = flat(16);
     let base = flat(120);
-    let layers = [painted(&base, (0, 0), 1.0)];
+    let decoded = Frame::Eight(base.clone());
+    let layers = [painted(&decoded, (0, 0), 1.0)];
     let time = linear::FrameTime {
         frame: 0,
         seconds: 0.0,
@@ -997,7 +1003,7 @@ fn a_fade_transition_dims_a_card_to_black_at_the_cut() {
     assert!(dimmed > 100 && dimmed < 200, "{dimmed}");
 }
 
-fn painted(picture: &Picture, at: (i64, i64), alpha: f32) -> super::Painted<'_> {
+fn painted(picture: &Frame, at: (i64, i64), alpha: f32) -> super::Painted<'_> {
     super::Painted {
         picture,
         at,
@@ -1005,6 +1011,7 @@ fn painted(picture: &Picture, at: (i64, i64), alpha: f32) -> super::Painted<'_> 
         effects: None,
         display_p3: false,
         through: None,
+        level: 0,
     }
 }
 
@@ -1139,4 +1146,90 @@ fn a_zoom_magnifies_a_picture_clip_about_its_focus() {
     assert_eq!(pixel(0, 40), [255; 3]);
     assert_eq!(pixel(30, 5), [255; 3]);
     assert_eq!(pixel(30, 60), [255; 3]);
+}
+
+#[test]
+fn cropped_and_resized_hdr_clips_keep_their_10_bit_levels() {
+    use super::super::wide_picture::{Subsampling, WidePicture};
+    let (width, height) = (640usize, 8usize);
+    let level = |x: f64| 64.0 + x * 876.0 / 639.0;
+    let ramp: Vec<u16> = (0..height)
+        .flat_map(|_| (0..width).map(|x| level(x as f64).round() as u16))
+        .collect();
+    let chroma = |at: usize| 64 + (at % 320) as u16 * 2;
+    let planes = [
+        ramp,
+        (0..320 * 4).map(chroma).collect(),
+        (0..320 * 4).map(chroma).collect(),
+    ];
+    let picture = WidePicture::new((width, height), 10, Subsampling::Yuv420, planes).unwrap();
+    let levels = |plane: &[u16]| {
+        plane
+            .iter()
+            .collect::<std::collections::BTreeSet<_>>()
+            .len()
+    };
+    for (crop, scaled) in [
+        ((40, 0, 560, 8), (560, 8)),
+        ((0, 0, 640, 8), (960, 12)),
+        ((40, 0, 560, 8), (840, 12)),
+    ] {
+        let placement = Placement {
+            scaled,
+            crop,
+            at: (0, 0),
+        };
+        let shaped = super::shaped_decoded(Frame::Wide(picture.clone()), placement).unwrap();
+        let Frame::Wide(shaped) = shaped else {
+            panic!("the picture lost its depth");
+        };
+        assert_eq!(
+            (shaped.width, shaped.height, shaped.depth),
+            (scaled.0, scaled.1, 10)
+        );
+        assert!(
+            levels(&shaped.y) > 256,
+            "{crop:?}: {} levels",
+            levels(&shaped.y)
+        );
+        assert!(
+            levels(&shaped.u) > 256,
+            "{crop:?}: {} levels",
+            levels(&shaped.u)
+        );
+        let step = crop.2 as f64 / scaled.0 as f64;
+        for x in 4..scaled.0 - 4 {
+            let ideal = level(crop.0 as f64 + (x as f64 + 0.5) * step - 0.5);
+            let found = f64::from(shaped.y[4 * scaled.0 + x]);
+            assert!(
+                (found - ideal).abs() <= 1.5,
+                "{crop:?} {x}: {found} {ideal}"
+            );
+        }
+    }
+}
+
+#[test]
+fn resizing_a_10_bit_edge_stays_inside_10_bits() {
+    use super::super::wide_picture::{Subsampling, WidePicture};
+    let y = (0..64 * 8)
+        .map(|at| if at % 64 < 32 { 0 } else { 1023 })
+        .collect();
+    let picture = WidePicture::new(
+        (64, 8),
+        10,
+        Subsampling::Yuv420,
+        [y, vec![512; 128], vec![512; 128]],
+    )
+    .unwrap();
+    let placement = Placement {
+        scaled: (96, 12),
+        crop: (0, 0, 64, 8),
+        at: (0, 0),
+    };
+    let shaped = super::shaped_decoded(Frame::Wide(picture), placement).unwrap();
+    let Frame::Wide(shaped) = shaped else {
+        panic!("the picture lost its depth");
+    };
+    assert!(shaped.y.iter().all(|value| *value <= 1023));
 }

@@ -6,6 +6,7 @@ use anyhow::{Result, anyhow};
 use image::RgbImage;
 
 use super::h264::Picture;
+use super::wide_picture::{Subsampling, WidePicture};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Output {
@@ -255,6 +256,15 @@ pub struct Region {
 }
 
 impl Region {
+    pub const fn whole(width: usize, height: usize) -> Self {
+        Self {
+            x: 0,
+            y: 0,
+            width,
+            height,
+        }
+    }
+
     pub fn covering(
         x: f64,
         y: f64,
@@ -534,13 +544,77 @@ impl Texture {
     }
 }
 
-fn chroma_at(plane: &[u8], (width, height): (usize, usize), x: f32, y: f32) -> f32 {
+pub trait Planes: Sync {
+    const SAMPLE_STEPS: f32;
+
+    fn size(&self) -> (usize, usize);
+    fn chroma_size(&self) -> (usize, usize);
+    fn luma(&self, at: usize) -> f32;
+    fn blue(&self, at: usize) -> f32;
+    fn red(&self, at: usize) -> f32;
+}
+
+impl Planes for Picture {
+    const SAMPLE_STEPS: f32 = 16.0;
+
+    fn size(&self) -> (usize, usize) {
+        (self.width, self.height)
+    }
+
+    fn chroma_size(&self) -> (usize, usize) {
+        self.chroma()
+    }
+
+    fn luma(&self, at: usize) -> f32 {
+        f32::from(self.y[at])
+    }
+
+    fn blue(&self, at: usize) -> f32 {
+        f32::from(self.u[at])
+    }
+
+    fn red(&self, at: usize) -> f32 {
+        f32::from(self.v[at])
+    }
+}
+
+impl WidePicture {
+    fn in_8bit_units(&self, sample: u16) -> f32 {
+        f32::from(sample) / f32::from(1u16 << (self.depth - 8))
+    }
+}
+
+impl Planes for WidePicture {
+    const SAMPLE_STEPS: f32 = 256.0;
+
+    fn size(&self) -> (usize, usize) {
+        (self.width, self.height)
+    }
+
+    fn chroma_size(&self) -> (usize, usize) {
+        self.chroma()
+    }
+
+    fn luma(&self, at: usize) -> f32 {
+        self.in_8bit_units(self.y[at])
+    }
+
+    fn blue(&self, at: usize) -> f32 {
+        self.in_8bit_units(self.u[at])
+    }
+
+    fn red(&self, at: usize) -> f32 {
+        self.in_8bit_units(self.v[at])
+    }
+}
+
+fn chroma_at(plane: impl Fn(usize) -> f32, (width, height): (usize, usize), x: f32, y: f32) -> f32 {
     let (x0, y0) = (x.floor(), y.floor());
     let (fx, fy) = (x - x0, y - y0);
     let at = |column: f32, row: f32| {
         let column = (column as i64).clamp(0, width as i64 - 1) as usize;
         let row = (row as i64).clamp(0, height as i64 - 1) as usize;
-        f32::from(plane[row * width + column])
+        plane(row * width + column)
     };
     at(x0, y0) * (1.0 - fx) * (1.0 - fy)
         + at(x0 + 1.0, y0) * fx * (1.0 - fy)
@@ -549,22 +623,26 @@ fn chroma_at(plane: &[u8], (width, height): (usize, usize), x: f32, y: f32) -> f
 }
 
 const FILTER_STEPS: f32 = 256.0;
-const SAMPLE_STEPS: f32 = 16.0;
 
-fn filtered(plane: &[u8], (width, height): (usize, usize), x: f32, y: f32) -> f32 {
+fn filtered<P: Planes>(
+    plane: impl Fn(usize) -> f32,
+    (width, height): (usize, usize),
+    x: f32,
+    y: f32,
+) -> f32 {
     let (left, top) = (x.floor(), y.floor());
     let fx = ((x - left) * FILTER_STEPS).round() / FILTER_STEPS;
     let fy = ((y - top) * FILTER_STEPS).round() / FILTER_STEPS;
     let at = |column: f32, row: f32| {
         let column = (column as i64).clamp(0, width as i64 - 1) as usize;
         let row = (row as i64).clamp(0, height as i64 - 1) as usize;
-        f32::from(plane[row * width + column])
+        plane(row * width + column)
     };
     let mixed = at(left, top) * (1.0 - fx) * (1.0 - fy)
         + at(left + 1.0, top) * fx * (1.0 - fy)
         + at(left, top + 1.0) * (1.0 - fx) * fy
         + at(left + 1.0, top + 1.0) * fx * fy;
-    (mixed * SAMPLE_STEPS).round() / SAMPLE_STEPS
+    (mixed * P::SAMPLE_STEPS).round() / P::SAMPLE_STEPS
 }
 
 const EDGE_SLACK: f32 = 1e-3;
@@ -603,25 +681,25 @@ fn coverage(position: f32, size: f32, fades: Fades) -> f32 {
     weight
 }
 
-pub(super) fn ycbcr_through(picture: &Picture, u: f32, v: f32) -> [f32; 3] {
-    let chroma = picture.chroma();
-    let size = (picture.width, picture.height);
-    let luma = (filtered(&picture.y, size, u - 0.5, v - 0.5) - 16.0) / 219.0;
+pub(super) fn ycbcr_through<P: Planes>(picture: &P, u: f32, v: f32) -> [f32; 3] {
+    let chroma = picture.chroma_size();
+    let size = picture.size();
+    let luma = (filtered::<P>(|at| picture.luma(at), size, u - 0.5, v - 0.5) - 16.0) / 219.0;
     let (x, y) = (u / 2.0 - 0.5, v / 2.0 - 0.5);
-    let cb = (filtered(&picture.u, chroma, x, y) - 128.0) / 224.0;
-    let cr = (filtered(&picture.v, chroma, x, y) - 128.0) / 224.0;
+    let cb = (filtered::<P>(|at| picture.blue(at), chroma, x, y) - 128.0) / 224.0;
+    let cr = (filtered::<P>(|at| picture.red(at), chroma, x, y) - 128.0) / 224.0;
     let red = luma + 1.5748 * cr;
     let blue = luma + 1.8556 * cb;
     let green = (luma - 0.2126 * red - 0.0722 * blue) / 0.7152;
     [red, green, blue]
 }
 
-pub(super) fn ycbcr_at(picture: &Picture, column: usize, row: usize) -> [f32; 3] {
-    let chroma = picture.chroma();
-    let luma = (f32::from(picture.y[row * picture.width + column]) - 16.0) / 219.0;
+pub(super) fn ycbcr_at(picture: &impl Planes, column: usize, row: usize) -> [f32; 3] {
+    let chroma = picture.chroma_size();
+    let luma = (picture.luma(row * picture.size().0 + column) - 16.0) / 219.0;
     let (x, y) = (column as f32 / 2.0 - 0.25, row as f32 / 2.0 - 0.25);
-    let cb = (chroma_at(&picture.u, chroma, x, y) - 128.0) / 224.0;
-    let cr = (chroma_at(&picture.v, chroma, x, y) - 128.0) / 224.0;
+    let cb = (chroma_at(|at| picture.blue(at), chroma, x, y) - 128.0) / 224.0;
+    let cr = (chroma_at(|at| picture.red(at), chroma, x, y) - 128.0) / 224.0;
     let red = luma + 1.5748 * cr;
     let blue = luma + 1.8556 * cb;
     let green = (luma - 0.2126 * red - 0.0722 * blue) / 0.7152;
@@ -738,8 +816,8 @@ impl Decode {
     }
 }
 
-pub struct Mapped<'a> {
-    picture: &'a Picture,
+pub struct Mapped<'a, P> {
+    picture: &'a P,
     to_source: Affine,
     source: (f32, f32, f32, f32),
     opacity: f32,
@@ -749,7 +827,7 @@ pub struct Mapped<'a> {
     cropped: bool,
 }
 
-impl Mapped<'_> {
+impl<P: Planes> Mapped<'_, P> {
     pub fn at(&self, x: usize, y: usize) -> Option<[f32; 4]> {
         let (left, top, width, height) = self.source;
         let (u, v) = self.to_source.apply(x as f32 + 0.5, y as f32 + 0.5);
@@ -826,7 +904,11 @@ impl LinearCanvas {
             ..(region.y + region.height)
                 .div_ceil(2)
                 .min(picture.height.div_ceil(2));
-        self.encode_pairs(picture, columns, pairs);
+        let size = (picture.width, picture.height);
+        let planes = [&mut picture.y, &mut picture.u, &mut picture.v].map(Vec::as_mut_slice);
+        self.encode_pairs(planes, size, columns, pairs, &|code| {
+            code.round().clamp(0.0, 255.0) as u8
+        });
     }
 
     pub const fn pictures(&self) -> Output {
@@ -850,7 +932,7 @@ impl LinearCanvas {
         self
     }
 
-    pub fn paint_picture(&mut self, picture: &Picture, at: (i64, i64), opacity: f32) {
+    pub fn paint_picture(&mut self, picture: &impl Planes, at: (i64, i64), opacity: f32) {
         if opacity <= 0.0 {
             return;
         }
@@ -859,8 +941,8 @@ impl LinearCanvas {
             let end = (origin + length as i64).clamp(0, limit as i64) as usize;
             start..end
         };
-        let columns = span(at.0, picture.width, self.width);
-        let lines = span(at.1, picture.height, self.height);
+        let columns = span(at.0, picture.size().0, self.width);
+        let lines = span(at.1, picture.size().1, self.height);
         let decode = self.decode();
         self.rows(lines, |y, row| {
             let source_row = (y as i64 - at.1) as usize;
@@ -913,14 +995,14 @@ impl LinearCanvas {
         });
     }
 
-    pub fn mapped<'a>(
+    pub fn mapped<'a, P: Planes>(
         &self,
-        picture: &'a Picture,
+        picture: &'a P,
         to_source: Affine,
         source: (f64, f64, f64, f64),
         opacity: f32,
         grade: &'a (dyn Fn([f32; 3]) -> [f32; 3] + Sync),
-    ) -> Mapped<'a> {
+    ) -> Mapped<'a, P> {
         let (left, top, width, height) = source;
         let (left, top, width, height) = (left as f32, top as f32, width as f32, height as f32);
         let (right, bottom) = (self.width as f32, self.height as f32);
@@ -939,13 +1021,13 @@ impl LinearCanvas {
             grade,
             decode: self.decode(),
             covers,
-            cropped: width < picture.width as f32 || height < picture.height as f32,
+            cropped: width < picture.size().0 as f32 || height < picture.size().1 as f32,
         }
     }
 
     pub fn paint_mapped(
         &mut self,
-        picture: &Picture,
+        picture: &impl Planes,
         to_source: Affine,
         source: (f64, f64, f64, f64),
         opacity: f32,
@@ -963,7 +1045,7 @@ impl LinearCanvas {
 
     pub fn sample_mapped(
         &mut self,
-        picture: &Picture,
+        picture: &impl Planes,
         to_source: Affine,
         convert: &(dyn Fn([f32; 3]) -> [f32; 3] + Sync),
     ) {
@@ -981,14 +1063,15 @@ impl LinearCanvas {
 
     pub fn paint_picture_through(
         &mut self,
-        picture: &Picture,
+        picture: &impl Planes,
         canvas_to_picture: Affine,
         opacity: f32,
     ) {
         if opacity <= 0.0 {
             return;
         }
-        let (width, height) = (picture.width as f32, picture.height as f32);
+        let (width, height) = picture.size();
+        let (width, height) = (width as f32, height as f32);
         let Some(to_canvas) = canvas_to_picture.inverse() else {
             return;
         };
@@ -1010,6 +1093,66 @@ impl LinearCanvas {
                     .at(encoded.map(|value| value * covered))
                     .map(|value| value * opacity);
                 blend(pixel, [r, g, b, covered * opacity]);
+            }
+        });
+    }
+
+    pub fn paint_reduced_through(
+        &mut self,
+        picture: &impl Planes,
+        canvas_to_picture: Affine,
+        level: u32,
+        opacity: f32,
+    ) {
+        if opacity <= 0.0 || level == 0 {
+            return;
+        }
+        let decode = self.decode();
+        let (width, height) = picture.size();
+        let half = (width.div_ceil(2), height.div_ceil(2));
+        let mut texels = vec![[0.0f32; 4]; half.0 * half.1];
+        split_rows(&mut texels, half.0, self.threads, |first, chunk| {
+            for (index, texel) in chunk.iter_mut().enumerate() {
+                let (x, y) = (index % half.0, first + index / half.0);
+                let centre = (2.0 * x as f32 + 1.0, 2.0 * y as f32 + 1.0);
+                let [red, green, blue] = ycbcr_through(picture, centre.0, centre.1);
+                *texel = [red, green, blue, 1.0];
+            }
+        });
+        let mut encoded = Texture::from_texels(half.0, half.1, texels, Encoding::Output);
+        for _ in 1..level {
+            encoded = encoded.halved();
+        }
+        let texture = encoded.linearized(&|[red, green, blue, alpha]| {
+            let [red, green, blue] = decode.at([red, green, blue]);
+            [red, green, blue, alpha]
+        });
+        let step = (1u32 << level) as f32;
+        let to_texture = Affine {
+            a: canvas_to_picture.a / step,
+            b: canvas_to_picture.b / step,
+            c: canvas_to_picture.c / step,
+            d: canvas_to_picture.d / step,
+            tx: canvas_to_picture.tx / step,
+            ty: canvas_to_picture.ty / step,
+        };
+        let (width, height) = (texture.width as f32, texture.height as f32);
+        let Some(to_canvas) = to_texture.inverse() else {
+            return;
+        };
+        let (left, top) = to_canvas.apply(0.0, 0.0);
+        let (right, bottom) = to_canvas.apply(width, height);
+        let across = Fades::of(left.min(right), left.max(right), self.width);
+        let down = Fades::of(top.min(bottom), top.max(bottom), self.height);
+        self.rows(0..self.height, |y, row| {
+            for (x, pixel) in row.iter_mut().enumerate() {
+                let (u, v) = to_texture.apply(x as f32 + 0.5, y as f32 + 0.5);
+                let weight = coverage(u, width, across) * coverage(v, height, down) * opacity;
+                if weight <= 0.0 {
+                    continue;
+                }
+                let [red, green, blue, _] = texture.sample(u - 0.5, v - 0.5);
+                blend(pixel, [red * weight, green * weight, blue * weight, weight]);
             }
         });
     }
@@ -1223,20 +1366,36 @@ impl LinearCanvas {
             u: vec![0; chroma],
             v: vec![0; chroma],
         };
-        self.encode_pairs(&mut picture, 0..width, 0..height.div_ceil(2));
+        self.store(&mut picture, Region::whole(width, height));
         picture
     }
 
-    fn encode_pairs(
+    pub fn to_wide_picture(&self, depth: u8) -> Result<WidePicture> {
+        let (width, height) = (self.width, self.height);
+        let chroma = width.div_ceil(2) * height.div_ceil(2);
+        let mut planes = [width * height, chroma, chroma].map(|samples| vec![0u16; samples]);
+        let scale = f32::from(1u16 << (depth - 8));
+        self.encode_pairs(
+            planes.each_mut().map(Vec::as_mut_slice),
+            (width, height),
+            0..width,
+            0..height.div_ceil(2),
+            &|code| (code * scale).round().clamp(0.0, 256.0 * scale - 1.0) as u16,
+        );
+        WidePicture::new((width, height), depth, Subsampling::Yuv420, planes)
+    }
+
+    fn encode_pairs<S: Send>(
         &self,
-        picture: &mut Picture,
+        [y_plane, u_plane, v_plane]: [&mut [S]; 3],
+        (width, height): (usize, usize),
         columns: std::ops::Range<usize>,
         pairs: std::ops::Range<usize>,
+        code: &(impl Fn(f32) -> S + Sync),
     ) {
         if columns.is_empty() || pairs.is_empty() {
             return;
         }
-        let (width, height) = (picture.width, picture.height);
         let chroma_w = width.div_ceil(2);
         let curve = &self.output.curves().encode;
         let threads = self
@@ -1245,10 +1404,10 @@ impl LinearCanvas {
             .max(1);
         let band = pairs.len().div_ceil(threads);
         let first_pair = pairs.start;
-        let y_rows = &mut picture.y[first_pair * 2 * width..(pairs.end * 2).min(height) * width];
-        let u_rows = &mut picture.u[first_pair * chroma_w..pairs.end * chroma_w];
-        let v_rows = &mut picture.v[first_pair * chroma_w..pairs.end * chroma_w];
-        let encode_band = |band_first: usize, y: &mut [u8], u: &mut [u8], v: &mut [u8]| {
+        let y_rows = &mut y_plane[first_pair * 2 * width..(pairs.end * 2).min(height) * width];
+        let u_rows = &mut u_plane[first_pair * chroma_w..pairs.end * chroma_w];
+        let v_rows = &mut v_plane[first_pair * chroma_w..pairs.end * chroma_w];
+        let encode_band = |band_first: usize, y: &mut [S], u: &mut [S], v: &mut [S]| {
             for (pair, (u_row, v_row)) in u
                 .chunks_mut(chroma_w)
                 .zip(v.chunks_mut(chroma_w))
@@ -1267,7 +1426,7 @@ impl LinearCanvas {
                         let [r, g, b] =
                             Self::encoded(curve, self.pixels[row * self.width + column]);
                         let luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-                        y[local + column] = (16.0 + 219.0 * luma).round().clamp(0.0, 255.0) as u8;
+                        y[local + column] = code(16.0 + 219.0 * luma);
                         cb[column / 2] += (b - luma) / 1.8556;
                         cr[column / 2] += (r - luma) / 1.5748;
                         count[column / 2] += 1.0;
@@ -1275,8 +1434,8 @@ impl LinearCanvas {
                 }
                 for at in columns.start / 2..columns.end.div_ceil(2) {
                     let n = count[at].max(1.0);
-                    u_row[at] = (128.0 + 224.0 * cb[at] / n).round().clamp(0.0, 255.0) as u8;
-                    v_row[at] = (128.0 + 224.0 * cr[at] / n).round().clamp(0.0, 255.0) as u8;
+                    u_row[at] = code(128.0 + 224.0 * cb[at] / n);
+                    v_row[at] = code(128.0 + 224.0 * cr[at] / n);
                 }
             }
         };

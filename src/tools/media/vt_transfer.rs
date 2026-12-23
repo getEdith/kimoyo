@@ -28,46 +28,61 @@ use objc2_video_toolbox::{
 
 use super::h264::Picture;
 
+pub(super) fn session(
+    primaries: &CFString,
+    transfer: &CFString,
+    matrix: &CFString,
+) -> Result<CFRetained<VTPixelTransferSession>, String> {
+    let mut raw = ptr::null_mut();
+    let status = unsafe { VTPixelTransferSession::create(None, NonNull::from(&mut raw)) };
+    let session = NonNull::new(raw)
+        .filter(|_| status == 0)
+        .map(|raw| unsafe { CFRetained::from_raw(raw) })
+        .ok_or_else(|| format!("VTPixelTransferSessionCreate returned {status}"))?;
+    let properties: [(&CFString, &CFString); 3] = unsafe {
+        [
+            (
+                kVTPixelTransferPropertyKey_DestinationColorPrimaries,
+                primaries,
+            ),
+            (
+                kVTPixelTransferPropertyKey_DestinationTransferFunction,
+                transfer,
+            ),
+            (kVTPixelTransferPropertyKey_DestinationYCbCrMatrix, matrix),
+        ]
+    };
+    for (key, value) in properties {
+        let value: &CFType = value;
+        let status = unsafe { VTSessionSetProperty(&session, key, Some(value)) };
+        if status != 0 {
+            return Err(format!("VTSessionSetProperty returned {status}"));
+        }
+    }
+    Ok(session)
+}
+
 struct Transfer {
     session: CFRetained<VTPixelTransferSession>,
 }
 
 impl Transfer {
     fn open() -> Result<Self, String> {
-        let mut raw = ptr::null_mut();
-        let status = unsafe { VTPixelTransferSession::create(None, NonNull::from(&mut raw)) };
-        let session = NonNull::new(raw)
-            .filter(|_| status == 0)
-            .map(|raw| unsafe { CFRetained::from_raw(raw) })
-            .ok_or_else(|| format!("VTPixelTransferSessionCreate returned {status}"))?;
-        let properties: [(&CFString, &CFString); 3] = unsafe {
-            [
-                (
-                    kVTPixelTransferPropertyKey_DestinationColorPrimaries,
-                    kCVImageBufferColorPrimaries_P3_D65,
-                ),
-                (
-                    kVTPixelTransferPropertyKey_DestinationTransferFunction,
-                    kCVImageBufferTransferFunction_sRGB,
-                ),
-                (
-                    kVTPixelTransferPropertyKey_DestinationYCbCrMatrix,
-                    kCVImageBufferYCbCrMatrix_ITU_R_709_2,
-                ),
-            ]
-        };
-        for (key, value) in properties {
-            let value: &CFType = value;
-            let status = unsafe { VTSessionSetProperty(&session, key, Some(value)) };
-            if status != 0 {
-                return Err(format!("VTSessionSetProperty returned {status}"));
-            }
-        }
+        let session = unsafe {
+            session(
+                kCVImageBufferColorPrimaries_P3_D65,
+                kCVImageBufferTransferFunction_sRGB,
+                kCVImageBufferYCbCrMatrix_ITU_R_709_2,
+            )
+        }?;
         Ok(Self { session })
     }
 
     fn run(&self, picture: &Picture) -> Result<Result<Picture, String>> {
-        let source = buffer(picture.width, picture.height)?;
+        let source = buffer(
+            (picture.width, picture.height),
+            kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+        )?;
         if !write(&source, picture) {
             return Err(anyhow!("cannot fill the Display P3 source buffer"));
         }
@@ -98,7 +113,10 @@ impl Transfer {
         for (key, value) in tags {
             unsafe { source.set_attachment(key, value, CVAttachmentMode::ShouldPropagate) };
         }
-        let target = buffer(picture.width, picture.height)?;
+        let target = buffer(
+            (picture.width, picture.height),
+            kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+        )?;
         let status = unsafe { self.session.transfer_image(&source, &target) };
         if status != 0 {
             return Ok(Err(format!(
@@ -111,7 +129,10 @@ impl Transfer {
     }
 }
 
-fn buffer(width: usize, height: usize) -> Result<CFRetained<CVPixelBuffer>> {
+pub(super) fn buffer(
+    (width, height): (usize, usize),
+    format: u32,
+) -> Result<CFRetained<CVPixelBuffer>> {
     let surface = CFDictionary::<CFString, CFType>::from_slices(&[], &[]);
     let surface: &CFType = &surface;
     let attributes = CFDictionary::<CFString, CFType>::from_slices(
@@ -124,7 +145,7 @@ fn buffer(width: usize, height: usize) -> Result<CFRetained<CVPixelBuffer>> {
             None,
             width,
             height,
-            kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+            format,
             Some(attributes.as_opaque()),
             NonNull::from(&mut raw),
         )
@@ -135,7 +156,7 @@ fn buffer(width: usize, height: usize) -> Result<CFRetained<CVPixelBuffer>> {
         .ok_or_else(|| anyhow!("CVPixelBufferCreate returned {status} for {width}x{height}"))
 }
 
-fn locked<R>(
+pub(super) fn locked<R>(
     buffer: &CVPixelBuffer,
     flags: CVPixelBufferLockFlags,
     work: impl FnOnce() -> R,

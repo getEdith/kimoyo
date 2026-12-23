@@ -14,7 +14,9 @@ use super::common::invalid;
 #[cfg(target_os = "macos")]
 use super::core_image;
 use super::cursor_layer::FloatRect;
-use super::linear::{Affine, LinearCanvas, Mapped, Output, linear_from_display_p3, srgb_to_linear};
+use super::linear::{
+    Affine, LinearCanvas, Mapped, Output, Planes, linear_from_display_p3, srgb_to_linear,
+};
 use super::timeline::Kind;
 use super::transition_layer::blur;
 use crate::tools::image::profile::Space;
@@ -367,7 +369,7 @@ fn shade(canvas: (usize, usize), pip: &Pip, opacity: f64) -> Result<ShadowMask> 
 
 pub(super) fn paint_framed(
     canvas: &mut LinearCanvas,
-    mapped: &Mapped<'_>,
+    mapped: &Mapped<'_, impl Planes>,
     placed: Affine,
     source: (f64, f64),
     frame: Frame,

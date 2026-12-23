@@ -77,6 +77,8 @@ mod h264_rate_tests;
 mod h264_tests;
 mod h265_decoder;
 #[cfg(test)]
+mod hdr_parity_tests;
+#[cfg(test)]
 mod hevc_tests;
 mod ima4;
 mod leveler;
@@ -149,6 +151,8 @@ mod speed_audio;
 #[cfg(test)]
 mod speed_audio_parity_tests;
 mod stabilize;
+#[cfg(target_os = "macos")]
+mod studio_sdr;
 #[cfg(test)]
 mod studio_tests;
 mod synth;

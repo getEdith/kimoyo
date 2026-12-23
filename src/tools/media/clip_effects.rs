@@ -3,9 +3,8 @@ use serde::Deserialize;
 
 use super::backdrop_layer::{self, Frame};
 use super::common::invalid;
-use super::h264::Picture;
 use super::linear::{
-    Affine, LinearCanvas, Output, linear_to_srgb, linear_to_video_gamma, srgb_to_linear,
+    Affine, LinearCanvas, Output, Planes, linear_to_srgb, linear_to_video_gamma, srgb_to_linear,
     video_gamma_to_linear,
 };
 use super::timeline::{Rect, Scaling};
@@ -522,12 +521,13 @@ fn cropped((width, height): (f64, f64), crop: Option<Crop>) -> (f64, f64, f64, f
 
 #[cfg(test)]
 pub(super) fn clip_placement(
-    picture: &Picture,
+    picture: &impl Planes,
     effects: &Effects,
     place: Place,
     canvas: (usize, usize),
 ) -> (Affine, (f64, f64, f64, f64)) {
-    let size = (picture.width as f64, picture.height as f64);
+    let (width, height) = picture.size();
+    let size = (width as f64, height as f64);
     zoomed_placement(size, effects, place, canvas, State::IDENTITY)
 }
 
@@ -563,7 +563,7 @@ pub(super) fn zoomed_placement(
 
 pub(super) fn paint_clip(
     canvas: &mut LinearCanvas,
-    picture: &Picture,
+    picture: &impl Planes,
     effects: &Effects,
     place: Place,
     view: Option<Affine>,
@@ -573,7 +573,8 @@ pub(super) fn paint_clip(
     if let Some(background) = effects.background {
         paint_background(canvas, picture, effects, background, view)?;
     }
-    let picture_size = (picture.width as f64, picture.height as f64);
+    let (width, height) = picture.size();
+    let picture_size = (width as f64, height as f64);
     let (forward, source) = zoomed_placement(picture_size, effects, place, size, zoom);
     let grade = effects.grade.native();
     let graded = |rgb: [f32; 3]| grade.map_or(rgb, |grade| grade.apply(rgb));
@@ -595,13 +596,14 @@ pub(super) fn paint_clip(
 
 fn paint_background(
     canvas: &mut LinearCanvas,
-    picture: &Picture,
+    picture: &impl Planes,
     effects: &Effects,
     background: Background,
     view: Option<Affine>,
 ) -> Result<()> {
     let (width, height) = (canvas.width, canvas.height);
-    let source = (picture.width as f64, picture.height as f64);
+    let (source_width, source_height) = picture.size();
+    let source = (source_width as f64, source_height as f64);
     let fit = match background.fit {
         Framing::Fit => Scaling::Fit,
         Framing::Fill => Scaling::Fill,
