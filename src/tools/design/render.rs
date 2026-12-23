@@ -598,10 +598,7 @@ pub fn decode(path: &Path, bytes: &[u8]) -> Result<DynamicImage> {
             path.display()
         ))
     };
-    let Some(format) = crate::tools::image::sniff(bytes).or_else(|| {
-        path.extension()
-            .and_then(|ext| crate::tools::image::Format::from_name(&ext.to_string_lossy()))
-    }) else {
+    let Some(format) = crate::tools::image::identify(bytes, path) else {
         return Err(unsupported(format!(
             "{} is not a supported image ({} or SVG)",
             path.display(),

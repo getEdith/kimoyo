@@ -4137,6 +4137,9 @@
     "path": [
       "string"
     ],
+    "transparent": [
+      "boolean"
+    ],
     "width": [
       "number"
     ]

@@ -169,11 +169,14 @@ pub fn strip_location(bytes: &[u8], format: Format) -> Result<(Vec<u8>, bool)> {
         | Format::Hdr
         | Format::Farbfeld
         | Format::Dds => Ok((bytes.to_vec(), false)),
-        Format::Psd | Format::Jpeg2000 | Format::Exr | Format::Icns | Format::Jxl => {
-            Err(crate::spec::unsupported(format!(
-                "the location cannot be removed from {} files in place; convert them with image-convert to PNG or JPEG first",
-                format.name().to_ascii_uppercase()
-            )))
-        }
+        Format::Psd
+        | Format::Jpeg2000
+        | Format::Exr
+        | Format::Icns
+        | Format::Jxl
+        | Format::System => Err(crate::spec::unsupported(format!(
+            "the location cannot be removed from {} files in place; convert them with image-convert to PNG or JPEG first",
+            format.name().to_ascii_uppercase()
+        ))),
     }
 }

@@ -1,8 +1,10 @@
 use crate::registry::Tool;
-use crate::spec::{Param, file, files};
+use crate::spec::{Param, file, files, flag, int};
 
 mod animate;
 mod animation;
+#[cfg(target_os = "macos")]
+mod apple_imageio;
 #[cfg(target_os = "macos")]
 mod apple_vision;
 mod avif;
@@ -49,12 +51,23 @@ mod tests;
 mod vision_tests;
 
 pub use common::{
-    Encoding, Format, READABLE, decoder_for, encode, load, load_in, parallel, parse_color,
-    save_png, sniff,
+    Encoding, Format, READABLE, decoder_for, encode, identify, load, load_in, parallel,
+    parse_color, save_png,
 };
 
 pub const INPUT: Param = file("input", "Image file").pos();
 pub const INPUTS: Param = files("input", "One or more image files").pos();
+pub const QUALITY: Param = int(
+    "quality",
+    "Quality for JPEG and JPEG 2000 (default 92), HEIC and AVIF (default 80) outputs",
+    1,
+    100,
+)
+.optional();
+pub const KEEP_METADATA: Param = flag(
+    "keep_metadata",
+    "Copy EXIF (orientation reset because the pixels are already upright) and XMP into JPEG, PNG, WebP, HEIC, AVIF and TIFF outputs; JPEG 2000 and PSD outputs keep what ImageIO can store",
+);
 
 pub fn tools() -> Vec<Tool> {
     let mut tools = Vec::new();

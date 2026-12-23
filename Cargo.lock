@@ -3121,6 +3121,7 @@ dependencies = [
  "visioncortex",
  "walkdir",
  "wavicle",
+ "weezl 0.1.12",
  "woothee",
  "x509-cert",
  "yaml_serde",

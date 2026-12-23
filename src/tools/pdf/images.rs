@@ -118,11 +118,7 @@ fn flate(dict: Dictionary, data: Vec<u8>) -> Stream {
 }
 
 pub fn decode_any(bytes: &[u8], label: &str) -> Result<DynamicImage> {
-    let format = crate::tools::image::sniff(bytes).or_else(|| {
-        std::path::Path::new(label)
-            .extension()
-            .and_then(|ext| crate::tools::image::Format::from_name(&ext.to_string_lossy()))
-    });
+    let format = crate::tools::image::identify(bytes, std::path::Path::new(label));
     let Some(format) = format else {
         return Err(unsupported(format!(
             "{label} is not a supported image; use {}",

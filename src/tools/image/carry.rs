@@ -11,9 +11,10 @@ use img_parts::jpeg::{Jpeg, JpegSegment, markers};
 use img_parts::png::{Png, PngChunk};
 use img_parts::riff::{RiffChunk, RiffContent};
 use img_parts::webp::{CHUNK_XMP, WebP};
+use num_traits::WrappingSub;
 use regex::bytes::Regex;
 
-use super::common::{Format, decoder_for};
+use super::common::{Format, compact, decoder_for};
 
 const XMP_PREFIX: &[u8] = b"http://ns.adobe.com/xap/1.0/\0";
 const TAG_XMP: u16 = 700;
@@ -21,6 +22,7 @@ const TAG_ICC: u16 = 34675;
 const TAG_TILE_WIDTH: u16 = 322;
 const TAG_TILE_LENGTH: u16 = 323;
 const EXTRA_SAMPLES: Tag = Tag(exif::Context::Tiff, 338);
+const PREDICTOR: Tag = Tag(exif::Context::Tiff, 317);
 
 static XMP_ORIENTATION: LazyLock<Option<Regex>> =
     LazyLock::new(|| Regex::new(r#"(tiff:Orientation\s*=\s*["']|<tiff:Orientation>)[1-8]"#).ok());
@@ -40,8 +42,38 @@ impl Carried {
 pub const fn holds_metadata(format: Format) -> bool {
     matches!(
         format,
-        Format::Jpeg | Format::Png | Format::Webp | Format::Heic | Format::Avif | Format::Tiff
+        Format::Jpeg
+            | Format::Png
+            | Format::Webp
+            | Format::Heic
+            | Format::Avif
+            | Format::Tiff
+            | Format::Jpeg2000
+            | Format::Psd
     )
+}
+
+#[cfg(target_os = "macos")]
+fn system(path: &Path) -> Carried {
+    Carried {
+        exif: fs::read(path)
+            .ok()
+            .and_then(|bytes| super::apple_imageio::exif(&bytes)),
+        ..Carried::default()
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn system(_path: &Path) -> Carried {
+    Carried::default()
+}
+
+fn holder(carried: &Carried) -> Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new(&mut bytes)
+        .encode_image(&image::RgbImage::new(8, 8))
+        .context("failed to prepare the metadata")?;
+    jpeg(bytes, carried)
 }
 
 fn tiff_only(raw: Vec<u8>) -> Option<Vec<u8>> {
@@ -103,6 +135,7 @@ fn upright_xmp(mut xmp: Vec<u8>) -> Vec<u8> {
 
 pub fn read(path: &Path, format: Format) -> Carried {
     let mut carried = match format {
+        Format::System | Format::Psd | Format::Jpeg2000 => system(path),
         Format::Heic | Format::Avif => fs::read(path)
             .ok()
             .and_then(|bytes| heifer::read_metadata(&bytes).ok())
@@ -194,20 +227,44 @@ fn baseline(tag: Tag, value: Value) -> Field {
     }
 }
 
-fn tiff(image: &DynamicImage, carried: &Carried) -> Result<Vec<u8>> {
+fn differences<T: Copy + WrappingSub>(mut pixels: Vec<T>, stride: usize, samples: usize) -> Vec<T> {
+    for row in pixels.chunks_exact_mut(stride) {
+        for at in (samples..row.len()).rev() {
+            row[at] = row[at].wrapping_sub(&row[at - samples]);
+        }
+    }
+    pixels
+}
+
+fn words(values: Vec<u16>) -> Vec<u8> {
+    values.into_iter().flat_map(u16::to_le_bytes).collect()
+}
+
+fn lzw(image: DynamicImage) -> Result<Vec<u8>> {
+    let samples = usize::from(image.color().channel_count());
+    let stride = image.width() as usize * samples;
+    let bytes = match image {
+        DynamicImage::ImageRgb16(deep) => words(differences(deep.into_raw(), stride, samples)),
+        DynamicImage::ImageRgba16(deep) => words(differences(deep.into_raw(), stride, samples)),
+        other => differences(other.into_bytes(), stride, samples),
+    };
+    weezl::encode::Encoder::with_tiff_size_switch(weezl::BitOrder::Msb, 8)
+        .encode(&bytes)
+        .context("failed to compress the TIFF")
+}
+
+pub fn tiff(image: &DynamicImage, carried: &Carried) -> Result<Vec<u8>> {
+    let image = compact(image, false, true).into_owned();
     let alpha = image.color().has_alpha();
     let (width, height) = (image.width(), image.height());
-    let pixels = if alpha {
-        image.to_rgba8().into_raw()
-    } else {
-        image.to_rgb8().into_raw()
-    };
-    let samples: u16 = if alpha { 4 } else { 3 };
+    let samples = u16::from(image.color().channel_count());
+    let bits = image.color().bits_per_pixel() / samples;
     let structural = [
         Tag::ImageWidth,
         Tag::ImageLength,
         Tag::BitsPerSample,
         Tag::Compression,
+        PREDICTOR,
         Tag::PhotometricInterpretation,
         Tag::SamplesPerPixel,
         Tag::RowsPerStrip,
@@ -234,8 +291,12 @@ fn tiff(image: &DynamicImage, carried: &Carried) -> Result<Vec<u8>> {
     let mut fields = vec![
         baseline(Tag::ImageWidth, Value::Long(vec![width])),
         baseline(Tag::ImageLength, Value::Long(vec![height])),
-        baseline(Tag::BitsPerSample, Value::Short(vec![8; samples as usize])),
-        baseline(Tag::Compression, Value::Short(vec![1])),
+        baseline(
+            Tag::BitsPerSample,
+            Value::Short(vec![bits; usize::from(samples)]),
+        ),
+        baseline(Tag::Compression, Value::Short(vec![5])),
+        baseline(PREDICTOR, Value::Short(vec![2])),
         baseline(Tag::PhotometricInterpretation, Value::Short(vec![2])),
         baseline(Tag::SamplesPerPixel, Value::Short(vec![samples])),
         baseline(Tag::RowsPerStrip, Value::Long(vec![height])),
@@ -257,7 +318,8 @@ fn tiff(image: &DynamicImage, carried: &Carried) -> Result<Vec<u8>> {
             Value::Byte(xmp.clone()),
         ));
     }
-    let strips: [&[u8]; 1] = [&pixels];
+    let packed = lzw(image)?;
+    let strips: [&[u8]; 1] = [&packed];
     let mut writer = exif::experimental::Writer::new();
     for field in &fields {
         writer.push_field(field);
@@ -274,6 +336,7 @@ pub fn apply(
     bytes: Vec<u8>,
     image: &DynamicImage,
     format: Format,
+    quality: u8,
     carried: &Carried,
 ) -> Result<Vec<u8>> {
     if carried.is_empty() {
@@ -285,6 +348,9 @@ pub fn apply(
         Format::Webp => webp(bytes, carried),
         Format::Heic | Format::Avif => heif(bytes, carried),
         Format::Tiff => tiff(image, carried),
+        Format::Psd | Format::Jpeg2000 => {
+            super::formats::system_encode(image, format, quality, Some(&holder(carried)?))
+        }
         _ => Ok(bytes),
     }
 }

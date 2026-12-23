@@ -115,6 +115,7 @@ image = { version = "0.25", default-features = false, features = [
   "tiff",
   "webp",
 ] }
+weezl = "0.1"
 imageproc = { version = "0.27", default-features = false }
 img-parts = "0.4"
 infer = "0.22"
@@ -350,6 +351,7 @@ objc2-image-io = { version = "0.3", default-features = false, features = [
   "std",
   "CGImageDestination",
   "CGImageProperties",
+  "CGImageSource",
   "objc2-core-graphics",
 ] }
 objc2-vision = { version = "0.3", default-features = false, features = [

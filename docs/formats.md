@@ -13,7 +13,7 @@ Image tools detect the format from the file content. Most of them keep the input
 | WebP | `.webp` | yes | lossless only | No lossy WebP encoder, so photos are usually larger as WebP than as JPEG |
 | GIF | `.gif` | yes | yes | Animated GIFs: [`gif-maker`](tools/image.md#gif-maker) writes them, [`gif-frames`](tools/image.md#gif-frames) splits them |
 | BMP | `.bmp` | yes | yes | |
-| TIFF | `.tif`, `.tiff` | yes | yes | |
+| TIFF | `.tif`, `.tiff` | yes | yes | Written with lossless LZW compression; `remove-metadata` writes it uncompressed |
 | ICO | `.ico` | yes | yes | At most 256x256 per image; [`image-to-ico`](tools/image.md#image-to-ico) writes multi-size icons. The largest icon is read, including PNG icons in RGB, gray or palette form as macOS writes them |
 | QOI | `.qoi` | yes | yes | |
 | TGA | `.tga` | yes | yes | Detected by extension; see the note below |
@@ -24,10 +24,12 @@ Image tools detect the format from the file content. Most of them keep the input
 | AVIF | `.avif` | yes | yes | 8, 10 and 12-bit, grids, alpha and rotation. Written lossy with `--quality` (default 80), alpha kept |
 | HEIC / HEIF | `.heic`, `.heif`, `.hif` | yes | yes | iPhone and Mac photos, including grid-tiled images, overlays, 8 to 12-bit, 4:0:0 to 4:4:4, alpha, `irot`/`imir`/`clap` transforms, `.heics` sequences (the first image) and HDR photos (the standard-range image); ICC profiles such as Display P3 are converted to sRGB. Written lossy with `--quality` (default 80), alpha kept, 10-bit for 16-bit sources |
 | JPEG XL | `.jxl` | yes | no | Read only, with alpha |
-| PSD | `.psd`, `.psb` | yes | no | Read only: the flattened composite image (raw or RLE, 8, 16 or 32-bit, gray, indexed, RGB or CMYK). Layers are not read, and a file saved without "Maximize compatibility" has no composite |
-| JPEG 2000 | `.jp2`, `.j2k`, `.j2c` | yes | no | Read only |
+| PSD | `.psd`, `.psb` | yes | macOS only | Written flattened, as one image, by Apple's ImageIO. Reads the flattened composite image (raw or RLE, 8, 16 or 32-bit, gray, indexed, RGB or CMYK). Layers are not read, and a file saved without "Maximize compatibility" has no composite |
+| JPEG 2000 | `.jp2`, `.j2k`, `.j2c` | yes | macOS only | Written lossy with `--quality` (default 90) by Apple's ImageIO |
+| Camera RAW | `.dng`, `.cr2`, `.cr3`, `.nef`, `.arw`, `.raf`, `.orf`, `.rw2`, `.pef`, `.srw` and others | macOS only | no | Developed by Apple's ImageIO, as 8-bit sRGB |
+| Other system formats | `.avci`, `.dcm`, `.pict`, `.sgi`, `.ktx`, `.astc` and others | macOS only | no | Read by Apple's ImageIO |
 | OpenEXR | `.exr` | yes | no | Read only; linear light is converted to 16-bit sRGB |
-| ICNS | `.icns` | yes | yes | Reads the largest icon (PNG, JPEG 2000 or classic RLE). Writes the macOS icon sizes from 16 to 1024 pixels that fit the source, centered on a transparent square; [`image-to-icns`](tools/image.md#image-convert) is the shortcut |
+| ICNS | `.icns` | yes | yes | Reads the largest icon (PNG, JPEG 2000 or classic RLE). Writes the macOS icon sizes from 16 to 1024 pixels that fit the source (all ten with `--every-size`), centered on a transparent square; [`image-to-icns`](tools/image.md#image-convert) is the shortcut |
 | SVG | `.svg` | some tools | some tools | See [SVG](#svg) |
 
 TGA files have no signature, so tools that sniff the content can miss them: [`image-convert`](tools/image.md#image-convert) and [`image-resize`](tools/image.md#image-resize) read a `.tga`, while [`image-metadata`](tools/image.md#image-metadata) reports that the format could not be determined. Convert TGA to PNG first when a tool refuses it.
@@ -38,15 +40,16 @@ Metadata:
 
 | Tool | Formats | What it does |
 | --- | --- | --- |
-| [`remove-metadata`](tools/image.md#remove-metadata) | JPEG, PNG, WebP, GIF, HEIC, AVIF | Removes EXIF, XMP, IPTC, comments and text chunks without re-encoding the pixels |
+| [`remove-metadata`](tools/image.md#remove-metadata) | JPEG, PNG, WebP, GIF, HEIC, AVIF | Removes EXIF, XMP, IPTC, comments and text chunks without re-encoding the pixels. `--location-only` removes only the GPS location (EXIF GPS and XMP location fields) from JPEG, PNG, WebP, HEIC, AVIF and TIFF and keeps everything else |
+| [`image-convert`](tools/image.md#image-convert) | JPEG, PNG, WebP, HEIC, AVIF, TIFF | `--keep-metadata` carries EXIF (with the orientation reset to upright) and XMP into the converted file. JPEG 2000 and PSD on macOS keep the camera data ImageIO can store |
 | [`exif-remover`](tools/security.md#exif-remover) | photos | Strips GPS, serial numbers and all other EXIF/XMP losslessly |
 | [`exif-viewer`](tools/security.md#exif-viewer), [`image-metadata`](tools/image.md#image-metadata) | readable formats | Show EXIF fields and other embedded metadata |
 
-Tools that re-encode pixels (resize, compress, convert, filters) do not carry EXIF over to the output. They convert pictures with a color profile, such as Display P3 or Adobe RGB, to sRGB, so the colors look the same without the profile. `remove-metadata` keeps the profile, TIFF included, and `images-to-pdf` writes the profile of a JPEG into the PDF next to the untouched JPEG.
+Tools that re-encode pixels carry EXIF over to the output only with `--keep-metadata`, which convert, compress, resize, crop, rotate, border, adjust, watermark and the other editing tools take. They convert pictures with a color profile, such as Display P3 or Adobe RGB, to sRGB, so the colors look the same without the profile. `remove-metadata` keeps the profile, TIFF included, and `images-to-pdf` writes the profile of a JPEG into the PDF next to the untouched JPEG.
 
 On macOS, [`image-to-text`](tools/image.md#image-to-text), [`detect-faces`](tools/image.md#detect-faces), [`blur-faces`](tools/image.md#blur-faces) and [`remove-background --mode subject`](tools/image.md#remove-background) read every format above and analyze it with Apple's on-device Vision framework. They are unavailable on Linux and Windows. `blur-faces` keeps animated GIF and PNG animated, and writes animated WebP as animated PNG.
 
-Not supported: JPEG XL, JPEG 2000, PSD and OpenEXR output, and camera RAW (CR2, NEF, ARW, DNG). [`remove-metadata`](tools/image.md#remove-metadata) refuses JPEG XL, PSD, JPEG 2000, OpenEXR and ICNS; convert them first. Lossy WebP output does not exist. Image tools such as `image-resize` do not read SVG; render it with [`svg-to-png`](tools/design.md#svg-to-png) first.
+Not supported: JPEG XL and OpenEXR output, and on Linux and Windows JPEG 2000 and PSD output and camera RAW. [`remove-metadata`](tools/image.md#remove-metadata) refuses JPEG XL, PSD, JPEG 2000, OpenEXR and ICNS; convert them first. Lossy WebP output does not exist. Image tools such as `image-resize` do not read SVG; render it with [`svg-to-png`](tools/design.md#svg-to-png) first.
 
 ## SVG
 
