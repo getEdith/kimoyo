@@ -7,7 +7,7 @@ use super::tools;
 use crate::output::Output;
 use crate::spec::validate;
 
-fn run(name: &str, args: Value) -> Output {
+pub(super) fn run(name: &str, args: Value) -> Output {
     try_run(name, args).unwrap()
 }
 
@@ -77,7 +77,7 @@ fn page_texts(path: &Path) -> Vec<String> {
         .collect()
 }
 
-fn s(path: &Path) -> String {
+pub(super) fn s(path: &Path) -> String {
     path.display().to_string()
 }
 

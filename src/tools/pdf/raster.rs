@@ -10,7 +10,7 @@ use serde_json::json;
 use super::common::{
     get_dict, name_of, open_bytes, page_ids, password, pdf_target, save, unsupported,
 };
-use super::draw::{Geometry, apply, fmt, rect_object, rect_of};
+use super::draw::{Geometry, apply, fmt, rect_object, rect_of, set_upright_page};
 use super::font::{Face3, Font};
 use super::locate::{LaidWord, page_text, union};
 use super::ops::{annots, set_annots};
@@ -229,17 +229,8 @@ pub fn rasterize(
             .context("page object is not a dictionary")?;
         dict.set("Contents", contents);
         dict.set("Resources", Object::Dictionary(resources));
-        dict.set("MediaBox", rect_object([0.0, 0.0, width, height]));
-        for key in [
-            &b"CropBox"[..],
-            b"TrimBox",
-            b"BleedBox",
-            b"ArtBox",
-            b"Group",
-        ] {
-            drop(dict.remove(key));
-        }
-        dict.set("Rotate", Object::Integer(0));
+        drop(dict.remove(b"Group"));
+        set_upright_page(dict, width, height);
         done += 1;
         step()?;
     }

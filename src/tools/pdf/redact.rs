@@ -17,7 +17,7 @@ use super::common::{
     get_dict, invalid, name_of, open_bytes, page_ids, parse_color, password, round2, selected,
     to_bytes,
 };
-use super::draw::{Geometry, Rgb, inherited, rect_object};
+use super::draw::{Geometry, Rgb, inherited, set_upright_page};
 use super::font::{Face3, Font};
 use super::images::embed_pixels;
 use super::locate::{PageText, Query, bounds, matcher, page_text};
@@ -1138,16 +1138,14 @@ fn replace_page(
     let mut content = Stream::new(Dictionary::new(), ops.into_bytes());
     drop(content.compress());
     let content = doc.add_object(content);
-    doc.objects.insert(
-        id,
-        Object::Dictionary(dictionary! {
-            "Type" => "Page",
-            "Parent" => parent,
-            "MediaBox" => rect_object([0.0, 0.0, width, height]),
-            "Resources" => resources,
-            "Contents" => content,
-        }),
-    );
+    let mut page = dictionary! {
+        "Type" => "Page",
+        "Parent" => parent,
+        "Resources" => resources,
+        "Contents" => content,
+    };
+    set_upright_page(&mut page, width, height);
+    doc.objects.insert(id, Object::Dictionary(page));
     Ok(())
 }
 

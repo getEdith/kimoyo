@@ -6,7 +6,7 @@ use lopdf::{Dictionary, Document, Object, ObjectId, Stream, dictionary};
 use serde_json::{Map, Value, json};
 
 use super::common::{
-    get_dict, invalid, name_of, number, open, pdf_target, resolve, save, text_of, unsupported,
+    get_dict, invalid, name_of, number, open, pdf_target, real, resolve, save, text_of, unsupported,
 };
 use super::draw::{Geometry, annotation_pages, fmt, rect_of};
 use super::locate::{LaidLine, page_text, union};
@@ -592,6 +592,20 @@ fn literal(bytes: &[u8]) -> String {
     out
 }
 
+fn turned_size(rect: [f64; 4], turn: i64) -> (f64, f64) {
+    let (width, height) = ((rect[2] - rect[0]).abs(), (rect[3] - rect[1]).abs());
+    if turn.rem_euclid(180) == 90 {
+        (height, width)
+    } else {
+        (width, height)
+    }
+}
+
+fn turned_matrix(turn: i64) -> Vec<Object> {
+    let (sin, cos) = (turn as f64).to_radians().sin_cos();
+    [cos, sin, -sin, cos, 0.0, 0.0].map(real).to_vec()
+}
+
 fn text_appearance(
     doc: &mut Document,
     widget: ObjectId,
@@ -609,8 +623,14 @@ fn text_appearance(
     if rect.len() != 4 {
         return;
     }
-    let width = (rect[2] - rect[0]).abs();
-    let height = (rect[3] - rect[1]).abs();
+    let turn = dict
+        .get(b"MK")
+        .ok()
+        .and_then(|style| get_dict(doc, style))
+        .and_then(|style| style.get(b"R").ok())
+        .and_then(|turn| number(doc, turn))
+        .unwrap_or(0.0) as i64;
+    let (width, height) = turned_size([rect[0], rect[1], rect[2], rect[3]], turn);
     if width <= 0.0 || height <= 0.0 {
         return;
     }
@@ -657,6 +677,7 @@ fn text_appearance(
             "Type" => "XObject",
             "Subtype" => "Form",
             "BBox" => vec![0.into(), 0.into(), Object::Real(width), Object::Real(height)],
+            "Matrix" => turned_matrix(turn),
             "Resources" => dictionary! {
                 "Font" => dictionary! { font.name.as_str() => font.reference.clone() },
             },
@@ -676,6 +697,7 @@ struct NewField {
     kind: String,
     page: u32,
     rect: [f64; 4],
+    turn: i64,
     name: Option<String>,
     options: Vec<String>,
 }
@@ -739,6 +761,7 @@ fn new_fields(doc: &Document, specs: &Value) -> Result<Vec<NewField>> {
             kind,
             page,
             rect: user_rect(&g, x, y, w, h),
+            turn: g.rotate,
             name: obj.text("name", 200)?.map(str::to_owned),
             options,
         });
@@ -854,6 +877,7 @@ fn detected_fields(doc: &Document, pdf: &Pdf) -> Vec<NewField> {
                     kind: if underline { "text" } else { "checkbox" }.to_owned(),
                     page: number,
                     rect,
+                    turn: (g.rotate - i64::from(line.angle)).rem_euclid(360),
                     name: None,
                     options: Vec::new(),
                 });
@@ -876,7 +900,7 @@ fn ensure_acroform(doc: &mut Document) -> Result<ObjectId> {
     Ok(id)
 }
 
-fn checkbox_look(doc: &mut Document, width: f64, height: f64, on: bool) -> ObjectId {
+fn checkbox_look(doc: &mut Document, width: f64, height: f64, turn: i64, on: bool) -> ObjectId {
     let side = width.min(height);
     let mark = if on {
         format!(
@@ -896,6 +920,7 @@ fn checkbox_look(doc: &mut Document, width: f64, height: f64, on: bool) -> Objec
             "Type" => "XObject",
             "Subtype" => "Form",
             "BBox" => vec![0.into(), 0.into(), Object::Real(width), Object::Real(height)],
+            "Matrix" => turned_matrix(turn),
         },
         mark.into_bytes(),
     ))
@@ -927,7 +952,7 @@ fn add_fields(doc: &mut Document, fields: Vec<NewField>) -> Result<Vec<Value>> {
         names.insert(name.clone());
         let page_id = pages[&field.page];
         let [x0, y0, x1, y1] = field.rect;
-        let (width, height) = (x1 - x0, y1 - y0);
+        let (width, height) = turned_size(field.rect, field.turn);
         let size = (height * 0.6).clamp(8.0, 12.0);
         let mut widget = dictionary! {
             "Type" => "Annot",
@@ -937,6 +962,7 @@ fn add_fields(doc: &mut Document, fields: Vec<NewField>) -> Result<Vec<Value>> {
             "P" => page_id,
             "F" => 4,
             "MK" => dictionary! {
+                "R" => field.turn,
                 "BG" => vec![Object::Real(0.86), Object::Real(0.91), Object::Real(1.0)],
                 "BC" => vec![Object::Real(0.35), Object::Real(0.45), Object::Real(0.7)],
             },
@@ -948,8 +974,8 @@ fn add_fields(doc: &mut Document, fields: Vec<NewField>) -> Result<Vec<Value>> {
                 widget.set("FT", "Btn");
                 widget.set("V", "Off");
                 widget.set("AS", "Off");
-                let yes = checkbox_look(doc, width, height, true);
-                let off = checkbox_look(doc, width, height, false);
+                let yes = checkbox_look(doc, width, height, field.turn, true);
+                let off = checkbox_look(doc, width, height, field.turn, false);
                 widget.set(
                     "AP",
                     dictionary! { "N" => dictionary! { "Yes" => yes, "Off" => off } },
