@@ -31,7 +31,7 @@ use super::linear::{
 };
 use super::mp4::{self, Layout, Node, OutTrack, Sample};
 use super::out_codec::{Codec as VideoCodec, PRORES_PROFILE};
-use super::reencode::{QUALITY, SPEED, qp_of};
+use super::reencode::{SPEED, qp_of};
 use super::soundtrack::planes;
 use super::timeline_gif;
 use super::timeline_sound::{self, Track};
@@ -56,6 +56,8 @@ const SPEED_MAX: f64 = 16.0;
 const DIGITS: &[u8; 16] = b"0123456789abcdef";
 const DURATION_MAX: f64 = 172_800.0;
 const PRORES_SESSIONS: usize = 2;
+const DEFAULT_QUALITY: &str = "high";
+const AVERAGE_LOWEST_QP: u8 = 1;
 
 pub fn tools() -> Vec<Tool> {
     vec![
@@ -72,8 +74,11 @@ pub fn tools() -> Vec<Tool> {
                 choice("codec", "Video codec for mode video: h264 works everywhere; hevc (MP4 or MOV) and prores (MOV) are encoded by Apple's VideoToolbox and work only on macOS", &["h264", "hevc", "prores"]).default("h264"),
                 choice("bit_depth", "Bits per sample for mode video: 10 writes HEVC Main 10 and needs `codec` hevc, which VideoToolbox encodes on macOS", &["8", "10"]).default("8"),
                 PRORES_PROFILE,
-                QUALITY,
+                choice("quality", "Picture quality for h264 or hevc; higher keeps more detail and makes larger files. high when neither `quality` nor `video_bitrate` is given", &["best", "high", "medium", "low"]).optional(),
+                int("video_bitrate", "Average video bitrate in kbps for h264 or hevc, instead of `quality`, with no peak limit; simple pictures use less", 100, 1_000_000).optional(),
+                int("keyframe_interval", "Most frames from one keyframe to the next for h264 or hevc; ten seconds of frames, at most 600, when not given", 1, 10_000).optional(),
                 SPEED,
+                flag("require_hardware", "Encode h264 or hevc on a hardware encoder whatever the `speed`, and stop with an error when this computer has none for that codec and size"),
                 int("bitrate", "AAC bitrate in kbps for the sound", 32, 320).default("192"),
                 choice("audio_codec", "Sound in mode video: aac, or pcm for uncompressed 24-bit sound (MOV only)", &["aac", "pcm"]).default("aac"),
                 choice("sample_rate", "Sample rate of the sound in Hz", &["44100", "48000", "96000"]).default("48000"),
@@ -2121,9 +2126,24 @@ pub(super) fn check_inputs(timeline: &Timeline, target: &Path) -> Result<()> {
     Ok(())
 }
 
+fn encoder_option(args: &Args) -> Option<&'static str> {
+    ["video_bitrate", "keyframe_interval"]
+        .into_iter()
+        .find(|name| args.has(name))
+        .or_else(|| args.bool("require_hardware").then_some("require_hardware"))
+}
+
 fn timeline_render(args: &Args) -> Result<Output> {
     let timeline = Plan::read(args.str("plan")?)?.resolve()?;
-    match args.str("mode")? {
+    let mode = args.str("mode")?;
+    if mode != "video"
+        && let Some(name) = encoder_option(args)
+    {
+        return Err(invalid(format!(
+            "`{name}` applies to mode video, not to mode {mode}"
+        )));
+    }
+    match mode {
         "frames" => render_stills(args, &timeline),
         "audio" => render_audio(args, &timeline),
         "gif" => timeline_gif::render_gif(args, &timeline),
@@ -2202,6 +2222,10 @@ fn encode_parallel(
     let stop = &stop;
     let encode = |index: usize, piece: &[u64]| -> Result<Segment> {
         let part = parts.path(index)?;
+        let settings = &Settings {
+            frames: Some(piece.len()),
+            ..*settings
+        };
         let (tx, rx) = sync_channel::<Result<(usize, Frame)>>(2);
         std::thread::scope(|inner| {
             inner.spawn(move || {
@@ -2423,6 +2447,19 @@ fn write_segments(
 fn render_video(args: &Args, timeline: &Timeline) -> Result<Output> {
     check_output_ext(args, &["mp4", "mov"])?;
     let codec = VideoCodec::from_args(args)?;
+    if codec.is_prores()
+        && let Some(name) = encoder_option(args)
+    {
+        return Err(invalid(format!(
+            "`{name}` needs `codec` h264 or hevc; ProRes takes only `prores_profile`"
+        )));
+    }
+    let average = args.has("video_bitrate");
+    if average && args.has("quality") {
+        return Err(invalid(
+            "give either `quality` or `video_bitrate`, not both",
+        ));
+    }
     let ext = args
         .opt_str("output")
         .filter(|raw| !raw.ends_with('/') && !raw.ends_with('\\') && !Path::new(raw).is_dir())
@@ -2437,7 +2474,6 @@ fn render_video(args: &Args, timeline: &Timeline) -> Result<Output> {
     if args.str("audio_codec")? == "pcm" && ext != "mov" {
         return Err(invalid("`audio_codec` pcm needs a .mov output"));
     }
-    codec.require(timeline.width, timeline.height)?;
     let depth: u8 = if args.str("bit_depth")? == "10" {
         10
     } else {
@@ -2447,6 +2483,12 @@ fn render_video(args: &Args, timeline: &Timeline) -> Result<Output> {
         return Err(invalid(
             "`bit_depth` 10 needs `codec` hevc, which writes HEVC Main 10",
         ));
+    }
+    let required = args.bool("require_hardware");
+    if required {
+        codec.require_hardware((timeline.width, timeline.height), depth)?;
+    } else {
+        codec.require(timeline.width, timeline.height)?;
     }
     let mov = ext == "mov";
     let (first, last) = range(args, timeline.length)?;
@@ -2464,14 +2506,26 @@ fn render_video(args: &Args, timeline: &Timeline) -> Result<Output> {
     let settings = Settings {
         width: timeline.width,
         height: timeline.height,
-        qp: qp_of(args.str("quality")?),
-        bitrate: 0,
+        qp: qp_of(args.opt_str("quality").unwrap_or(DEFAULT_QUALITY)),
+        bitrate: if average {
+            args.uint("video_bitrate")? * 1000
+        } else {
+            0
+        },
         frames: None,
-        pacing: h264::Pacing::default(),
+        pacing: h264::Pacing {
+            keyframes: args
+                .has("keyframe_interval")
+                .then(|| args.uint("keyframe_interval"))
+                .transpose()?,
+            reorder: average,
+            lowest_qp: average.then_some(AVERAGE_LOWEST_QP),
+        },
         preset: h264::preset(speed),
         fps: f64::from(timeline.rate.0) / f64::from(timeline.rate.1),
-        hardware: codec == VideoCodec::H264
-            && h264::hardware(speed, timeline.width, timeline.height),
+        hardware: required
+            || (codec == VideoCodec::H264
+                && h264::hardware(speed, timeline.width, timeline.height)),
         codec,
         depth,
         signal: signal_of(timeline),
@@ -2508,7 +2562,7 @@ fn render_video(args: &Args, timeline: &Timeline) -> Result<Output> {
             "duration": seconds(length),
             "video_codec": codec.name(depth),
             "bit_depth": depth,
-            "video_encoder": if codec != VideoCodec::H264 { "videotoolbox" } else if settings.hardware { "hardware" } else { "software" },
+            "video_encoder": if settings.hardware { "hardware" } else if codec == VideoCodec::H264 { "software" } else { "videotoolbox" },
             "segments": segments.len(),
             "container": ext,
             "audio": sound.is_some(),

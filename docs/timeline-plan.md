@@ -145,10 +145,18 @@ beginning, with no gap. An `in` past the source's end wraps around.
 
 | `mode` | writes | notes |
 |---|---|---|
-| `video` | `.mp4` or `.mov` with AAC sound, or 24-bit PCM in `.mov` with `audio_codec` pcm | `codec` is h264, hevc or prores (hevc and prores through VideoToolbox on macOS), `bit_depth` 10 with hevc writes HEVC Main 10, `speed` picks the encoder effort or `hardware`, `quality` the picture quality, `bitrate` the AAC bitrate, `start_frame`/`end_frame` a range |
+| `video` | `.mp4` or `.mov` with AAC sound, or 24-bit PCM in `.mov` with `audio_codec` pcm | `codec` is h264, hevc or prores (hevc and prores through VideoToolbox on macOS), `bit_depth` 10 with hevc writes HEVC Main 10, `speed` picks the encoder effort or `hardware`, `quality` the picture quality or `video_bitrate` an average video bitrate instead, `keyframe_interval` the most frames between keyframes, `require_hardware` insists on a hardware encoder, `bitrate` the AAC bitrate, `start_frame`/`end_frame` a range |
 | `frames` | `frame-NNNNNN.png` in the `output` folder | `frames` lists the frame numbers |
 | `audio` | `.wav` or `.aiff` (24-bit) or `.m4a` (AAC) | `start_frame`/`end_frame` a range |
 | `gif` | `.gif` | `gif_fps` pictures per second (default 15), `max_width` shrinks a wider canvas to that width (0 keeps it), `play_once` stops after one pass instead of looping |
+
+`video_bitrate` is an average in kbps for h264 and hevc, on hardware and
+software encoders, with frame reordering allowed and no peak limit. Simple
+pictures use less. It cannot be combined with `quality`. `keyframe_interval` is
+a limit: a scene cut can start a keyframe earlier. `require_hardware` encodes on
+a hardware encoder whatever the `speed`, and stops with an error when the
+computer has none for the codec and size. ProRes and the other modes refuse all
+three options.
 
 Colour follows Apple's ITU-R 709 convention on every platform, so a plan
 renders the same pixels as a Core Image export of the same edit: video is read
