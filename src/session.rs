@@ -8,6 +8,7 @@ use anyhow::{Context as _, Result, anyhow};
 use clap::Command;
 use serde_json::{Map, Value, json};
 
+use crate::host::failure;
 use crate::progress::{self, Notify, Reporter};
 use crate::registry;
 use crate::spec;
@@ -110,16 +111,6 @@ fn accept(shared: &Shared, line: &str) {
     };
     shared.queue().waiting.push_back(Request { id, tool, args });
     shared.ready.notify_one();
-}
-
-fn failure(error: &anyhow::Error) -> Value {
-    let kind = match spec::ErrorKind::of(error) {
-        spec::ErrorKind::Invalid => "invalid",
-        spec::ErrorKind::Unsupported => "unsupported",
-        spec::ErrorKind::Cancelled => "cancelled",
-        spec::ErrorKind::Failed => "failed",
-    };
-    json!({ "event": "error", "kind": kind, "message": format!("{error:#}") })
 }
 
 fn perform(shared: &Arc<Shared>, request: Request, cancel: Arc<AtomicBool>) {
@@ -309,6 +300,27 @@ mod tests {
         assert_eq!(last(&events, 5)["kind"], "invalid");
         assert_eq!(last(&events, 6)["kind"], "invalid");
         assert_eq!(last(&events, 7)["event"], "result");
+    }
+
+    #[test]
+    fn errors_carry_the_result_of_every_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let broken = ["one.pdf", "two.pdf"].map(|name| dir.path().join(name));
+        for path in &broken {
+            std::fs::write(path, "not a PDF").unwrap();
+        }
+        let events = session(&[json!({
+            "id": 1,
+            "tool": "pdf-redact",
+            "args": { "input": broken, "terms": ["secret"] },
+        })]);
+        let error = last(&events, 1);
+        assert_eq!(error["event"], "error");
+        assert_eq!(
+            error["results"].as_array().map(Vec::len),
+            Some(2),
+            "{error}"
+        );
     }
 
     #[test]

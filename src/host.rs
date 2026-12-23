@@ -452,7 +452,7 @@ fn watch_signals(cancel: &Arc<AtomicBool>) {
     }));
 }
 
-fn failure(error: &anyhow::Error) -> Value {
+pub fn failure(error: &anyhow::Error) -> Value {
     let kind = match spec::ErrorKind::of(error) {
         spec::ErrorKind::Invalid => "invalid",
         spec::ErrorKind::Unsupported => "unsupported",
