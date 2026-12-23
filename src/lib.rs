@@ -11,6 +11,7 @@ mod output;
 mod progress;
 mod registry;
 mod serve;
+mod session;
 mod spec;
 mod tools;
 mod update;

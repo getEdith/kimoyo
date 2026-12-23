@@ -11,6 +11,7 @@ Every Kimoyo tool is a subcommand of one binary: `kimoyo <tool> [arguments]`. Al
 | `kimoyo describe <tool>` | Shows a tool's parameters, types and defaults; with `--json`, its full JSON Schema and examples |
 | `kimoyo <tool> --help` | Shows the arguments of one tool, with types, ranges and choices |
 | `kimoyo run <tool>` | Runs a tool with JSON arguments and streams progress and the result as JSON lines; see [Apps that run Kimoyo](#apps-that-run-kimoyo) |
+| `kimoyo session` | Keeps one process open and runs tools sent as JSON lines on standard input, for editors that call many tools in a row; see [Apps that run Kimoyo](#apps-that-run-kimoyo) |
 | `kimoyo catalog` | Prints every tool with its parameters as one JSON document; see [Apps that run Kimoyo](#apps-that-run-kimoyo) |
 | `kimoyo timeline-preview` | Plays a [timeline plan](timeline-plan.md) for an editor: commands as JSON lines on stdin, frames in a shared file and sound on the output device; see [Timeline preview](timeline-preview.md). macOS and Linux |
 | `kimoyo mcp` | Serves the tools to an AI agent over MCP; see [MCP server](mcp.md) |
@@ -181,6 +182,19 @@ echo '{"input": "clip.webm", "output": "clip.mp4"}' | kimoyo run video-converter
 ```
 
 The first line is `started` once the run can be cancelled, and the last line is always a `result` or an `error` with a `kind` of `invalid`, `unsupported`, `cancelled` or `failed` and a `message`, and the exit code matches the kind. `SIGINT` or `SIGTERM` cancels the run at its next progress step; a second signal stops it at once. Files are written under a temporary name and renamed when complete, so a cancelled run never leaves a half-written output.
+
+`kimoyo session` saves starting a process for every call, which matters for editors that render pages or thumbnails while the user scrolls. Each line on standard input is one request: `id` (any JSON value, echoed back), `tool` and `args`. Requests run one at a time in the order they arrive, and every line the session prints is a `run` event with the request's `id` added. A line `{"cancel": <id>}` drops that request if it has not started, answering it with a `cancelled` error, or stops it at its next progress step if it is running. The session ends when standard input closes, after the requests already sent have finished.
+
+```bash
+printf '%s\n' '{"id":1,"tool":"pdf-to-image","args":{"input":"report.pdf","pages":"1","dpi":72,"output":"p1.png"}}' '{"id":2,"tool":"pdf-page-count","args":{"input":"report.pdf"}}' | kimoyo session
+```
+
+```json
+{"event":"started","tool":"pdf-to-image","id":1}
+{"event":"result","text":"Wrote p1.png","data":{},"files":["p1.png"],"id":1}
+{"event":"started","tool":"pdf-page-count","id":2}
+{"event":"result","text":"report.pdf: 4 pages","data":{},"files":[],"id":2}
+```
 
 An app that ships its own copy of Kimoyo places a `kimoyo.managed` file next to the binary, holding the app's name. `kimoyo update` then refuses to replace that copy and names the app that manages it.
 
