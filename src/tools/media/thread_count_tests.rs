@@ -55,10 +55,6 @@ fn h264(bframes: u32) -> Vec<u8> {
         .concat()
 }
 
-fn unchanged(picture: Picture) -> anyhow::Result<Picture> {
-    Ok(picture)
-}
-
 fn av1(folder: &Path) -> Vec<u8> {
     let settings = Settings {
         width: WIDTH,
@@ -94,7 +90,7 @@ fn av1(folder: &Path) -> Vec<u8> {
         )))
     };
     let part = folder.join("av1.part");
-    let segment = av1_encoder::encode_pictures(&mut next, &settings, &part, &unchanged).unwrap();
+    let segment = av1_encoder::encode_pictures(&mut next, &settings, &part, &Ok).unwrap();
     std::fs::read(segment.part).unwrap()
 }
 
