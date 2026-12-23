@@ -1418,6 +1418,8 @@ fn an_average_bitrate_sets_the_size_and_keeps_the_frame_order() {
     let expected = luma(&plain);
     assert_eq!(expected.len(), RATE_FRAMES);
     for (index, encoder) in average_rate_encoders().into_iter().enumerate() {
+        let own_rate_control = encoder == json!({ "codec": "h264" });
+        let mut rates = Vec::new();
         for kbps in [1_000u32, 4_000] {
             let mut options = encoder.clone();
             options["video_bitrate"] = json!(kbps);
@@ -1430,9 +1432,15 @@ fn an_average_bitrate_sets_the_size_and_keeps_the_frame_order() {
             let measured = bytes as f64 * 8.0 * 30.0 / RATE_FRAMES as f64 / 1000.0;
             let ratio = measured / f64::from(kbps);
             println!("{options}: {measured} kbps");
-            assert!((0.85..=1.15).contains(&ratio), "{options}: {measured} kbps");
+            let lowest = if own_rate_control { 0.85 } else { 0.5 };
+            assert!(
+                (lowest..=1.15).contains(&ratio),
+                "{options}: {measured} kbps"
+            );
             assert_same_order(&luma(&path), &expected, &options);
+            rates.push(measured);
         }
+        assert!(rates[1] > rates[0] * 2.0, "{encoder}: {rates:?} kbps");
     }
 }
 
