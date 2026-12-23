@@ -178,7 +178,11 @@ Video renders split the frames into segments that render and encode in
 parallel and join them into one track. Hardware H.264 and HEVC encode as one
 segment, because the shared hardware encoder sets the pace and more segments
 only hold more frames in memory. ProRes uses at most two segments. Software
-encodes use as many segments as the cores and a quarter of the memory allow.
+encodes get their segments from the length of the render alone, and the cores
+and a quarter of the memory decide how many of them run at once. A video that
+Kimoyo encodes in software is therefore the same for any `KIMOYO_THREADS`, the
+variable that caps how many threads Kimoyo uses, apart from the creation time
+an MP4 or MOV file records.
 The sound is mixed while the picture encodes. The result reports the frame
 count, the exact frame rate, the duration, the codec, the encoder, the segment
 count and the output's sha256.

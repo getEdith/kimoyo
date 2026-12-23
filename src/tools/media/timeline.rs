@@ -3,7 +3,7 @@ use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, sync_channel};
 use std::thread::Scope;
 
@@ -2104,8 +2104,8 @@ fn rate_json(timeline: &Timeline) -> Value {
     json!({ "num": timeline.rate.0, "den": timeline.rate.1 })
 }
 
-pub(super) fn chunks(frames: &[u64], workers: usize, least: usize) -> Vec<&[u64]> {
-    let count = (frames.len() / least.max(1)).clamp(1, workers.max(1));
+pub(super) fn chunks(frames: &[u64], most: usize, least: usize) -> Vec<&[u64]> {
+    let count = (frames.len() / least.max(1)).clamp(1, most.max(1));
     let size = frames.len().div_ceil(count).max(1);
     frames.chunks(size).collect()
 }
@@ -2135,7 +2135,7 @@ fn encoder_sessions(settings: &Settings) -> usize {
     }
 }
 
-fn segment_workers(timeline: &Timeline, sessions: usize) -> usize {
+fn segment_workers(timeline: &Timeline, pieces: usize) -> usize {
     let videos: Vec<&Layer> = timeline
         .layers
         .iter()
@@ -2150,108 +2150,121 @@ fn segment_workers(timeline: &Timeline, sessions: usize) -> usize {
     let workers = by_memory.map_or_else(h264::workers_cap, |workers| {
         (workers / overlap(&videos)).max(1)
     });
-    workers.min(sessions)
+    workers.min(pieces)
 }
 
 fn encode_parallel(
     timeline: &Timeline,
     media: &Media,
     pieces: &[&[u64]],
-    frames: usize,
+    workers: usize,
     settings: &Settings,
     parts: &Parts,
 ) -> Result<Vec<Segment>> {
-    let tracker = crate::progress::Tracker::new(frames as u64, "frames");
+    let tracker = crate::progress::Tracker::new(
+        pieces.iter().map(|piece| piece.len() as u64).sum(),
+        "frames",
+    );
     let tracker = &tracker;
+    let budget = (crate::cpu::threads() / workers).max(1);
     let stop = AtomicBool::new(false);
     let stop = &stop;
-    std::thread::scope(|scope| {
-        let workers: Vec<_> = pieces
-            .iter()
-            .enumerate()
-            .map(|(index, piece)| {
-                scope.spawn(move || -> Result<Segment> {
-                    let part = parts.path(index)?;
-                    let (tx, rx) = sync_channel::<Result<(usize, Frame)>>(2);
-                    std::thread::scope(|inner| {
-                        inner.spawn(move || {
-                            let budget = (crate::cpu::threads() / pieces.len()).max(1);
-                            let outcome = linear::with_thread_budget(budget, || {
-                                let send = |frame: u64, picture: Frame| {
-                                    tx.send(Ok((frame as usize, picture)))
-                                        .map_err(|_| anyhow!("the encoder stopped"))
-                                };
-                                if settings.depth > 8 {
-                                    render_wide(
-                                        timeline,
-                                        media,
-                                        piece,
-                                        settings.depth,
-                                        &mut |frame, picture| send(frame, Frame::Wide(picture)),
-                                    )
-                                } else {
-                                    render_frames(timeline, media, piece, &mut |frame, picture| {
-                                        send(frame, Frame::Eight(picture))
-                                    })
-                                }
-                            });
-                            if let Err(error) = outcome {
-                                drop(tx.send(Err(error)));
-                            }
-                        });
-                        let next = || -> Result<Option<(usize, Frame)>> {
-                            match rx.recv() {
-                                _ if stop.load(Ordering::Relaxed) => Ok(None),
-                                Ok(Ok(item)) => {
-                                    tracker.advance(1)?;
-                                    Ok(Some(item))
-                                }
-                                Ok(Err(error)) => Err(error),
-                                Err(_) => Ok(None),
-                            }
-                        };
-                        let segment = if settings.depth > 8 {
-                            h264::encode_wide(
-                                &mut || {
-                                    Ok(next()?.map(|(index, picture)| {
-                                        (
-                                            index,
-                                            picture.into_wide(settings.depth, Subsampling::Yuv420),
-                                        )
-                                    }))
-                                },
-                                settings,
-                                part,
+    let encode = |index: usize, piece: &[u64]| -> Result<Segment> {
+        let part = parts.path(index)?;
+        let (tx, rx) = sync_channel::<Result<(usize, Frame)>>(2);
+        std::thread::scope(|inner| {
+            inner.spawn(move || {
+                let outcome = linear::with_thread_budget(budget, || {
+                    let send = |frame: u64, picture: Frame| {
+                        tx.send(Ok((frame as usize, picture)))
+                            .map_err(|_| anyhow!("the encoder stopped"))
+                    };
+                    if settings.depth > 8 {
+                        render_wide(
+                            timeline,
+                            media,
+                            piece,
+                            settings.depth,
+                            &mut |frame, picture| send(frame, Frame::Wide(picture)),
+                        )
+                    } else {
+                        render_frames(timeline, media, piece, &mut |frame, picture| {
+                            send(frame, Frame::Eight(picture))
+                        })
+                    }
+                });
+                if let Err(error) = outcome {
+                    drop(tx.send(Err(error)));
+                }
+            });
+            let next = || -> Result<Option<(usize, Frame)>> {
+                match rx.recv() {
+                    _ if stop.load(Ordering::Relaxed) => Ok(None),
+                    Ok(Ok(item)) => {
+                        tracker.advance(1)?;
+                        Ok(Some(item))
+                    }
+                    Ok(Err(error)) => Err(error),
+                    Err(_) => Ok(None),
+                }
+            };
+            let segment = if settings.depth > 8 {
+                h264::encode_wide(
+                    &mut || {
+                        Ok(next()?.map(|(index, picture)| {
+                            (
+                                index,
+                                picture.into_wide(settings.depth, Subsampling::Yuv420),
                             )
-                        } else {
-                            h264::encode_pictures(
-                                &mut || {
-                                    Ok(next()?.map(|(index, picture)| (index, picture.into_8bit())))
-                                },
-                                settings,
-                                part,
-                                &Ok,
-                            )
+                        }))
+                    },
+                    settings,
+                    part,
+                )
+            } else {
+                h264::encode_pictures(
+                    &mut || Ok(next()?.map(|(index, picture)| (index, picture.into_8bit()))),
+                    settings,
+                    part,
+                    &Ok,
+                )
+            };
+            drop(rx);
+            if segment.is_err() {
+                stop.store(true, Ordering::Relaxed);
+            }
+            segment
+        })
+    };
+    let next = AtomicUsize::new(0);
+    let mut results = std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
+                scope.spawn(|| {
+                    let mut done = Vec::new();
+                    while !stop.load(Ordering::Relaxed) {
+                        let index = next.fetch_add(1, Ordering::Relaxed);
+                        let Some(piece) = pieces.get(index) else {
+                            break;
                         };
-                        drop(rx);
-                        if segment.is_err() {
-                            stop.store(true, Ordering::Relaxed);
-                        }
-                        segment
-                    })
+                        done.push((index, encode(index, piece)));
+                    }
+                    done
                 })
             })
             .collect();
-        let results: Vec<Result<Segment>> = workers
-            .into_iter()
-            .map(|worker| {
-                worker
+        let mut results = Vec::with_capacity(pieces.len());
+        for handle in handles {
+            results.extend(
+                handle
                     .join()
-                    .map_err(|_| anyhow!("a render worker stopped unexpectedly"))?
-            })
-            .collect();
-        results.into_iter().collect()
-    })
+                    .map_err(|_| anyhow!("a render worker stopped unexpectedly"))?,
+            );
+        }
+        Ok::<_, anyhow::Error>(results)
+    })?;
+    results.sort_by_key(|(index, _)| *index);
+    results.into_iter().map(|(_, segment)| segment).collect()
 }
 
 fn covering(value: u64, from: u32, to: u32) -> u64 {
@@ -2434,14 +2447,15 @@ fn render_video(args: &Args, timeline: &Timeline) -> Result<Output> {
     };
     let frames: Vec<u64> = (first..last).collect();
     let least = (settings.fps * 2.0).ceil() as usize;
-    let workers = segment_workers(timeline, encoder_sessions(&settings));
-    let pieces = chunks(&frames, workers, least);
+    let count = h264::segment_count(frames.len(), settings.fps).min(encoder_sessions(&settings));
+    let pieces = chunks(&frames, count, least);
+    let workers = segment_workers(timeline, pieces.len());
     let parts = Parts::new(&path, pieces.len());
     let media = Media::open(timeline, None)?;
     let quiet = crate::progress::muted();
     let (segments, sound) = std::thread::scope(|scope| {
         let sound = scope.spawn(|| crate::progress::scope(quiet, sound));
-        let segments = encode_parallel(timeline, &media, &pieces, frames.len(), &settings, &parts);
+        let segments = encode_parallel(timeline, &media, &pieces, workers, &settings, &parts);
         let sound = sound
             .join()
             .map_err(|_| anyhow!("the sound mixer stopped unexpectedly"))?;
