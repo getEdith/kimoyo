@@ -238,7 +238,7 @@ impl Codec {
         let name = self.short_name();
         #[cfg(target_os = "macos")]
         {
-            super::videotoolbox::support(self, width, height).map_err(|error| {
+            super::videotoolbox::support(self, (width, height), 8, false).map_err(|error| {
                 invalid(format!(
                     "{name} is encoded only through Apple's VideoToolbox, and VideoToolbox on this Mac (macOS) cannot encode {name} at {width}x{height}: {error:#}"
                 ))
@@ -249,6 +249,26 @@ impl Codec {
             let _ = (width, height);
             Err(invalid(format!(
                 "{name} encoding is available only on macOS, through Apple's VideoToolbox; Kimoyo has no software {name} encoder, so it cannot write {name} on {}",
+                std::env::consts::OS
+            )))
+        }
+    }
+
+    pub fn require_hardware(self, (width, height): (usize, usize), depth: u8) -> Result<()> {
+        let name = self.name(depth);
+        #[cfg(target_os = "macos")]
+        {
+            super::videotoolbox::support(self, (width, height), depth, true).map_err(|error| {
+                invalid(format!(
+                    "`require_hardware`: this Mac has no hardware encoder for {name} at {width}x{height}: {error:#}"
+                ))
+            })
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = (width, height);
+            Err(invalid(format!(
+                "`require_hardware`: Kimoyo uses hardware encoders for {name} only on macOS, not on {}",
                 std::env::consts::OS
             )))
         }

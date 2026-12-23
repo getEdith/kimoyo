@@ -558,6 +558,7 @@ impl Encoder {
                 cfg.qp,
                 cfg.width * cfg.height,
                 cfg.frames,
+                cfg.lowest_qp,
             )
         });
         let (cfg_w, cfg_h) = (cfg.width, cfg.height);

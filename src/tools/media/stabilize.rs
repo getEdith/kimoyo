@@ -534,6 +534,7 @@ fn video_stabilize(args: &Args) -> Result<Output> {
         qp: qp_of(args.str("quality")?),
         bitrate: 0,
         frames: None,
+        pacing: h264::Pacing::default(),
         preset: h264::preset(args.str("speed")?),
         fps: clip.fps(),
         hardware: h264::hardware(args.str("speed")?, width, height),
