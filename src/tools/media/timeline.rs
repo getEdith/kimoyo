@@ -1345,9 +1345,11 @@ impl Reel {
     fn start<'scope>(
         scope: &'scope Scope<'scope, '_>,
         clip: &'scope Clip,
+        space: Space,
         wanted: &[usize],
     ) -> Result<Self> {
         let jobs = clip.sparse_jobs(wanted)?;
+        let threads = linear::default_threads();
         let (tx, rx) = sync_channel(2);
         scope.spawn(move || {
             let outcome = if is_hdr(clip.signal.transfer) {
@@ -1356,7 +1358,10 @@ impl Reel {
                 clip.run(&jobs, 1, &|_, frames: &mut Frames<'_>| {
                     while let Some((index, picture)) = frames.next()? {
                         if tx
-                            .send(Ok((index, Frame::Eight(picture.limited(clip.color)))))
+                            .send(Ok((
+                                index,
+                                Frame::Eight(clip.in_space(space, threads, picture)),
+                            )))
                             .is_err()
                         {
                             break;
@@ -1829,6 +1834,10 @@ pub(super) fn composite(
     sink: &mut dyn FnMut(u64, Composite) -> Result<()>,
 ) -> Result<()> {
     let clips = &media.clips;
+    let space = match timeline.color {
+        ColorSpace::Rec709 => Space::Rec709,
+        ColorSpace::DisplayP3 => Space::DisplayP3,
+    };
     let hdr: Vec<bool> = clips
         .iter()
         .map(|clip| {
@@ -1865,7 +1874,7 @@ pub(super) fn composite(
                                 .into_iter()
                                 .map(fetch)
                                 .collect::<Result<Vec<_>>>()?;
-                            reels[index] = Some(Reel::start(scope, clip, &list)?);
+                            reels[index] = Some(Reel::start(scope, clip, space, &list)?);
                         }
                         fetch(sample_of(layer, clip, frame, timeline.rate))?
                     }
@@ -1873,12 +1882,16 @@ pub(super) fn composite(
                 };
                 if ready[index].as_ref().is_none_or(|(at, ..)| *at != key) {
                     let (picture, display_p3) = match (&clips[index], reels[index].as_mut()) {
-                        (Some(_), Some(reel)) => match reel.picture(key)?.clone() {
+                        (Some(clip), Some(reel)) => match reel.picture(key)?.clone() {
                             Frame::Eight(picture)
                                 if timeline.color == ColorSpace::DisplayP3 && !hdr[index] =>
                             {
-                                let (picture, converted) = in_display_p3(picture)?;
-                                (Frame::Eight(picture), converted)
+                                if clip.source_colors.is_some() {
+                                    (Frame::Eight(picture), true)
+                                } else {
+                                    let (picture, converted) = in_display_p3(picture)?;
+                                    (Frame::Eight(picture), converted)
+                                }
                             }
                             picture => (picture, false),
                         },

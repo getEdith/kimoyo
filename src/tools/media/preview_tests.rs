@@ -373,7 +373,7 @@ fn luma_at(path: &Path, slot_bytes: u64, slot: u64, (x, y): (u64, u64)) -> u8 {
 fn scrub_seeks_show_the_keyframe_then_refine_to_the_exact_frame() {
     let dir = tempfile::tempdir().unwrap();
     let source = dir.path().join("clip.mp4");
-    crate::tools::media::h264_fixture(&source);
+    super::super::h264_tests::bt709_fixture(&source);
     let mut driver = Driver::start(&dir.path().join("tmp"));
     driver.send(
         json!({ "id": 1, "command": "open", "audio": { "device": "none" }, "plan": {

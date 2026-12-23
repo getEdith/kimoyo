@@ -21,7 +21,7 @@ const KEYFRAMES_MAX: usize = 10_000;
 const BLUR_MAX: f64 = 1000.0;
 const CROP_SIDE_MIN: f64 = 0.01;
 const LUMA: [f32; 3] = [0.2125, 0.7154, 0.0721];
-const TO_DISPLAY_P3: [[f32; 3]; 3] = [
+pub(super) const TO_DISPLAY_P3: [[f32; 3]; 3] = [
     [0.822_462, 0.177_538, 0.0],
     [0.033_194_2, 0.966_805_8, 0.0],
     [0.017_082_6, 0.072_397_4, 0.910_519_9],
