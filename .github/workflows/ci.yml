@@ -140,7 +140,9 @@ jobs:
           "$KIMOYO_INSTALL_DIR/kimoyo" update --check --json | tee update.json
           scripts/update-check.sh update.json standalone
       - name: Media tests on Apple silicon
-        run: 'cargo test --locked --target aarch64-apple-darwin --lib tools::media::'
+        run: |
+          cargo test --locked --target aarch64-apple-darwin --lib tools::media::
+          cargo test --locked --target aarch64-apple-darwin --test e2e_timeline
 
   size-budget:
     name: Release size (${{ matrix.target }})
