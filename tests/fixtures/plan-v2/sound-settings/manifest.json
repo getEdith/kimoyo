@@ -1,0 +1,1321 @@
+{
+  "goldens" : [
+    {
+      "decoded" : {
+        "asset_duration_seconds" : 3,
+        "bits" : 24,
+        "channels" : 2,
+        "first_sample_seconds" : 0,
+        "format_flags" : 12,
+        "format_id" : "lpcm",
+        "frames" : 144000,
+        "sample_rate" : 48000,
+        "track_duration_seconds" : 3,
+        "track_start_seconds" : 0
+      },
+      "name" : "stereo-48000-2ch.wav",
+      "project" : "stereo.openscreen",
+      "settings" : {
+        "bit_rate" : 0,
+        "channels" : 2,
+        "container" : "wav",
+        "end_frame" : 90,
+        "export" : "exportAudio",
+        "sample_rate" : 48000,
+        "start_frame" : 0
+      },
+      "source" : "stereo.wav"
+    },
+    {
+      "decoded" : {
+        "asset_duration_seconds" : 3,
+        "bits" : 24,
+        "channels" : 2,
+        "first_sample_seconds" : 0,
+        "format_flags" : 12,
+        "format_id" : "lpcm",
+        "frames" : 132300,
+        "sample_rate" : 44100,
+        "track_duration_seconds" : 3,
+        "track_start_seconds" : 0
+      },
+      "name" : "stereo-44100-2ch.wav",
+      "project" : "stereo.openscreen",
+      "settings" : {
+        "bit_rate" : 0,
+        "channels" : 2,
+        "container" : "wav",
+        "end_frame" : 90,
+        "export" : "exportAudio",
+        "sample_rate" : 44100,
+        "start_frame" : 0
+      },
+      "source" : "stereo.wav"
+    },
+    {
+      "decoded" : {
+        "asset_duration_seconds" : 3,
+        "bits" : 24,
+        "channels" : 2,
+        "first_sample_seconds" : 0,
+        "format_flags" : 12,
+        "format_id" : "lpcm",
+        "frames" : 288000,
+        "sample_rate" : 96000,
+        "track_duration_seconds" : 3,
+        "track_start_seconds" : 0
+      },
+      "name" : "stereo-96000-2ch.wav",
+      "project" : "stereo.openscreen",
+      "settings" : {
+        "bit_rate" : 0,
+        "channels" : 2,
+        "container" : "wav",
+        "end_frame" : 90,
+        "export" : "exportAudio",
+        "sample_rate" : 96000,
+        "start_frame" : 0
+      },
+      "source" : "stereo.wav"
+    },
+    {
+      "decoded" : {
+        "asset_duration_seconds" : 3,
+        "bits" : 24,
+        "channels" : 1,
+        "first_sample_seconds" : 0,
+        "format_flags" : 12,
+        "format_id" : "lpcm",
+        "frames" : 144000,
+        "sample_rate" : 48000,
+        "track_duration_seconds" : 3,
+        "track_start_seconds" : 0
+      },
+      "name" : "stereo-48000-1ch.wav",
+      "project" : "stereo.openscreen",
+      "settings" : {
+        "bit_rate" : 0,
+        "channels" : 1,
+        "container" : "wav",
+        "end_frame" : 90,
+        "export" : "exportAudio",
+        "sample_rate" : 48000,
+        "start_frame" : 0
+      },
+      "source" : "stereo.wav"
+    },
+    {
+      "decoded" : {
+        "asset_duration_seconds" : 3,
+        "bits" : 24,
+        "channels" : 1,
+        "first_sample_seconds" : 0,
+        "format_flags" : 12,
+        "format_id" : "lpcm",
+        "frames" : 132300,
+        "sample_rate" : 44100,
+        "track_duration_seconds" : 3,
+        "track_start_seconds" : 0
+      },
+      "name" : "stereo-44100-1ch.wav",
+      "project" : "stereo.openscreen",
+      "settings" : {
+        "bit_rate" : 0,
+        "channels" : 1,
+        "container" : "wav",
+        "end_frame" : 90,
+        "export" : "exportAudio",
+        "sample_rate" : 44100,
+        "start_frame" : 0
+      },
+      "source" : "stereo.wav"
+    },
+    {
+      "decoded" : {
+        "asset_duration_seconds" : 3,
+        "bits" : 24,
+        "channels" : 1,
+        "first_sample_seconds" : 0,
+        "format_flags" : 12,
+        "format_id" : "lpcm",
+        "frames" : 288000,
+        "sample_rate" : 96000,
+        "track_duration_seconds" : 3,
+        "track_start_seconds" : 0
+      },
+      "name" : "stereo-96000-1ch.wav",
+      "project" : "stereo.openscreen",
+      "settings" : {
+        "bit_rate" : 0,
+        "channels" : 1,
+        "container" : "wav",
+        "end_frame" : 90,
+        "export" : "exportAudio",
+        "sample_rate" : 96000,
+        "start_frame" : 0
+      },
+      "source" : "stereo.wav"
+    },
+    {
+      "decoded" : {
+        "asset_duration_seconds" : 1.3333333333333333,
+        "bits" : 24,
+        "channels" : 2,
+        "first_sample_seconds" : 0,
+        "format_flags" : 12,
+        "format_id" : "lpcm",
+        "frames" : 64000,
+        "sample_rate" : 48000,
+        "track_duration_seconds" : 1.3333333333333333,
+        "track_start_seconds" : 0
+      },
+      "name" : "stereo-48000-2ch-range.wav",
+      "project" : "stereo.openscreen",
+      "settings" : {
+        "bit_rate" : 0,
+        "channels" : 2,
+        "container" : "wav",
+        "end_frame" : 50,
+        "export" : "exportAudio",
+        "sample_rate" : 48000,
+        "start_frame" : 10
+      },
+      "source" : "stereo.wav"
+    },
+    {
+      "decoded" : {
+        "asset_duration_seconds" : 1.3333333333333333,
+        "bits" : 24,
+        "channels" : 2,
+        "first_sample_seconds" : 0,
+        "format_flags" : 12,
+        "format_id" : "lpcm",
+        "frames" : 58800,
+        "sample_rate" : 44100,
+        "track_duration_seconds" : 1.3333333333333333,
+        "track_start_seconds" : 0
+      },
+      "name" : "stereo-44100-2ch-range.wav",
+      "project" : "stereo.openscreen",
+      "settings" : {
+        "bit_rate" : 0,
+        "channels" : 2,
+        "container" : "wav",
+        "end_frame" : 50,
+        "export" : "exportAudio",
+        "sample_rate" : 44100,
+        "start_frame" : 10
+      },
+      "source" : "stereo.wav"
+    },
+    {
+      "decoded" : {
+        "asset_duration_seconds" : 3,
+        "bits" : 24,
+        "channels" : 2,
+        "first_sample_seconds" : 0,
+        "format_flags" : 14,
+        "format_id" : "lpcm",
+        "frames" : 144000,
+        "sample_rate" : 48000,
+        "track_duration_seconds" : 3,
+        "track_start_seconds" : 0
+      },
+      "name" : "stereo-48000-2ch.aiff",
+      "project" : "stereo.openscreen",
+      "settings" : {
+        "bit_rate" : 0,
+        "channels" : 2,
+        "container" : "aiff",
+        "end_frame" : 90,
+        "export" : "exportAudio",
+        "sample_rate" : 48000,
+        "start_frame" : 0
+      },
+      "source" : "stereo.wav"
+    },
+    {
+      "decoded" : {
+        "asset_duration_seconds" : 3,
+        "bits" : 24,
+        "channels" : 1,
+        "first_sample_seconds" : 0,
+        "format_flags" : 14,
+        "format_id" : "lpcm",
+        "frames" : 132300,
+        "sample_rate" : 44100,
+        "track_duration_seconds" : 3,
+        "track_start_seconds" : 0
+      },
+      "name" : "stereo-44100-1ch.aiff",
+      "project" : "stereo.openscreen",
+      "settings" : {
+        "bit_rate" : 0,
+        "channels" : 1,
+        "container" : "aiff",
+        "end_frame" : 90,
+        "export" : "exportAudio",
+        "sample_rate" : 44100,
+        "start_frame" : 0
+      },
+      "source" : "stereo.wav"
+    },
+    {
+      "decoded" : {
+        "asset_duration_seconds" : 3,
+        "bits" : 24,
+        "channels" : 2,
+        "first_sample_seconds" : 0,
+        "format_flags" : 14,
+        "format_id" : "lpcm",
+        "frames" : 288000,
+        "sample_rate" : 96000,
+        "track_duration_seconds" : 3,
+        "track_start_seconds" : 0
+      },
+      "name" : "stereo-96000-2ch.aiff",
+      "project" : "stereo.openscreen",
+      "settings" : {
+        "bit_rate" : 0,
+        "channels" : 2,
+        "container" : "aiff",
+        "end_frame" : 90,
+        "export" : "exportAudio",
+        "sample_rate" : 96000,
+        "start_frame" : 0
+      },
+      "source" : "stereo.wav"
+    },
+    {
+      "decoded" : {
+        "asset_duration_seconds" : 3,
+        "bits" : 0,
+        "channels" : 2,
+        "first_sample_seconds" : 0,
+        "format_flags" : 0,
+        "format_id" : "aac ",
+        "frames" : 144000,
+        "sample_rate" : 48000,
+        "track_duration_seconds" : 3,
+        "track_start_seconds" : 0
+      },
+      "name" : "stereo-48000-2ch.m4a",
+      "project" : "stereo.openscreen",
+      "settings" : {
+        "bit_rate" : 320000,
+        "channels" : 2,
+        "container" : "m4a",
+        "end_frame" : 90,
+        "export" : "exportAudio",
+        "sample_rate" : 48000,
+        "start_frame" : 0
+      },
+      "source" : "stereo.wav"
+    },
+    {
+      "decoded" : {
+        "asset_duration_seconds" : 3,
+        "bits" : 0,
+        "channels" : 2,
+        "first_sample_seconds" : 0,
+        "format_flags" : 0,
+        "format_id" : "aac ",
+        "frames" : 132300,
+        "sample_rate" : 44100,
+        "track_duration_seconds" : 3,
+        "track_start_seconds" : 0
+      },
+      "name" : "stereo-44100-2ch.m4a",
+      "project" : "stereo.openscreen",
+      "settings" : {
+        "bit_rate" : 320000,
+        "channels" : 2,
+        "container" : "m4a",
+        "end_frame" : 90,
+        "export" : "exportAudio",
+        "sample_rate" : 44100,
+        "start_frame" : 0
+      },
+      "source" : "stereo.wav"
+    },
+    {
+      "decoded" : {
+        "asset_duration_seconds" : 3,
+        "bits" : 0,
+        "channels" : 1,
+        "first_sample_seconds" : 0,
+        "format_flags" : 0,
+        "format_id" : "aac ",
+        "frames" : 144000,
+        "sample_rate" : 48000,
+        "track_duration_seconds" : 3,
+        "track_start_seconds" : 0
+      },
+      "name" : "stereo-48000-1ch.m4a",
+      "project" : "stereo.openscreen",
+      "settings" : {
+        "bit_rate" : 256000,
+        "channels" : 1,
+        "container" : "m4a",
+        "end_frame" : 90,
+        "export" : "exportAudio",
+        "sample_rate" : 48000,
+        "start_frame" : 0
+      },
+      "source" : "stereo.wav"
+    },
+    {
+      "decoded" : {
+        "asset_duration_seconds" : 3,
+        "bits" : 0,
+        "channels" : 1,
+        "first_sample_seconds" : 0,
+        "format_flags" : 0,
+        "format_id" : "aac ",
+        "frames" : 132300,
+        "sample_rate" : 44100,
+        "track_duration_seconds" : 3,
+        "track_start_seconds" : 0
+      },
+      "name" : "stereo-44100-1ch.m4a",
+      "project" : "stereo.openscreen",
+      "settings" : {
+        "bit_rate" : 128000,
+        "channels" : 1,
+        "container" : "m4a",
+        "end_frame" : 90,
+        "export" : "exportAudio",
+        "sample_rate" : 44100,
+        "start_frame" : 0
+      },
+      "source" : "stereo.wav"
+    },
+    {
+      "decoded" : {
+        "asset_duration_seconds" : 3,
+        "bits" : 24,
+        "channels" : 2,
+        "first_sample_seconds" : 0,
+        "format_flags" : 12,
+        "format_id" : "lpcm",
+        "frames" : 144000,
+        "sample_rate" : 48000,
+        "track_duration_seconds" : 3,
+        "track_start_seconds" : 0
+      },
+      "name" : "stereo-44k-48000-2ch.wav",
+      "project" : "stereo-44k.openscreen",
+      "settings" : {
+        "bit_rate" : 0,
+        "channels" : 2,
+        "container" : "wav",
+        "end_frame" : 90,
+        "export" : "exportAudio",
+        "sample_rate" : 48000,
+        "start_frame" : 0
+      },
+      "source" : "stereo-44k.wav"
+    },
+    {
+      "decoded" : {
+        "asset_duration_seconds" : 3,
+        "bits" : 24,
+        "channels" : 2,
+        "first_sample_seconds" : 0,
+        "format_flags" : 12,
+        "format_id" : "lpcm",
+        "frames" : 132300,
+        "sample_rate" : 44100,
+        "track_duration_seconds" : 3,
+        "track_start_seconds" : 0
+      },
+      "name" : "stereo-44k-44100-2ch.wav",
+      "project" : "stereo-44k.openscreen",
+      "settings" : {
+        "bit_rate" : 0,
+        "channels" : 2,
+        "container" : "wav",
+        "end_frame" : 90,
+        "export" : "exportAudio",
+        "sample_rate" : 44100,
+        "start_frame" : 0
+      },
+      "source" : "stereo-44k.wav"
+    },
+    {
+      "decoded" : {
+        "asset_duration_seconds" : 3,
+        "bits" : 24,
+        "channels" : 2,
+        "first_sample_seconds" : 0,
+        "format_flags" : 12,
+        "format_id" : "lpcm",
+        "frames" : 288000,
+        "sample_rate" : 96000,
+        "track_duration_seconds" : 3,
+        "track_start_seconds" : 0
+      },
+      "name" : "stereo-44k-96000-2ch.wav",
+      "project" : "stereo-44k.openscreen",
+      "settings" : {
+        "bit_rate" : 0,
+        "channels" : 2,
+        "container" : "wav",
+        "end_frame" : 90,
+        "export" : "exportAudio",
+        "sample_rate" : 96000,
+        "start_frame" : 0
+      },
+      "source" : "stereo-44k.wav"
+    },
+    {
+      "decoded" : {
+        "asset_duration_seconds" : 3,
+        "bits" : 24,
+        "channels" : 1,
+        "first_sample_seconds" : 0,
+        "format_flags" : 12,
+        "format_id" : "lpcm",
+        "frames" : 144000,
+        "sample_rate" : 48000,
+        "track_duration_seconds" : 3,
+        "track_start_seconds" : 0
+      },
+      "name" : "stereo-44k-48000-1ch.wav",
+      "project" : "stereo-44k.openscreen",
+      "settings" : {
+        "bit_rate" : 0,
+        "channels" : 1,
+        "container" : "wav",
+        "end_frame" : 90,
+        "export" : "exportAudio",
+        "sample_rate" : 48000,
+        "start_frame" : 0
+      },
+      "source" : "stereo-44k.wav"
+    },
+    {
+      "decoded" : {
+        "asset_duration_seconds" : 3,
+        "bits" : 24,
+        "channels" : 2,
+        "first_sample_seconds" : 0,
+        "format_flags" : 12,
+        "format_id" : "lpcm",
+        "frames" : 144000,
+        "sample_rate" : 48000,
+        "track_duration_seconds" : 3,
+        "track_start_seconds" : 0
+      },
+      "name" : "mono-48000-2ch.wav",
+      "project" : "mono.openscreen",
+      "settings" : {
+        "bit_rate" : 0,
+        "channels" : 2,
+        "container" : "wav",
+        "end_frame" : 90,
+        "export" : "exportAudio",
+        "sample_rate" : 48000,
+        "start_frame" : 0
+      },
+      "source" : "mono.wav"
+    },
+    {
+      "decoded" : {
+        "asset_duration_seconds" : 3,
+        "bits" : 24,
+        "channels" : 1,
+        "first_sample_seconds" : 0,
+        "format_flags" : 12,
+        "format_id" : "lpcm",
+        "frames" : 144000,
+        "sample_rate" : 48000,
+        "track_duration_seconds" : 3,
+        "track_start_seconds" : 0
+      },
+      "name" : "mono-48000-1ch.wav",
+      "project" : "mono.openscreen",
+      "settings" : {
+        "bit_rate" : 0,
+        "channels" : 1,
+        "container" : "wav",
+        "end_frame" : 90,
+        "export" : "exportAudio",
+        "sample_rate" : 48000,
+        "start_frame" : 0
+      },
+      "source" : "mono.wav"
+    },
+    {
+      "decoded" : {
+        "asset_duration_seconds" : 3,
+        "bits" : 24,
+        "channels" : 1,
+        "first_sample_seconds" : 0,
+        "format_flags" : 12,
+        "format_id" : "lpcm",
+        "frames" : 132300,
+        "sample_rate" : 44100,
+        "track_duration_seconds" : 3,
+        "track_start_seconds" : 0
+      },
+      "name" : "mono-44100-1ch.wav",
+      "project" : "mono.openscreen",
+      "settings" : {
+        "bit_rate" : 0,
+        "channels" : 1,
+        "container" : "wav",
+        "end_frame" : 90,
+        "export" : "exportAudio",
+        "sample_rate" : 44100,
+        "start_frame" : 0
+      },
+      "source" : "mono.wav"
+    },
+    {
+      "decoded" : {
+        "asset_duration_seconds" : 3,
+        "bits" : 24,
+        "channels" : 2,
+        "first_sample_seconds" : 0,
+        "format_flags" : 12,
+        "format_id" : "lpcm",
+        "frames" : 144000,
+        "sample_rate" : 48000,
+        "track_duration_seconds" : 3,
+        "track_start_seconds" : 0
+      },
+      "name" : "surround-48000-2ch.wav",
+      "project" : "surround.openscreen",
+      "settings" : {
+        "bit_rate" : 0,
+        "channels" : 2,
+        "container" : "wav",
+        "end_frame" : 90,
+        "export" : "exportAudio",
+        "sample_rate" : 48000,
+        "start_frame" : 0
+      },
+      "source" : "surround.wav"
+    },
+    {
+      "decoded" : {
+        "asset_duration_seconds" : 3,
+        "bits" : 24,
+        "channels" : 1,
+        "first_sample_seconds" : 0,
+        "format_flags" : 12,
+        "format_id" : "lpcm",
+        "frames" : 144000,
+        "sample_rate" : 48000,
+        "track_duration_seconds" : 3,
+        "track_start_seconds" : 0
+      },
+      "name" : "surround-48000-1ch.wav",
+      "project" : "surround.openscreen",
+      "settings" : {
+        "bit_rate" : 0,
+        "channels" : 1,
+        "container" : "wav",
+        "end_frame" : 90,
+        "export" : "exportAudio",
+        "sample_rate" : 48000,
+        "start_frame" : 0
+      },
+      "source" : "surround.wav"
+    },
+    {
+      "decoded" : {
+        "asset_duration_seconds" : 3,
+        "bits" : 24,
+        "channels" : 2,
+        "first_sample_seconds" : 0,
+        "format_flags" : 12,
+        "format_id" : "lpcm",
+        "frames" : 144000,
+        "sample_rate" : 48000,
+        "track_duration_seconds" : 3,
+        "track_start_seconds" : 0
+      },
+      "name" : "loud-48000-2ch.wav",
+      "project" : "loud.openscreen",
+      "settings" : {
+        "bit_rate" : 0,
+        "channels" : 2,
+        "container" : "wav",
+        "end_frame" : 90,
+        "export" : "exportAudio",
+        "sample_rate" : 48000,
+        "start_frame" : 0
+      },
+      "source" : "loud.wav"
+    },
+    {
+      "decoded" : {
+        "asset_duration_seconds" : 3,
+        "bits" : 24,
+        "channels" : 1,
+        "first_sample_seconds" : 0,
+        "format_flags" : 12,
+        "format_id" : "lpcm",
+        "frames" : 144000,
+        "sample_rate" : 48000,
+        "track_duration_seconds" : 3,
+        "track_start_seconds" : 0
+      },
+      "name" : "loud-48000-1ch.wav",
+      "project" : "loud.openscreen",
+      "settings" : {
+        "bit_rate" : 0,
+        "channels" : 1,
+        "container" : "wav",
+        "end_frame" : 90,
+        "export" : "exportAudio",
+        "sample_rate" : 48000,
+        "start_frame" : 0
+      },
+      "source" : "loud.wav"
+    },
+    {
+      "decoded" : {
+        "asset_duration_seconds" : 3,
+        "bits" : 24,
+        "channels" : 2,
+        "first_sample_seconds" : 0,
+        "format_flags" : 12,
+        "format_id" : "lpcm",
+        "frames" : 144000,
+        "sample_rate" : 48000,
+        "track_duration_seconds" : 3,
+        "track_start_seconds" : 0
+      },
+      "name" : "over-48000-2ch.wav",
+      "project" : "over.openscreen",
+      "settings" : {
+        "bit_rate" : 0,
+        "channels" : 2,
+        "container" : "wav",
+        "end_frame" : 90,
+        "export" : "exportAudio",
+        "sample_rate" : 48000,
+        "start_frame" : 0
+      },
+      "source" : "over.wav"
+    },
+    {
+      "decoded" : {
+        "asset_duration_seconds" : 3,
+        "bits" : 24,
+        "channels" : 1,
+        "first_sample_seconds" : 0,
+        "format_flags" : 12,
+        "format_id" : "lpcm",
+        "frames" : 144000,
+        "sample_rate" : 48000,
+        "track_duration_seconds" : 3,
+        "track_start_seconds" : 0
+      },
+      "name" : "over-48000-1ch.wav",
+      "project" : "over.openscreen",
+      "settings" : {
+        "bit_rate" : 0,
+        "channels" : 1,
+        "container" : "wav",
+        "end_frame" : 90,
+        "export" : "exportAudio",
+        "sample_rate" : 48000,
+        "start_frame" : 0
+      },
+      "source" : "over.wav"
+    },
+    {
+      "decoded" : {
+        "asset_duration_seconds" : 3,
+        "bits" : 0,
+        "channels" : 2,
+        "first_sample_seconds" : 0,
+        "format_flags" : 0,
+        "format_id" : "aac ",
+        "frames" : 144000,
+        "sample_rate" : 48000,
+        "track_duration_seconds" : 3,
+        "track_start_seconds" : 0
+      },
+      "name" : "over-48000-2ch.m4a",
+      "project" : "over.openscreen",
+      "settings" : {
+        "bit_rate" : 320000,
+        "channels" : 2,
+        "container" : "m4a",
+        "end_frame" : 90,
+        "export" : "exportAudio",
+        "sample_rate" : 48000,
+        "start_frame" : 0
+      },
+      "source" : "over.wav"
+    },
+    {
+      "decoded" : {
+        "asset_duration_seconds" : 3,
+        "bits" : 24,
+        "channels" : 2,
+        "first_sample_seconds" : 0,
+        "format_flags" : 12,
+        "format_id" : "lpcm",
+        "frames" : 144000,
+        "sample_rate" : 48000,
+        "track_duration_seconds" : 3,
+        "track_start_seconds" : 0
+      },
+      "name" : "short-48000-2ch.wav",
+      "project" : "short.openscreen",
+      "settings" : {
+        "bit_rate" : 0,
+        "channels" : 2,
+        "container" : "wav",
+        "end_frame" : 90,
+        "export" : "exportAudio",
+        "sample_rate" : 48000,
+        "start_frame" : 0
+      },
+      "source" : "short.wav"
+    },
+    {
+      "decoded" : {
+        "asset_duration_seconds" : 3,
+        "bits" : 24,
+        "channels" : 2,
+        "first_sample_seconds" : 0,
+        "format_flags" : 12,
+        "format_id" : "lpcm",
+        "frames" : 144000,
+        "sample_rate" : 48000,
+        "track_duration_seconds" : 3,
+        "track_start_seconds" : 0
+      },
+      "name" : "stereo-48000-2ch-pcm.mov",
+      "project" : "stereo.openscreen",
+      "settings" : {
+        "audio_codec" : "pcm",
+        "bit_rate" : 0,
+        "channels" : 2,
+        "codec" : "proRes422HQ",
+        "end_frame" : 90,
+        "export" : "export",
+        "sample_rate" : 48000,
+        "start_frame" : 0
+      },
+      "source" : "stereo.wav"
+    },
+    {
+      "decoded" : {
+        "asset_duration_seconds" : 3,
+        "bits" : 24,
+        "channels" : 2,
+        "first_sample_seconds" : 0,
+        "format_flags" : 12,
+        "format_id" : "lpcm",
+        "frames" : 132284,
+        "sample_rate" : 44100,
+        "track_duration_seconds" : 2.9996388888888887,
+        "track_start_seconds" : 0
+      },
+      "name" : "stereo-44100-2ch-pcm.mov",
+      "project" : "stereo.openscreen",
+      "settings" : {
+        "audio_codec" : "pcm",
+        "bit_rate" : 0,
+        "channels" : 2,
+        "codec" : "proRes422HQ",
+        "end_frame" : 90,
+        "export" : "export",
+        "sample_rate" : 44100,
+        "start_frame" : 0
+      },
+      "source" : "stereo.wav"
+    },
+    {
+      "decoded" : {
+        "asset_duration_seconds" : 3,
+        "bits" : 24,
+        "channels" : 2,
+        "first_sample_seconds" : 0,
+        "format_flags" : 12,
+        "format_id" : "lpcm",
+        "frames" : 287968,
+        "sample_rate" : 96000,
+        "track_duration_seconds" : 2.9996666666666667,
+        "track_start_seconds" : 0
+      },
+      "name" : "stereo-96000-2ch-pcm.mov",
+      "project" : "stereo.openscreen",
+      "settings" : {
+        "audio_codec" : "pcm",
+        "bit_rate" : 0,
+        "channels" : 2,
+        "codec" : "proRes422HQ",
+        "end_frame" : 90,
+        "export" : "export",
+        "sample_rate" : 96000,
+        "start_frame" : 0
+      },
+      "source" : "stereo.wav"
+    },
+    {
+      "decoded" : {
+        "asset_duration_seconds" : 3,
+        "bits" : 24,
+        "channels" : 1,
+        "first_sample_seconds" : 0,
+        "format_flags" : 12,
+        "format_id" : "lpcm",
+        "frames" : 144000,
+        "sample_rate" : 48000,
+        "track_duration_seconds" : 3,
+        "track_start_seconds" : 0
+      },
+      "name" : "stereo-48000-1ch-pcm.mov",
+      "project" : "stereo.openscreen",
+      "settings" : {
+        "audio_codec" : "pcm",
+        "bit_rate" : 0,
+        "channels" : 1,
+        "codec" : "proRes422HQ",
+        "end_frame" : 90,
+        "export" : "export",
+        "sample_rate" : 48000,
+        "start_frame" : 0
+      },
+      "source" : "stereo.wav"
+    },
+    {
+      "decoded" : {
+        "asset_duration_seconds" : 3,
+        "bits" : 24,
+        "channels" : 1,
+        "first_sample_seconds" : 0,
+        "format_flags" : 12,
+        "format_id" : "lpcm",
+        "frames" : 132284,
+        "sample_rate" : 44100,
+        "track_duration_seconds" : 2.9996388888888887,
+        "track_start_seconds" : 0
+      },
+      "name" : "stereo-44100-1ch-pcm.mov",
+      "project" : "stereo.openscreen",
+      "settings" : {
+        "audio_codec" : "pcm",
+        "bit_rate" : 0,
+        "channels" : 1,
+        "codec" : "proRes422HQ",
+        "end_frame" : 90,
+        "export" : "export",
+        "sample_rate" : 44100,
+        "start_frame" : 0
+      },
+      "source" : "stereo.wav"
+    },
+    {
+      "decoded" : {
+        "asset_duration_seconds" : 1.3333333333333333,
+        "bits" : 24,
+        "channels" : 2,
+        "first_sample_seconds" : 0,
+        "format_flags" : 12,
+        "format_id" : "lpcm",
+        "frames" : 64000,
+        "sample_rate" : 48000,
+        "track_duration_seconds" : 1.3333333333333333,
+        "track_start_seconds" : 0
+      },
+      "name" : "stereo-48000-2ch-pcm-range.mov",
+      "project" : "stereo.openscreen",
+      "settings" : {
+        "audio_codec" : "pcm",
+        "bit_rate" : 0,
+        "channels" : 2,
+        "codec" : "proRes422HQ",
+        "end_frame" : 50,
+        "export" : "export",
+        "sample_rate" : 48000,
+        "start_frame" : 10
+      },
+      "source" : "stereo.wav"
+    },
+    {
+      "decoded" : {
+        "asset_duration_seconds" : 3,
+        "bits" : 0,
+        "channels" : 2,
+        "first_sample_seconds" : 0,
+        "format_flags" : 0,
+        "format_id" : "aac ",
+        "frames" : 144000,
+        "sample_rate" : 48000,
+        "track_duration_seconds" : 3,
+        "track_start_seconds" : 0
+      },
+      "name" : "stereo-48000-2ch-aac.mov",
+      "project" : "stereo.openscreen",
+      "settings" : {
+        "audio_codec" : "aac",
+        "bit_rate" : 320000,
+        "channels" : 2,
+        "codec" : "proRes422HQ",
+        "end_frame" : 90,
+        "export" : "export",
+        "sample_rate" : 48000,
+        "start_frame" : 0
+      },
+      "source" : "stereo.wav"
+    },
+    {
+      "decoded" : {
+        "asset_duration_seconds" : 3,
+        "bits" : 0,
+        "channels" : 2,
+        "first_sample_seconds" : 0,
+        "format_flags" : 0,
+        "format_id" : "aac ",
+        "frames" : 144000,
+        "sample_rate" : 48000,
+        "track_duration_seconds" : 3,
+        "track_start_seconds" : 0
+      },
+      "name" : "stereo-48000-2ch-aac.mp4",
+      "project" : "stereo.openscreen",
+      "settings" : {
+        "audio_codec" : "aac",
+        "bit_rate" : 320000,
+        "channels" : 2,
+        "codec" : "h264",
+        "end_frame" : 90,
+        "export" : "export",
+        "sample_rate" : 48000,
+        "start_frame" : 0
+      },
+      "source" : "stereo.wav"
+    },
+    {
+      "decoded" : {
+        "asset_duration_seconds" : 3,
+        "bits" : 0,
+        "channels" : 2,
+        "first_sample_seconds" : 0,
+        "format_flags" : 0,
+        "format_id" : "aac ",
+        "frames" : 132285,
+        "sample_rate" : 44100,
+        "track_duration_seconds" : 2.9996388888888887,
+        "track_start_seconds" : 0
+      },
+      "name" : "stereo-44100-2ch-aac.mp4",
+      "project" : "stereo.openscreen",
+      "settings" : {
+        "audio_codec" : "aac",
+        "bit_rate" : 320000,
+        "channels" : 2,
+        "codec" : "h264",
+        "end_frame" : 90,
+        "export" : "export",
+        "sample_rate" : 44100,
+        "start_frame" : 0
+      },
+      "source" : "stereo.wav"
+    },
+    {
+      "decoded" : {
+        "asset_duration_seconds" : 3,
+        "bits" : 0,
+        "channels" : 1,
+        "first_sample_seconds" : 0,
+        "format_flags" : 0,
+        "format_id" : "aac ",
+        "frames" : 144000,
+        "sample_rate" : 48000,
+        "track_duration_seconds" : 3,
+        "track_start_seconds" : 0
+      },
+      "name" : "stereo-48000-1ch-aac.mp4",
+      "project" : "stereo.openscreen",
+      "settings" : {
+        "audio_codec" : "aac",
+        "bit_rate" : 256000,
+        "channels" : 1,
+        "codec" : "h264",
+        "end_frame" : 90,
+        "export" : "export",
+        "sample_rate" : 48000,
+        "start_frame" : 0
+      },
+      "source" : "stereo.wav"
+    },
+    {
+      "decoded" : {
+        "asset_duration_seconds" : 3,
+        "bits" : 0,
+        "channels" : 1,
+        "first_sample_seconds" : 0,
+        "format_flags" : 0,
+        "format_id" : "aac ",
+        "frames" : 132285,
+        "sample_rate" : 44100,
+        "track_duration_seconds" : 2.9996388888888887,
+        "track_start_seconds" : 0
+      },
+      "name" : "stereo-44100-1ch-aac.mp4",
+      "project" : "stereo.openscreen",
+      "settings" : {
+        "audio_codec" : "aac",
+        "bit_rate" : 128000,
+        "channels" : 1,
+        "codec" : "h264",
+        "end_frame" : 90,
+        "export" : "export",
+        "sample_rate" : 44100,
+        "start_frame" : 0
+      },
+      "source" : "stereo.wav"
+    },
+    {
+      "decoded" : {
+        "asset_duration_seconds" : 1.3333333333333333,
+        "bits" : 0,
+        "channels" : 2,
+        "first_sample_seconds" : 0,
+        "format_flags" : 0,
+        "format_id" : "aac ",
+        "frames" : 64000,
+        "sample_rate" : 48000,
+        "track_duration_seconds" : 1.3333333333333333,
+        "track_start_seconds" : 0
+      },
+      "name" : "stereo-48000-2ch-aac-range.mp4",
+      "project" : "stereo.openscreen",
+      "settings" : {
+        "audio_codec" : "aac",
+        "bit_rate" : 320000,
+        "channels" : 2,
+        "codec" : "h264",
+        "end_frame" : 50,
+        "export" : "export",
+        "sample_rate" : 48000,
+        "start_frame" : 10
+      },
+      "source" : "stereo.wav"
+    },
+    {
+      "decoded" : {
+        "asset_duration_seconds" : 3,
+        "bits" : 24,
+        "channels" : 2,
+        "first_sample_seconds" : 0,
+        "format_flags" : 12,
+        "format_id" : "lpcm",
+        "frames" : 144000,
+        "sample_rate" : 48000,
+        "track_duration_seconds" : 3,
+        "track_start_seconds" : 0
+      },
+      "name" : "over-48000-2ch-pcm.mov",
+      "project" : "over.openscreen",
+      "settings" : {
+        "audio_codec" : "pcm",
+        "bit_rate" : 0,
+        "channels" : 2,
+        "codec" : "proRes422HQ",
+        "end_frame" : 90,
+        "export" : "export",
+        "sample_rate" : 48000,
+        "start_frame" : 0
+      },
+      "source" : "over.wav"
+    },
+    {
+      "decoded" : {
+        "asset_duration_seconds" : 3,
+        "bits" : 24,
+        "channels" : 2,
+        "first_sample_seconds" : 0,
+        "format_flags" : 12,
+        "format_id" : "lpcm",
+        "frames" : 72480,
+        "sample_rate" : 48000,
+        "track_duration_seconds" : 1.51,
+        "track_start_seconds" : 0
+      },
+      "name" : "short-48000-2ch-pcm.mov",
+      "project" : "short.openscreen",
+      "settings" : {
+        "audio_codec" : "pcm",
+        "bit_rate" : 0,
+        "channels" : 2,
+        "codec" : "proRes422HQ",
+        "end_frame" : 90,
+        "export" : "export",
+        "sample_rate" : 48000,
+        "start_frame" : 0
+      },
+      "source" : "short.wav"
+    },
+    {
+      "decoded" : {
+        "asset_duration_seconds" : 3,
+        "bits" : 0,
+        "channels" : 2,
+        "first_sample_seconds" : 0,
+        "format_flags" : 0,
+        "format_id" : "aac ",
+        "frames" : 72480,
+        "sample_rate" : 48000,
+        "track_duration_seconds" : 1.51,
+        "track_start_seconds" : 0
+      },
+      "name" : "short-48000-2ch-aac.mp4",
+      "project" : "short.openscreen",
+      "settings" : {
+        "audio_codec" : "aac",
+        "bit_rate" : 320000,
+        "channels" : 2,
+        "codec" : "h264",
+        "end_frame" : 90,
+        "export" : "export",
+        "sample_rate" : 48000,
+        "start_frame" : 0
+      },
+      "source" : "short.wav"
+    }
+  ],
+  "sources" : [
+    {
+      "name" : "stereo",
+      "sample_rate" : 48000,
+      "seconds" : 3,
+      "tones" : [
+        {
+          "frequency" : 440,
+          "level" : 0.5
+        },
+        {
+          "frequency" : 880,
+          "level" : 0.25
+        }
+      ],
+      "track_gain_db" : 0
+    },
+    {
+      "name" : "stereo-44k",
+      "sample_rate" : 44100,
+      "seconds" : 3,
+      "tones" : [
+        {
+          "frequency" : 440,
+          "level" : 0.5
+        },
+        {
+          "frequency" : 880,
+          "level" : 0.25
+        }
+      ],
+      "track_gain_db" : 0
+    },
+    {
+      "name" : "mono",
+      "sample_rate" : 48000,
+      "seconds" : 3,
+      "tones" : [
+        {
+          "frequency" : 440,
+          "level" : 0.5
+        }
+      ],
+      "track_gain_db" : 0
+    },
+    {
+      "name" : "surround",
+      "sample_rate" : 48000,
+      "seconds" : 3,
+      "tones" : [
+        {
+          "frequency" : 300,
+          "level" : 0.10000000000000001
+        },
+        {
+          "frequency" : 500,
+          "level" : 0.10000000000000001
+        },
+        {
+          "frequency" : 700,
+          "level" : 0.10000000000000001
+        },
+        {
+          "frequency" : 80,
+          "level" : 0.10000000000000001
+        },
+        {
+          "frequency" : 1100,
+          "level" : 0.10000000000000001
+        },
+        {
+          "frequency" : 1300,
+          "level" : 0.10000000000000001
+        }
+      ],
+      "track_gain_db" : 0
+    },
+    {
+      "name" : "loud",
+      "sample_rate" : 48000,
+      "seconds" : 3,
+      "tones" : [
+        {
+          "frequency" : 440,
+          "level" : 0.90000000000000002
+        },
+        {
+          "frequency" : 440,
+          "level" : 0.90000000000000002
+        }
+      ],
+      "track_gain_db" : 0
+    },
+    {
+      "name" : "over",
+      "sample_rate" : 48000,
+      "seconds" : 3,
+      "tones" : [
+        {
+          "frequency" : 440,
+          "level" : 0.90000000000000002
+        },
+        {
+          "frequency" : 440,
+          "level" : 0.90000000000000002
+        }
+      ],
+      "track_gain_db" : 6
+    },
+    {
+      "name" : "short",
+      "sample_rate" : 48000,
+      "seconds" : 1.51,
+      "tones" : [
+        {
+          "frequency" : 440,
+          "level" : 0.5
+        },
+        {
+          "frequency" : 880,
+          "level" : 0.25
+        }
+      ],
+      "track_gain_db" : 0
+    }
+  ],
+  "timeline" : {
+    "fps" : 30,
+    "frames" : 90,
+    "seconds" : 3
+  },
+  "tones" : "cosine from 0.5 s to 2.5 s of each source, silent elsewhere"
+}

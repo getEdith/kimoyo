@@ -100,7 +100,17 @@ slow or held clip repeats frames rather than blending them.
 
 ### audio
 
-Sound clips play on top of the clips' own sound and are mixed to 48 kHz stereo.
+Sound clips play on top of the clips' own sound and are mixed to 48 kHz stereo,
+or to the `sample_rate` (44100, 48000 or 96000) and `channels` (`mono` or
+`stereo`) the render asks for. Every source is brought to the output's channels
+on its own, at full level: a mono source keeps its level in both, a stereo
+source in a mono mix adds both channels at -3 dB each, and in a 5.1 source the
+fronts stay at full level, the centre and surrounds are added at -3 dB (in
+mono the centre stays at full level, the fronts are added at -3 dB and the
+surrounds at -6 dB, or -3 dB when the file's layout names them back
+surrounds) and the low-frequency channel is left out. A file with six channels
+and no layout, or a wrong one, is read as 5.1, so its voice channel is kept. PCM sound clips at full level; AAC
+keeps what is above it. Sound that ends early is followed by silence.
 
 | field | default | meaning |
 |---|---|---|
@@ -119,9 +129,9 @@ Sound clips play on top of the clips' own sound and are mixed to 48 kHz stereo.
 
 | `mode` | writes | notes |
 |---|---|---|
-| `video` | `.mp4` or `.mov` with AAC sound | `codec` is h264, hevc or prores (hevc and prores through VideoToolbox on macOS), `speed` picks the encoder effort or `hardware`, `quality` the picture quality, `bitrate` the AAC bitrate, `start_frame`/`end_frame` a range |
+| `video` | `.mp4` or `.mov` with AAC sound, or 24-bit PCM in `.mov` with `audio_codec` pcm | `codec` is h264, hevc or prores (hevc and prores through VideoToolbox on macOS), `speed` picks the encoder effort or `hardware`, `quality` the picture quality, `bitrate` the AAC bitrate, `start_frame`/`end_frame` a range |
 | `frames` | `frame-NNNNNN.png` in the `output` folder | `frames` lists the frame numbers |
-| `audio` | `.wav` (24-bit) or `.m4a` (AAC) | `start_frame`/`end_frame` a range |
+| `audio` | `.wav` or `.aiff` (24-bit) or `.m4a` (AAC) | `start_frame`/`end_frame` a range |
 | `gif` | `.gif` | `gif_fps` pictures per second (default 15), `max_width` shrinks a wider canvas to that width (0 keeps it), `play_once` stops after one pass instead of looping |
 
 Colour follows Apple's ITU-R 709 convention on every platform, so a plan

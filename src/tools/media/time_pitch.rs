@@ -13,14 +13,14 @@ use objc2_av_foundation::{
 use objc2_core_media::{CMTime, CMTimeFlags, CMTimeRange, kCMPersistentTrackID_Invalid};
 use objc2_foundation::{NSArray, NSDictionary, NSError, NSNumber, NSString, NSURL};
 
-use super::timeline::RATE;
+use super::timeline_sound::Format;
 
 const LINEAR_PCM: u32 = u32::from_be_bytes(*b"lpcm");
 
-fn time(value: i64) -> CMTime {
+fn time(value: i64, rate: u32) -> CMTime {
     CMTime {
         value,
-        timescale: RATE as i32,
+        timescale: rate as i32,
         flags: CMTimeFlags::Valid,
         epoch: 0,
     }
@@ -30,7 +30,7 @@ fn described(error: &NSError) -> String {
     error.localizedDescription().to_string()
 }
 
-fn settings() -> objc2::rc::Retained<NSDictionary<NSString, AnyObject>> {
+fn settings(format: Format) -> objc2::rc::Retained<NSDictionary<NSString, AnyObject>> {
     let keys = [
         "AVFormatIDKey",
         "AVSampleRateKey",
@@ -43,8 +43,8 @@ fn settings() -> objc2::rc::Retained<NSDictionary<NSString, AnyObject>> {
     .map(NSString::from_str);
     let values = [
         NSNumber::new_u32(LINEAR_PCM),
-        NSNumber::new_u32(RATE),
-        NSNumber::new_u32(2),
+        NSNumber::new_u32(format.rate),
+        NSNumber::new_u32(format.channels as u32),
         NSNumber::new_u32(32),
         NSNumber::new_bool(true),
         NSNumber::new_bool(false),
@@ -58,12 +58,18 @@ fn settings() -> objc2::rc::Retained<NSDictionary<NSString, AnyObject>> {
 pub(super) fn stretch(
     wav: &Path,
     speed: f64,
+    format: Format,
     sink: &mut dyn FnMut(&[f32]) -> Result<()>,
 ) -> Result<u64> {
-    autoreleasepool(|_| read(wav, speed, sink))
+    autoreleasepool(|_| read(wav, speed, format, sink))
 }
 
-fn read(wav: &Path, speed: f64, sink: &mut dyn FnMut(&[f32]) -> Result<()>) -> Result<u64> {
+fn read(
+    wav: &Path,
+    speed: f64,
+    format: Format,
+    sink: &mut dyn FnMut(&[f32]) -> Result<()>,
+) -> Result<u64> {
     let audio = unsafe { AVMediaTypeAudio }.context("AVFoundation has no audio media type")?;
     let spectral = unsafe { AVAudioTimePitchAlgorithmSpectral }
         .context("AVFoundation has no spectral time pitch algorithm")?;
@@ -81,20 +87,22 @@ fn read(wav: &Path, speed: f64, sink: &mut dyn FnMut(&[f32]) -> Result<()>) -> R
             .addMutableTrackWithMediaType_preferredTrackID(audio, kCMPersistentTrackID_Invalid)
     }
     .context("AVFoundation could not add a sound track")?;
-    unsafe { scaled.insertTimeRange_ofTrack_atTime_error(range, &track, time(0)) }.map_err(
-        |error| {
+    unsafe { scaled.insertTimeRange_ofTrack_atTime_error(range, &track, time(0, format.rate)) }
+        .map_err(|error| {
             anyhow!(
                 "AVFoundation could not insert the sound: {}",
                 described(&error)
             )
-        },
-    )?;
+        })?;
     let seconds = range.duration.value as f64 / f64::from(range.duration.timescale);
-    let target = time((seconds / speed * f64::from(RATE)).round() as i64);
+    let target = time(
+        (seconds / speed * f64::from(format.rate)).round() as i64,
+        format.rate,
+    );
     unsafe {
         scaled.scaleTimeRange_toDuration(
             CMTimeRange {
-                start: time(0),
+                start: time(0, format.rate),
                 duration: range.duration,
             },
             target,
@@ -112,7 +120,7 @@ fn read(wav: &Path, speed: f64, sink: &mut dyn FnMut(&[f32]) -> Result<()>) -> R
     let output = unsafe {
         AVAssetReaderAudioMixOutput::assetReaderAudioMixOutputWithAudioTracks_audioSettings(
             &inputs,
-            Some(&settings()),
+            Some(&settings(format)),
         )
     };
     unsafe {

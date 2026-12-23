@@ -226,6 +226,17 @@ impl Channels {
     }
 }
 
+impl Channels {
+    pub fn full_level(from: usize, to: usize, surround: super::channel_order::Surround) -> Self {
+        Self {
+            from,
+            to,
+            mapping: Mapping::Mix,
+            downmix: super::channel_order::full_level(from, to, surround),
+        }
+    }
+}
+
 impl Stage for Channels {
     fn push(&mut self, input: &[f32], out: &mut Vec<f32>) -> Result<()> {
         let from = self.from;

@@ -1,0 +1,1859 @@
+{
+ "method": "levels: quadrature fit over source time 0.6 to 1.4 s; delay in output samples from the tone's phase; onset: first sample over half the peak",
+ "goldens": [
+  {
+   "name": "stereo-48000-2ch.wav",
+   "channels": [
+    {
+     "tones": [
+      {
+       "hz": 440,
+       "amp": 0.5,
+       "gain": 1.0,
+       "delay_samples": 0.0
+      }
+     ],
+     "peak": 0.5,
+     "rms_dbfs": -9.031,
+     "onset_sample": 24000,
+     "onset_expected": 24000.0,
+     "last_loud_sample": 120000
+    },
+    {
+     "tones": [
+      {
+       "hz": 880,
+       "amp": 0.25,
+       "gain": 1.0,
+       "delay_samples": 0.0
+      }
+     ],
+     "peak": 0.25,
+     "rms_dbfs": -15.052,
+     "onset_sample": 24000,
+     "onset_expected": 24000.0,
+     "last_loud_sample": 120000
+    }
+   ],
+   "sample_rate": 48000,
+   "bits": 24,
+   "format_id": "lpcm",
+   "format_flags": 12,
+   "frames": 144000,
+   "first_sample_seconds": 0,
+   "track_start_seconds": 0,
+   "track_duration_seconds": 3,
+   "asset_duration_seconds": 3
+  },
+  {
+   "name": "stereo-44100-2ch.wav",
+   "channels": [
+    {
+     "tones": [
+      {
+       "hz": 440,
+       "amp": 0.5,
+       "gain": 1.0,
+       "delay_samples": -0.919
+      }
+     ],
+     "peak": 0.5369,
+     "rms_dbfs": -9.031,
+     "onset_sample": 22049,
+     "onset_expected": 22050.0,
+     "last_loud_sample": 110249
+    },
+    {
+     "tones": [
+      {
+       "hz": 880,
+       "amp": 0.25,
+       "gain": 1.0,
+       "delay_samples": -0.919
+      }
+     ],
+     "peak": 0.2672,
+     "rms_dbfs": -15.052,
+     "onset_sample": 22049,
+     "onset_expected": 22050.0,
+     "last_loud_sample": 110249
+    }
+   ],
+   "sample_rate": 44100,
+   "bits": 24,
+   "format_id": "lpcm",
+   "format_flags": 12,
+   "frames": 132300,
+   "first_sample_seconds": 0,
+   "track_start_seconds": 0,
+   "track_duration_seconds": 3,
+   "asset_duration_seconds": 3
+  },
+  {
+   "name": "stereo-96000-2ch.wav",
+   "channels": [
+    {
+     "tones": [
+      {
+       "hz": 440,
+       "amp": 0.5,
+       "gain": 1.0,
+       "delay_samples": 0.0
+      }
+     ],
+     "peak": 0.56277,
+     "rms_dbfs": -9.031,
+     "onset_sample": 48000,
+     "onset_expected": 48000.0,
+     "last_loud_sample": 239999
+    },
+    {
+     "tones": [
+      {
+       "hz": 880,
+       "amp": 0.25,
+       "gain": 1.0,
+       "delay_samples": 0.0
+      }
+     ],
+     "peak": 0.28103,
+     "rms_dbfs": -15.051,
+     "onset_sample": 48000,
+     "onset_expected": 48000.0,
+     "last_loud_sample": 239999
+    }
+   ],
+   "sample_rate": 96000,
+   "bits": 24,
+   "format_id": "lpcm",
+   "format_flags": 12,
+   "frames": 288000,
+   "first_sample_seconds": 0,
+   "track_start_seconds": 0,
+   "track_duration_seconds": 3,
+   "asset_duration_seconds": 3
+  },
+  {
+   "name": "stereo-48000-1ch.wav",
+   "channels": [
+    {
+     "tones": [
+      {
+       "hz": 440,
+       "amp": 0.35355,
+       "gain": 0.7071,
+       "delay_samples": 0.0
+      },
+      {
+       "hz": 880,
+       "amp": 0.17678,
+       "gain": 0.7071,
+       "delay_samples": 0.0
+      }
+     ],
+     "peak": 0.53033,
+     "rms_dbfs": -11.072,
+     "onset_sample": 24000,
+     "onset_expected": 24000.0,
+     "last_loud_sample": 120000
+    }
+   ],
+   "sample_rate": 48000,
+   "bits": 24,
+   "format_id": "lpcm",
+   "format_flags": 12,
+   "frames": 144000,
+   "first_sample_seconds": 0,
+   "track_start_seconds": 0,
+   "track_duration_seconds": 3,
+   "asset_duration_seconds": 3
+  },
+  {
+   "name": "stereo-44100-1ch.wav",
+   "channels": [
+    {
+     "tones": [
+      {
+       "hz": 440,
+       "amp": 0.35356,
+       "gain": 0.7071,
+       "delay_samples": -0.919
+      },
+      {
+       "hz": 880,
+       "amp": 0.17678,
+       "gain": 0.7071,
+       "delay_samples": -0.919
+      }
+     ],
+     "peak": 0.56858,
+     "rms_dbfs": -11.072,
+     "onset_sample": 22049,
+     "onset_expected": 22050.0,
+     "last_loud_sample": 110249
+    }
+   ],
+   "sample_rate": 44100,
+   "bits": 24,
+   "format_id": "lpcm",
+   "format_flags": 12,
+   "frames": 132300,
+   "first_sample_seconds": 0,
+   "track_start_seconds": 0,
+   "track_duration_seconds": 3,
+   "asset_duration_seconds": 3
+  },
+  {
+   "name": "stereo-96000-1ch.wav",
+   "channels": [
+    {
+     "tones": [
+      {
+       "hz": 440,
+       "amp": 0.35355,
+       "gain": 0.7071,
+       "delay_samples": 0.0
+      },
+      {
+       "hz": 880,
+       "amp": 0.17678,
+       "gain": 0.7071,
+       "delay_samples": 0.0
+      }
+     ],
+     "peak": 0.59666,
+     "rms_dbfs": -11.072,
+     "onset_sample": 48000,
+     "onset_expected": 48000.0,
+     "last_loud_sample": 239999
+    }
+   ],
+   "sample_rate": 96000,
+   "bits": 24,
+   "format_id": "lpcm",
+   "format_flags": 12,
+   "frames": 288000,
+   "first_sample_seconds": 0,
+   "track_start_seconds": 0,
+   "track_duration_seconds": 3,
+   "asset_duration_seconds": 3
+  },
+  {
+   "name": "stereo-48000-2ch-range.wav",
+   "channels": [
+    {
+     "tones": [
+      {
+       "hz": 440,
+       "amp": 0.5,
+       "gain": 1.0,
+       "delay_samples": 0.0
+      }
+     ],
+     "peak": 0.5,
+     "rms_dbfs": -9.031,
+     "onset_sample": 8000,
+     "onset_expected": 8000.0,
+     "last_loud_sample": 63982
+    },
+    {
+     "tones": [
+      {
+       "hz": 880,
+       "amp": 0.25,
+       "gain": 1.0,
+       "delay_samples": 0.0
+      }
+     ],
+     "peak": 0.25,
+     "rms_dbfs": -15.052,
+     "onset_sample": 8000,
+     "onset_expected": 8000.0,
+     "last_loud_sample": 64000
+    }
+   ],
+   "sample_rate": 48000,
+   "bits": 24,
+   "format_id": "lpcm",
+   "format_flags": 12,
+   "frames": 64000,
+   "first_sample_seconds": 0,
+   "track_start_seconds": 0,
+   "track_duration_seconds": 1.3333333333333333,
+   "asset_duration_seconds": 1.3333333333333333
+  },
+  {
+   "name": "stereo-44100-2ch-range.wav",
+   "channels": [
+    {
+     "tones": [
+      {
+       "hz": 440,
+       "amp": 0.5,
+       "gain": 1.0,
+       "delay_samples": -0.919
+      }
+     ],
+     "peak": 0.5369,
+     "rms_dbfs": -9.031,
+     "onset_sample": 7349,
+     "onset_expected": 7350.0,
+     "last_loud_sample": 58782
+    },
+    {
+     "tones": [
+      {
+       "hz": 880,
+       "amp": 0.25,
+       "gain": 1.0,
+       "delay_samples": -0.919
+      }
+     ],
+     "peak": 0.2672,
+     "rms_dbfs": -15.052,
+     "onset_sample": 7349,
+     "onset_expected": 7350.0,
+     "last_loud_sample": 58784
+    }
+   ],
+   "sample_rate": 44100,
+   "bits": 24,
+   "format_id": "lpcm",
+   "format_flags": 12,
+   "frames": 58800,
+   "first_sample_seconds": 0,
+   "track_start_seconds": 0,
+   "track_duration_seconds": 1.3333333333333333,
+   "asset_duration_seconds": 1.3333333333333333
+  },
+  {
+   "name": "stereo-48000-2ch.aiff",
+   "channels": [
+    {
+     "tones": [
+      {
+       "hz": 440,
+       "amp": 0.5,
+       "gain": 1.0,
+       "delay_samples": 0.0
+      }
+     ],
+     "peak": 0.5,
+     "rms_dbfs": -9.031,
+     "onset_sample": 24000,
+     "onset_expected": 24000.0,
+     "last_loud_sample": 120000
+    },
+    {
+     "tones": [
+      {
+       "hz": 880,
+       "amp": 0.25,
+       "gain": 1.0,
+       "delay_samples": 0.0
+      }
+     ],
+     "peak": 0.25,
+     "rms_dbfs": -15.052,
+     "onset_sample": 24000,
+     "onset_expected": 24000.0,
+     "last_loud_sample": 120000
+    }
+   ],
+   "sample_rate": 48000,
+   "bits": 24,
+   "format_id": "lpcm",
+   "format_flags": 14,
+   "frames": 144000,
+   "first_sample_seconds": 0,
+   "track_start_seconds": 0,
+   "track_duration_seconds": 3,
+   "asset_duration_seconds": 3
+  },
+  {
+   "name": "stereo-44100-1ch.aiff",
+   "channels": [
+    {
+     "tones": [
+      {
+       "hz": 440,
+       "amp": 0.35356,
+       "gain": 0.7071,
+       "delay_samples": -0.919
+      },
+      {
+       "hz": 880,
+       "amp": 0.17678,
+       "gain": 0.7071,
+       "delay_samples": -0.919
+      }
+     ],
+     "peak": 0.56858,
+     "rms_dbfs": -11.072,
+     "onset_sample": 22049,
+     "onset_expected": 22050.0,
+     "last_loud_sample": 110249
+    }
+   ],
+   "sample_rate": 44100,
+   "bits": 24,
+   "format_id": "lpcm",
+   "format_flags": 14,
+   "frames": 132300,
+   "first_sample_seconds": 0,
+   "track_start_seconds": 0,
+   "track_duration_seconds": 3,
+   "asset_duration_seconds": 3
+  },
+  {
+   "name": "stereo-96000-2ch.aiff",
+   "channels": [
+    {
+     "tones": [
+      {
+       "hz": 440,
+       "amp": 0.5,
+       "gain": 1.0,
+       "delay_samples": 0.0
+      }
+     ],
+     "peak": 0.56277,
+     "rms_dbfs": -9.031,
+     "onset_sample": 48000,
+     "onset_expected": 48000.0,
+     "last_loud_sample": 239999
+    },
+    {
+     "tones": [
+      {
+       "hz": 880,
+       "amp": 0.25,
+       "gain": 1.0,
+       "delay_samples": 0.0
+      }
+     ],
+     "peak": 0.28103,
+     "rms_dbfs": -15.051,
+     "onset_sample": 48000,
+     "onset_expected": 48000.0,
+     "last_loud_sample": 239999
+    }
+   ],
+   "sample_rate": 96000,
+   "bits": 24,
+   "format_id": "lpcm",
+   "format_flags": 14,
+   "frames": 288000,
+   "first_sample_seconds": 0,
+   "track_start_seconds": 0,
+   "track_duration_seconds": 3,
+   "asset_duration_seconds": 3
+  },
+  {
+   "name": "stereo-48000-2ch.m4a",
+   "channels": [
+    {
+     "tones": [
+      {
+       "hz": 440,
+       "amp": 0.50001,
+       "gain": 1.0,
+       "delay_samples": -0.0
+      }
+     ],
+     "peak": 0.50136,
+     "rms_dbfs": -9.031,
+     "onset_sample": 24000,
+     "onset_expected": 24000.0,
+     "last_loud_sample": 120000
+    },
+    {
+     "tones": [
+      {
+       "hz": 880,
+       "amp": 0.25,
+       "gain": 1.0,
+       "delay_samples": -0.0
+      }
+     ],
+     "peak": 0.25174,
+     "rms_dbfs": -15.051,
+     "onset_sample": 24000,
+     "onset_expected": 24000.0,
+     "last_loud_sample": 120000
+    }
+   ],
+   "sample_rate": 48000,
+   "bits": 0,
+   "format_id": "aac ",
+   "format_flags": 0,
+   "frames": 144000,
+   "first_sample_seconds": 0,
+   "track_start_seconds": 0,
+   "track_duration_seconds": 3,
+   "asset_duration_seconds": 3
+  },
+  {
+   "name": "stereo-44100-2ch.m4a",
+   "channels": [
+    {
+     "tones": [
+      {
+       "hz": 440,
+       "amp": 0.49999,
+       "gain": 1.0,
+       "delay_samples": -0.919
+      }
+     ],
+     "peak": 0.53736,
+     "rms_dbfs": -9.031,
+     "onset_sample": 22049,
+     "onset_expected": 22050.0,
+     "last_loud_sample": 110249
+    },
+    {
+     "tones": [
+      {
+       "hz": 880,
+       "amp": 0.24999,
+       "gain": 1.0,
+       "delay_samples": -0.919
+      }
+     ],
+     "peak": 0.2673,
+     "rms_dbfs": -15.052,
+     "onset_sample": 22049,
+     "onset_expected": 22050.0,
+     "last_loud_sample": 110249
+    }
+   ],
+   "sample_rate": 44100,
+   "bits": 0,
+   "format_id": "aac ",
+   "format_flags": 0,
+   "frames": 132300,
+   "first_sample_seconds": 0,
+   "track_start_seconds": 0,
+   "track_duration_seconds": 3,
+   "asset_duration_seconds": 3
+  },
+  {
+   "name": "stereo-48000-1ch.m4a",
+   "channels": [
+    {
+     "tones": [
+      {
+       "hz": 440,
+       "amp": 0.35356,
+       "gain": 0.7071,
+       "delay_samples": -0.0
+      },
+      {
+       "hz": 880,
+       "amp": 0.17678,
+       "gain": 0.7071,
+       "delay_samples": -0.0
+      }
+     ],
+     "peak": 0.53296,
+     "rms_dbfs": -11.072,
+     "onset_sample": 24000,
+     "onset_expected": 24000.0,
+     "last_loud_sample": 120000
+    }
+   ],
+   "sample_rate": 48000,
+   "bits": 0,
+   "format_id": "aac ",
+   "format_flags": 0,
+   "frames": 144000,
+   "first_sample_seconds": 0,
+   "track_start_seconds": 0,
+   "track_duration_seconds": 3,
+   "asset_duration_seconds": 3
+  },
+  {
+   "name": "stereo-44100-1ch.m4a",
+   "channels": [
+    {
+     "tones": [
+      {
+       "hz": 440,
+       "amp": 0.35364,
+       "gain": 0.7073,
+       "delay_samples": -0.912
+      },
+      {
+       "hz": 880,
+       "amp": 0.17674,
+       "gain": 0.7069,
+       "delay_samples": -0.921
+      }
+     ],
+     "peak": 0.56941,
+     "rms_dbfs": -11.071,
+     "onset_sample": 22049,
+     "onset_expected": 22050.0,
+     "last_loud_sample": 110249
+    }
+   ],
+   "sample_rate": 44100,
+   "bits": 0,
+   "format_id": "aac ",
+   "format_flags": 0,
+   "frames": 132300,
+   "first_sample_seconds": 0,
+   "track_start_seconds": 0,
+   "track_duration_seconds": 3,
+   "asset_duration_seconds": 3
+  },
+  {
+   "name": "stereo-44k-48000-2ch.wav",
+   "channels": [
+    {
+     "tones": [
+      {
+       "hz": 440,
+       "amp": 0.5,
+       "gain": 1.0,
+       "delay_samples": 1.088
+      }
+     ],
+     "peak": 0.54299,
+     "rms_dbfs": -9.031,
+     "onset_sample": 24001,
+     "onset_expected": 24000.0,
+     "last_loud_sample": 120001
+    },
+    {
+     "tones": [
+      {
+       "hz": 880,
+       "amp": 0.25,
+       "gain": 1.0,
+       "delay_samples": 1.088
+      }
+     ],
+     "peak": 0.27045,
+     "rms_dbfs": -15.051,
+     "onset_sample": 24001,
+     "onset_expected": 24000.0,
+     "last_loud_sample": 120001
+    }
+   ],
+   "sample_rate": 48000,
+   "bits": 24,
+   "format_id": "lpcm",
+   "format_flags": 12,
+   "frames": 144000,
+   "first_sample_seconds": 0,
+   "track_start_seconds": 0,
+   "track_duration_seconds": 3,
+   "asset_duration_seconds": 3
+  },
+  {
+   "name": "stereo-44k-44100-2ch.wav",
+   "channels": [
+    {
+     "tones": [
+      {
+       "hz": 440,
+       "amp": 0.5,
+       "gain": 1.0,
+       "delay_samples": 0.0
+      }
+     ],
+     "peak": 0.5,
+     "rms_dbfs": -9.031,
+     "onset_sample": 22050,
+     "onset_expected": 22050.0,
+     "last_loud_sample": 110250
+    },
+    {
+     "tones": [
+      {
+       "hz": 880,
+       "amp": 0.25,
+       "gain": 1.0,
+       "delay_samples": 0.0
+      }
+     ],
+     "peak": 0.25,
+     "rms_dbfs": -15.052,
+     "onset_sample": 22050,
+     "onset_expected": 22050.0,
+     "last_loud_sample": 110250
+    }
+   ],
+   "sample_rate": 44100,
+   "bits": 24,
+   "format_id": "lpcm",
+   "format_flags": 12,
+   "frames": 132300,
+   "first_sample_seconds": 0,
+   "track_start_seconds": 0,
+   "track_duration_seconds": 3,
+   "asset_duration_seconds": 3
+  },
+  {
+   "name": "stereo-44k-96000-2ch.wav",
+   "channels": [
+    {
+     "tones": [
+      {
+       "hz": 440,
+       "amp": 0.5,
+       "gain": 1.0,
+       "delay_samples": 2.177
+      }
+     ],
+     "peak": 0.55982,
+     "rms_dbfs": -9.031,
+     "onset_sample": 48002,
+     "onset_expected": 48000.0,
+     "last_loud_sample": 240001
+    },
+    {
+     "tones": [
+      {
+       "hz": 880,
+       "amp": 0.25,
+       "gain": 1.0,
+       "delay_samples": 2.177
+      }
+     ],
+     "peak": 0.27792,
+     "rms_dbfs": -15.051,
+     "onset_sample": 48002,
+     "onset_expected": 48000.0,
+     "last_loud_sample": 240001
+    }
+   ],
+   "sample_rate": 96000,
+   "bits": 24,
+   "format_id": "lpcm",
+   "format_flags": 12,
+   "frames": 288000,
+   "first_sample_seconds": 0,
+   "track_start_seconds": 0,
+   "track_duration_seconds": 3,
+   "asset_duration_seconds": 3
+  },
+  {
+   "name": "stereo-44k-48000-1ch.wav",
+   "channels": [
+    {
+     "tones": [
+      {
+       "hz": 440,
+       "amp": 0.35355,
+       "gain": 0.7071,
+       "delay_samples": 1.088
+      },
+      {
+       "hz": 880,
+       "amp": 0.17678,
+       "gain": 0.7071,
+       "delay_samples": 1.088
+      }
+     ],
+     "peak": 0.57518,
+     "rms_dbfs": -11.072,
+     "onset_sample": 24001,
+     "onset_expected": 24000.0,
+     "last_loud_sample": 120001
+    }
+   ],
+   "sample_rate": 48000,
+   "bits": 24,
+   "format_id": "lpcm",
+   "format_flags": 12,
+   "frames": 144000,
+   "first_sample_seconds": 0,
+   "track_start_seconds": 0,
+   "track_duration_seconds": 3,
+   "asset_duration_seconds": 3
+  },
+  {
+   "name": "mono-48000-2ch.wav",
+   "channels": [
+    {
+     "tones": [
+      {
+       "hz": 440,
+       "amp": 0.5,
+       "gain": 1.0,
+       "delay_samples": 0.0
+      }
+     ],
+     "peak": 0.5,
+     "rms_dbfs": -9.031,
+     "onset_sample": 24000,
+     "onset_expected": 24000.0,
+     "last_loud_sample": 120000
+    },
+    {
+     "tones": [
+      {
+       "hz": 440,
+       "amp": 0.5,
+       "gain": 1.0,
+       "delay_samples": 0.0
+      }
+     ],
+     "peak": 0.5,
+     "rms_dbfs": -9.031,
+     "onset_sample": 24000,
+     "onset_expected": 24000.0,
+     "last_loud_sample": 120000
+    }
+   ],
+   "sample_rate": 48000,
+   "bits": 24,
+   "format_id": "lpcm",
+   "format_flags": 12,
+   "frames": 144000,
+   "first_sample_seconds": 0,
+   "track_start_seconds": 0,
+   "track_duration_seconds": 3,
+   "asset_duration_seconds": 3
+  },
+  {
+   "name": "mono-48000-1ch.wav",
+   "channels": [
+    {
+     "tones": [
+      {
+       "hz": 440,
+       "amp": 0.5,
+       "gain": 1.0,
+       "delay_samples": 0.0
+      }
+     ],
+     "peak": 0.5,
+     "rms_dbfs": -9.031,
+     "onset_sample": 24000,
+     "onset_expected": 24000.0,
+     "last_loud_sample": 120000
+    }
+   ],
+   "sample_rate": 48000,
+   "bits": 24,
+   "format_id": "lpcm",
+   "format_flags": 12,
+   "frames": 144000,
+   "first_sample_seconds": 0,
+   "track_start_seconds": 0,
+   "track_duration_seconds": 3,
+   "asset_duration_seconds": 3
+  },
+  {
+   "name": "mono-44100-1ch.wav",
+   "channels": [
+    {
+     "tones": [
+      {
+       "hz": 440,
+       "amp": 0.5,
+       "gain": 1.0,
+       "delay_samples": -0.919
+      }
+     ],
+     "peak": 0.5369,
+     "rms_dbfs": -9.031,
+     "onset_sample": 22049,
+     "onset_expected": 22050.0,
+     "last_loud_sample": 110249
+    }
+   ],
+   "sample_rate": 44100,
+   "bits": 24,
+   "format_id": "lpcm",
+   "format_flags": 12,
+   "frames": 132300,
+   "first_sample_seconds": 0,
+   "track_start_seconds": 0,
+   "track_duration_seconds": 3,
+   "asset_duration_seconds": 3
+  },
+  {
+   "name": "surround-48000-2ch.wav",
+   "channels": [
+    {
+     "tones": [
+      {
+       "hz": 300,
+       "amp": 0.1,
+       "gain": 1.0,
+       "delay_samples": -0.0
+      },
+      {
+       "hz": 700,
+       "amp": 0.07071,
+       "gain": 0.7071,
+       "delay_samples": -0.0
+      },
+      {
+       "hz": 1100,
+       "amp": 0.07071,
+       "gain": 0.7071,
+       "delay_samples": -0.0
+      }
+     ],
+     "peak": 0.24142,
+     "rms_dbfs": -20.0,
+     "onset_sample": 24000,
+     "onset_expected": 24000.0,
+     "last_loud_sample": 120000
+    },
+    {
+     "tones": [
+      {
+       "hz": 500,
+       "amp": 0.1,
+       "gain": 1.0,
+       "delay_samples": -0.0
+      },
+      {
+       "hz": 700,
+       "amp": 0.07071,
+       "gain": 0.7071,
+       "delay_samples": -0.0
+      },
+      {
+       "hz": 1300,
+       "amp": 0.07071,
+       "gain": 0.7071,
+       "delay_samples": -0.0
+      }
+     ],
+     "peak": 0.24142,
+     "rms_dbfs": -20.0,
+     "onset_sample": 24000,
+     "onset_expected": 24000.0,
+     "last_loud_sample": 120000
+    }
+   ],
+   "sample_rate": 48000,
+   "bits": 24,
+   "format_id": "lpcm",
+   "format_flags": 12,
+   "frames": 144000,
+   "first_sample_seconds": 0,
+   "track_start_seconds": 0,
+   "track_duration_seconds": 3,
+   "asset_duration_seconds": 3
+  },
+  {
+   "name": "surround-48000-1ch.wav",
+   "channels": [
+    {
+     "tones": [
+      {
+       "hz": 300,
+       "amp": 0.07071,
+       "gain": 0.7071,
+       "delay_samples": -0.0
+      },
+      {
+       "hz": 500,
+       "amp": 0.07071,
+       "gain": 0.7071,
+       "delay_samples": -0.0
+      },
+      {
+       "hz": 700,
+       "amp": 0.1,
+       "gain": 1.0,
+       "delay_samples": -0.0
+      },
+      {
+       "hz": 1100,
+       "amp": 0.07071,
+       "gain": 0.7071,
+       "delay_samples": -0.0
+      },
+      {
+       "hz": 1300,
+       "amp": 0.07071,
+       "gain": 0.7071,
+       "delay_samples": -0.0
+      }
+     ],
+     "peak": 0.38284,
+     "rms_dbfs": -18.239,
+     "onset_sample": 24000,
+     "onset_expected": 24000.0,
+     "last_loud_sample": 120000
+    }
+   ],
+   "sample_rate": 48000,
+   "bits": 24,
+   "format_id": "lpcm",
+   "format_flags": 12,
+   "frames": 144000,
+   "first_sample_seconds": 0,
+   "track_start_seconds": 0,
+   "track_duration_seconds": 3,
+   "asset_duration_seconds": 3
+  },
+  {
+   "name": "loud-48000-2ch.wav",
+   "channels": [
+    {
+     "tones": [
+      {
+       "hz": 440,
+       "amp": 0.9,
+       "gain": 1.0,
+       "delay_samples": 0.0
+      }
+     ],
+     "peak": 0.9,
+     "rms_dbfs": -3.925,
+     "onset_sample": 24000,
+     "onset_expected": 24000.0,
+     "last_loud_sample": 120000
+    },
+    {
+     "tones": [
+      {
+       "hz": 440,
+       "amp": 0.9,
+       "gain": 1.0,
+       "delay_samples": 0.0
+      }
+     ],
+     "peak": 0.9,
+     "rms_dbfs": -3.925,
+     "onset_sample": 24000,
+     "onset_expected": 24000.0,
+     "last_loud_sample": 120000
+    }
+   ],
+   "sample_rate": 48000,
+   "bits": 24,
+   "format_id": "lpcm",
+   "format_flags": 12,
+   "frames": 144000,
+   "first_sample_seconds": 0,
+   "track_start_seconds": 0,
+   "track_duration_seconds": 3,
+   "asset_duration_seconds": 3
+  },
+  {
+   "name": "loud-48000-1ch.wav",
+   "channels": [
+    {
+     "tones": [
+      {
+       "hz": 440,
+       "amp": 1.12616,
+       "gain": 1.2513,
+       "delay_samples": 0.0
+      }
+     ],
+     "peak": 1.0,
+     "rms_dbfs": -1.938,
+     "onset_sample": 24000,
+     "onset_expected": 24000.0,
+     "last_loud_sample": 120000
+    }
+   ],
+   "sample_rate": 48000,
+   "bits": 24,
+   "format_id": "lpcm",
+   "format_flags": 12,
+   "frames": 144000,
+   "first_sample_seconds": 0,
+   "track_start_seconds": 0,
+   "track_duration_seconds": 3,
+   "asset_duration_seconds": 3
+  },
+  {
+   "name": "over-48000-2ch.wav",
+   "channels": [
+    {
+     "tones": [
+      {
+       "hz": 440,
+       "amp": 1.20397,
+       "gain": 1.3377,
+       "delay_samples": 0.0
+      }
+     ],
+     "peak": 1.0,
+     "rms_dbfs": -1.218,
+     "onset_sample": 24000,
+     "onset_expected": 24000.0,
+     "last_loud_sample": 120000
+    },
+    {
+     "tones": [
+      {
+       "hz": 440,
+       "amp": 1.20397,
+       "gain": 1.3377,
+       "delay_samples": 0.0
+      }
+     ],
+     "peak": 1.0,
+     "rms_dbfs": -1.218,
+     "onset_sample": 24000,
+     "onset_expected": 24000.0,
+     "last_loud_sample": 120000
+    }
+   ],
+   "sample_rate": 48000,
+   "bits": 24,
+   "format_id": "lpcm",
+   "format_flags": 12,
+   "frames": 144000,
+   "first_sample_seconds": 0,
+   "track_start_seconds": 0,
+   "track_duration_seconds": 3,
+   "asset_duration_seconds": 3
+  },
+  {
+   "name": "over-48000-1ch.wav",
+   "channels": [
+    {
+     "tones": [
+      {
+       "hz": 440,
+       "amp": 1.23952,
+       "gain": 1.3772,
+       "delay_samples": 0.0
+      }
+     ],
+     "peak": 1.0,
+     "rms_dbfs": -0.808,
+     "onset_sample": 24000,
+     "onset_expected": 24000.0,
+     "last_loud_sample": 120000
+    }
+   ],
+   "sample_rate": 48000,
+   "bits": 24,
+   "format_id": "lpcm",
+   "format_flags": 12,
+   "frames": 144000,
+   "first_sample_seconds": 0,
+   "track_start_seconds": 0,
+   "track_duration_seconds": 3,
+   "asset_duration_seconds": 3
+  },
+  {
+   "name": "over-48000-2ch.m4a",
+   "channels": [
+    {
+     "tones": [
+      {
+       "hz": 440,
+       "amp": 1.79574,
+       "gain": 1.9953,
+       "delay_samples": 0.0
+      }
+     ],
+     "peak": 1.80038,
+     "rms_dbfs": 2.075,
+     "onset_sample": 24000,
+     "onset_expected": 24000.0,
+     "last_loud_sample": 120000
+    },
+    {
+     "tones": [
+      {
+       "hz": 440,
+       "amp": 1.79574,
+       "gain": 1.9953,
+       "delay_samples": 0.0
+      }
+     ],
+     "peak": 1.80038,
+     "rms_dbfs": 2.075,
+     "onset_sample": 24000,
+     "onset_expected": 24000.0,
+     "last_loud_sample": 120000
+    }
+   ],
+   "sample_rate": 48000,
+   "bits": 0,
+   "format_id": "aac ",
+   "format_flags": 0,
+   "frames": 144000,
+   "first_sample_seconds": 0,
+   "track_start_seconds": 0,
+   "track_duration_seconds": 3,
+   "asset_duration_seconds": 3
+  },
+  {
+   "name": "short-48000-2ch.wav",
+   "channels": [
+    {
+     "tones": [
+      {
+       "hz": 440,
+       "amp": 0.5,
+       "gain": 1.0,
+       "delay_samples": 0.0
+      }
+     ],
+     "peak": 0.5,
+     "rms_dbfs": -9.031,
+     "onset_sample": 24000,
+     "onset_expected": 24000.0,
+     "last_loud_sample": 72480
+    },
+    {
+     "tones": [
+      {
+       "hz": 880,
+       "amp": 0.25,
+       "gain": 1.0,
+       "delay_samples": 0.0
+      }
+     ],
+     "peak": 0.25,
+     "rms_dbfs": -15.052,
+     "onset_sample": 24000,
+     "onset_expected": 24000.0,
+     "last_loud_sample": 72473
+    }
+   ],
+   "sample_rate": 48000,
+   "bits": 24,
+   "format_id": "lpcm",
+   "format_flags": 12,
+   "frames": 144000,
+   "first_sample_seconds": 0,
+   "track_start_seconds": 0,
+   "track_duration_seconds": 3,
+   "asset_duration_seconds": 3
+  },
+  {
+   "name": "stereo-48000-2ch-pcm.mov",
+   "channels": [
+    {
+     "tones": [
+      {
+       "hz": 440,
+       "amp": 0.5,
+       "gain": 1.0,
+       "delay_samples": 0.0
+      }
+     ],
+     "peak": 0.5,
+     "rms_dbfs": -9.031,
+     "onset_sample": 24000,
+     "onset_expected": 24000.0,
+     "last_loud_sample": 120000
+    },
+    {
+     "tones": [
+      {
+       "hz": 880,
+       "amp": 0.25,
+       "gain": 1.0,
+       "delay_samples": 0.0
+      }
+     ],
+     "peak": 0.25,
+     "rms_dbfs": -15.052,
+     "onset_sample": 24000,
+     "onset_expected": 24000.0,
+     "last_loud_sample": 120000
+    }
+   ],
+   "sample_rate": 48000,
+   "bits": 24,
+   "format_id": "lpcm",
+   "format_flags": 12,
+   "frames": 144000,
+   "first_sample_seconds": 0,
+   "track_start_seconds": 0,
+   "track_duration_seconds": 3,
+   "asset_duration_seconds": 3
+  },
+  {
+   "name": "stereo-44100-2ch-pcm.mov",
+   "channels": [
+    {
+     "tones": [
+      {
+       "hz": 440,
+       "amp": 0.5,
+       "gain": 1.0,
+       "delay_samples": -0.919
+      }
+     ],
+     "peak": 0.5369,
+     "rms_dbfs": -9.031,
+     "onset_sample": 22049,
+     "onset_expected": 22050.0,
+     "last_loud_sample": 110249
+    },
+    {
+     "tones": [
+      {
+       "hz": 880,
+       "amp": 0.25,
+       "gain": 1.0,
+       "delay_samples": -0.919
+      }
+     ],
+     "peak": 0.2672,
+     "rms_dbfs": -15.052,
+     "onset_sample": 22049,
+     "onset_expected": 22050.0,
+     "last_loud_sample": 110249
+    }
+   ],
+   "sample_rate": 44100,
+   "bits": 24,
+   "format_id": "lpcm",
+   "format_flags": 12,
+   "frames": 132284,
+   "first_sample_seconds": 0,
+   "track_start_seconds": 0,
+   "track_duration_seconds": 2.9996388888888887,
+   "asset_duration_seconds": 3
+  },
+  {
+   "name": "stereo-96000-2ch-pcm.mov",
+   "channels": [
+    {
+     "tones": [
+      {
+       "hz": 440,
+       "amp": 0.5,
+       "gain": 1.0,
+       "delay_samples": 0.0
+      }
+     ],
+     "peak": 0.56277,
+     "rms_dbfs": -9.031,
+     "onset_sample": 48000,
+     "onset_expected": 48000.0,
+     "last_loud_sample": 239999
+    },
+    {
+     "tones": [
+      {
+       "hz": 880,
+       "amp": 0.25,
+       "gain": 1.0,
+       "delay_samples": 0.0
+      }
+     ],
+     "peak": 0.28103,
+     "rms_dbfs": -15.051,
+     "onset_sample": 48000,
+     "onset_expected": 48000.0,
+     "last_loud_sample": 239999
+    }
+   ],
+   "sample_rate": 96000,
+   "bits": 24,
+   "format_id": "lpcm",
+   "format_flags": 12,
+   "frames": 287968,
+   "first_sample_seconds": 0,
+   "track_start_seconds": 0,
+   "track_duration_seconds": 2.9996666666666667,
+   "asset_duration_seconds": 3
+  },
+  {
+   "name": "stereo-48000-1ch-pcm.mov",
+   "channels": [
+    {
+     "tones": [
+      {
+       "hz": 440,
+       "amp": 0.35355,
+       "gain": 0.7071,
+       "delay_samples": 0.0
+      },
+      {
+       "hz": 880,
+       "amp": 0.17678,
+       "gain": 0.7071,
+       "delay_samples": 0.0
+      }
+     ],
+     "peak": 0.53033,
+     "rms_dbfs": -11.072,
+     "onset_sample": 24000,
+     "onset_expected": 24000.0,
+     "last_loud_sample": 120000
+    }
+   ],
+   "sample_rate": 48000,
+   "bits": 24,
+   "format_id": "lpcm",
+   "format_flags": 12,
+   "frames": 144000,
+   "first_sample_seconds": 0,
+   "track_start_seconds": 0,
+   "track_duration_seconds": 3,
+   "asset_duration_seconds": 3
+  },
+  {
+   "name": "stereo-44100-1ch-pcm.mov",
+   "channels": [
+    {
+     "tones": [
+      {
+       "hz": 440,
+       "amp": 0.35356,
+       "gain": 0.7071,
+       "delay_samples": -0.919
+      },
+      {
+       "hz": 880,
+       "amp": 0.17678,
+       "gain": 0.7071,
+       "delay_samples": -0.919
+      }
+     ],
+     "peak": 0.56858,
+     "rms_dbfs": -11.072,
+     "onset_sample": 22049,
+     "onset_expected": 22050.0,
+     "last_loud_sample": 110249
+    }
+   ],
+   "sample_rate": 44100,
+   "bits": 24,
+   "format_id": "lpcm",
+   "format_flags": 12,
+   "frames": 132284,
+   "first_sample_seconds": 0,
+   "track_start_seconds": 0,
+   "track_duration_seconds": 2.9996388888888887,
+   "asset_duration_seconds": 3
+  },
+  {
+   "name": "stereo-48000-2ch-pcm-range.mov",
+   "channels": [
+    {
+     "tones": [
+      {
+       "hz": 440,
+       "amp": 0.5,
+       "gain": 1.0,
+       "delay_samples": 0.0
+      }
+     ],
+     "peak": 0.5,
+     "rms_dbfs": -9.031,
+     "onset_sample": 8000,
+     "onset_expected": 8000.0,
+     "last_loud_sample": 63982
+    },
+    {
+     "tones": [
+      {
+       "hz": 880,
+       "amp": 0.25,
+       "gain": 1.0,
+       "delay_samples": 0.0
+      }
+     ],
+     "peak": 0.25,
+     "rms_dbfs": -15.052,
+     "onset_sample": 8000,
+     "onset_expected": 8000.0,
+     "last_loud_sample": 64000
+    }
+   ],
+   "sample_rate": 48000,
+   "bits": 24,
+   "format_id": "lpcm",
+   "format_flags": 12,
+   "frames": 64000,
+   "first_sample_seconds": 0,
+   "track_start_seconds": 0,
+   "track_duration_seconds": 1.3333333333333333,
+   "asset_duration_seconds": 1.3333333333333333
+  },
+  {
+   "name": "stereo-48000-2ch-aac.mov",
+   "channels": [
+    {
+     "tones": [
+      {
+       "hz": 440,
+       "amp": 0.50001,
+       "gain": 1.0,
+       "delay_samples": -0.0
+      }
+     ],
+     "peak": 0.50136,
+     "rms_dbfs": -9.031,
+     "onset_sample": 24000,
+     "onset_expected": 24000.0,
+     "last_loud_sample": 120000
+    },
+    {
+     "tones": [
+      {
+       "hz": 880,
+       "amp": 0.25,
+       "gain": 1.0,
+       "delay_samples": -0.0
+      }
+     ],
+     "peak": 0.25174,
+     "rms_dbfs": -15.051,
+     "onset_sample": 24000,
+     "onset_expected": 24000.0,
+     "last_loud_sample": 120000
+    }
+   ],
+   "sample_rate": 48000,
+   "bits": 0,
+   "format_id": "aac ",
+   "format_flags": 0,
+   "frames": 144000,
+   "first_sample_seconds": 0,
+   "track_start_seconds": 0,
+   "track_duration_seconds": 3,
+   "asset_duration_seconds": 3
+  },
+  {
+   "name": "stereo-48000-2ch-aac.mp4",
+   "channels": [
+    {
+     "tones": [
+      {
+       "hz": 440,
+       "amp": 0.50001,
+       "gain": 1.0,
+       "delay_samples": -0.0
+      }
+     ],
+     "peak": 0.50136,
+     "rms_dbfs": -9.031,
+     "onset_sample": 24000,
+     "onset_expected": 24000.0,
+     "last_loud_sample": 120000
+    },
+    {
+     "tones": [
+      {
+       "hz": 880,
+       "amp": 0.25,
+       "gain": 1.0,
+       "delay_samples": -0.0
+      }
+     ],
+     "peak": 0.25174,
+     "rms_dbfs": -15.051,
+     "onset_sample": 24000,
+     "onset_expected": 24000.0,
+     "last_loud_sample": 120000
+    }
+   ],
+   "sample_rate": 48000,
+   "bits": 0,
+   "format_id": "aac ",
+   "format_flags": 0,
+   "frames": 144000,
+   "first_sample_seconds": 0,
+   "track_start_seconds": 0,
+   "track_duration_seconds": 3,
+   "asset_duration_seconds": 3
+  },
+  {
+   "name": "stereo-44100-2ch-aac.mp4",
+   "channels": [
+    {
+     "tones": [
+      {
+       "hz": 440,
+       "amp": 0.49999,
+       "gain": 1.0,
+       "delay_samples": -0.919
+      }
+     ],
+     "peak": 0.53736,
+     "rms_dbfs": -9.031,
+     "onset_sample": 22049,
+     "onset_expected": 22050.0,
+     "last_loud_sample": 110249
+    },
+    {
+     "tones": [
+      {
+       "hz": 880,
+       "amp": 0.24999,
+       "gain": 1.0,
+       "delay_samples": -0.919
+      }
+     ],
+     "peak": 0.2673,
+     "rms_dbfs": -15.052,
+     "onset_sample": 22049,
+     "onset_expected": 22050.0,
+     "last_loud_sample": 110249
+    }
+   ],
+   "sample_rate": 44100,
+   "bits": 0,
+   "format_id": "aac ",
+   "format_flags": 0,
+   "frames": 132285,
+   "first_sample_seconds": 0,
+   "track_start_seconds": 0,
+   "track_duration_seconds": 2.9996388888888887,
+   "asset_duration_seconds": 3
+  },
+  {
+   "name": "stereo-48000-1ch-aac.mp4",
+   "channels": [
+    {
+     "tones": [
+      {
+       "hz": 440,
+       "amp": 0.35356,
+       "gain": 0.7071,
+       "delay_samples": -0.0
+      },
+      {
+       "hz": 880,
+       "amp": 0.17678,
+       "gain": 0.7071,
+       "delay_samples": -0.0
+      }
+     ],
+     "peak": 0.53296,
+     "rms_dbfs": -11.072,
+     "onset_sample": 24000,
+     "onset_expected": 24000.0,
+     "last_loud_sample": 120000
+    }
+   ],
+   "sample_rate": 48000,
+   "bits": 0,
+   "format_id": "aac ",
+   "format_flags": 0,
+   "frames": 144000,
+   "first_sample_seconds": 0,
+   "track_start_seconds": 0,
+   "track_duration_seconds": 3,
+   "asset_duration_seconds": 3
+  },
+  {
+   "name": "stereo-44100-1ch-aac.mp4",
+   "channels": [
+    {
+     "tones": [
+      {
+       "hz": 440,
+       "amp": 0.35364,
+       "gain": 0.7073,
+       "delay_samples": -0.912
+      },
+      {
+       "hz": 880,
+       "amp": 0.17674,
+       "gain": 0.7069,
+       "delay_samples": -0.921
+      }
+     ],
+     "peak": 0.56941,
+     "rms_dbfs": -11.071,
+     "onset_sample": 22049,
+     "onset_expected": 22050.0,
+     "last_loud_sample": 110249
+    }
+   ],
+   "sample_rate": 44100,
+   "bits": 0,
+   "format_id": "aac ",
+   "format_flags": 0,
+   "frames": 132285,
+   "first_sample_seconds": 0,
+   "track_start_seconds": 0,
+   "track_duration_seconds": 2.9996388888888887,
+   "asset_duration_seconds": 3
+  },
+  {
+   "name": "stereo-48000-2ch-aac-range.mp4",
+   "channels": [
+    {
+     "tones": [
+      {
+       "hz": 440,
+       "amp": 0.5,
+       "gain": 1.0,
+       "delay_samples": -0.0
+      }
+     ],
+     "peak": 0.50066,
+     "rms_dbfs": -9.031,
+     "onset_sample": 8000,
+     "onset_expected": 8000.0,
+     "last_loud_sample": 63982
+    },
+    {
+     "tones": [
+      {
+       "hz": 880,
+       "amp": 0.25,
+       "gain": 1.0,
+       "delay_samples": 0.0
+      }
+     ],
+     "peak": 0.25146,
+     "rms_dbfs": -15.052,
+     "onset_sample": 8000,
+     "onset_expected": 8000.0,
+     "last_loud_sample": 64000
+    }
+   ],
+   "sample_rate": 48000,
+   "bits": 0,
+   "format_id": "aac ",
+   "format_flags": 0,
+   "frames": 64000,
+   "first_sample_seconds": 0,
+   "track_start_seconds": 0,
+   "track_duration_seconds": 1.3333333333333333,
+   "asset_duration_seconds": 1.3333333333333333
+  },
+  {
+   "name": "over-48000-2ch-pcm.mov",
+   "channels": [
+    {
+     "tones": [
+      {
+       "hz": 440,
+       "amp": 1.20397,
+       "gain": 1.3377,
+       "delay_samples": 0.0
+      }
+     ],
+     "peak": 1.0,
+     "rms_dbfs": -1.218,
+     "onset_sample": 24000,
+     "onset_expected": 24000.0,
+     "last_loud_sample": 120000
+    },
+    {
+     "tones": [
+      {
+       "hz": 440,
+       "amp": 1.20397,
+       "gain": 1.3377,
+       "delay_samples": 0.0
+      }
+     ],
+     "peak": 1.0,
+     "rms_dbfs": -1.218,
+     "onset_sample": 24000,
+     "onset_expected": 24000.0,
+     "last_loud_sample": 120000
+    }
+   ],
+   "sample_rate": 48000,
+   "bits": 24,
+   "format_id": "lpcm",
+   "format_flags": 12,
+   "frames": 144000,
+   "first_sample_seconds": 0,
+   "track_start_seconds": 0,
+   "track_duration_seconds": 3,
+   "asset_duration_seconds": 3
+  },
+  {
+   "name": "short-48000-2ch-pcm.mov",
+   "channels": [
+    {
+     "tones": [
+      {
+       "hz": 440,
+       "amp": 0.5,
+       "gain": 1.0,
+       "delay_samples": 0.0
+      }
+     ],
+     "peak": 0.5,
+     "rms_dbfs": -9.031,
+     "onset_sample": 24000,
+     "onset_expected": 24000.0,
+     "last_loud_sample": 72480
+    },
+    {
+     "tones": [
+      {
+       "hz": 880,
+       "amp": 0.25,
+       "gain": 1.0,
+       "delay_samples": 0.0
+      }
+     ],
+     "peak": 0.25,
+     "rms_dbfs": -15.052,
+     "onset_sample": 24000,
+     "onset_expected": 24000.0,
+     "last_loud_sample": 72473
+    }
+   ],
+   "sample_rate": 48000,
+   "bits": 24,
+   "format_id": "lpcm",
+   "format_flags": 12,
+   "frames": 72480,
+   "first_sample_seconds": 0,
+   "track_start_seconds": 0,
+   "track_duration_seconds": 1.51,
+   "asset_duration_seconds": 3
+  },
+  {
+   "name": "short-48000-2ch-aac.mp4",
+   "channels": [
+    {
+     "tones": [
+      {
+       "hz": 440,
+       "amp": 0.50001,
+       "gain": 1.0,
+       "delay_samples": -0.0
+      }
+     ],
+     "peak": 0.50136,
+     "rms_dbfs": -9.031,
+     "onset_sample": 24000,
+     "onset_expected": 24000.0,
+     "last_loud_sample": 72480
+    },
+    {
+     "tones": [
+      {
+       "hz": 880,
+       "amp": 0.25,
+       "gain": 1.0,
+       "delay_samples": -0.0
+      }
+     ],
+     "peak": 0.25174,
+     "rms_dbfs": -15.051,
+     "onset_sample": 24000,
+     "onset_expected": 24000.0,
+     "last_loud_sample": 72473
+    }
+   ],
+   "sample_rate": 48000,
+   "bits": 0,
+   "format_id": "aac ",
+   "format_flags": 0,
+   "frames": 72480,
+   "first_sample_seconds": 0,
+   "track_start_seconds": 0,
+   "track_duration_seconds": 1.51,
+   "asset_duration_seconds": 3
+  }
+ ]
+}

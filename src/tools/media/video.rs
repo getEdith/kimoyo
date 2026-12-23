@@ -1556,12 +1556,66 @@ fn copy_mp4_audio(
     )))
 }
 
+pub(super) enum SoundEntry {
+    Sowt { channels: u16 },
+    Lpcm24 { channels: u32 },
+}
+
+impl SoundEntry {
+    fn node(&self, rate: u32) -> Node {
+        let mut entry = Vec::new();
+        entry.extend_from_slice(&[0; 6]);
+        entry.extend_from_slice(&1u16.to_be_bytes());
+        match self {
+            Self::Sowt { channels } => {
+                entry.extend_from_slice(&[0; 8]);
+                entry.extend_from_slice(&channels.to_be_bytes());
+                entry.extend_from_slice(&16u16.to_be_bytes());
+                entry.extend_from_slice(&[0; 4]);
+                entry.extend_from_slice(&(rate << 16).to_be_bytes());
+                Node::leaf(*b"sowt", entry)
+            }
+            Self::Lpcm24 { channels } => {
+                entry.extend_from_slice(&2u16.to_be_bytes());
+                entry.extend_from_slice(&[0; 6]);
+                entry.extend_from_slice(&3u16.to_be_bytes());
+                entry.extend_from_slice(&16u16.to_be_bytes());
+                entry.extend_from_slice(&(-2i16).to_be_bytes());
+                entry.extend_from_slice(&[0; 2]);
+                entry.extend_from_slice(&0x0001_0000u32.to_be_bytes());
+                entry.extend_from_slice(&72u32.to_be_bytes());
+                entry.extend_from_slice(&f64::from(rate).to_be_bytes());
+                for value in [*channels, 0x7F00_0000, 24, 0xC, channels * 3, 1] {
+                    entry.extend_from_slice(&value.to_be_bytes());
+                }
+                Node::leaf(*b"lpcm", entry)
+            }
+        }
+    }
+}
+
 pub(super) fn pcm_trak(
     id: u32,
     rate: u32,
     channels: u16,
     frames: u64,
     movie_timescale: u32,
+) -> Node {
+    sound_trak(
+        id,
+        rate,
+        frames,
+        movie_timescale,
+        &SoundEntry::Sowt { channels },
+    )
+}
+
+pub(super) fn sound_trak(
+    id: u32,
+    rate: u32,
+    frames: u64,
+    movie_timescale: u32,
+    entry: &SoundEntry,
 ) -> Node {
     let now = mp4::now_1904() as u32;
     let duration = mp4::scale(frames, rate, movie_timescale) as u32;
@@ -1610,19 +1664,11 @@ pub(super) fn pcm_trak(
     dref.extend_from_slice(&12u32.to_be_bytes());
     dref.extend_from_slice(b"url ");
     dref.extend_from_slice(&[0, 0, 0, 1]);
-    let mut entry = Vec::new();
-    entry.extend_from_slice(&[0; 6]);
-    entry.extend_from_slice(&1u16.to_be_bytes());
-    entry.extend_from_slice(&[0; 8]);
-    entry.extend_from_slice(&channels.to_be_bytes());
-    entry.extend_from_slice(&16u16.to_be_bytes());
-    entry.extend_from_slice(&[0; 4]);
-    entry.extend_from_slice(&(rate << 16).to_be_bytes());
-    let mut sowt = Vec::new();
-    Node::leaf(*b"sowt", entry).encode(&mut sowt);
+    let mut sample_entry = Vec::new();
+    entry.node(rate).encode(&mut sample_entry);
     let mut stsd = vec![0, 0, 0, 0];
     stsd.extend_from_slice(&1u32.to_be_bytes());
-    stsd.extend_from_slice(&sowt);
+    stsd.extend_from_slice(&sample_entry);
     Node::parent(
         *b"trak",
         vec![
