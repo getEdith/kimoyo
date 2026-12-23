@@ -11,6 +11,7 @@ mod captions;
 mod common;
 mod compose;
 mod convert;
+mod edit;
 mod filters;
 mod formats;
 mod geometry;
@@ -56,5 +57,6 @@ pub fn tools() -> Vec<Tool> {
     tools.extend(animate::tools());
     tools.extend(keying::tools());
     tools.extend(vector::tools());
+    tools.extend(edit::tools());
     tools
 }
