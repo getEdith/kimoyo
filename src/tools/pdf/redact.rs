@@ -1605,15 +1605,13 @@ mod tests {
         )
         .unwrap();
         let before = open_pdf_bytes(std::fs::read(&input).unwrap(), None, "in").unwrap();
-        let rules = vec![
-            Rule::literal(
-                "Agent Smith".to_owned(),
-                "Agent Smith".to_owned(),
-                false,
-                false,
-            )
-            .unwrap(),
-        ];
+        let rules = [Rule::literal(
+            "Agent Smith".to_owned(),
+            "Agent Smith".to_owned(),
+            false,
+            false,
+        )
+        .unwrap()];
         let terms: Vec<Term<'_>> = rules.iter().map(Rule::term).collect();
         let hole = Rect::new(300.0, 300.0, 400.0, 340.0);
         let problems = |text: &str, at: (f64, f64)| {
