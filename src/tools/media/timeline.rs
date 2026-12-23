@@ -45,6 +45,7 @@ use crate::{aliases, examples, params};
 const SIDE_MIN: u32 = 16;
 const SIDE_MAX: u32 = 8192;
 pub(super) const RATE: u32 = 48_000;
+const ON_FRAME: f64 = 1e-6;
 const FRAMES_MAX: u64 = 24 * 3600 * 240;
 const SPEED_MIN: f64 = 0.0625;
 const SPEED_MAX: f64 = 16.0;
@@ -191,8 +192,8 @@ pub(super) struct Rect {
 #[serde(deny_unknown_fields)]
 struct ClipSpec {
     source: String,
-    start: u64,
-    end: u64,
+    start: f64,
+    end: f64,
     #[serde(default, rename = "in")]
     from: f64,
     #[serde(default = "one")]
@@ -225,7 +226,7 @@ struct ClipSpec {
 #[serde(deny_unknown_fields)]
 struct AudioSpec {
     source: String,
-    start: u64,
+    start: f64,
     #[serde(default, rename = "in")]
     from: f64,
     #[serde(default)]
@@ -238,6 +239,17 @@ struct AudioSpec {
     fade_out: f64,
     #[serde(default = "one")]
     speed: f64,
+    #[serde(default)]
+    volume: Vec<VolumePoint>,
+    #[serde(default, rename = "loop")]
+    looped: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct VolumePoint {
+    pub time: f64,
+    pub level: f64,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -246,6 +258,7 @@ pub(super) struct Layer {
     pub start: u64,
     pub end: u64,
     pub from: f64,
+    pub clock: f64,
     pub speed: f64,
     pub fit: Scaling,
     pub rect: Rect,
@@ -266,6 +279,8 @@ pub(super) struct Sound {
     pub fade_out: f64,
     pub speed: f64,
     pub implicit: bool,
+    pub volume: Vec<VolumePoint>,
+    pub looped: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -400,6 +415,8 @@ impl Plan {
                     clip.source
                 )));
             }
+            let from_frame = moment(clip.start, self.version, &format!("{owner}: `start`"))?;
+            let to_frame = moment(clip.end, self.version, &format!("{owner}: `end`"))?;
             if clip.end <= clip.start {
                 return Err(invalid(format!("{owner}: `end` must be after `start`")));
             }
@@ -420,7 +437,7 @@ impl Plan {
             if clip
                 .fade_in
                 .checked_add(clip.fade_out)
-                .is_none_or(|fades| fades > clip.end - clip.start)
+                .is_none_or(|fades| fades > to_frame - from_frame)
             {
                 return Err(invalid(format!(
                     "{owner}: `fade_in` and `fade_out` together must fit inside the clip"
@@ -453,22 +470,26 @@ impl Plan {
                 }
                 sounds.push(Sound {
                     source,
-                    start: clip.start as f64 * frame_seconds,
+                    start: clip.start * frame_seconds,
                     from,
-                    duration: Some((clip.end - clip.start) as f64 * frame_seconds),
+                    duration: Some((clip.end - clip.start) * frame_seconds),
                     gain,
                     fade_in: clip.fade_in as f64 * frame_seconds,
                     fade_out: clip.fade_out as f64 * frame_seconds,
                     speed,
                     implicit: true,
+                    volume: Vec::new(),
+                    looped: false,
                 });
             }
             let effects = clip_effects_of(&clip, self.version, &owner)?;
+            let late = (from_frame as f64 - clip.start).max(0.0) * frame_seconds;
             layers.push(Layer {
                 source,
-                start: clip.start,
-                end: clip.end,
-                from,
+                start: from_frame,
+                end: to_frame,
+                from: late.mul_add(speed, from),
+                clock: from + late,
                 speed,
                 fit: clip.fit,
                 rect,
@@ -519,11 +540,17 @@ impl Plan {
                     "{owner}: `in`, `fade_in` and `fade_out` must not be negative"
                 )));
             }
-            if sound.start >= length {
+            moment(sound.start, self.version, &format!("{owner}: `start`"))?;
+            if sound.start >= length as f64 {
                 return Err(invalid(format!(
                     "{owner}: `start` must be before the timeline's last frame {length}"
                 )));
             }
+            if self.version == 1 && (sound.looped || !sound.volume.is_empty()) {
+                let key = if sound.looped { "loop" } else { "volume" };
+                return Err(invalid(format!("{owner}: `{key}` needs `plan.version` 2")));
+            }
+            check_volume(&sound.volume, &owner)?;
             let duration = match sound.duration {
                 Some(duration) => {
                     let duration = finite(duration, &format!("{owner}: `duration`"))?;
@@ -541,7 +568,7 @@ impl Plan {
             };
             sounds.push(Sound {
                 source,
-                start: sound.start as f64 * frame_seconds,
+                start: sound.start * frame_seconds,
                 from,
                 duration,
                 gain: decibels(sound.gain_db, &format!("{owner}: `gain_db`"))?,
@@ -549,6 +576,8 @@ impl Plan {
                 fade_out,
                 speed,
                 implicit: false,
+                volume: sound.volume,
+                looped: sound.looped,
             });
         }
         let videos = video_sources(&self.sources);
@@ -596,6 +625,40 @@ impl Plan {
             annotations: self.annotations,
         })
     }
+}
+
+fn moment(frames: f64, version: u32, field: &str) -> Result<u64> {
+    let frames = finite(frames, field)?;
+    if !(0.0..=FRAMES_MAX as f64).contains(&frames) {
+        return Err(invalid(format!(
+            "{field} must be from 0 to {FRAMES_MAX} frames"
+        )));
+    }
+    if version == 1 && frames.fract() != 0.0 {
+        return Err(invalid(format!(
+            "{field} between two frames needs `plan.version` 2"
+        )));
+    }
+    Ok((frames - ON_FRAME).ceil().max(0.0) as u64)
+}
+
+fn check_volume(points: &[VolumePoint], owner: &str) -> Result<()> {
+    for (index, point) in points.iter().enumerate() {
+        let field = format!("{owner}: `volume` point {index}");
+        let time = finite(point.time, &field)?;
+        let level = finite(point.level, &field)?;
+        if time < 0.0 || !(0.0..=1.0).contains(&level) {
+            return Err(invalid(format!(
+                "{field}: `time` must not be negative and `level` must be from 0 to 1"
+            )));
+        }
+    }
+    if !points.is_sorted_by(|a, b| a.time <= b.time) {
+        return Err(invalid(format!(
+            "{owner}: `volume` points must be in time order"
+        )));
+    }
+    Ok(())
 }
 
 fn clip_effects_of(clip: &ClipSpec, version: u32, owner: &str) -> Result<Option<Effects>> {
@@ -658,7 +721,7 @@ impl Layer {
     }
 
     pub(super) fn effect_time(&self, frame: u64, (num, den): (u32, u32)) -> f64 {
-        self.from + (frame - self.start) as f64 * f64::from(den) / f64::from(num)
+        self.clock + (frame - self.start) as f64 * f64::from(den) / f64::from(num)
     }
 
     pub(super) fn alpha(&self, frame: u64) -> f32 {

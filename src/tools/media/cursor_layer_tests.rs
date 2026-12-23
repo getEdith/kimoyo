@@ -520,6 +520,7 @@ fn zoom_lens() -> Arc<Lens> {
         start: 0,
         end: 90,
         from: 0.0,
+        clock: 0.0,
         speed: 1.0,
         fit: Scaling::Fit,
         rect: Rect {
