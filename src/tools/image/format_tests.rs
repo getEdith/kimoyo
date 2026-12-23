@@ -287,6 +287,73 @@ fn psd_rle_with_alpha_decodes() {
     assert_eq!(image.get_pixel(4, 0).0[3], 0);
 }
 
+fn translucent_psd(pixels: &[[u8; 4]], writer: Option<&str>, layer: &[u8]) -> Vec<u8> {
+    let mut bytes = b"8BPS\0\x01\0\0\0\0\0\0\0\x04".to_vec();
+    bytes.extend_from_slice(&1u32.to_be_bytes());
+    bytes.extend_from_slice(&(pixels.len() as u32).to_be_bytes());
+    bytes.extend_from_slice(&[0, 8, 0, 3, 0, 0, 0, 0]);
+    let resources = writer.map_or_else(Vec::new, |name| {
+        let mut version = vec![0, 0, 0, 1, 1];
+        version.extend_from_slice(&(name.len() as u32).to_be_bytes());
+        version.extend(name.encode_utf16().flat_map(u16::to_be_bytes));
+        let mut block = b"8BIM\x03\xed\x02ab\0\0\0\0\x01z\0".to_vec();
+        block.extend_from_slice(b"8BIM\x04\x21\0\0");
+        block.extend_from_slice(&(version.len() as u32).to_be_bytes());
+        block.extend(version);
+        block
+    });
+    for section in [resources.as_slice(), layer] {
+        bytes.extend_from_slice(&(section.len() as u32).to_be_bytes());
+        bytes.extend_from_slice(section);
+    }
+    bytes.extend_from_slice(&[0, 0]);
+    for channel in 0..4 {
+        bytes.extend(pixels.iter().map(|pixel| pixel[channel]));
+    }
+    bytes
+}
+
+fn on_white(pixels: [[u8; 4]; 3]) -> [[u8; 4]; 3] {
+    pixels.map(|[red, green, blue, alpha]| {
+        let blend = |value: u8| {
+            let (value, alpha) = (u32::from(value), u32::from(alpha));
+            ((value * alpha + 255 * (255 - alpha) + 127) / 255) as u8
+        };
+        [blend(red), blend(green), blend(blue), alpha]
+    })
+}
+
+fn check_psd(bytes: &[u8], expected: [[u8; 4]; 3]) {
+    let image = super::psd::decode(bytes).unwrap().to_rgba8();
+    for (pixel, wanted) in image.pixels().zip(expected) {
+        for (value, wanted) in pixel.0.into_iter().zip(wanted) {
+            assert!(value.abs_diff(wanted) <= 2, "{pixel:?} is not {wanted:?}");
+        }
+    }
+}
+
+#[test]
+fn translucent_psd_colors_survive_with_and_without_a_white_matte() {
+    let dark = [[100, 80, 160, 80], [200, 40, 20, 255], [100, 80, 160, 200]];
+    check_psd(&translucent_psd(&dark, None, &[]), dark);
+    check_psd(&translucent_psd(&on_white(dark), None, &[]), dark);
+}
+
+#[test]
+fn light_psd_colors_follow_what_the_file_says_about_its_matte() {
+    let light = [
+        [230, 240, 235, 200],
+        [220, 230, 240, 255],
+        [225, 235, 245, 180],
+    ];
+    let photoshop = Some("Adobe Photoshop");
+    check_psd(&translucent_psd(&on_white(light), photoshop, &[]), light);
+    check_psd(
+        &translucent_psd(&light, None, &light.map(|pixel| pixel[0])),
+        light,
+    );
+}
+
 #[test]
 fn openexr_is_converted_from_linear_light() {
     let dir = tempfile::tempdir().unwrap();

@@ -9,9 +9,11 @@ use heck::{
 use rand::seq::SliceRandom as _;
 use regex::{Regex, RegexBuilder};
 use serde_json::{Value, json};
+use similar::ChangeTag;
 use unicode_normalization::UnicodeNormalization as _;
 use unicode_segmentation::UnicodeSegmentation as _;
 
+use super::text_compare::{Comparison, Method};
 use crate::output::Output;
 use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, flag, int, short, text};
@@ -986,40 +988,27 @@ fn text_diff(args: &Args) -> Result<Output> {
     let before = args.str("before")?;
     let after = args.str("after")?;
     let by = args.str("by")?;
-    let algorithm = similar::TextDiff::configure()
-        .algorithm(similar::Algorithm::Patience)
-        .clone();
-    let diff = match by {
-        "words" => algorithm.diff_words(before, after),
-        "chars" => algorithm.diff_chars(before, after),
-        _ => algorithm.diff_lines(before, after),
+    let compare = match by {
+        "words" => Comparison::words,
+        "chars" => Comparison::chars,
+        _ => Comparison::lines,
     };
+    let diff = compare(before, after, Method::Patience);
     let ratio = f64::from(diff.ratio());
-    let mut added = 0;
-    let mut removed = 0;
-    for change in diff.iter_all_changes() {
-        match change.tag() {
-            similar::ChangeTag::Insert => added += 1,
-            similar::ChangeTag::Delete => removed += 1,
-            similar::ChangeTag::Equal => {}
-        }
-    }
+    let (added, removed) = diff.added_and_removed();
     let text = if by == "lines" {
-        diff.unified_diff()
-            .context_radius(args.usize("context")?)
-            .header("before", "after")
-            .to_string()
+        diff.unified(args.usize("context")?, "before", "after")
     } else {
         let mut out = String::new();
-        for change in diff.iter_all_changes() {
-            match change.tag() {
-                similar::ChangeTag::Insert => {
-                    let _ = write!(out, "{{+{}+}}", change.value());
+        for (tag, value) in diff.changes() {
+            match tag {
+                ChangeTag::Insert => {
+                    let _ = write!(out, "{{+{value}+}}");
                 }
-                similar::ChangeTag::Delete => {
-                    let _ = write!(out, "[-{}-]", change.value());
+                ChangeTag::Delete => {
+                    let _ = write!(out, "[-{value}-]");
                 }
-                similar::ChangeTag::Equal => out.push_str(change.value()),
+                ChangeTag::Equal => out.push_str(value),
             }
         }
         out

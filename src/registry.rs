@@ -130,7 +130,7 @@ impl Example {
 #[derive(Debug, Clone, Copy)]
 #[expect(
     clippy::struct_excessive_bools,
-    reason = "writes, terminal, device and network are independent markers"
+    reason = "writes, terminal, device, network and macos are independent markers"
 )]
 pub struct Tool {
     pub saves: bool,
@@ -144,6 +144,7 @@ pub struct Tool {
     pub terminal: bool,
     pub device: bool,
     pub network: bool,
+    pub macos: bool,
     pub aliases: &'static [Alias],
     pub examples: &'static [Example],
 }
@@ -168,6 +169,7 @@ impl Tool {
             terminal: false,
             device: false,
             network: false,
+            macos: false,
             aliases: &[],
             examples: &[],
         }
@@ -201,6 +203,13 @@ impl Tool {
     pub const fn network(self) -> Self {
         Self {
             network: true,
+            ..self
+        }
+    }
+
+    pub const fn macos(self) -> Self {
+        Self {
+            macos: true,
             ..self
         }
     }

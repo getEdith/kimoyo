@@ -1153,6 +1153,29 @@
       "number"
     ]
   },
+  "blur-faces": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "faces": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "height": [
+      "number"
+    ],
+    "text": [
+      "number"
+    ],
+    "width": [
+      "number"
+    ]
+  },
   "bmi-calculator": {
     "bmi": [
       "number"
@@ -2457,6 +2480,23 @@
     ],
     "result": [
       "string"
+    ]
+  },
+  "detect-faces": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "faces": [
+      "array"
+    ],
+    "height": [
+      "number"
+    ],
+    "text": [
+      "array"
+    ],
+    "width": [
+      "number"
     ]
   },
   "dice-roller": {
@@ -4016,6 +4056,9 @@
     "height": [
       "number"
     ],
+    "trimmed": [
+      "boolean"
+    ],
     "width": [
       "number"
     ]
@@ -4093,6 +4136,9 @@
     ],
     "path": [
       "string"
+    ],
+    "transparent": [
+      "boolean"
     ],
     "width": [
       "number"
@@ -4246,6 +4292,37 @@
       "string"
     ],
     "paths": [
+      "number"
+    ],
+    "width": [
+      "number"
+    ]
+  },
+  "image-to-text": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "height": [
+      "number"
+    ],
+    "lines": [
+      "array"
+    ],
+    "width": [
+      "number"
+    ]
+  },
+  "image-upscale": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "height": [
       "number"
     ],
     "width": [

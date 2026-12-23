@@ -29,6 +29,10 @@ pub fn tools() -> Vec<Tool> {
                 short("background", "Color for gaps and empty space").len(1, 32).default("white"),
                 choice("align", "Alignment of images smaller than their row or column", &["center", "start", "end"]).default("center"),
                 flag("match_size", "Scale images to the same height (horizontal) or width (vertical, grid) first"),
+                flag("fill", "Grid only: give every cell the same size and scale each image to cover its cell, cropping the overflow from the center"),
+                int("width", "Scale the finished image to exactly this many pixels wide; with `fill`, the grid is laid out at this width", 100, 20_000).optional(),
+                flag("outer_gap", "Collage layout: put the gap around the outside edge too and lay the images out inside exactly `width` pixels, with one row height, one column width or equal grid cells. Needs `width`; `match_size` and `align` do not apply"),
+                super::QUALITY,
                 out("Output image (default: PNG beside the first input)"),
             ],
             image_combine,
@@ -37,6 +41,7 @@ pub fn tools() -> Vec<Tool> {
             example("Side by side", r##"{"input":["{image}","{photo}"],"output":"{out}/side.png"}"##).expect("width: 1440"),
             example("Stacked, same width, with a gap", r##"{"input":["{image}","{photo}"],"direction":"vertical","gap":20,"match_size":true,"output":"{out}/stack.png"}"##).expect("height: 900"),
             example("Grid on a dark background", r##"{"input":["{image}","{photo}","{alpha}","{image}"],"direction":"grid","gap":8,"background":"#0f172a","output":"{out}/grid.jpg"}"##).expect("width: 1448"),
+            example("Even photo collage 1200 pixels wide", r##"{"input":["{image}","{photo}","{alpha}","{image}"],"direction":"grid","fill":true,"gap":6,"width":1200,"output":"{out}/collage.jpg"}"##).expect("width: 1200"),
         ])
         .writes()
         .aliases(aliases![
@@ -120,15 +125,117 @@ fn offset(align: &str, free: u32) -> i64 {
     })
 }
 
+fn cover(image: &RgbaImage, width: u32, height: u32) -> RgbaImage {
+    let (w, h) = image.dimensions();
+    let scale = (f64::from(width) / f64::from(w)).max(f64::from(height) / f64::from(h));
+    let sw = ((f64::from(w) * scale).ceil() as u32).max(width);
+    let sh = ((f64::from(h) * scale).ceil() as u32).max(height);
+    let scaled = imageops::resize(image, sw, sh, FilterType::Lanczos3);
+    imageops::crop_imm(&scaled, (sw - width) / 2, (sh - height) / 2, width, height).to_image()
+}
+
+fn too_large(width: u64, height: u64) -> Result<()> {
+    if width > 60_000 || height > 60_000 || width * height > 400_000_000 {
+        return Err(invalid(format!(
+            "the combined image would be {width}x{height} pixels, which is too large; use a smaller `width` or fewer images"
+        )));
+    }
+    Ok(())
+}
+
+fn fill_grid(
+    images: &[RgbaImage],
+    columns: Option<u32>,
+    gap: u32,
+    width: Option<u32>,
+    background: Rgba<u8>,
+) -> Result<RgbaImage> {
+    let count = images.len() as u32;
+    let columns = columns
+        .unwrap_or_else(|| f64::from(count).sqrt().ceil() as u32)
+        .clamp(1, count.max(1));
+    let rows = count.div_ceil(columns);
+    let gaps_x = f64::from(gap) * f64::from(columns - 1);
+    let total_width = width.map_or_else(
+        || {
+            let average = images
+                .iter()
+                .map(|image| f64::from(image.width()))
+                .sum::<f64>()
+                / f64::from(count.max(1));
+            (average * f64::from(columns) + gaps_x).round()
+        },
+        f64::from,
+    );
+    let cell_width = (total_width - gaps_x) / f64::from(columns);
+    if cell_width < 1.0 {
+        return Err(invalid(format!(
+            "a {total_width} pixel wide grid has no room for {columns} columns with a {gap} pixel gap"
+        )));
+    }
+    let average_ratio = images
+        .iter()
+        .map(|image| f64::from(image.width()) / f64::from(image.height().max(1)))
+        .sum::<f64>()
+        / f64::from(count.max(1));
+    let cell_height = cell_width / average_ratio.clamp(0.5, 2.0);
+    let total_height =
+        (cell_height * f64::from(rows) + f64::from(gap) * f64::from(rows - 1)).round();
+    too_large(total_width as u64, total_height as u64)?;
+    let mut canvas =
+        RgbaImage::from_pixel(total_width as u32, (total_height as u32).max(1), background);
+    for (index, image) in images.iter().enumerate() {
+        let column = index as u32 % columns;
+        let row = index as u32 / columns;
+        let left = f64::from(column) * (cell_width + f64::from(gap));
+        let top = f64::from(row) * (cell_height + f64::from(gap));
+        let x0 = left.round() as u32;
+        let y0 = top.round() as u32;
+        let x1 = ((left + cell_width).round() as u32).min(canvas.width());
+        let y1 = ((top + cell_height).round() as u32).min(canvas.height());
+        if x1 <= x0 || y1 <= y0 {
+            continue;
+        }
+        let tile = cover(image, x1 - x0, y1 - y0);
+        imageops::overlay(&mut canvas, &tile, i64::from(x0), i64::from(y0));
+    }
+    Ok(canvas)
+}
+
 fn image_combine(args: &Args) -> Result<Output> {
     let inputs = args.paths("input");
     let direction = args.str("direction")?.to_owned();
     let gap = args.uint("gap")?;
     let background = color_arg(args, "background", "white")?;
     let align = args.str("align")?.to_owned();
+    let fill = args.bool("fill");
+    let width = args.opt_int("width").map(|value| value as u32);
+    if fill && direction != "grid" {
+        return Err(invalid(
+            "`fill` lays out a grid; use it with direction=grid",
+        ));
+    }
     let mut images: Vec<RgbaImage> = Vec::with_capacity(inputs.len());
     for input in &inputs {
         images.push(load_rgba(input)?);
+    }
+    if args.bool("outer_gap") {
+        let width =
+            width.ok_or_else(|| invalid("`outer_gap` lays out a collage; give its `width` too"))?;
+        let columns = args.opt_int("columns").map(|value| value as u32);
+        let canvas =
+            super::collage::render(&images, &direction, columns, fill, gap, background, width)?;
+        return finish_combined(args, &inputs, canvas);
+    }
+    if fill {
+        let canvas = fill_grid(
+            &images,
+            args.opt_int("columns").map(|value| value as u32),
+            gap,
+            width,
+            background,
+        )?;
+        return finish_combined(args, &inputs, canvas);
     }
     if args.bool("match_size") {
         let horizontal = direction == "horizontal";
@@ -221,15 +328,34 @@ fn image_combine(args: &Args) -> Result<Output> {
         }
         y += row_height + gap;
     }
+    if let Some(width) = width {
+        if width != canvas.width() {
+            let height = ((f64::from(canvas.height()) * f64::from(width)
+                / f64::from(canvas.width()))
+            .round() as u32)
+                .max(1);
+            too_large(u64::from(width), u64::from(height))?;
+            canvas = imageops::resize(&canvas, width, height, FilterType::Lanczos3);
+        }
+    }
+    finish_combined(args, &inputs, canvas)
+}
+
+fn finish_combined(args: &Args, inputs: &[PathBuf], canvas: RgbaImage) -> Result<Output> {
     let format = requested_format(args)?.unwrap_or(Format::Png);
     let first = inputs.first().cloned().unwrap_or_default();
     let target = output::target(args, Some(&first), "combined", "combined", format.ext());
+    let (total_width, total_height) = canvas.dimensions();
     save(
         &DynamicImage::ImageRgba8(canvas),
         &target,
         format,
-        Encoding::default(),
+        Encoding {
+            quality: args.opt_int("quality").map(|quality| quality as u8),
+            ..Encoding::default()
+        },
     )?;
+    let count = inputs.len();
     let mut extra = json!({ "width": total_width, "height": total_height, "images": count, "format": format.name() });
     super::animation::attach(
         &mut extra,

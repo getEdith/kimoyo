@@ -1,10 +1,12 @@
 # Images
 
-33 tools.
+37 tools.
 
 - [`add-caption`](#add-caption): Add a caption bar with text above or below images
 - [`add-text`](#add-text): Draw text anywhere on images, with size, color, opacity, outline and wrapping
+- [`blur-faces`](#blur-faces): Hide faces, and optionally text and license plates, by blurring, pixelating or covering them, found on device with Apple's Vision framework; animations stay animated and images with nothing to hide are copied unchanged (macOS only)
 - [`circle-crop`](#circle-crop): Cut a centered circle out of images, for avatars and profile pictures
+- [`detect-faces`](#detect-faces): Find the faces in an image, and optionally its text areas, on device with Apple's Vision framework; boxes are fractions of the image with the origin at the top left (macOS only)
 - [`gif-frames`](#gif-frames): Extract every frame of an animated GIF, WebP or PNG as separate PNG images, with the delay of each frame in `delays_ms` (pass it to gif-maker `delays` to rebuild the animation with the same timing)
 - [`gif-maker`](#gif-maker): Make an animated GIF from a sequence of images
 - [`green-screen-remover`](#green-screen-remover): Remove a green or blue screen (chroma key) with soft edges and color spill suppression
@@ -14,7 +16,7 @@
 - [`image-combine`](#image-combine): Join images side by side, stacked vertically or in a grid, with optional gaps
 - [`image-compare`](#image-compare): Compare two images pixel by pixel: count differences, compute PSNR and write a highlighted difference image
 - [`image-compress`](#image-compress): Shrink image files: re-encode JPEG, HEIC or AVIF at a chosen quality, recompress PNG losslessly or reduce it to a palette, optionally downscale
-- [`image-convert`](#image-convert): Convert images between PNG, JPEG, WebP (lossless), HEIC, AVIF, GIF, BMP, TIFF, ICO, ICNS, QOI, TGA, PNM, HDR and farbfeld (JPEG XL, PSD, JPEG 2000, OpenEXR and DDS are read too), optionally shrinking them; animated GIF, WebP and PNG stay animated when written as GIF or PNG
+- [`image-convert`](#image-convert): Convert images between PNG, JPEG, WebP (lossless), HEIC, AVIF, GIF, BMP, TIFF, ICO, ICNS, QOI, TGA, PNM, HDR and farbfeld, plus JPEG 2000 and PSD on macOS (JPEG XL, PSD, JPEG 2000, OpenEXR and DDS are read everywhere; camera RAW such as DNG, CR2, NEF and ARW on macOS), optionally shrinking them; animated GIF, WebP and PNG stay animated when written as GIF or PNG
 - [`image-crop`](#image-crop): Crop images to a rectangle or to an aspect ratio such as 16:9 or 1:1
 - [`image-edit`](#image-edit): Render a photo edit plan: rotate, flip, straighten and crop, adjust light and color, apply a film look, redact areas, add text, shapes, drawings, stickers and pictures, and frame the result
 - [`image-filter`](#image-filter): Apply a photo filter or effect: grayscale, sepia, invert, posterize, threshold, emboss, edges, sketch, solarize, blur, sharpen, gamma, hue shift, vignette, film grain, colorize or duotone
@@ -27,11 +29,13 @@
 - [`image-to-ascii`](#image-to-ascii): Turn an image into ASCII art as plain text, Unicode shade blocks or colored HTML
 - [`image-to-ico`](#image-to-ico): Make a multi-size Windows .ico icon from an image
 - [`image-to-svg`](#image-to-svg): Trace a bitmap into a scalable SVG: color layers for logos, icons and illustrations, or black and white for scans and line art
+- [`image-to-text`](#image-to-text): Recognize the text in an image (OCR) on device with Apple's Vision framework, laid out in reading order with a box and confidence for every line (macOS only)
+- [`image-upscale`](#image-upscale): Enlarge images 1.5 to 4 times with Lanczos resampling, light edge-preserving noise reduction first and gentle sharpening after; animations stay animated
 - [`image-view`](#image-view): Show an image in the terminal using kitty, iTerm2 or sixel graphics, or colored half blocks anywhere else
 - [`image-watermark`](#image-watermark): Watermark images with text or a logo, in a corner or tiled across the whole image
 - [`meme-generator`](#meme-generator): Make a classic meme: bold white text with a black outline at the top and bottom of an image
 - [`pixel-art`](#pixel-art): Turn images into pixel art with chunky pixels and a limited color palette
-- [`remove-background`](#remove-background): Make a flat background transparent: picks the color from the image edges (or uses yours) and keys it out with soft, feathered edges
+- [`remove-background`](#remove-background): Remove an image's background: key out a flat color picked from the edges (or yours) with soft, feathered edges, or on macOS cut out people, pets and objects with Apple's on-device Vision; keep the cut-out on transparency, white, a color or the blurred original
 - [`remove-metadata`](#remove-metadata): Remove EXIF (GPS location, camera serials, dates), XMP, IPTC, comments and text chunks from images before sharing them, without re-encoding JPEG, PNG, WebP, GIF, HEIC or AVIF pixels; the orientation tag and color profile are kept unless you ask
 - [`rounded-corners`](#rounded-corners): Round the corners of images with smooth, anti-aliased transparent corners
 - [`screenshot-studio`](#screenshot-studio): Beautify screenshots: add padding, a solid or gradient background, rounded corners, a drop shadow and an optional window frame
@@ -139,6 +143,55 @@ Writes files.
 
 Aliases: `add-text-to-image`.
 
+## blur-faces
+
+Hide faces, and optionally text and license plates, by blurring, pixelating or covering them, found on device with Apple's Vision framework; animations stay animated and images with nothing to hide are copied unchanged (macOS only)
+
+Blur the faces in a photo:
+
+```bash
+kimoyo blur-faces photo.jpg -o out/blurred.jpg
+```
+
+Pixelate faces and text:
+
+```bash
+kimoyo blur-faces photo.png --style pixelate --text -o out/hidden.png
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "blur-faces",
+  "arguments": {
+    "input": [
+      "photo.jpg"
+    ],
+    "output": "out/blurred.jpg"
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `input` | 1 to 1000 paths to existing files | yes |  | One or more image files |
+| `style` | one of: blur, pixelate, box | no | `blur` | How to hide each area |
+| `strength` | number, 1 to 100 | no | `70` | How strongly to blur or pixelate, in percent |
+| `margin` | number, 0 to 60 | no | `20` | Grow each face box by this share of its size on every side, in percent, so hair and edges are covered |
+| `text` | boolean | no | `false` | Also hide text and license plates |
+| `color` | text, 1 to 32 characters | no | `black` | Fill color for style=box |
+| `quality` | integer, 1 to 100 | no |  | Quality for JPEG and JPEG 2000 (default 92), HEIC and AVIF (default 80) outputs |
+| `keep_metadata` | boolean | no | `false` | Copy EXIF (orientation reset because the pixels are already upright) and XMP into JPEG, PNG, WebP, HEIC, AVIF and TIFF outputs; JPEG 2000 and PSD outputs keep what ImageIO can store |
+| `output` | output path | no |  | Output file, or a folder when several inputs are given |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
+
+Needs macOS: it runs on Apple's on-device Vision framework and reports an unsupported error on other systems.
+
+Writes files.
+
+Aliases: `anonymize-faces`, `pixelate-faces`.
+
 ## circle-crop
 
 Cut a centered circle out of images, for avatars and profile pictures
@@ -180,6 +233,44 @@ Over MCP (`run_tool`):
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
+
+## detect-faces
+
+Find the faces in an image, and optionally its text areas, on device with Apple's Vision framework; boxes are fractions of the image with the origin at the top left (macOS only)
+
+Find faces:
+
+```bash
+kimoyo detect-faces photo.jpg
+```
+
+Find faces and text:
+
+```bash
+kimoyo detect-faces photo.png --text
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "detect-faces",
+  "arguments": {
+    "input": "photo.jpg"
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `input` | path to an existing file | yes |  | Image file |
+| `text` | boolean | no | `false` | Also find text areas such as signs, documents and license plates |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
+
+Needs macOS: it runs on Apple's on-device Vision framework and reports an unsupported error on other systems.
+
+Aliases: `face-detection`.
 
 ## gif-frames
 
@@ -265,7 +356,7 @@ Over MCP (`run_tool`):
 | `delay` | integer, 10 to 60000 | no | `500` | Time each frame is shown, in milliseconds |
 | `delays` | JSON value | no |  | Time each frame is shown, in milliseconds, one number per input frame in order (for example the `delays_ms` that gif-frames reports); overrides `delay` |
 | `loops` | integer, 0 to 65535 | no | `0` | How many times to play; 0 loops forever |
-| `width` | integer, 16 to 4000 | no |  | Frame width in pixels (default: the first frame's width, at most 800) |
+| `width` | integer, 1 to 4000 | no |  | Frame width in pixels (default: the first frame's width, at most 800) |
 | `quality` | integer, 1 to 30 | no | `10` | Color quantization effort, 1 (best, slowest) to 30 (fastest) |
 | `background` | text, 1 to 32 characters | no | `white` | Fill color around frames with a different aspect ratio |
 | `boomerang` | boolean | no | `false` | Play forward then backward |
@@ -409,6 +500,8 @@ Over MCP (`run_tool`):
 | `tint` | number, -100 to 100 | no | `0` | Tint: negative is greener, positive more magenta |
 | `highlights` | number, -100 to 100 | no | `0` | Recover (negative) or boost (positive) highlights |
 | `shadows` | number, -100 to 100 | no | `0` | Lift (positive) or deepen (negative) shadows |
+| `quality` | integer, 1 to 100 | no |  | Quality for JPEG and JPEG 2000 (default 92), HEIC and AVIF (default 80) outputs |
+| `keep_metadata` | boolean | no | `false` | Copy EXIF (orientation reset because the pixels are already upright) and XMP into JPEG, PNG, WebP, HEIC, AVIF and TIFF outputs; JPEG 2000 and PSD outputs keep what ImageIO can store |
 | `output` | output path | no |  | Output file, or a folder when several inputs are given |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -454,6 +547,8 @@ Over MCP (`run_tool`):
 | `width` | integer, 1 to 2000 | no | `20` | Border thickness in pixels |
 | `color` | text, 1 to 32 characters | no | `white` | Border color |
 | `radius` | integer, 0 to 5000 | no | `0` | Round the outer corners by this many pixels |
+| `quality` | integer, 1 to 100 | no |  | Quality for JPEG and JPEG 2000 (default 92), HEIC and AVIF (default 80) outputs |
+| `keep_metadata` | boolean | no | `false` | Copy EXIF (orientation reset because the pixels are already upright) and XMP into JPEG, PNG, WebP, HEIC, AVIF and TIFF outputs; JPEG 2000 and PSD outputs keep what ImageIO can store |
 | `output` | output path | no |  | Output file, or a folder when several inputs are given |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -481,6 +576,12 @@ Grid on a dark background:
 kimoyo image-combine photo.png photo.jpg logo.png photo.png --direction grid --gap 8 --background '#0f172a' -o out/grid.jpg
 ```
 
+Even photo collage 1200 pixels wide:
+
+```bash
+kimoyo image-combine photo.png photo.jpg logo.png photo.png --direction grid --gap 6 --fill --width 1200 -o out/collage.jpg
+```
+
 Over MCP (`run_tool`):
 
 ```json
@@ -505,6 +606,10 @@ Over MCP (`run_tool`):
 | `background` | text, 1 to 32 characters | no | `white` | Color for gaps and empty space |
 | `align` | one of: center, start, end | no | `center` | Alignment of images smaller than their row or column |
 | `match_size` | boolean | no | `false` | Scale images to the same height (horizontal) or width (vertical, grid) first |
+| `fill` | boolean | no | `false` | Grid only: give every cell the same size and scale each image to cover its cell, cropping the overflow from the center |
+| `width` | integer, 100 to 20000 | no |  | Scale the finished image to exactly this many pixels wide; with `fill`, the grid is laid out at this width |
+| `outer_gap` | boolean | no | `false` | Collage layout: put the gap around the outside edge too and lay the images out inside exactly `width` pixels, with one row height, one column width or equal grid cells. Needs `width`; `match_size` and `align` do not apply |
+| `quality` | integer, 1 to 100 | no |  | Quality for JPEG and JPEG 2000 (default 92), HEIC and AVIF (default 80) outputs |
 | `output` | output path | no |  | Output image (default: PNG beside the first input) |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -600,11 +705,12 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `input` | 1 to 1000 paths to existing files | yes |  | Images to compress |
-| `quality` | integer, 1 to 100 | no | `80` | JPEG, HEIC and AVIF quality; lower means smaller files |
+| `quality` | integer, 1 to 100 | no | `80` | JPEG, HEIC, AVIF and JPEG 2000 quality; lower means smaller files |
 | `colors` | integer, 2 to 256 | no |  | Reduce PNG output to this many colors (lossy, much smaller) |
 | `format` | one of: keep, jpeg, png, webp, heic, avif | no | `keep` | Output format; keep leaves each file in its own format |
 | `max_width` | integer, 1 to 20000 | no |  | Shrink wider images to this width |
 | `max_height` | integer, 1 to 20000 | no |  | Shrink taller images to this height |
+| `keep_metadata` | boolean | no | `false` | Copy EXIF (orientation reset because the pixels are already upright) and XMP into JPEG, PNG, WebP, HEIC, AVIF and TIFF outputs; JPEG 2000 and PSD outputs keep what ImageIO can store |
 | `allow_larger` | boolean | no | `false` | Write the re-encoded file even when it is larger than the original |
 | `output` | output path | no |  | Output file, or a folder when several inputs are given |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
@@ -615,7 +721,7 @@ Aliases: `image-optimizer`, `batch-compress`.
 
 ## image-convert
 
-Convert images between PNG, JPEG, WebP (lossless), HEIC, AVIF, GIF, BMP, TIFF, ICO, ICNS, QOI, TGA, PNM, HDR and farbfeld (JPEG XL, PSD, JPEG 2000, OpenEXR and DDS are read too), optionally shrinking them; animated GIF, WebP and PNG stay animated when written as GIF or PNG
+Convert images between PNG, JPEG, WebP (lossless), HEIC, AVIF, GIF, BMP, TIFF, ICO, ICNS, QOI, TGA, PNM, HDR and farbfeld, plus JPEG 2000 and PSD on macOS (JPEG XL, PSD, JPEG 2000, OpenEXR and DDS are read everywhere; camera RAW such as DNG, CR2, NEF and ARW on macOS), optionally shrinking them; animated GIF, WebP and PNG stay animated when written as GIF or PNG
 
 PNG to lossless WebP:
 
@@ -647,6 +753,12 @@ AVIF to JPEG:
 kimoyo image-convert photo.avif --format jpeg -o out/avif.jpg
 ```
 
+JPEG to PNG keeping camera data:
+
+```bash
+kimoyo image-convert photo.jpg --format png --keep-metadata -o out/kept.png
+```
+
 Over MCP (`run_tool`):
 
 ```json
@@ -665,11 +777,14 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `input` | 1 to 1000 paths to existing files | yes |  | Images to convert |
-| `format` | one of: png, jpeg, webp, heic, avif, gif, bmp, tiff, ico, icns, qoi, tga, pnm, hdr, farbfeld | yes |  | Target format |
-| `quality` | integer, 1 to 100 | no |  | Quality for JPEG (default 90), HEIC and AVIF (default 80) |
+| `format` | one of: png, jpeg, webp, heic, avif, gif, bmp, tiff, ico, icns, qoi, tga, pnm, hdr, farbfeld, jp2, psd | yes |  | Target format |
+| `quality` | integer, 1 to 100 | no |  | Quality for JPEG and JPEG 2000 (default 90), HEIC and AVIF (default 80) |
 | `background` | text, 1 to 32 characters | no | `white` | Color behind transparent areas when the target has no alpha (JPEG) |
 | `max_width` | integer, 1 to 20000 | no |  | Shrink wider images to this width, keeping the aspect ratio |
 | `max_height` | integer, 1 to 20000 | no |  | Shrink taller images to this height, keeping the aspect ratio |
+| `keep_metadata` | boolean | no | `false` | Copy EXIF (orientation reset because the pixels are already upright) and XMP into JPEG, PNG, WebP, HEIC, AVIF and TIFF outputs; JPEG 2000 and PSD outputs keep what ImageIO can store |
+| `still` | boolean | no | `false` | Write only the first frame of an animation |
+| `every_size` | boolean | no | `false` | Write every ICNS size from 16 to 1024 pixels, enlarging a source that is smaller |
 | `output` | output path | no |  | Output file, or a folder when several inputs are given |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -699,6 +814,12 @@ Square from the top:
 kimoyo image-crop photo.jpg --aspect 1:1 --anchor top -o out/square.jpg
 ```
 
+Trim plain borders:
+
+```bash
+kimoyo image-crop signature.png --trim -o out/trimmed.png
+```
+
 Over MCP (`run_tool`):
 
 ```json
@@ -723,6 +844,10 @@ Over MCP (`run_tool`):
 | `height` | integer, 1 to 100000 | no |  | Crop height in pixels |
 | `aspect` | text, 3 to 11 characters | no |  | Crop to the largest area with this aspect ratio, for example 16:9 |
 | `anchor` | one of: center, top, bottom, left, right, top-left, top-right, bottom-left, bottom-right | no | `center` | Which part to keep for an aspect crop, or where x/y are measured from when they are omitted |
+| `trim` | boolean | no | `false` | Crop away plain borders whose color matches the top-left pixel; animations are cropped to the content of all their frames |
+| `tolerance` | number, 0 to 50 | no | `8` | How far a border pixel may differ from the top-left pixel on any channel and still be trimmed, in percent |
+| `quality` | integer, 1 to 100 | no |  | Quality for JPEG and JPEG 2000 (default 92), HEIC and AVIF (default 80) outputs |
+| `keep_metadata` | boolean | no | `false` | Copy EXIF (orientation reset because the pixels are already upright) and XMP into JPEG, PNG, WebP, HEIC, AVIF and TIFF outputs; JPEG 2000 and PSD outputs keep what ImageIO can store |
 | `output` | output path | no |  | Output file, or a folder when several inputs are given |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -873,6 +998,7 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `input` | path to an existing file | yes |  | Image file |
+| `check_transparency` | boolean | no | `false` | Decode the pixels and report in `transparent` whether any of them is see-through, not only whether the file has an alpha channel |
 | `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -1003,13 +1129,15 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `input` | 1 to 1000 paths to existing files | yes |  | One or more image files |
-| `width` | integer, 1 to 20000 | no |  | Target width in pixels |
-| `height` | integer, 1 to 20000 | no |  | Target height in pixels |
+| `width` | integer, 1 to 100000 | no |  | Target width in pixels |
+| `height` | integer, 1 to 100000 | no |  | Target height in pixels |
 | `percent` | number, 1 to 1000 | no |  | Scale by this percentage instead of a size |
 | `fit` | one of: contain, cover, stretch, pad | no | `contain` | With both width and height: contain keeps everything inside, cover fills and crops, stretch ignores the aspect ratio, pad letterboxes to the exact size |
 | `filter` | one of: lanczos3, cubic, linear, nearest | no | `lanczos3` | Resampling filter |
 | `background` | text, 1 to 32 characters | no | `transparent` | Padding color for fit=pad |
 | `no_enlarge` | boolean | no | `false` | Never make an image bigger than it already is |
+| `quality` | integer, 1 to 100 | no |  | Quality for JPEG and JPEG 2000 (default 92), HEIC and AVIF (default 80) outputs |
+| `keep_metadata` | boolean | no | `false` | Copy EXIF (orientation reset because the pixels are already upright) and XMP into JPEG, PNG, WebP, HEIC, AVIF and TIFF outputs; JPEG 2000 and PSD outputs keep what ImageIO can store |
 | `output` | output path | no |  | Output file, or a folder when several inputs are given |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -1060,6 +1188,8 @@ Over MCP (`run_tool`):
 | `angle` | number, -360 to 360 | no | `0` | Clockwise rotation in degrees; multiples of 90 are lossless pixel moves |
 | `flip` | one of: none, horizontal, vertical, both | no | `none` | Mirror the image after rotating |
 | `background` | text, 1 to 32 characters | no | `transparent` | Fill color for the corners exposed by non-right-angle rotations |
+| `quality` | integer, 1 to 100 | no |  | Quality for JPEG and JPEG 2000 (default 92), HEIC and AVIF (default 80) outputs |
+| `keep_metadata` | boolean | no | `false` | Copy EXIF (orientation reset because the pixels are already upright) and XMP into JPEG, PNG, WebP, HEIC, AVIF and TIFF outputs; JPEG 2000 and PSD outputs keep what ImageIO can store |
 | `output` | output path | no |  | Output file, or a folder when several inputs are given |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -1239,6 +1369,90 @@ Writes files.
 
 Aliases: `vectorize-image`, `png-to-svg`, `jpg-to-svg`, `image-tracer`.
 
+## image-to-text
+
+Recognize the text in an image (OCR) on device with Apple's Vision framework, laid out in reading order with a box and confidence for every line (macOS only)
+
+Read the text in a screenshot:
+
+```bash
+kimoyo image-to-text photo.png
+```
+
+Fast recognition of English text:
+
+```bash
+kimoyo image-to-text signature.png --language en-US --accuracy fast
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "image-to-text",
+  "arguments": {
+    "input": "photo.png"
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `input` | path to an existing file | yes |  | Image file |
+| `language` | one of: auto, en-US, es-ES, fr-FR, de-DE, it-IT, pt-BR, nl-NL, zh-Hans, zh-Hant, ja-JP, ko-KR, ru-RU, uk-UA, ar-SA, th-TH, vi-VT | no | `auto` | Language to recognize; auto detects it |
+| `accuracy` | one of: accurate, fast | no | `accurate` | accurate is slower and corrects words with a language model; fast is quicker and reads characters as they are |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
+
+Needs macOS: it runs on Apple's on-device Vision framework and reports an unsupported error on other systems.
+
+Aliases: `ocr`, `image-ocr`, `extract-text-from-image`.
+
+## image-upscale
+
+Enlarge images 1.5 to 4 times with Lanczos resampling, light edge-preserving noise reduction first and gentle sharpening after; animations stay animated
+
+Double the size of a photo:
+
+```bash
+kimoyo image-upscale photo.jpg -o out/large.jpg
+```
+
+Enlarge 3 times without denoising:
+
+```bash
+kimoyo image-upscale photo.png --scale 3 --denoise=false -o out/large.png
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "image-upscale",
+  "arguments": {
+    "input": [
+      "photo.jpg"
+    ],
+    "output": "out/large.jpg"
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `input` | 1 to 1000 paths to existing files | yes |  | One or more image files |
+| `scale` | number, 1.5 to 4 | no | `2` | How many times larger to make each side |
+| `denoise` | boolean | no | `true` | Smooth light noise before scaling, keeping edges |
+| `sharpen` | boolean | no | `true` | Sharpen after scaling with an unsharp mask (radius 1.2 x scale pixels, amount 45%) |
+| `quality` | integer, 1 to 100 | no |  | Quality for JPEG and JPEG 2000 (default 92), HEIC and AVIF (default 80) outputs |
+| `keep_metadata` | boolean | no | `false` | Copy EXIF (orientation reset because the pixels are already upright) and XMP into JPEG, PNG, WebP, HEIC, AVIF and TIFF outputs; JPEG 2000 and PSD outputs keep what ImageIO can store |
+| `output` | output path | no |  | Output file, or a folder when several inputs are given |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
+
+Writes files.
+
+Aliases: `upscale-image`, `enlarge-image`.
+
 ## image-view
 
 Show an image in the terminal using kitty, iTerm2 or sixel graphics, or colored half blocks anywhere else
@@ -1328,6 +1542,8 @@ Over MCP (`run_tool`):
 | `bold` | boolean | no | `true` | Use the bold face for text |
 | `angle` | number, -180 to 180 | no |  | Rotation in degrees (counter-clockwise); tiled text defaults to 30 |
 | `margin` | integer, 0 to 5000 | no |  | Distance from the edges in pixels (default: 3% of the shorter side) |
+| `quality` | integer, 1 to 100 | no |  | Quality for JPEG and JPEG 2000 (default 92), HEIC and AVIF (default 80) outputs |
+| `keep_metadata` | boolean | no | `false` | Copy EXIF (orientation reset because the pixels are already upright) and XMP into JPEG, PNG, WebP, HEIC, AVIF and TIFF outputs; JPEG 2000 and PSD outputs keep what ImageIO can store |
 | `output` | output path | no |  | Output file, or a folder when several inputs are given |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -1373,6 +1589,8 @@ Over MCP (`run_tool`):
 | `outline` | text, 1 to 32 characters | no | `black` | Outline color |
 | `keep_case` | boolean | no | `false` | Keep the text's case instead of using capitals |
 | `font` | text, 1 to 1000 characters | no |  | Typeface: sans, bold or mono for the bundled Geist faces, an installed font family, full name or PostScript name, or a path to a .ttf, .otf or .ttc file (default: the bundled bold face) |
+| `quality` | integer, 1 to 100 | no |  | Quality for JPEG and JPEG 2000 (default 92), HEIC and AVIF (default 80) outputs |
+| `keep_metadata` | boolean | no | `false` | Copy EXIF (orientation reset because the pixels are already upright) and XMP into JPEG, PNG, WebP, HEIC, AVIF and TIFF outputs; JPEG 2000 and PSD outputs keep what ImageIO can store |
 | `output` | output path | no |  | Output image |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -1425,7 +1643,7 @@ Aliases: `pixel-art-maker`.
 
 ## remove-background
 
-Make a flat background transparent: picks the color from the image edges (or uses yours) and keys it out with soft, feathered edges
+Remove an image's background: key out a flat color picked from the edges (or yours) with soft, feathered edges, or on macOS cut out people, pets and objects with Apple's on-device Vision; keep the cut-out on transparency, white, a color or the blurred original
 
 Detect and remove a flat background:
 
@@ -1437,6 +1655,12 @@ Remove an exact color and trim:
 
 ```bash
 kimoyo remove-background greenscreen.png --color '#00b140' --trim -o out/subject.png
+```
+
+Put the cut-out on white:
+
+```bash
+kimoyo remove-background greenscreen.png --color '#00b140' --fill white -o out/white.jpg
 ```
 
 Over MCP (`run_tool`):
@@ -1459,14 +1683,18 @@ Over MCP (`run_tool`):
 | `color` | text, 1 to 32 characters | no |  | Background color to remove (default: detected from the image border) |
 | `tolerance` | number, 0 to 100 | no | `12` | How different a pixel may be from the background color and still be removed, in percent |
 | `feather` | number, 0 to 50 | no | `6` | Width of the soft transition band, in percent of color distance |
-| `mode` | one of: connected, global | no | `connected` | connected removes only background touching the edges; global removes the color everywhere |
-| `trim` | boolean | no | `false` | Crop away the transparent margin afterwards |
+| `mode` | one of: connected, global, subject | no | `connected` | connected removes only background touching the edges; global removes the color everywhere; subject finds the main subject with Apple's Vision and needs macOS |
+| `fill` | one of: transparent, white, color, blur | no | `transparent` | What goes behind the cut-out: transparency, white, `fill_color` or the original image blurred |
+| `fill_color` | text, 1 to 32 characters | no | `#4A90E2` | Background color for fill=color |
+| `trim` | boolean | no | `false` | Crop to the cut-out afterwards (subject mode keeps a 2% margin) |
+| `quality` | integer, 1 to 100 | no |  | Quality for JPEG and JPEG 2000 (default 92), HEIC and AVIF (default 80) outputs |
+| `keep_metadata` | boolean | no | `false` | Copy EXIF (orientation reset because the pixels are already upright) and XMP into JPEG, PNG, WebP, HEIC, AVIF and TIFF outputs; JPEG 2000 and PSD outputs keep what ImageIO can store |
 | `output` | output path | no |  | Output file, or a folder when several inputs are given |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Writes files.
 
-Aliases: `remove-white-background`.
+Aliases: `remove-white-background`, `cut-out-subject`.
 
 ## remove-metadata
 
@@ -1490,6 +1718,12 @@ Make a photo safe to share:
 kimoyo remove-metadata photo.jpg -o out/shareable.jpg
 ```
 
+Remove only the location:
+
+```bash
+kimoyo remove-metadata photo.jpg --location-only -o out/no-location.jpg
+```
+
 Over MCP (`run_tool`):
 
 ```json
@@ -1509,6 +1743,7 @@ Over MCP (`run_tool`):
 | `input` | 1 to 1000 paths to existing files | yes |  | One or more image files |
 | `strip_icc` | boolean | no | `false` | Also remove the embedded color profile (colors can look paler; TIFF files are converted to sRGB instead) |
 | `strip_orientation` | boolean | no | `false` | Also drop the orientation tag, which is otherwise kept so photos stay upright |
+| `location_only` | boolean | no | `false` | Remove only the GPS location (the EXIF GPS block and XMP GPS fields) and keep every other tag |
 | `output` | output path | no |  | Output file, or a folder when several inputs are given |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 

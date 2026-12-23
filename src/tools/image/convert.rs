@@ -20,7 +20,7 @@ use crate::{aliases, examples, params};
 
 const FORMATS: &[&str] = &[
     "png", "jpeg", "webp", "heic", "avif", "gif", "bmp", "tiff", "ico", "icns", "qoi", "tga",
-    "pnm", "hdr", "farbfeld",
+    "pnm", "hdr", "farbfeld", "jp2", "psd",
 ];
 const ICO_SIZES: [u32; 7] = [16, 24, 32, 48, 64, 128, 256];
 
@@ -29,14 +29,17 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "image-convert",
             Category::Image,
-            "Convert images between PNG, JPEG, WebP (lossless), HEIC, AVIF, GIF, BMP, TIFF, ICO, ICNS, QOI, TGA, PNM, HDR and farbfeld (JPEG XL, PSD, JPEG 2000, OpenEXR and DDS are read too), optionally shrinking them; animated GIF, WebP and PNG stay animated when written as GIF or PNG",
+            "Convert images between PNG, JPEG, WebP (lossless), HEIC, AVIF, GIF, BMP, TIFF, ICO, ICNS, QOI, TGA, PNM, HDR and farbfeld, plus JPEG 2000 and PSD on macOS (JPEG XL, PSD, JPEG 2000, OpenEXR and DDS are read everywhere; camera RAW such as DNG, CR2, NEF and ARW on macOS), optionally shrinking them; animated GIF, WebP and PNG stay animated when written as GIF or PNG",
             params![
                 files("input", "Images to convert").pos(),
                 choice("format", "Target format", FORMATS),
-                int("quality", "Quality for JPEG (default 90), HEIC and AVIF (default 80)", 1, 100).optional(),
+                int("quality", "Quality for JPEG and JPEG 2000 (default 90), HEIC and AVIF (default 80)", 1, 100).optional(),
                 short("background", "Color behind transparent areas when the target has no alpha (JPEG)").len(1, 32).default("white"),
                 int("max_width", "Shrink wider images to this width, keeping the aspect ratio", 1, 20_000).optional(),
                 int("max_height", "Shrink taller images to this height, keeping the aspect ratio", 1, 20_000).optional(),
+                super::KEEP_METADATA,
+                flag("still", "Write only the first frame of an animation"),
+                flag("every_size", "Write every ICNS size from 16 to 1024 pixels, enlarging a source that is smaller"),
                 out(OUT_HELP),
             ],
             image_convert,
@@ -47,6 +50,7 @@ pub fn tools() -> Vec<Tool> {
             example("JPEG to Targa", r##"{"input":["{photo}"],"format":"tga","output":"{out}/photo.tga"}"##).expect("format: tga"),
             example("PNG to HEIC, keeping transparency", r##"{"input":["{alpha}"],"format":"heic","output":"{out}/alpha.heic"}"##).expect("format: heic"),
             example("AVIF to JPEG", r##"{"input":["{avif}"],"format":"jpeg","output":"{out}/avif.jpg"}"##).expect("width: 64"),
+            example("JPEG to PNG keeping camera data", r##"{"input":["{photo}"],"format":"png","keep_metadata":true,"output":"{out}/kept.png"}"##).expect("format: png"),
         ])
         .writes()
         .aliases(aliases![
@@ -95,11 +99,12 @@ pub fn tools() -> Vec<Tool> {
             "Shrink image files: re-encode JPEG, HEIC or AVIF at a chosen quality, recompress PNG losslessly or reduce it to a palette, optionally downscale",
             params![
                 files("input", "Images to compress").pos(),
-                int("quality", "JPEG, HEIC and AVIF quality; lower means smaller files", 1, 100).default("80"),
+                int("quality", "JPEG, HEIC, AVIF and JPEG 2000 quality; lower means smaller files", 1, 100).default("80"),
                 int("colors", "Reduce PNG output to this many colors (lossy, much smaller)", 2, 256).optional(),
                 choice("format", "Output format; keep leaves each file in its own format", &["keep", "jpeg", "png", "webp", "heic", "avif"]).default("keep"),
                 int("max_width", "Shrink wider images to this width", 1, 20_000).optional(),
                 int("max_height", "Shrink taller images to this height", 1, 20_000).optional(),
+                super::KEEP_METADATA,
                 flag("allow_larger", "Write the re-encoded file even when it is larger than the original"),
                 out(OUT_HELP),
             ],
@@ -157,6 +162,8 @@ fn image_convert(args: &Args) -> Result<Output> {
         )),
         background: color_arg(args, "background", "white")?,
         best: false,
+        every_size: args.bool("every_size"),
+        lzw: true,
     };
     let inputs = args.paths("input");
     let mut sources = Vec::with_capacity(inputs.len());
@@ -180,18 +187,36 @@ fn image_convert(args: &Args) -> Result<Output> {
         .zip(sources.iter().copied())
         .map(|((input, target), detected)| (input, target, detected))
         .collect();
+    let keep = args.bool("keep_metadata") && super::carry::holds_metadata(format);
+    let still = args.bool("still");
     let per_frame = |image: DynamicImage| Ok(shrink(image, args));
     let results = parallel(&jobs, |(input, target, detected)| {
-        if let Some(animated) = animation::transform(input, *detected, format, &per_frame)? {
-            output::write(target, &animated.bytes)?;
-            return Ok(((animated.width, animated.height, format), None));
+        if !still {
+            if let Some(animated) = animation::transform(input, *detected, format, &per_frame)? {
+                output::write(target, &animated.bytes)?;
+                return Ok(((animated.width, animated.height, format), None));
+            }
         }
-        let warning = animation::first_frame_warning(input, *detected, format)?;
+        let warning = if still {
+            None
+        } else {
+            animation::first_frame_warning(input, *detected, format)?
+        };
         let mut image = shrink(load(input)?, args);
         if format == Format::Ico {
             image = resize_to_fit(&image, 256, 256);
         }
-        let bytes = encode(&image, format, options)?;
+        let mut bytes = encode(&image, format, options)?;
+        if keep {
+            let carried = super::carry::read(input, *detected);
+            bytes = super::carry::apply(
+                bytes,
+                &image,
+                format,
+                options.quality.unwrap_or(90),
+                &carried,
+            )?;
+        }
         output::write(target, &bytes)?;
         Ok(((image.width(), image.height(), format), warning))
     })?;
@@ -213,14 +238,34 @@ fn image_convert(args: &Args) -> Result<Output> {
     Ok(Output::written(&targets, extra))
 }
 
-fn quantized_png(image: &DynamicImage, colors: usize) -> Result<Vec<u8>> {
+fn exact_palette(rgba: &RgbaImage, colors: usize) -> Option<(Vec<u8>, Vec<u8>)> {
+    let mut slots: std::collections::HashMap<[u8; 4], u8> = std::collections::HashMap::new();
+    let mut palette = Vec::new();
+    let mut indices = Vec::with_capacity(rgba.as_raw().len() / 4);
+    for pixel in rgba.pixels() {
+        let next = slots.len();
+        let slot = *slots.entry(pixel.0).or_insert_with(|| {
+            palette.extend_from_slice(&pixel.0);
+            next.min(255) as u8
+        });
+        if slots.len() > colors.min(256) {
+            return None;
+        }
+        indices.push(slot);
+    }
+    Some((palette, indices))
+}
+
+pub fn quantized_png(image: &DynamicImage, colors: usize) -> Result<Vec<u8>> {
     let rgba = image.to_rgba8();
-    let quant = color_quant::NeuQuant::new(10, colors, rgba.as_raw());
-    let palette_rgba = quant.color_map_rgba();
-    let indices: Vec<u8> = rgba
-        .pixels()
-        .map(|pixel| quant.index_of(&pixel.0) as u8)
-        .collect();
+    let (palette_rgba, indices) = exact_palette(&rgba, colors).unwrap_or_else(|| {
+        let quant = color_quant::NeuQuant::new(10, colors, rgba.as_raw());
+        let indices = rgba
+            .pixels()
+            .map(|pixel| quant.index_of(&pixel.0) as u8)
+            .collect();
+        (quant.color_map_rgba(), indices)
+    });
     let count = palette_rgba.len() / 4;
     let mut palette = Vec::with_capacity(count * 3);
     let mut alpha = Vec::with_capacity(count);
@@ -293,6 +338,7 @@ fn image_compress(args: &Args) -> Result<Output> {
                     | Format::Gif
                     | Format::Heic
                     | Format::Avif => detected,
+                    Format::Jpeg2000 if detected.writable() => detected,
                     _ => Format::Png,
                 };
                 if inputs.len() == 1 {
@@ -318,6 +364,8 @@ fn image_compress(args: &Args) -> Result<Output> {
         quality: Some(args.int("quality")? as u8),
         background: color_arg(args, "background", "white")?,
         best: true,
+        every_size: false,
+        lzw: true,
     };
     let colors = args.opt_int("colors").map(|c| c as usize);
     let resizing = args.has("max_width") || args.has("max_height");
@@ -332,7 +380,7 @@ fn image_compress(args: &Args) -> Result<Output> {
             fs::read(input).with_context(|| format!("failed to read {}", input.display()))?;
         let detected = detect(input)?;
         let keep_gif = *format == Format::Gif && detected == Format::Gif && !resizing;
-        let animated = if keep_gif || colors.is_some() {
+        let animated = if keep_gif {
             None
         } else {
             animation::transform(input, detected, *format, &|image| Ok(shrink(image, args)))?
@@ -343,12 +391,22 @@ fn image_compress(args: &Args) -> Result<Output> {
             animation::first_frame_warning(input, detected, *format)?
         };
         let image = shrink(load(input)?, args);
+        let still = animated.is_none();
         let mut bytes = match (format, colors, animated) {
             (_, _, Some(animated)) => animated.bytes,
             (Format::Png, Some(colors), None) => quantized_png(&image, colors)?,
             (Format::Gif, _, None) if keep_gif => strip_gif(&original)?,
             _ => encode(&image, *format, options)?,
         };
+        if still && args.bool("keep_metadata") && super::carry::holds_metadata(*format) {
+            bytes = super::carry::apply(
+                bytes,
+                &image,
+                *format,
+                options.quality.unwrap_or(80),
+                &super::carry::read(input, detected),
+            )?;
+        }
         let mut unchanged = false;
         if bytes.len() >= original.len()
             && *format == detected

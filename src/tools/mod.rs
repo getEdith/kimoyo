@@ -18,6 +18,7 @@ mod security;
 mod style;
 mod term;
 mod text;
+mod text_compare;
 mod web;
 
 pub fn all() -> Vec<Tool> {

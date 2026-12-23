@@ -24,8 +24,8 @@ use image::{
 };
 use serde_json::{Map, Value, json};
 
-use super::formats;
 use super::profile::{self, Space};
+use super::{carry, formats};
 use crate::output::{self, Output};
 use crate::spec::{Args, Invalid};
 
@@ -63,11 +63,16 @@ pub enum Format {
     Exr,
     Icns,
     Jxl,
+    System,
 }
 
 pub const READABLE: &str = "PNG, JPEG, WebP, AVIF, HEIC/HEIF, JPEG XL, GIF, BMP, TIFF, ICO, ICNS, PSD, JPEG 2000, OpenEXR, QOI, TGA, PNM, HDR, farbfeld or DDS";
-pub const WRITABLE: &str =
-    "png, jpg, webp, heic, avif, gif, bmp, tiff, ico, icns, qoi, tga, ppm, hdr or ff";
+pub const WRITABLE: &str = "png, jpg, webp, heic, avif, gif, bmp, tiff, ico, icns, qoi, tga, ppm, hdr or ff (and jp2 or psd on macOS)";
+const SYSTEM_EXTENSIONS: &[&str] = &[
+    "dng", "cr2", "cr3", "crw", "nef", "nrw", "nefx", "arw", "axr", "srf", "sr2", "raf", "orf",
+    "rw2", "raw", "rwl", "pef", "srw", "erf", "3fr", "fff", "dcr", "mrw", "mos", "iiq", "dxo",
+    "avci", "dcm", "pict", "pct", "sgi", "pic", "astc", "ktx", "ktx2", "pvr", "atx", "cur",
+];
 
 impl Format {
     pub fn from_image(format: ImageFormat) -> Option<Self> {
@@ -113,6 +118,7 @@ impl Format {
             "exr" => Self::Exr,
             "icns" => Self::Icns,
             "jxl" => Self::Jxl,
+            known if SYSTEM_EXTENSIONS.contains(&known) => Self::System,
             _ => return None,
         })
     }
@@ -144,6 +150,7 @@ impl Format {
             Self::Exr => "exr",
             Self::Icns => "icns",
             Self::Jxl => "jxl",
+            Self::System => "system",
         }
     }
 
@@ -178,12 +185,18 @@ impl Format {
             Self::Dds => ImageFormat::Dds,
             Self::Avif => ImageFormat::Avif,
             Self::Exr => ImageFormat::OpenExr,
-            Self::Heic | Self::Psd | Self::Jpeg2000 | Self::Icns | Self::Jxl => return None,
+            Self::Heic | Self::Psd | Self::Jpeg2000 | Self::Icns | Self::Jxl | Self::System => {
+                return None;
+            }
         })
     }
 
     pub const fn writable(self) -> bool {
-        !matches!(self, Self::Dds | Self::Psd | Self::Jpeg2000 | Self::Exr)
+        if matches!(self, Self::Psd | Self::Jpeg2000) {
+            cfg!(target_os = "macos")
+        } else {
+            !matches!(self, Self::Dds | Self::Exr | Self::System)
+        }
     }
 
     pub const fn output_for(self, needs_alpha: bool) -> Self {
@@ -257,6 +270,7 @@ pub fn decoder_for<'a, R: BufRead + Seek + 'a>(
     match format {
         Format::Avif => Ok(Box::new(super::avif::AvifDecoder::new(reader)?)),
         Format::Heic => formats::heic(reader),
+        Format::System => formats::system(reader),
         Format::Psd => formats::psd(reader),
         Format::Jpeg2000 => formats::jpeg2000(reader),
         Format::Exr => formats::exr(reader),
@@ -286,17 +300,42 @@ pub fn from_path(path: &Path) -> Option<Format> {
         .and_then(|ext| Format::from_name(&ext.to_string_lossy()))
 }
 
+pub fn identify(head: &[u8], path: &Path) -> Option<Format> {
+    let named = from_path(path);
+    if named == Some(Format::System) {
+        return named;
+    }
+    sniff(head).or(named)
+}
+
+#[cfg(target_os = "macos")]
+fn system_decoder(path: &Path) -> Option<(Format, Box<dyn ImageDecoder>)> {
+    let file = File::open(path).ok()?;
+    let decoder = formats::system(BufReader::new(file)).ok()?;
+    Some((Format::System, decoder))
+}
+
+#[cfg(not(target_os = "macos"))]
+const fn system_decoder(_path: &Path) -> Option<(Format, Box<dyn ImageDecoder>)> {
+    None
+}
+
 fn open_decoder(path: &Path) -> Result<(Format, Box<dyn ImageDecoder>)> {
     let file = File::open(path).with_context(|| format!("failed to open {}", path.display()))?;
     let mut reader = BufReader::new(file);
     let head = reader
         .fill_buf()
         .with_context(|| format!("failed to read {}", path.display()))?;
-    let Some(format) = sniff(head).or_else(|| from_path(path)) else {
-        return Err(unsupported(path));
+    let Some(format) = identify(head, path) else {
+        return system_decoder(path).ok_or_else(|| unsupported(path));
     };
-    let decoder = decoder_for(reader, format).map_err(|error| undecodable(path, &error))?;
-    Ok((format, decoder))
+    match decoder_for(reader, format) {
+        Ok(decoder) => Ok((format, decoder)),
+        Err(error) if format == Format::Heic && !matches!(error, image::ImageError::Limits(_)) => {
+            system_decoder(path).ok_or_else(|| undecodable(path, &error))
+        }
+        Err(error) => Err(undecodable(path, &error)),
+    }
 }
 
 pub fn detect(path: &Path) -> Result<Format> {
@@ -320,6 +359,66 @@ fn unsupported(path: &Path) -> anyhow::Error {
     ))
 }
 
+fn jpeg_complete(bytes: &[u8]) -> bool {
+    let mut at = 2;
+    while at + 4 <= bytes.len() {
+        if bytes[at] != 0xFF {
+            return false;
+        }
+        let marker = bytes[at + 1];
+        if marker == 0xFF {
+            at += 1;
+            continue;
+        }
+        if marker == 0xD9 {
+            return true;
+        }
+        if (0xD0..=0xD7).contains(&marker) || marker == 0x01 {
+            at += 2;
+            continue;
+        }
+        let length = usize::from(u16::from_be_bytes([bytes[at + 2], bytes[at + 3]]));
+        if marker == 0xDA {
+            return bytes
+                .get(at + 2 + length..)
+                .is_some_and(|rest| rest.windows(2).any(|pair| pair == [0xFF, 0xD9]));
+        }
+        at += 2 + length;
+    }
+    false
+}
+
+fn png_complete(bytes: &[u8]) -> bool {
+    let mut at = 8;
+    while at + 8 <= bytes.len() {
+        let length = u32::from_be_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]]);
+        if &bytes[at + 4..at + 8] == b"IEND" {
+            return true;
+        }
+        at += 12 + length as usize;
+    }
+    false
+}
+
+pub fn ensure_complete(path: &Path, format: Format) -> Result<()> {
+    let check: fn(&[u8]) -> bool = match format {
+        Format::Jpeg => jpeg_complete,
+        Format::Png => png_complete,
+        _ => return Ok(()),
+    };
+    let bytes = fs::read(path).with_context(|| format!("failed to read {}", path.display()))?;
+    if check(&bytes) {
+        return Ok(());
+    }
+    let name = path.file_name().map_or_else(
+        || path.display().to_string(),
+        |name| name.to_string_lossy().into_owned(),
+    );
+    Err(invalid(format!(
+        "{name} is incomplete. It may not have finished downloading or copying."
+    )))
+}
+
 pub fn load(path: &Path) -> Result<DynamicImage> {
     load_in(path, Space::Srgb)
 }
@@ -338,7 +437,8 @@ fn load_with(
     path: &Path,
     read: impl FnOnce(Box<dyn ImageDecoder>) -> ImageResult<DynamicImage>,
 ) -> Result<DynamicImage> {
-    let (_, mut decoder) = open_decoder(path)?;
+    let (format, mut decoder) = open_decoder(path)?;
+    ensure_complete(path, format)?;
     crate::tools::guard_decoder(&mut decoder, &path.display().to_string())?;
     let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
     let mut image = read(decoder).map_err(|error| undecodable(path, &error))?;
@@ -569,6 +669,8 @@ pub struct Encoding {
     pub quality: Option<u8>,
     pub background: Rgba<u8>,
     pub best: bool,
+    pub every_size: bool,
+    pub lzw: bool,
 }
 
 impl Default for Encoding {
@@ -577,6 +679,8 @@ impl Default for Encoding {
             quality: None,
             background: Rgba([255, 255, 255, 255]),
             best: false,
+            every_size: false,
+            lzw: false,
         }
     }
 }
@@ -640,7 +744,11 @@ pub fn encode(image: &DynamicImage, format: Format, options: Encoding) -> Result
                 .with_context(failed)?;
         }
         Format::Tiff => {
-            bytes = write_tiff(&compact(image, false, true), None)?;
+            bytes = if options.lzw {
+                carry::tiff(image, &carry::Carried::default())?
+            } else {
+                write_tiff(&compact(image, false, true), None)?
+            };
         }
         Format::Qoi => {
             compact(image, false, false)
@@ -684,9 +792,17 @@ pub fn encode(image: &DynamicImage, format: Format, options: Encoding) -> Result
                 .with_context(failed)?;
         }
         Format::Icns => {
-            bytes = formats::icns_encode(image).with_context(failed)?;
+            bytes = formats::icns_encode(image, options.every_size).with_context(failed)?;
         }
-        Format::Dds | Format::Psd | Format::Jpeg2000 | Format::Exr | Format::Jxl => {
+        Format::Psd | Format::Jpeg2000 => {
+            bytes = formats::system_encode(
+                image,
+                format,
+                options.quality.unwrap_or(JPEG_QUALITY),
+                None,
+            )?;
+        }
+        Format::Dds | Format::Exr | Format::Jxl | Format::System => {
             return Err(invalid(format!(
                 "{} can be read but not written; use one of {WRITABLE}",
                 format.name().to_ascii_uppercase()
@@ -697,8 +813,54 @@ pub fn encode(image: &DynamicImage, format: Format, options: Encoding) -> Result
 }
 
 pub fn save(image: &DynamicImage, path: &Path, format: Format, options: Encoding) -> Result<()> {
-    let bytes = encode(image, format, options)?;
+    let bytes = encode(
+        image,
+        format,
+        Encoding {
+            lzw: true,
+            ..options
+        },
+    )?;
     output::write(path, &bytes)
+}
+
+pub fn save_as(
+    args: &Args,
+    image: &DynamicImage,
+    source: (&Path, Format),
+    target: &Path,
+    format: Format,
+) -> Result<()> {
+    let options = Encoding {
+        quality: args.opt_int("quality").map(|quality| quality as u8),
+        lzw: true,
+        ..Encoding::default()
+    };
+    let mut bytes = encode(image, format, options)?;
+    if args.bool("keep_metadata") && carry::holds_metadata(format) {
+        bytes = carry::apply(
+            bytes,
+            image,
+            format,
+            options.quality.unwrap_or(JPEG_QUALITY),
+            &carry::read(source.0, source.1),
+        )?;
+    }
+    output::write(target, &bytes)
+}
+
+pub fn copy_unchanged(input: &Path, target: &Path, detected: Format, format: Format) -> Result<()> {
+    if detected == format {
+        let bytes =
+            fs::read(input).with_context(|| format!("failed to read {}", input.display()))?;
+        return output::write(target, &bytes);
+    }
+    if let Some(animation) = super::animation::read(input, detected)? {
+        if super::animation::animates(format) {
+            return output::write(target, &super::animation::encode(animation, format)?);
+        }
+    }
+    save(&load(input)?, target, format, Encoding::default())
 }
 
 pub fn requested_format(args: &Args) -> Result<Option<Format>> {
@@ -714,6 +876,7 @@ pub fn requested_format(args: &Args) -> Result<Option<Format>> {
     };
     match Format::from_name(&ext.to_string_lossy()) {
         Some(format) if format.writable() => Ok(Some(format)),
+        Some(format @ (Format::Psd | Format::Jpeg2000)) => Err(formats::mac_only(format)),
         _ => Err(invalid(format!(
             "cannot write `.{}` files; use {WRITABLE}",
             ext.to_string_lossy()
@@ -881,7 +1044,7 @@ pub fn map_each(
         }
         let warning = super::animation::first_frame_warning(input, *detected, *format)?;
         let processed = process(load(input)?, input)?;
-        save(&processed, target, *format, Encoding::default())?;
+        save_as(args, &processed, (input, *detected), target, *format)?;
         Ok(((processed.width(), processed.height(), *format), 1, warning))
     })?;
     let sizes: Vec<(u32, u32, Format)> = results.iter().map(|(size, _, _)| *size).collect();

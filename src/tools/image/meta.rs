@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 use exif::{Exif, In, Tag};
+use image::metadata::Orientation;
 use image::{DynamicImage, ImageDecoder};
 use img_parts::jpeg::{Jpeg, markers};
 use img_parts::png::Png;
@@ -12,13 +13,14 @@ use img_parts::{ImageEXIF, ImageICC};
 use serde_json::{Map, Value, json};
 
 use super::common::{
-    Format, OUT_HELP, decode_bytes, decoder_for, detect, encode, parallel, unsupported_input,
+    Format, OUT_HELP, decode_bytes, decoder_for, detect, encode, load, parallel, unsupported_input,
 };
 use crate::output::{self, Output};
 use crate::registry::{Category, Tool, example};
 use crate::spec::{Args, flag, out};
 use crate::{examples, params};
 
+const NEARLY_OPAQUE: u8 = 250;
 const XMP_PREFIX: &[u8] = b"http://ns.adobe.com/xap/1.0/";
 const ICC_PREFIX: &[u8] = b"ICC_PROFILE\0";
 const MPF_PREFIX: &[u8] = b"MPF\0";
@@ -52,6 +54,10 @@ pub fn tools() -> Vec<Tool> {
             "strip_orientation",
             "Also drop the orientation tag, which is otherwise kept so photos stay upright"
         ),
+        flag(
+            "location_only",
+            "Remove only the GPS location (the EXIF GPS block and XMP GPS fields) and keep every other tag"
+        ),
         out(OUT_HELP),
     ];
     vec![
@@ -59,7 +65,13 @@ pub fn tools() -> Vec<Tool> {
             "image-metadata",
             Category::Image,
             "Show an image's format, dimensions, color type, file size, EXIF fields and other embedded metadata",
-            params![super::INPUT],
+            params![
+                super::INPUT,
+                flag(
+                    "check_transparency",
+                    "Decode the pixels and report in `transparent` whether any of them is see-through, not only whether the file has an alpha channel"
+                ),
+            ],
             image_metadata,
         )
         .examples(examples![
@@ -93,6 +105,7 @@ pub fn tools() -> Vec<Tool> {
             example("Strip a JPEG without re-encoding", r##"{"input":["{photo}"],"output":"{out}/clean.jpg"}"##).expect("lossless: true"),
             example("Clean a batch, color profiles too", r##"{"input":["{photo}","{image}"],"strip_icc":true,"output":"{out}"}"##).expect("Wrote 2 files"),
             example("Make a photo safe to share", r##"{"input":["{photo}"],"output":"{out}/shareable.jpg"}"##).expect("removed: [\"EXIF\"]"),
+            example("Remove only the location", r##"{"input":["{photo}"],"location_only":true,"output":"{out}/no-location.jpg"}"##).expect("lossless: true"),
         ])
         .writes()
         .aliases(crate::aliases![crate::registry::alias(
@@ -355,6 +368,14 @@ fn image_metadata(args: &Args) -> Result<Output> {
         format!("File size {}", output::human_bytes(bytes.len() as u64)),
     ];
     if let Some(object) = data.as_object_mut() {
+        if args.bool("check_transparency") {
+            let transparent = color.has_alpha()
+                && load(&path)?
+                    .to_rgba8()
+                    .pixels()
+                    .any(|pixel| pixel.0[3] < NEARLY_OPAQUE);
+            drop(object.insert("transparent".to_owned(), json!(transparent)));
+        }
         if format == Format::Gif {
             let frames = frame_count(&bytes)?;
             drop(object.insert("frames".to_owned(), json!(frames)));
@@ -536,18 +557,26 @@ pub fn strip_gif(bytes: &[u8]) -> Result<Vec<u8>> {
     Ok(out)
 }
 
-fn strip_tiff(bytes: &[u8], keep_icc: bool) -> Result<Vec<u8>> {
+fn strip_tiff(bytes: &[u8], keep_icc: bool, orientation: Option<u16>) -> Result<Vec<u8>> {
     let bad = |error: image::ImageError| unsupported_input(format!("cannot decode TIFF: {error}"));
     let mut decoder = decoder_for(Cursor::new(bytes), Format::Tiff).map_err(bad)?;
     let icc = decoder.icc_profile().ok().flatten();
     let color = decoder.color_type().has_color();
     let kept = icc.filter(|icc| keep_icc && super::profile::describes(icc, color));
-    let Some(icc) = kept else {
-        let image = super::profile::read(decoder).map_err(bad)?;
-        return encode(&image, Format::Tiff, super::common::Encoding::default());
-    };
-    let image = DynamicImage::from_decoder(decoder).map_err(bad)?;
-    super::common::write_tiff(&image, Some(icc))
+    let mut image = if kept.is_some() {
+        DynamicImage::from_decoder(decoder)
+    } else {
+        super::profile::read(decoder)
+    }
+    .map_err(bad)?;
+    if let Some(upright) = orientation.and_then(|value| Orientation::from_exif(value as u8)) {
+        image.apply_orientation(upright);
+    }
+    if kept.is_some() {
+        super::common::write_tiff(&image, kept)
+    } else {
+        encode(&image, Format::Tiff, super::common::Encoding::default())
+    }
 }
 
 fn strip_heic(bytes: &[u8]) -> Result<Vec<u8>> {
@@ -581,13 +610,18 @@ pub fn strip(
         | Format::Dds => (bytes.to_vec(), true),
         Format::Avif => (super::avif_meta::strip(bytes, keep_icc)?, true),
         Format::Heic => (strip_heic(bytes)?, true),
-        Format::Psd | Format::Jpeg2000 | Format::Exr | Format::Icns | Format::Jxl => {
+        Format::Psd
+        | Format::Jpeg2000
+        | Format::Exr
+        | Format::Icns
+        | Format::Jxl
+        | Format::System => {
             return Err(crate::spec::unsupported(format!(
                 "metadata cannot be removed from {} files in place; convert them with image-convert to PNG or JPEG first",
                 format.name().to_ascii_uppercase()
             )));
         }
-        Format::Tiff => (strip_tiff(bytes, keep_icc)?, false),
+        Format::Tiff => (strip_tiff(bytes, keep_icc, orientation)?, false),
     })
 }
 
@@ -600,8 +634,56 @@ struct Cleaned {
     after: u64,
 }
 
+fn remove_location(args: &Args, inputs: &[PathBuf], formats: &[Format]) -> Result<Output> {
+    let ext_of = |path: &Path| {
+        inputs
+            .iter()
+            .position(|input| input == path)
+            .and_then(|index| formats.get(index))
+            .map_or("png", |format| format.ext())
+            .to_owned()
+    };
+    let targets = output::targets(args, inputs, "clean", &ext_of)?;
+    let jobs: Vec<(&PathBuf, &PathBuf, Format)> = inputs
+        .iter()
+        .zip(&targets)
+        .zip(formats.iter().copied())
+        .map(|((input, target), format)| (input, target, format))
+        .collect();
+    let cleaned = parallel(&jobs, |(input, target, format)| {
+        let bytes =
+            fs::read(input).with_context(|| format!("failed to read {}", input.display()))?;
+        let (clean, changed) = super::gps::strip_location(&bytes, *format)?;
+        if changed {
+            drop(load_check(&clean, *format, input)?);
+        }
+        output::write(target, &clean)?;
+        Ok((changed, bytes.len() as u64, clean.len() as u64))
+    })?;
+    let removed: Vec<&str> = if cleaned.iter().any(|(changed, _, _)| *changed) {
+        vec!["GPS location"]
+    } else {
+        Vec::new()
+    };
+    Ok(Output::written(
+        &targets,
+        json!({
+            "removed": removed,
+            "lossless": true,
+            "bytes_before": cleaned.iter().map(|(_, before, _)| before).sum::<u64>(),
+            "bytes_after": cleaned.iter().map(|(_, _, after)| after).sum::<u64>(),
+        }),
+    ))
+}
+
 fn remove_metadata(args: &Args) -> Result<Output> {
     let inputs = args.paths("input");
+    let location_only = args.bool("location_only");
+    if location_only && (args.bool("strip_icc") || args.bool("strip_orientation")) {
+        return Err(crate::spec::invalid(
+            "`location_only` keeps every other tag; leave out `strip_icc` and `strip_orientation`",
+        ));
+    }
     let mut formats = Vec::new();
     for input in &inputs {
         formats.push(detect(input)?);
@@ -614,6 +696,9 @@ fn remove_metadata(args: &Args) -> Result<Output> {
             .map_or("png", |format| format.ext())
             .to_owned()
     };
+    if location_only {
+        return remove_location(args, &inputs, &formats);
+    }
     let targets = output::targets(args, &inputs, "clean", &ext_of)?;
     let keep_icc = !args.bool("strip_icc");
     let keep_orientation = !args.bool("strip_orientation");

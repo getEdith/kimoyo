@@ -1,9 +1,10 @@
 use std::collections::VecDeque;
+use std::path::Path;
 
 use anyhow::Result;
 use image::{DynamicImage, GrayImage, Luma, Rgba, RgbaImage};
 
-use super::common::{OUT_HELP, hex, invalid, luma, map_each, parse_color, to_u8};
+use super::common::{OUT_HELP, color_arg, hex, invalid, luma, map_each, over, parse_color, to_u8};
 use crate::output::Output;
 use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, flag, float, int, out, short};
@@ -14,14 +15,18 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "remove-background",
             Category::Image,
-            "Make a flat background transparent: picks the color from the image edges (or uses yours) and keys it out with soft, feathered edges",
+            "Remove an image's background: key out a flat color picked from the edges (or yours) with soft, feathered edges, or on macOS cut out people, pets and objects with Apple's on-device Vision; keep the cut-out on transparency, white, a color or the blurred original",
             params![
                 super::INPUTS,
                 short("color", "Background color to remove (default: detected from the image border)").len(1, 32).optional(),
                 float("tolerance", "How different a pixel may be from the background color and still be removed, in percent", 0.0, 100.0).default("12"),
                 float("feather", "Width of the soft transition band, in percent of color distance", 0.0, 50.0).default("6"),
-                choice("mode", "connected removes only background touching the edges; global removes the color everywhere", &["connected", "global"]).default("connected"),
-                flag("trim", "Crop away the transparent margin afterwards"),
+                choice("mode", "connected removes only background touching the edges; global removes the color everywhere; subject finds the main subject with Apple's Vision and needs macOS", &["connected", "global", "subject"]).default("connected"),
+                choice("fill", "What goes behind the cut-out: transparency, white, `fill_color` or the original image blurred", &["transparent", "white", "color", "blur"]).default("transparent"),
+                short("fill_color", "Background color for fill=color").len(1, 32).default("#4A90E2"),
+                flag("trim", "Crop to the cut-out afterwards (subject mode keeps a 2% margin)"),
+                super::QUALITY,
+                super::KEEP_METADATA,
                 out(OUT_HELP),
             ],
             remove_background,
@@ -29,10 +34,12 @@ pub fn tools() -> Vec<Tool> {
         .examples(examples![
             example("Detect and remove a flat background", r##"{"input":["{scan}"],"output":"{out}/cut.png"}"##).expect("format: png"),
             example("Remove an exact color and trim", r##"{"input":["{greenscreen}"],"color":"#00b140","trim":true,"output":"{out}/subject.png"}"##).expect("width: 120"),
+            example("Put the cut-out on white", r##"{"input":["{greenscreen}"],"color":"#00b140","fill":"white","output":"{out}/white.jpg"}"##).expect("format: jpeg"),
         ])
         .writes()
         .aliases(aliases![
             alias("remove-white-background", "Make white backgrounds transparent").preset(&[("color", "white"), ("mode", "global")]),
+            alias("cut-out-subject", "Cut the main subject out of a photo on macOS").preset(&[("mode", "subject")]),
         ]),
         Tool::new(
             "green-screen-remover",
@@ -126,7 +133,7 @@ fn decontaminate(pixel: &mut Rgba<u8>, background: Rgba<u8>, alpha: f32) {
     }
 }
 
-pub fn trim(image: &RgbaImage, padding: u32) -> Option<RgbaImage> {
+pub fn alpha_bounds(image: &RgbaImage, padding: u32) -> Option<(u32, u32, u32, u32)> {
     let (w, h) = image.dimensions();
     let mut bounds: Option<(u32, u32, u32, u32)> = None;
     for (x, y, pixel) in image.enumerate_pixels() {
@@ -142,87 +149,213 @@ pub fn trim(image: &RgbaImage, padding: u32) -> Option<RgbaImage> {
     let y0 = y0.saturating_sub(padding);
     let x1 = (x1 + padding).min(w - 1);
     let y1 = (y1 + padding).min(h - 1);
-    Some(image::imageops::crop_imm(image, x0, y0, x1 - x0 + 1, y1 - y0 + 1).to_image())
+    Some((x0, y0, x1 - x0 + 1, y1 - y0 + 1))
+}
+
+pub fn trim(image: &RgbaImage, padding: u32) -> Option<RgbaImage> {
+    let (x, y, w, h) = alpha_bounds(image, padding)?;
+    Some(image::imageops::crop_imm(image, x, y, w, h).to_image())
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Fill {
+    Transparent,
+    Solid(Rgba<u8>),
+    Blur,
+}
+
+impl Fill {
+    fn from_args(args: &Args) -> Result<Self> {
+        Ok(match args.str("fill")? {
+            "white" => Self::Solid(Rgba([255, 255, 255, 255])),
+            "color" => Self::Solid(color_arg(args, "fill_color", "#4A90E2")?),
+            "blur" => Self::Blur,
+            _ => Self::Transparent,
+        })
+    }
+
+    fn apply(self, original: &RgbaImage, cut: RgbaImage) -> RgbaImage {
+        let mut base = match self {
+            Self::Transparent => return cut,
+            Self::Solid(color) => RgbaImage::from_pixel(cut.width(), cut.height(), color),
+            Self::Blur => {
+                let sigma = original.width().max(original.height()) as f32 * 0.02;
+                if sigma < 0.5 {
+                    original.clone()
+                } else {
+                    image::imageops::fast_blur(original, sigma)
+                }
+            }
+        };
+        for (below, top) in base.pixels_mut().zip(cut.pixels()) {
+            *below = over(*below, *top);
+        }
+        base
+    }
+}
+
+fn subject_bounds(mask: &GrayImage) -> Option<(u32, u32, u32, u32)> {
+    let (full_w, full_h) = mask.dimensions();
+    let longest = full_w.max(full_h);
+    let small = if longest > 512 {
+        let scale = 512.0 / f64::from(longest);
+        let w = ((f64::from(full_w) * scale).round() as u32).max(1);
+        let h = ((f64::from(full_h) * scale).round() as u32).max(1);
+        image::imageops::resize(mask, w, h, image::imageops::FilterType::Triangle)
+    } else {
+        mask.clone()
+    };
+    let (w, h) = small.dimensions();
+    let mut found: Option<(u32, u32, u32, u32)> = None;
+    for (x, y, pixel) in small.enumerate_pixels() {
+        if pixel.0[0] > 127 {
+            found = Some(match found {
+                None => (x, y, x, y),
+                Some((x0, y0, x1, y1)) => (x0.min(x), y0.min(y), x1.max(x), y1.max(y)),
+            });
+        }
+    }
+    let (min_x, min_y, max_x, max_y) = found?;
+    let pad = 0.02;
+    let (w, h) = (f64::from(w), f64::from(h));
+    let x = (f64::from(min_x) / w - pad).max(0.0);
+    let y = (f64::from(min_y) / h - pad).max(0.0);
+    let width = (f64::from(max_x - min_x + 1) / w + pad * 2.0).min(1.0 - x);
+    let height = (f64::from(max_y - min_y + 1) / h + pad * 2.0).min(1.0 - y);
+    let px = ((x * f64::from(full_w)).round() as u32).min(full_w - 1);
+    let py = ((y * f64::from(full_h)).round() as u32).min(full_h - 1);
+    let pw = ((width * f64::from(full_w)).round() as u32).clamp(1, full_w - px);
+    let ph = ((height * f64::from(full_h)).round() as u32).clamp(1, full_h - py);
+    Some((px, py, pw, ph))
+}
+
+type Cut = (RgbaImage, Option<(u32, u32, u32, u32)>);
+
+fn subject_cut(original: &RgbaImage, input: &Path) -> Result<Cut> {
+    let Some(mask) = super::vision::subject_mask(original)? else {
+        return Err(invalid(format!(
+            "No clear subject was found in {}.",
+            input.file_name().map_or_else(
+                || input.display().to_string(),
+                |name| name.to_string_lossy().into_owned()
+            )
+        )));
+    };
+    let mut cut = original.clone();
+    for (pixel, level) in cut.pixels_mut().zip(mask.pixels()) {
+        pixel.0[3] = ((u16::from(pixel.0[3]) * u16::from(level.0[0]) + 127) / 255) as u8;
+    }
+    let bounds = subject_bounds(&mask);
+    Ok((cut, bounds))
 }
 
 fn remove_background(args: &Args) -> Result<Output> {
+    let subject = args.str("mode")? == "subject";
+    if subject {
+        super::vision::require("Subject detection")?;
+        if args.has("color") {
+            return Err(invalid(
+                "`color` picks the color to key out and does not apply to mode=subject",
+            ));
+        }
+    }
     let fixed = args.opt_str("color").map(parse_color).transpose()?;
     let tolerance = args.f64("tolerance")? as f32;
     let feather = args.f64("feather")? as f32;
     let connected = args.str("mode")? == "connected";
     let do_trim = args.bool("trim");
-    map_each(args, "nobg", true, |image, input| {
-        let mut rgba = image.to_rgba8();
-        let (w, h) = rgba.dimensions();
-        let background = fixed.unwrap_or_else(|| border_color(&rgba));
-        let limit = tolerance + feather;
-        let alpha_of = |pixel: Rgba<u8>| ramp(distance(pixel, background), tolerance, feather);
-        let mut region = vec![!connected; (w * h) as usize];
-        if connected {
-            let mut queue = VecDeque::new();
-            let seed =
-                |x: u32, y: u32, region: &mut Vec<bool>, queue: &mut VecDeque<(u32, u32)>| {
-                    let index = (y * w + x) as usize;
-                    if region.get(index) == Some(&false)
-                        && distance(*rgba.get_pixel(x, y), background) < limit.max(0.5)
-                    {
-                        if let Some(cell) = region.get_mut(index) {
-                            *cell = true;
-                        }
-                        queue.push_back((x, y));
-                    }
-                };
-            for x in 0..w {
-                seed(x, 0, &mut region, &mut queue);
-                seed(x, h - 1, &mut region, &mut queue);
-            }
-            for y in 0..h {
-                seed(0, y, &mut region, &mut queue);
-                seed(w - 1, y, &mut region, &mut queue);
-            }
-            while let Some((x, y)) = queue.pop_front() {
-                if x > 0 {
-                    seed(x - 1, y, &mut region, &mut queue);
-                }
-                if y > 0 {
-                    seed(x, y - 1, &mut region, &mut queue);
-                }
-                if x + 1 < w {
-                    seed(x + 1, y, &mut region, &mut queue);
-                }
-                if y + 1 < h {
-                    seed(x, y + 1, &mut region, &mut queue);
-                }
-            }
-        }
-        let mut removed = 0u64;
-        for (index, pixel) in rgba.pixels_mut().enumerate() {
-            if !region.get(index).copied().unwrap_or(false) {
-                continue;
-            }
-            let alpha = alpha_of(*pixel);
-            if alpha < 1.0 {
-                decontaminate(pixel, background, alpha);
-                pixel.0[3] = to_u8(f32::from(pixel.0[3]) * alpha);
-                if alpha <= 0.0 {
-                    removed += 1;
-                }
-            }
-        }
-        if removed == 0 {
-            return Err(anyhow::anyhow!(
-                "no background matching {} was found in {}; raise `tolerance` or pass `color`",
-                hex(background),
-                input.display()
-            ));
-        }
+    let fill = Fill::from_args(args)?;
+    map_each(args, "nobg", fill == Fill::Transparent, |image, input| {
+        let original = image.to_rgba8();
+        let (cut, bounds) = if subject {
+            subject_cut(&original, input)?
+        } else {
+            let cut = key_out(&original, fixed, tolerance, feather, connected, input)?;
+            let bounds = alpha_bounds(&cut, 0);
+            (cut, bounds)
+        };
+        let mut result = fill.apply(&original, cut);
         if do_trim {
-            if let Some(trimmed) = trim(&rgba, 0) {
-                rgba = trimmed;
+            if let Some((x, y, w, h)) = bounds {
+                result = image::imageops::crop_imm(&result, x, y, w, h).to_image();
             }
         }
-        Ok(DynamicImage::ImageRgba8(rgba))
+        Ok(DynamicImage::ImageRgba8(result))
     })
+}
+
+fn key_out(
+    original: &RgbaImage,
+    fixed: Option<Rgba<u8>>,
+    tolerance: f32,
+    feather: f32,
+    connected: bool,
+    input: &Path,
+) -> Result<RgbaImage> {
+    let mut rgba = original.clone();
+    let (w, h) = rgba.dimensions();
+    let background = fixed.unwrap_or_else(|| border_color(&rgba));
+    let limit = tolerance + feather;
+    let alpha_of = |pixel: Rgba<u8>| ramp(distance(pixel, background), tolerance, feather);
+    let mut region = vec![!connected; (w * h) as usize];
+    if connected {
+        let mut queue = VecDeque::new();
+        let seed = |x: u32, y: u32, region: &mut Vec<bool>, queue: &mut VecDeque<(u32, u32)>| {
+            let index = (y * w + x) as usize;
+            if region.get(index) == Some(&false)
+                && distance(*rgba.get_pixel(x, y), background) < limit.max(0.5)
+            {
+                if let Some(cell) = region.get_mut(index) {
+                    *cell = true;
+                }
+                queue.push_back((x, y));
+            }
+        };
+        for x in 0..w {
+            seed(x, 0, &mut region, &mut queue);
+            seed(x, h - 1, &mut region, &mut queue);
+        }
+        for y in 0..h {
+            seed(0, y, &mut region, &mut queue);
+            seed(w - 1, y, &mut region, &mut queue);
+        }
+        while let Some((x, y)) = queue.pop_front() {
+            if x > 0 {
+                seed(x - 1, y, &mut region, &mut queue);
+            }
+            if y > 0 {
+                seed(x, y - 1, &mut region, &mut queue);
+            }
+            if x + 1 < w {
+                seed(x + 1, y, &mut region, &mut queue);
+            }
+            if y + 1 < h {
+                seed(x, y + 1, &mut region, &mut queue);
+            }
+        }
+    }
+    let mut removed = 0u64;
+    for (index, pixel) in rgba.pixels_mut().enumerate() {
+        if !region.get(index).copied().unwrap_or(false) {
+            continue;
+        }
+        let alpha = alpha_of(*pixel);
+        if alpha < 1.0 {
+            decontaminate(pixel, background, alpha);
+            pixel.0[3] = to_u8(f32::from(pixel.0[3]) * alpha);
+            if alpha <= 0.0 {
+                removed += 1;
+            }
+        }
+    }
+    if removed == 0 {
+        return Err(anyhow::anyhow!(
+            "no background matching {} was found in {}; raise `tolerance` or pass `color`",
+            hex(background),
+            input.display()
+        ));
+    }
+    Ok(rgba)
 }
 
 fn chroma(pixel: Rgba<u8>) -> (f32, f32) {

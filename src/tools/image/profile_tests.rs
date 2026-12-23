@@ -6,6 +6,8 @@ use image::codecs::jpeg::JpegEncoder;
 use image::codecs::png::PngEncoder;
 use image::codecs::tiff::TiffEncoder;
 use image::{DynamicImage, ImageBuffer, ImageEncoder, Luma, Rgb, RgbImage, Rgba, RgbaImage};
+use img_parts::ImageEXIF;
+use img_parts::jpeg::Jpeg;
 use lopdf::Document;
 use moxcms::{ColorProfile, DataColorSpace, ToneReprCurve};
 use serde_json::{Value, json};
@@ -155,6 +157,29 @@ fn patches_match_apple() {
     let deep = decode_bytes(&png(&deep, Some(p3())), Format::Png).unwrap();
     assert!(matches!(deep, DynamicImage::ImageRgb16(_)));
     check(&deep, 3);
+}
+
+#[test]
+fn kept_metadata_brings_no_profile_for_converted_colors() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("photo.jpg");
+    let camera = super::tests::exif_jpeg(dir.path(), 1);
+    let camera = Jpeg::from_bytes(fs::read(camera).unwrap().into()).unwrap();
+    let mut photo = Jpeg::from_bytes(patches("jpg", true).into()).unwrap();
+    photo.set_exif(camera.exif());
+    fs::write(&source, photo.encoder().bytes()).unwrap();
+    for format in ["png", "jpeg", "webp", "tiff"] {
+        let kept = dir.path().join(format!("kept.{format}"));
+        run(
+            "image-convert",
+            json!({ "input": [source], "format": format, "keep_metadata": true, "output": kept }),
+        );
+        let bytes = fs::read(&kept).unwrap();
+        assert!(super::meta::read_exif(&bytes).is_some(), "{format}");
+        let mut decoder = decoder_for(Cursor::new(&bytes), sniff(&bytes).unwrap()).unwrap();
+        assert_eq!(decoder.icc_profile().unwrap(), None, "{format}");
+        check(&load_as_stored(&kept).unwrap(), 6);
+    }
 }
 
 #[test]

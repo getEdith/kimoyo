@@ -9,6 +9,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": []
     },
     {
@@ -19,8 +20,23 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "add-text-to-image"
+      ]
+    },
+    {
+      "name": "blur-faces",
+      "category": "image",
+      "summary": "Hide faces, and optionally text and license plates, by blurring, pixelating or covering them, found on device with Apple's Vision framework; animations stay animated and images with nothing to hide are copied unchanged (macOS only)",
+      "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
+      "macosOnly": true,
+      "aliases": [
+        "anonymize-faces",
+        "pixelate-faces"
       ]
     },
     {
@@ -31,7 +47,21 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": []
+    },
+    {
+      "name": "detect-faces",
+      "category": "image",
+      "summary": "Find the faces in an image, and optionally its text areas, on device with Apple's Vision framework; boxes are fractions of the image with the origin at the top left (macOS only)",
+      "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
+      "macosOnly": true,
+      "aliases": [
+        "face-detection"
+      ]
     },
     {
       "name": "gif-frames",
@@ -41,6 +71,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": []
     },
     {
@@ -51,6 +82,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "gif-maker-media"
       ]
@@ -63,6 +95,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": []
     },
     {
@@ -73,6 +106,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "halftone-generator"
       ]
@@ -85,6 +119,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "photo-editor"
       ]
@@ -97,6 +132,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": []
     },
     {
@@ -107,6 +143,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "screenshot-stitch-vertical",
         "screenshot-stitch-horizontal",
@@ -122,6 +159,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": []
     },
     {
@@ -132,6 +170,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "image-optimizer",
         "batch-compress"
@@ -140,11 +179,12 @@
     {
       "name": "image-convert",
       "category": "image",
-      "summary": "Convert images between PNG, JPEG, WebP (lossless), HEIC, AVIF, GIF, BMP, TIFF, ICO, ICNS, QOI, TGA, PNM, HDR and farbfeld (JPEG XL, PSD, JPEG 2000, OpenEXR and DDS are read too), optionally shrinking them; animated GIF, WebP and PNG stay animated when written as GIF or PNG",
+      "summary": "Convert images between PNG, JPEG, WebP (lossless), HEIC, AVIF, GIF, BMP, TIFF, ICO, ICNS, QOI, TGA, PNM, HDR and farbfeld, plus JPEG 2000 and PSD on macOS (JPEG XL, PSD, JPEG 2000, OpenEXR and DDS are read everywhere; camera RAW such as DNG, CR2, NEF and ARW on macOS), optionally shrinking them; animated GIF, WebP and PNG stay animated when written as GIF or PNG",
       "writesFiles": true,
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "batch-convert",
         "batch-images",
@@ -194,6 +234,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "batch-crop"
       ]
@@ -206,6 +247,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "photo-edit",
         "render-image-edit"
@@ -219,6 +261,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "image-filters",
         "image-effects",
@@ -249,6 +292,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "image-dimensions"
       ]
@@ -261,6 +305,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": []
     },
     {
@@ -271,6 +316,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": []
     },
     {
@@ -281,6 +327,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "batch-resize",
         "bulk-thumbnails",
@@ -295,6 +342,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "batch-rotate",
         "image-transform",
@@ -309,6 +357,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": []
     },
     {
@@ -319,6 +368,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": []
     },
     {
@@ -329,6 +379,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": []
     },
     {
@@ -339,11 +390,41 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "vectorize-image",
         "png-to-svg",
         "jpg-to-svg",
         "image-tracer"
+      ]
+    },
+    {
+      "name": "image-to-text",
+      "category": "image",
+      "summary": "Recognize the text in an image (OCR) on device with Apple's Vision framework, laid out in reading order with a box and confidence for every line (macOS only)",
+      "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
+      "macosOnly": true,
+      "aliases": [
+        "ocr",
+        "image-ocr",
+        "extract-text-from-image"
+      ]
+    },
+    {
+      "name": "image-upscale",
+      "category": "image",
+      "summary": "Enlarge images 1.5 to 4 times with Lanczos resampling, light edge-preserving noise reduction first and gentle sharpening after; animations stay animated",
+      "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
+      "macosOnly": false,
+      "aliases": [
+        "upscale-image",
+        "enlarge-image"
       ]
     },
     {
@@ -354,6 +435,7 @@
       "terminal": true,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "image-viewer"
       ]
@@ -366,6 +448,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": []
     },
     {
@@ -376,6 +459,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": []
     },
     {
@@ -386,6 +470,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "pixel-art-maker"
       ]
@@ -393,13 +478,15 @@
     {
       "name": "remove-background",
       "category": "image",
-      "summary": "Make a flat background transparent: picks the color from the image edges (or uses yours) and keys it out with soft, feathered edges",
+      "summary": "Remove an image's background: key out a flat color picked from the edges (or yours) with soft, feathered edges, or on macOS cut out people, pets and objects with Apple's on-device Vision; keep the cut-out on transparency, white, a color or the blurred original",
       "writesFiles": true,
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
-        "remove-white-background"
+        "remove-white-background",
+        "cut-out-subject"
       ]
     },
     {
@@ -410,6 +497,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "exif-remover"
       ]
@@ -422,6 +510,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": []
     },
     {
@@ -432,6 +521,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": []
     },
     {
@@ -442,6 +532,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "word-to-pdf"
       ]
@@ -454,6 +545,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "htm-to-pdf",
         "webpage-to-pdf"
@@ -467,6 +559,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "jpg-to-pdf",
         "png-to-pdf",
@@ -482,6 +575,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "md-to-pdf"
       ]
@@ -494,6 +588,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "annotate-pdf",
         "pdf-annotator",
@@ -512,6 +607,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "pdf-extract-attachments"
       ]
@@ -524,6 +620,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "bates-numbering"
       ]
@@ -536,6 +633,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": []
     },
     {
@@ -546,6 +644,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "pdf-outline",
         "pdf-toc"
@@ -559,6 +658,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": []
     },
     {
@@ -569,6 +669,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "pdf-color-check"
       ]
@@ -581,6 +682,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "compare-pdf",
         "pdf-diff"
@@ -594,6 +696,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "compress-pdf",
         "pdf-optimize"
@@ -607,6 +710,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "crop-pdf",
         "pdf-trim-whitespace"
@@ -620,6 +724,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "pdf-remove-blank-pages"
       ]
@@ -632,6 +737,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "pdf-remove-pages"
       ]
@@ -644,6 +750,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "pdf-duplicate-pages"
       ]
@@ -656,6 +763,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "pdf-editor",
         "pdf-studio",
@@ -673,6 +781,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "pdf-extract-pages",
         "pdf-extract-odd-even",
@@ -688,6 +797,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "flatten-pdf"
       ]
@@ -700,6 +810,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "pdf-font-list"
       ]
@@ -712,6 +823,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "pdf-form-fill",
         "pdf-form-fields",
@@ -726,6 +838,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "pdf-add-date",
         "pdf-header",
@@ -740,6 +853,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "pdf-extract-images"
       ]
@@ -752,6 +866,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "pdf-inspector",
         "pdf-version",
@@ -766,6 +881,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "pdf-collate"
       ]
@@ -778,6 +894,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "pdf-extract-links",
         "pdf-urls"
@@ -791,6 +908,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "pdf-add-margins"
       ]
@@ -803,6 +921,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "merge-pdf",
         "combine-pdf"
@@ -816,6 +935,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "pdf-metadata-editor",
         "pdf-edit-metadata"
@@ -829,6 +949,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "pdf-nup",
         "pdf-pages-per-sheet"
@@ -842,6 +963,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "pdf-organizer"
       ]
@@ -854,6 +976,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "pdf-page-counter"
       ]
@@ -866,6 +989,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "pdf-page-size"
       ]
@@ -878,6 +1002,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "add-page-numbers"
       ]
@@ -890,6 +1015,7 @@
       "terminal": true,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "pdf-presentation",
         "pdf-slideshow"
@@ -903,6 +1029,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "pdf-password",
         "pdf-encrypt",
@@ -917,6 +1044,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "redact-pdf",
         "pdf-redaction",
@@ -931,6 +1059,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "pdf-strip-metadata"
       ]
@@ -943,6 +1072,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": []
     },
     {
@@ -953,6 +1083,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "resize-pdf",
         "pdf-to-a4",
@@ -967,6 +1098,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": []
     },
     {
@@ -977,6 +1109,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "rotate-pdf"
       ]
@@ -989,6 +1122,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": []
     },
     {
@@ -999,6 +1133,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "pdf-find",
         "search-pdf"
@@ -1012,6 +1147,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "sign-pdf",
         "pdf-signature"
@@ -1025,6 +1161,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": []
     },
     {
@@ -1035,6 +1172,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "split-pdf",
         "pdf-burst",
@@ -1050,6 +1188,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": []
     },
     {
@@ -1060,6 +1199,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": []
     },
     {
@@ -1070,6 +1210,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "pdf-to-images",
         "pdf-to-png",
@@ -1086,6 +1227,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "pdf-to-md"
       ]
@@ -1098,6 +1240,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "pdf-extract-text",
         "pdf-text"
@@ -1111,6 +1254,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "pdf-remove-password",
         "pdf-decrypt"
@@ -1124,6 +1268,7 @@
       "terminal": true,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "pdf-viewer"
       ]
@@ -1136,6 +1281,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "watermark-pdf"
       ]
@@ -1148,6 +1294,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "pdf-word-counter"
       ]
@@ -1160,6 +1307,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "powerpoint-to-pdf"
       ]
@@ -1172,6 +1320,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "txt-to-pdf"
       ]
@@ -1184,6 +1333,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "bpm-detector",
         "tempo-detector"
@@ -1197,6 +1347,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "stereo-to-mono",
         "mono-to-stereo",
@@ -1213,6 +1364,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "audio-to-wav",
         "mp3-to-wav",
@@ -1252,6 +1404,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "reduce-audio-noise",
         "remove-background-noise",
@@ -1267,6 +1420,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "fade-in-audio",
         "fade-out-audio"
@@ -1280,6 +1434,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "low-pass-filter",
         "high-pass-filter",
@@ -1298,6 +1453,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "audio-info",
         "audio-metadata",
@@ -1313,6 +1469,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "audio-merger",
         "merge-audio",
@@ -1327,6 +1484,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "loop-audio",
         "audio-repeat"
@@ -1340,6 +1498,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "audio-overlay",
         "mix-audio",
@@ -1354,6 +1513,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "waveform-data",
         "audio-envelope",
@@ -1368,6 +1528,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "pitch-shifter",
         "change-pitch"
@@ -1381,6 +1542,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "silence-detector",
         "detect-silence"
@@ -1394,6 +1556,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "spectrogram",
         "pitch-detector",
@@ -1408,6 +1571,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "change-audio-speed",
         "nightcore",
@@ -1422,6 +1586,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "audio-splitter",
         "split-audio-by-silence"
@@ -1435,6 +1600,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "id3-editor",
         "mp3-tag-editor",
@@ -1453,6 +1619,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "change-tempo",
         "time-stretch"
@@ -1466,6 +1633,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "audio-to-mp4",
         "podcast-to-video",
@@ -1480,6 +1648,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "audio-cutter",
         "trim-audio",
@@ -1495,6 +1664,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "change-audio-volume",
         "volume-booster",
@@ -1509,6 +1679,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "waveform-generator",
         "waveform-image",
@@ -1523,6 +1694,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": []
     },
     {
@@ -1533,6 +1705,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "dtmf-tones"
       ]
@@ -1545,6 +1718,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "video-to-audio",
         "mp4-to-wav",
@@ -1567,6 +1741,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "sine-sweep",
         "chirp-generator"
@@ -1580,6 +1755,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "slideshow",
         "photos-to-video"
@@ -1593,6 +1769,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "click-track",
         "online-metronome"
@@ -1606,6 +1783,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "remove-audio-from-video",
         "silent-video"
@@ -1619,6 +1797,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "white-noise",
         "pink-noise",
@@ -1633,6 +1812,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "audio-normalizer",
         "loudness-normalizer",
@@ -1647,6 +1827,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "silence-remover",
         "trim-silence"
@@ -1660,6 +1841,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "audio-reverser"
       ]
@@ -1672,6 +1854,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "render-timeline",
         "edit-render"
@@ -1685,6 +1868,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "sine-wave-generator",
         "square-wave-generator",
@@ -1701,6 +1885,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "add-music-to-video",
         "replace-video-audio",
@@ -1715,6 +1900,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "adjust-video-colors",
         "video-color-correction",
@@ -1729,6 +1915,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "compress-video",
         "video-compressor",
@@ -1745,6 +1932,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "video-joiner",
         "merge-videos",
@@ -1759,6 +1947,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "mov-to-mp4",
         "mp4-to-mov",
@@ -1782,6 +1971,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "crop-video",
         "video-to-square",
@@ -1796,6 +1986,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "reduce-video-noise",
         "denoise-video",
@@ -1810,6 +2001,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "fade-video",
         "video-fade-in-out"
@@ -1823,6 +2015,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "change-frame-rate",
         "video-frame-rate"
@@ -1836,6 +2029,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "extract-frames",
         "video-to-images",
@@ -1852,6 +2046,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "video-info",
         "video-metadata",
@@ -1866,6 +2061,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "loop-video",
         "repeat-video"
@@ -1879,6 +2075,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "mux-video-audio",
         "copy-audio-into-video"
@@ -1892,6 +2089,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "ts-to-mp4",
         "m2ts-to-mp4",
@@ -1907,6 +2105,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "repair-mp4",
         "recover-video",
@@ -1922,6 +2121,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "resize-video",
         "video-scaler",
@@ -1937,6 +2137,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "reverse-video",
         "rewind-video"
@@ -1950,6 +2151,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "rotate-video",
         "flip-video",
@@ -1964,6 +2166,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "change-video-speed",
         "speed-up-video",
@@ -1978,6 +2181,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "split-video",
         "video-splitter"
@@ -1991,6 +2195,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "deshake",
         "stabilize-video"
@@ -2004,6 +2209,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "burn-subtitles",
         "add-subtitle-track"
@@ -2017,6 +2223,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "video-contact-sheet",
         "video-thumbnail",
@@ -2031,6 +2238,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "mp4-to-gif",
         "mov-to-gif",
@@ -2045,6 +2253,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "trim-video",
         "video-cutter",
@@ -2059,6 +2268,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "video-louder",
         "normalize-video-audio",
@@ -2073,6 +2283,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "watermark-video",
         "video-logo"
@@ -2086,6 +2297,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "cbor-decode"
       ]
@@ -2098,6 +2310,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "csv-analyzer",
         "csv-profile"
@@ -2111,6 +2324,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "csv-to-chart",
         "csv-bar-chart",
@@ -2126,6 +2340,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "csv-cleaner"
       ]
@@ -2138,6 +2353,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "csv-delimiter-converter",
         "tsv-to-csv",
@@ -2152,6 +2368,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "csv-dedupe"
       ]
@@ -2164,6 +2381,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "csv-formatter",
         "csv-to-markdown"
@@ -2177,6 +2395,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": []
     },
     {
@@ -2187,6 +2406,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "csv-missing-values"
       ]
@@ -2199,6 +2419,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "csv-studio",
         "csv-sort",
@@ -2213,6 +2434,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": []
     },
     {
@@ -2223,6 +2445,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "tsv-to-json"
       ]
@@ -2235,6 +2458,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "csv-to-excel",
         "tsv-to-xlsx"
@@ -2248,6 +2472,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "csv-validator",
         "csv-lint"
@@ -2261,6 +2486,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "env-to-json",
         "dotenv-to-json",
@@ -2275,6 +2501,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "har-analyze",
         "har-viewer"
@@ -2288,6 +2515,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "html-table-to-json",
         "html-table-extractor"
@@ -2301,6 +2529,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "ini-to-json",
         "json-to-ini"
@@ -2314,6 +2543,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "jaq",
         "json-filter",
@@ -2330,6 +2560,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "json-compare"
       ]
@@ -2342,6 +2573,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": []
     },
     {
@@ -2352,6 +2584,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "json-formatter",
         "json-beautifier",
@@ -2369,6 +2602,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "json-merge-patch",
         "json-deep-merge"
@@ -2382,6 +2616,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "json-patch-apply"
       ]
@@ -2394,6 +2629,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "json-patch-create",
         "json-patch-generate"
@@ -2407,6 +2643,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "jsonpath",
         "json-query"
@@ -2420,6 +2657,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "json-schema-generator"
       ]
@@ -2432,6 +2670,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "cbor-encode"
       ]
@@ -2444,6 +2683,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "json-to-tsv"
       ]
@@ -2456,6 +2696,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "msgpack-encode"
       ]
@@ -2468,6 +2709,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "plist-encode"
       ]
@@ -2480,6 +2722,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "json-viewer"
       ]
@@ -2492,6 +2735,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": []
     },
     {
@@ -2502,6 +2746,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "json-validator",
         "json-lint"
@@ -2515,6 +2760,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "markdown-table-to-json",
         "md-table-to-csv"
@@ -2528,6 +2774,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "mock-data-generator",
         "fake-data",
@@ -2544,6 +2791,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "msgpack-decode"
       ]
@@ -2556,6 +2804,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "ndjson-to-json",
         "jsonl-to-json",
@@ -2572,6 +2821,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "percentile-calculator"
       ]
@@ -2584,6 +2834,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "plist-decode",
         "webloc-to-json"
@@ -2597,6 +2848,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "properties-to-json",
         "json-to-properties"
@@ -2610,6 +2862,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "random-name-generator"
       ]
@@ -2622,6 +2875,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "sql-insert-generator",
         "csv-to-sql",
@@ -2636,6 +2890,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "sql-to-csv",
         "sql-insert-to-json"
@@ -2649,6 +2904,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "standard-deviation",
         "standard-deviation-calculator",
@@ -2664,6 +2920,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "toml-to-json",
         "json-to-toml"
@@ -2677,6 +2934,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "excel-to-csv",
         "ods-to-csv",
@@ -2692,6 +2950,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "xml-formatter",
         "xml-beautifier",
@@ -2706,6 +2965,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "xml-json-converter"
       ]
@@ -2718,6 +2978,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "xml-validator"
       ]
@@ -2730,6 +2991,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "yaml-formatter",
         "yaml-validator"
@@ -2743,6 +3005,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "yaml-to-json",
         "json-to-yaml",
@@ -2757,6 +3020,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "ascii-chart"
       ]
@@ -2769,6 +3033,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "base32-encoder",
         "base32-decoder"
@@ -2782,6 +3047,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "base58-encode",
         "base58-decode",
@@ -2796,6 +3062,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "base64-decoder",
         "base64-to-file",
@@ -2810,6 +3077,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "base64",
         "base64-encoder",
@@ -2824,6 +3092,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "ascii85",
         "z85",
@@ -2838,6 +3107,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "chmod-calculator",
         "umask-calculator"
@@ -2851,6 +3121,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "cidr-splitter",
         "subnet-divider"
@@ -2864,6 +3135,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "code-point-converter"
       ]
@@ -2876,6 +3148,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "commit-message",
         "commitlint"
@@ -2889,6 +3162,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "cron-helper",
         "cron-explainer",
@@ -2903,6 +3177,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "css-formatter",
         "css-beautifier"
@@ -2916,6 +3191,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "css-minifier"
       ]
@@ -2928,6 +3204,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "curl-converter",
         "curl-to-fetch",
@@ -2947,6 +3224,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "image-to-base64",
         "file-to-base64",
@@ -2961,6 +3239,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "branch-name-generator"
       ]
@@ -2973,6 +3252,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "git-cheatsheet",
         "git-undo"
@@ -2986,6 +3266,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "github-url-parser",
         "github-raw-url"
@@ -2999,6 +3280,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "gitignore-generator"
       ]
@@ -3011,6 +3293,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "hex-decoder",
         "hex-to-text"
@@ -3024,6 +3307,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "hex-encoder",
         "text-to-hex"
@@ -3037,6 +3321,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "html-playground",
         "css-playground",
@@ -3052,6 +3337,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "html-entity-decoder",
         "html-unescape"
@@ -3065,6 +3351,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "html-entities",
         "html-encoder",
@@ -3079,6 +3366,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "html-formatter",
         "html-beautifier"
@@ -3092,6 +3380,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "html-minifier"
       ]
@@ -3104,6 +3393,7 @@
       "terminal": false,
       "device": false,
       "network": true,
+      "macosOnly": false,
       "aliases": [
         "api-tester",
         "rest-client",
@@ -3120,6 +3410,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "http-headers-reference",
         "http-header-lookup"
@@ -3133,6 +3424,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "curl-generator",
         "fetch-generator",
@@ -3149,6 +3441,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "http-status-codes",
         "status-code-lookup"
@@ -3162,6 +3455,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "ip-converter",
         "ip-to-decimal",
@@ -3176,6 +3470,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "range-to-cidr"
       ]
@@ -3188,6 +3483,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "json-unescape",
         "json-stringify"
@@ -3201,6 +3497,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "json-to-ts",
         "json-to-interface"
@@ -3214,6 +3511,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "jwks-inspect",
         "jwk-thumbprint"
@@ -3227,6 +3525,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "jwt-decoder",
         "jwt-inspect",
@@ -3241,6 +3540,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "jwt-generator",
         "jwt-encode"
@@ -3254,6 +3554,7 @@
       "terminal": true,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "keyboard-tester",
         "key-codes"
@@ -3267,6 +3568,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "mime-type-lookup",
         "mime-types"
@@ -3280,6 +3582,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "nanoid-generator"
       ]
@@ -3292,6 +3595,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "number-base-converter",
         "base-converter",
@@ -3309,6 +3613,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "idn",
         "idn-to-ascii",
@@ -3323,6 +3628,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "query-string-builder"
       ]
@@ -3335,6 +3641,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "query-string-parser",
         "query-params"
@@ -3348,6 +3655,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "random-string-generator",
         "random-token"
@@ -3361,6 +3669,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "escape-regex"
       ]
@@ -3373,6 +3682,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "regex-match-extractor",
         "regex-extractor"
@@ -3386,6 +3696,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "common-regex",
         "regex-cheatsheet"
@@ -3399,6 +3710,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "regex-splitter"
       ]
@@ -3411,6 +3723,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "regex-tester",
         "regex-match"
@@ -3424,6 +3737,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "version-bump"
       ]
@@ -3436,6 +3750,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "semver-sort"
       ]
@@ -3448,6 +3763,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "semver-parser",
         "semver-validate"
@@ -3461,6 +3777,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "semver-calculator",
         "semver-checker",
@@ -3475,6 +3792,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "sql-formatter",
         "sql-beautifier"
@@ -3488,6 +3806,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": []
     },
     {
@@ -3498,6 +3817,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "sql-minifier"
       ]
@@ -3510,6 +3830,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "subnet-calculator",
         "ip-subnet-calculator",
@@ -3525,6 +3846,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "browser-info",
         "device-info"
@@ -3538,6 +3860,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "binary-converter",
         "text-to-binary",
@@ -3555,6 +3878,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "timestamp-converter",
         "unix-timestamp",
@@ -3569,6 +3893,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "unicode-converter",
         "unicode-unescape"
@@ -3582,6 +3907,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "unicode-inspector",
         "character-info"
@@ -3595,6 +3921,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "url-cleaner",
         "utm-cleaner",
@@ -3609,6 +3936,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "url-decoder",
         "percent-decode"
@@ -3622,6 +3950,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "url-encoder",
         "percent-encode"
@@ -3635,6 +3964,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "url-parser"
       ]
@@ -3647,6 +3977,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "user-agent-parser",
         "ua-parser"
@@ -3660,6 +3991,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "utm-builder",
         "campaign-url-builder"
@@ -3673,6 +4005,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "uuid-generator",
         "guid-generator",
@@ -3689,6 +4022,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "uuid-validator",
         "uuid-parser"
@@ -3702,6 +4036,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "case-converter",
         "camel-case",
@@ -3725,6 +4060,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "remove-duplicate-lines"
       ]
@@ -3737,6 +4073,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "duplicate-word-finder"
       ]
@@ -3749,6 +4086,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "extract-urls",
         "extract-emails",
@@ -3766,6 +4104,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": []
     },
     {
@@ -3776,6 +4115,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": []
     },
     {
@@ -3786,6 +4126,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "latex-editor",
         "latex-to-svg",
@@ -3803,6 +4144,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": []
     },
     {
@@ -3813,6 +4155,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": []
     },
     {
@@ -3823,6 +4166,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "markdown-formatter"
       ]
@@ -3835,6 +4179,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "markdown-link-extractor"
       ]
@@ -3847,6 +4192,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "markdown-preview"
       ]
@@ -3859,6 +4205,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": []
     },
     {
@@ -3869,6 +4216,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "markdown-editor",
         "markdown-viewer"
@@ -3882,6 +4230,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": []
     },
     {
@@ -3892,6 +4241,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "fancy-to-plain-text"
       ]
@@ -3904,6 +4254,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "smart-quotes"
       ]
@@ -3916,6 +4267,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": []
     },
     {
@@ -3926,6 +4278,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": []
     },
     {
@@ -3936,6 +4289,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "repeated-phrase-finder"
       ]
@@ -3948,6 +4302,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": []
     },
     {
@@ -3958,6 +4313,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": []
     },
     {
@@ -3968,6 +4324,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "caesar-cipher"
       ]
@@ -3980,6 +4337,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "rtf-to-text",
         "textedit-to-markdown"
@@ -3993,6 +4351,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": []
     },
     {
@@ -4003,6 +4362,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "slug-generator"
       ]
@@ -4015,6 +4375,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": []
     },
     {
@@ -4025,6 +4386,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "strip-html-tags"
       ]
@@ -4037,6 +4399,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "text-cleaner"
       ]
@@ -4049,6 +4412,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "diff-checker",
         "markdown-diff"
@@ -4062,6 +4426,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "word-counter",
         "character-counter",
@@ -4080,6 +4445,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": []
     },
     {
@@ -4090,6 +4456,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": []
     },
     {
@@ -4100,6 +4467,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": []
     },
     {
@@ -4110,6 +4478,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "ios-app-icon",
         "android-app-icon",
@@ -4124,6 +4493,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "wave-generator",
         "blob-background"
@@ -4137,6 +4507,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "border-radius-generator",
         "css-border-radius"
@@ -4150,6 +4521,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "responsive-font-calculator",
         "css-clamp-generator",
@@ -4164,6 +4536,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "code-screenshot",
         "carbon-image"
@@ -4177,6 +4550,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "image-color-blindness",
         "colorblind-simulator"
@@ -4190,6 +4564,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "image-palette",
         "palette-from-image"
@@ -4203,6 +4578,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "color-converter",
         "hex-to-rgb",
@@ -4225,6 +4601,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "color-contrast-checker",
         "wcag-contrast-checker",
@@ -4239,6 +4616,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "blob-generator",
         "svg-blob-generator"
@@ -4252,6 +4630,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "button-generator"
       ]
@@ -4264,6 +4643,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "css-gradient-generator",
         "linear-gradient",
@@ -4279,6 +4659,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "grain-generator"
       ]
@@ -4291,6 +4672,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "background-pattern-generator",
         "css-background-pattern"
@@ -4304,6 +4686,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "box-shadow-generator",
         "css-box-shadow",
@@ -4318,6 +4701,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "ico-generator"
       ]
@@ -4330,6 +4714,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "font-info",
         "font-preview"
@@ -4343,6 +4728,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "font-pairing-generator",
         "google-font-pairs"
@@ -4356,6 +4742,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "glassmorphism"
       ]
@@ -4368,6 +4755,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "golden-ratio-calculator"
       ]
@@ -4380,6 +4768,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "gradient-generator",
         "gradient-wallpaper"
@@ -4393,6 +4782,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "css-grid-calculator",
         "column-width-calculator"
@@ -4406,6 +4796,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "aurora-gradient"
       ]
@@ -4418,6 +4809,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "neubrutalism-generator"
       ]
@@ -4430,6 +4822,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "neumorphism"
       ]
@@ -4442,6 +4835,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "noise-texture-generator",
         "film-grain-texture"
@@ -4455,6 +4849,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "color-palette-generator",
         "color-scale-generator",
@@ -4477,6 +4872,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "seamless-pattern"
       ]
@@ -4489,6 +4885,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "dummy-image"
       ]
@@ -4501,6 +4898,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "rem-to-px",
         "px-to-em",
@@ -4516,6 +4914,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "random-color-generator"
       ]
@@ -4528,6 +4927,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "browser-mockup",
         "macos-window-frame",
@@ -4545,6 +4945,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "spacing-scale-generator",
         "spacing-system"
@@ -4558,6 +4959,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "css-sprite-generator"
       ]
@@ -4570,6 +4972,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": []
     },
     {
@@ -4580,6 +4983,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "svg-tools",
         "svg-minifier"
@@ -4593,6 +4997,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "svg-rasterizer"
       ]
@@ -4605,6 +5010,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "emoji-favicon",
         "letter-favicon"
@@ -4618,6 +5024,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "css-text-shadow",
         "neon-text-generator"
@@ -4631,6 +5038,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "type-scale-generator",
         "modular-scale",
@@ -4645,6 +5053,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "px-to-vw",
         "vw-to-px",
@@ -4659,6 +5068,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "bulk-rename",
         "file-renamer"
@@ -4672,6 +5082,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "gzip",
         "xz-compress",
@@ -4688,6 +5099,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": []
     },
     {
@@ -4698,6 +5110,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "gunzip",
         "unxz",
@@ -4714,6 +5127,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "file-decryption",
         "aes-file-decrypt"
@@ -4727,6 +5141,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "duplicate-file-finder",
         "find-duplicates"
@@ -4740,6 +5155,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "file-encryption",
         "aes-file-encrypt"
@@ -4753,6 +5169,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "binary-diff",
         "file-diff"
@@ -4766,6 +5183,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "checksum-calculator",
         "checksum-verifier",
@@ -4781,6 +5199,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "file-info",
         "file-metadata-viewer"
@@ -4794,6 +5213,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "mime-type-detector",
         "file-signature-checker"
@@ -4807,6 +5227,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "file-size-analyzer",
         "disk-usage-analyzer"
@@ -4820,6 +5241,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "hex-dump"
       ]
@@ -4832,6 +5254,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "tar-gz-create",
         "tar-xz-create",
@@ -4847,6 +5270,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "untar"
       ]
@@ -4859,6 +5283,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "tar-browser"
       ]
@@ -4871,6 +5296,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "zip-files",
         "zip-folder"
@@ -4884,6 +5310,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "unzip",
         "zip-extractor"
@@ -4897,6 +5324,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "zip-tool",
         "zip-browser",
@@ -4911,6 +5339,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "x509-decoder",
         "ssl-certificate-decoder",
@@ -4925,6 +5354,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": []
     },
     {
@@ -4935,6 +5365,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": []
     },
     {
@@ -4945,6 +5376,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": []
     },
     {
@@ -4955,6 +5387,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": []
     },
     {
@@ -4965,6 +5398,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "ssh-key-generator",
         "rsa-key-generator",
@@ -4979,6 +5413,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "diceware"
       ]
@@ -4991,6 +5426,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "random-password",
         "strong-password-generator"
@@ -5004,6 +5440,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "bcrypt-generator",
         "argon2-hash",
@@ -5018,6 +5455,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "password-checker"
       ]
@@ -5030,6 +5468,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": []
     },
     {
@@ -5040,6 +5479,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "random-hex",
         "random-base64",
@@ -5054,6 +5494,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "secrets-scan",
         "har-secrets",
@@ -5068,6 +5509,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "text-redactor"
       ]
@@ -5080,6 +5522,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "2fa-code-generator",
         "otp-generator"
@@ -5093,6 +5536,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "ean-barcode",
         "upc-barcode",
@@ -5107,6 +5551,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "break-even-point"
       ]
@@ -5119,6 +5564,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "invoice-generator",
         "receipt-generator",
@@ -5140,6 +5586,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "sales-commission-calculator"
       ]
@@ -5152,6 +5599,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "conversion-rate-calculator"
       ]
@@ -5164,6 +5612,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "cost-per-click"
       ]
@@ -5176,6 +5625,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "cost-per-mille"
       ]
@@ -5188,6 +5638,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "click-through-rate"
       ]
@@ -5200,6 +5651,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "hourly-rate-calculator"
       ]
@@ -5212,6 +5664,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "price-from-margin"
       ]
@@ -5224,6 +5677,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "profit-margin-calculator",
         "margin-calculator"
@@ -5237,6 +5691,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "sales-revenue-calculator"
       ]
@@ -5249,6 +5704,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "return-on-ad-spend"
       ]
@@ -5261,6 +5717,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "return-on-investment"
       ]
@@ -5273,6 +5730,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "hourly-to-salary",
         "salary-to-hourly",
@@ -5287,6 +5745,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": []
     },
     {
@@ -5297,6 +5756,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "gst-calculator",
         "sales-tax-calculator",
@@ -5312,6 +5772,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "fancy-text-generator",
         "bold-text-generator",
@@ -5331,6 +5792,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "hashtag-formatter"
       ]
@@ -5343,6 +5805,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "caption-formatter"
       ]
@@ -5355,6 +5818,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "avatar-maker"
       ]
@@ -5367,6 +5831,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "social-character-counter"
       ]
@@ -5379,6 +5844,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "og-image-maker",
         "instagram-post-image",
@@ -5400,6 +5866,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "social-media-resizer"
       ]
@@ -5412,6 +5879,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": []
     },
     {
@@ -5422,6 +5890,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "date-calculator",
         "add-subtract-days",
@@ -5436,6 +5905,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "birthday-calculator"
       ]
@@ -5448,6 +5918,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "check-writer",
         "cheque-amount-in-words",
@@ -5462,6 +5933,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "aspect-ratio-calculator",
         "image-aspect-ratio"
@@ -5475,6 +5947,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "mean-median-mode"
       ]
@@ -5487,6 +5960,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "body-mass-index"
       ]
@@ -5499,6 +5973,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "cagr"
       ]
@@ -5511,6 +5986,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "tdee-calculator",
         "bmr-calculator"
@@ -5524,6 +6000,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "compound-interest-calculator",
         "investment-calculator"
@@ -5537,6 +6014,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "days-until",
         "days-since",
@@ -5551,6 +6029,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "days-between-dates",
         "date-duration",
@@ -5565,6 +6044,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "roll-dice",
         "coin-flip",
@@ -5579,6 +6059,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "sale-price-calculator",
         "percent-off-calculator"
@@ -5592,6 +6073,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "ppi-calculator",
         "print-size-calculator"
@@ -5605,6 +6087,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "time-calculator",
         "hours-calculator",
@@ -5619,6 +6102,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "power-cost-calculator",
         "energy-cost-calculator"
@@ -5632,6 +6116,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "power-calculator",
         "exponents"
@@ -5645,6 +6130,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "factorial"
       ]
@@ -5657,6 +6143,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "fraction-simplifier",
         "decimal-to-fraction"
@@ -5670,6 +6157,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "trip-cost-calculator",
         "gas-cost-calculator"
@@ -5683,6 +6171,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "gcd-calculator",
         "lcm-calculator",
@@ -5697,6 +6186,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "purchasing-power-calculator"
       ]
@@ -5709,6 +6199,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "iso-date-formatter",
         "date-format-converter"
@@ -5722,6 +6213,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "emi-calculator",
         "car-loan-calculator",
@@ -5737,6 +6229,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "log-calculator"
       ]
@@ -5749,6 +6242,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "mod-calculator"
       ]
@@ -5761,6 +6255,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "home-loan-calculator",
         "mortgage-payment-calculator"
@@ -5774,6 +6269,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "number-speller"
       ]
@@ -5786,6 +6282,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "running-pace-calculator",
         "race-time-predictor"
@@ -5799,6 +6296,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "percent-calculator",
         "percent-of",
@@ -5815,6 +6313,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "percent-change",
         "percentage-difference"
@@ -5828,6 +6327,7 @@
       "terminal": true,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "pomodoro"
       ]
@@ -5840,6 +6340,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "prime-factorization",
         "next-prime"
@@ -5853,6 +6354,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "rule-of-three"
       ]
@@ -5865,6 +6367,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "qr-code",
         "wifi-qr",
@@ -5880,6 +6383,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "qr-reader",
         "qr-decoder"
@@ -5893,6 +6397,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "quadratic-equation-solver"
       ]
@@ -5905,6 +6410,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "random-number-generator",
         "lottery-numbers"
@@ -5918,6 +6424,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "random-name-picker",
         "raffle-picker",
@@ -5933,6 +6440,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "ratio-simplifier"
       ]
@@ -5945,6 +6453,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "time-ago"
       ]
@@ -5957,6 +6466,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "megapixel-calculator",
         "screen-resolution-calculator"
@@ -5970,6 +6480,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "roman-numeral-converter",
         "roman-to-number",
@@ -5984,6 +6495,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "doubling-time"
       ]
@@ -5996,6 +6508,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "savings-goal-calculator"
       ]
@@ -6008,6 +6521,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "scientific-calculator-pro",
         "calculator",
@@ -6022,6 +6536,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "simple-interest-calculator"
       ]
@@ -6034,6 +6549,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "mutual-fund-calculator"
       ]
@@ -6046,6 +6562,7 @@
       "terminal": true,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "lap-timer"
       ]
@@ -6058,6 +6575,7 @@
       "terminal": true,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "countdown-clock"
       ]
@@ -6070,6 +6588,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "tz-converter",
         "time-zone-converter",
@@ -6084,6 +6603,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "split-bill",
         "bill-splitter"
@@ -6097,6 +6617,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "unit-convert",
         "length-converter",
@@ -6130,6 +6651,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "unit-price-calculator",
         "price-per-unit"
@@ -6143,6 +6665,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "iso-week-number",
         "what-week-is-it"
@@ -6156,6 +6679,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "weighted-average-calculator"
       ]
@@ -6168,6 +6692,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "business-days-calculator",
         "workday-calculator"
@@ -6181,6 +6706,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "world-time"
       ]

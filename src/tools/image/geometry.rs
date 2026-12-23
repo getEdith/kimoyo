@@ -23,13 +23,15 @@ pub fn tools() -> Vec<Tool> {
             "Resize images by width, height or percentage with high-quality Lanczos resampling",
             params![
                 super::INPUTS,
-                int("width", "Target width in pixels", 1, 20_000).optional(),
-                int("height", "Target height in pixels", 1, 20_000).optional(),
+                int("width", "Target width in pixels", 1, 100_000).optional(),
+                int("height", "Target height in pixels", 1, 100_000).optional(),
                 float("percent", "Scale by this percentage instead of a size", 1.0, 1000.0).optional(),
                 choice("fit", "With both width and height: contain keeps everything inside, cover fills and crops, stretch ignores the aspect ratio, pad letterboxes to the exact size", &["contain", "cover", "stretch", "pad"]).default("contain"),
                 choice("filter", "Resampling filter", FILTERS).default("lanczos3"),
                 short("background", "Padding color for fit=pad").len(1, 32).default("transparent"),
                 flag("no_enlarge", "Never make an image bigger than it already is"),
+                super::QUALITY,
+                super::KEEP_METADATA,
                 out(OUT_HELP),
             ],
             image_resize,
@@ -57,6 +59,10 @@ pub fn tools() -> Vec<Tool> {
                 int("height", "Crop height in pixels", 1, 100_000).optional(),
                 short("aspect", "Crop to the largest area with this aspect ratio, for example 16:9").len(3, 11).optional(),
                 choice("anchor", "Which part to keep for an aspect crop, or where x/y are measured from when they are omitted", &["center", "top", "bottom", "left", "right", "top-left", "top-right", "bottom-left", "bottom-right"]).default("center"),
+                flag("trim", "Crop away plain borders whose color matches the top-left pixel; animations are cropped to the content of all their frames"),
+                float("tolerance", "How far a border pixel may differ from the top-left pixel on any channel and still be trimmed, in percent", 0.0, 50.0).default("8"),
+                super::QUALITY,
+                super::KEEP_METADATA,
                 out(OUT_HELP),
             ],
             image_crop,
@@ -65,6 +71,7 @@ pub fn tools() -> Vec<Tool> {
             example("Crop to 16:9", r##"{"input":["{photo}"],"aspect":"16:9","output":"{out}/wide.jpg"}"##).expect("height: 450"),
             example("Cut out a rectangle", r##"{"input":["{image}"],"x":200,"y":120,"width":240,"height":160,"output":"{out}/box.png"}"##).expect("width: 240"),
             example("Square from the top", r##"{"input":["{photo}"],"aspect":"1:1","anchor":"top","output":"{out}/square.jpg"}"##).expect("width: 600"),
+            example("Trim plain borders", r##"{"input":["{scan}"],"trim":true,"output":"{out}/trimmed.png"}"##).expect("trimmed"),
         ])
         .writes()
         .aliases(aliases![alias("batch-crop", "Crop many images the same way at once")]),
@@ -77,6 +84,8 @@ pub fn tools() -> Vec<Tool> {
                 float("angle", "Clockwise rotation in degrees; multiples of 90 are lossless pixel moves", -360.0, 360.0).default("0"),
                 choice("flip", "Mirror the image after rotating", &["none", "horizontal", "vertical", "both"]).default("none"),
                 short("background", "Fill color for the corners exposed by non-right-angle rotations").len(1, 32).default("transparent"),
+                super::QUALITY,
+                super::KEEP_METADATA,
                 out(OUT_HELP),
             ],
             image_rotate,
@@ -118,6 +127,8 @@ pub fn tools() -> Vec<Tool> {
                 int("width", "Border thickness in pixels", 1, 2_000).default("20"),
                 short("color", "Border color").len(1, 32).default("white"),
                 int("radius", "Round the outer corners by this many pixels", 0, 5_000).default("0"),
+                super::QUALITY,
+                super::KEEP_METADATA,
                 out(OUT_HELP),
             ],
             image_border,
@@ -267,6 +278,17 @@ fn anchored(anchor: &str, outer: (u32, u32), inner: (u32, u32)) -> (u32, u32) {
 }
 
 fn image_crop(args: &Args) -> Result<Output> {
+    if args.bool("trim") {
+        if ["x", "y", "width", "height", "aspect"]
+            .iter()
+            .any(|key| args.has(key))
+        {
+            return Err(invalid(
+                "`trim` finds the crop by itself; leave out `x`, `y`, `width`, `height` and `aspect`",
+            ));
+        }
+        return super::trim::trim_borders(args, args.f64("tolerance")? / 100.0);
+    }
     let aspect = args.opt_str("aspect").map(parse_aspect).transpose()?;
     let rect = (
         args.opt_int("x").map(|v| v as u32),

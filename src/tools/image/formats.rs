@@ -184,6 +184,54 @@ pub fn heif_encode(
     encoded.map_err(anyhow::Error::new)
 }
 
+pub fn mac_only(format: super::common::Format) -> anyhow::Error {
+    crate::spec::unsupported(format!(
+        "{} files are written with Apple's ImageIO framework, so only on macOS",
+        format.name().to_ascii_uppercase()
+    ))
+}
+
+#[cfg(target_os = "macos")]
+pub fn system<'a, R: BufRead + Seek>(reader: R) -> ImageResult<Box<dyn ImageDecoder + 'a>> {
+    let bytes = read_all(reader)?;
+    let image =
+        super::apple_imageio::decode(&bytes).map_err(|error| failed("system image", error))?;
+    Ok(Decoded::boxed(image))
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn system<'a, R: BufRead + Seek>(_reader: R) -> ImageResult<Box<dyn ImageDecoder + 'a>> {
+    Err(failed(
+        "system image",
+        "camera RAW and other system formats are read with Apple's ImageIO framework, so only on macOS",
+    ))
+}
+
+#[cfg(target_os = "macos")]
+pub fn system_encode(
+    image: &DynamicImage,
+    format: super::common::Format,
+    quality: u8,
+    metadata: Option<&[u8]>,
+) -> anyhow::Result<Vec<u8>> {
+    let kind = if format == super::common::Format::Psd {
+        "com.adobe.photoshop-image"
+    } else {
+        "public.jpeg-2000"
+    };
+    super::apple_imageio::encode(image, kind, quality, metadata)
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn system_encode(
+    _image: &DynamicImage,
+    format: super::common::Format,
+    _quality: u8,
+    _metadata: Option<&[u8]>,
+) -> anyhow::Result<Vec<u8>> {
+    Err(mac_only(format))
+}
+
 pub fn psd<'a, R: BufRead + Seek>(reader: R) -> ImageResult<Box<dyn ImageDecoder + 'a>> {
     let bytes = read_all(reader)?;
     let header = super::psd::header(&bytes).map_err(|error| failed("PSD", error))?;
@@ -313,7 +361,7 @@ const ICNS_TYPES: [icns::IconType; 10] = [
     icns::IconType::RGBA32_512x512_2x,
 ];
 
-pub fn icns_encode(image: &DynamicImage) -> anyhow::Result<Vec<u8>> {
+pub fn icns_encode(image: &DynamicImage, every_size: bool) -> anyhow::Result<Vec<u8>> {
     let side = image.width().max(image.height());
     let mut square = image::RgbaImage::new(side, side);
     image::imageops::overlay(
@@ -325,7 +373,7 @@ pub fn icns_encode(image: &DynamicImage) -> anyhow::Result<Vec<u8>> {
     let mut family = icns::IconFamily::new();
     for kind in ICNS_TYPES {
         let size = kind.pixel_width();
-        if size > side.max(16) {
+        if !every_size && size > side.max(16) {
             continue;
         }
         let scaled =

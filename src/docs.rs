@@ -118,6 +118,9 @@ fn page(category: Category) -> String {
         if tool.network {
             text.push_str("\nReaches the network: it sends requests to the URLs you give it.\n");
         }
+        if tool.macos {
+            text.push_str("\nNeeds macOS: it runs on Apple's on-device Vision framework and reports an unsupported error on other systems.\n");
+        }
         if tool.writes {
             text.push_str("\nWrites files.\n");
         }
@@ -164,6 +167,7 @@ fn catalog() -> Value {
                 "terminal": tool.terminal,
                 "device": tool.device,
                 "network": tool.network,
+                "macosOnly": tool.macos,
                 "aliases": tool.aliases.iter().map(|alias| alias.name).collect::<Vec<_>>(),
             })
         })

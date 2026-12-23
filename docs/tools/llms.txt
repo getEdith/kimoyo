@@ -1,6 +1,6 @@
 # Kimoyo
 
-> 469 local tools (plus 1078 aliases) for images, PDFs, audio, video containers, data, text, encoding, hashing, keys, colors, QR codes and calculators in one native binary, with a built-in MCP server.
+> 473 local tools (plus 1087 aliases) for images, PDFs, audio, video containers, data, text, encoding, hashing, keys, colors, QR codes and calculators in one native binary, with a built-in MCP server.
 
 Install with `npm i -g kimoyo` or `curl -fsSL https://kimoyo.pulkit.page/install.sh | sh`. Run `kimoyo <tool> --help`, `kimoyo describe <tool> --json` for the JSON Schema, and `kimoyo mcp install` to connect Claude Code, Codex, Cursor, VS Code, Windsurf and Gemini CLI. Over MCP the default tools are search_tools, describe_tool and run_tool; `kimoyo mcp --tools all` exposes every tool directly.
 
@@ -8,7 +8,9 @@ Install with `npm i -g kimoyo` or `curl -fsSL https://kimoyo.pulkit.page/install
 
 - `add-caption`: Add a caption bar with text above or below images
 - `add-text`: Draw text anywhere on images, with size, color, opacity, outline and wrapping
+- `blur-faces`: Hide faces, and optionally text and license plates, by blurring, pixelating or covering them, found on device with Apple's Vision framework; animations stay animated and images with nothing to hide are copied unchanged (macOS only)
 - `circle-crop`: Cut a centered circle out of images, for avatars and profile pictures
+- `detect-faces`: Find the faces in an image, and optionally its text areas, on device with Apple's Vision framework; boxes are fractions of the image with the origin at the top left (macOS only)
 - `gif-frames`: Extract every frame of an animated GIF, WebP or PNG as separate PNG images, with the delay of each frame in `delays_ms` (pass it to gif-maker `delays` to rebuild the animation with the same timing)
 - `gif-maker`: Make an animated GIF from a sequence of images
 - `green-screen-remover`: Remove a green or blue screen (chroma key) with soft edges and color spill suppression
@@ -18,7 +20,7 @@ Install with `npm i -g kimoyo` or `curl -fsSL https://kimoyo.pulkit.page/install
 - `image-combine`: Join images side by side, stacked vertically or in a grid, with optional gaps
 - `image-compare`: Compare two images pixel by pixel: count differences, compute PSNR and write a highlighted difference image
 - `image-compress`: Shrink image files: re-encode JPEG, HEIC or AVIF at a chosen quality, recompress PNG losslessly or reduce it to a palette, optionally downscale
-- `image-convert`: Convert images between PNG, JPEG, WebP (lossless), HEIC, AVIF, GIF, BMP, TIFF, ICO, ICNS, QOI, TGA, PNM, HDR and farbfeld (JPEG XL, PSD, JPEG 2000, OpenEXR and DDS are read too), optionally shrinking them; animated GIF, WebP and PNG stay animated when written as GIF or PNG
+- `image-convert`: Convert images between PNG, JPEG, WebP (lossless), HEIC, AVIF, GIF, BMP, TIFF, ICO, ICNS, QOI, TGA, PNM, HDR and farbfeld, plus JPEG 2000 and PSD on macOS (JPEG XL, PSD, JPEG 2000, OpenEXR and DDS are read everywhere; camera RAW such as DNG, CR2, NEF and ARW on macOS), optionally shrinking them; animated GIF, WebP and PNG stay animated when written as GIF or PNG
 - `image-crop`: Crop images to a rectangle or to an aspect ratio such as 16:9 or 1:1
 - `image-edit`: Render a photo edit plan: rotate, flip, straighten and crop, adjust light and color, apply a film look, redact areas, add text, shapes, drawings, stickers and pictures, and frame the result
 - `image-filter`: Apply a photo filter or effect: grayscale, sepia, invert, posterize, threshold, emboss, edges, sketch, solarize, blur, sharpen, gamma, hue shift, vignette, film grain, colorize or duotone
@@ -31,11 +33,13 @@ Install with `npm i -g kimoyo` or `curl -fsSL https://kimoyo.pulkit.page/install
 - `image-to-ascii`: Turn an image into ASCII art as plain text, Unicode shade blocks or colored HTML
 - `image-to-ico`: Make a multi-size Windows .ico icon from an image
 - `image-to-svg`: Trace a bitmap into a scalable SVG: color layers for logos, icons and illustrations, or black and white for scans and line art
+- `image-to-text`: Recognize the text in an image (OCR) on device with Apple's Vision framework, laid out in reading order with a box and confidence for every line (macOS only)
+- `image-upscale`: Enlarge images 1.5 to 4 times with Lanczos resampling, light edge-preserving noise reduction first and gentle sharpening after; animations stay animated
 - `image-view`: Show an image in the terminal using kitty, iTerm2 or sixel graphics, or colored half blocks anywhere else
 - `image-watermark`: Watermark images with text or a logo, in a corner or tiled across the whole image
 - `meme-generator`: Make a classic meme: bold white text with a black outline at the top and bottom of an image
 - `pixel-art`: Turn images into pixel art with chunky pixels and a limited color palette
-- `remove-background`: Make a flat background transparent: picks the color from the image edges (or uses yours) and keys it out with soft, feathered edges
+- `remove-background`: Remove an image's background: key out a flat color picked from the edges (or yours) with soft, feathered edges, or on macOS cut out people, pets and objects with Apple's on-device Vision; keep the cut-out on transparency, white, a color or the blurred original
 - `remove-metadata`: Remove EXIF (GPS location, camera serials, dates), XMP, IPTC, comments and text chunks from images before sharing them, without re-encoding JPEG, PNG, WebP, GIF, HEIC or AVIF pixels; the orientation tag and color profile are kept unless you ask
 - `rounded-corners`: Round the corners of images with smooth, anti-aliased transparent corners
 - `screenshot-studio`: Beautify screenshots: add padding, a solid or gradient background, rounded corners, a drop shadow and an optional window frame

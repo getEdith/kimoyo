@@ -16,7 +16,8 @@ pub const PROTOCOL: u32 = 1;
 
 const IMAGE: &[&str] = &[
     "jpg", "jpeg", "png", "gif", "webp", "bmp", "tif", "tiff", "heic", "heif", "avif", "jxl",
-    "psd", "svg", "ico", "icns", "qoi", "exr", "hdr", "jp2", "dds", "tga", "pnm",
+    "psd", "svg", "ico", "icns", "qoi", "exr", "hdr", "jp2", "dds", "tga", "pnm", "dng", "cr2",
+    "cr3", "nef", "arw", "raf", "orf", "rw2", "pef", "srw",
 ];
 const AUDIO: &[&str] = &[
     "wav", "flac", "aiff", "aif", "caf", "mp3", "m4a", "aac", "opus", "ogg", "oga", "wv", "ape",
