@@ -1,0 +1,58 @@
+{
+  "color_space" : "per golden, see goldens[].color_space",
+  "fps" : {
+    "den" : 1,
+    "num" : 30
+  },
+  "goldens" : [
+    {
+      "color_space" : "rec709",
+      "duration_seconds" : 3,
+      "frames" : [
+        0,
+        45
+      ],
+      "inputs" : {
+        "clip" : "5120x2880 shown at 1920x1080, scale 0.375"
+      },
+      "name" : "large-screen",
+      "plan" : "large-screen\/project.json"
+    },
+    {
+      "color_space" : "rec709",
+      "duration_seconds" : 3,
+      "frames" : [
+        0,
+        12,
+        15,
+        16,
+        17,
+        18,
+        22,
+        45,
+        74,
+        76,
+        89
+      ],
+      "inputs" : {
+        "clip" : "5120x2880 shown at 1920x1080, scale 0.375",
+        "switch" : "the clip's scale passes 0.435 between frames 16 and 17",
+        "zoom" : "depth 1 (1.25), focus 0.3,0.4, 500-2500 ms, final scale 0.469"
+      },
+      "name" : "large-screen-zoom",
+      "plan" : "large-screen-zoom\/project.json"
+    }
+  ],
+  "height" : 1080,
+  "notes" : {
+    "canvas" : "1920x1080, not the 640x360 of the other sets",
+    "repeatability" : "two replays equal every frame except large-screen frame 0, where 7 color values differ by 1",
+    "level" : "Core Image reads a half-size copy of a picture scaled below about 0.435"
+  },
+  "pixel_format" : "8-bit R'G'B' output-space code values",
+  "pixel_layout" : "frame-NNNNNN.png is the composition frame at NNNNNN\/30 s, read through AVAssetReaderVideoCompositionOutput as 32BGRA and written as 8-bit RGB PNG, top row first, alpha dropped; the PNG is tagged ITU-R BT.709 for rec709 goldens and Display P3 for displayP3 goldens",
+  "sources" : {
+    "screen.mov" : "HEVC 5120x2880 30 fps 90 frames 60 Mb\/s, BT.709 tags, synthetic page of small text, one and two pixel lines, checkers and a moving square"
+  },
+  "width" : 1920
+}
