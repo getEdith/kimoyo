@@ -1250,3 +1250,12 @@ fn frames_and_sheets_write_raw_pixels() {
     );
     assert_eq!(sheet_qoi.files[0].extension().unwrap(), "qoi");
 }
+
+#[test]
+fn segment_counts_follow_the_length_of_the_clip() {
+    let seconds = |length: usize| super::h264::segment_count(length * 25, 25.0);
+    assert_eq!(
+        [0, 1, 4, 20, 32, 100, 160, 300, 640, 7_200].map(seconds),
+        [1, 1, 2, 10, 16, 16, 16, 30, 64, 64]
+    );
+}

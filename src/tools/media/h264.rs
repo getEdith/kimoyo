@@ -32,7 +32,9 @@ const DECODE_FRAMES: usize = 17;
 const DECODE_FRAMES_PER_REFERENCE: usize = 5;
 const PROBED_REFERENCES: usize = 4;
 const ENCODE_FRAMES: usize = 18;
-const SEGMENTS_PER_WORKER: usize = 3;
+const SEGMENTS_MAX: usize = 64;
+const SHORT_SEGMENTS_MAX: usize = 16;
+const SHORT_SEGMENT_SECONDS: f64 = 2.0;
 const LOW_MEMORY: u64 = 768 << 20;
 const SUPPORTED: &str =
     "Baseline, Main, High, High 10, High 4:2:2 and High 4:4:4, including lossless";
@@ -1889,6 +1891,14 @@ pub fn workers_cap() -> usize {
     crate::cpu::threads()
 }
 
+pub fn segment_count(frames: usize, fps: f64) -> usize {
+    let holding = |seconds: f64| frames / (fps * seconds).round().max(1.0) as usize;
+    holding(SHORT_SEGMENT_SECONDS)
+        .min(SHORT_SEGMENTS_MAX)
+        .max(holding(GOP_SECONDS).min(SEGMENTS_MAX))
+        .max(1)
+}
+
 impl Clip {
     pub fn open(path: &Path) -> Result<Self> {
         let mut movie = super::demux::open(path)?;
@@ -2433,18 +2443,16 @@ impl Clip {
     }
 
     pub fn segments(&self, lead: usize, output: (usize, usize)) -> Result<(Vec<Job>, usize)> {
-        let workers = self.workers(usize::MAX, output);
         let keyint = (self.fps() * GOP_SECONDS).round().max(1.0) as usize;
         let mut starts = self.segment_starts(keyint)?;
-        let limit = workers * SEGMENTS_PER_WORKER;
-        if starts.len() > limit {
-            starts = (0..limit)
-                .map(|index| starts[index * starts.len() / limit])
+        if starts.len() > SEGMENTS_MAX {
+            starts = (0..SEGMENTS_MAX)
+                .map(|index| starts[index * starts.len() / SEGMENTS_MAX])
                 .collect();
         }
         let mut file = self.reader()?;
         let jobs = self.jobs_at(&mut file, &self.order, starts, lead)?;
-        let workers = workers.min(jobs.len()).max(1);
+        let workers = self.workers(jobs.len(), output);
         Ok((jobs, workers))
     }
 

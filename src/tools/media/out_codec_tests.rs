@@ -1142,8 +1142,8 @@ fn h264_recode_reference(
         .collect();
     let mut sources: Vec<usize> = wanted.keys().copied().collect();
     sources.sort_by_key(|index| rank[index]);
-    let workers = clip.workers(usize::MAX, size);
-    let jobs = clip.range_jobs(&sources, workers * 3, false).unwrap();
+    let parts = h264::segment_count(sources.len(), clip.fps());
+    let jobs = clip.range_jobs(&sources, parts, false).unwrap();
     let workers = clip.workers(jobs.len(), size);
     let parts = Parts::new(target, jobs.len());
     let settings = Settings {
