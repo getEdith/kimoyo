@@ -12,13 +12,13 @@ use hayro::hayro_syntax::page::Page;
 use hayro::kurbo::{BezPath, Point, Rect};
 use image::Rgba;
 use serde_json::{Value, json};
-use similar::{ChangeTag, TextDiff};
 
 use super::common::{file_name, multi_targets, parse_pages, password};
 use super::render::{Renderer, open_pdf};
 use super::shared::interpret;
 use crate::output::{self, Output};
 use crate::spec::Args;
+use crate::tools::text_compare::{Comparison, Method};
 
 struct Piece {
     x: f64,
@@ -494,29 +494,18 @@ pub fn compare(args: &Args) -> Result<Output> {
             .get(index)
             .map(|(_, l)| lines_to_text(l))
             .unwrap_or_default();
-        let diff = TextDiff::from_lines(&left, &right);
-        let mut added = 0;
-        let mut removed = 0;
-        for change in diff.iter_all_changes() {
-            match change.tag() {
-                ChangeTag::Insert => added += 1,
-                ChangeTag::Delete => removed += 1,
-                ChangeTag::Equal => {}
-            }
-        }
+        let diff = Comparison::lines(&left, &right, Method::Myers);
+        let (added, removed) = diff.added_and_removed();
         let identical = added == 0 && removed == 0;
         if identical {
             report.push(json!({ "page": index + 1, "identical": true }));
         } else {
             changed_pages += 1;
-            let unified = diff
-                .unified_diff()
-                .context_radius(1)
-                .header(
-                    &format!("{} p{}", file_name(&first), index + 1),
-                    &format!("{} p{}", file_name(&second), index + 1),
-                )
-                .to_string();
+            let unified = diff.unified(
+                1,
+                &format!("{} p{}", file_name(&first), index + 1),
+                &format!("{} p{}", file_name(&second), index + 1),
+            );
             lines_out.push(unified.clone());
             report.push(json!({ "page": index + 1, "identical": false, "added_lines": added, "removed_lines": removed, "diff": unified }));
         }
