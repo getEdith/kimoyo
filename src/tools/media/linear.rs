@@ -613,6 +613,7 @@ pub trait Planes: Sync {
 
     fn size(&self) -> (usize, usize);
     fn chroma_size(&self) -> (usize, usize);
+    fn chroma_steps(&self) -> (f32, f32);
     fn luma(&self, at: usize) -> f32;
     fn blue(&self, at: usize) -> f32;
     fn red(&self, at: usize) -> f32;
@@ -627,6 +628,10 @@ impl Planes for Picture {
 
     fn chroma_size(&self) -> (usize, usize) {
         self.chroma()
+    }
+
+    fn chroma_steps(&self) -> (f32, f32) {
+        (2.0, 2.0)
     }
 
     fn luma(&self, at: usize) -> f32 {
@@ -657,6 +662,11 @@ impl Planes for WidePicture {
 
     fn chroma_size(&self) -> (usize, usize) {
         self.chroma()
+    }
+
+    fn chroma_steps(&self) -> (f32, f32) {
+        let (across, down) = self.subsampling.factors();
+        (across as f32, down as f32)
     }
 
     fn luma(&self, at: usize) -> f32 {
@@ -754,7 +764,8 @@ pub(super) fn ycbcr_through<P: Planes>(picture: &P, u: f32, v: f32) -> [f32; 3] 
     let chroma = picture.chroma_size();
     let size = picture.size();
     let luma = (filtered::<P>(|at| picture.luma(at), size, u - 0.5, v - 0.5) - 16.0) / 219.0;
-    let (x, y) = (u / 2.0 - 0.5, v / 2.0 - 0.5);
+    let steps = picture.chroma_steps();
+    let (x, y) = (u / steps.0 - 0.5, v / steps.1 - 0.5);
     let cb = (filtered::<P>(|at| picture.blue(at), chroma, x, y) - 128.0) / 224.0;
     let cr = (filtered::<P>(|at| picture.red(at), chroma, x, y) - 128.0) / 224.0;
     let red = luma + 1.5748 * cr;
@@ -766,7 +777,9 @@ pub(super) fn ycbcr_through<P: Planes>(picture: &P, u: f32, v: f32) -> [f32; 3] 
 pub(super) fn ycbcr_at(picture: &impl Planes, column: usize, row: usize) -> [f32; 3] {
     let chroma = picture.chroma_size();
     let luma = (picture.luma(row * picture.size().0 + column) - 16.0) / 219.0;
-    let (x, y) = (column as f32 / 2.0 - 0.25, row as f32 / 2.0 - 0.25);
+    let steps = picture.chroma_steps();
+    let x = (column as f32 + 0.5) / steps.0 - 0.5;
+    let y = (row as f32 + 0.5) / steps.1 - 0.5;
     let cb = (chroma_at(|at| picture.blue(at), chroma, x, y) - 128.0) / 224.0;
     let cr = (chroma_at(|at| picture.red(at), chroma, x, y) - 128.0) / 224.0;
     let red = luma + 1.5748 * cr;
@@ -988,7 +1001,7 @@ impl LinearCanvas {
                 .min(picture.height.div_ceil(2));
         let size = (picture.width, picture.height);
         let planes = [&mut picture.y, &mut picture.u, &mut picture.v].map(Vec::as_mut_slice);
-        self.encode_pairs(planes, size, columns, pairs, &|code| {
+        self.encode_rows(planes, size, Subsampling::Yuv420, columns, pairs, &|code| {
             code.round().clamp(0.0, 255.0) as u8
         });
     }
@@ -1440,45 +1453,50 @@ impl LinearCanvas {
         picture
     }
 
-    pub fn to_wide_picture(&self, depth: u8) -> Result<WidePicture> {
+    pub fn to_wide_picture(&self, depth: u8, subsampling: Subsampling) -> Result<WidePicture> {
         let (width, height) = (self.width, self.height);
-        let chroma = width.div_ceil(2) * height.div_ceil(2);
+        let (chroma_width, chroma_height) = subsampling.chroma(width, height);
+        let chroma = chroma_width * chroma_height;
         let mut planes = [width * height, chroma, chroma].map(|samples| vec![0u16; samples]);
         let scale = f32::from(1u16 << (depth - 8));
-        self.encode_pairs(
+        self.encode_rows(
             planes.each_mut().map(Vec::as_mut_slice),
             (width, height),
+            subsampling,
             0..width,
-            0..height.div_ceil(2),
+            0..chroma_height,
             &|code| (code * scale).round().clamp(0.0, 256.0 * scale - 1.0) as u16,
         );
-        WidePicture::new((width, height), depth, Subsampling::Yuv420, planes)
+        WidePicture::new((width, height), depth, subsampling, planes)
     }
 
-    fn encode_pairs<S: Send>(
+    fn encode_rows<S: Send>(
         &self,
         [y_plane, u_plane, v_plane]: [&mut [S]; 3],
         (width, height): (usize, usize),
+        subsampling: Subsampling,
         columns: std::ops::Range<usize>,
-        pairs: std::ops::Range<usize>,
+        chroma_rows: std::ops::Range<usize>,
         code: &(impl Fn(f32) -> S + Sync),
     ) {
-        if columns.is_empty() || pairs.is_empty() {
+        if columns.is_empty() || chroma_rows.is_empty() {
             return;
         }
-        let chroma_w = width.div_ceil(2);
+        let (across, down) = subsampling.factors();
+        let (chroma_w, _) = subsampling.chroma(width, height);
         let curve = &self.output.curves().encode;
         let threads = self
             .threads
-            .min(pairs.len().div_ceil(ROWS_PER_THREAD / 2))
+            .min((chroma_rows.len() * down).div_ceil(ROWS_PER_THREAD))
             .max(1);
-        let band = pairs.len().div_ceil(threads);
-        let first_pair = pairs.start;
-        let y_rows = &mut y_plane[first_pair * 2 * width..(pairs.end * 2).min(height) * width];
-        let u_rows = &mut u_plane[first_pair * chroma_w..pairs.end * chroma_w];
-        let v_rows = &mut v_plane[first_pair * chroma_w..pairs.end * chroma_w];
+        let band = chroma_rows.len().div_ceil(threads);
+        let first_row = chroma_rows.start;
+        let last_line = (chroma_rows.end * down).min(height);
+        let y_rows = &mut y_plane[first_row * down * width..last_line * width];
+        let u_rows = &mut u_plane[first_row * chroma_w..chroma_rows.end * chroma_w];
+        let v_rows = &mut v_plane[first_row * chroma_w..chroma_rows.end * chroma_w];
         let encode_band = |band_first: usize, y: &mut [S], u: &mut [S], v: &mut [S]| {
-            for (pair, (u_row, v_row)) in u
+            for (index, (u_row, v_row)) in u
                 .chunks_mut(chroma_w)
                 .zip(v.chunks_mut(chroma_w))
                 .enumerate()
@@ -1486,23 +1504,23 @@ impl LinearCanvas {
                 let mut cb = vec![0f32; chroma_w];
                 let mut cr = vec![0f32; chroma_w];
                 let mut count = vec![0f32; chroma_w];
-                for line in 0..2 {
-                    let row = (band_first + pair) * 2 + line;
+                for line in 0..down {
+                    let row = (band_first + index) * down + line;
                     if row >= height {
                         break;
                     }
-                    let local = (pair * 2 + line) * width;
+                    let local = (index * down + line) * width;
                     for column in columns.clone() {
                         let [r, g, b] =
                             Self::encoded(curve, self.pixels[row * self.width + column]);
                         let luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
                         y[local + column] = code(16.0 + 219.0 * luma);
-                        cb[column / 2] += (b - luma) / 1.8556;
-                        cr[column / 2] += (r - luma) / 1.5748;
-                        count[column / 2] += 1.0;
+                        cb[column / across] += (b - luma) / 1.8556;
+                        cr[column / across] += (r - luma) / 1.5748;
+                        count[column / across] += 1.0;
                     }
                 }
-                for at in columns.start / 2..columns.end.div_ceil(2) {
+                for at in columns.start / across..columns.end.div_ceil(across) {
                     let n = count[at].max(1.0);
                     u_row[at] = code(128.0 + 224.0 * cb[at] / n);
                     v_row[at] = code(128.0 + 224.0 * cr[at] / n);
@@ -1511,13 +1529,13 @@ impl LinearCanvas {
         };
         std::thread::scope(|scope| {
             for (index, ((y, u), v)) in y_rows
-                .chunks_mut(band * 2 * width)
+                .chunks_mut(band * down * width)
                 .zip(u_rows.chunks_mut(band * chroma_w))
                 .zip(v_rows.chunks_mut(band * chroma_w))
                 .enumerate()
             {
                 let encode_band = &encode_band;
-                scope.spawn(move || counted(|| encode_band(first_pair + index * band, y, u, v)));
+                scope.spawn(move || counted(|| encode_band(first_row + index * band, y, u, v)));
             }
         });
     }

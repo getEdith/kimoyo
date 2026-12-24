@@ -32,6 +32,7 @@ use objc2_core_video::{
     kCVPixelFormatType_422YpCbCr10BiPlanarVideoRange,
     kCVPixelFormatType_444YpCbCr10BiPlanarFullRange,
     kCVPixelFormatType_444YpCbCr10BiPlanarVideoRange,
+    kCVPixelFormatType_444YpCbCr16BiPlanarVideoRange,
 };
 use objc2_video_toolbox::{
     VTCompressionSession, VTEncodeInfoFlags, VTSessionSetProperty,
@@ -139,6 +140,7 @@ fn pixel_format(settings: &Settings) -> Result<u32> {
         (10, Subsampling::Yuv422) => Ok(kCVPixelFormatType_422YpCbCr10BiPlanarVideoRange),
         (10, Subsampling::Yuv444) if full => Ok(kCVPixelFormatType_444YpCbCr10BiPlanarFullRange),
         (10, Subsampling::Yuv444) => Ok(kCVPixelFormatType_444YpCbCr10BiPlanarVideoRange),
+        (12, Subsampling::Yuv444) if !full => Ok(kCVPixelFormatType_444YpCbCr16BiPlanarVideoRange),
         (depth, _) => Err(anyhow!(
             "internal error: VideoToolbox was asked for {depth}-bit video"
         )),

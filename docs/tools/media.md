@@ -1675,7 +1675,7 @@ Over MCP (`run_tool`):
 | `start_frame` | integer, 0 to 20736000 | no |  | First timeline frame to render (mode video or audio) |
 | `end_frame` | integer, 1 to 20736000 | no |  | Timeline frame to stop before (mode video or audio) |
 | `codec` | one of: h264, hevc, prores | no | `h264` | Video codec for mode video: h264 works everywhere; hevc (MP4 or MOV) and prores (MOV) are encoded by Apple's VideoToolbox and work only on macOS |
-| `bit_depth` | one of: 8, 10 | no | `8` | Bits per sample for mode video: 10 writes HEVC Main 10 and needs `codec` hevc, which VideoToolbox encodes on macOS |
+| `bit_depth` | one of: auto, 8, 10, 12 | no | `auto` | Bits per sample for mode video: auto writes ProRes at the depth of its format, 10 bits for the 422 profiles and 12 for 4444, and everything else at 8; 10 writes HEVC Main 10 or 10-bit ProRes and 12 writes ProRes 4444, which VideoToolbox encodes on macOS; 8 always writes 8 bits |
 | `prores_profile` | one of: 422-proxy, 422-lt, 422, 422-hq, 4444 | no |  | ProRes flavour with `codec` prores (default 422-hq) |
 | `quality` | one of: best, high, medium, low | no |  | Picture quality for h264 or hevc; higher keeps more detail and makes larger files. high when neither `quality` nor `video_bitrate` is given |
 | `video_bitrate` | integer, 100 to 1000000 | no |  | Average video bitrate in kbps for h264 or hevc, instead of `quality`, with no peak limit; simple pictures use less |
@@ -1689,6 +1689,9 @@ Over MCP (`run_tool`):
 | `gif_fps` | integer, 1 to 120 | no | `15` | Pictures per second for mode gif; picture i shows the timeline at i / gif\_fps seconds |
 | `max_width` | integer, 0 to 8192 | no | `0` | Shrink a wider canvas to this width for mode gif, keeping its shape; 0 keeps the canvas size |
 | `play_once` | boolean | no | `false` | Mode gif plays once instead of looping forever |
+| `output_color` | one of: canvas, rec709, display-p3 | no | `canvas` | Colour space of the picture for every mode but audio: canvas keeps the plan's `canvas.color`; rec709 and display-p3 convert the picture to that space and tag it accordingly whatever the plan says |
+| `output_width` | integer, 16 to 8192 | no |  | Width in pixels to compose mode video at, even and at most the canvas width: layers, text and effects are drawn at this size rather than scaled afterwards. Without `output_height` the height keeps the canvas shape |
+| `output_height` | integer, 16 to 8192 | no |  | Height in pixels to compose mode video at, even and at most the canvas height. Without `output_width` the width keeps the canvas shape |
 | `output` | output path | no |  | Output video (.mp4 or .mov), sound (.wav, .aiff or .m4a), GIF (.gif) or, for frames, a folder |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 

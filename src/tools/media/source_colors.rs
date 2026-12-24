@@ -1,7 +1,10 @@
+use anyhow::Result;
+
 use super::clip_effects::TO_DISPLAY_P3;
 use super::h264::{Picture, Signal, assumed_colors};
-use super::linear::{Output, chroma_at};
+use super::linear::{Output, Planes, chroma_at};
 use super::tonemap::is_hdr;
+use super::wide_picture::{Subsampling, WidePicture};
 
 type Matrix = [[f32; 3]; 3];
 
@@ -123,6 +126,52 @@ impl SourceColors {
             }
         });
         out
+    }
+
+    pub fn wide_in(self, threads: usize, picture: &WidePicture, depth: u8) -> Result<WidePicture> {
+        let (width, height) = (picture.width, picture.height);
+        let mut planes = [(); 3].map(|()| vec![0u16; width * height]);
+        if width > 0 && height > 0 {
+            let rows = height.div_ceil(threads.max(1)).max(ROWS_PER_THREAD);
+            let [y, u, v] = planes
+                .each_mut()
+                .map(|plane| plane.chunks_mut(rows * width));
+            std::thread::scope(|scope| {
+                for (band, ((y, u), v)) in y.zip(u).zip(v).enumerate() {
+                    scope.spawn(move || {
+                        self.convert_wide(picture, depth, band * rows, [y, u, v]);
+                    });
+                }
+            });
+        }
+        WidePicture::new((width, height), depth, Subsampling::Yuv444, planes)
+    }
+
+    fn convert_wide(
+        self,
+        picture: &WidePicture,
+        depth: u8,
+        first: usize,
+        [ys, us, vs]: [&mut [u16]; 3],
+    ) {
+        let unit = f32::from(1u16 << (depth - 8));
+        let wide = |value: f32| (value * unit).round() as u16;
+        let chroma = picture.chroma_size();
+        let (across, down) = picture.chroma_steps();
+        for (index, ((y, u), v)) in ys.iter_mut().zip(us).zip(vs).enumerate() {
+            let (column, row) = (index % picture.width, first + index / picture.width);
+            let x = (column as f32 + 0.5) / across - 0.5;
+            let below = (row as f32 + 0.5) / down - 0.5;
+            let [r, g, b] = self.rgb([
+                picture.luma(row * picture.width + column),
+                chroma_at(|at| picture.blue(at), chroma, x, below),
+                chroma_at(|at| picture.red(at), chroma, x, below),
+            ]);
+            let luma = luma_of(r, g, b);
+            *y = wide(16.0 + 219.0 * luma);
+            *u = wide(128.0 + 224.0 * (b - luma) / 1.8556);
+            *v = wide(128.0 + 224.0 * (r - luma) / 1.5748);
+        }
     }
 }
 
