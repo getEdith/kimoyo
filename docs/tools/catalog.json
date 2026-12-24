@@ -838,6 +838,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "pdf-to-grayscale",
         "pdf-black-and-white"
@@ -1096,6 +1097,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "repair-pdf",
         "pdf-fix"
@@ -1225,6 +1227,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "pdf-word-boxes",
         "pdf-char-boxes"
@@ -1279,6 +1282,7 @@
       "terminal": false,
       "device": false,
       "network": false,
+      "macosOnly": false,
       "aliases": [
         "pdfa",
         "pdf-archive"
