@@ -1311,7 +1311,7 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `input` | path to an existing file | yes |  | Image file |
-| `sizes` | list of 1 to 7 strings | no | `` | Icon sizes in pixels, from 16, 24, 32, 48, 64, 128, 256 (default 16, 32, 48, 64, 128, 256) |
+| `sizes` | list of 1 to 7 strings | no | `[]` | Icon sizes in pixels, from 16, 24, 32, 48, 64, 128, 256 (default 16, 32, 48, 64, 128, 256) |
 | `output` | output path | no |  | Output .ico file |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 

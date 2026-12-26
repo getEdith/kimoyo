@@ -126,7 +126,7 @@ pub fn tools() -> Vec<Tool> {
             "Make a multi-size Windows .ico icon from an image",
             params![
                 super::INPUT,
-                list("sizes", "Icon sizes in pixels, from 16, 24, 32, 48, 64, 128, 256 (default 16, 32, 48, 64, 128, 256)").len(1, 7).item_len(3).default(""),
+                list("sizes", "Icon sizes in pixels, from 16, 24, 32, 48, 64, 128, 256 (default 16, 32, 48, 64, 128, 256)").len(1, 7).item_len(3).default("[]"),
                 out("Output .ico file"),
             ],
             image_to_ico,

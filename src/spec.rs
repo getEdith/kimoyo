@@ -454,8 +454,8 @@ fn parse_default(param: &Param, raw: &str) -> Result<Value> {
         Kind::Int { .. } => Value::from(raw.parse::<i64>()?),
         Kind::Float { .. } => Value::from(raw.parse::<f64>()?),
         Kind::Bool => Value::Bool(raw == "true"),
-        Kind::Files { .. } | Kind::List { .. } => Value::Array(Vec::new()),
-        Kind::Json => serde_json::from_str(raw)?,
+        Kind::Files { .. } => Value::Array(Vec::new()),
+        Kind::List { .. } | Kind::Json => serde_json::from_str(raw)?,
         _ => Value::String(raw.to_owned()),
     })
 }
