@@ -68,13 +68,12 @@ impl Strength {
     ) -> Self {
         let chroma_spatial = chroma_spatial.unwrap_or(luma_spatial * 0.75);
         let luma_temporal = luma_temporal.unwrap_or(luma_spatial * 1.5);
-        let chroma_temporal = chroma_temporal.unwrap_or_else(|| {
-            if luma_spatial > 0.0 {
-                luma_temporal * chroma_spatial / luma_spatial
-            } else {
-                0.0
-            }
-        });
+        let derived_temporal = if luma_spatial > 0.0 {
+            luma_temporal * chroma_spatial / luma_spatial
+        } else {
+            0.0
+        };
+        let chroma_temporal = chroma_temporal.unwrap_or(derived_temporal);
         Self {
             luma_spatial,
             chroma_spatial,

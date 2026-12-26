@@ -49,7 +49,7 @@ impl Driver {
         }));
         let root = root.to_path_buf();
         let done = std::thread::spawn(move || {
-            session(BufReader::new(reader), &out, &root);
+            session(move || BufReader::new(reader), &out, &root);
         });
         let driver = Self {
             input: Some(writer),

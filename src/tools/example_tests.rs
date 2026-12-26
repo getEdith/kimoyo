@@ -1045,7 +1045,7 @@ fn result_of(tool: &'static Tool, index: usize, param: &str, tag: bool) -> Optio
             seen_in(file, &out.join(format!("look-{at}")))
                 .into_iter()
                 .map(|bytes| {
-                    String::from_utf8(bytes).map_or_else(FromUtf8Error::into_bytes, &hidden)
+                    String::from_utf8(bytes).map_or_else(FromUtf8Error::into_bytes, hidden)
                 }),
         );
     }
