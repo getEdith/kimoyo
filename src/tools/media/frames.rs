@@ -20,6 +20,7 @@ use crate::output::{self, Output};
 use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, Param, choice, file, float, int, list, out, short};
 use crate::tools::image::{Encoding, Format};
+use crate::tools::preview::Fit;
 use crate::{aliases, examples, params};
 
 pub const VIDEO: Param = file(
@@ -39,6 +40,7 @@ const IMAGE_EXT_HELP: &str = ".png, .jpg, .webp, .qoi, .ppm (or .pnm, .pam) or .
 const CANVAS_SIDE_MAX: u32 = 16_384;
 const ANIMATION_BYTES_MAX: usize = 1 << 30;
 const ANIMATION_FRAMES_MAX: usize = 3_000;
+const POSTER_AT: f64 = 0.1;
 
 pub fn tools() -> Vec<Tool> {
     vec![
@@ -307,6 +309,28 @@ pub fn decode_frames<R: Send>(
         jobs = split;
     }
     clip.run(&jobs, clip.workers(jobs.len(), (0, 0)), work)
+}
+
+pub fn poster(input: &Path, time: Option<f64>, fit: Fit) -> Result<RgbImage> {
+    let clip = Clip::open(input)?;
+    let time = time.unwrap_or_else(|| clip.first_pts() + clip.duration() * POSTER_AT);
+    let index = clip.frame_at(time);
+    let (width, height) = fit.size(clip.width as f64, clip.height as f64);
+    let color = clip.color;
+    decode_frames(&clip, &[index], &|_, frames: &mut Frames<'_>| {
+        while let Some((shown, picture)) = frames.next()? {
+            if shown == index {
+                return picture
+                    .rgb(color, width as usize, height as usize)
+                    .map(Some);
+            }
+        }
+        Ok(None)
+    })?
+    .into_iter()
+    .flatten()
+    .next()
+    .ok_or_else(|| invalid(format!("the frame at {time:.2} s could not be decoded")))
 }
 
 fn video_frames(args: &Args) -> Result<Output> {

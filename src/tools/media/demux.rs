@@ -16,6 +16,10 @@ pub fn open(path: &Path) -> Result<Movie> {
     Ok(movie)
 }
 
+pub fn has_video(path: &Path) -> Result<bool> {
+    Ok(open(path)?.tracks.iter().any(mp4::Track::is_video))
+}
+
 fn read(path: &Path) -> Result<Movie> {
     let mut head = Vec::with_capacity(HEAD as usize);
     File::open(path)

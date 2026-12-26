@@ -19,11 +19,11 @@ const IMAGE: &[&str] = &[
     "psd", "svg", "ico", "icns", "qoi", "exr", "hdr", "jp2", "dds", "tga", "pnm", "dng", "cr2",
     "cr3", "nef", "arw", "raf", "orf", "rw2", "pef", "srw",
 ];
-const AUDIO: &[&str] = &[
+pub(crate) const AUDIO: &[&str] = &[
     "wav", "flac", "aiff", "aif", "caf", "mp3", "m4a", "aac", "opus", "ogg", "oga", "wv", "ape",
     "tta", "ac3", "eac3", "ec3", "dts",
 ];
-const VIDEO: &[&str] = &["mp4", "mov", "m4v", "3gp", "mkv", "webm", "avi"];
+pub(crate) const VIDEO: &[&str] = &["mp4", "mov", "m4v", "3gp", "mkv", "webm", "avi"];
 
 const FORMATS: &[(&str, &[&str])] = &[
     ("image", IMAGE),

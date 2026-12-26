@@ -370,6 +370,8 @@ impl Bucket {
 }
 
 const BUCKET: usize = 256;
+const WAVE_COLOR: [u8; 4] = [0x4f, 0x46, 0xe5, 0xff];
+const WAVE_BACKGROUND: [u8; 4] = [0xff; 4];
 
 fn blend(pixel: &mut [u8], color: [u8; 4], alpha: f32) {
     let a = f32::from(color[3]) / 255.0 * alpha;
@@ -416,17 +418,14 @@ fn waveform_format(args: &Args) -> Result<(String, Option<Format>)> {
     Ok((format, raw))
 }
 
-fn audio_waveform(args: &Args) -> Result<Output> {
-    let input = args.path("input")?;
-    let (format, raw) = waveform_format(args)?;
-    let ext = raw.map_or(format.as_str(), |raw| raw.ext()).to_owned();
-    let width = args.usize("width")?;
-    let height = args.usize("height")?;
-    let fg = color(args, "color")?;
-    let bg = color(args, "background")?;
-    let separate = args.str("channels")? == "separate";
-    let path = image_target(args, &input, "waveform", &ext)?;
-    let mut source = Source::open(&input)?;
+struct Measured {
+    columns: Vec<Vec<Bucket>>,
+    seconds: f64,
+    peak: f32,
+}
+
+fn measure_waveform(input: &Path, width: usize, separate: bool) -> Result<Measured> {
+    let mut source = Source::open(input)?;
     let channels = source.channels;
     let lanes = if separate { channels } else { 1 };
     let mut buckets: Vec<Vec<Bucket>> = vec![Vec::new(); lanes];
@@ -482,6 +481,81 @@ fn audio_waveform(args: &Args) -> Result<Output> {
                 .collect()
         })
         .collect();
+    Ok(Measured {
+        columns,
+        seconds: frames as f64 / f64::from(source.rate),
+        peak,
+    })
+}
+
+fn paint_waveform(
+    columns: &[Vec<Bucket>],
+    width: usize,
+    height: usize,
+    fg: [u8; 4],
+    bg: [u8; 4],
+) -> Result<image::RgbaImage> {
+    let lane_height = height as f32 / columns.len() as f32;
+    let mut rgba = Vec::with_capacity(width * height * 4);
+    for _ in 0..width * height {
+        rgba.extend_from_slice(&bg);
+    }
+    for (lane, column) in columns.iter().enumerate() {
+        let middle = lane_height * (lane as f32 + 0.5);
+        let half = lane_height / 2.0 * 0.96;
+        let top_limit = (lane_height * lane as f32).floor() as usize;
+        let bottom_limit = ((lane_height * (lane as f32 + 1.0)).ceil() as usize).min(height);
+        for (x, bucket) in column.iter().enumerate() {
+            if bucket.count == 0 {
+                continue;
+            }
+            let spans = [
+                (bucket.max, bucket.min, 0.5f32),
+                (bucket.rms(), -bucket.rms(), 1.0f32),
+            ];
+            for (high, low, alpha) in spans {
+                let y0 = (middle - high.clamp(-1.0, 1.0) * half).floor() as usize;
+                let y1 = (middle - low.clamp(-1.0, 1.0) * half).ceil() as usize;
+                let y0 = y0.max(top_limit);
+                let y1 = y1.max(y0 + 1).min(bottom_limit);
+                for y in y0..y1 {
+                    let at = (y * width + x) * 4;
+                    blend(&mut rgba[at..at + 4], fg, alpha);
+                }
+            }
+        }
+    }
+    image::RgbaImage::from_raw(width as u32, height as u32, rgba)
+        .context("the waveform has an unexpected size")
+}
+
+pub fn waveform_image(input: &Path, width: u32, height: u32) -> Result<image::RgbaImage> {
+    let measured = measure_waveform(input, width as usize, false)?;
+    paint_waveform(
+        &measured.columns,
+        width as usize,
+        height as usize,
+        WAVE_COLOR,
+        WAVE_BACKGROUND,
+    )
+}
+
+fn audio_waveform(args: &Args) -> Result<Output> {
+    let input = args.path("input")?;
+    let (format, raw) = waveform_format(args)?;
+    let ext = raw.map_or(format.as_str(), |raw| raw.ext()).to_owned();
+    let width = args.usize("width")?;
+    let height = args.usize("height")?;
+    let fg = color(args, "color")?;
+    let bg = color(args, "background")?;
+    let separate = args.str("channels")? == "separate";
+    let path = image_target(args, &input, "waveform", &ext)?;
+    let Measured {
+        columns,
+        seconds: length,
+        peak,
+    } = measure_waveform(&input, width, separate)?;
+    let lanes = columns.len();
     let lane_height = height as f32 / lanes as f32;
     if ext == "svg" {
         let mut svg = format!(
@@ -534,38 +608,8 @@ fn audio_waveform(args: &Args) -> Result<Output> {
         svg.push_str("</svg>\n");
         output::write(&path, svg.as_bytes())?;
     } else {
-        let mut rgba = Vec::with_capacity(width * height * 4);
-        for _ in 0..width * height {
-            rgba.extend_from_slice(&bg);
-        }
-        for (lane, column) in columns.iter().enumerate() {
-            let middle = lane_height * (lane as f32 + 0.5);
-            let half = lane_height / 2.0 * 0.96;
-            let top_limit = (lane_height * lane as f32).floor() as usize;
-            let bottom_limit = ((lane_height * (lane as f32 + 1.0)).ceil() as usize).min(height);
-            for (x, bucket) in column.iter().enumerate() {
-                if bucket.count == 0 {
-                    continue;
-                }
-                let spans = [
-                    (bucket.max, bucket.min, 0.5f32),
-                    (bucket.rms(), -bucket.rms(), 1.0f32),
-                ];
-                for (high, low, alpha) in spans {
-                    let y0 = (middle - high.clamp(-1.0, 1.0) * half).floor() as usize;
-                    let y1 = (middle - low.clamp(-1.0, 1.0) * half).ceil() as usize;
-                    let y0 = y0.max(top_limit);
-                    let y1 = y1.max(y0 + 1).min(bottom_limit);
-                    for y in y0..y1 {
-                        let at = (y * width + x) * 4;
-                        blend(&mut rgba[at..at + 4], fg, alpha);
-                    }
-                }
-            }
-        }
+        let image = paint_waveform(&columns, width, height, fg, bg)?;
         if let Some(raw) = raw {
-            let image = image::RgbaImage::from_raw(width as u32, height as u32, rgba)
-                .context("the waveform has an unexpected size")?;
             let bytes = crate::tools::image::encode(
                 &image::DynamicImage::ImageRgba8(image),
                 raw,
@@ -573,17 +617,16 @@ fn audio_waveform(args: &Args) -> Result<Output> {
             )?;
             output::write(&path, &bytes)?;
         } else {
-            write_png(&path, width as u32, height as u32, &rgba)?;
+            write_png(&path, image.width(), image.height(), image.as_raw())?;
         }
     }
-    let rate = f64::from(source.rate);
     Ok(Output::written(
         &[path],
         json!({
             "format": format,
             "width": width,
             "height": height,
-            "duration": seconds(frames as f64 / rate),
+            "duration": seconds(length),
             "peak_dbfs": round(db(f64::from(peak)), 2),
         }),
     ))

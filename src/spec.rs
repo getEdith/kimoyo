@@ -524,7 +524,7 @@ fn too_large(name: &str, path: &str, size: u64, tool: Option<&str>) -> anyhow::E
     ))
 }
 
-fn check_file(name: &str, path: &str, whole: bool, tool: Option<&str>) -> Result<u64> {
+pub fn check_file(name: &str, path: &str, whole: bool, tool: Option<&str>) -> Result<u64> {
     let metadata = fs::metadata(path).map_err(|error| {
         invalid(format!(
             "`{name}`: cannot read {path}{}: {error}",

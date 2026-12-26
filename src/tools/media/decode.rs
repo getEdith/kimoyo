@@ -1119,6 +1119,10 @@ impl Packets {
     }
 }
 
+pub fn has_audio(path: &Path) -> bool {
+    Source::open(path).is_ok()
+}
+
 impl Source {
     pub fn open(path: &Path) -> Result<Self> {
         match sniff(path) {

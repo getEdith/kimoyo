@@ -215,6 +215,11 @@ mod zoom_parity_tests;
 mod zoom_tests;
 
 use crate::registry::Tool;
+pub use analyze::waveform_image;
+pub use common::same_file;
+pub use decode::has_audio;
+pub use demux::has_video;
+pub use frames::poster;
 pub use linear::video_gamma_to_linear;
 
 #[cfg(test)]
