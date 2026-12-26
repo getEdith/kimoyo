@@ -1340,3 +1340,77 @@ fn removes_exif_and_xmp_from_avif_without_reencoding() {
         fs::read(&plain).unwrap()
     );
 }
+
+fn ink(before: &RgbaImage, after: &RgbaImage) -> (u32, u32, u32, u32) {
+    let mut bounds = (u32::MAX, u32::MAX, 0, 0);
+    for (x, y, pixel) in after.enumerate_pixels() {
+        if pixel != before.get_pixel(x, y) {
+            bounds.0 = bounds.0.min(x);
+            bounds.1 = bounds.1.min(y);
+            bounds.2 = bounds.2.max(x);
+            bounds.3 = bounds.3.max(y);
+        }
+    }
+    bounds
+}
+
+#[test]
+fn text_watermarks_fill_the_width_they_are_given() {
+    let dir = tempfile::tempdir().unwrap();
+    let plain = RgbaImage::from_pixel(600, 400, Rgba([255, 255, 255, 255]));
+    let source = write(dir.path(), "plain.png", &plain);
+    let mark = |extra: Value| {
+        let mut args = json!({
+            "input": [path_str(&source)], "text": "HHHH", "text_width": 40, "color": "black",
+            "opacity": 100, "margin": 16,
+            "output": path_str(&dir.path().join("marked.png")),
+        });
+        for (key, value) in extra.as_object().unwrap() {
+            args[key] = value.clone();
+        }
+        ink(&plain, &open(&written(&ok("image-watermark", args))))
+    };
+    let centered = mark(json!({ "position": "center" }));
+    let width = centered.2 - centered.0 + 1;
+    assert!((222..=241).contains(&width), "{centered:?}");
+    assert!((centered.0 + centered.2).abs_diff(599) <= 4, "{centered:?}");
+    let corner = mark(json!({ "position": "bottom-right" }));
+    assert!((570..=584).contains(&corner.2), "{corner:?}");
+    assert!((340..=384).contains(&corner.3), "{corner:?}");
+    let turned = mark(json!({ "position": "center", "angle": 90 }));
+    assert!(turned.3 - turned.1 > 215, "{turned:?}");
+    let tiled = mark(json!({ "position": "tile", "text_width": 15, "tile_gap": 60 }));
+    assert!(tiled.0 < 20 && tiled.2 > 560 && tiled.3 > 350, "{tiled:?}");
+}
+
+#[test]
+fn memes_can_limit_size_lines_and_outline() {
+    let dir = tempfile::tempdir().unwrap();
+    let plain = RgbaImage::from_pixel(400, 400, Rgba([90, 90, 90, 255]));
+    let source = write(dir.path(), "plain.png", &plain);
+    let caption = |extra: Value| {
+        let mut args = json!({
+            "input": path_str(&source), "top": "one two three four five six seven eight nine",
+            "output": path_str(&dir.path().join("meme.png")),
+        });
+        for (key, value) in extra.as_object().unwrap() {
+            args[key] = value.clone();
+        }
+        ink(&plain, &open(&written(&ok("meme-generator", args))))
+    };
+    let tall = caption(json!({ "margin": 12, "stroke": 3.5 }));
+    let single = caption(json!({ "margin": 12, "stroke": 3.5, "max_lines": 1 }));
+    assert!(
+        single.3 - single.1 < (tall.3 - tall.1) / 2,
+        "{single:?} {tall:?}"
+    );
+    assert!(single.0 >= 10 && single.2 <= 390, "{single:?}");
+}
+
+#[test]
+fn font_lists_use_the_first_installed_font() {
+    use crate::tools::fonts;
+    assert!(fonts::resolve("No Such Font Anywhere", false, false).is_err());
+    assert!(fonts::resolve("No Such Font Anywhere, sans", false, false).is_ok());
+    assert!(fonts::resolve("No Such Font Anywhere, Nor This", false, false).is_err());
+}

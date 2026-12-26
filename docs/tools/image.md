@@ -1543,6 +1543,8 @@ Over MCP (`run_tool`):
 | `bold` | boolean | no | `true` | Use the bold face for text |
 | `angle` | number, -180 to 180 | no |  | Rotation in degrees (counter-clockwise); tiled text defaults to 30 |
 | `margin` | integer, 0 to 5000 | no |  | Distance from the edges in pixels (default: 3% of the shorter side) |
+| `text_width` | number, 0.5 to 100 | no |  | Make the text this wide, in percent of the image width, instead of sizing it with `scale`; it is drawn without the soft shadow |
+| `tile_gap` | number, 0 to 500 | no |  | Space between tiles in percent of the mark's width, with rows at least three mark heights apart and every other row shifted by half a step; places marks to a fraction of a pixel |
 | `quality` | integer, 1 to 100 | no |  | Quality for JPEG and JPEG 2000 (default 92), HEIC and AVIF (default 80) outputs |
 | `keep_metadata` | boolean | no | `false` | Copy EXIF (orientation reset because the pixels are already upright) and XMP into JPEG, PNG, WebP, HEIC, AVIF and TIFF outputs; JPEG 2000 and PSD outputs keep what ImageIO can store |
 | `output` | output path | no |  | Output file, or a folder when several inputs are given |
@@ -1590,6 +1592,10 @@ Over MCP (`run_tool`):
 | `outline` | text, 1 to 32 characters | no | `black` | Outline color |
 | `keep_case` | boolean | no | `false` | Keep the text's case instead of using capitals |
 | `font` | text, 1 to 1000 characters | no |  | Typeface: sans, bold or mono for the bundled Geist faces, an installed font family, full name or PostScript name, or a path to a .ttf, .otf or .ttc file (default: the bundled bold face) |
+| `margin` | integer, 0 to 5000 | no |  | Space around the captions in pixels (default: 3% of the width at the sides and 2.5% of the height at the top and bottom) |
+| `max_size` | integer, 6 to 5000 | no |  | Largest font size to try when fitting, in pixels (default: a seventh of the height) |
+| `max_lines` | integer, 1 to 20 | no |  | Shrink the text until it fits on this many lines |
+| `stroke` | number, 0 to 20 | no |  | Outline thickness in percent of the font size (default: about 7) |
 | `quality` | integer, 1 to 100 | no |  | Quality for JPEG and JPEG 2000 (default 92), HEIC and AVIF (default 80) outputs |
 | `keep_metadata` | boolean | no | `false` | Copy EXIF (orientation reset because the pixels are already upright) and XMP into JPEG, PNG, WebP, HEIC, AVIF and TIFF outputs; JPEG 2000 and PSD outputs keep what ImageIO can store |
 | `output` | output path | no |  | Output image |

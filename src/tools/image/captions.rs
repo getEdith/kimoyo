@@ -1,10 +1,11 @@
-use anyhow::Result;
+use anyhow::{Context, Result};
 use image::imageops::{self, FilterType};
 use image::{DynamicImage, Rgba, RgbaImage};
+use resvg::tiny_skia::{Pixmap, Rect, Transform};
 
 use super::common::{OUT_HELP, color_arg, invalid, load_rgba, map_each, overlay};
 use super::text_draw::{Align, Face, Mask, Styled, block_size, fit_size, paint, wrap};
-use super::typeset::{self, FontSet};
+use super::typeset::{self, FontSet, TextPaint};
 use crate::output::Output;
 use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, file, flag, float, int, out, short};
@@ -38,6 +39,10 @@ pub fn tools() -> Vec<Tool> {
                 short("outline", "Outline color").len(1, 32).default("black"),
                 flag("keep_case", "Keep the text's case instead of using capitals"),
                 short("font", "Typeface: sans, bold or mono for the bundled Geist faces, an installed font family, full name or PostScript name, or a path to a .ttf, .otf or .ttc file (default: the bundled bold face)").len(1, 1_000).optional(),
+                int("margin", "Space around the captions in pixels (default: 3% of the width at the sides and 2.5% of the height at the top and bottom)", 0, 5_000).optional(),
+                int("max_size", "Largest font size to try when fitting, in pixels (default: a seventh of the height)", 6, 5_000).optional(),
+                int("max_lines", "Shrink the text until it fits on this many lines", 1, 20).optional(),
+                float("stroke", "Outline thickness in percent of the font size (default: about 7)", 0.0, 20.0).optional(),
                 super::QUALITY,
                 super::KEEP_METADATA,
                 out("Output image"),
@@ -116,6 +121,8 @@ pub fn tools() -> Vec<Tool> {
                 flag("bold", "Use the bold face for text").default("true"),
                 float("angle", "Rotation in degrees (counter-clockwise); tiled text defaults to 30", -180.0, 180.0).optional(),
                 int("margin", "Distance from the edges in pixels (default: 3% of the shorter side)", 0, 5_000).optional(),
+                float("text_width", "Make the text this wide, in percent of the image width, instead of sizing it with `scale`; it is drawn without the soft shadow", 0.5, 100.0).optional(),
+                float("tile_gap", "Space between tiles in percent of the mark's width, with rows at least three mark heights apart and every other row shifted by half a step; places marks to a fraction of a pixel", 0.0, 500.0).optional(),
                 super::QUALITY,
                 super::KEEP_METADATA,
                 out(OUT_HELP),
@@ -169,7 +176,10 @@ fn meme(args: &Args) -> Result<Output> {
     let fill = color_arg(args, "color", "white")?;
     let outline = color_arg(args, "outline", "black")?;
     let size = args.opt_int("size").map(|v| v as f32);
-    if let Some(name) = args.opt_str("font") {
+    let tuned = ["margin", "max_size", "max_lines", "stroke"]
+        .iter()
+        .any(|key| args.has(key));
+    if let Some(name) = args.opt_str("font").or(tuned.then_some("bold")) {
         let fonts = typeset::font_for(name, false, false)?;
         return meme_with(args, &fonts, [top, bottom], keep_case, fill, outline, size);
     }
@@ -224,10 +234,14 @@ fn meme_with(
     outline: Rgba<u8>,
     size: Option<f32>,
 ) -> Result<Output> {
+    let inset = args.opt_int("margin").map(|value| value as f32);
+    let largest = args.opt_int("max_size").map(|value| value as f32);
+    let max_lines = args.opt_int("max_lines").map(|value| value as usize);
+    let stroke_share = args.opt_f64("stroke").map(|value| value as f32 / 100.0);
     map_each(args, "meme", false, |image, _| {
         let mut canvas = image.to_rgba8();
         let (w, h) = canvas.dimensions();
-        let max_width = w as f32 * 0.94;
+        let max_width = inset.map_or(w as f32 * 0.94, |inset| (w as f32 - inset * 2.0).max(1.0));
         let max_height = h as f32 * 0.3;
         for (text, at_top) in texts.into_iter().zip([true, false]) {
             let Some(text) = text else { continue };
@@ -238,9 +252,18 @@ fn meme_with(
             };
             let block = match size {
                 Some(size) => fonts.layout(&text, size, Some(max_width)),
-                None => typeset::fit(fonts, &text, max_width, max_height, h as f32 / 7.0),
+                None => typeset::fit(
+                    fonts,
+                    &text,
+                    (max_width, max_height),
+                    largest.unwrap_or(h as f32 / 7.0),
+                    max_lines,
+                ),
             };
-            let stroke = (block.size / 14.0).round().max(1.0);
+            let stroke = stroke_share.map_or_else(
+                || (block.size / 14.0).round().max(1.0),
+                |share| block.size * share,
+            );
             let mark = typeset::text_image(
                 fonts,
                 &block,
@@ -248,7 +271,10 @@ fn meme_with(
                 fill,
                 Some((outline, stroke)),
             );
-            let margin = i64::from(h / 40);
+            let margin = inset.map_or_else(
+                || i64::from(h / 40),
+                |inset| (inset - (mark.height() as f32 - block.height()) / 2.0).round() as i64,
+            );
             let x = (i64::from(w) - i64::from(mark.width())) / 2;
             let y = if at_top {
                 margin
@@ -412,6 +438,140 @@ fn rotate_mark(mark: &RgbaImage, degrees: f64) -> RgbaImage {
     super::geometry::rotate_any(mark, -degrees, Rgba([0, 0, 0, 0]))
 }
 
+enum Mark {
+    Text {
+        text: String,
+        fonts: FontSet,
+        color: Rgba<u8>,
+    },
+    Logo(RgbaImage),
+}
+
+const NATURAL_SIZE: f32 = 100.0;
+const TEXT_BOX: f32 = 1.2;
+const BASELINE: f32 = 0.33;
+
+fn anchor_share(position: &str) -> (f32, f32) {
+    let across = if position.ends_with("left") {
+        0.0
+    } else if position.ends_with("right") {
+        1.0
+    } else {
+        0.5
+    };
+    let down = if position.starts_with("top") {
+        0.0
+    } else if position.starts_with("bottom") {
+        1.0
+    } else {
+        0.5
+    };
+    (across, down)
+}
+
+fn mark_centers(
+    canvas: (f32, f32),
+    mark: (f32, f32),
+    position: &str,
+    radians: f32,
+    margin: f32,
+    gap: f32,
+) -> Vec<(f32, f32)> {
+    let (width, height) = canvas;
+    if position == "tile" {
+        let step_x = (mark.0 * (1.0 + gap)).max(1.0);
+        let step_y = (mark.1 * 3.0).max(mark.0 * gap).max(1.0);
+        let mut centers = Vec::new();
+        let mut row = 0;
+        let mut y = -height * 0.2;
+        while y < height * 1.2 {
+            let mut x = -width * 0.2 + if row % 2 == 0 { 0.0 } else { step_x / 2.0 };
+            while x < width * 1.2 {
+                centers.push((x, height - y));
+                x += step_x;
+            }
+            y += step_y;
+            row += 1;
+        }
+        return centers;
+    }
+    let (sin, cos) = (radians.sin().abs(), radians.cos().abs());
+    let across = mark.0 * cos + mark.1 * sin;
+    let down = mark.0 * sin + mark.1 * cos;
+    let share = anchor_share(position);
+    vec![(
+        margin + (width - margin * 2.0 - across) * share.0 + across / 2.0,
+        margin + (height - margin * 2.0 - down) * share.1 + down / 2.0,
+    )]
+}
+
+fn stamp(args: &Args, mark: &Mark, position: &str, angle: f64, opacity: f32) -> Result<Output> {
+    let gap = args.opt_f64("tile_gap").unwrap_or(50.0) as f32 / 100.0;
+    let key = if matches!(mark, Mark::Text { .. }) {
+        "text_width"
+    } else {
+        "scale"
+    };
+    let share = args.opt_f64(key).unwrap_or(20.0) as f32 / 100.0;
+    let radians = angle.to_radians() as f32;
+    map_each(args, "watermarked", false, |image, _| {
+        let mut canvas = image.to_rgba8();
+        let (w, h) = canvas.dimensions();
+        let margin = args
+            .opt_int("margin")
+            .map_or(w.min(h) as f32 * 0.03, |margin| margin as f32);
+        let target = (w as f32 * share).max(8.0);
+        let mut layer = Pixmap::new(w, h).context("the image is too large to watermark")?;
+        let place = |size: (f32, f32)| {
+            mark_centers((w as f32, h as f32), size, position, radians, margin, gap)
+                .into_iter()
+                .map(|(x, y)| Transform::from_rotate(-angle as f32).post_translate(x, y))
+        };
+        match mark {
+            Mark::Text { text, fonts, color } => {
+                let natural = fonts.shape(text, NATURAL_SIZE);
+                let ink = fonts
+                    .ink_bounds(&natural, NATURAL_SIZE)
+                    .map_or(0.0, |bounds| bounds.width());
+                let size = NATURAL_SIZE * target / natural.width.max(ink).max(1.0);
+                let line = fonts.shape(text, size);
+                let paint = TextPaint {
+                    fill: typeset::rgba(*color),
+                    outline: None,
+                };
+                for transform in place((target, size * TEXT_BOX)) {
+                    fonts.draw_line(
+                        &mut layer,
+                        &line,
+                        -line.width / 2.0,
+                        size * BASELINE,
+                        size,
+                        paint,
+                        transform,
+                    );
+                }
+            }
+            Mark::Logo(logo) => {
+                let height = target * logo.height() as f32 / logo.width().max(1) as f32;
+                let scaled = imageops::resize(
+                    logo,
+                    (target.round() as u32).max(1),
+                    (height.round() as u32).max(1),
+                    FilterType::Lanczos3,
+                );
+                let picture = typeset::to_pixmap(&scaled).context("the logo is empty")?;
+                let area = Rect::from_xywh(-target / 2.0, -height / 2.0, target, height)
+                    .context("the logo is empty")?;
+                for transform in place((target, height)) {
+                    typeset::draw_image(&mut layer, &picture, area, transform, 1.0);
+                }
+            }
+        }
+        overlay(&mut canvas, &typeset::from_pixmap(&layer), 0, 0, opacity);
+        Ok(DynamicImage::ImageRgba8(canvas))
+    })
+}
+
 fn watermark(args: &Args) -> Result<Output> {
     let text = args.opt_str("text").map(str::to_owned);
     let logo = args.opt_path("logo");
@@ -437,6 +597,21 @@ fn watermark(args: &Args) -> Result<Output> {
         _ => None,
     };
     let font = if bold { Face::Bold } else { Face::Regular }.font()?;
+    if args.has("text_width") || args.has("tile_gap") {
+        let content = match (text, logo_image) {
+            (Some(text), _) => Mark::Text {
+                text,
+                fonts: match modern {
+                    Some(fonts) => fonts,
+                    None => typeset::font_for("sans", bold, false)?,
+                },
+                color,
+            },
+            (None, Some(logo)) => Mark::Logo(logo),
+            (None, None) => return Err(invalid("nothing to watermark with")),
+        };
+        return stamp(args, &content, &position, angle, opacity);
+    }
     map_each(args, "watermarked", false, |image, _| {
         let mut canvas = image.to_rgba8();
         let (w, h) = canvas.dimensions();

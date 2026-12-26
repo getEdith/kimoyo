@@ -93,6 +93,11 @@ pub fn is_bundled(name: &str) -> bool {
 
 pub fn resolve(name: &str, bold: bool, italic: bool) -> Result<Face> {
     let trimmed = name.trim();
+    if !looks_like_path(trimmed) {
+        if let Some((first, rest)) = trimmed.split_once(',') {
+            return resolve(first, bold, italic).or_else(|_| resolve(rest, bold, italic));
+        }
+    }
     match trimmed {
         "sans" if bold => return Ok(Face::bundled(SANS_BOLD, SANS_FAMILY)?.styled(false, italic)),
         "sans" => return Ok(Face::bundled(SANS, SANS_FAMILY)?.styled(false, italic)),
