@@ -4,8 +4,8 @@ use serde::Deserialize;
 use super::backdrop_layer::{self, Frame};
 use super::common::invalid;
 use super::linear::{
-    Affine, LinearCanvas, Output, Planes, Reductions, linear_to_srgb, linear_to_video_gamma,
-    srgb_to_linear, video_gamma_to_linear,
+    Affine, LinearCanvas, Output, Planes, Reductions, Region, linear_to_srgb,
+    linear_to_video_gamma, reduced_step, srgb_to_linear, video_gamma_to_linear,
 };
 use super::timeline::{Rect, Scaling};
 use super::transition_layer::blur;
@@ -559,6 +559,25 @@ pub(super) fn zoomed_placement(
         ((zoom.x, zoom.y), centre),
     );
     (forward, source)
+}
+
+pub(super) fn reach(
+    effects: &Effects,
+    place: Place,
+    (width, height): (usize, usize),
+    canvas: (usize, usize),
+    zoom: State,
+) -> Option<Region> {
+    if effects.background.is_some()
+        || effects.frame.is_some()
+        || effects.grade.mode == GradeMode::Ffmpeg709
+    {
+        return Some(Region::whole(canvas.0, canvas.1));
+    }
+    let size = (width as f64, height as f64);
+    let (forward, source) = zoomed_placement(size, effects, place, canvas, zoom);
+    let edge = reduced_step(forward.scale());
+    Region::drawn(forward, (source.2 as f32, source.3 as f32), edge, canvas)
 }
 
 pub(super) fn paint_clip(

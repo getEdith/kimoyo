@@ -241,7 +241,9 @@ fn drawn(plan: &Value, frame: u64) -> LinearCanvas {
         &mut |_, made| {
             canvas = Some(match made {
                 Composite::Linear(made) => made,
-                Composite::Picture(made) => LinearCanvas::from_picture(&made, Output::Rec709),
+                Composite::Picture(made) => {
+                    LinearCanvas::from_picture(&made.into_8bit(), Output::Rec709)
+                }
             });
             Ok(())
         },
