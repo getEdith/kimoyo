@@ -603,6 +603,27 @@ fn gifs_play_as_often_as_asked() {
 }
 
 #[test]
+fn radiance_pictures_hold_linear_light() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("grey.png");
+    RgbaImage::from_pixel(8, 8, Rgba([188, 128, 40, 255]))
+        .save(&source)
+        .unwrap();
+    let radiance = dir.path().join("grey.hdr");
+    run(
+        "image-convert",
+        json!({ "input": [source.display().to_string()], "format": "hdr", "output": radiance.display().to_string() }),
+    )
+    .unwrap();
+    let stored = image::open(&radiance).unwrap().to_rgb32f();
+    assert!((stored.get_pixel(3, 3).0[0] - 0.5).abs() < 0.01);
+    let read = super::common::load_rgba(&radiance).unwrap();
+    for (found, expected) in read.get_pixel(3, 3).0.iter().zip([188_u8, 128, 40, 255]) {
+        assert!(found.abs_diff(expected) <= 2, "{found} {expected}");
+    }
+}
+
+#[test]
 fn print_resolution_is_written_and_read_back() {
     let dir = tempfile::tempdir().unwrap();
     let source = super::tests::exif_jpeg(dir.path(), 1);

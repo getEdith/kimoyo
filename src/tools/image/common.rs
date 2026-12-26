@@ -273,7 +273,8 @@ pub fn decoder_for<'a, R: BufRead + Seek + 'a>(
         Format::System => formats::system(reader),
         Format::Psd => formats::psd(reader),
         Format::Jpeg2000 => formats::jpeg2000(reader),
-        Format::Exr => formats::exr(reader),
+        Format::Exr => formats::linear(reader, ImageFormat::OpenExr),
+        Format::Hdr => formats::linear(reader, ImageFormat::Hdr),
         Format::Icns => formats::icns(reader),
         Format::Jxl => Ok(Box::new(jxl_oxide::integration::JxlDecoder::new(reader)?)),
         Format::Ico => formats::ico(reader),
@@ -789,11 +790,14 @@ pub fn encode(image: &DynamicImage, format: Format, options: Encoding) -> Result
                 .with_context(failed)?;
         }
         Format::Hdr => {
-            let linear = if opaque(image) {
+            let mut linear = if opaque(image) {
                 image.to_rgb32f()
             } else {
                 DynamicImage::ImageRgb8(flatten_rgb(image, options.background)?).to_rgb32f()
             };
+            for value in linear.iter_mut() {
+                *value = formats::to_linear(*value);
+            }
             DynamicImage::ImageRgb32F(linear)
                 .write_with_encoder(HdrEncoder::new(&mut bytes))
                 .with_context(failed)?;

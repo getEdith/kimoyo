@@ -104,8 +104,11 @@ fn every_new_format_works_for_metadata_convert_and_resize() {
             if exact {
                 assert_eq!(got, pixel.0, "{format} at {x},{y}");
             } else {
+                let light = |level: u8| super::formats::to_linear(f32::from(level) / 255.0);
                 assert!(
-                    close(got, pixel.0, 6),
+                    got.iter()
+                        .zip(pixel.0)
+                        .all(|(found, wanted)| (light(*found) - light(wanted)).abs() < 0.01),
                     "{format} at {x},{y}: {got:?} vs {pixel:?}"
                 );
             }
