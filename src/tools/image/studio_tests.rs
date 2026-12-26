@@ -560,6 +560,37 @@ fn rewriting_tools_take_quality_and_keep_metadata() {
 }
 
 #[test]
+fn photo_edits_keep_metadata_when_asked() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = super::tests::exif_jpeg(dir.path(), 6);
+    let plan = r##"{"version":1,"turns":1,"adjust":{"exposure":0.2},"frame":{"style":"solid","width":0.1,"color":"#ffffff"}}"##;
+    for extension in ["jpg", "png", "webp", "tiff"] {
+        for keep in [true, false] {
+            let output = dir.path().join(format!("edited-{keep}.{extension}"));
+            run(
+                "image-edit",
+                json!({
+                    "input": source.display().to_string(), "plan": plan,
+                    "keep_metadata": keep, "output": output.display().to_string(),
+                }),
+            )
+            .unwrap();
+            let bytes = std::fs::read(&output).unwrap();
+            let make = super::meta::read_exif(&bytes)
+                .and_then(|exif| exif.get_field(exif::Tag::Make, exif::In::PRIMARY).cloned());
+            assert_eq!(make.is_some(), keep, "{extension}");
+            if keep {
+                assert_eq!(
+                    tag(&bytes, exif::Tag::Orientation).unwrap_or(1),
+                    1,
+                    "{extension}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn still_takes_one_frame_and_every_size_fills_an_icns() {
     let dir = tempfile::tempdir().unwrap();
     let gif = dir.path().join("two.gif");

@@ -897,6 +897,7 @@ Over MCP (`run_tool`):
 | `max_size` | integer, 16 to 20000 | no |  | Fit the result within this many pixels on its longest side; the source is scaled down first, so previews render fast |
 | `format` | one of: jpeg, png, webp, heic, avif, tiff, bmp, gif, qoi, pnm, farbfeld | no |  | Output format (default: from the output extension, else the source format, else PNG) |
 | `quality` | integer, 1 to 100 | no | `92` | Quality for JPEG, WebP, HEIC and AVIF output |
+| `keep_metadata` | boolean | no | `false` | Copy EXIF (orientation reset because the pixels are already upright) and XMP into JPEG, PNG, WebP, HEIC, AVIF and TIFF outputs; JPEG 2000 and PSD outputs keep what ImageIO can store |
 | `output` | output path | no |  | Output image |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
