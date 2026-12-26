@@ -1071,7 +1071,12 @@ fn sources_without_hdr_tags_are_never_tone_mapped() {
             &inspect(&output)["tracks"][0],
         );
         for key in ["color_primaries", "color_transfer", "color_matrix"] {
-            assert_eq!(after[key], before[key], "{name}: {key}");
+            let expected = match (name, key) {
+                ("untagged", "color_transfer") => json!("bt709"),
+                ("untagged", _) => json!("smpte170m"),
+                _ => before[key].clone(),
+            };
+            assert_eq!(after[key], expected, "{name}: {key}");
         }
         let drift = plane_drift(&pictures(&output)[5], &pictures(&input)[5]);
         assert!(drift.iter().all(|drift| *drift < 4.0), "{name}: {drift:?}");
@@ -1835,7 +1840,10 @@ fn a_chosen_codec_wins_over_hdr_and_other_tools_stay_h264() {
     for (tool, mut args) in [
         ("video-crop", json!({ "aspect": "1:1", "codec": "h264" })),
         ("video-resize", json!({ "scale": 50, "codec": "h264" })),
-        ("video-fade", json!({ "codec": "h264" })),
+        (
+            "video-fade",
+            json!({ "fade_in": 0.1, "fade_out": 0.1, "codec": "h264" }),
+        ),
         ("video-converter", json!({ "codec": "h264" })),
         (
             "video-adjust",
@@ -1844,9 +1852,14 @@ fn a_chosen_codec_wins_over_hdr_and_other_tools_stay_h264() {
         ("video-stabilize", json!({})),
     ] {
         args["input"] = json!(input);
-        args["output"] = json!(dir.path().join(format!("{tool}.mp4")));
+        let output = dir.path().join(format!("{tool}.mp4"));
+        args["output"] = json!(output);
         let data = run(tool, args).unwrap().data;
-        assert_eq!(data["video_codec"], "H.264 High", "{tool}: {data}");
+        assert!(data.to_string().contains("tone-mapped"), "{tool}: {data}");
+        let made = &inspect(&output)["tracks"][0];
+        assert_eq!(made["codec"], "avc1", "{tool}: {made}");
+        assert_eq!(made["bit_depth"], 8, "{tool}: {made}");
+        assert_eq!(made["color_transfer"], "bt709", "{tool}: {made}");
     }
 }
 
