@@ -15,9 +15,11 @@ mod av1_encoder;
 mod avc_colour;
 mod avi;
 mod avi_movie;
+mod avi_out;
 mod backdrop_layer;
 #[cfg(test)]
 mod backdrop_parity_tests;
+mod black_bars;
 mod camera_layer;
 #[cfg(test)]
 mod camera_parity_tests;
@@ -32,6 +34,7 @@ mod codecs;
 mod colour_tags_tests;
 #[cfg(test)]
 mod combos_parity_tests;
+pub(crate) use codecs::av1_trouble;
 mod common;
 mod copy;
 #[cfg(target_os = "macos")]
@@ -55,6 +58,7 @@ mod encode;
 #[cfg(test)]
 mod ffv1_tests;
 mod filter;
+mod flv_movie;
 #[cfg(test)]
 mod format_tests;
 mod frame_encoder;
@@ -62,6 +66,8 @@ mod frames;
 mod generate;
 #[cfg(target_os = "macos")]
 mod gif_image_io;
+mod gif_movie;
+mod gif_palette;
 #[cfg(test)]
 mod gif_parity_tests;
 mod gif_writer;
@@ -84,6 +90,7 @@ mod ima4;
 #[cfg(test)]
 mod large_screen_parity_tests;
 mod leveler;
+mod light;
 mod linear;
 mod lossless;
 #[cfg(test)]

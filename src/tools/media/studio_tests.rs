@@ -93,6 +93,36 @@ fn mvhd() -> Node {
 }
 
 fn movie(path: &Path, (width, height): (usize, usize), frames: usize, sound: Option<f64>) {
+    painted_movie(path, &marker(width, height), frames, sound);
+}
+
+fn letterboxed(width: usize, height: usize, top: usize, side: usize) -> Picture {
+    let mut picture = marker(width, height);
+    for row in 0..height {
+        for column in 0..width {
+            if row < top || row >= height - top || column < side || column >= width - side {
+                picture.y[row * width + column] = 16;
+            }
+        }
+    }
+    let chroma_width = width.div_ceil(2);
+    for row in 0..height.div_ceil(2) {
+        for column in 0..chroma_width {
+            if row < top / 2
+                || row >= (height - top) / 2
+                || column < side / 2
+                || column >= (width - side) / 2
+            {
+                picture.u[row * chroma_width + column] = 128;
+                picture.v[row * chroma_width + column] = 128;
+            }
+        }
+    }
+    picture
+}
+
+fn painted_movie(path: &Path, picture: &Picture, frames: usize, sound: Option<f64>) {
+    let (width, height) = (picture.width, picture.height);
     let mut config = EncoderConfig::new(width, height);
     config.gop_size = 25;
     config.min_keyint = 25;
@@ -103,7 +133,6 @@ fn movie(path: &Path, (width, height): (usize, usize), frames: usize, sound: Opt
     config.preset = Preset::Fast;
     config.framerate = 25.0;
     let mut encoder = Encoder::new(config).unwrap();
-    let picture = marker(width, height);
     let mut data = Vec::new();
     let mut samples = Vec::new();
     let (mut sps, mut pps) = (Vec::new(), Vec::new());
@@ -503,6 +532,103 @@ fn reencoded_concat_fits_every_clip_and_cuts_its_sound_to_the_picture() {
         json!({ "input": [wide, wide], "output": copied }),
     );
     assert_eq!(output.data["re_encoded"], json!(false));
+}
+
+#[test]
+fn reencoded_concat_takes_the_frame_size_studio_chooses() {
+    let dir = tempfile::tempdir().unwrap();
+    let wide = dir.path().join("wide.mov");
+    let tall = dir.path().join("tall.mov");
+    movie(&wide, (64, 48), 50, Some(2.5));
+    movie(&tall, (48, 64), 50, Some(2.5));
+    let target = dir.path().join("sized.mp4");
+    let output = ok(
+        "video-concat",
+        json!({ "input": [wide, tall], "mode": "reencode", "width": 97, "height": 54, "output": target }),
+    );
+    assert_eq!(
+        (output.data["width"].clone(), output.data["height"].clone()),
+        (json!(96), json!(54))
+    );
+    let report = inspect(&target);
+    assert_eq!(report["width"], json!(96));
+    assert_eq!(report["height"], json!(54));
+    assert_eq!(report["tracks"][0]["frames"], json!(100));
+    let half = run(
+        "video-concat",
+        json!({ "input": [wide, tall], "mode": "reencode", "width": 96, "output": dir.path().join("half.mp4") }),
+    )
+    .unwrap_err();
+    assert!(format!("{half:#}").contains("together"), "{half:#}");
+    let copy = run(
+        "video-concat",
+        json!({ "input": [wide, wide], "width": 96, "height": 54, "output": dir.path().join("copy.mp4") }),
+    )
+    .unwrap_err();
+    assert!(format!("{copy:#}").contains("re-encoded"), "{copy:#}");
+}
+
+#[test]
+fn gifs_keep_a_wide_video_at_its_full_width() {
+    let dir = tempfile::tempdir().unwrap();
+    let wide = dir.path().join("wide.mov");
+    movie(&wide, (1600, 32), 5, None);
+    let gif = dir.path().join("wide.gif");
+    let made = ok(
+        "video-to-gif",
+        json!({ "input": wide, "width": 1600, "fps": 5, "output": gif }),
+    );
+    assert_eq!(made.data["width"], json!(1600));
+    let converted = ok(
+        "video-converter",
+        json!({ "input": wide, "format": "gif", "width": 1600, "fps": 5, "output": dir.path().join("converted.gif") }),
+    );
+    assert_eq!(converted.data["width"], json!(1600));
+}
+
+#[test]
+fn crop_finds_and_removes_black_bars() {
+    let dir = tempfile::tempdir().unwrap();
+    let boxed = dir.path().join("boxed.mp4");
+    painted_movie(&boxed, &letterboxed(96, 64, 10, 8), 25, None);
+    let target = dir.path().join("unboxed.mp4");
+    let output = ok(
+        "video-crop",
+        json!({ "input": boxed, "remove_bars": true, "output": target }),
+    );
+    assert_eq!(
+        [
+            &output.data["x"],
+            &output.data["y"],
+            &output.data["width"],
+            &output.data["height"]
+        ],
+        [&json!(8), &json!(10), &json!(80), &json!(44)],
+        "{}",
+        output.data
+    );
+    let report = inspect(&target);
+    assert_eq!(
+        (report["width"].clone(), report["height"].clone()),
+        (json!(80), json!(44))
+    );
+    let plain = dir.path().join("plain.mp4");
+    movie(&plain, (64, 48), 10, None);
+    let error = run(
+        "video-crop",
+        json!({ "input": plain, "remove_bars": true, "output": dir.path().join("none.mp4") }),
+    )
+    .unwrap_err();
+    assert!(format!("{error:#}").contains("no black bars"), "{error:#}");
+    let mixed = run(
+        "video-crop",
+        json!({ "input": boxed, "remove_bars": true, "aspect": "1:1", "output": dir.path().join("mixed.mp4") }),
+    )
+    .unwrap_err();
+    assert!(
+        format!("{mixed:#}").contains("not more than one"),
+        "{mixed:#}"
+    );
 }
 
 fn hevc_fixture() -> PathBuf {

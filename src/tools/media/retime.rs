@@ -8,17 +8,20 @@ use anyhow::{Context, Result};
 use image::{Rgba, RgbaImage, imageops};
 use serde_json::json;
 
-use super::common::{invalid, same_file, unsupported};
+use super::common::{check_output_ext, invalid, same_file, unsupported};
 use super::decode::Source;
 use super::encode::Writer;
 use super::h264::{
     self, Clip, Frames, Parts, Picture, Settings, encode_pictures, write_movie, write_timed,
 };
 use super::mp4::{self, OutTrack};
+use super::out_codec::{tone_mapped, with_warning};
 use super::overlay::Overlay;
-use super::reencode::{AUDIO, Geometry, QUALITY, SPEED, container, even, finish, qp_of, reencode};
+use super::reencode::{
+    AUDIO, Geometry, HDR_CODEC, QUALITY, SPEED, container, even, finish, qp_of, reencode,
+};
 use super::soundtrack::{Temp, aac_track, spec};
-use super::video::{VIDEO, VIDEO_OUT, remux, source_ftyp};
+use super::video::{VIDEO, VIDEO_OUT, copied_ftyp, remux};
 use super::wide_ops::{Op, Ops, Picks};
 use crate::output::{self, Output};
 use crate::registry::{Category, Tool, alias, example};
@@ -40,7 +43,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "video-watermark",
             Category::Media,
-            "Burn a text or image watermark into every frame of a video",
+            "Burn a text or image watermark into every frame of a video, re-encoded as H.264, or as HEVC Main 10 through VideoToolbox on macOS for an HDR (PQ or HLG) source, where white is drawn at SDR white rather than at peak brightness",
             params![
                 VIDEO,
                 short("text", "Watermark text").optional(),
@@ -50,6 +53,7 @@ pub fn tools() -> Vec<Tool> {
                 float("opacity", "Opacity from 0 to 1", 0.05, 1.0).default("0.8"),
                 short("color", "Text color").default("#FFFFFF"),
                 choice("weight", "Text weight", &["bold", "regular"]).default("bold"),
+                HDR_CODEC,
                 QUALITY,
                 SPEED,
                 AUDIO,
@@ -69,7 +73,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "video-reverse",
             Category::Media,
-            "Play a video backwards, re-encoded to H.264 MP4, with its sound reversed too",
+            "Play a video backwards, re-encoded to H.264 MP4, with its sound reversed too; an HDR (PQ or HLG) picture is tone-mapped to SDR (BT.709)",
             params![
                 VIDEO,
                 choice("audio", "reverse plays the sound backwards as well; drop removes it", &["reverse", "drop"]).default("reverse"),
@@ -91,7 +95,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "video-fps",
             Category::Media,
-            "Change a video's frame rate by repeating or dropping frames, keeping its length and sound",
+            "Change a video's frame rate by repeating or dropping frames, keeping its length and sound; the video is re-encoded as H.264, with an HDR (PQ or HLG) picture tone-mapped to SDR (BT.709)",
             params![
                 VIDEO,
                 float("fps", "New frame rate", 1.0, 120.0),
@@ -257,6 +261,7 @@ fn settings(args: &Args, clip: &Clip, size: (usize, usize), fps: f64) -> Result<
 }
 
 fn target(args: &Args, input: &Path, suffix: &str) -> Result<std::path::PathBuf> {
+    check_output_ext(args, &["mp4", "mov", "m4v"])?;
     let path = output::target(args, Some(input), "video", suffix, "mp4");
     if same_file(input, &path) {
         return Err(invalid("`output` must not be the input file"));
@@ -340,6 +345,8 @@ fn video_reverse(args: &Args) -> Result<Output> {
     let video_only = path.with_extension("kimoyo-video.mp4");
     let video_temp = Temp(video_only.clone());
     let parts = Parts::new(&video_only, jobs.len());
+    let warning = tone_mapped(&clip, "H.264");
+    let clip = clip.encoded_at(8);
     let encode = settings(args, &clip, size, 0.0)?;
     let ops = scaled_to(&clip, size);
     let shape = move |picture: Picture| ops.apply(picture);
@@ -375,7 +382,10 @@ fn video_reverse(args: &Args) -> Result<Output> {
                 .context("internal error: more encoded frames than source frames")?;
         }
     }
-    let written = write_movie(&clip, &segments, size, Vec::new(), &video_only, false)?;
+    let mov = path
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("mov"));
+    let written = write_movie(&clip, &segments, size, Vec::new(), &video_only, mov)?;
     drop(parts);
     let audio_temp = Temp::near(&path);
     let with_audio = args.str("audio")? == "reverse"
@@ -388,7 +398,7 @@ fn video_reverse(args: &Args) -> Result<Output> {
             &[&video_only, &audio_temp.0],
             &path,
             &movie,
-            source_ftyp(&movie),
+            copied_ftyp(&movie, &path),
             &tracks,
             &[],
         )?;
@@ -399,14 +409,17 @@ fn video_reverse(args: &Args) -> Result<Output> {
     drop(video_temp);
     Ok(Output::written(
         &[path],
-        json!({
-            "frames": written.frames,
-            "duration": (written.duration * 1000.0).round() / 1000.0,
-            "width": written.width,
-            "height": written.height,
-            "audio": if with_audio { "reversed" } else { "none" },
-            "reversed": true,
-        }),
+        with_warning(
+            json!({
+                "frames": written.frames,
+                "duration": (written.duration * 1000.0).round() / 1000.0,
+                "width": written.width,
+                "height": written.height,
+                "audio": if with_audio { "reversed" } else { "none" },
+                "reversed": true,
+            }),
+            warning,
+        ),
     ))
 }
 
@@ -436,6 +449,8 @@ fn video_fps(args: &Args) -> Result<Output> {
     let size = frame_size(&clip);
     let (jobs, workers) = clip.segments(0, size)?;
     let parts = Parts::new(&path, jobs.len());
+    let warning = tone_mapped(&clip, "H.264");
+    let clip = clip.encoded_at(8);
     let encode = settings(args, &clip, size, rate)?;
     let ops = scaled_to(&clip, size);
     let shape = move |picture: Picture| ops.apply(picture);
@@ -465,15 +480,18 @@ fn video_fps(args: &Args) -> Result<Output> {
     drop(parts);
     Ok(Output::written(
         &[path],
-        json!({
-            "fps": rate,
-            "source_fps": (clip.fps() * 1000.0).round() / 1000.0,
-            "frames": written.frames,
-            "source_frames": clip.order.len(),
-            "duration": (written.duration * 1000.0).round() / 1000.0,
-            "width": written.width,
-            "height": written.height,
-        }),
+        with_warning(
+            json!({
+                "fps": rate,
+                "source_fps": (clip.fps() * 1000.0).round() / 1000.0,
+                "frames": written.frames,
+                "source_frames": clip.order.len(),
+                "duration": (written.duration * 1000.0).round() / 1000.0,
+                "width": written.width,
+                "height": written.height,
+            }),
+            warning,
+        ),
     ))
 }
 

@@ -8,7 +8,7 @@ use crate::spec::{Args, Param, choice};
 pub const PRORES_PROFILES: &[&str] = &["422-proxy", "422-lt", "422", "422-hq", "4444"];
 pub const BIT_DEPTH: Param = choice(
     "bit_depth",
-    "Bits per sample of the encoded video: auto keeps a 10-bit or HDR source (PQ, HLG or BT.2020) at 10 bits with `codec` hevc (Main 10) or prores and writes 8 bits otherwise; 10 needs hevc or prores, which VideoToolbox encodes on macOS; 8 always writes 8 bits",
+    "Bits per sample of the encoded video: auto keeps a 10-bit or HDR source (PQ, HLG or BT.2020) at 10 bits with `codec` hevc (Main 10) or prores and writes 8 bits otherwise; 10 needs hevc or prores, which VideoToolbox encodes on macOS; 8 always writes 8 bits. An HDR (PQ or HLG) source written at 8 bits is tone-mapped to SDR (BT.709), noted in the result",
     &["auto", "8", "10"],
 )
 .default("auto");
@@ -20,7 +20,7 @@ pub const PRORES_PROFILE: Param = choice(
 .optional();
 pub const RECODE_CODEC: Param = choice(
     "codec",
-    "Video codec of the re-encoded video: auto writes HEVC Main 10 through VideoToolbox on macOS for a 10-bit or HDR source (PQ, HLG or BT.2020) or with `bit_depth` 10, and H.264 otherwise (on other systems an HDR source is narrowed to 8-bit H.264, noted in the result); hevc (MP4 or MOV) and prores (MOV) are encoded by Apple's VideoToolbox and work only on macOS",
+    "Video codec of the re-encoded video: auto writes HEVC Main 10 through VideoToolbox on macOS for a 10-bit or HDR source (PQ, HLG or BT.2020) or with `bit_depth` 10, and H.264 otherwise (on other systems the video is H.264); every 8-bit output of a PQ or HLG source is tone-mapped to SDR (BT.709), noted in the result; hevc (MP4 or MOV) and prores (MOV) are encoded by Apple's VideoToolbox and work only on macOS",
     &["auto", "h264", "hevc", "prores"],
 )
 .default("auto");
@@ -51,8 +51,13 @@ impl Encoding {
         let depth = codec.bit_depth(args, wide.is_some())?;
         codec.check_container(ext)?;
         codec.require(width, height)?;
-        let warnings = wide
-            .filter(|_| depth == 8 && bit_depth == "auto")
+        let hdr = clips
+            .iter()
+            .copied()
+            .find(|clip| super::tonemap::is_hdr(clip.signal.transfer));
+        let warnings = hdr
+            .or_else(|| wide.filter(|_| bit_depth == "auto"))
+            .filter(|_| depth == 8)
             .map(|clip| narrowed(clip, codec))
             .into_iter()
             .collect();
@@ -87,22 +92,42 @@ pub fn reencode_only(args: &Args, how: &str) -> Result<()> {
     }
 }
 
-pub fn narrowed(clip: &Clip, codec: Codec) -> String {
+pub fn tone_mapped(clip: &Clip, codec: &str) -> Option<String> {
     let source = match clip.signal.transfer {
-        16 => "an HDR (PQ)".to_owned(),
-        18 => "an HDR (HLG)".to_owned(),
-        _ if clip.signal.primaries == 9 => "a BT.2020".to_owned(),
-        _ => format!("a {}-bit", clip.bit_depth()),
+        16 => "PQ",
+        18 => "HLG",
+        _ => return None,
     };
+    Some(format!(
+        "the source is an HDR ({source}) video and {codec} is written at 8 bits, so the picture was tone-mapped to SDR (BT.709) and its HDR metadata was dropped"
+    ))
+}
+
+pub fn with_warning(mut facts: serde_json::Value, warning: Option<String>) -> serde_json::Value {
+    if let Some(warning) = warning {
+        facts["warnings"] = serde_json::json!([warning]);
+    }
+    facts
+}
+
+pub fn narrowed(clip: &Clip, codec: Codec) -> String {
+    let codec = codec.short_name();
+    let change = tone_mapped(clip, codec).unwrap_or_else(|| {
+        let source = if clip.signal.primaries == 9 {
+            "a BT.2020".to_owned()
+        } else {
+            format!("a {}-bit", clip.bit_depth())
+        };
+        format!(
+            "the source is {source} video and {codec} is written at 8 bits, so the picture was narrowed to 8 bits"
+        )
+    });
     let fix = if cfg!(target_os = "macos") {
-        "set `codec` to hevc or prores to keep 10 bits"
+        "set `codec` to hevc or prores and leave `bit_depth` at auto to keep 10 bits"
     } else {
         "10-bit HEVC and ProRes are encoded only on macOS"
     };
-    format!(
-        "the source is {source} video and {} is written at 8 bits, so the picture was narrowed to 8 bits; {fix}",
-        codec.short_name()
-    )
+    format!("{change}; {fix}")
 }
 
 pub fn eight_bit_only(args: &Args, output: &str) -> Result<()> {

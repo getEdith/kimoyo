@@ -12,8 +12,8 @@ use super::lossy::Codec;
 use super::mp4::{Movie, Track};
 use super::soundtrack::{Temp, aac_track, next_id, picture_tracks};
 use super::video::{
-    VIDEO, VIDEO_EXTS, VIDEO_OUT, concat_tracks, cut, input_ext, join, open_movie, remux,
-    source_ftyp, video_target,
+    VIDEO, VIDEO_EXTS, VIDEO_OUT, concat_tracks, copied_ftyp, cut, input_ext, join, open_movie,
+    remux, video_target,
 };
 use crate::output::Output;
 use crate::registry::{Category, Tool, alias, example};
@@ -116,7 +116,7 @@ fn video_loop(args: &Args) -> Result<Output> {
         &[&pictures.0, &sound.0],
         &path,
         &looped,
-        source_ftyp(&looped),
+        copied_ftyp(&looped, &path),
         &tracks,
         &[],
     )?;
@@ -289,7 +289,7 @@ fn video_split(args: &Args) -> Result<Output> {
             &[&input],
             &path,
             &movie,
-            source_ftyp(&movie),
+            copied_ftyp(&movie, &path),
             &piece.tracks,
             &[],
         )?;

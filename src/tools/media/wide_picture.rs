@@ -2,6 +2,7 @@ use anyhow::{Result, anyhow};
 
 use super::codecs::{Plane, Samples, picture};
 use super::h264::{Orient, Picture};
+use super::tonemap::Sdr;
 use super::wide_ops::Planar;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -152,10 +153,15 @@ pub trait Delivered: Sized + Send {
     const DEPTH: Depth;
     fn fit(image: Image, size: (usize, usize)) -> Result<Self>;
     fn turn(self, orient: Orient) -> Self;
+    fn tone_mapped(self, sdr: &Sdr) -> Self;
 }
 
 impl Delivered for Picture {
     const DEPTH: Depth = Depth::Eight;
+
+    fn tone_mapped(self, sdr: &Sdr) -> Self {
+        sdr.map(self)
+    }
 
     fn fit(image: Image, (width, height): (usize, usize)) -> Result<Self> {
         image.into_8bit().fitted(width, height)
@@ -168,6 +174,10 @@ impl Delivered for Picture {
 
 impl Delivered for Image {
     const DEPTH: Depth = Depth::Full;
+
+    fn tone_mapped(self, sdr: &Sdr) -> Self {
+        Self::Eight(sdr.map(self.into_8bit()))
+    }
 
     fn fit(image: Image, (width, height): (usize, usize)) -> Result<Self> {
         image.fitted(width, height)

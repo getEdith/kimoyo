@@ -18,7 +18,7 @@ use super::wide_ops::{Op, Ops, Planar};
 use super::wide_picture::Image;
 use crate::output::{self, Output};
 use crate::registry::{Category, Tool, alias, example};
-use crate::spec::{Args, Param, choice, float, int, out};
+use crate::spec::{Args, Param, choice, flag, float, int, out};
 use crate::{aliases, examples, params};
 
 const VIDEO_OUTS: [&str; 3] = ["mp4", "mov", "m4v"];
@@ -42,12 +42,19 @@ pub(super) const AUDIO: Param = choice(
 .default("keep");
 pub(super) const OUT: Param = out("Output video (.mp4 or .mov), or a folder");
 
+pub(super) const HDR_CODEC: Param = choice(
+    "codec",
+    "Video codec: auto keeps an HDR (PQ or HLG) source as HEVC Main 10 through VideoToolbox on macOS and writes H.264 at 8 bits for everything else; h264 always writes H.264, with an HDR picture tone-mapped to SDR (BT.709); hevc works only on macOS",
+    &["auto", "h264", "hevc"],
+)
+.default("auto");
+
 pub fn tools() -> Vec<Tool> {
     vec![
         Tool::new(
             "video-crop",
             Category::Media,
-            concat!("Crop a video (", decoders!(short_names), ") to a rectangle or an aspect ratio (1:1, 9:16, 4:5, 16:9) and re-encode it as H.264 MP4"),
+            concat!("Crop a video (", decoders!(short_names), ") to a rectangle or an aspect ratio (1:1, 9:16, 4:5, 16:9) and re-encode it as H.264 MP4, or as HEVC Main 10 through VideoToolbox on macOS for an HDR (PQ or HLG) source"),
             params![
                 VIDEO,
                 choice("aspect", "Crop to this aspect ratio, keeping as much of the picture as possible", &["1:1", "9:16", "4:5", "16:9", "4:3", "3:4"]).optional(),
@@ -56,6 +63,8 @@ pub fn tools() -> Vec<Tool> {
                 int("y", "Top edge of the crop rectangle in pixels (default: centered)", 0, SIDE_MAX as i64).optional(),
                 int("width", "Width of the crop rectangle in pixels", 2, SIDE_MAX as i64).optional(),
                 int("height", "Height of the crop rectangle in pixels", 2, SIDE_MAX as i64).optional(),
+                HDR_CODEC,
+                flag("remove_bars", "Find the black bars (letterbox or pillarbox) in frames sampled across the video and crop them away, instead of `aspect` or a rectangle"),
                 QUALITY,
                 SPEED,
                 AUDIO,
@@ -76,7 +85,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "video-resize",
             Category::Media,
-            concat!("Scale a video (", decoders!(short_names), ") to a new width, height or percentage and re-encode it as H.264 MP4"),
+            concat!("Scale a video (", decoders!(short_names), ") to a new width, height or percentage and re-encode it as H.264 MP4, or as HEVC Main 10 through VideoToolbox on macOS for an HDR (PQ or HLG) source"),
             params![
                 VIDEO,
                 int("width", "Target width in pixels", 16, 7_680).optional(),
@@ -84,6 +93,7 @@ pub fn tools() -> Vec<Tool> {
                 float("scale", "Scale by this percentage instead", 1.0, 400.0).optional(),
                 choice("aspect", "Exact shape for social posts; the other side follows the source or `width`/`height`", &["1:1", "9:16", "4:5", "16:9", "4:3", "3:4"]).optional(),
                 choice("fit", "With both width and height or an aspect: contain fits inside, pad fits inside on black bars at the exact size, blur fits inside on a blurred, dimmed copy of the picture, cover fills and crops, stretch ignores the aspect ratio", &["contain", "pad", "blur", "cover", "stretch"]).default("contain"),
+                HDR_CODEC,
                 QUALITY,
                 SPEED,
                 AUDIO,
@@ -106,13 +116,14 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "video-adjust",
             Category::Media,
-            "Change a video's brightness, contrast, saturation and gamma, and re-encode it as H.264",
+            "Change a video's brightness, contrast, saturation and gamma, and re-encode it as H.264, or as HEVC Main 10 through VideoToolbox on macOS for an HDR (PQ or HLG) source, where everything up to SDR white changes as it would in SDR",
             params![
                 VIDEO,
                 float("brightness", "Added to the picture, from -1 (black) to 1 (white)", -1.0, 1.0).default("0"),
                 float("contrast", "Contrast around mid gray; 1 keeps it", 0.0, 4.0).default("1"),
                 float("saturation", "Color intensity; 0 is gray, 1 keeps it", 0.0, 3.0).default("1"),
                 float("gamma", "Gamma; above 1 brightens the shadows", 0.1, 10.0).default("1"),
+                HDR_CODEC,
                 QUALITY,
                 SPEED,
                 AUDIO,
@@ -132,11 +143,12 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "video-fade",
             Category::Media,
-            "Fade a video's picture in from black and out to black, fade its sound in and out at the sound's own ends, and re-encode it as H.264",
+            "Fade a video's picture in from black and out to black, fade its sound in and out at the sound's own ends, and re-encode it as H.264, or as HEVC Main 10 through VideoToolbox on macOS for an HDR (PQ or HLG) source",
             params![
                 VIDEO,
                 float("fade_in", "Seconds of fade in from black at the start", 0.0, 3_600.0).default("1"),
                 float("fade_out", "Seconds of fade out to black at the end", 0.0, 3_600.0).default("1"),
+                HDR_CODEC,
                 QUALITY,
                 SPEED,
                 AUDIO,
@@ -161,6 +173,7 @@ pub fn tools() -> Vec<Tool> {
                 choice("codec", "Video codec: h264 works everywhere; hevc makes smaller files and is encoded by Apple's VideoToolbox, so it works only on macOS", &["h264", "hevc"]).default("h264"),
                 choice("quality", "Picture quality: best, high, medium or low. Each level keeps a constant look and spends fewer bits on simple or static footage, such as screen recordings", &["best", "high", "medium", "low"]).default("medium"),
                 int("bitrate", "Target video bitrate in kbit/s, instead of a quality level. A very low rate, around 100 at 720p, can be exceeded, and a still picture can turn much coarser once it starts to scroll; when the video comes out more than 10% above it, the result says so in `warnings`", 100, 100_000).optional(),
+                float("target_size", "Aim for a whole file of about this many megabytes (1 MB = 1,000,000 bytes), sound included, instead of a quality level or `bitrate`", 0.01, 1_000_000.0).optional(),
                 choice("max_resolution", "Scale down so the shorter side is at most this many pixels", &["original", "2160", "1440", "1080", "720", "480", "360"]).default("original"),
                 BIT_DEPTH,
                 SPEED,
@@ -172,6 +185,7 @@ pub fn tools() -> Vec<Tool> {
         .examples(examples![
             example("Smaller at medium quality", r##"{"input":"{h264}","output":"{out}/smaller.mp4"}"##).expect("re_encoded: true"),
             example("Fixed bitrate", r##"{"input":"{h264}","bitrate":200,"quality":"low","output":"{out}/200k.mp4"}"##).expect("frames: 64"),
+            example("Aim for a file size", r##"{"input":"{h264}","target_size":0.05,"output":"{out}/50kb.mp4"}"##).expect("frames: 64"),
         ])
         .writes()
         .aliases(aliases![
@@ -184,19 +198,19 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "video-converter",
             Category::Media,
-            concat!("Convert a video (", decoders!(short_names), " in ", containers!(one_of), ") to H.264 MP4 or MOV (copying the audio losslessly, or re-encoding it to AAC when an MP4 cannot hold it), HEVC MP4 or MOV and ProRes MOV on macOS, AV1 WebM with Opus sound, H.264 or AV1 MKV, or an animated GIF or WebP"),
+            concat!("Convert a video (", decoders!(short_names), " in ", containers!(one_of), ") to H.264 MP4 or MOV (copying the audio losslessly, or re-encoding it to AAC when an MP4 cannot hold it), HEVC MP4 or MOV and ProRes MOV on macOS, AV1 WebM with Opus sound, H.264 or AV1 MKV, AVI with MP3 sound (H.264 without reordered frames at a constant rate, or the original stream when it is already MPEG-4 Part 2 or Motion JPEG; very old players may not open H.264 in AVI), or an animated GIF or WebP"),
             params![
                 VIDEO,
-                choice("format", "Output format (default: from the output name, else mp4, or mov for ProRes)", &["mp4", "mov", "webm", "mkv", "gif", "webp"]).optional(),
-                choice("codec", "Video codec: auto picks AV1 for WebM; for MP4 and MOV it keeps an HEVC source as HEVC, copying the stream when it can and otherwise re-encoding it through VideoToolbox on macOS (H.264 elsewhere, noted in the result), and picks H.264 for everything else; av1 also works for MKV; hevc (MP4 or MOV) and prores (MOV) are encoded by Apple's VideoToolbox and work only on macOS", &["auto", "h264", "av1", "hevc", "prores"]).default("auto"),
+                choice("format", "Output format (default: from the output name, else mp4, or mov for ProRes)", &["mp4", "mov", "webm", "mkv", "avi", "gif", "webp"]).optional(),
+                choice("codec", "Video codec: auto picks AV1 for WebM; for MP4 and MOV it keeps an HEVC source as HEVC, copying the stream when it can and otherwise re-encoding it through VideoToolbox on macOS (H.264 elsewhere, noted in the result), re-encodes any other HDR (PQ or HLG) source as HEVC Main 10 on macOS, and picks H.264 for everything else; av1 also works for MKV; hevc (MP4 or MOV) and prores (MOV) are encoded by Apple's VideoToolbox and work only on macOS", &["auto", "h264", "av1", "hevc", "prores"]).default("auto"),
                 PRORES_PROFILE,
                 BIT_DEPTH,
                 QUALITY,
                 SPEED,
                 AUDIO,
-                int("width", "Width of GIF or WebP output in pixels", 16, 1_280).default("480"),
+                int("width", "Width of GIF or WebP output in pixels", 16, 3_840).default("480"),
                 float("fps", "Frame rate of GIF or WebP output", 1.0, 30.0).default("10"),
-                out("Output file (.mp4, .mov, .webm, .mkv, .gif or .webp), or a folder"),
+                out("Output file (.mp4, .mov, .webm, .mkv, .avi, .gif or .webp), or a folder"),
             ],
             video_converter,
         )
@@ -241,6 +255,7 @@ pub(super) fn even(value: f64) -> usize {
     ((value / 2.0).round() as usize * 2).max(2)
 }
 
+#[derive(Clone)]
 pub(super) struct Geometry {
     pub crop: Option<(usize, usize, usize, usize)>,
     pub pad: Option<Pad>,
@@ -283,6 +298,28 @@ impl Timed {
 }
 
 impl Geometry {
+    fn in_light(&self, transfer: u8) -> Self {
+        let Some(light) = super::light::Light::of(transfer).map(Arc::new) else {
+            return self.clone();
+        };
+        Self {
+            tone: self.tone.as_ref().map(|grade| grade.in_light(&light)),
+            overlay: self
+                .overlay
+                .as_ref()
+                .map(|overlay| Arc::new(overlay.in_light(&light))),
+            captions: self.captions.as_ref().map(|captions| {
+                Arc::new(
+                    captions
+                        .iter()
+                        .map(|(start, end, overlay)| (*start, *end, overlay.in_light(&light)))
+                        .collect(),
+                )
+            }),
+            ..self.clone()
+        }
+    }
+
     pub(super) fn timed(&self) -> Option<Timed> {
         if self.fade.is_none() && self.captions.is_none() && self.denoise.is_none() {
             return None;
@@ -374,8 +411,18 @@ pub(super) fn reencode(
         "mp4"
     };
     let mov = ext == "mov";
-    let codec = Codec::from_args(args)?;
     let wide = clip.wide();
+    let automatic = args.opt_str("codec") == Some("auto")
+        && args
+            .opt_str("bit_depth")
+            .is_none_or(|depth| depth == "auto");
+    let hdr = super::tonemap::is_hdr(clip.signal.transfer);
+    let codec = if automatic && hdr && Codec::Hevc.require(geometry.width, geometry.height).is_ok()
+    {
+        Codec::Hevc
+    } else {
+        Codec::from_args(args)?
+    };
     let depth = codec.bit_depth(args, wide)?;
     codec.check_container(ext)?;
     codec.require(geometry.width, geometry.height)?;
@@ -404,6 +451,9 @@ pub(super) fn reencode(
         (false, _) if clip.movie.tracks.iter().any(super::mp4::Track::is_audio) => "removed",
         _ => "none",
     };
+    let source = clip;
+    let clip = &source.encoded_at(depth);
+    let geometry = &geometry.in_light(clip.signal.transfer);
     let lead = if geometry.denoise.is_some() {
         super::video_denoise::PRIME_FRAMES
     } else {
@@ -526,13 +576,14 @@ pub(super) fn reencode(
             "re_encoded": true,
     });
     let mut warnings = Vec::new();
-    if wide
-        && depth == 8
-        && args
-            .opt_str("bit_depth")
-            .is_none_or(|choice| choice == "auto")
+    if depth == 8
+        && (hdr
+            || wide
+                && args
+                    .opt_str("bit_depth")
+                    .is_none_or(|choice| choice == "auto"))
     {
-        warnings.push(narrowed(clip, codec));
+        warnings.push(narrowed(source, codec));
     }
     if codec == Codec::H264 && !encode.hardware {
         warnings.extend(above_bitrate(kbps, encode.bitrate, (width, height)));
@@ -711,7 +762,17 @@ fn video_crop(args: &Args) -> Result<Output> {
     let input = args.path("input")?;
     let clip = Clip::open(&input)?;
     let (full_w, full_h) = (clip.width, clip.height);
-    let rect = if let Some(aspect) = args.opt_str("aspect") {
+    let rect = if args.bool("remove_bars") {
+        if ["aspect", "width", "height", "x", "y"]
+            .iter()
+            .any(|name| args.has(name))
+        {
+            return Err(invalid(
+                "give `remove_bars`, `aspect` or a rectangle (`x`, `y`, `width`, `height`), not more than one",
+            ));
+        }
+        super::black_bars::detect(&clip)?
+    } else if let Some(aspect) = args.opt_str("aspect") {
         if args.has("width") || args.has("height") || args.has("x") || args.has("y") {
             return Err(invalid(
                 "give `aspect` or a rectangle (`x`, `y`, `width`, `height`), not both",
@@ -928,9 +989,15 @@ fn video_compress(args: &Args) -> Result<Output> {
         overlay: None,
     };
     let quality = args.str("quality")?;
-    let bitrate = args
-        .opt_int("bitrate")
-        .map_or(0.0, |kbps| kbps as f64 * 1000.0);
+    let bitrate = match args.opt_f64("target_size") {
+        Some(_) if args.has("bitrate") => {
+            return Err(invalid("give `bitrate` or `target_size`, not both"));
+        }
+        Some(megabytes) => sized_bitrate(args, &clip, megabytes)?,
+        None => args
+            .opt_int("bitrate")
+            .map_or(0.0, |kbps| kbps as f64 * 1000.0),
+    };
     let format = container(args, &clip, None)?;
     let qp = qp_of(quality);
     finish(
@@ -957,6 +1024,49 @@ fn video_compress(args: &Args) -> Result<Output> {
             (path, extra)
         }),
     )
+}
+
+const SIZE_MARGIN: f64 = 0.96;
+const SIZED_VIDEO_MIN_BPS: f64 = 40_000.0;
+const TRANSCODED_SOUND_BPS: f64 = 192_000.0;
+
+fn sized_bitrate(args: &Args, clip: &Clip, megabytes: f64) -> Result<f64> {
+    let duration = clip.duration();
+    if duration <= 0.0 {
+        return Err(super::common::unsupported(
+            "the length of this video is unknown, so it cannot aim for a size",
+        ));
+    }
+    let sound_bps: f64 = if args.str("audio")? == "keep" {
+        clip.movie
+            .tracks
+            .iter()
+            .filter(|track| track.is_audio() && !track.samples.is_empty())
+            .map(|track| {
+                if h264::mp4_audio(track) {
+                    let bytes: u64 = track
+                        .samples
+                        .iter()
+                        .map(|sample| u64::from(sample.size))
+                        .sum();
+                    bytes as f64 * 8.0 / duration
+                } else {
+                    TRANSCODED_SOUND_BPS
+                }
+            })
+            .sum()
+    } else {
+        0.0
+    };
+    let video_bps = megabytes * 8_000_000.0 / duration * SIZE_MARGIN - sound_bps;
+    if video_bps < SIZED_VIDEO_MIN_BPS {
+        return Err(invalid(format!(
+            "`target_size` {megabytes} MB is too small for {duration:.1} seconds of video: it leaves {:.0} kbit/s for the picture, and at least {:.0} are needed",
+            video_bps.max(0.0) / 1000.0,
+            SIZED_VIDEO_MIN_BPS / 1000.0
+        )));
+    }
+    Ok(video_bps)
 }
 
 fn copyable_hevc(args: &Args, clip: &Clip, format: &str) -> Result<bool> {
@@ -1143,6 +1253,10 @@ fn video_converter(args: &Args) -> Result<Output> {
             eight_bit_only(args, &format!("{format} output (H.264 or AV1)"))?;
             finish(super::matroska_out::convert(args, &clip, &format))
         }
+        "avi" => {
+            eight_bit_only(args, "AVI output (H.264)")?;
+            finish(super::avi_out::convert(args, &clip))
+        }
         "mp4" | "mov" | "m4v" => {
             super::matroska_out::video_codec(args, &format)?;
             if args.str("codec")? == "auto" {
@@ -1172,7 +1286,7 @@ fn video_converter(args: &Args) -> Result<Output> {
             ))
         }
         other => Err(invalid(format!(
-            "cannot write .{other} files; use mp4, mov, webm, mkv, gif or webp"
+            "cannot write .{other} files; use mp4, mov, webm, mkv, avi, gif or webp"
         ))),
     }
 }

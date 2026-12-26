@@ -726,6 +726,9 @@ fn open_movie_audio(path: &Path, movie: &mp4::Movie, container: &str) -> Result<
                 });
             }
         },
+        b".mp3" => {
+            params.for_codec(CODEC_ID_MP3);
+        }
         b"ac-3" => {
             params.for_codec(CODEC_ID_AC3);
         }
@@ -1138,6 +1141,8 @@ impl Source {
             super::dv_movie::read(path).and_then(|movie| open_movie_audio(path, &movie, "DV"))
         } else if sniff(path) == Some("AMR") {
             open_amr(path)
+        } else if sniff(path) == Some("FLV") {
+            super::flv_movie::read(path).and_then(|movie| open_movie_audio(path, &movie, "FLV"))
         } else if mp4::is_mp4(path) && (mp4_has_mpeg_audio(path) || mp4_needs_own_reader(path)) {
             open_mp4(path)
         } else if let Some((kind, stream)) = elementary::sniff(path) {

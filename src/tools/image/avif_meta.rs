@@ -19,6 +19,9 @@ struct Item {
 }
 
 fn children(data: &[u8], mut at: usize, end: usize) -> Result<Vec<Item>> {
+    if at > end {
+        return Err(corrupt("a box is cut off"));
+    }
     let mut found = Vec::new();
     while at < end {
         let size = read_uint(data, at, 4)?;
@@ -32,7 +35,7 @@ fn children(data: &[u8], mut at: usize, end: usize) -> Result<Vec<Item>> {
             size => (size, 8),
         };
         let size = usize::try_from(size).map_err(|_| corrupt("a box is too large"))?;
-        if size < header || at + size > end {
+        if size < header || size > end - at {
             return Err(corrupt("a box runs past its parent"));
         }
         found.push(Item {
@@ -198,7 +201,10 @@ fn parse_iloc(data: &[u8], iloc: Item) -> Result<Iloc> {
             reader.skip(index_size)?;
             let offset = reader.uint(offset_size)?;
             let length = reader.uint(length_size)?;
-            extents.push((base + offset, length));
+            let offset = base
+                .checked_add(offset)
+                .ok_or_else(|| corrupt("an item offset is too large"))?;
+            extents.push((offset, length));
         }
         items.push(Location {
             id,
@@ -435,7 +441,7 @@ pub fn strip(data: &[u8], keep_icc: bool) -> Result<Vec<u8>> {
                 if let Some(bytes) = idat_bytes.as_mut() {
                     for (offset, length) in &item.extents {
                         let start = (*offset as usize).min(bytes.len());
-                        let end = (start + *length as usize).min(bytes.len());
+                        let end = start.saturating_add(*length as usize).min(bytes.len());
                         bytes[start..end].fill(0);
                     }
                 }
@@ -457,7 +463,7 @@ pub fn strip(data: &[u8], keep_icc: bool) -> Result<Vec<u8>> {
                 usize::try_from(*length).map_err(|_| corrupt("an item is too large"))?
             };
             let chunk = data
-                .get(start..start + length)
+                .get(start..start.saturating_add(length))
                 .ok_or_else(|| corrupt("an item points past the end of the file"))?;
             placed.push((payload.len() as u64, length as u64));
             payload.extend_from_slice(chunk);
@@ -548,4 +554,138 @@ pub fn strip(data: &[u8], keep_icc: bool) -> Result<Vec<u8>> {
     }
     out.extend_from_slice(&payload);
     Ok(out)
+}
+
+const ALPHA_KINDS: [&[u8]; 2] = [
+    b"urn:mpeg:mpegB:cicp:systems:auxiliary:alpha",
+    b"urn:mpeg:hevc:2015:auxid:1",
+];
+
+pub struct Separated {
+    pub color: Vec<u8>,
+    pub alpha: Vec<u8>,
+    pub premultiplied: bool,
+}
+
+struct Reference {
+    kind: [u8; 4],
+    start: usize,
+    from: u32,
+    to: Vec<u32>,
+}
+
+fn references(data: &[u8], iref: Item) -> Result<Vec<Reference>> {
+    let width = if read_uint(data, iref.body, 1)? == 0 {
+        2
+    } else {
+        4
+    };
+    let mut found = Vec::new();
+    for item in children(data, iref.body + 4, iref.end)? {
+        let mut reader = Reader::new(data, item.body, item.end);
+        let from = reader.uint(width)? as u32;
+        let count = reader.uint(2)?;
+        let to = (0..count)
+            .map(|_| Ok(reader.uint(width)? as u32))
+            .collect::<Result<_>>()?;
+        found.push(Reference {
+            kind: item.kind,
+            start: item.start,
+            from,
+            to,
+        });
+    }
+    Ok(found)
+}
+
+fn item_properties(data: &[u8], iprp: Item, id: u32) -> Result<Vec<Item>> {
+    let parts = children(data, iprp.body, iprp.end)?;
+    let mut all = Vec::new();
+    for part in parts.iter().filter(|part| &part.kind == b"ipco") {
+        all.extend(children(data, part.body, part.end)?);
+    }
+    let mut found = Vec::new();
+    for part in parts.iter().filter(|part| &part.kind == b"ipma") {
+        let mut reader = Reader::new(data, part.body, part.end);
+        let id_width = if reader.uint(1)? == 0 { 2 } else { 4 };
+        let wide = reader.uint(3)? & 1 == 1;
+        for _ in 0..reader.uint(4)? {
+            let owner = reader.uint(id_width)? as u32;
+            for _ in 0..reader.uint(1)? {
+                let index = if wide {
+                    reader.uint(2)? & 0x7fff
+                } else {
+                    reader.uint(1)? & 0x7f
+                } as usize;
+                if owner == id
+                    && let Some(property) = index.checked_sub(1).and_then(|at| all.get(at))
+                {
+                    found.push(*property);
+                }
+            }
+        }
+    }
+    Ok(found)
+}
+
+pub fn separate_alpha(data: &[u8]) -> Result<Option<Separated>> {
+    let meta = children(data, 0, data.len())?
+        .into_iter()
+        .find(|item| &item.kind == b"meta")
+        .ok_or_else(|| corrupt("meta is missing"))?;
+    let parts = children(data, meta.body + 4, meta.end)?;
+    let part = |kind: &[u8; 4]| parts.iter().find(|part| &part.kind == kind).copied();
+    let (Some(pitm), Some(iref), Some(iprp)) = (part(b"pitm"), part(b"iref"), part(b"iprp")) else {
+        return Ok(None);
+    };
+    let id_width = if read_uint(data, pitm.body, 1)? == 0 {
+        2
+    } else {
+        4
+    };
+    let primary = read_uint(data, pitm.body + 4, id_width)? as u32;
+    let references = references(data, iref)?;
+    let text = |property: &Item| &data[property.body.min(property.end)..property.end];
+    for link in &references {
+        if &link.kind != b"auxl" || !link.to.contains(&primary) {
+            continue;
+        }
+        let own = item_properties(data, iprp, link.from)?;
+        let is_alpha = own.iter().any(|property| {
+            &property.kind == b"auxC"
+                && ALPHA_KINDS.iter().any(|kind| {
+                    text(property)
+                        .get(4..)
+                        .is_some_and(|name| name.starts_with(kind))
+                })
+        });
+        let turns = |properties: &[Item]| -> Vec<Vec<u8>> {
+            properties
+                .iter()
+                .filter(|property| matches!(&property.kind, b"clap" | b"irot" | b"imir"))
+                .map(|property| data[property.start..property.end].to_vec())
+                .collect()
+        };
+        if !is_alpha
+            || turns(&own) != turns(&item_properties(data, iprp, primary)?)
+            || (id_width == 2 && link.from > 0xffff)
+        {
+            continue;
+        }
+        let mut color = data.to_vec();
+        color[link.start + 4..link.start + 8].copy_from_slice(b"skip");
+        let mut alpha = color.clone();
+        let mut id = Vec::new();
+        push_uint(&mut id, u64::from(link.from), id_width);
+        alpha[pitm.body + 4..pitm.body + 4 + id_width].copy_from_slice(&id);
+        let premultiplied = references.iter().any(|other| {
+            &other.kind == b"prem" && other.from == primary && other.to.contains(&link.from)
+        });
+        return Ok(Some(Separated {
+            color,
+            alpha,
+            premultiplied,
+        }));
+    }
+    Ok(None)
 }

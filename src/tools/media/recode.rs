@@ -4,7 +4,7 @@ use std::path::Path;
 use anyhow::Result;
 
 use super::h264::{
-    self, Clip, Frames, Orient, Parts, Picture, Settings, Timing, Written, encode_pictures,
+    self, Clip, Color, Frames, Orient, Parts, Picture, Settings, Timing, Written, encode_pictures,
     encode_wide, write_timed,
 };
 use super::mp4::OutTrack;
@@ -28,11 +28,11 @@ pub(super) struct Recode<'a> {
 }
 
 impl Recode<'_> {
-    pub(super) fn ops(&self) -> Ops {
+    pub(super) fn ops(&self, color: Color) -> Ops {
         let (width, height) = self.size;
         Ops::new()
             .then(Op::Orient(self.turn))
-            .then(Op::Limit(self.clip.color))
+            .then(Op::Limit(color))
             .then(if self.letterbox {
                 Op::Fit(width, height)
             } else {
@@ -87,7 +87,7 @@ pub(super) fn recode(
     mov: bool,
     timing: &Timing<'_>,
 ) -> Result<Written> {
-    let clip = plan.clip;
+    let clip = &plan.clip.encoded_at(plan.depth);
     let mut wanted: HashMap<usize, Vec<usize>> = HashMap::new();
     for (slot, &source) in plan.picks.iter().enumerate() {
         wanted.entry(source).or_default().push(slot);
@@ -120,7 +120,7 @@ pub(super) fn recode(
         signal: clip.signal.limited(),
         hdr_metadata: clip.hdr_metadata,
     };
-    let ops = plan.ops();
+    let ops = plan.ops(clip.color);
     let segments = if plan.depth > 8 {
         let layout = plan.codec.subsampling();
         clip.run_full_depth(&jobs, workers, &|index, frames: &mut Frames<'_, Image>| {

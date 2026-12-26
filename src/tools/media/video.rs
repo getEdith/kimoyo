@@ -21,12 +21,12 @@ use super::recode::{self, Recode};
 use super::soundtrack::Temp;
 use crate::output::{self, Output};
 use crate::registry::{Category, Tool, alias, example};
-use crate::spec::{Args, Param, choice, file, files, flag, float, out};
+use crate::spec::{Args, Param, choice, file, files, flag, float, int, out};
 use crate::{aliases, examples, params};
 
 pub(super) const VIDEO: Param = file(
     "input",
-    "Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM, AVI, MPEG-TS or MPEG-PS",
+    "Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM, AVI, MPEG-TS, MPEG-PS or animated GIF",
 )
 .pos()
 .streamed();
@@ -205,6 +205,8 @@ pub fn tools() -> Vec<Tool> {
             params![
                 files("input", "Videos to join, in order").len(2, 100).pos().streamed(),
                 choice("mode", "copy joins without re-encoding and needs identical encoding settings; reencode scales and pads every clip upright to the first clip's size (rounded down to even), keeping its shape, and cuts or pads each clip's sound with silence to the length of its picture", &["copy", "reencode"]).default("copy"),
+                int("width", "Frame width of the re-encoded video in pixels, rounded down to even; set it with `height` (default: the first clip's width)", 16, 8192).optional(),
+                int("height", "Frame height of the re-encoded video in pixels, rounded down to even; set it with `width` (default: the first clip's height)", 16, 8192).optional(),
                 RECODE_CODEC,
                 PRORES_PROFILE,
                 BIT_DEPTH,
@@ -215,6 +217,7 @@ pub fn tools() -> Vec<Tool> {
         .examples(examples![
             example("Join two clips", r##"{"input":["{video}","{video}"],"output":"{out}/joined.mov"}"##).expect("duration: 6.0"),
             example("Re-encode clips into one", r##"{"input":["{h264}","{h264}"],"mode":"reencode","output":"{out}/merged.mp4"}"##).expect("re_encoded: true"),
+            example("Re-encode clips into one 1280x720 video", r##"{"input":["{h264}","{h264}"],"mode":"reencode","width":1280,"height":720,"output":"{out}/merged-720p.mp4"}"##).expect("width: 1280"),
         ])
         .writes()
         .aliases(aliases![
@@ -657,7 +660,14 @@ fn report(data: Map<String, Value>) -> Output {
     Output::with(text.trim_end().to_owned(), Value::Object(data))
 }
 
-pub(super) fn source_ftyp(movie: &Movie) -> Vec<u8> {
+pub(super) fn copied_ftyp(movie: &Movie, target: &Path) -> Vec<u8> {
+    let quicktime = |ftyp: &Vec<u8>| ftyp.get(8..12) == Some(b"qt  ".as_slice());
+    let mov = target
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("mov"));
+    if mov && !movie.ftyp.as_ref().is_some_and(quicktime) {
+        return mp4::ftyp_box(*b"qt  ", &[b"qt  "]);
+    }
     movie
         .ftyp
         .clone()
@@ -748,7 +758,14 @@ fn mute_video(args: &Args) -> Result<Output> {
     }
     let ext = input_ext(&input);
     let path = video_target(args, &input, "muted", &ext, &VIDEO_EXTS)?;
-    remux(&[&input], &path, &movie, source_ftyp(&movie), &kept, &[])?;
+    remux(
+        &[&input],
+        &path,
+        &movie,
+        copied_ftyp(&movie, &path),
+        &kept,
+        &[],
+    )?;
     let removed = movie.tracks.iter().filter(|track| track.is_audio()).count();
     Ok(Output::written(
         &[path],
@@ -949,6 +966,15 @@ fn video_rotate(args: &Args) -> Result<Output> {
     };
     let ext = input_ext(&input);
     let path = video_target(args, &input, "rotated", &ext, &VIDEO_EXTS)?;
+    let ftyp = copied_ftyp(&movie, &path);
+    if movie.ftyp.as_ref().is_some_and(|source| *source != ftyp) {
+        let mut outs: Vec<OutTrack> = movie.tracks.iter().map(OutTrack::from_track).collect();
+        for out in &mut outs {
+            set_matrix(out, &matrices);
+        }
+        remux(&[&input], &path, &movie, ftyp, &outs, &[])?;
+        return Ok(Output::written(&[path], data));
+    }
     let mut patches = Vec::new();
     for track in &videos {
         let tkhd = track
@@ -1348,7 +1374,7 @@ fn video_trim(args: &Args) -> Result<Output> {
         &[&input],
         &path,
         &movie,
-        source_ftyp(&movie),
+        copied_ftyp(&movie, &path),
         &cut.tracks,
         &[],
     )?;
@@ -1877,11 +1903,7 @@ fn video_speed(args: &Args) -> Result<Output> {
     }
     let allowed: &[&str] = if ext == "mov" { &["mov"] } else { &VIDEO_EXTS };
     let path = video_target(args, &input, "speed", &ext, allowed)?;
-    let ftyp = if ext == "mov" {
-        mp4::ftyp_box(*b"qt  ", &[b"qt  "])
-    } else {
-        source_ftyp(&movie)
-    };
+    let ftyp = copied_ftyp(&movie, &path);
     let mut sources: Vec<&[u8]> = vec![&[]; tracks.len()];
     if let Some(last) = sources.last_mut() {
         *last = &generated;
@@ -2009,11 +2031,7 @@ fn speed_reencoded(
         None if has_audio => "removed",
         None => "none",
     };
-    let ftyp = if mov {
-        mp4::ftyp_box(*b"qt  ", &[b"qt  "])
-    } else {
-        source_ftyp(&video)
-    };
+    let ftyp = copied_ftyp(&video, &path);
     let mut sources: Vec<&[u8]> = vec![&[]; tracks.len()];
     if let Some(last) = sources.last_mut().filter(|_| !generated.is_empty()) {
         *last = &generated;
@@ -2148,7 +2166,14 @@ fn concat_reencoded(args: &Args, inputs: &[PathBuf], path: &Path) -> Result<Outp
     let first = clips
         .first()
         .ok_or_else(|| invalid("give at least two videos"))?;
-    let size = recode::even_size((first.width, first.height));
+    let size = match (args.opt_int("width"), args.opt_int("height")) {
+        (Some(width), Some(height)) => recode::even_size((
+            usize::try_from(width).context("`width` is out of range")?,
+            usize::try_from(height).context("`height` is out of range")?,
+        )),
+        (None, None) => recode::even_size((first.width, first.height)),
+        _ => return Err(invalid("set `width` and `height` together")),
+    };
     let fps = first.fps();
     let all: Vec<&Clip> = clips.iter().collect();
     let encoding = Encoding::choose(args, &all, size, &path_ext(path))?;
@@ -2252,6 +2277,11 @@ fn video_concat(args: &Args) -> Result<Output> {
         return concat_reencoded(args, &inputs, &path);
     }
     reencode_only(args, "set `mode` to reencode")?;
+    if args.has("width") || args.has("height") {
+        return Err(invalid(
+            "`width` and `height` apply only when the videos are re-encoded; set `mode` to reencode",
+        ));
+    }
     let movies: Vec<Movie> = inputs
         .iter()
         .map(|input| open_movie(input))
@@ -2395,7 +2425,7 @@ pub(super) fn join(inputs: &[PathBuf], movies: &[Movie], path: &Path) -> Result<
         }
     }
     let sources: Vec<&Path> = inputs.iter().map(PathBuf::as_path).collect();
-    remux(&sources, path, base, source_ftyp(base), &outs, &[])?;
+    remux(&sources, path, base, copied_ftyp(base, path), &outs, &[])?;
     let total = outs
         .iter()
         .map(|track| {

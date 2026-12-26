@@ -305,7 +305,7 @@ fn sound(path: &Path, seconds: f64, loud: (f64, f64)) {
 fn reversing_keeps_the_sound_under_the_picture_and_mirrors_it() {
     use super::super::decode::Source;
     use super::super::soundtrack::{aac_track, next_id, picture_tracks};
-    use super::super::video::{open_movie, remux, source_ftyp};
+    use super::super::video::{copied_ftyp, open_movie, remux};
     let dir = tempfile::tempdir().unwrap();
     let clip = video(dir.path());
     let music = dir.path().join("long.m4a");
@@ -318,7 +318,7 @@ fn reversing_keeps_the_sound_under_the_picture_and_mirrors_it() {
         &[&clip, &music],
         &long,
         &movie,
-        source_ftyp(&movie),
+        copied_ftyp(&movie, &long),
         &tracks,
         &[],
     )

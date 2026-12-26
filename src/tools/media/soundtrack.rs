@@ -16,7 +16,7 @@ use super::h264::Picture;
 use super::lossy::Codec;
 use super::mp4::{self, Movie, OutTrack, Track};
 use super::video::{
-    VIDEO, VIDEO_EXTS, VIDEO_OUT, input_ext, open_movie, remux, source_ftyp, video_target,
+    VIDEO, VIDEO_EXTS, VIDEO_OUT, copied_ftyp, input_ext, open_movie, remux, video_target,
 };
 use super::waveform::{Style, Wave, Waveform};
 use crate::output::Output;
@@ -193,7 +193,7 @@ pub(super) fn finish_movie(input: &Path, movie: &Movie, audio: &Temp, path: &Pat
         &[input, &audio.0],
         path,
         movie,
-        source_ftyp(movie),
+        copied_ftyp(movie, path),
         &tracks,
         &[],
     )

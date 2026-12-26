@@ -1,10 +1,13 @@
-use super::h264::Picture;
+use anyhow::Result;
+use image::RgbImage;
+
+use super::h264::{Clip, Color, Picture};
 
 const PQ: u8 = 16;
-const HLG: u8 = 18;
+pub(super) const HLG: u8 = 18;
 const STEPS: usize = 4096;
-const REFERENCE_NITS: f64 = 203.0;
-const PEAK_NITS: f64 = 1000.0;
+pub(super) const REFERENCE_NITS: f64 = 203.0;
+pub(super) const PEAK_NITS: f64 = 1000.0;
 const KR: f64 = 0.2627;
 const KB: f64 = 0.0593;
 const TO_709: [[f64; 3]; 3] = [
@@ -17,14 +20,14 @@ pub(super) const fn is_hdr(transfer: u8) -> bool {
     matches!(transfer, PQ | HLG)
 }
 
-fn pq_nits(code: f64) -> f64 {
+pub(super) fn pq_nits(code: f64) -> f64 {
     let (m1, m2) = (0.159_301_758_125, 78.843_75);
     let (c1, c2, c3) = (0.835_937_5, 18.851_562_5, 18.6875);
     let power = code.clamp(0.0, 1.0).powf(1.0 / m2);
     ((power - c1).max(0.0) / (c2 - c3 * power)).powf(1.0 / m1) * 10_000.0
 }
 
-fn hlg_scene(code: f64) -> f64 {
+pub(super) fn hlg_scene(code: f64) -> f64 {
     let (a, b, c) = (0.178_832_77, 0.284_668_92, 0.559_910_73);
     let code = code.clamp(0.0, 1.0);
     if code <= 0.5 {
@@ -140,6 +143,55 @@ impl ToSdr {
                 picture.v[at] = limit((red - luma) / 1.5748, 128.0, 224.0);
             }
         }
+    }
+}
+
+pub struct Sdr {
+    source: Color,
+    map: ToSdr,
+}
+
+impl Sdr {
+    pub const COLOR: Color = Color::new(1, false, 0);
+
+    pub fn new(clip: &Clip) -> Self {
+        Self {
+            source: clip.color,
+            map: ToSdr::new(clip.signal.transfer),
+        }
+    }
+
+    pub fn map(&self, picture: Picture) -> Picture {
+        let mut picture = picture.limited(self.source);
+        self.map.apply(&mut picture);
+        picture
+    }
+}
+
+pub(super) struct Stills {
+    output: Color,
+    sdr: Option<Sdr>,
+}
+
+impl Stills {
+    pub(super) fn new(clip: &Clip) -> Self {
+        let sdr = is_hdr(clip.signal.transfer).then(|| Sdr::new(clip));
+        Self {
+            output: if sdr.is_some() {
+                Sdr::COLOR
+            } else {
+                clip.color
+            },
+            sdr,
+        }
+    }
+
+    pub(super) fn rgb(&self, picture: Picture, width: usize, height: usize) -> Result<RgbImage> {
+        let picture = match &self.sdr {
+            Some(sdr) => sdr.map(picture),
+            None => picture,
+        };
+        picture.rgb(self.output, width, height)
     }
 }
 

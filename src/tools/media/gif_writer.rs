@@ -1,7 +1,6 @@
-use std::collections::{BTreeMap, BTreeSet, HashMap};
-
 use image::RgbImage;
 
+use super::gif_palette::{Nearest, palette_of};
 use super::linear::{code_value, linear_to_srgb, srgb_to_linear, video_gamma_to_linear};
 use super::timeline::ColorSpace;
 
@@ -48,78 +47,14 @@ pub(super) fn to_srgb(image: &RgbImage, color: ColorSpace) -> Vec<u8> {
     }
 }
 
-const COLOURS: usize = 256;
-const RESERVED: usize = 16;
-
-fn distance(a: [u8; 3], b: [u8; 3]) -> u64 {
-    a.iter()
-        .zip(b)
-        .map(|(a, b)| u64::from(a.abs_diff(b)).pow(2))
-        .sum()
-}
-
-#[cfg_attr(target_os = "macos", allow(dead_code))]
-fn palette_of(pixels: &[[u8; 3]]) -> Vec<[u8; 3]> {
-    let mut exact = BTreeSet::new();
-    if pixels.iter().all(|&pixel| {
-        exact.insert(pixel);
-        exact.len() <= COLOURS
-    }) {
-        return exact.into_iter().collect();
-    }
-    let rgba: Vec<u8> = pixels
-        .iter()
-        .flat_map(|&[r, g, b]| [r, g, b, 255])
-        .collect();
-    let trained = color_quant::NeuQuant::new(10, COLOURS - RESERVED, &rgba).color_map_rgb();
-    let mut palette: Vec<[u8; 3]> = trained.as_chunks::<3>().0.to_vec();
-    let mut groups: BTreeMap<[u8; 3], ([u64; 3], u64)> = BTreeMap::new();
-    for pixel in pixels {
-        let (sums, count) = groups.entry(pixel.map(|value| value >> 3)).or_default();
-        for (sum, value) in sums.iter_mut().zip(pixel) {
-            *sum += u64::from(*value);
-        }
-        *count += 1;
-    }
-    let mut groups: Vec<([u8; 3], u64, u64)> = groups
-        .into_values()
-        .map(|(sums, count)| {
-            let mean = sums.map(|sum| (sum / count) as u8);
-            let nearest = palette.iter().map(|&colour| distance(mean, colour)).min();
-            (mean, count, nearest.unwrap_or(u64::MAX / count))
-        })
-        .collect();
-    while palette.len() < COLOURS {
-        let Some(&(worst, _, _)) = groups
-            .iter()
-            .filter(|(_, _, error)| *error > 0)
-            .max_by_key(|(_, count, error)| count * error)
-        else {
-            break;
-        };
-        palette.push(worst);
-        for (mean, _, error) in &mut groups {
-            *error = distance(*mean, worst).min(*error);
-        }
-    }
-    palette
-}
-
 #[cfg_attr(target_os = "macos", allow(dead_code))]
 pub(super) fn quantised(rgb: &[u8]) -> (Vec<u8>, Vec<u8>) {
     let pixels = rgb.as_chunks::<3>().0;
-    let palette = palette_of(pixels);
-    let mut known: HashMap<[u8; 3], u8> = HashMap::new();
+    let palette = palette_of(pixels, 256);
+    let mut nearest = Nearest::new(&palette);
     let indices = pixels
         .iter()
-        .map(|&pixel| {
-            *known.entry(pixel).or_insert_with(|| {
-                (0u8..=255)
-                    .zip(&palette)
-                    .min_by_key(|(_, colour)| distance(pixel, **colour))
-                    .map_or(0, |(index, _)| index)
-            })
-        })
+        .map(|&pixel| nearest.index_of(pixel))
         .collect();
     (palette.into_flattened(), indices)
 }

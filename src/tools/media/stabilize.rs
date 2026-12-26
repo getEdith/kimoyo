@@ -8,6 +8,7 @@ use super::frames::VIDEO;
 use super::h264::{
     self, Clip, Frames, Parts, Picture, Settings, audio_tracks, encode_pictures, write_movie,
 };
+use super::out_codec::{tone_mapped, with_warning};
 use super::reencode::{AUDIO, QUALITY, SPEED, container, qp_of};
 use super::wide_ops::{Component, Planar};
 use crate::output::{self, Output};
@@ -27,7 +28,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "video-stabilize",
             Category::Media,
-            "Smooth out shaky handheld video: measures the camera's motion, smooths its path and moves each frame back onto it, like FFmpeg's deshake and vidstab",
+            "Smooth out shaky handheld video: measures the camera's motion, smooths its path and moves each frame back onto it, like FFmpeg's deshake and vidstab; the video is re-encoded as H.264, with an HDR (PQ or HLG) picture tone-mapped to SDR (BT.709)",
             params![
                 VIDEO,
                 choice("strength", "normal smooths the camera path over about a second; strong over about two and allows bigger corrections", &["normal", "strong"]).default("normal"),
@@ -527,6 +528,9 @@ fn video_stabilize(args: &Args) -> Result<Output> {
         (false, _) if clip.movie.tracks.iter().any(super::mp4::Track::is_audio) => "removed",
         _ => "none",
     };
+    let warning = tone_mapped(&clip, "H.264");
+    let clip = clip.encoded_at(8);
+    let color = clip.color;
     let parts = Parts::new(&target, jobs.len());
     let settings = Settings {
         width,
@@ -575,19 +579,22 @@ fn video_stabilize(args: &Args) -> Result<Output> {
         .fold(0.0, f64::max);
     Ok(Output::written(
         &[target],
-        json!({
-            "width": written.width,
-            "height": written.height,
-            "frames": written.frames,
-            "duration": (written.duration * 1000.0).round() / 1000.0,
-            "fps": (clip.fps() * 1000.0).round() / 1000.0,
-            "strength": if strong { "strong" } else { "normal" },
-            "range": range,
-            "largest_correction": (largest * 10.0).round() / 10.0,
-            "unmeasured_frames": lost,
-            "audio": audio_note,
-            "re_encoded": true,
-        }),
+        with_warning(
+            json!({
+                "width": written.width,
+                "height": written.height,
+                "frames": written.frames,
+                "duration": (written.duration * 1000.0).round() / 1000.0,
+                "fps": (clip.fps() * 1000.0).round() / 1000.0,
+                "strength": if strong { "strong" } else { "normal" },
+                "range": range,
+                "largest_correction": (largest * 10.0).round() / 10.0,
+                "unmeasured_frames": lost,
+                "audio": audio_note,
+                "re_encoded": true,
+            }),
+            warning,
+        ),
     ))
 }
 

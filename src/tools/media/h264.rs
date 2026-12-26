@@ -2,9 +2,9 @@ use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::{BufWriter, Read as _, Seek as _, SeekFrom, Write as _};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
+use std::sync::{Arc, Mutex};
 
 use super::h264_decoder::decoder::{ChromaFormat, Frame, OrderedDecoder};
 use super::h264_decoder::nal::{
@@ -15,6 +15,7 @@ use super::linear::Output;
 use super::media_reader::MediaReader;
 use super::picture_format::{HdrMetadata, PictureFormat};
 use super::source_colors::SourceColors;
+use super::tonemap::{Sdr, is_hdr};
 use super::wide_ops::Component;
 use super::wide_picture::{Delivered, Depth, Image, Images, Subsampling, WidePicture, eight};
 use anyhow::{Context, Result, anyhow};
@@ -133,7 +134,7 @@ impl Color {
         self.full
     }
 
-    pub(super) fn new(matrix: u8, full: bool, height: usize) -> Self {
+    pub(super) const fn new(matrix: u8, full: bool, height: usize) -> Self {
         let (kr, kb) = match matrix {
             1 => (0.2126, 0.0722),
             4 => (0.30, 0.11),
@@ -204,6 +205,7 @@ impl Signal {
     }
 }
 
+#[derive(Clone)]
 enum Stream {
     H264 {
         avcc: Vec<u8>,
@@ -852,6 +854,7 @@ impl<P> Frames<'_, P> {
     }
 }
 
+#[derive(Clone)]
 pub struct Clip {
     pub path: PathBuf,
     pub movie: Movie,
@@ -870,11 +873,12 @@ pub struct Clip {
     pub width: usize,
     pub height: usize,
     pub color: Color,
-    idr: Mutex<HashMap<usize, bool>>,
-    decoding: AtomicU8,
-    ran: AtomicU8,
+    sdr: Option<Arc<Sdr>>,
+    idr: Arc<Mutex<HashMap<usize, bool>>>,
+    decoding: Arc<AtomicU8>,
+    ran: Arc<AtomicU8>,
     #[cfg(test)]
-    pub(super) fail_hardware_at: AtomicUsize,
+    pub(super) fail_hardware_at: Arc<AtomicUsize>,
 }
 
 fn profile_name(profile: u8) -> String {
@@ -1410,10 +1414,12 @@ fn engine(stream: &Stream, depth: Depth) -> Result<Engine> {
                 |error| unsupported(format!("the HEVC parameters are damaged: {error}")),
             )?))
         }
-        Stream::Av1 => Engine::Av1(Box::new(
-            super::codecs::Av1::new(depth)
-                .map_err(|error| anyhow!("the AV1 decoder could not start: {error}"))?,
-        )),
+        Stream::Av1 => Engine::Av1(Box::new(super::codecs::Av1::new(depth).map_err(
+            |error| {
+                let reason = super::codecs::av1_trouble(&error);
+                anyhow!("the AV1 decoder could not start: {reason}")
+            },
+        )?)),
         Stream::Vp8 => Engine::Vp8(Box::new(super::codecs::Vp8::new())),
         Stream::Vp9 => Engine::Vp9(Box::new(super::codecs::Vp9::new(depth))),
         Stream::Mpeg2(header) => Engine::Mpeg2(Box::new(super::codecs::Mpeg2::new(header))),
@@ -1472,7 +1478,10 @@ fn feed(engine: &mut Engine, bytes: &[u8], index: usize) -> (Images, Option<Stri
         },
         Engine::Av1(decoder) => match decoder.feed(bytes, index) {
             Ok(out) => (out, None),
-            Err(error) => (Vec::new(), Some(error.to_string())),
+            Err(error) => (
+                Vec::new(),
+                Some(super::codecs::av1_trouble(&error).to_owned()),
+            ),
         },
         Engine::Vp8(decoder) => match decoder.feed(bytes, index) {
             Ok(out) => (eight(out), None),
@@ -1545,9 +1554,10 @@ fn finish(engine: &mut Engine) -> Result<Images> {
             Ok(out)
         }
         Engine::Hevc(decoder) => decoder.flush(),
-        Engine::Av1(decoder) => decoder
-            .flush()
-            .map_err(|error| unsupported(format!("the AV1 video could not be decoded: {error}"))),
+        Engine::Av1(decoder) => decoder.flush().map_err(|error| {
+            let reason = super::codecs::av1_trouble(&error);
+            unsupported(format!("the AV1 video could not be decoded: {reason}"))
+        }),
         Engine::Vp9(decoder) => Ok(decoder.flush()),
         Engine::Mpeg2(decoder) => Ok(eight(decoder.flush())),
         Engine::Mpeg4(decoder) => Ok(eight(decoder.flush())),
@@ -1629,7 +1639,11 @@ pub(super) fn child_box(mut data: &[u8], kind: [u8; 4]) -> Option<&[u8]> {
     None
 }
 
-fn read_sample(file: &mut MediaReader, sample: &Sample, bytes: &mut Vec<u8>) -> Result<()> {
+pub(super) fn read_sample(
+    file: &mut MediaReader,
+    sample: &Sample,
+    bytes: &mut Vec<u8>,
+) -> Result<()> {
     if sample.size > SAMPLE_MAX {
         return Err(invalid(format!(
             "a video frame claims {} bytes; the file is damaged",
@@ -1681,7 +1695,7 @@ fn first_sample(path: &Path, video: &Track) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
-fn starts_with_mpeg12_sequence(path: &Path, video: &Track) -> bool {
+pub(super) fn starts_with_mpeg12_sequence(path: &Path, video: &Track) -> bool {
     let object = sample_entry(video)
         .and_then(|entry| entry.get(78..))
         .and_then(|children| child_box(children, *b"esds"))
@@ -2078,11 +2092,12 @@ impl Clip {
             height,
             track,
             movie,
-            idr: Mutex::new(HashMap::new()),
-            decoding: AtomicU8::new(Decoding::from_env().code()),
-            ran: AtomicU8::new(0),
+            sdr: None,
+            idr: Arc::default(),
+            decoding: Arc::new(AtomicU8::new(Decoding::from_env().code())),
+            ran: Arc::default(),
             #[cfg(test)]
-            fail_hardware_at: AtomicUsize::new(usize::MAX),
+            fail_hardware_at: Arc::new(AtomicUsize::new(usize::MAX)),
         })
     }
 
@@ -2091,6 +2106,18 @@ impl Clip {
             Some(colors) => colors.picture_in(space, threads, &picture),
             None => picture.limited(self.color),
         }
+    }
+
+    #[must_use]
+    pub fn encoded_at(&self, depth: u8) -> Self {
+        let mut clip = self.clone();
+        if depth == 8 && is_hdr(self.signal.transfer) {
+            clip.sdr = Some(Arc::new(Sdr::new(self)));
+            clip.signal = BT709;
+            clip.color = Sdr::COLOR;
+            clip.hdr_metadata = HdrMetadata::default();
+        }
+        clip
     }
 
     pub fn video(&self) -> &Track {
@@ -2628,7 +2655,12 @@ impl Clip {
         for (image, index) in ready {
             let picture = P::fit(image, self.coded)?;
             for (index, picture) in queue.push(index, picture) {
-                if tx.send(Ok((index, picture.turn(self.orient)))).is_err() {
+                let picture = picture.turn(self.orient);
+                let picture = match &self.sdr {
+                    Some(sdr) => picture.tone_mapped(sdr),
+                    None => picture,
+                };
+                if tx.send(Ok((index, picture))).is_err() {
                     return Ok(false);
                 }
             }
@@ -2864,11 +2896,32 @@ pub fn encode_wide(
     }
 }
 
+const REORDERED_FRAMES: u32 = 2;
+
 pub fn encode_pictures(
     next: &mut dyn FnMut() -> Result<Option<(usize, Picture)>>,
     settings: &Settings,
     part: &Path,
     shape: &(dyn Fn(Picture) -> Result<Picture> + Sync),
+) -> Result<Segment> {
+    encode_reordered(next, settings, part, shape, REORDERED_FRAMES)
+}
+
+pub fn encode_in_display_order(
+    next: &mut dyn FnMut() -> Result<Option<(usize, Picture)>>,
+    settings: &Settings,
+    part: &Path,
+    shape: &(dyn Fn(Picture) -> Result<Picture> + Sync),
+) -> Result<Segment> {
+    encode_reordered(next, settings, part, shape, 0)
+}
+
+fn encode_reordered(
+    next: &mut dyn FnMut() -> Result<Option<(usize, Picture)>>,
+    settings: &Settings,
+    part: &Path,
+    shape: &(dyn Fn(Picture) -> Result<Picture> + Sync),
+    bframes: u32,
 ) -> Result<Segment> {
     #[cfg(target_os = "macos")]
     if settings.hardware || settings.codec != Codec::H264 {
@@ -2887,7 +2940,7 @@ pub fn encode_pictures(
     config.framerate = settings.fps as f32;
     config.gop_size = settings.keyframe_interval();
     config.min_keyint = config.min_keyint.min(config.gop_size);
-    config.bframes = 2;
+    config.bframes = bframes;
     config.mbtree = false;
     config.tune_rd_skip = true;
     config.tune_rd_skip_min_free = Some(0);

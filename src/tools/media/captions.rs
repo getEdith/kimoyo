@@ -10,8 +10,10 @@ use super::common::{invalid, unsupported};
 use super::h264::Clip;
 use super::mp4::{self, GENERATED, Node, OutTrack, Sample};
 use super::overlay::Overlay;
-use super::reencode::{AUDIO, Geometry, QUALITY, SPEED, container, finish, qp_of, reencode};
-use super::video::{VIDEO, VIDEO_EXTS, input_ext, open_movie, remux, source_ftyp, video_target};
+use super::reencode::{
+    AUDIO, Geometry, HDR_CODEC, QUALITY, SPEED, container, finish, qp_of, reencode,
+};
+use super::video::{VIDEO, VIDEO_EXTS, copied_ftyp, input_ext, open_movie, remux, video_target};
 use crate::output::Output;
 use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, file, flag, float, short};
@@ -25,7 +27,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "video-subtitles",
             Category::Media,
-            "Burn SRT or WebVTT captions into a video's picture, or add them as a soft mov_text subtitle track",
+            "Burn SRT or WebVTT captions into a video's picture, or add them as a soft mov_text subtitle track; burned video is H.264, or HEVC Main 10 through VideoToolbox on macOS for an HDR (PQ or HLG) source, with white at SDR white",
             params![
                 VIDEO,
                 file("subtitles", "SRT or WebVTT captions file"),
@@ -34,6 +36,7 @@ pub fn tools() -> Vec<Tool> {
                 short("color", "Burned text color").default("#FFFFFF"),
                 flag("box", "Draw a dark box behind burned captions"),
                 choice("position", "Where burned captions sit", &["bottom", "top"]).default("bottom"),
+                HDR_CODEC,
                 QUALITY,
                 SPEED,
                 AUDIO,
@@ -379,7 +382,7 @@ fn track(args: &Args, input: &Path, cues: &[Cue]) -> Result<Output> {
         &[input],
         &path,
         &movie,
-        source_ftyp(&movie),
+        copied_ftyp(&movie, &path),
         &tracks,
         &generated,
     )?;
@@ -393,6 +396,7 @@ fn video_subtitles(args: &Args) -> Result<Output> {
     let input = args.path("input")?;
     let cues = read_cues(&args.path("subtitles")?)?;
     if args.str("mode")? == "track" {
+        super::out_codec::reencode_only(args, "use `mode` burn")?;
         track(args, &input, &cues)
     } else {
         burn(args, &input, &cues)

@@ -1,8 +1,12 @@
+use std::sync::Arc;
+
 use image::{Rgba, RgbaImage};
 
 use super::h264::Picture;
+use super::light::{Light, wide_gamut};
 use super::wide_picture::WidePicture;
 
+#[derive(Clone)]
 pub struct Overlay {
     x: usize,
     y: usize,
@@ -13,6 +17,8 @@ pub struct Overlay {
     cb: Vec<u8>,
     cr: Vec<u8>,
     chroma_alpha: Vec<f32>,
+    mark: RgbaImage,
+    lit: Option<(Arc<Light>, Vec<[f32; 3]>)>,
 }
 
 fn luma_of(red: f32, green: f32, blue: f32) -> f32 {
@@ -85,7 +91,25 @@ impl Overlay {
             cb,
             cr,
             chroma_alpha,
+            mark: mark.clone(),
+            lit: None,
         }
+    }
+
+    pub fn in_light(&self, light: &Arc<Light>) -> Self {
+        let levels = self
+            .mark
+            .pixels()
+            .map(|Rgba([red, green, blue, _])| wide_gamut([*red, *green, *blue]))
+            .collect();
+        Self {
+            lit: Some((light.clone(), levels)),
+            ..self.clone()
+        }
+    }
+
+    pub const fn is_lit(&self) -> bool {
+        self.lit.is_some()
     }
 
     pub fn apply(&self, picture: &mut Picture) {
@@ -136,6 +160,20 @@ impl Overlay {
     }
 
     pub fn apply_wide(&self, picture: &mut WidePicture) {
+        if let Some((light, levels)) = &self.lit {
+            let area = (self.x, self.y, self.width, self.height);
+            light.edit(picture, area, |x, y, under| {
+                let at = (y - self.y) * self.width + x - self.x;
+                let share = self.alpha[at];
+                (share > 0.0).then(|| {
+                    let over = levels[at];
+                    std::array::from_fn(|channel| {
+                        under[channel] * (1.0 - share) + over[channel] * share
+                    })
+                })
+            });
+            return;
+        }
         let scale = f32::from(1u16 << (picture.depth - 8));
         let max = f32::from(picture.max());
         let blend = |under: u16, over: u8, share: f32| -> u16 {

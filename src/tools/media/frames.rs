@@ -6,7 +6,6 @@ use std::path::{Path, PathBuf};
 
 use ab_glyph::{Font as _, FontRef, PxScale, ScaleFont as _};
 use anyhow::{Context, Result, anyhow};
-use color_quant::NeuQuant;
 use image::codecs::jpeg::JpegEncoder;
 use image::codecs::png::{CompressionType, FilterType as PngFilter, PngEncoder};
 use image::codecs::webp::WebPEncoder;
@@ -15,7 +14,9 @@ use serde_json::{Value, json};
 
 use super::codec_table::{containers, decoders};
 use super::common::{SECONDS_MAX, invalid, same_file};
+use super::gif_palette::{Nearest, palette_of};
 use super::h264::{Clip, Frames, workers_cap};
+use super::tonemap::Stills;
 use crate::output::{self, Output};
 use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, Param, choice, file, float, int, list, out, short};
@@ -115,7 +116,7 @@ pub fn tools() -> Vec<Tool> {
                 float("end", "End time in seconds; defaults to the end", 0.001, SECONDS_MAX).optional(),
                 float("duration", "Length in seconds, instead of `end`", 0.04, SECONDS_MAX).optional(),
                 float("fps", "Frames per second of the GIF", 1.0, 30.0).default("12"),
-                int("width", "Width in pixels; the height keeps the aspect ratio (never larger than the video)", 16, 1_280).default("480"),
+                int("width", "Width in pixels; the height keeps the aspect ratio (never larger than the video)", 16, 3_840).default("480"),
                 int("colors", "Palette size", 2, 256).default("256"),
                 choice("dither", "Dithering: floyd-steinberg is smoother, none is smaller and crisper", &["floyd-steinberg", "none"]).default("floyd-steinberg"),
                 float("speed", "Playback speed; 2 plays twice as fast", 0.25, 4.0).default("1"),
@@ -433,14 +434,14 @@ fn video_frames(args: &Args) -> Result<Output> {
         listed.push((path, *time, clip.pts[*index]));
     }
     let wanted: Vec<usize> = slots.keys().copied().collect();
-    let color = clip.color;
+    let stills = Stills::new(&clip);
     let written = decode_frames(&clip, &wanted, &|_, frames: &mut Frames<'_>| {
         let mut count = 0usize;
         while let Some((index, picture)) = frames.next()? {
             let Some(targets) = slots.get(&index) else {
                 continue;
             };
-            let image = picture.rgb(color, size.0, size.1)?;
+            let image = stills.rgb(picture, size.0, size.1)?;
             let bytes = encode_image(&image, &format, quality)?;
             for (_, path) in targets {
                 output::write(path, &bytes)?;
@@ -579,12 +580,12 @@ fn video_thumbnails(args: &Args) -> Result<Output> {
         slots.entry(*index).or_default().push(slot);
     }
     let wanted: Vec<usize> = slots.keys().copied().collect();
-    let color = clip.color;
+    let stills = Stills::new(&clip);
     let tiles = decode_frames(&clip, &wanted, &|_, frames: &mut Frames<'_>| {
         let mut done = Vec::new();
         while let Some((index, picture)) = frames.next()? {
             if slots.contains_key(&index) {
-                done.push((index, picture.rgb(color, tile_width, tile_height)?));
+                done.push((index, stills.rgb(picture, tile_width, tile_height)?));
             }
         }
         Ok(done)
@@ -673,11 +674,11 @@ pub fn collect_animation(
         )));
     }
     let wanted: Vec<usize> = timeline.iter().map(|(index, _)| *index).collect();
-    let color = clip.color;
+    let stills = Stills::new(clip);
     let decoded = decode_frames(clip, &wanted, &|_, frames: &mut Frames<'_>| {
         let mut done = Vec::new();
         while let Some((index, picture)) = frames.next()? {
-            done.push((index, picture.rgb(color, width, height)?));
+            done.push((index, stills.rgb(picture, width, height)?));
         }
         Ok(done)
     })?;
@@ -722,20 +723,21 @@ pub fn write_gif(
     let pixels = width * height;
     let total: usize = animation.frames.len() * pixels;
     let stride = (total / 400_000).max(1);
-    let mut training = Vec::with_capacity((total / stride + 1) * 4);
+    let mut training = Vec::with_capacity(total / stride + 1);
     let mut counter = 0usize;
     for (image, _) in &animation.frames {
         for pixel in image.as_raw().as_chunks::<3>().0 {
             if counter.is_multiple_of(stride) {
-                training.extend_from_slice(&[pixel[0], pixel[1], pixel[2], 255]);
+                training.push(*pixel);
             }
             counter += 1;
         }
     }
     let drawn_colors = colors.clamp(2, 255);
-    let quant = NeuQuant::new(10, drawn_colors, &training);
-    let mut palette = quant.color_map_rgb();
-    let transparent = (palette.len() / 3) as u8;
+    let palette = palette_of(&training, drawn_colors);
+    let mut nearest = Nearest::new(&palette);
+    let transparent = palette.len() as u8;
+    let mut palette = palette.into_flattened();
     palette.extend_from_slice(&[0, 0, 0]);
     let file =
         File::create(path).with_context(|| format!("failed to create {}", path.display()))?;
@@ -799,8 +801,8 @@ pub fn write_gif(
                     (f32::from(pixel[1]) + carried[1]).clamp(0.0, 255.0),
                     (f32::from(pixel[2]) + carried[2]).clamp(0.0, 255.0),
                 ];
-                let probe = [wanted[0] as u8, wanted[1] as u8, wanted[2] as u8, 255];
-                let index = quant.index_of(&probe);
+                let probe = [wanted[0] as u8, wanted[1] as u8, wanted[2] as u8];
+                let index = usize::from(nearest.index_of(probe));
                 indices[at] = index as u8;
                 drawn[at * 3..at * 3 + 3].copy_from_slice(pixel);
                 bounds = Some(match bounds {
