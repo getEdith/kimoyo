@@ -23,6 +23,7 @@ kimoyo image-edit photo.jpg --plan-file edit.json --max-size 900 --output previe
 | `max_size` | Optional, 16 to 20000. Fits the result within this many pixels on its longest side. The source is scaled down first, so a 900 pixel preview of a large photo renders in milliseconds. |
 | `format` | Optional: jpeg, png, webp, heic, avif, tiff, bmp, gif, qoi, pnm or farbfeld. The default comes from the output extension, else the source format when Kimoyo writes it, else PNG. A frame that leaves transparent corners (rounded, shadow) switches a format without transparency to PNG. |
 | `quality` | 1 to 100, default 92, for JPEG, WebP, HEIC and AVIF. |
+| `keep_metadata` | Copy EXIF and XMP from the source into the result, with the orientation reset. Off by default. |
 | `output`, `overwrite` | Where to write; an existing file is replaced only with `overwrite`. |
 
 The result reports `width`, `height` and `format` (and `frames` for an

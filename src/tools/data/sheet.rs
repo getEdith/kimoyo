@@ -1,8 +1,9 @@
-use std::fs;
-use std::path::PathBuf;
+use std::fs::{self, File};
+use std::io::BufReader;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
-use calamine::{Data, Reader, open_workbook_auto};
+use calamine::{Data, Reader, Sheets, open_workbook_auto};
 use serde_json::{Value, json};
 
 use super::convert::typed_cell;
@@ -12,6 +13,11 @@ use crate::output::{self, Output};
 use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, file, flag, out, short};
 use crate::{aliases, examples, params};
+
+pub struct Sheet {
+    pub name: String,
+    pub rows: Vec<Vec<String>>,
+}
 
 pub fn tools() -> Vec<Tool> {
     vec![
@@ -105,16 +111,20 @@ fn sheet_slug(name: &str) -> String {
 }
 
 fn rows_of(range: &calamine::Range<Data>) -> Vec<Vec<String>> {
-    let mut rows: Vec<Vec<String>> = range
-        .rows()
-        .map(|row| {
-            let mut cells: Vec<String> = row.iter().map(cell_text).collect();
-            while cells.last().is_some_and(String::is_empty) {
-                drop(cells.pop());
-            }
-            cells
-        })
-        .collect();
+    trimmed(
+        range
+            .rows()
+            .map(|row| row.iter().map(cell_text).collect())
+            .collect(),
+    )
+}
+
+fn trimmed(mut rows: Vec<Vec<String>>) -> Vec<Vec<String>> {
+    for row in &mut rows {
+        while row.last().is_some_and(String::is_empty) {
+            drop(row.pop());
+        }
+    }
     while rows.last().is_some_and(Vec::is_empty) {
         drop(rows.pop());
     }
@@ -157,14 +167,58 @@ fn render(rows: &[Vec<String>], to: &str) -> Result<String> {
     }
 }
 
-fn xlsx_to_csv(args: &Args) -> Result<Output> {
-    let input = args.path("input")?;
-    let mut workbook = open_workbook_auto(&input).map_err(|error| {
+fn open(path: &Path) -> Result<Sheets<BufReader<File>>> {
+    open_workbook_auto(path).map_err(|error| {
         unsupported(format!(
             "{} could not be read as a spreadsheet: {error}",
-            input.display()
+            path.display()
         ))
-    })?;
+    })
+}
+
+fn read_sheet(workbook: &mut Sheets<BufReader<File>>, name: String) -> Result<Sheet> {
+    let range = workbook
+        .worksheet_range(&name)
+        .map_err(|error| unsupported(format!("sheet `{name}` could not be read: {error}")))?;
+    Ok(Sheet {
+        rows: rows_of(&range),
+        name,
+    })
+}
+
+pub fn read_sheets(path: &Path) -> Result<Vec<Sheet>> {
+    let extension = path
+        .extension()
+        .map(|ext| ext.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default();
+    if !matches!(extension.as_str(), "csv" | "tsv") {
+        let mut workbook = open(path)?;
+        return workbook
+            .sheet_names()
+            .into_iter()
+            .map(|name| read_sheet(&mut workbook, name))
+            .collect();
+    }
+    let bytes = fs::read(path).with_context(|| format!("failed to read {}", path.display()))?;
+    let text = String::from_utf8(bytes)
+        .map_err(|_| unsupported(format!("{} is not UTF-8 text", path.display())))?;
+    let delimiter = if extension == "tsv" {
+        b'\t'
+    } else {
+        table::detect(&text)
+    };
+    Ok(vec![Sheet {
+        name: path
+            .file_stem()
+            .map(|stem| stem.to_string_lossy().into_owned())
+            .unwrap_or_default(),
+        rows: trimmed(table::parse(&text, delimiter, false)?.rows),
+    }])
+}
+
+fn xlsx_to_csv(args: &Args) -> Result<Output> {
+    let input = args.path("input")?;
+    let mut workbook = open(&input)?;
     let names = workbook.sheet_names();
     if names.is_empty() {
         return Err(unsupported(format!("{} has no sheets", input.display())));
@@ -196,17 +250,14 @@ fn xlsx_to_csv(args: &Args) -> Result<Output> {
         }
         None => names.clone(),
     };
-    let mut sheets = Vec::new();
-    for name in &selected {
-        let range = workbook
-            .worksheet_range(name)
-            .map_err(|error| unsupported(format!("sheet `{name}` could not be read: {error}")))?;
-        sheets.push((name.clone(), rows_of(&range)));
-    }
+    let sheets: Vec<Sheet> = selected
+        .into_iter()
+        .map(|name| read_sheet(&mut workbook, name))
+        .collect::<Result<_>>()?;
     if args.bool("list_sheets") {
         let lines: Vec<String> = sheets
             .iter()
-            .map(|(name, rows)| {
+            .map(|Sheet { name, rows }| {
                 format!(
                     "{name}: {} rows, {} columns",
                     rows.len(),
@@ -216,7 +267,7 @@ fn xlsx_to_csv(args: &Args) -> Result<Output> {
             .collect();
         let data: Vec<Value> = sheets
             .iter()
-            .map(|(name, rows)| json!({ "name": name, "rows": rows.len(), "columns": rows.first().map_or(0, Vec::len) }))
+            .map(|Sheet { name, rows }| json!({ "name": name, "rows": rows.len(), "columns": rows.first().map_or(0, Vec::len) }))
             .collect();
         return Ok(Output::with(lines.join("\n"), json!({ "sheets": data })));
     }
@@ -230,7 +281,7 @@ fn xlsx_to_csv(args: &Args) -> Result<Output> {
     }
     let mut paths: Vec<PathBuf> = Vec::new();
     let mut facts = Vec::new();
-    for (name, rows) in &sheets {
+    for Sheet { name, rows } in &sheets {
         let suffix = if many {
             sheet_slug(name)
         } else {

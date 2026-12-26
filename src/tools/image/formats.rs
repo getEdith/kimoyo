@@ -395,8 +395,19 @@ fn srgb(linear: f32) -> f32 {
     }
 }
 
-pub fn exr<'a, R: BufRead + Seek>(reader: R) -> ImageResult<Box<dyn ImageDecoder + 'a>> {
-    let decoder = ImageReader::with_format(reader, ImageFormat::OpenExr).into_decoder()?;
+pub fn to_linear(srgb: f32) -> f32 {
+    if srgb <= 0.040_45 {
+        srgb / 12.92
+    } else {
+        ((srgb + 0.055) / 1.055).powf(2.4)
+    }
+}
+
+pub fn linear<'a, R: BufRead + Seek>(
+    reader: R,
+    format: ImageFormat,
+) -> ImageResult<Box<dyn ImageDecoder + 'a>> {
+    let decoder = ImageReader::with_format(reader, format).into_decoder()?;
     let (width, height) = decoder.dimensions();
     check_size(u64::from(width), u64::from(height), 16)?;
     let linear = DynamicImage::from_decoder(decoder)?;

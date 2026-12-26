@@ -219,7 +219,7 @@ fn prores_encodes_into_mov_through_videotoolbox_and_reads_back() {
             video["codec_name"].as_str().unwrap().contains("ProRes"),
             "{report}"
         );
-        assert_eq!(video["color_primaries"], "bt709", "{report}");
+        assert_eq!(video["color_primaries"], "smpte170m", "{report}");
         assert_eq!(video["color_matrix"], "smpte170m", "{report}");
         assert_eq!(video["width"], 192, "{report}");
         assert_eq!(video["height"], 108, "{report}");

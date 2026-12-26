@@ -19,6 +19,9 @@ mod style;
 mod term;
 mod text;
 mod text_compare;
+mod thumbnail;
+#[cfg(test)]
+mod thumbnail_tests;
 mod web;
 
 pub fn all() -> Vec<Tool> {
@@ -31,6 +34,7 @@ pub fn all() -> Vec<Tool> {
     tools.extend(pdf::tools());
     tools.extend(media::tools());
     tools.extend(files::tools());
+    tools.extend(thumbnail::tools());
     tools.extend(security::tools());
     tools.extend(calc::tools());
     tools.extend(clock::tools());

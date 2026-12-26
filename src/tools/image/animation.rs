@@ -207,7 +207,7 @@ pub fn encode(animation: Animation, format: Format) -> Result<Vec<u8>> {
             .context("an animation needs at least one frame")?;
         let plays = match animation.repeat {
             Repeat::Infinite => 0,
-            Repeat::Finite(count) => u32::from(count),
+            Repeat::Finite(count) => u32::from(count) + 1,
         };
         let mut encoder = png::Encoder::new(&mut bytes, width, height);
         encoder.set_color(png::ColorType::Rgba);

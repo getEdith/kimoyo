@@ -19,11 +19,11 @@ const IMAGE: &[&str] = &[
     "psd", "svg", "ico", "icns", "qoi", "exr", "hdr", "jp2", "dds", "tga", "pnm", "dng", "cr2",
     "cr3", "nef", "arw", "raf", "orf", "rw2", "pef", "srw",
 ];
-const AUDIO: &[&str] = &[
+pub(crate) const AUDIO: &[&str] = &[
     "wav", "flac", "aiff", "aif", "caf", "mp3", "m4a", "aac", "opus", "ogg", "oga", "wv", "ape",
     "tta", "ac3", "eac3", "ec3", "dts",
 ];
-const VIDEO: &[&str] = &["mp4", "mov", "m4v", "3gp", "mkv", "webm", "avi"];
+pub(crate) const VIDEO: &[&str] = &["mp4", "mov", "m4v", "3gp", "mkv", "webm", "avi"];
 
 const FORMATS: &[(&str, &[&str])] = &[
     ("image", IMAGE),
@@ -35,6 +35,10 @@ const FORMATS: &[(&str, &[&str])] = &[
     ("pptx", &["pptx"]),
     ("xlsx", &["xlsx", "xls", "ods"]),
     ("excel", &["xlsx", "xls", "ods"]),
+    (
+        "spreadsheet",
+        &["xlsx", "xlsm", "xlsb", "xls", "ods", "csv", "tsv"],
+    ),
     ("csv", &["csv"]),
     ("tsv", &["tsv"]),
     ("json", &["json"]),
@@ -557,6 +561,7 @@ mod tests {
     fn accepted_formats_follow_the_tool() {
         assert_eq!(accepts(tool("pdf-merge")), vec!["pdf"]);
         assert_eq!(accepts(tool("docx-to-pdf")), vec!["docx"]);
+        assert!(accepts(tool("spreadsheet-to-pdf")).contains(&"csv"));
         assert!(accepts(tool("image-resize")).contains(&"heic"));
         assert!(accepts(tool("video-trim")).contains(&"webm"));
         assert!(accepts(tool("audio-trimmer")).contains(&"flac"));

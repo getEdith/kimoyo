@@ -36,7 +36,7 @@ pub(super) struct Edge {
 impl Edge {
     pub(super) fn intensity(&self, seconds: f64) -> Option<f64> {
         let distance = (seconds - self.cut).abs();
-        (distance < self.half).then(|| 1.0 - distance / self.half)
+        (distance < self.half).then_some(1.0 - distance / self.half)
     }
 }
 

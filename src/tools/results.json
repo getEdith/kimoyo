@@ -3024,6 +3024,23 @@
       "object"
     ]
   },
+  "file-thumbnail": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "failed": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "results": [
+      "array"
+    ]
+  },
   "file-type-detector": {
     "elapsed_ms": [
       "number"
@@ -3043,6 +3060,26 @@
       "number"
     ],
     "result": [
+      "string"
+    ]
+  },
+  "folder-compare": {
+    "counts": [
+      "object"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "exclusions": [
+      "array"
+    ],
+    "items": [
+      "array"
+    ],
+    "left": [
+      "string"
+    ],
+    "right": [
       "string"
     ]
   },
@@ -8277,6 +8314,17 @@
     ],
     "steps": [
       "array"
+    ]
+  },
+  "spreadsheet-to-pdf": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "pages": [
+      "number"
     ]
   },
   "sprite-sheet-generator": {

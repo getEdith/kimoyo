@@ -3127,6 +3127,8 @@ dependencies = [
  "x509-cert",
  "yaml_serde",
  "zip",
+ "zune-core",
+ "zune-jpeg",
  "zxcvbn",
 ]
 

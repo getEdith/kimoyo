@@ -4,11 +4,11 @@ use anyhow::Result;
 use image::{DynamicImage, RgbaImage};
 use serde_json::{Value, json};
 
-use super::animation;
 use super::common::{
     Encoding, Format, detect, encode, invalid, load, requested_format, single_target,
 };
 use super::typeset::{self, FontSet};
+use super::{animation, carry};
 use crate::output::{self, Output};
 use crate::registry::{Category, Tool, alias, example};
 use crate::spec::{Args, choice, file, int, out, text};
@@ -45,6 +45,7 @@ pub fn tools() -> Vec<Tool> {
                 int("max_size", "Fit the result within this many pixels on its longest side; the source is scaled down first, so previews render fast", 16, 20_000).optional(),
                 choice("format", "Output format (default: from the output extension, else the source format, else PNG)", FORMATS).optional(),
                 int("quality", "Quality for JPEG, WebP, HEIC and AVIF output", 1, 100).default("92"),
+                super::KEEP_METADATA,
                 out("Output image"),
             ],
             image_edit,
@@ -199,7 +200,7 @@ fn image_edit(args: &Args) -> Result<Output> {
     }
     let warning = animation::first_frame_warning(&input, detected, format)?;
     let rendered = per_frame(load(&input)?)?;
-    let bytes = encode(
+    let mut bytes = encode(
         &rendered,
         format,
         Encoding {
@@ -207,6 +208,10 @@ fn image_edit(args: &Args) -> Result<Output> {
             ..Encoding::default()
         },
     )?;
+    if args.bool("keep_metadata") && carry::holds_metadata(format) {
+        let carried = carry::read(&input, detected);
+        bytes = carry::apply(bytes, &rendered, format, quality, &carried)?;
+    }
     output::write(&target, &bytes)?;
     let mut extra: Value = json!({
         "width": rendered.width(),

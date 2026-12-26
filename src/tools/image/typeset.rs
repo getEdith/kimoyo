@@ -609,11 +609,20 @@ pub fn text_image(
     from_pixmap(&pixmap)
 }
 
-pub fn fit(fonts: &FontSet, text: &str, max_width: f32, max_height: f32, largest: f32) -> Block {
+pub fn fit(
+    fonts: &FontSet,
+    text: &str,
+    (max_width, max_height): (f32, f32),
+    largest: f32,
+    max_lines: Option<usize>,
+) -> Block {
     let mut size = largest.max(6.0);
     loop {
         let block = fonts.layout(text, size, Some(max_width));
-        if (block.width() <= max_width && block.height() <= max_height) || size <= 6.0 {
+        let fits = block.width() <= max_width
+            && block.height() <= max_height
+            && max_lines.is_none_or(|limit| block.lines.len() <= limit);
+        if fits || size <= 6.0 {
             return block;
         }
         size = (size * 0.92).max(6.0);

@@ -54,7 +54,7 @@ pub fn run(_matches: &ArgMatches) -> Result<()> {
     let root = std::env::temp_dir();
     fs::create_dir_all(&root).with_context(|| format!("cannot create {}", root.display()))?;
     let out: Arc<Mutex<dyn Write + Send>> = Arc::new(Mutex::new(std::io::stdout()));
-    session(std::io::BufReader::new(std::io::stdin()), &out, &root);
+    session(|| std::io::stdin().lock(), &out, &root);
     Ok(())
 }
 
@@ -890,14 +890,14 @@ fn release(current: &Current, out: &Mutex<dyn Write + Send>, message: &Value) {
     }
 }
 
-fn reader(
-    input: impl BufRead + Send + 'static,
+fn reader<Input: BufRead>(
+    input: impl FnOnce() -> Input + Send + 'static,
     current: Current,
     out: Arc<Mutex<dyn Write + Send>>,
 ) -> Receiver<Result<Value>> {
     let (tx, rx) = channel();
     std::thread::spawn(move || {
-        for line in input.lines() {
+        for line in input().lines() {
             let parsed = line.map_err(anyhow::Error::from).and_then(|line| {
                 serde_json::from_str::<Value>(&line)
                     .map_err(|error| invalid(format!("not a JSON command: {error}")))
@@ -931,8 +931,8 @@ fn refine(state: Option<&mut State>, out: &Arc<Mutex<dyn Write + Send>>) {
     }
 }
 
-pub(super) fn session(
-    input: impl BufRead + Send + 'static,
+pub(super) fn session<Input: BufRead>(
+    input: impl FnOnce() -> Input + Send + 'static,
     out: &Arc<Mutex<dyn Write + Send>>,
     root: &Path,
 ) {

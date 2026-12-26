@@ -154,9 +154,13 @@ fn assert_colours(video: &Path, label: &str) {
 }
 
 fn stream_matrix(video: &Path) -> Option<u8> {
+    stream_format(video).matrix
+}
+
+fn stream_format(video: &Path) -> PictureFormat {
     let movie = super::demux::open(video).unwrap();
     let track = movie.tracks.iter().find(|track| track.is_video()).unwrap();
-    PictureFormat::coded(video, track).matrix
+    PictureFormat::coded(video, track)
 }
 
 fn step(tool: &str, input: &Path, output: &Path, extra: Value) {
@@ -227,6 +231,12 @@ fn untagged_videos_are_labelled_with_the_matrix_they_were_read_with() {
             );
             let label = format!("untagged {size:?} to {codec}");
             assert_eq!(stream_matrix(&output), Some(matrix), "{label}");
+            let small = size.0 <= 704 && size.1 <= 576;
+            assert_eq!(
+                stream_format(&output).primaries,
+                Some(if small { BT601 } else { BT709 }),
+                "{label}"
+            );
             assert_colours(&output, &label);
         }
     }

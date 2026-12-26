@@ -34,6 +34,7 @@ mod redact_check;
 pub mod render;
 mod secure;
 mod shared;
+mod sheet;
 mod stamp;
 
 pub use common::{PAGES_HELP, parse_pages};
@@ -1174,6 +1175,30 @@ pub fn tools() -> Vec<Tool> {
         ])
         .writes()
         .aliases(aliases![alias("powerpoint-to-pdf", "Convert slides to PDF")]),
+        Tool::new(
+            "spreadsheet-to-pdf",
+            Category::Pdf,
+            "Print a spreadsheet (.xlsx, .xlsm, .xlsb, .xls, .ods, .csv, .tsv) to PDF as ruled tables, turning wide sheets to landscape and splitting their columns over pages",
+            params![
+                file("input", "Spreadsheet or CSV file").pos(),
+                flag("header_row", "Treat the first row as a header: bold, shaded and repeated on every page").default("true"),
+                PAPER,
+                float("margin", "Margin on every side in points (72 per inch); when omitted, 42 at the top and bottom and 36 at the sides", 18.0, 144.0).optional(),
+                out("Output PDF file"),
+            ],
+            sheet::spreadsheet_to_pdf,
+        )
+        .examples(examples![
+            example("Print an Excel workbook", r##"{"input":"{xlsx}","output":"{out}/book.pdf"}"##).expect("pages: 1"),
+            example("Print a CSV on Letter paper without a header row", r##"{"input":"{csv}","header_row":false,"page_size":"letter","margin":54,"output":"{out}/data.pdf"}"##).expect("pages: 1"),
+        ])
+        .writes()
+        .aliases(aliases![
+            alias("xlsx-to-pdf", "Print an Excel workbook to PDF"),
+            alias("excel-to-pdf", "Print an Excel workbook to PDF"),
+            alias("ods-to-pdf", "Print an OpenDocument spreadsheet to PDF"),
+            alias("csv-to-pdf", "Print a CSV file to PDF as a table"),
+        ]),
         Tool::new(
             "pdf-search",
             Category::Pdf,

@@ -1208,6 +1208,7 @@ fn every_pdf_tool_takes_a_password() {
         "markdown-to-pdf",
         "docx-to-pdf",
         "pptx-to-pdf",
+        "spreadsheet-to-pdf",
         "html-to-pdf",
         "business-document",
     ];
@@ -2317,4 +2318,342 @@ fn images_to_pdf_reads_formats_without_magic_bytes() {
         json!({ "input": [s(&renamed)], "output": s(&out) }),
     ));
     assert!(message.contains("not a supported image"), "{message}");
+}
+
+fn write_zip(path: &Path, parts: &[(&str, String)]) {
+    use std::io::Write as _;
+    let mut zip = zip::ZipWriter::new(std::fs::File::create(path).unwrap());
+    let options =
+        zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+    for (name, body) in parts {
+        zip.start_file(*name, options).unwrap();
+        zip.write_all(body.as_bytes()).unwrap();
+    }
+    zip.finish().unwrap();
+}
+
+fn workbook(path: &Path, sheets: &[(&str, &[&[&str]])]) {
+    let main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+    let office = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    let package = "http://schemas.openxmlformats.org/package/2006/relationships";
+    let mut names = String::new();
+    let mut links = String::new();
+    let mut parts = Vec::new();
+    for (index, (name, rows)) in sheets.iter().enumerate() {
+        let id = index + 1;
+        names.push_str(&format!(
+            r#"<sheet name="{name}" sheetId="{id}" r:id="rId{id}"/>"#
+        ));
+        links.push_str(&format!(
+            r#"<Relationship Id="rId{id}" Type="{office}/worksheet" Target="worksheets/sheet{id}.xml"/>"#
+        ));
+        let rows: Vec<String> = rows
+            .iter()
+            .enumerate()
+            .map(|(row, cells)| {
+                let cells: String = cells
+                    .iter()
+                    .enumerate()
+                    .map(|(column, value)| {
+                        let place = format!("{}{}", char::from(b'A' + column as u8), row + 1);
+                        if value.parse::<f64>().is_ok() {
+                            format!(r#"<c r="{place}"><v>{value}</v></c>"#)
+                        } else {
+                            format!(r#"<c r="{place}" t="inlineStr"><is><t>{value}</t></is></c>"#)
+                        }
+                    })
+                    .collect();
+                format!(r#"<row r="{}">{cells}</row>"#, row + 1)
+            })
+            .collect();
+        parts.push((
+            format!("xl/worksheets/sheet{id}.xml"),
+            format!(
+                r#"<worksheet xmlns="{main}"><sheetData>{}</sheetData></worksheet>"#,
+                rows.concat()
+            ),
+        ));
+    }
+    let mut files = vec![
+        (
+            "_rels/.rels",
+            format!(
+                r#"<Relationships xmlns="{package}"><Relationship Id="rId1" Type="{office}/officeDocument" Target="xl/workbook.xml"/></Relationships>"#
+            ),
+        ),
+        (
+            "xl/workbook.xml",
+            format!(
+                r#"<workbook xmlns="{main}" xmlns:r="{office}"><sheets>{names}</sheets></workbook>"#
+            ),
+        ),
+        (
+            "xl/_rels/workbook.xml.rels",
+            format!(r#"<Relationships xmlns="{package}">{links}</Relationships>"#),
+        ),
+    ];
+    files.extend(
+        parts
+            .iter()
+            .map(|(name, body)| (name.as_str(), body.clone())),
+    );
+    write_zip(path, &files);
+}
+
+fn print_sheet(input: &Path, extra: Value) -> (PathBuf, Output) {
+    let out = input.with_extension("pdf");
+    let mut args = json!({ "input": s(input), "output": s(&out) });
+    args.as_object_mut()
+        .unwrap()
+        .extend(extra.as_object().cloned().unwrap());
+    let output = run("spreadsheet-to-pdf", args);
+    assert_eq!(output.files, [out.as_path()]);
+    assert_eq!(output.data["pages"], page_count(&out));
+    (out, output)
+}
+
+fn sheet_pages(path: &Path) -> Vec<String> {
+    (1..=page_count(path))
+        .map(|page| {
+            run(
+                "pdf-to-text",
+                json!({ "input": s(path), "pages": page.to_string() }),
+            )
+            .text
+            .replace("\n\n", "\n")
+        })
+        .collect()
+}
+
+fn found_at(path: &Path, page: usize, text: &str) -> [f64; 4] {
+    let pdf = super::render::open_pdf(path, None).unwrap();
+    let matcher = super::locate::matcher(&super::locate::Query {
+        text,
+        regex: false,
+        case_sensitive: true,
+        whole_word: false,
+    })
+    .unwrap();
+    let hits = super::locate::page_text(&pdf.pages()[page], false).find(&matcher);
+    assert_eq!(hits.len(), 1, "{text} on page {page}");
+    super::locate::bounds(&hits[0].quads)
+}
+
+#[test]
+fn prints_a_csv_as_a_table() {
+    let dir = tempfile::tempdir().unwrap();
+    let csv = dir.path().join("Prix d\u{e9}t\u{e9}.csv");
+    std::fs::write(
+        &csv,
+        "item,price\napple,\"$1,234.50\"\n\"Zo\u{eb}, \"\"Z\"\"\",12%\n,,\n",
+    )
+    .unwrap();
+    let (out, _) = print_sheet(&csv, json!({}));
+    assert_eq!(
+        sheet_pages(&out),
+        ["item price\napple $1,234.50\nZo\u{eb}, \"Z\" 12%"]
+    );
+    assert_eq!(media_box(&out, 0), [0.0, 0.0, 595.28, 841.89]);
+    let info = run("pdf-info", json!({ "input": s(&out) }));
+    assert_eq!(info.data["metadata"]["title"], "Prix d\u{e9}t\u{e9}");
+    let header = found_at(&out, 0, "item");
+    let word = found_at(&out, 0, "apple");
+    let long = found_at(&out, 0, "$1,234.50");
+    let short = found_at(&out, 0, "12%");
+    assert!((header[0] - 40.0).abs() < 1.5, "{header:?}");
+    assert!((word[0] - 40.0).abs() < 1.5, "{word:?}");
+    assert!(header[3] <= 841.89 - 42.0, "{header:?}");
+    assert!(header[1] > word[1], "{header:?} {word:?}");
+    assert!((long[2] - short[2]).abs() < 1.5, "{long:?} {short:?}");
+    assert!(short[0] > long[0] + 20.0, "{long:?} {short:?}");
+    let (out, _) = print_sheet(&csv, json!({ "page_size": "letter", "margin": 100 }));
+    assert_eq!(media_box(&out, 0), [0.0, 0.0, 612.0, 792.0]);
+    let header = found_at(&out, 0, "item");
+    assert!((header[0] - 104.0).abs() < 1.5, "{header:?}");
+    assert!(
+        header[3] <= 692.0 && header[3] > 680.0,
+        "{header:?} is not below the margin"
+    );
+}
+
+#[test]
+fn wide_sheets_turn_and_split_into_column_groups() {
+    let dir = tempfile::tempdir().unwrap();
+    let csv = dir.path().join("wide.csv");
+    let table = |columns: usize| {
+        (0..3)
+            .map(|row| {
+                (0..columns)
+                    .map(|column| match row {
+                        0 => format!("Heading for column {column:02}"),
+                        _ => format!("r{row}c{column:02}"),
+                    })
+                    .collect::<Vec<_>>()
+                    .join(",")
+                    + "\n"
+            })
+            .collect::<String>()
+    };
+    std::fs::write(&csv, table(8)).unwrap();
+    let (out, _) = print_sheet(&csv, json!({}));
+    assert_eq!(page_count(&out), 1);
+    assert_eq!(media_box(&out, 0), [0.0, 0.0, 841.89, 595.28]);
+    std::fs::write(&csv, table(30)).unwrap();
+    let (out, _) = print_sheet(&csv, json!({}));
+    let pages = sheet_pages(&out);
+    assert!(pages.len() > 2, "{}", pages.len());
+    let mut next = 0;
+    for (index, page) in pages.iter().enumerate() {
+        assert_eq!(media_box(&out, index), [0.0, 0.0, 841.89, 595.28]);
+        let columns: Vec<usize> = (0..30)
+            .filter(|column| {
+                let first = page.contains(&format!("r1c{column:02}"));
+                let second = page.contains(&format!("r2c{column:02}"));
+                assert_eq!(first, second, "{column} in {page}");
+                first
+            })
+            .collect();
+        assert_eq!(
+            columns,
+            (next..next + columns.len()).collect::<Vec<_>>(),
+            "{page}"
+        );
+        assert_ne!(columns.len(), 0);
+        next += columns.len();
+        let first = found_at(&out, index, &format!("r1c{:02}", columns[0]));
+        let last = found_at(&out, index, &format!("r1c{:02}", next - 1));
+        assert!((first[0] - 40.0).abs() < 1.5, "{first:?}");
+        assert!(last[2] <= 841.89 - 36.0, "{last:?}");
+    }
+    assert_eq!(next, 30);
+}
+
+#[test]
+fn prints_every_sheet_with_cells_in_order() {
+    let dir = tempfile::tempdir().unwrap();
+    let book = dir.path().join("book.xlsx");
+    workbook(
+        &book,
+        &[
+            ("Stock", &[&["item", "count"], &["apple", "3.5"]]),
+            ("Blank", &[]),
+            ("Notes", &[&["note"], &["ripe"]]),
+        ],
+    );
+    let (out, _) = print_sheet(&book, json!({}));
+    assert_eq!(
+        sheet_pages(&out),
+        [
+            "Stock\nitem count\napple 3.5".to_owned(),
+            "Notes\nnote\nripe".to_owned()
+        ]
+    );
+    workbook(&book, &[("Blank", &[]), ("Only", &[&["note"], &["ripe"]])]);
+    let (out, _) = print_sheet(&book, json!({}));
+    assert_eq!(sheet_pages(&out), ["note\nripe"]);
+    let wide = ["a much longer heading than usual"; 5];
+    workbook(&book, &[("Narrow", &[&["a"]]), ("Wide", &[&wide])]);
+    let (out, _) = print_sheet(&book, json!({}));
+    assert_eq!(media_box(&out, 0), [0.0, 0.0, 595.28, 841.89]);
+    assert_eq!(media_box(&out, 1), [0.0, 0.0, 841.89, 595.28]);
+}
+
+#[test]
+fn prints_an_opendocument_sheet() {
+    let dir = tempfile::tempdir().unwrap();
+    let ods = dir.path().join("book.ods");
+    write_zip(
+        &ods,
+        &[
+            (
+                "mimetype",
+                "application/vnd.oasis.opendocument.spreadsheet".to_owned(),
+            ),
+            (
+                "META-INF/manifest.xml",
+                r#"<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0"/>"#.to_owned(),
+            ),
+            (
+                "content.xml",
+                r#"<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"><office:body><office:spreadsheet><table:table table:name="Fruit"><table:table-row><table:table-cell office:value-type="string"><text:p>pear</text:p></table:table-cell><table:table-cell office:value-type="float" office:value="7"><text:p>7</text:p></table:table-cell></table:table-row></table:table></office:spreadsheet></office:body></office:document-content>"#.to_owned(),
+            ),
+        ],
+    );
+    let (out, _) = print_sheet(&ods, json!({}));
+    assert_eq!(sheet_pages(&out), ["pear 7"]);
+}
+
+#[test]
+fn repeats_the_header_row_only_when_asked() {
+    let dir = tempfile::tempdir().unwrap();
+    let csv = dir.path().join("long.csv");
+    let body: Vec<String> = (1..=150)
+        .map(|row| format!("row {row:03},{row}\n"))
+        .collect();
+    std::fs::write(&csv, format!("name,total\n{}", body.concat())).unwrap();
+    for (header_row, headed) in [(true, 5), (false, 1)] {
+        let (out, _) = print_sheet(&csv, json!({ "header_row": header_row }));
+        let pages = sheet_pages(&out);
+        assert_eq!(pages.len(), 5);
+        assert_eq!(
+            pages
+                .iter()
+                .filter(|page| page.starts_with("name total\n"))
+                .count(),
+            headed
+        );
+        let rows: Vec<&str> = pages
+            .iter()
+            .flat_map(|page| page.lines())
+            .filter(|line| line.starts_with("row "))
+            .collect();
+        let expected: Vec<String> = (1..=150).map(|row| format!("row {row:03} {row}")).collect();
+        assert_eq!(rows, expected);
+    }
+    std::fs::write(&csv, "name,total\n").unwrap();
+    let (out, _) = print_sheet(&csv, json!({}));
+    assert_eq!(sheet_pages(&out), ["name total"]);
+}
+
+#[test]
+fn wraps_long_cells_and_cuts_those_taller_than_a_page() {
+    let dir = tempfile::tempdir().unwrap();
+    let csv = dir.path().join("tall.csv");
+    let words = "many words that wrap inside the column ".repeat(6);
+    std::fs::write(&csv, format!("head,note\nfirst,{words}\nsecond,short\n")).unwrap();
+    let (out, _) = print_sheet(&csv, json!({}));
+    let text = text_of(&out);
+    assert_eq!(text.matches("wrap").count(), 6, "{text}");
+    assert!(!text.contains('\u{2026}'));
+    assert!(found_at(&out, 0, "first")[1] > found_at(&out, 0, "second")[3] + 40.0);
+    let huge = "word ".repeat(8000);
+    std::fs::write(&csv, format!("{huge},note\n{huge},body\nlast,row\n")).unwrap();
+    let (out, _) = print_sheet(&csv, json!({ "page_size": "a5", "margin": 144 }));
+    let pages = sheet_pages(&out);
+    assert_eq!(pages.len(), 2, "{pages:?}");
+    assert_eq!(pages[0].matches('\u{2026}').count(), 2, "{}", pages[0]);
+    assert!(pages[1].contains("last row"), "{}", pages[1]);
+    for index in 0..2 {
+        let bottom = found_at(&out, index, if index == 0 { "body" } else { "last" });
+        assert!(bottom[1] >= 144.0, "{bottom:?}");
+    }
+}
+
+#[test]
+fn refuses_spreadsheets_without_cells() {
+    let dir = tempfile::tempdir().unwrap();
+    let csv = dir.path().join("empty.csv");
+    let book = dir.path().join("empty.xlsx");
+    std::fs::write(&csv, ",,\n,,\n").unwrap();
+    workbook(&book, &[("One", &[]), ("Two", &[&["", ""]])]);
+    for input in [&csv, &book] {
+        assert_eq!(
+            invalid_message(try_run("spreadsheet-to-pdf", json!({ "input": s(input) }))),
+            "The spreadsheet has no cells to print."
+        );
+        assert!(!input.with_extension("pdf").exists());
+    }
+    std::fs::write(&book, "not a workbook").unwrap();
+    let message = unsupported_message(try_run("spreadsheet-to-pdf", json!({ "input": s(&book) })));
+    assert!(message.contains("could not be read as a spreadsheet"));
 }

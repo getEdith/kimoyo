@@ -17,6 +17,7 @@ mod collage;
 mod common;
 mod compose;
 mod convert;
+mod density;
 mod edit;
 mod filters;
 mod formats;
@@ -54,8 +55,8 @@ mod tests;
 mod vision_tests;
 
 pub use common::{
-    Encoding, Format, READABLE, decoder_for, encode, identify, load, load_in, parallel,
-    parse_color, save_png,
+    Encoding, Format, READABLE, decoder_for, detect, encode, identify, load, load_in, parallel,
+    parse_color, premultiply, requested_format, save_png, unpremultiply,
 };
 
 pub const INPUT: Param = file("input", "Image file").pos();

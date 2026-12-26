@@ -64,8 +64,8 @@ pub struct Setup {
 }
 
 #[derive(Clone)]
-struct Word {
-    text: String,
+pub struct Word {
+    pub text: String,
     face: Face3,
     italic: bool,
     strike: bool,
@@ -75,22 +75,24 @@ struct Word {
     width: f64,
 }
 
-struct Line {
-    words: Vec<(Word, f64)>,
-    width: f64,
+pub struct Line {
+    pub words: Vec<(Word, f64)>,
+    pub width: f64,
     size: f32,
 }
 
 struct Page {
+    width: f64,
+    height: f64,
     canvas: Canvas,
     links: Vec<([f64; 4], String)>,
 }
 
 pub struct Flow {
     doc: Document,
-    fonts: Fonts,
+    pub fonts: Fonts,
     pages: Vec<Page>,
-    setup: Setup,
+    pub setup: Setup,
     y: f64,
     fresh: bool,
     headings: Vec<(u8, String, usize, f64)>,
@@ -100,7 +102,7 @@ impl Flow {
     pub fn new(setup: Setup) -> Result<Self> {
         let mut doc = Document::with_version("1.7");
         let fonts = Fonts::new(&mut doc)?;
-        let mut flow = Self {
+        Ok(Self {
             doc,
             fonts,
             pages: Vec::new(),
@@ -108,13 +110,13 @@ impl Flow {
             fresh: true,
             headings: Vec::new(),
             setup,
-        };
-        flow.new_page();
-        Ok(flow)
+        })
     }
 
-    fn new_page(&mut self) {
+    pub fn new_page(&mut self) {
         self.pages.push(Page {
+            width: self.setup.width,
+            height: self.setup.height,
             canvas: Canvas::default(),
             links: Vec::new(),
         });
@@ -146,7 +148,7 @@ impl Flow {
         self.setup.width - 2.0 * self.setup.margin
     }
 
-    fn canvas(&mut self) -> &mut Canvas {
+    pub fn canvas(&mut self) -> &mut Canvas {
         if self.pages.is_empty() {
             self.new_page();
         }
@@ -220,7 +222,7 @@ impl Flow {
         }
     }
 
-    fn wrap(&self, spans: &[Span], size: f32, color: Rgb, max: f64) -> Vec<Line> {
+    pub fn wrap(&self, spans: &[Span], size: f32, color: Rgb, max: f64) -> Vec<Line> {
         let mut lines = Vec::new();
         let mut current = Line {
             words: Vec::new(),
@@ -310,7 +312,7 @@ impl Flow {
         chunks
     }
 
-    fn draw_word(&mut self, word: &Word, x: f64, baseline: f64) {
+    pub fn draw_word(&mut self, word: &Word, x: f64, baseline: f64) {
         let face = word.face;
         let run = TextRun::new(key(face), word.size, word.color, x, baseline).italic(word.italic);
         let font = self.fonts.get_mut(face);
@@ -708,7 +710,7 @@ impl Flow {
                     key(face),
                     size,
                     MUTED,
-                    (self.setup.width - w) / 2.0,
+                    (page.width - w) / 2.0,
                     self.setup.margin * 0.5,
                 );
                 page.canvas.text(&run, self.fonts.get_mut(face), &label);
@@ -730,7 +732,7 @@ impl Flow {
             let mut dict = dictionary! {
                 "Type" => "Page",
                 "Parent" => pages_id,
-                "MediaBox" => vec![0.into(), 0.into(), real(self.setup.width), real(self.setup.height)],
+                "MediaBox" => vec![0.into(), 0.into(), real(page.width), real(page.height)],
                 "Contents" => content,
             };
             if !annots.is_empty() {
@@ -847,6 +849,7 @@ impl Flow {
 
 pub fn typeset(blocks: &[Block], setup: Setup) -> Result<(Document, usize)> {
     let mut flow = Flow::new(setup)?;
+    flow.new_page();
     for block in blocks {
         flow.block(block);
     }

@@ -2,65 +2,101 @@ use std::fs;
 use std::path::Path;
 
 use anyhow::Result;
+use hayro::hayro_syntax::Pdf;
 use image::codecs::png::PngEncoder;
 use image::{DynamicImage, RgbaImage};
+
+use super::image::{premultiply, unpremultiply};
 
 pub const SIDE: u32 = 768;
 const BYTES: usize = 200 * 1024;
 
-fn extension(path: &Path) -> String {
+pub fn extension(path: &Path) -> String {
     path.extension()
         .map(|ext| ext.to_string_lossy().to_ascii_lowercase())
         .unwrap_or_default()
 }
 
-fn fit(width: f64, height: f64, side: u32) -> f64 {
-    (f64::from(side) / width.max(height).max(1.0)).min(1.0)
+#[derive(Debug, Clone, Copy)]
+pub struct Fit {
+    pub width: u32,
+    pub height: u32,
+    pub upscale: bool,
 }
 
-fn svg(path: &Path, side: u32) -> Result<DynamicImage> {
+impl Fit {
+    fn scale(self, width: f64, height: f64) -> f64 {
+        let scale =
+            (f64::from(self.width) / width.max(1.0)).min(f64::from(self.height) / height.max(1.0));
+        if self.upscale { scale } else { scale.min(1.0) }
+    }
+
+    pub fn size(self, width: f64, height: f64) -> (u32, u32) {
+        let scale = self.scale(width, height);
+        (
+            (width * scale).round().max(1.0) as u32,
+            (height * scale).round().max(1.0) as u32,
+        )
+    }
+}
+
+pub fn svg(path: &Path, fit: Fit) -> Result<DynamicImage> {
     let text = fs::read_to_string(path)?;
     let tree = super::design::render::tree(&text, super::design::render::font_db(&text, None))?;
     let size = tree.size();
-    let (width, height) = (f64::from(size.width()), f64::from(size.height()));
-    let scale = f64::from(side) / width.max(height).max(1.0);
-    let image: RgbaImage = super::design::render::render_tree(
-        &tree,
-        (width * scale).round().max(1.0) as u32,
-        (height * scale).round().max(1.0) as u32,
-        None,
-    )?;
+    let (width, height) = fit.size(f64::from(size.width()), f64::from(size.height()));
+    let image: RgbaImage = super::design::render::render_tree(&tree, width, height, None)?;
     Ok(DynamicImage::ImageRgba8(image))
 }
 
-fn pdf(path: &Path, side: u32) -> Result<DynamicImage> {
-    let document = super::pdf::render::open_pdf(path, None)?;
+pub fn pdf(document: &Pdf, number: usize, fit: Fit) -> Result<DynamicImage> {
     let pages = document.pages();
-    let page = pages
-        .first()
-        .ok_or_else(|| anyhow::anyhow!("the PDF has no pages"))?;
+    let page = pages.get(number.saturating_sub(1)).ok_or_else(|| {
+        crate::spec::invalid(format!(
+            "page {number} is out of range; the document has {} pages",
+            pages.len()
+        ))
+    })?;
     let (width, height) = page.render_dimensions();
-    let scale = f64::from(side) / f64::from(width.max(height)).max(1.0);
+    let scale = fit.scale(f64::from(width), f64::from(height));
     let renderer = super::pdf::render::Renderer::new();
     Ok(DynamicImage::ImageRgba8(renderer.page(page, scale)?))
 }
 
+pub fn raster(image: &DynamicImage, fit: Fit) -> DynamicImage {
+    let (width, height) = fit.size(f64::from(image.width()), f64::from(image.height()));
+    let same = (width, height) == (image.width(), image.height());
+    let filter = image::imageops::FilterType::Triangle;
+    if !image.color().has_alpha() {
+        let rgb = DynamicImage::ImageRgb8(image.to_rgb8());
+        return if same {
+            rgb
+        } else {
+            rgb.resize_exact(width, height, filter)
+        };
+    }
+    let rgba = image.to_rgba8();
+    if same {
+        return DynamicImage::ImageRgba8(rgba);
+    }
+    let mut scaled = DynamicImage::ImageRgba8(premultiply(&rgba))
+        .resize_exact(width, height, filter)
+        .into_rgba8();
+    unpremultiply(&mut scaled);
+    DynamicImage::ImageRgba8(scaled)
+}
+
 pub fn decode(path: &Path, side: u32) -> Result<DynamicImage> {
-    let image = match extension(path).as_str() {
-        "svg" => svg(path, side)?,
-        "pdf" => pdf(path, side)?,
-        _ => super::image::load(path)?,
+    let fit = |upscale| Fit {
+        width: side,
+        height: side,
+        upscale,
     };
-    let scale = fit(f64::from(image.width()), f64::from(image.height()), side);
-    Ok(if scale < 1.0 {
-        image.resize(
-            (f64::from(image.width()) * scale).round().max(1.0) as u32,
-            (f64::from(image.height()) * scale).round().max(1.0) as u32,
-            image::imageops::FilterType::Triangle,
-        )
-    } else {
-        image
-    })
+    match extension(path).as_str() {
+        "svg" => svg(path, fit(true)),
+        "pdf" => pdf(&super::pdf::render::open_pdf(path, None)?, 1, fit(true)),
+        _ => Ok(raster(&super::image::load(path)?, fit(false))),
+    }
 }
 
 pub fn previewable(path: &Path) -> bool {

@@ -454,8 +454,8 @@ fn parse_default(param: &Param, raw: &str) -> Result<Value> {
         Kind::Int { .. } => Value::from(raw.parse::<i64>()?),
         Kind::Float { .. } => Value::from(raw.parse::<f64>()?),
         Kind::Bool => Value::Bool(raw == "true"),
-        Kind::Files { .. } | Kind::List { .. } => Value::Array(Vec::new()),
-        Kind::Json => serde_json::from_str(raw)?,
+        Kind::Files { .. } => Value::Array(Vec::new()),
+        Kind::List { .. } | Kind::Json => serde_json::from_str(raw)?,
         _ => Value::String(raw.to_owned()),
     })
 }
@@ -524,7 +524,7 @@ fn too_large(name: &str, path: &str, size: u64, tool: Option<&str>) -> anyhow::E
     ))
 }
 
-fn check_file(name: &str, path: &str, whole: bool, tool: Option<&str>) -> Result<u64> {
+pub fn check_file(name: &str, path: &str, whole: bool, tool: Option<&str>) -> Result<u64> {
     let metadata = fs::metadata(path).map_err(|error| {
         invalid(format!(
             "`{name}`: cannot read {path}{}: {error}",
@@ -699,7 +699,7 @@ pub fn confine(enabled: bool) {
     CONFINED.store(enabled, std::sync::atomic::Ordering::Relaxed);
 }
 
-fn lexical(path: &Path) -> PathBuf {
+pub fn lexical(path: &Path) -> PathBuf {
     let mut clean = PathBuf::new();
     for part in path.components() {
         match part {

@@ -1369,6 +1369,22 @@
       ]
     },
     {
+      "name": "spreadsheet-to-pdf",
+      "category": "pdf",
+      "summary": "Print a spreadsheet (.xlsx, .xlsm, .xlsb, .xls, .ods, .csv, .tsv) to PDF as ruled tables, turning wide sheets to landscape and splitting their columns over pages",
+      "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
+      "macosOnly": false,
+      "aliases": [
+        "xlsx-to-pdf",
+        "excel-to-pdf",
+        "ods-to-pdf",
+        "csv-to-pdf"
+      ]
+    },
+    {
       "name": "text-to-pdf",
       "category": "pdf",
       "summary": "Typeset plain text as a PDF with wrapping and pagination",
@@ -5262,6 +5278,20 @@
       ]
     },
     {
+      "name": "file-thumbnail",
+      "category": "files",
+      "summary": "Make a thumbnail that fits a box from any image, SVG, PDF, video, audio, Word (.docx) or PowerPoint (.pptx) file: a picture's first frame, a document page, a video's poster frame or an audio waveform",
+      "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
+      "macosOnly": false,
+      "aliases": [
+        "thumbnail-generator",
+        "quick-look"
+      ]
+    },
+    {
       "name": "file-type-detector",
       "category": "files",
       "summary": "Detect file types from magic bytes rather than the extension, and flag mismatched extensions",
@@ -5273,6 +5303,20 @@
       "aliases": [
         "mime-type-detector",
         "file-signature-checker"
+      ]
+    },
+    {
+      "name": "folder-compare",
+      "category": "files",
+      "summary": "Compare two folders byte by byte and list what is only in one, changed or identical",
+      "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
+      "macosOnly": false,
+      "aliases": [
+        "folder-diff",
+        "compare-folders"
       ]
     },
     {

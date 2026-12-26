@@ -779,10 +779,11 @@ Over MCP (`run_tool`):
 | `input` | 1 to 1000 paths to existing files | yes |  | Images to convert |
 | `format` | one of: png, jpeg, webp, heic, avif, gif, bmp, tiff, ico, icns, qoi, tga, pnm, hdr, farbfeld, jp2, psd | yes |  | Target format |
 | `quality` | integer, 1 to 100 | no |  | Quality for JPEG and JPEG 2000 (default 90), HEIC and AVIF (default 80) |
-| `background` | text, 1 to 32 characters | no | `white` | Color behind transparent areas when the target has no alpha (JPEG) |
+| `background` | text, 1 to 32 characters | no |  | Color behind transparent areas in JPEG outputs (default white); BMP outputs keep their transparency unless you choose a color |
 | `max_width` | integer, 1 to 20000 | no |  | Shrink wider images to this width, keeping the aspect ratio |
 | `max_height` | integer, 1 to 20000 | no |  | Shrink taller images to this height, keeping the aspect ratio |
 | `keep_metadata` | boolean | no | `false` | Copy EXIF (orientation reset because the pixels are already upright) and XMP into JPEG, PNG, WebP, HEIC, AVIF and TIFF outputs; JPEG 2000 and PSD outputs keep what ImageIO can store |
+| `dpi` | integer, 1 to 10000 | no |  | Print resolution to store in PNG, JPEG and TIFF outputs, in dots per inch; the pixels stay the same |
 | `still` | boolean | no | `false` | Write only the first frame of an animation |
 | `every_size` | boolean | no | `false` | Write every ICNS size from 16 to 1024 pixels, enlarging a source that is smaller |
 | `output` | output path | no |  | Output file, or a folder when several inputs are given |
@@ -897,6 +898,7 @@ Over MCP (`run_tool`):
 | `max_size` | integer, 16 to 20000 | no |  | Fit the result within this many pixels on its longest side; the source is scaled down first, so previews render fast |
 | `format` | one of: jpeg, png, webp, heic, avif, tiff, bmp, gif, qoi, pnm, farbfeld | no |  | Output format (default: from the output extension, else the source format, else PNG) |
 | `quality` | integer, 1 to 100 | no | `92` | Quality for JPEG, WebP, HEIC and AVIF output |
+| `keep_metadata` | boolean | no | `false` | Copy EXIF (orientation reset because the pixels are already upright) and XMP into JPEG, PNG, WebP, HEIC, AVIF and TIFF outputs; JPEG 2000 and PSD outputs keep what ImageIO can store |
 | `output` | output path | no |  | Output image |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -1311,7 +1313,7 @@ Over MCP (`run_tool`):
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `input` | path to an existing file | yes |  | Image file |
-| `sizes` | list of 1 to 7 strings | no | `` | Icon sizes in pixels, from 16, 24, 32, 48, 64, 128, 256 (default 16, 32, 48, 64, 128, 256) |
+| `sizes` | list of 1 to 7 strings | no | `[]` | Icon sizes in pixels, from 16, 24, 32, 48, 64, 128, 256 (default 16, 32, 48, 64, 128, 256) |
 | `output` | output path | no |  | Output .ico file |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -1542,6 +1544,8 @@ Over MCP (`run_tool`):
 | `bold` | boolean | no | `true` | Use the bold face for text |
 | `angle` | number, -180 to 180 | no |  | Rotation in degrees (counter-clockwise); tiled text defaults to 30 |
 | `margin` | integer, 0 to 5000 | no |  | Distance from the edges in pixels (default: 3% of the shorter side) |
+| `text_width` | number, 0.5 to 100 | no |  | Make the text this wide, in percent of the image width, instead of sizing it with `scale`; it is drawn without the soft shadow |
+| `tile_gap` | number, 0 to 500 | no |  | Space between tiles in percent of the mark's width, with rows at least three mark heights apart and every other row shifted by half a step; places marks to a fraction of a pixel |
 | `quality` | integer, 1 to 100 | no |  | Quality for JPEG and JPEG 2000 (default 92), HEIC and AVIF (default 80) outputs |
 | `keep_metadata` | boolean | no | `false` | Copy EXIF (orientation reset because the pixels are already upright) and XMP into JPEG, PNG, WebP, HEIC, AVIF and TIFF outputs; JPEG 2000 and PSD outputs keep what ImageIO can store |
 | `output` | output path | no |  | Output file, or a folder when several inputs are given |
@@ -1589,6 +1593,10 @@ Over MCP (`run_tool`):
 | `outline` | text, 1 to 32 characters | no | `black` | Outline color |
 | `keep_case` | boolean | no | `false` | Keep the text's case instead of using capitals |
 | `font` | text, 1 to 1000 characters | no |  | Typeface: sans, bold or mono for the bundled Geist faces, an installed font family, full name or PostScript name, or a path to a .ttf, .otf or .ttc file (default: the bundled bold face) |
+| `margin` | integer, 0 to 5000 | no |  | Space around the captions in pixels (default: 3% of the width at the sides and 2.5% of the height at the top and bottom) |
+| `max_size` | integer, 6 to 5000 | no |  | Largest font size to try when fitting, in pixels (default: a seventh of the height) |
+| `max_lines` | integer, 1 to 20 | no |  | Shrink the text until it fits on this many lines |
+| `stroke` | number, 0 to 20 | no |  | Outline thickness in percent of the font size (default: about 7) |
 | `quality` | integer, 1 to 100 | no |  | Quality for JPEG and JPEG 2000 (default 92), HEIC and AVIF (default 80) outputs |
 | `keep_metadata` | boolean | no | `false` | Copy EXIF (orientation reset because the pixels are already upright) and XMP into JPEG, PNG, WebP, HEIC, AVIF and TIFF outputs; JPEG 2000 and PSD outputs keep what ImageIO can store |
 | `output` | output path | no |  | Output image |

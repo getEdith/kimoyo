@@ -273,7 +273,8 @@ pub fn decoder_for<'a, R: BufRead + Seek + 'a>(
         Format::System => formats::system(reader),
         Format::Psd => formats::psd(reader),
         Format::Jpeg2000 => formats::jpeg2000(reader),
-        Format::Exr => formats::exr(reader),
+        Format::Exr => formats::linear(reader, ImageFormat::OpenExr),
+        Format::Hdr => formats::linear(reader, ImageFormat::Hdr),
         Format::Icns => formats::icns(reader),
         Format::Jxl => Ok(Box::new(jxl_oxide::integration::JxlDecoder::new(reader)?)),
         Format::Ico => formats::ico(reader),
@@ -441,9 +442,25 @@ fn load_with(
     ensure_complete(path, format)?;
     crate::tools::guard_decoder(&mut decoder, &path.display().to_string())?;
     let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
-    let mut image = read(decoder).map_err(|error| undecodable(path, &error))?;
+    let printed = if format == Format::Jpeg {
+        printed_jpeg(path, decoder.icc_profile().ok().flatten().as_deref())?
+    } else {
+        None
+    };
+    let mut image = match printed {
+        Some(image) => image,
+        None => read(decoder).map_err(|error| undecodable(path, &error))?,
+    };
     image.apply_orientation(orientation);
     Ok(image)
+}
+
+fn printed_jpeg(path: &Path, icc: Option<&[u8]>) -> Result<Option<DynamicImage>> {
+    let Some(inks) = icc.and_then(profile::Inks::new) else {
+        return Ok(None);
+    };
+    let bytes = fs::read(path).with_context(|| format!("failed to read {}", path.display()))?;
+    Ok(inks.jpeg(&bytes).map(DynamicImage::ImageRgb8))
 }
 
 pub fn load_rgba(path: &Path) -> Result<RgbaImage> {
@@ -745,7 +762,7 @@ pub fn encode(image: &DynamicImage, format: Format, options: Encoding) -> Result
         }
         Format::Tiff => {
             bytes = if options.lzw {
-                carry::tiff(image, &carry::Carried::default())?
+                carry::tiff(image, &carry::Carried::default(), None)?
             } else {
                 write_tiff(&compact(image, false, true), None)?
             };
@@ -773,11 +790,14 @@ pub fn encode(image: &DynamicImage, format: Format, options: Encoding) -> Result
                 .with_context(failed)?;
         }
         Format::Hdr => {
-            let linear = if opaque(image) {
+            let mut linear = if opaque(image) {
                 image.to_rgb32f()
             } else {
                 DynamicImage::ImageRgb8(flatten_rgb(image, options.background)?).to_rgb32f()
             };
+            for value in linear.iter_mut() {
+                *value = formats::to_linear(*value);
+            }
             DynamicImage::ImageRgb32F(linear)
                 .write_with_encoder(HdrEncoder::new(&mut bytes))
                 .with_context(failed)?;

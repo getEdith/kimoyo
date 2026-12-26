@@ -376,6 +376,10 @@ fn image_metadata(args: &Args) -> Result<Output> {
                     .any(|pixel| pixel.0[3] < NEARLY_OPAQUE);
             drop(object.insert("transparent".to_owned(), json!(transparent)));
         }
+        if let Some(dpi) = super::density::read(&bytes, format) {
+            drop(object.insert("dpi".to_owned(), json!(dpi)));
+            lines.push(format!("{dpi} DPI"));
+        }
         if format == Format::Gif {
             let frames = frame_count(&bytes)?;
             drop(object.insert("frames".to_owned(), json!(frames)));
@@ -653,6 +657,7 @@ fn remove_location(args: &Args, inputs: &[PathBuf], formats: &[Format]) -> Resul
     let cleaned = parallel(&jobs, |(input, target, format)| {
         let bytes =
             fs::read(input).with_context(|| format!("failed to read {}", input.display()))?;
+        super::common::ensure_complete(input, *format)?;
         let (clean, changed) = super::gps::strip_location(&bytes, *format)?;
         if changed {
             drop(load_check(&clean, *format, input)?);
@@ -711,6 +716,7 @@ fn remove_metadata(args: &Args) -> Result<Output> {
     let cleaned = parallel(&jobs, |(input, target, format)| {
         let bytes =
             fs::read(input).with_context(|| format!("failed to read {}", input.display()))?;
+        super::common::ensure_complete(input, *format)?;
         let found = blocks(&bytes, *format);
         let (clean, exact) = strip(&bytes, *format, keep_icc, keep_orientation)?;
         if exact {

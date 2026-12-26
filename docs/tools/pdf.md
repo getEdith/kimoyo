@@ -1,6 +1,6 @@
 # PDF
 
-63 tools.
+64 tools.
 
 - [`docx-to-pdf`](#docx-to-pdf): Convert a Word .docx to PDF, keeping headings, paragraphs, lists, tables, bold and italic
 - [`html-to-pdf`](#html-to-pdf): Typeset an HTML page as a PDF: headings, paragraphs, lists, tables, code and links (no CSS or scripts)
@@ -64,6 +64,7 @@
 - [`pdf-watermark`](#pdf-watermark): Stamp a text or image watermark on pages, tiled or at one of nine spots
 - [`pdf-word-count`](#pdf-word-count): Count words and characters in a PDF, per page and in total
 - [`pptx-to-pdf`](#pptx-to-pdf): Convert a PowerPoint .pptx to PDF, one page per slide with its text and tables
+- [`spreadsheet-to-pdf`](#spreadsheet-to-pdf): Print a spreadsheet (.xlsx, .xlsm, .xlsb, .xls, .ods, .csv, .tsv) to PDF as ruled tables, turning wide sheets to landscape and splitting their columns over pages
 - [`text-to-pdf`](#text-to-pdf): Typeset plain text as a PDF with wrapping and pagination
 
 ## docx-to-pdf
@@ -2763,6 +2764,47 @@ Over MCP (`run_tool`):
 Writes files.
 
 Aliases: `powerpoint-to-pdf`.
+
+## spreadsheet-to-pdf
+
+Print a spreadsheet (.xlsx, .xlsm, .xlsb, .xls, .ods, .csv, .tsv) to PDF as ruled tables, turning wide sheets to landscape and splitting their columns over pages
+
+Print an Excel workbook:
+
+```bash
+kimoyo spreadsheet-to-pdf book.xlsx -o out/book.pdf
+```
+
+Print a CSV on Letter paper without a header row:
+
+```bash
+kimoyo spreadsheet-to-pdf data.csv --header-row=false --page-size letter --margin 54 -o out/data.pdf
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "spreadsheet-to-pdf",
+  "arguments": {
+    "input": "book.xlsx",
+    "output": "out/book.pdf"
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `input` | path to an existing file | yes |  | Spreadsheet or CSV file |
+| `header_row` | boolean | no | `true` | Treat the first row as a header: bold, shaded and repeated on every page |
+| `page_size` | one of: a3, a4, a5, letter, legal, tabloid | no | `a4` | Paper size |
+| `margin` | number, 18 to 144 | no |  | Margin on every side in points (72 per inch); when omitted, 42 at the top and bottom and 36 at the sides |
+| `output` | output path | no |  | Output PDF file |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
+
+Writes files.
+
+Aliases: `xlsx-to-pdf`, `excel-to-pdf`, `ods-to-pdf`, `csv-to-pdf`.
 
 ## text-to-pdf
 

@@ -659,3 +659,35 @@ fn edits_place_content_and_pages() {
     assert_eq!(code, 2);
     assert!(err.contains("font_size"), "{err}");
 }
+
+#[test]
+fn prints_spreadsheets() {
+    let dir = tempfile::tempdir().unwrap();
+    let csv = dir.path().join("fruit.csv");
+    std::fs::write(&csv, "item,price\napple,1.5\n").unwrap();
+    let out = dir.path().join("fruit.pdf");
+    let value = json(&["spreadsheet-to-pdf", s(&csv)]);
+    assert_eq!(value["pages"], 1);
+    assert_eq!(value["files"][0]["path"], s(&out));
+    assert_eq!(pages(&out), 1);
+    let (code, text, err) = run(&["pdf-to-text", s(&out)]);
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(text.trim(), "item price\n\napple 1.5");
+    let turned_off = dir.path().join("plain.pdf");
+    json(&[
+        "csv-to-pdf",
+        s(&csv),
+        "--header-row=false",
+        "--output",
+        s(&turned_off),
+    ]);
+    assert_eq!(pages(&turned_off), 1);
+    let empty = dir.path().join("empty.csv");
+    std::fs::write(&empty, ",\n").unwrap();
+    let (code, _, err) = run(&["spreadsheet-to-pdf", s(&empty)]);
+    assert_eq!(code, 2);
+    assert!(
+        err.contains("The spreadsheet has no cells to print."),
+        "{err}"
+    );
+}
