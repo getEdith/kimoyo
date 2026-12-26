@@ -38,32 +38,32 @@
 - [`timeline-render`](#timeline-render): Render an edit plan of video, picture and sound clips laid out on a timeline into a video, still frames or the mixed sound
 - [`tone-generator`](#tone-generator): Generate a sine, square, sawtooth or triangle tone at any frequency
 - [`video-add-audio`](#video-add-audio): Put an audio file on a video, replacing its sound or mixed with it; the picture is copied
-- [`video-adjust`](#video-adjust): Change a video's brightness, contrast, saturation and gamma, and re-encode it as H.264
+- [`video-adjust`](#video-adjust): Change a video's brightness, contrast, saturation and gamma, and re-encode it as H.264, or as HEVC Main 10 through VideoToolbox on macOS for an HDR (PQ or HLG) source, where everything up to SDR white changes as it would in SDR
 - [`video-compress`](#video-compress): Shrink a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263, Theora, Apple Animation, PNG, Ut Video, Cinepak, Microsoft Video 1 or Microsoft RLE) by re-encoding it as H.264, or HEVC on macOS, at a lower quality or bitrate, optionally at a smaller size
 - [`video-concat`](#video-concat): Join videos end to end into MP4 or MOV: losslessly when every file shares the same codecs and encoding settings, or re-encoded to H.264 (HEVC Main 10 when a clip is 10-bit or HDR) and AAC so any clips fit together
 - [`video-converter`](#video-converter): Convert a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263, Theora, Apple Animation, PNG, Ut Video, Cinepak, Microsoft Video 1 or Microsoft RLE in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS, MPEG-PS, Ogg or raw DV) to H.264 MP4 or MOV (copying the audio losslessly, or re-encoding it to AAC when an MP4 cannot hold it), HEVC MP4 or MOV and ProRes MOV on macOS, AV1 WebM with Opus sound, H.264 or AV1 MKV, or an animated GIF or WebP
-- [`video-crop`](#video-crop): Crop a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263, Theora, Apple Animation, PNG, Ut Video, Cinepak, Microsoft Video 1 or Microsoft RLE) to a rectangle or an aspect ratio (1:1, 9:16, 4:5, 16:9) and re-encode it as H.264 MP4
-- [`video-denoise`](#video-denoise): Clean up grain and sensor noise in a video with a spatial and temporal denoiser that keeps edges, and re-encode it as H.264
-- [`video-fade`](#video-fade): Fade a video's picture in from black and out to black, fade its sound in and out at the sound's own ends, and re-encode it as H.264
-- [`video-fps`](#video-fps): Change a video's frame rate by repeating or dropping frames, keeping its length and sound
+- [`video-crop`](#video-crop): Crop a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263, Theora, Apple Animation, PNG, Ut Video, Cinepak, Microsoft Video 1 or Microsoft RLE) to a rectangle or an aspect ratio (1:1, 9:16, 4:5, 16:9) and re-encode it as H.264 MP4, or as HEVC Main 10 through VideoToolbox on macOS for an HDR (PQ or HLG) source
+- [`video-denoise`](#video-denoise): Clean up grain and sensor noise in a video with a spatial and temporal denoiser that keeps edges, and re-encode it as H.264, or as HEVC Main 10 through VideoToolbox on macOS for an HDR (PQ or HLG) source
+- [`video-fade`](#video-fade): Fade a video's picture in from black and out to black, fade its sound in and out at the sound's own ends, and re-encode it as H.264, or as HEVC Main 10 through VideoToolbox on macOS for an HDR (PQ or HLG) source
+- [`video-fps`](#video-fps): Change a video's frame rate by repeating or dropping frames, keeping its length and sound; the video is re-encoded as H.264, with an HDR (PQ or HLG) picture tone-mapped to SDR (BT.709)
 - [`video-frames`](#video-frames): Save frames of a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263, Theora, Apple Animation, PNG, Ut Video, Cinepak, Microsoft Video 1 or Microsoft RLE) as PNG, JPEG, WebP, QOI, PNM or farbfeld images: every N seconds, at given times, or every Nth frame
 - [`video-inspector`](#video-inspector): Show a video's (MP4, MOV, MKV, WebM, AVI, MPEG-TS, MPEG-PS) duration, tracks, codecs, resolution, frame rate (also as a fraction), bitrate, rotation, creation time, pixel format, bit depth, chroma subsampling, colour primaries, transfer, matrix, range, HDR and its mastering display and light levels; audio-only files are read from their headers without decoding
 - [`video-loop`](#video-loop): Repeat a video several times end to end, losslessly into MP4 or MOV
 - [`video-mux`](#video-mux): Put one file's picture and another file's sound together without re-encoding either: every packet, its timing, the encoder delay and the end padding are copied as they are
 - [`video-remux`](#video-remux): Rewrap a video into MP4 or MOV without re-encoding: H.264 or HEVC from MPEG-TS (.ts, .m2ts, .mts), MKV, WebM or another MP4/MOV, with its audio copied
 - [`video-repair`](#video-repair): Repair an MP4 or MOV recording that will not open because it was cut off by a crash, a full disk or a dropped connection: copies every complete frame into a new MP4 or MOV, rebuilding a missing index from the H.264 or HEVC video and AAC sound, without re-encoding
-- [`video-resize`](#video-resize): Scale a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263, Theora, Apple Animation, PNG, Ut Video, Cinepak, Microsoft Video 1 or Microsoft RLE) to a new width, height or percentage and re-encode it as H.264 MP4
-- [`video-reverse`](#video-reverse): Play a video backwards, re-encoded to H.264 MP4, with its sound reversed too
+- [`video-resize`](#video-resize): Scale a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263, Theora, Apple Animation, PNG, Ut Video, Cinepak, Microsoft Video 1 or Microsoft RLE) to a new width, height or percentage and re-encode it as H.264 MP4, or as HEVC Main 10 through VideoToolbox on macOS for an HDR (PQ or HLG) source
+- [`video-reverse`](#video-reverse): Play a video backwards, re-encoded to H.264 MP4, with its sound reversed too; an HDR (PQ or HLG) picture is tone-mapped to SDR (BT.709)
 - [`video-rotate`](#video-rotate): Rotate or mirror a video (MP4 or MOV output): losslessly by setting its display matrix, or by turning the pixels themselves and re-encoding as H.264, or as HEVC Main 10 for a 10-bit or HDR source
 - [`video-speed`](#video-speed): Speed up or slow down a video (MP4 or MOV output) by rescaling its timestamps, re-encoding only when the frame rate would pass `max_fps` or `upright` is set; the audio is time-stretched with its pitch kept
 - [`video-split`](#video-split): Split a video into parts of a fixed length or a set number of parts, losslessly into MP4 or MOV
-- [`video-stabilize`](#video-stabilize): Smooth out shaky handheld video: measures the camera's motion, smooths its path and moves each frame back onto it, like FFmpeg's deshake and vidstab
-- [`video-subtitles`](#video-subtitles): Burn SRT or WebVTT captions into a video's picture, or add them as a soft mov\_text subtitle track
+- [`video-stabilize`](#video-stabilize): Smooth out shaky handheld video: measures the camera's motion, smooths its path and moves each frame back onto it, like FFmpeg's deshake and vidstab; the video is re-encoded as H.264, with an HDR (PQ or HLG) picture tone-mapped to SDR (BT.709)
+- [`video-subtitles`](#video-subtitles): Burn SRT or WebVTT captions into a video's picture, or add them as a soft mov\_text subtitle track; burned video is H.264, or HEVC Main 10 through VideoToolbox on macOS for an HDR (PQ or HLG) source, with white at SDR white
 - [`video-thumbnails`](#video-thumbnails): Make a contact sheet: a grid of evenly spaced frames from a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263, Theora, Apple Animation, PNG, Ut Video, Cinepak, Microsoft Video 1 or Microsoft RLE), with their times
 - [`video-to-gif`](#video-to-gif): Turn a clip of a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263, Theora, Apple Animation, PNG, Ut Video, Cinepak, Microsoft Video 1 or Microsoft RLE) into an animated GIF with an optimized palette, dithering and frame differencing
 - [`video-trim`](#video-trim): Cut a clip out of a video (MP4, MOV, MKV, WebM, AVI) into MP4 or MOV, losslessly without re-encoding, or re-encoded upright with even dimensions
 - [`video-volume`](#video-volume): Make a video's sound louder or quieter; the picture is copied and the audio re-encoded to AAC
-- [`video-watermark`](#video-watermark): Burn a text or image watermark into every frame of a video
+- [`video-watermark`](#video-watermark): Burn a text or image watermark into every frame of a video, re-encoded as H.264, or as HEVC Main 10 through VideoToolbox on macOS for an HDR (PQ or HLG) source, where white is drawn at SDR white rather than at peak brightness
 
 ## audio-bpm
 
@@ -1438,7 +1438,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM, AVI, MPEG-TS or MPEG-PS |
+| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM, AVI, MPEG-TS, MPEG-PS or animated GIF |
 | `output` | output path | no |  | Output video file, or a folder |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -1570,6 +1570,12 @@ Only cut pauses of a second or more:
 kimoyo remove-silence voice.wav --min-silence 1 -o out/kept.wav
 ```
 
+Only trim the silent start and end:
+
+```bash
+kimoyo remove-silence voice.wav --cut ends -o out/ends.wav
+```
+
 Over MCP (`run_tool`):
 
 ```json
@@ -1588,6 +1594,7 @@ Over MCP (`run_tool`):
 | `threshold_db` | number, -90 to -10 | no | `-45` | Level below which audio counts as silence, in dBFS |
 | `min_silence` | number, 0.05 to 60 | no | `0.5` | Only remove pauses at least this long, in seconds |
 | `padding` | number, 0 to 2 | no | `0.1` | Silence kept on each side of a cut, in seconds |
+| `cut` | one of: pauses, ends | no | `pauses` | pauses cuts silent starts and ends and every pause of at least `min_silence`; ends cuts only the silence before the first sound and after the last |
 | `format` | one of: wav, flac, aiff, alac, mp3, aac, m4a, opus, ogg | no |  | Output format: wav, flac, aiff or alac (Apple Lossless in M4A), mp3, aac/m4a (AAC in M4A), opus or ogg (Vorbis); defaults to the output file's extension, otherwise WAV |
 | `bits` | one of: auto, 16, 24, 32f | no | `auto` | Sample format; auto keeps the source depth where it can (16-bit for lossy sources) |
 | `bitrate` | integer, 8 to 512 | no |  | Bitrate in kbps for mp3, aac/m4a, opus and ogg output; defaults to 192 for MP3, 160 for AAC and Vorbis, 128 for Opus (stereo; half for mono) |
@@ -1772,7 +1779,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM, AVI, MPEG-TS or MPEG-PS |
+| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM, AVI, MPEG-TS, MPEG-PS or animated GIF |
 | `audio` | path to an existing file | yes |  | Audio file to add |
 | `mode` | one of: replace, mix | no | `replace` | replace drops the video's own sound; mix plays both together |
 | `audio_volume_db` | number, -60 to 30 | no | `0` | Gain for the added audio in dB |
@@ -1789,7 +1796,7 @@ Aliases: `add-music-to-video`, `replace-video-audio`, `mix-audio-into-video`.
 
 ## video-adjust
 
-Change a video's brightness, contrast, saturation and gamma, and re-encode it as H.264
+Change a video's brightness, contrast, saturation and gamma, and re-encode it as H.264, or as HEVC Main 10 through VideoToolbox on macOS for an HDR (PQ or HLG) source, where everything up to SDR white changes as it would in SDR
 
 Brighter and more vivid:
 
@@ -1819,6 +1826,7 @@ Over MCP (`run_tool`):
 | `contrast` | number, 0 to 4 | no | `1` | Contrast around mid gray; 1 keeps it |
 | `saturation` | number, 0 to 3 | no | `1` | Color intensity; 0 is gray, 1 keeps it |
 | `gamma` | number, 0.1 to 10 | no | `1` | Gamma; above 1 brightens the shadows |
+| `codec` | one of: auto, h264, hevc | no | `auto` | Video codec: auto keeps an HDR (PQ or HLG) source as HEVC Main 10 through VideoToolbox on macOS and writes H.264 at 8 bits for everything else; h264 always writes H.264, with an HDR picture tone-mapped to SDR (BT.709); hevc works only on macOS |
 | `quality` | one of: best, high, medium, low | no | `high` | Picture quality; higher keeps more detail and makes larger files |
 | `speed` | one of: fast, balanced, quality, hardware | no | `balanced` | Encoder effort: fast, balanced, quality (slowest, smallest files), or hardware (the GPU video encoder on macOS: much faster, larger files; other systems use balanced) |
 | `audio` | one of: keep, drop | no | `keep` | keep copies the soundtrack without re-encoding; drop removes it |
@@ -1845,6 +1853,12 @@ Fixed bitrate:
 kimoyo video-compress clip.mp4 --quality low --bitrate 200 -o out/200k.mp4
 ```
 
+Aim for a file size:
+
+```bash
+kimoyo video-compress clip.mp4 --target-size 0.05 -o out/50kb.mp4
+```
+
 Over MCP (`run_tool`):
 
 ```json
@@ -1863,8 +1877,9 @@ Over MCP (`run_tool`):
 | `codec` | one of: h264, hevc | no | `h264` | Video codec: h264 works everywhere; hevc makes smaller files and is encoded by Apple's VideoToolbox, so it works only on macOS |
 | `quality` | one of: best, high, medium, low | no | `medium` | Picture quality: best, high, medium or low. Each level keeps a constant look and spends fewer bits on simple or static footage, such as screen recordings |
 | `bitrate` | integer, 100 to 100000 | no |  | Target video bitrate in kbit/s, instead of a quality level. A very low rate, around 100 at 720p, can be exceeded, and a still picture can turn much coarser once it starts to scroll; when the video comes out more than 10% above it, the result says so in `warnings` |
+| `target_size` | number, 0.01 to 1000000 | no |  | Aim for a whole file of about this many megabytes (1 MB = 1,000,000 bytes), sound included, instead of a quality level or `bitrate` |
 | `max_resolution` | one of: original, 2160, 1440, 1080, 720, 480, 360 | no | `original` | Scale down so the shorter side is at most this many pixels |
-| `bit_depth` | one of: auto, 8, 10 | no | `auto` | Bits per sample of the encoded video: auto keeps a 10-bit or HDR source (PQ, HLG or BT.2020) at 10 bits with `codec` hevc (Main 10) or prores and writes 8 bits otherwise; 10 needs hevc or prores, which VideoToolbox encodes on macOS; 8 always writes 8 bits |
+| `bit_depth` | one of: auto, 8, 10 | no | `auto` | Bits per sample of the encoded video: auto keeps a 10-bit or HDR source (PQ, HLG or BT.2020) at 10 bits with `codec` hevc (Main 10) or prores and writes 8 bits otherwise; 10 needs hevc or prores, which VideoToolbox encodes on macOS; 8 always writes 8 bits. An HDR (PQ or HLG) source written at 8 bits is tone-mapped to SDR (BT.709), noted in the result |
 | `speed` | one of: fast, balanced, quality, hardware | no | `balanced` | Encoder effort: fast, balanced, quality (slowest, smallest files), or hardware (the GPU video encoder on macOS: much faster, larger files; other systems use balanced) |
 | `audio` | one of: keep, drop | no | `keep` | keep copies the soundtrack without re-encoding; drop removes it |
 | `output` | output path | no |  | Output video (.mp4 or .mov), or a folder |
@@ -1890,6 +1905,12 @@ Re-encode clips into one:
 kimoyo video-concat clip.mp4 clip.mp4 --mode reencode -o out/merged.mp4
 ```
 
+Re-encode clips into one 1280x720 video:
+
+```bash
+kimoyo video-concat clip.mp4 clip.mp4 --mode reencode --width 1280 --height 720 -o out/merged-720p.mp4
+```
+
 Over MCP (`run_tool`):
 
 ```json
@@ -1909,9 +1930,11 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `input` | 2 to 100 paths to existing files | yes |  | Videos to join, in order |
 | `mode` | one of: copy, reencode | no | `copy` | copy joins without re-encoding and needs identical encoding settings; reencode scales and pads every clip upright to the first clip's size (rounded down to even), keeping its shape, and cuts or pads each clip's sound with silence to the length of its picture |
-| `codec` | one of: auto, h264, hevc, prores | no | `auto` | Video codec of the re-encoded video: auto writes HEVC Main 10 through VideoToolbox on macOS for a 10-bit or HDR source (PQ, HLG or BT.2020) or with `bit_depth` 10, and H.264 otherwise (on other systems an HDR source is narrowed to 8-bit H.264, noted in the result); hevc (MP4 or MOV) and prores (MOV) are encoded by Apple's VideoToolbox and work only on macOS |
+| `width` | integer, 16 to 8192 | no |  | Frame width of the re-encoded video in pixels, rounded down to even; set it with `height` (default: the first clip's width) |
+| `height` | integer, 16 to 8192 | no |  | Frame height of the re-encoded video in pixels, rounded down to even; set it with `width` (default: the first clip's height) |
+| `codec` | one of: auto, h264, hevc, prores | no | `auto` | Video codec of the re-encoded video: auto writes HEVC Main 10 through VideoToolbox on macOS for a 10-bit or HDR source (PQ, HLG or BT.2020) or with `bit_depth` 10, and H.264 otherwise (on other systems the video is H.264); every 8-bit output of a PQ or HLG source is tone-mapped to SDR (BT.709), noted in the result; hevc (MP4 or MOV) and prores (MOV) are encoded by Apple's VideoToolbox and work only on macOS |
 | `prores_profile` | one of: 422-proxy, 422-lt, 422, 422-hq, 4444 | no |  | ProRes flavour with `codec` prores (default 422-hq) |
-| `bit_depth` | one of: auto, 8, 10 | no | `auto` | Bits per sample of the encoded video: auto keeps a 10-bit or HDR source (PQ, HLG or BT.2020) at 10 bits with `codec` hevc (Main 10) or prores and writes 8 bits otherwise; 10 needs hevc or prores, which VideoToolbox encodes on macOS; 8 always writes 8 bits |
+| `bit_depth` | one of: auto, 8, 10 | no | `auto` | Bits per sample of the encoded video: auto keeps a 10-bit or HDR source (PQ, HLG or BT.2020) at 10 bits with `codec` hevc (Main 10) or prores and writes 8 bits otherwise; 10 needs hevc or prores, which VideoToolbox encodes on macOS; 8 always writes 8 bits. An HDR (PQ or HLG) source written at 8 bits is tone-mapped to SDR (BT.709), noted in the result |
 | `output` | output path | no |  | Output video file, or a folder |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -1969,13 +1992,13 @@ Over MCP (`run_tool`):
 | --- | --- | --- | --- | --- |
 | `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263, Theora, Apple Animation, PNG, Ut Video, Cinepak, Microsoft Video 1 or Microsoft RLE) in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS, MPEG-PS, Ogg or raw DV |
 | `format` | one of: mp4, mov, webm, mkv, gif, webp | no |  | Output format (default: from the output name, else mp4, or mov for ProRes) |
-| `codec` | one of: auto, h264, av1, hevc, prores | no | `auto` | Video codec: auto picks AV1 for WebM; for MP4 and MOV it keeps an HEVC source as HEVC, copying the stream when it can and otherwise re-encoding it through VideoToolbox on macOS (H.264 elsewhere, noted in the result), and picks H.264 for everything else; av1 also works for MKV; hevc (MP4 or MOV) and prores (MOV) are encoded by Apple's VideoToolbox and work only on macOS |
+| `codec` | one of: auto, h264, av1, hevc, prores | no | `auto` | Video codec: auto picks AV1 for WebM; for MP4 and MOV it keeps an HEVC source as HEVC, copying the stream when it can and otherwise re-encoding it through VideoToolbox on macOS (H.264 elsewhere, noted in the result), re-encodes any other HDR (PQ or HLG) source as HEVC Main 10 on macOS, and picks H.264 for everything else; av1 also works for MKV; hevc (MP4 or MOV) and prores (MOV) are encoded by Apple's VideoToolbox and work only on macOS |
 | `prores_profile` | one of: 422-proxy, 422-lt, 422, 422-hq, 4444 | no |  | ProRes flavour with `codec` prores (default 422-hq) |
-| `bit_depth` | one of: auto, 8, 10 | no | `auto` | Bits per sample of the encoded video: auto keeps a 10-bit or HDR source (PQ, HLG or BT.2020) at 10 bits with `codec` hevc (Main 10) or prores and writes 8 bits otherwise; 10 needs hevc or prores, which VideoToolbox encodes on macOS; 8 always writes 8 bits |
+| `bit_depth` | one of: auto, 8, 10 | no | `auto` | Bits per sample of the encoded video: auto keeps a 10-bit or HDR source (PQ, HLG or BT.2020) at 10 bits with `codec` hevc (Main 10) or prores and writes 8 bits otherwise; 10 needs hevc or prores, which VideoToolbox encodes on macOS; 8 always writes 8 bits. An HDR (PQ or HLG) source written at 8 bits is tone-mapped to SDR (BT.709), noted in the result |
 | `quality` | one of: best, high, medium, low | no | `high` | Picture quality; higher keeps more detail and makes larger files |
 | `speed` | one of: fast, balanced, quality, hardware | no | `balanced` | Encoder effort: fast, balanced, quality (slowest, smallest files), or hardware (the GPU video encoder on macOS: much faster, larger files; other systems use balanced) |
 | `audio` | one of: keep, drop | no | `keep` | keep copies the soundtrack without re-encoding; drop removes it |
-| `width` | integer, 16 to 1280 | no | `480` | Width of GIF or WebP output in pixels |
+| `width` | integer, 16 to 3840 | no | `480` | Width of GIF or WebP output in pixels |
 | `fps` | number, 1 to 30 | no | `10` | Frame rate of GIF or WebP output |
 | `output` | output path | no |  | Output file (.mp4, .mov, .webm, .mkv, .gif or .webp), or a folder |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
@@ -1986,7 +2009,7 @@ Aliases: `mov-to-mp4`, `mp4-to-mov`, `video-to-webp`, `convert-video`, `video-to
 
 ## video-crop
 
-Crop a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263, Theora, Apple Animation, PNG, Ut Video, Cinepak, Microsoft Video 1 or Microsoft RLE) to a rectangle or an aspect ratio (1:1, 9:16, 4:5, 16:9) and re-encode it as H.264 MP4
+Crop a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263, Theora, Apple Animation, PNG, Ut Video, Cinepak, Microsoft Video 1 or Microsoft RLE) to a rectangle or an aspect ratio (1:1, 9:16, 4:5, 16:9) and re-encode it as H.264 MP4, or as HEVC Main 10 through VideoToolbox on macOS for an HDR (PQ or HLG) source
 
 Square crop from the center:
 
@@ -2022,6 +2045,8 @@ Over MCP (`run_tool`):
 | `y` | integer, 0 to 8192 | no |  | Top edge of the crop rectangle in pixels (default: centered) |
 | `width` | integer, 2 to 8192 | no |  | Width of the crop rectangle in pixels |
 | `height` | integer, 2 to 8192 | no |  | Height of the crop rectangle in pixels |
+| `codec` | one of: auto, h264, hevc | no | `auto` | Video codec: auto keeps an HDR (PQ or HLG) source as HEVC Main 10 through VideoToolbox on macOS and writes H.264 at 8 bits for everything else; h264 always writes H.264, with an HDR picture tone-mapped to SDR (BT.709); hevc works only on macOS |
+| `remove_bars` | boolean | no | `false` | Find the black bars (letterbox or pillarbox) in frames sampled across the video and crop them away, instead of `aspect` or a rectangle |
 | `quality` | one of: best, high, medium, low | no | `high` | Picture quality; higher keeps more detail and makes larger files |
 | `speed` | one of: fast, balanced, quality, hardware | no | `balanced` | Encoder effort: fast, balanced, quality (slowest, smallest files), or hardware (the GPU video encoder on macOS: much faster, larger files; other systems use balanced) |
 | `audio` | one of: keep, drop | no | `keep` | keep copies the soundtrack without re-encoding; drop removes it |
@@ -2034,7 +2059,7 @@ Aliases: `crop-video`, `video-to-square`, `video-to-vertical`.
 
 ## video-denoise
 
-Clean up grain and sensor noise in a video with a spatial and temporal denoiser that keeps edges, and re-encode it as H.264
+Clean up grain and sensor noise in a video with a spatial and temporal denoiser that keeps edges, and re-encode it as H.264, or as HEVC Main 10 through VideoToolbox on macOS for an HDR (PQ or HLG) source
 
 Moderate cleanup:
 
@@ -2067,6 +2092,7 @@ Over MCP (`run_tool`):
 | `chroma_spatial` | number, 0 to 100 | no |  | Spatial smoothing of color; defaults to three quarters of `luma_spatial` |
 | `luma_temporal` | number, 0 to 100 | no |  | Smoothing of brightness across frames; defaults to 1.5 times `luma_spatial` |
 | `chroma_temporal` | number, 0 to 100 | no |  | Smoothing of color across frames; defaults to `luma_temporal` scaled like the color |
+| `codec` | one of: auto, h264, hevc | no | `auto` | Video codec: auto keeps an HDR (PQ or HLG) source as HEVC Main 10 through VideoToolbox on macOS and writes H.264 at 8 bits for everything else; h264 always writes H.264, with an HDR picture tone-mapped to SDR (BT.709); hevc works only on macOS |
 | `quality` | one of: best, high, medium, low | no | `high` | Picture quality; higher keeps more detail and makes larger files |
 | `speed` | one of: fast, balanced, quality, hardware | no | `balanced` | Encoder effort: fast, balanced, quality (slowest, smallest files), or hardware (the GPU video encoder on macOS: much faster, larger files; other systems use balanced) |
 | `audio` | one of: keep, drop | no | `keep` | keep copies the soundtrack without re-encoding; drop removes it |
@@ -2079,7 +2105,7 @@ Aliases: `reduce-video-noise`, `denoise-video`, `remove-video-grain`.
 
 ## video-fade
 
-Fade a video's picture in from black and out to black, fade its sound in and out at the sound's own ends, and re-encode it as H.264
+Fade a video's picture in from black and out to black, fade its sound in and out at the sound's own ends, and re-encode it as H.264, or as HEVC Main 10 through VideoToolbox on macOS for an HDR (PQ or HLG) source
 
 Fade in and out:
 
@@ -2106,6 +2132,7 @@ Over MCP (`run_tool`):
 | `input` | path to an existing file | yes |  | Video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263, Theora, Apple Animation, PNG, Ut Video, Cinepak, Microsoft Video 1 or Microsoft RLE) in MP4, MOV, M4V, 3GP, MKV, WebM, AVI, MPEG-TS, MPEG-PS, Ogg or raw DV |
 | `fade_in` | number, 0 to 3600 | no | `1` | Seconds of fade in from black at the start |
 | `fade_out` | number, 0 to 3600 | no | `1` | Seconds of fade out to black at the end |
+| `codec` | one of: auto, h264, hevc | no | `auto` | Video codec: auto keeps an HDR (PQ or HLG) source as HEVC Main 10 through VideoToolbox on macOS and writes H.264 at 8 bits for everything else; h264 always writes H.264, with an HDR picture tone-mapped to SDR (BT.709); hevc works only on macOS |
 | `quality` | one of: best, high, medium, low | no | `high` | Picture quality; higher keeps more detail and makes larger files |
 | `speed` | one of: fast, balanced, quality, hardware | no | `balanced` | Encoder effort: fast, balanced, quality (slowest, smallest files), or hardware (the GPU video encoder on macOS: much faster, larger files; other systems use balanced) |
 | `audio` | one of: keep, drop | no | `keep` | keep copies the soundtrack without re-encoding; drop removes it |
@@ -2118,7 +2145,7 @@ Aliases: `fade-video`, `video-fade-in-out`.
 
 ## video-fps
 
-Change a video's frame rate by repeating or dropping frames, keeping its length and sound
+Change a video's frame rate by repeating or dropping frames, keeping its length and sound; the video is re-encoded as H.264, with an HDR (PQ or HLG) picture tone-mapped to SDR (BT.709)
 
 Bring a clip to 12 fps:
 
@@ -2141,7 +2168,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM, AVI, MPEG-TS or MPEG-PS |
+| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM, AVI, MPEG-TS, MPEG-PS or animated GIF |
 | `fps` | number, 1 to 120 | yes |  | New frame rate |
 | `quality` | one of: best, high, medium, low | no | `high` | Picture quality; higher keeps more detail and makes larger files |
 | `speed` | one of: fast, balanced, quality, hardware | no | `balanced` | Encoder effort: fast, balanced, quality (slowest, smallest files), or hardware (the GPU video encoder on macOS: much faster, larger files; other systems use balanced) |
@@ -2272,7 +2299,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM, AVI, MPEG-TS or MPEG-PS |
+| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM, AVI, MPEG-TS, MPEG-PS or animated GIF |
 | `count` | integer, 2 to 100 | no | `2` | How many times the video plays in total |
 | `output` | output path | no |  | Output video file, or a folder |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
@@ -2306,7 +2333,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM, AVI, MPEG-TS or MPEG-PS |
+| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM, AVI, MPEG-TS, MPEG-PS or animated GIF |
 | `audio` | path to an existing file | yes |  | File whose first sound track is copied |
 | `timescale` | integer, 1 to 10000000 | no |  | Movie timescale in ticks per second; defaults to 1000, like FFmpeg |
 | `output` | output path | no |  | Output video (.mp4, .mov or .m4v), or a folder |
@@ -2340,7 +2367,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM, AVI, MPEG-TS or MPEG-PS |
+| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM, AVI, MPEG-TS, MPEG-PS or animated GIF |
 | `output` | output path | no |  | Output video file, or a folder |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -2383,7 +2410,7 @@ Aliases: `repair-mp4`, `recover-video`, `fix-corrupted-video`, `rebuild-moov`.
 
 ## video-resize
 
-Scale a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263, Theora, Apple Animation, PNG, Ut Video, Cinepak, Microsoft Video 1 or Microsoft RLE) to a new width, height or percentage and re-encode it as H.264 MP4
+Scale a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263, Theora, Apple Animation, PNG, Ut Video, Cinepak, Microsoft Video 1 or Microsoft RLE) to a new width, height or percentage and re-encode it as H.264 MP4, or as HEVC Main 10 through VideoToolbox on macOS for an HDR (PQ or HLG) source
 
 Half size:
 
@@ -2424,6 +2451,7 @@ Over MCP (`run_tool`):
 | `scale` | number, 1 to 400 | no |  | Scale by this percentage instead |
 | `aspect` | one of: 1:1, 9:16, 4:5, 16:9, 4:3, 3:4 | no |  | Exact shape for social posts; the other side follows the source or `width`/`height` |
 | `fit` | one of: contain, pad, blur, cover, stretch | no | `contain` | With both width and height or an aspect: contain fits inside, pad fits inside on black bars at the exact size, blur fits inside on a blurred, dimmed copy of the picture, cover fills and crops, stretch ignores the aspect ratio |
+| `codec` | one of: auto, h264, hevc | no | `auto` | Video codec: auto keeps an HDR (PQ or HLG) source as HEVC Main 10 through VideoToolbox on macOS and writes H.264 at 8 bits for everything else; h264 always writes H.264, with an HDR picture tone-mapped to SDR (BT.709); hevc works only on macOS |
 | `quality` | one of: best, high, medium, low | no | `high` | Picture quality; higher keeps more detail and makes larger files |
 | `speed` | one of: fast, balanced, quality, hardware | no | `balanced` | Encoder effort: fast, balanced, quality (slowest, smallest files), or hardware (the GPU video encoder on macOS: much faster, larger files; other systems use balanced) |
 | `audio` | one of: keep, drop | no | `keep` | keep copies the soundtrack without re-encoding; drop removes it |
@@ -2436,7 +2464,7 @@ Aliases: `resize-video`, `video-scaler`, `video-to-720p`, `resize-for-social`.
 
 ## video-reverse
 
-Play a video backwards, re-encoded to H.264 MP4, with its sound reversed too
+Play a video backwards, re-encoded to H.264 MP4, with its sound reversed too; an HDR (PQ or HLG) picture is tone-mapped to SDR (BT.709)
 
 Play a clip backwards:
 
@@ -2458,7 +2486,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM, AVI, MPEG-TS or MPEG-PS |
+| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM, AVI, MPEG-TS, MPEG-PS or animated GIF |
 | `audio` | one of: reverse, drop | no | `reverse` | reverse plays the sound backwards as well; drop removes it |
 | `quality` | one of: best, high, medium, low | no | `high` | Picture quality; higher keeps more detail and makes larger files |
 | `speed` | one of: fast, balanced, quality, hardware | no | `balanced` | Encoder effort: fast, balanced, quality (slowest, smallest files), or hardware (the GPU video encoder on macOS: much faster, larger files; other systems use balanced) |
@@ -2507,14 +2535,14 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM, AVI, MPEG-TS or MPEG-PS |
+| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM, AVI, MPEG-TS, MPEG-PS or animated GIF |
 | `rotate` | one of: 0, 90, 180, 270 | no | `90` | Clockwise rotation in degrees |
 | `flip` | one of: none, horizontal, vertical | no | `none` | Mirror the picture |
 | `absolute` | boolean | no | `false` | Replace the current orientation instead of adding to it |
 | `mode` | one of: metadata, pixels | no | `metadata` | metadata sets the display matrix without re-encoding; pixels turns the picture itself, applying any rotation the file already has, and re-encodes it with even dimensions and rotation 0 |
-| `codec` | one of: auto, h264, hevc, prores | no | `auto` | Video codec of the re-encoded video: auto writes HEVC Main 10 through VideoToolbox on macOS for a 10-bit or HDR source (PQ, HLG or BT.2020) or with `bit_depth` 10, and H.264 otherwise (on other systems an HDR source is narrowed to 8-bit H.264, noted in the result); hevc (MP4 or MOV) and prores (MOV) are encoded by Apple's VideoToolbox and work only on macOS |
+| `codec` | one of: auto, h264, hevc, prores | no | `auto` | Video codec of the re-encoded video: auto writes HEVC Main 10 through VideoToolbox on macOS for a 10-bit or HDR source (PQ, HLG or BT.2020) or with `bit_depth` 10, and H.264 otherwise (on other systems the video is H.264); every 8-bit output of a PQ or HLG source is tone-mapped to SDR (BT.709), noted in the result; hevc (MP4 or MOV) and prores (MOV) are encoded by Apple's VideoToolbox and work only on macOS |
 | `prores_profile` | one of: 422-proxy, 422-lt, 422, 422-hq, 4444 | no |  | ProRes flavour with `codec` prores (default 422-hq) |
-| `bit_depth` | one of: auto, 8, 10 | no | `auto` | Bits per sample of the encoded video: auto keeps a 10-bit or HDR source (PQ, HLG or BT.2020) at 10 bits with `codec` hevc (Main 10) or prores and writes 8 bits otherwise; 10 needs hevc or prores, which VideoToolbox encodes on macOS; 8 always writes 8 bits |
+| `bit_depth` | one of: auto, 8, 10 | no | `auto` | Bits per sample of the encoded video: auto keeps a 10-bit or HDR source (PQ, HLG or BT.2020) at 10 bits with `codec` hevc (Main 10) or prores and writes 8 bits otherwise; 10 needs hevc or prores, which VideoToolbox encodes on macOS; 8 always writes 8 bits. An HDR (PQ or HLG) source written at 8 bits is tone-mapped to SDR (BT.709), noted in the result |
 | `output` | output path | no |  | Output video file, or a folder |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -2560,14 +2588,14 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM, AVI, MPEG-TS or MPEG-PS |
+| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM, AVI, MPEG-TS, MPEG-PS or animated GIF |
 | `speed` | number, 0.25 to 4 | yes |  | Speed factor; 2 is twice as fast |
 | `audio` | one of: keep, drop | no | `keep` | keep time-stretches the soundtrack (pitch kept) into 16-bit PCM in a .mov file; drop removes it |
 | `max_fps` | number, 1 to 240 | no | `60` | Highest output frame rate; a speed-up that would pass it re-encodes the video at this rate, keeping evenly spaced frames |
 | `upright` | boolean | no | `false` | Re-encode the video (H.264, or HEVC Main 10 for a 10-bit or HDR source; see `codec`) with any rotation or mirroring applied to the pixels and the size rounded down to even numbers, so it plays upright with rotation 0 |
-| `codec` | one of: auto, h264, hevc, prores | no | `auto` | Video codec of the re-encoded video: auto writes HEVC Main 10 through VideoToolbox on macOS for a 10-bit or HDR source (PQ, HLG or BT.2020) or with `bit_depth` 10, and H.264 otherwise (on other systems an HDR source is narrowed to 8-bit H.264, noted in the result); hevc (MP4 or MOV) and prores (MOV) are encoded by Apple's VideoToolbox and work only on macOS |
+| `codec` | one of: auto, h264, hevc, prores | no | `auto` | Video codec of the re-encoded video: auto writes HEVC Main 10 through VideoToolbox on macOS for a 10-bit or HDR source (PQ, HLG or BT.2020) or with `bit_depth` 10, and H.264 otherwise (on other systems the video is H.264); every 8-bit output of a PQ or HLG source is tone-mapped to SDR (BT.709), noted in the result; hevc (MP4 or MOV) and prores (MOV) are encoded by Apple's VideoToolbox and work only on macOS |
 | `prores_profile` | one of: 422-proxy, 422-lt, 422, 422-hq, 4444 | no |  | ProRes flavour with `codec` prores (default 422-hq) |
-| `bit_depth` | one of: auto, 8, 10 | no | `auto` | Bits per sample of the encoded video: auto keeps a 10-bit or HDR source (PQ, HLG or BT.2020) at 10 bits with `codec` hevc (Main 10) or prores and writes 8 bits otherwise; 10 needs hevc or prores, which VideoToolbox encodes on macOS; 8 always writes 8 bits |
+| `bit_depth` | one of: auto, 8, 10 | no | `auto` | Bits per sample of the encoded video: auto keeps a 10-bit or HDR source (PQ, HLG or BT.2020) at 10 bits with `codec` hevc (Main 10) or prores and writes 8 bits otherwise; 10 needs hevc or prores, which VideoToolbox encodes on macOS; 8 always writes 8 bits. An HDR (PQ or HLG) source written at 8 bits is tone-mapped to SDR (BT.709), noted in the result |
 | `output` | output path | no |  | Output video file, or a folder |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -2606,7 +2634,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM, AVI, MPEG-TS or MPEG-PS |
+| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM, AVI, MPEG-TS, MPEG-PS or animated GIF |
 | `mode` | one of: time, parts, at | no | `time` | time cuts every `segment` seconds; parts cuts into `parts` equal pieces; at cuts at each of `times` |
 | `segment` | number, 0.1 to 86400 | no | `60` | Length of each part in seconds (time mode) |
 | `parts` | integer, 2 to 1000 | no | `2` | Number of equal parts (parts mode) |
@@ -2621,7 +2649,7 @@ Aliases: `split-video`, `video-splitter`.
 
 ## video-stabilize
 
-Smooth out shaky handheld video: measures the camera's motion, smooths its path and moves each frame back onto it, like FFmpeg's deshake and vidstab
+Smooth out shaky handheld video: measures the camera's motion, smooths its path and moves each frame back onto it, like FFmpeg's deshake and vidstab; the video is re-encoded as H.264, with an HDR (PQ or HLG) picture tone-mapped to SDR (BT.709)
 
 Steady a handheld clip:
 
@@ -2659,7 +2687,7 @@ Aliases: `deshake`, `stabilize-video`.
 
 ## video-subtitles
 
-Burn SRT or WebVTT captions into a video's picture, or add them as a soft mov\_text subtitle track
+Burn SRT or WebVTT captions into a video's picture, or add them as a soft mov\_text subtitle track; burned video is H.264, or HEVC Main 10 through VideoToolbox on macOS for an HDR (PQ or HLG) source, with white at SDR white
 
 Burn captions:
 
@@ -2688,13 +2716,14 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM, AVI, MPEG-TS or MPEG-PS |
+| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM, AVI, MPEG-TS, MPEG-PS or animated GIF |
 | `subtitles` | path to an existing file | yes |  | SRT or WebVTT captions file |
 | `mode` | one of: burn, track | no | `burn` | burn draws the captions into the picture; track adds a subtitle track players can switch on |
 | `size` | number, 1 to 20 | no | `5.5` | Burned text height as a percentage of the video height |
 | `color` | text, 1 to 2000 characters | no | `#FFFFFF` | Burned text color |
 | `box` | boolean | no | `false` | Draw a dark box behind burned captions |
 | `position` | one of: bottom, top | no | `bottom` | Where burned captions sit |
+| `codec` | one of: auto, h264, hevc | no | `auto` | Video codec: auto keeps an HDR (PQ or HLG) source as HEVC Main 10 through VideoToolbox on macOS and writes H.264 at 8 bits for everything else; h264 always writes H.264, with an HDR picture tone-mapped to SDR (BT.709); hevc works only on macOS |
 | `quality` | one of: best, high, medium, low | no | `high` | Picture quality; higher keeps more detail and makes larger files |
 | `speed` | one of: fast, balanced, quality, hardware | no | `balanced` | Encoder effort: fast, balanced, quality (slowest, smallest files), or hardware (the GPU video encoder on macOS: much faster, larger files; other systems use balanced) |
 | `audio` | one of: keep, drop | no | `keep` | keep copies the soundtrack without re-encoding; drop removes it |
@@ -2787,7 +2816,7 @@ Over MCP (`run_tool`):
 | `end` | number, 0.001 to 86400 | no |  | End time in seconds; defaults to the end |
 | `duration` | number, 0.04 to 86400 | no |  | Length in seconds, instead of `end` |
 | `fps` | number, 1 to 30 | no | `12` | Frames per second of the GIF |
-| `width` | integer, 16 to 1280 | no | `480` | Width in pixels; the height keeps the aspect ratio (never larger than the video) |
+| `width` | integer, 16 to 3840 | no | `480` | Width in pixels; the height keeps the aspect ratio (never larger than the video) |
 | `colors` | integer, 2 to 256 | no | `256` | Palette size |
 | `dither` | one of: floyd-steinberg, none | no | `floyd-steinberg` | Dithering: floyd-steinberg is smoother, none is smaller and crisper |
 | `speed` | number, 0.25 to 4 | no | `1` | Playback speed; 2 plays twice as fast |
@@ -2837,15 +2866,15 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM, AVI, MPEG-TS or MPEG-PS |
+| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM, AVI, MPEG-TS, MPEG-PS or animated GIF |
 | `start` | number, 0 to 86400 | no | `0` | Start time in seconds |
 | `end` | number, 0.001 to 86400 | no |  | End time in seconds; defaults to the end |
 | `duration` | number, 0.001 to 86400 | no |  | Length to keep in seconds, instead of `end` |
 | `start_mode` | one of: exact, keyframe | no | `exact` | exact starts at `start` using an edit list (frames back to the previous keyframe are stored but hidden, and the result reports them); keyframe moves the start back to that keyframe |
 | `upright` | boolean | no | `false` | Re-encode the video (H.264, or HEVC Main 10 for a 10-bit or HDR source; see `codec`) with any rotation or mirroring applied to the pixels and the size rounded down to even numbers, so it plays upright with rotation 0 |
-| `codec` | one of: auto, h264, hevc, prores | no | `auto` | Video codec of the re-encoded video: auto writes HEVC Main 10 through VideoToolbox on macOS for a 10-bit or HDR source (PQ, HLG or BT.2020) or with `bit_depth` 10, and H.264 otherwise (on other systems an HDR source is narrowed to 8-bit H.264, noted in the result); hevc (MP4 or MOV) and prores (MOV) are encoded by Apple's VideoToolbox and work only on macOS |
+| `codec` | one of: auto, h264, hevc, prores | no | `auto` | Video codec of the re-encoded video: auto writes HEVC Main 10 through VideoToolbox on macOS for a 10-bit or HDR source (PQ, HLG or BT.2020) or with `bit_depth` 10, and H.264 otherwise (on other systems the video is H.264); every 8-bit output of a PQ or HLG source is tone-mapped to SDR (BT.709), noted in the result; hevc (MP4 or MOV) and prores (MOV) are encoded by Apple's VideoToolbox and work only on macOS |
 | `prores_profile` | one of: 422-proxy, 422-lt, 422, 422-hq, 4444 | no |  | ProRes flavour with `codec` prores (default 422-hq) |
-| `bit_depth` | one of: auto, 8, 10 | no | `auto` | Bits per sample of the encoded video: auto keeps a 10-bit or HDR source (PQ, HLG or BT.2020) at 10 bits with `codec` hevc (Main 10) or prores and writes 8 bits otherwise; 10 needs hevc or prores, which VideoToolbox encodes on macOS; 8 always writes 8 bits |
+| `bit_depth` | one of: auto, 8, 10 | no | `auto` | Bits per sample of the encoded video: auto keeps a 10-bit or HDR source (PQ, HLG or BT.2020) at 10 bits with `codec` hevc (Main 10) or prores and writes 8 bits otherwise; 10 needs hevc or prores, which VideoToolbox encodes on macOS; 8 always writes 8 bits. An HDR (PQ or HLG) source written at 8 bits is tone-mapped to SDR (BT.709), noted in the result |
 | `output` | output path | no |  | Output video file, or a folder |
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
@@ -2878,7 +2907,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM, AVI, MPEG-TS or MPEG-PS |
+| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM, AVI, MPEG-TS, MPEG-PS or animated GIF |
 | `mode` | one of: adjust, normalize | no | `adjust` | adjust changes the sound by `volume_db`; normalize evens it out to `target_lufs` |
 | `volume_db` | number, -60 to 30 | no | `0` | Gain in dB; negative is quieter, positive is louder (adjust mode) |
 | `target_lufs` | number, -40 to -5 | no | `-16` | Loudness to reach in LUFS (normalize mode) |
@@ -2892,7 +2921,7 @@ Aliases: `video-louder`, `normalize-video-audio`, `video-quieter`.
 
 ## video-watermark
 
-Burn a text or image watermark into every frame of a video
+Burn a text or image watermark into every frame of a video, re-encoded as H.264, or as HEVC Main 10 through VideoToolbox on macOS for an HDR (PQ or HLG) source, where white is drawn at SDR white rather than at peak brightness
 
 Stamp a label in the corner:
 
@@ -2921,7 +2950,7 @@ Over MCP (`run_tool`):
 
 | Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM, AVI, MPEG-TS or MPEG-PS |
+| `input` | path to an existing file | yes |  | Video file: MP4, MOV, M4V, 3GP, fragmented MP4, MKV, WebM, AVI, MPEG-TS, MPEG-PS or animated GIF |
 | `text` | text, 1 to 2000 characters | no |  | Watermark text |
 | `image` | path to an existing file | no |  | Watermark image, such as a logo with transparency |
 | `position` | one of: bottom-right, bottom-left, top-right, top-left, center | no | `bottom-right` | Where the watermark sits |
@@ -2929,6 +2958,7 @@ Over MCP (`run_tool`):
 | `opacity` | number, 0.05 to 1 | no | `0.8` | Opacity from 0 to 1 |
 | `color` | text, 1 to 2000 characters | no | `#FFFFFF` | Text color |
 | `weight` | one of: bold, regular | no | `bold` | Text weight |
+| `codec` | one of: auto, h264, hevc | no | `auto` | Video codec: auto keeps an HDR (PQ or HLG) source as HEVC Main 10 through VideoToolbox on macOS and writes H.264 at 8 bits for everything else; h264 always writes H.264, with an HDR picture tone-mapped to SDR (BT.709); hevc works only on macOS |
 | `quality` | one of: best, high, medium, low | no | `high` | Picture quality; higher keeps more detail and makes larger files |
 | `speed` | one of: fast, balanced, quality, hardware | no | `balanced` | Encoder effort: fast, balanced, quality (slowest, smallest files), or hardware (the GPU video encoder on macOS: much faster, larger files; other systems use balanced) |
 | `audio` | one of: keep, drop | no | `keep` | keep copies the soundtrack without re-encoding; drop removes it |

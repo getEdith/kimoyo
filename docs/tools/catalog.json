@@ -1967,7 +1967,7 @@
     {
       "name": "video-adjust",
       "category": "media",
-      "summary": "Change a video's brightness, contrast, saturation and gamma, and re-encode it as H.264",
+      "summary": "Change a video's brightness, contrast, saturation and gamma, and re-encode it as H.264, or as HEVC Main 10 through VideoToolbox on macOS for an HDR (PQ or HLG) source, where everything up to SDR white changes as it would in SDR",
       "writesFiles": true,
       "terminal": false,
       "device": false,
@@ -2038,7 +2038,7 @@
     {
       "name": "video-crop",
       "category": "media",
-      "summary": "Crop a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263, Theora, Apple Animation, PNG, Ut Video, Cinepak, Microsoft Video 1 or Microsoft RLE) to a rectangle or an aspect ratio (1:1, 9:16, 4:5, 16:9) and re-encode it as H.264 MP4",
+      "summary": "Crop a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263, Theora, Apple Animation, PNG, Ut Video, Cinepak, Microsoft Video 1 or Microsoft RLE) to a rectangle or an aspect ratio (1:1, 9:16, 4:5, 16:9) and re-encode it as H.264 MP4, or as HEVC Main 10 through VideoToolbox on macOS for an HDR (PQ or HLG) source",
       "writesFiles": true,
       "terminal": false,
       "device": false,
@@ -2053,7 +2053,7 @@
     {
       "name": "video-denoise",
       "category": "media",
-      "summary": "Clean up grain and sensor noise in a video with a spatial and temporal denoiser that keeps edges, and re-encode it as H.264",
+      "summary": "Clean up grain and sensor noise in a video with a spatial and temporal denoiser that keeps edges, and re-encode it as H.264, or as HEVC Main 10 through VideoToolbox on macOS for an HDR (PQ or HLG) source",
       "writesFiles": true,
       "terminal": false,
       "device": false,
@@ -2068,7 +2068,7 @@
     {
       "name": "video-fade",
       "category": "media",
-      "summary": "Fade a video's picture in from black and out to black, fade its sound in and out at the sound's own ends, and re-encode it as H.264",
+      "summary": "Fade a video's picture in from black and out to black, fade its sound in and out at the sound's own ends, and re-encode it as H.264, or as HEVC Main 10 through VideoToolbox on macOS for an HDR (PQ or HLG) source",
       "writesFiles": true,
       "terminal": false,
       "device": false,
@@ -2082,7 +2082,7 @@
     {
       "name": "video-fps",
       "category": "media",
-      "summary": "Change a video's frame rate by repeating or dropping frames, keeping its length and sound",
+      "summary": "Change a video's frame rate by repeating or dropping frames, keeping its length and sound; the video is re-encoded as H.264, with an HDR (PQ or HLG) picture tone-mapped to SDR (BT.709)",
       "writesFiles": true,
       "terminal": false,
       "device": false,
@@ -2188,7 +2188,7 @@
     {
       "name": "video-resize",
       "category": "media",
-      "summary": "Scale a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263, Theora, Apple Animation, PNG, Ut Video, Cinepak, Microsoft Video 1 or Microsoft RLE) to a new width, height or percentage and re-encode it as H.264 MP4",
+      "summary": "Scale a video (H.264, HEVC, AV1, VP8, VP9, MPEG-1/2, MPEG-4 Part 2, ProRes, Motion JPEG, DV, DVCPRO HD, uncompressed 4:2:2, FFV1, H.263, Theora, Apple Animation, PNG, Ut Video, Cinepak, Microsoft Video 1 or Microsoft RLE) to a new width, height or percentage and re-encode it as H.264 MP4, or as HEVC Main 10 through VideoToolbox on macOS for an HDR (PQ or HLG) source",
       "writesFiles": true,
       "terminal": false,
       "device": false,
@@ -2204,7 +2204,7 @@
     {
       "name": "video-reverse",
       "category": "media",
-      "summary": "Play a video backwards, re-encoded to H.264 MP4, with its sound reversed too",
+      "summary": "Play a video backwards, re-encoded to H.264 MP4, with its sound reversed too; an HDR (PQ or HLG) picture is tone-mapped to SDR (BT.709)",
       "writesFiles": true,
       "terminal": false,
       "device": false,
@@ -2262,7 +2262,7 @@
     {
       "name": "video-stabilize",
       "category": "media",
-      "summary": "Smooth out shaky handheld video: measures the camera's motion, smooths its path and moves each frame back onto it, like FFmpeg's deshake and vidstab",
+      "summary": "Smooth out shaky handheld video: measures the camera's motion, smooths its path and moves each frame back onto it, like FFmpeg's deshake and vidstab; the video is re-encoded as H.264, with an HDR (PQ or HLG) picture tone-mapped to SDR (BT.709)",
       "writesFiles": true,
       "terminal": false,
       "device": false,
@@ -2276,7 +2276,7 @@
     {
       "name": "video-subtitles",
       "category": "media",
-      "summary": "Burn SRT or WebVTT captions into a video's picture, or add them as a soft mov_text subtitle track",
+      "summary": "Burn SRT or WebVTT captions into a video's picture, or add them as a soft mov_text subtitle track; burned video is H.264, or HEVC Main 10 through VideoToolbox on macOS for an HDR (PQ or HLG) source, with white at SDR white",
       "writesFiles": true,
       "terminal": false,
       "device": false,
@@ -2350,7 +2350,7 @@
     {
       "name": "video-watermark",
       "category": "media",
-      "summary": "Burn a text or image watermark into every frame of a video",
+      "summary": "Burn a text or image watermark into every frame of a video, re-encoded as H.264, or as HEVC Main 10 through VideoToolbox on macOS for an HDR (PQ or HLG) source, where white is drawn at SDR white rather than at peak brightness",
       "writesFiles": true,
       "terminal": false,
       "device": false,
