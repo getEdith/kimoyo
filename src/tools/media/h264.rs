@@ -174,8 +174,15 @@ impl Signal {
         }
     }
 
-    const fn with_known_matrix(self, height: usize) -> Self {
+    const fn with_known_colors(self, size: (usize, usize)) -> Self {
+        let (_, height) = size;
+        let unlabelled = self.primaries == 2 && self.matrix == 2 && !self.hdr();
         Self {
+            primaries: if unlabelled && assumed_colors(size).0 == 6 {
+                6
+            } else {
+                self.primaries
+            },
             matrix: if self.matrix == 2 {
                 assumed_matrix(height)
             } else {
@@ -2050,7 +2057,7 @@ impl Clip {
         } else {
             opened.signal.or(tagged)
         };
-        let signal = labels.with_known_matrix(opened.coded.1);
+        let signal = labels.with_known_colors(opened.coded);
         let orient = Orient::from_matrix(&video.matrix);
         let (width, height) = orient.size(opened.coded.0, opened.coded.1);
         Ok(Self {
