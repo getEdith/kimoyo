@@ -317,3 +317,75 @@ fn kimoyo_threads_caps_the_threads_that_draw() {
     let peak = drawing_peak();
     assert!((1..=2).contains(&peak), "{peak} threads drew at once");
 }
+
+#[test]
+fn a_drawn_region_holds_every_pixel_a_picture_reaches() {
+    let canvas = LinearCanvas::blank(96, 64, Output::Rec709);
+    let picture = Picture {
+        width: 80,
+        height: 40,
+        y: vec![120; 80 * 40],
+        u: vec![128; 40 * 20],
+        v: vec![128; 40 * 20],
+    };
+    let keep = |rgb: [f32; 3]| rgb;
+    for level in 0..3 {
+        let reduced = (level > 0).then(|| canvas.reduce(&picture, level));
+        for (scale, angle, x, y) in [
+            (0.9, 0.0, 10.3, 5.6),
+            (0.4, 0.0, -4.5, 50.2),
+            (0.3, 0.6, 40.0, 20.0),
+            (0.2, -1.1, 90.0, 60.0),
+            (0.2, 0.0, 200.0, 10.0),
+        ] {
+            let (sin, cos) = f32::sin_cos(angle);
+            let to_canvas = Affine {
+                a: cos * scale,
+                b: sin * scale,
+                c: -sin * scale,
+                d: cos * scale,
+                tx: x,
+                ty: y,
+            };
+            let to_source = to_canvas.inverse().unwrap();
+            let mapped = canvas
+                .mapped(&picture, to_source, (0.0, 0.0, 80.0, 40.0), 1.0, &keep)
+                .with_reduced(reduced.as_ref());
+            let edge = (1u32 << level) as f32;
+            let region = Region::drawn(to_canvas, (80.0, 40.0), edge, (96, 64));
+            for (row, column) in (0..64).flat_map(|row| (0..96).map(move |column| (row, column))) {
+                let inside = region.is_some_and(|region| {
+                    (region.x..region.x + region.width).contains(&column)
+                        && (region.y..region.y + region.height).contains(&row)
+                });
+                assert!(
+                    inside || mapped.at(column, row).is_none(),
+                    "{column}, {row} at level {level} and scale {scale}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn halving_a_picture_reads_the_same_samples_as_the_filter() {
+    for (width, height) in [(16usize, 12usize), (15, 11)] {
+        let chroma = width.div_ceil(2) * height.div_ceil(2);
+        let picture = Picture {
+            width,
+            height,
+            y: (0..width * height)
+                .map(|at| (at * 37 % 251) as u8)
+                .collect(),
+            u: (0..chroma).map(|at| (at * 53 % 249) as u8).collect(),
+            v: (0..chroma).map(|at| (at * 71 % 247) as u8).collect(),
+        };
+        for (row, column) in (0..height.div_ceil(2))
+            .flat_map(|row| (0..width.div_ceil(2)).map(move |column| (row, column)))
+        {
+            let (u, v) = (2.0 * column as f32 + 1.0, 2.0 * row as f32 + 1.0);
+            let wanted = super::ycbcr_through(&picture, u, v);
+            assert_eq!(super::ycbcr_halved(&picture, column, row), wanted);
+        }
+    }
+}

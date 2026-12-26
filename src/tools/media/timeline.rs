@@ -975,40 +975,42 @@ pub(super) fn to_rgb(picture: &Picture) -> Result<RgbImage> {
 pub(super) enum Surface {
     Eight,
     Rgb,
-    Wide(Subsampling),
+    Wide(u8, Subsampling),
 }
 
 impl Surface {
     const fn deep(self) -> bool {
-        matches!(self, Self::Wide(Subsampling::Yuv422 | Subsampling::Yuv444))
+        matches!(
+            self,
+            Self::Wide(_, Subsampling::Yuv422 | Subsampling::Yuv444)
+        )
     }
 }
 
 pub(super) enum Composite {
-    Picture(Picture),
+    Picture(Frame),
     Linear(LinearCanvas),
 }
 
 impl Composite {
     pub(super) fn into_picture(self) -> Picture {
         match self {
-            Self::Picture(picture) => picture,
+            Self::Picture(picture) => picture.into_8bit(),
             Self::Linear(canvas) => canvas.to_picture(),
         }
     }
 
     fn into_wide(self, depth: u8, subsampling: Subsampling) -> Result<WidePicture> {
         match self {
-            Self::Picture(picture) => {
-                Ok(WidePicture::from_8bit(picture, depth).resampled(subsampling))
-            }
+            Self::Picture(picture) => Ok(picture.into_wide(depth, subsampling)),
             Self::Linear(canvas) => canvas.to_wide_picture(depth, subsampling),
         }
     }
 
     pub(super) fn to_rgb(&self) -> Result<RgbImage> {
         match self {
-            Self::Picture(picture) => to_rgb(picture),
+            Self::Picture(Frame::Eight(picture)) => to_rgb(picture),
+            Self::Picture(Frame::Wide(picture)) => to_rgb(&picture.to_8bit()),
             Self::Linear(canvas) => canvas.to_rgb8(),
         }
     }
@@ -1215,38 +1217,71 @@ fn display_p3_report(timeline: &Timeline, _surface: Surface, output: &mut Output
     }
 }
 
-fn blend_region(
-    background: &Picture,
+trait Sheet: linear::Planes + Clone {
+    fn lay(&mut self, painted: &Painted<'_>);
+
+    fn keep(&mut self, canvas: &LinearCanvas, region: Region);
+}
+
+impl Sheet for Picture {
+    fn lay(&mut self, painted: &Painted<'_>) {
+        paint_opaque(self, painted);
+    }
+
+    fn keep(&mut self, canvas: &LinearCanvas, region: Region) {
+        canvas.store(self, region);
+    }
+}
+
+impl Sheet for WidePicture {
+    fn lay(&mut self, painted: &Painted<'_>) {
+        self.cover(painted.picture, painted.at, linear::default_threads());
+    }
+
+    fn keep(&mut self, canvas: &LinearCanvas, region: Region) {
+        canvas.store_wide(self, region);
+    }
+}
+
+impl Painted<'_> {
+    fn reach(&self, canvas: (usize, usize)) -> Option<Region> {
+        let (width, height) = self.picture.size();
+        if let Some((effects, place, zoom)) = self.effects {
+            return clip_effects::reach(effects, place, (width, height), canvas, zoom);
+        }
+        let Some(to_picture) = self.through else {
+            return Region::covering(
+                self.at.0 as f64,
+                self.at.1 as f64,
+                width as f64,
+                height as f64,
+                canvas,
+            );
+        };
+        let to_canvas = to_picture.inverse()?;
+        let edge = linear::reduced_step(to_canvas.scale());
+        Region::drawn(to_canvas, (width as f32, height as f32), edge, canvas)
+    }
+}
+
+fn blend_region<S: Sheet>(
+    background: &S,
     layers: &[Painted<'_>],
     first: usize,
     overlays: &[&dyn Overlay],
     time: FrameTime,
     color: ColorSpace,
-) -> Result<Picture> {
+) -> Result<S> {
     let mut canvas = background.clone();
     for painted in &layers[..first] {
-        paint_opaque(&mut canvas, painted);
+        canvas.lay(painted);
     }
-    let size = (canvas.width, canvas.height);
+    let size = canvas.size();
     let whole = Region::covering(0.0, 0.0, size.0 as f64, size.1 as f64, size);
-    let everything = color == ColorSpace::DisplayP3
-        || layers[first..]
-            .iter()
-            .any(|painted| painted.effects.is_some() || painted.through.is_some());
+    let everything = color == ColorSpace::DisplayP3 || view_of(overlays, time).is_some();
     let region = layers[first..]
         .iter()
-        .map(|painted| {
-            if everything {
-                return whole;
-            }
-            Region::covering(
-                painted.at.0 as f64,
-                painted.at.1 as f64,
-                painted.picture.size().0 as f64,
-                painted.picture.size().1 as f64,
-                size,
-            )
-        })
+        .map(|painted| painted.reach(size))
         .chain(everything.then_some(whole))
         .chain(
             overlays
@@ -1264,7 +1299,7 @@ fn blend_region(
     if color == ColorSpace::DisplayP3 {
         clip_effects::to_display_p3(&mut linear);
     }
-    linear.store(&mut canvas, region);
+    canvas.keep(&linear, region);
     Ok(canvas)
 }
 
@@ -1922,7 +1957,7 @@ pub(super) fn render_wide(
     (depth, subsampling): (u8, Subsampling),
     sink: &mut dyn FnMut(u64, WidePicture) -> Result<()>,
 ) -> Result<()> {
-    let surface = Surface::Wide(subsampling);
+    let surface = Surface::Wide(depth, subsampling);
     composite(
         timeline,
         media,
@@ -1986,6 +2021,12 @@ pub(super) fn composite(
         })
         .collect();
     let background = solid(timeline.width, timeline.height, timeline.background);
+    let wide_background = match surface {
+        Surface::Wide(depth, subsampling) => {
+            Some(Frame::Eight(background.clone()).into_wide(depth, subsampling))
+        }
+        Surface::Eight | Surface::Rgb => None,
+    };
     let count = timeline.layers.len();
     std::thread::scope(|scope| -> Result<()> {
         let mut reels: Vec<Option<Reel>> = (0..count).map(|_| None).collect();
@@ -2122,42 +2163,48 @@ pub(super) fn composite(
                 .filter(|overlay| overlay.active(time))
                 .collect();
             let backdrop = media.backdrop.as_ref();
-            let translucent = if backdrop.is_some()
+            let everything = backdrop.is_some()
                 || view_of(&overlays, time).is_some()
-                || timeline.color == ColorSpace::DisplayP3
-                || surface.deep()
-            {
+                || timeline.color == ColorSpace::DisplayP3;
+            let translucent = if everything {
                 Some(0)
             } else {
                 layers
                     .iter()
-                    .position(|painted| {
+                    .zip(&painted)
+                    .position(|(painted, &(index, _))| {
                         painted.alpha < 1.0
                             || painted.effects.is_some()
                             || painted.through.is_some()
-                            || matches!(painted.picture, Frame::Wide(_))
+                            || (hdr[index] && matches!(painted.picture, Frame::Wide(_)))
                     })
                     .or_else(|| (!overlays.is_empty()).then_some(layers.len()))
             };
-            let made = match translucent {
-                Some(_) if surface != Surface::Eight || backdrop.is_some() => Composite::Linear(
-                    linear_composite(timeline, backdrop, &layers, &overlays, time)?,
-                ),
-                Some(first) => Composite::Picture(blend_region(
-                    &background,
-                    &layers,
-                    first,
-                    &overlays,
-                    time,
-                    timeline.color,
-                )?),
-                None => {
-                    let mut canvas = background.clone();
-                    for painted in &layers {
-                        paint_opaque(&mut canvas, painted);
+            let linear = match surface {
+                Surface::Eight => backdrop.is_some(),
+                Surface::Rgb => translucent.is_some(),
+                Surface::Wide(..) => everything,
+            };
+            let first = translucent.unwrap_or(layers.len());
+            let made = if linear {
+                Composite::Linear(linear_composite(
+                    timeline, backdrop, &layers, &overlays, time,
+                )?)
+            } else {
+                let color = timeline.color;
+                Composite::Picture(match &wide_background {
+                    Some(sheet) => {
+                        Frame::Wide(blend_region(sheet, &layers, first, &overlays, time, color)?)
                     }
-                    Composite::Picture(canvas)
-                }
+                    None => Frame::Eight(blend_region(
+                        &background,
+                        &layers,
+                        first,
+                        &overlays,
+                        time,
+                        color,
+                    )?),
+                })
             };
             sink(frame, made)?;
         }
@@ -2748,7 +2795,7 @@ fn render_video(args: &Args, timeline: &Timeline) -> Result<Output> {
         }),
     );
     let surface = if depth > 8 {
-        Surface::Wide(codec.subsampling())
+        Surface::Wide(depth, codec.subsampling())
     } else {
         Surface::Eight
     };

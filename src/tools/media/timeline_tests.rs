@@ -7,7 +7,7 @@ use super::super::h264::Picture;
 use super::super::linear::{self, LinearCanvas};
 use super::super::mp4::Sample;
 use super::super::timeline_sound::envelope;
-use super::super::wide_picture::Image as Frame;
+use super::super::wide_picture::{Image as Frame, Subsampling};
 use super::{
     Drawn, Layer, Placement, Plan, Rect, Scaling, Sound, Surface, chunks, overlap, paint, place,
     prepared, reduced, shifted,
@@ -1042,6 +1042,113 @@ fn painted(picture: &Frame, at: (i64, i64), alpha: f32) -> super::Painted<'_> {
         display_p3: false,
         through: None,
         reductions: std::rc::Rc::default(),
+    }
+}
+
+fn blended_by(plan: &Value, surface: Surface) -> usize {
+    let timeline = Plan::parse(plan).and_then(Plan::resolve).unwrap();
+    let media = super::Media::open(&timeline, None).unwrap();
+    linear::blended_pixels(|| {
+        super::composite(&timeline, &media, &[0], false, surface, &mut |_, _| Ok(())).unwrap();
+    })
+}
+
+#[test]
+fn a_shrunk_inset_blends_only_its_own_rectangle() {
+    let dir = tempfile::tempdir().unwrap();
+    let screen = picture(&dir.path().join("screen.png"), 1920, 1080, [60, 90, 140]);
+    let camera = picture(&dir.path().join("camera.png"), 1280, 720, [200, 120, 40]);
+    let plan = |inset: Value| {
+        let mut clips = vec![json!({ "source": "screen", "start": 0, "end": 1, "fit": "fill" })];
+        clips.extend(inset.is_object().then_some(inset));
+        json!({
+            "version": 2,
+            "canvas": canvas(1920, 1080),
+            "sources": [
+                { "id": "screen", "path": screen, "kind": "image" },
+                { "id": "camera", "path": camera, "kind": "image" },
+            ],
+            "clips": clips,
+        })
+    };
+    let inset = |width: u32, height: u32| {
+        plan(json!({
+            "source": "camera", "start": 0, "end": 1, "fit": "fill",
+            "rect": { "x": 1400, "y": 700, "width": width, "height": height },
+        }))
+    };
+    for surface in [
+        Surface::Eight,
+        Surface::Wide(10, Subsampling::Yuv420),
+        Surface::Wide(10, Subsampling::Yuv422),
+        Surface::Wide(12, Subsampling::Yuv444),
+    ] {
+        assert_eq!(blended_by(&plan(Value::Null), surface), 0, "{surface:?}");
+        for (width, height) in [(480, 270), (300, 300)] {
+            let blended = blended_by(&inset(width, height), surface);
+            let own = (width * height) as usize;
+            assert!(blended >= own, "{surface:?} blended {blended} of {own}");
+            assert!(
+                blended <= own * 7 / 2,
+                "{surface:?} blended {blended} pixels for an inset of {own}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_shrunk_inset_in_its_rectangle_matches_the_whole_canvas() {
+    let textured = |width: usize, height: usize| {
+        let chroma = width.div_ceil(2) * height.div_ceil(2);
+        Picture {
+            width,
+            height,
+            y: (0..width * height)
+                .map(|at| (40 + (at * 13) % 170) as u8)
+                .collect(),
+            u: (0..chroma).map(|at| (100 + (at * 3) % 50) as u8).collect(),
+            v: (0..chroma).map(|at| (110 + (at * 7) % 40) as u8).collect(),
+        }
+    };
+    let background = textured(192, 108);
+    let inset = Frame::Eight(textured(160, 90));
+    let time = linear::FrameTime {
+        frame: 0,
+        seconds: 0.0,
+    };
+    for (scale, x, y) in [
+        (0.4, 90.3, 40.7),
+        (0.3, -7.5, 95.2),
+        (0.2, 170.0, -4.0),
+        (0.7, 31.4, 12.6),
+    ] {
+        let mut layer = painted(&inset, (0, 0), 0.8);
+        layer.through = Some(linear::Affine::placing(
+            x,
+            y,
+            160.0 * scale,
+            90.0 * scale,
+            (160, 90),
+        ));
+        let layers = [layer];
+        let color = super::ColorSpace::Rec709;
+        let ours = super::blend_region(&background, &layers, 0, &[], time, color).unwrap();
+        let mut whole = LinearCanvas::blank(192, 108, linear::Output::Rec709);
+        whole.load(&background, linear::Region::whole(192, 108));
+        super::compose(&mut whole, &layers, &[], time).unwrap();
+        let whole = whole.to_picture();
+        let reach = layers[0].reach((192, 108)).unwrap();
+        assert!(reach.area() < 192 * 108);
+        for (at, &made) in ours.y.iter().enumerate() {
+            let inside = (reach.x..reach.x + reach.width).contains(&(at % 192))
+                && (reach.y..reach.y + reach.height).contains(&(at / 192));
+            let wanted = if inside {
+                whole.y[at]
+            } else {
+                background.y[at]
+            };
+            assert_eq!(made, wanted, "{scale} at {x}, {y}, pixel {at}");
+        }
     }
 }
 

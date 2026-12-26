@@ -187,7 +187,27 @@ fn drawing_peak() -> usize {
     DRAWING_PEAK.load(std::sync::atomic::Ordering::SeqCst)
 }
 
-fn split_rows<T: Send>(
+#[cfg(test)]
+thread_local! {
+    static BLENDED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
+fn blending(pixels: usize) {
+    BLENDED.set(BLENDED.get() + pixels);
+}
+
+#[cfg(not(test))]
+const fn blending(_pixels: usize) {}
+
+#[cfg(test)]
+pub(super) fn blended_pixels(work: impl FnOnce()) -> usize {
+    let before = BLENDED.replace(0);
+    work();
+    BLENDED.replace(before)
+}
+
+pub(super) fn split_rows<T: Send>(
     data: &mut [T],
     row_len: usize,
     threads: usize,
@@ -291,6 +311,36 @@ impl Region {
             width: (right - left) as usize,
             height: (bottom - top) as usize,
         })
+    }
+
+    pub fn drawn(
+        to_canvas: Affine,
+        (width, height): (f32, f32),
+        edge: f32,
+        canvas: (usize, usize),
+    ) -> Option<Self> {
+        let corners = [
+            (-edge, -edge),
+            (width + edge, -edge),
+            (-edge, height + edge),
+            (width + edge, height + edge),
+        ]
+        .map(|(x, y)| to_canvas.apply(x, y));
+        let span = |pick: fn(&(f32, f32)) -> f32, limit: usize| {
+            let limit = limit as f64;
+            let low = corners.iter().map(pick).fold(f32::INFINITY, f32::min);
+            let high = corners.iter().map(pick).fold(f32::NEG_INFINITY, f32::max);
+            (
+                (f64::from(low) - 1.0).clamp(0.0, limit),
+                (f64::from(high) + 1.0).clamp(0.0, limit),
+            )
+        };
+        let (left, right) = span(|point| point.0, canvas.0);
+        let (top, bottom) = span(|point| point.1, canvas.1);
+        if left >= right || top >= bottom {
+            return None;
+        }
+        Self::covering(left, top, right - left, bottom - top, canvas)
     }
 
     #[must_use]
@@ -592,6 +642,10 @@ impl Reduced {
     }
 }
 
+pub fn reduced_step(scale: f64) -> f32 {
+    (1u32 << sprite_level(scale)) as f32
+}
+
 #[derive(Debug, Default)]
 pub struct Reductions([OnceLock<Reduced>; SPRITE_LEVELS]);
 
@@ -768,10 +822,33 @@ pub(super) fn ycbcr_through<P: Planes>(picture: &P, u: f32, v: f32) -> [f32; 3] 
     let (x, y) = (u / steps.0 - 0.5, v / steps.1 - 0.5);
     let cb = (filtered::<P>(|at| picture.blue(at), chroma, x, y) - 128.0) / 224.0;
     let cr = (filtered::<P>(|at| picture.red(at), chroma, x, y) - 128.0) / 224.0;
+    rgb_of(luma, cb, cr)
+}
+
+fn rgb_of(luma: f32, cb: f32, cr: f32) -> [f32; 3] {
     let red = luma + 1.5748 * cr;
     let blue = luma + 1.8556 * cb;
     let green = (luma - 0.2126 * red - 0.0722 * blue) / 0.7152;
     [red, green, blue]
+}
+
+fn ycbcr_halved<P: Planes>(picture: &P, column: usize, row: usize) -> [f32; 3] {
+    let (width, height) = picture.size();
+    let stepped = |value: f32| (value * P::SAMPLE_STEPS).round() / P::SAMPLE_STEPS;
+    let (left, right) = (2 * column, (2 * column + 1).min(width - 1));
+    let (top, bottom) = (2 * row * width, (2 * row + 1).min(height - 1) * width);
+    let luma = stepped(
+        picture.luma(top + left) * 0.25
+            + picture.luma(top + right) * 0.25
+            + picture.luma(bottom + left) * 0.25
+            + picture.luma(bottom + right) * 0.25,
+    );
+    let chroma = row * picture.chroma_size().0 + column;
+    rgb_of(
+        (luma - 16.0) / 219.0,
+        (stepped(picture.blue(chroma)) - 128.0) / 224.0,
+        (stepped(picture.red(chroma)) - 128.0) / 224.0,
+    )
 }
 
 pub(super) fn ycbcr_at(picture: &impl Planes, column: usize, row: usize) -> [f32; 3] {
@@ -782,10 +859,7 @@ pub(super) fn ycbcr_at(picture: &impl Planes, column: usize, row: usize) -> [f32
     let y = (row as f32 + 0.5) / steps.1 - 0.5;
     let cb = (chroma_at(|at| picture.blue(at), chroma, x, y) - 128.0) / 224.0;
     let cr = (chroma_at(|at| picture.red(at), chroma, x, y) - 128.0) / 224.0;
-    let red = luma + 1.5748 * cr;
-    let blue = luma + 1.8556 * cb;
-    let green = (luma - 0.2126 * red - 0.0722 * blue) / 0.7152;
-    [red, green, blue]
+    rgb_of(luma, cb, cr)
 }
 
 const ROWS_PER_THREAD: usize = 32;
@@ -917,10 +991,14 @@ impl<'a, P: Planes> Mapped<'a, P> {
         self
     }
 
+    fn step(&self) -> f32 {
+        self.reduced.map_or(1.0, |reduced| reduced.step as f32)
+    }
+
     pub fn at(&self, x: usize, y: usize) -> Option<[f32; 4]> {
         let (left, top, width, height) = self.source;
         let (u, v) = self.to_source.apply(x as f32 + 0.5, y as f32 + 0.5);
-        let step = self.reduced.map_or(1.0, |reduced| reduced.step as f32);
+        let step = self.step();
         let faded = |position: f32, length: f32| {
             (0.5 + position.min(length - position) / step).clamp(0.0, 1.0)
         };
@@ -952,6 +1030,7 @@ impl<'a, P: Planes> Mapped<'a, P> {
 
 impl LinearCanvas {
     pub fn filled(width: usize, height: usize, output: Output, encoded: [f32; 3]) -> Self {
+        blending(width * height);
         let pixel = [
             output.to_linear(encoded[0]),
             output.to_linear(encoded[1]),
@@ -979,11 +1058,13 @@ impl LinearCanvas {
         }
     }
 
-    pub fn load(&mut self, picture: &Picture, region: Region) {
+    pub fn load(&mut self, picture: &impl Planes, region: Region) {
+        blending(region.area());
         let curve = &self.output.curves().to_linear;
-        let columns = region.x..(region.x + region.width).min(picture.width).min(self.width);
+        let (width, height) = picture.size();
+        let columns = region.x..(region.x + region.width).min(width).min(self.width);
         self.rows(region.y..region.y + region.height, |y, row| {
-            if y >= picture.height {
+            if y >= height {
                 return;
             }
             for x in columns.clone() {
@@ -1004,6 +1085,27 @@ impl LinearCanvas {
         self.encode_rows(planes, size, Subsampling::Yuv420, columns, pairs, &|code| {
             code.round().clamp(0.0, 255.0) as u8
         });
+    }
+
+    pub fn store_wide(&self, picture: &mut WidePicture, region: Region) {
+        let (_, down) = picture.subsampling.factors();
+        let (width, height) = (picture.width, picture.height);
+        let columns = region.x..(region.x + region.width).min(self.width).min(width);
+        let rows = region.y / down
+            ..(region.y + region.height)
+                .div_ceil(down)
+                .min(picture.chroma().1);
+        let scale = f32::from(1u16 << (picture.depth - 8));
+        let subsampling = picture.subsampling;
+        let planes = [&mut picture.y, &mut picture.u, &mut picture.v].map(Vec::as_mut_slice);
+        self.encode_rows(
+            planes,
+            (width, height),
+            subsampling,
+            columns,
+            rows,
+            &|code| (code * scale).round().clamp(0.0, 256.0 * scale - 1.0) as u16,
+        );
     }
 
     pub const fn pictures(&self) -> Output {
@@ -1122,11 +1224,30 @@ impl LinearCanvas {
     }
 
     pub fn paint_mapped(&mut self, mapped: &Mapped<'_, impl Planes>) {
-        self.rows(0..self.height, |y, row| {
-            for (x, pixel) in row.iter_mut().enumerate() {
-                if let Some(over) = mapped.at(x, y) {
-                    blend(pixel, over);
-                }
+        let size = (self.width, self.height);
+        let reach = match mapped.to_source.inverse() {
+            Some(to_canvas) => {
+                let source = (mapped.source.2, mapped.source.3);
+                Region::drawn(to_canvas, source, mapped.step(), size)
+            }
+            None => Some(Region::whole(size.0, size.1)),
+        };
+        let Some(reach) = reach else {
+            return;
+        };
+        self.paint_inside(reach, |x, y, pixel| {
+            if let Some(over) = mapped.at(x, y) {
+                blend(pixel, over);
+            }
+        });
+    }
+
+    fn paint_inside(&mut self, reach: Region, paint: impl Fn(usize, usize, &mut [f32; 4]) + Sync) {
+        blending(reach.area());
+        let columns = reach.x..reach.x + reach.width;
+        self.rows(reach.y..reach.y + reach.height, |y, row| {
+            for (x, pixel) in columns.clone().zip(&mut row[columns.clone()]) {
+                paint(x, y, pixel);
             }
         });
     }
@@ -1172,20 +1293,21 @@ impl LinearCanvas {
         let across = Fades::of(left.min(right), left.max(right), self.width);
         let down = Fades::of(top.min(bottom), top.max(bottom), self.height);
         let decode = self.decode();
-        let lines = 0..self.height;
-        self.rows(lines, |y, row| {
-            for (x, pixel) in row.iter_mut().enumerate() {
-                let (u, v) = canvas_to_picture.apply(x as f32 + 0.5, y as f32 + 0.5);
-                let covered = coverage(u, width, across) * coverage(v, height, down);
-                if covered <= 0.0 {
-                    continue;
-                }
-                let encoded = ycbcr_through(picture, u, v);
-                let [r, g, b] = decode
-                    .at(encoded.map(|value| value * covered))
-                    .map(|value| value * opacity);
-                blend(pixel, [r, g, b, covered * opacity]);
+        let canvas = (self.width, self.height);
+        let Some(reach) = Region::drawn(to_canvas, (width, height), 1.0, canvas) else {
+            return;
+        };
+        self.paint_inside(reach, |x, y, pixel| {
+            let (u, v) = canvas_to_picture.apply(x as f32 + 0.5, y as f32 + 0.5);
+            let covered = coverage(u, width, across) * coverage(v, height, down);
+            if covered <= 0.0 {
+                return;
             }
+            let encoded = ycbcr_through(picture, u, v);
+            let [r, g, b] = decode
+                .at(encoded.map(|value| value * covered))
+                .map(|value| value * opacity);
+            blend(pixel, [r, g, b, covered * opacity]);
         });
     }
 
@@ -1193,12 +1315,17 @@ impl LinearCanvas {
         let decode = self.decode();
         let (width, height) = picture.size();
         let (width, height) = (width.div_ceil(2), height.div_ceil(2));
+        let shared_chroma = picture.chroma_steps() == (2.0, 2.0);
         let mut texels = vec![[0.0f32; 4]; width * height];
         split_rows(&mut texels, width, self.threads, |first, chunk| {
             for (index, texel) in chunk.iter_mut().enumerate() {
                 let (x, y) = (index % width, first + index / width);
                 let (u, v) = (2.0 * x as f32 + 1.0, 2.0 * y as f32 + 1.0);
-                let [red, green, blue] = decode.at(ycbcr_through(picture, u, v));
+                let [red, green, blue] = decode.at(if shared_chroma {
+                    ycbcr_halved(picture, x, y)
+                } else {
+                    ycbcr_through(picture, u, v)
+                });
                 *texel = [red, green, blue, 1.0];
             }
         });
@@ -1226,17 +1353,20 @@ impl LinearCanvas {
         let (right, bottom) = to_canvas.apply(width * step, height * step);
         let across = Fades::of(left.min(right), left.max(right), self.width);
         let down = Fades::of(top.min(bottom), top.max(bottom), self.height);
-        self.rows(0..self.height, |y, row| {
-            for (x, pixel) in row.iter_mut().enumerate() {
-                let (u, v) = canvas_to_picture.apply(x as f32 + 0.5, y as f32 + 0.5);
-                let weight =
-                    coverage(u / step, width, across) * coverage(v / step, height, down) * opacity;
-                if weight <= 0.0 {
-                    continue;
-                }
-                let [red, green, blue] = reduced.inside(u, v).map(|value| value * weight);
-                blend(pixel, [red, green, blue, weight]);
+        let canvas = (self.width, self.height);
+        let drawn = (width * step, height * step);
+        let Some(reach) = Region::drawn(to_canvas, drawn, step, canvas) else {
+            return;
+        };
+        self.paint_inside(reach, |x, y, pixel| {
+            let (u, v) = canvas_to_picture.apply(x as f32 + 0.5, y as f32 + 0.5);
+            let weight =
+                coverage(u / step, width, across) * coverage(v / step, height, down) * opacity;
+            if weight <= 0.0 {
+                return;
             }
+            let [red, green, blue] = reduced.inside(u, v).map(|value| value * weight);
+            blend(pixel, [red, green, blue, weight]);
         });
     }
 
@@ -1457,17 +1587,10 @@ impl LinearCanvas {
         let (width, height) = (self.width, self.height);
         let (chroma_width, chroma_height) = subsampling.chroma(width, height);
         let chroma = chroma_width * chroma_height;
-        let mut planes = [width * height, chroma, chroma].map(|samples| vec![0u16; samples]);
-        let scale = f32::from(1u16 << (depth - 8));
-        self.encode_rows(
-            planes.each_mut().map(Vec::as_mut_slice),
-            (width, height),
-            subsampling,
-            0..width,
-            0..chroma_height,
-            &|code| (code * scale).round().clamp(0.0, 256.0 * scale - 1.0) as u16,
-        );
-        WidePicture::new((width, height), depth, subsampling, planes)
+        let planes = [width * height, chroma, chroma].map(|samples| vec![0u16; samples]);
+        let mut picture = WidePicture::new((width, height), depth, subsampling, planes)?;
+        self.store_wide(&mut picture, Region::whole(width, height));
+        Ok(picture)
     }
 
     fn encode_rows<S: Send>(
@@ -1482,6 +1605,7 @@ impl LinearCanvas {
         if columns.is_empty() || chroma_rows.is_empty() {
             return;
         }
+        blending(columns.len() * chroma_rows.len() * subsampling.factors().1);
         let (across, down) = subsampling.factors();
         let (chroma_w, _) = subsampling.chroma(width, height);
         let curve = &self.output.curves().encode;

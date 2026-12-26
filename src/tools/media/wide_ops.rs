@@ -1,10 +1,12 @@
 use std::collections::HashMap;
+use std::ops::Range;
 use std::sync::Arc;
 
 use anyhow::Result;
 
 use super::grade::Grade;
 use super::h264::{Color, Orient, Picture, box_blur, crop_plane, paste_plane, resize_plane};
+use super::linear::split_rows;
 use super::overlay::Overlay;
 use super::stabilize::{Motion, warp, warp_plane};
 use super::video_denoise::Denoiser;
@@ -204,6 +206,75 @@ fn resample_plane<T: Component>(
     out
 }
 
+#[derive(Clone, Copy)]
+struct Recode {
+    from: u8,
+    to: u8,
+}
+
+impl Recode {
+    fn at(self, value: u32) -> u16 {
+        if self.to >= self.from {
+            return (value << (self.to - self.from)) as u16;
+        }
+        let shift = self.from - self.to;
+        ((value + (1 << (shift - 1))) >> shift).min((1 << self.to) - 1) as u16
+    }
+}
+
+fn neighbours(at: usize, length: usize, raised: bool) -> (usize, usize) {
+    if !raised {
+        return (at, at);
+    }
+    let near = at / 2;
+    let far = if at.is_multiple_of(2) {
+        near.saturating_sub(1)
+    } else {
+        (near + 1).min(length - 1)
+    };
+    (near, far)
+}
+
+fn cover_rows(
+    (target, (width, height)): (&mut [u16], (usize, usize)),
+    (layer_width, layer_height): (usize, usize),
+    (x, y): (i64, i64),
+    threads: usize,
+    fill: impl Fn(usize, Range<usize>, &mut [u16]) + Sync,
+) {
+    let left = x.clamp(0, width as i64);
+    let right = (x + layer_width as i64).clamp(left, width as i64);
+    let top = y.clamp(0, height as i64);
+    let bottom = (y + layer_height as i64).clamp(top, height as i64);
+    if left == right || top == bottom {
+        return;
+    }
+    let columns = (left - x) as usize..(right - x) as usize;
+    let (left, right) = (left as usize, right as usize);
+    let rows = &mut target[top as usize * width..bottom as usize * width];
+    split_rows(rows, width, threads, |first, chunk| {
+        for (index, row) in chunk.chunks_mut(width).enumerate() {
+            let line = (top - y) as usize + first + index;
+            fill(line, columns.clone(), &mut row[left..right]);
+        }
+    });
+}
+
+fn cover_plane<T: Component>(
+    target: (&mut [u16], (usize, usize)),
+    (source, size): (&[T], (usize, usize)),
+    at: (i64, i64),
+    recode: Recode,
+    threads: usize,
+) {
+    cover_rows(target, size, at, threads, |row, columns, out| {
+        let line = &source[row * size.0..(row + 1) * size.0];
+        for (out, value) in out.iter_mut().zip(&line[columns]) {
+            *out = recode.at(value.value());
+        }
+    });
+}
+
 impl WidePicture {
     pub const fn max(&self) -> u16 {
         ((1u32 << self.depth) - 1) as u16
@@ -243,6 +314,83 @@ impl WidePicture {
             v: convert(&self.v),
             subsampling,
             ..self
+        }
+    }
+
+    pub fn cover(&mut self, layer: &Image, at: (i64, i64), threads: usize) {
+        match layer {
+            Image::Eight(picture) => {
+                let planes = [&picture.y, &picture.u, &picture.v].map(Vec::as_slice);
+                let size = (picture.width, picture.height);
+                self.cover_planes(planes, (size, 8, Subsampling::Yuv420), at, threads);
+            }
+            Image::Wide(picture) => {
+                let planes = [&picture.y, &picture.u, &picture.v].map(Vec::as_slice);
+                let size = (picture.width, picture.height);
+                let shape = (size, picture.depth, picture.subsampling);
+                self.cover_planes(planes, shape, at, threads);
+            }
+        }
+    }
+
+    fn cover_planes<T: Component>(
+        &mut self,
+        [y, u, v]: [&[T]; 3],
+        (size, depth, layout): ((usize, usize), u8, Subsampling),
+        at: (i64, i64),
+        threads: usize,
+    ) {
+        let recode = Recode {
+            from: depth,
+            to: self.depth,
+        };
+        let luma = (self.width, self.height);
+        cover_plane((&mut self.y, luma), (y, size), at, recode, threads);
+        let (across, down) = self.subsampling.factors();
+        let at = (at.0.div_euclid(across as i64), at.1.div_euclid(down as i64));
+        let (chroma, from) = (self.chroma(), layout.chroma(size.0, size.1));
+        let wanted = self.subsampling.chroma(size.0, size.1);
+        let coarse = layout.factors();
+        let raises = (coarse.0 > across, coarse.1 > down);
+        for (target, source) in [(&mut self.u, u), (&mut self.v, v)] {
+            if layout == self.subsampling {
+                cover_plane((target, chroma), (source, from), at, recode, threads);
+            } else if raises.0 || raises.1 {
+                let quarters = Recode {
+                    from: depth + 2,
+                    to: self.depth,
+                };
+                let sixteenths = Recode {
+                    from: depth + 4,
+                    to: self.depth,
+                };
+                cover_rows(
+                    (target, chroma),
+                    wanted,
+                    at,
+                    threads,
+                    |row, columns, out| {
+                        let (near, far) = neighbours(row, from.1, raises.1);
+                        let line = |at: usize| &source[at * from.0..(at + 1) * from.0];
+                        let (near, far) = (line(near), line(far));
+                        if raises.0 {
+                            let mixed = |at: usize| near[at].value() * 3 + far[at].value();
+                            for (out, column) in out.iter_mut().zip(columns) {
+                                let (near, far) = neighbours(column, from.0, true);
+                                *out = sixteenths.at(mixed(near) * 3 + mixed(far));
+                            }
+                            return;
+                        }
+                        let mixed = near[columns.clone()].iter().zip(&far[columns]);
+                        for (out, (near, far)) in out.iter_mut().zip(mixed) {
+                            *out = quarters.at(near.value() * 3 + far.value());
+                        }
+                    },
+                );
+            } else {
+                let source = resample_plane(source, size, layout, self.subsampling);
+                cover_plane((target, chroma), (&source, wanted), at, recode, threads);
+            }
         }
     }
 
