@@ -1827,6 +1827,35 @@ fn only_pq_and_hlg_sources_reencode_as_hevc_by_default() {
     }
 }
 
+#[test]
+fn hdr_becomes_sdr_in_avi_files() {
+    let dir = tempfile::tempdir().unwrap();
+    for (name, transfer) in [
+        ("pq", rav1e::color::TransferCharacteristics::SMPTE2084),
+        ("hlg", rav1e::color::TransferCharacteristics::HLG),
+    ] {
+        let input = hdr_source(
+            dir.path(),
+            name,
+            transfer,
+            super::picture_format::HdrMetadata::default(),
+        );
+        let [avi, mp4] = ["avi", "mp4"].map(|format| {
+            let output = dir.path().join(format!("{name}.{format}"));
+            let data = run(
+                "video-converter",
+                json!({ "input": input, "codec": "h264", "quality": "high", "output": output }),
+            )
+            .unwrap()
+            .data;
+            assert!(data.to_string().contains("tone-mapped"), "{name}: {data}");
+            output
+        });
+        let drift = plane_drift(&pictures(&avi)[5], &pictures(&mp4)[5]);
+        assert!(drift.iter().all(|drift| *drift < 4.0), "{name}: {drift:?}");
+    }
+}
+
 #[cfg(target_os = "macos")]
 #[test]
 fn a_chosen_codec_wins_over_hdr_and_other_tools_stay_h264() {

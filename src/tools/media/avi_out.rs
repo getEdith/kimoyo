@@ -14,6 +14,7 @@ use super::h264::{self, Clip, Frames, Parts, Picture};
 use super::lossy::Codec;
 use super::media_reader::MediaReader;
 use super::mp4::{Sample, Track};
+use super::out_codec::{tone_mapped, with_warning};
 use super::recode::rational;
 use super::reencode::qp_of;
 use super::soundtrack::Temp;
@@ -494,6 +495,8 @@ fn encoded_picture(args: &Args, clip: &Clip, target: &Path) -> Result<Video> {
         height: size.1,
         qp: qp_of(args.str("quality")?),
         bitrate: 0,
+        frames: None,
+        pacing: h264::Pacing::default(),
         preset: h264::preset(speed),
         fps,
         hardware: h264::hardware(speed, size.0, size.1),
@@ -560,9 +563,12 @@ pub(super) fn convert(args: &Args, clip: &Clip) -> Result<(PathBuf, Value)> {
         fs::create_dir_all(parent)
             .with_context(|| format!("failed to create {}", parent.display()))?;
     }
-    let picture = match copied_picture(args, clip, &target)? {
-        Some(copied) => copied,
-        None => encoded_picture(args, clip, &target)?,
+    let mut warning = None;
+    let picture = if let Some(copied) = copied_picture(args, clip, &target)? {
+        copied
+    } else {
+        warning = tone_mapped(clip, "H.264");
+        encoded_picture(args, &clip.encoded_at(8), &target)?
     };
     let (width, height) = picture.size;
     let (num, den) = rational(picture.fps.max(1.0));
@@ -642,24 +648,27 @@ pub(super) fn convert(args: &Args, clip: &Clip) -> Result<(PathBuf, Value)> {
     let has_audio = clip.movie.tracks.iter().any(super::mp4::Track::is_audio);
     Ok((
         target,
-        json!({
-            "width": width,
-            "height": height,
-            "frames": count,
-            "duration": (layout.seconds * 1000.0).round() / 1000.0,
-            "fps": (picture.fps * 1000.0).round() / 1000.0,
-            "video_codec": picture.name,
-            "container": "avi",
-            "audio": match (&sound, has_audio) {
-                (Some(_), _) => "encoded (MP3)",
-                (None, true) => "removed",
-                (None, false) => "none",
-            },
-            "source": format!("{}x{} {}", clip.width, clip.height, clip.profile()),
-            "input_bytes": fs::metadata(&input).map_or(0, |meta| meta.len()),
-            "output_bytes": bytes,
-            "re_encoded": !copied,
-        }),
+        with_warning(
+            json!({
+                "width": width,
+                "height": height,
+                "frames": count,
+                "duration": (layout.seconds * 1000.0).round() / 1000.0,
+                "fps": (picture.fps * 1000.0).round() / 1000.0,
+                "video_codec": picture.name,
+                "container": "avi",
+                "audio": match (&sound, has_audio) {
+                    (Some(_), _) => "encoded (MP3)",
+                    (None, true) => "removed",
+                    (None, false) => "none",
+                },
+                "source": format!("{}x{} {}", clip.width, clip.height, clip.profile()),
+                "input_bytes": fs::metadata(&input).map_or(0, |meta| meta.len()),
+                "output_bytes": bytes,
+                "re_encoded": !copied,
+            }),
+            warning,
+        ),
     ))
 }
 

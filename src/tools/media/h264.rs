@@ -2890,7 +2890,7 @@ pub fn encode_wide(
     }
 }
 
-const REORDERED_FRAMES: u8 = 2;
+const REORDERED_FRAMES: u32 = 2;
 
 pub fn encode_pictures(
     next: &mut dyn FnMut() -> Result<Option<(usize, Picture)>>,
@@ -2915,7 +2915,7 @@ fn encode_reordered(
     settings: &Settings,
     part: &Path,
     shape: &(dyn Fn(Picture) -> Result<Picture> + Sync),
-    bframes: u8,
+    bframes: u32,
 ) -> Result<Segment> {
     #[cfg(target_os = "macos")]
     if settings.hardware || settings.codec != Codec::H264 {
