@@ -174,6 +174,67 @@ fn hevc_encodes_through_videotoolbox_and_reads_back() {
 
 #[cfg(target_os = "macos")]
 #[test]
+fn prores_never_queues_more_than_three_frames() {
+    use super::out_codec::{Codec, ProRes};
+    use super::wide_picture::{Subsampling, WidePicture};
+
+    let dir = tempfile::tempdir().unwrap();
+    let (width, height) = (1920, 1080);
+    let settings = super::h264::Settings {
+        width,
+        height,
+        qp: 26,
+        bitrate: 0,
+        frames: None,
+        pacing: super::h264::Pacing::default(),
+        preset: super::h264::preset("balanced"),
+        fps: 60.0,
+        hardware: false,
+        codec: Codec::ProRes(ProRes::Standard),
+        depth: 10,
+        signal: super::h264::Signal {
+            primaries: 1,
+            transfer: 1,
+            matrix: 1,
+            full_range: false,
+        },
+        hdr_metadata: super::picture_format::HdrMetadata::default(),
+    };
+    let mut frames = (0..24).map(|index: u16| WidePicture {
+        width,
+        height,
+        depth: 10,
+        subsampling: Subsampling::Yuv422,
+        y: (0..width * height)
+            .map(|at| 64 + ((at as u16).wrapping_mul(31) ^ index) % 800)
+            .collect(),
+        u: vec![512; width / 2 * height],
+        v: vec![512; width / 2 * height],
+    });
+    let mut index = 0;
+    let mut segment = None;
+    let queued = super::videotoolbox::most_in_flight(|| {
+        let mut next = || {
+            index += 1;
+            Ok(frames.next().map(|picture| (index - 1, picture)))
+        };
+        segment = Some(
+            super::videotoolbox::encode_wide(&mut next, &settings, &dir.path().join("part"))
+                .unwrap(),
+        );
+    });
+    assert!(queued <= 3, "{queued} frames waited in the encoder");
+    let order: Vec<usize> = segment
+        .unwrap()
+        .samples
+        .iter()
+        .map(|sample| sample.2)
+        .collect();
+    assert_eq!(order, (0..24).collect::<Vec<_>>());
+}
+
+#[cfg(target_os = "macos")]
+#[test]
 fn prores_encodes_into_mov_through_videotoolbox_and_reads_back() {
     let dir = tempfile::tempdir().unwrap();
     let input = clip_in(dir.path());

@@ -1041,7 +1041,7 @@ fn painted(picture: &Frame, at: (i64, i64), alpha: f32) -> super::Painted<'_> {
         effects: None,
         display_p3: false,
         through: None,
-        reductions: std::rc::Rc::default(),
+        reductions: std::sync::Arc::default(),
     }
 }
 
@@ -1117,6 +1117,151 @@ fn a_clip_shrunk_to_the_whole_canvas_skips_the_background_it_hides() {
         for surface in [Surface::Eight, Surface::Wide(10, Subsampling::Yuv422)] {
             let blended = blended_by(&plan, surface);
             assert_eq!(blended, half_size_copy + 2 * 640 * 360, "{surface:?}");
+        }
+    }
+}
+
+fn noisy(width: usize, height: usize, seed: usize) -> Picture {
+    let chroma = width.div_ceil(2) * height.div_ceil(2);
+    let plane = |count: usize, low: usize, span: usize| {
+        (0..count)
+            .map(|at| (low + (at * seed + at / 7) % span) as u8)
+            .collect()
+    };
+    Picture {
+        width,
+        height,
+        y: plane(width * height, 16, 220),
+        u: plane(chroma, 60, 140),
+        v: plane(chroma, 50, 150),
+    }
+}
+
+#[test]
+fn frames_prepared_by_the_decoder_paint_the_same_pixels() {
+    let plan = json!({
+        "version": 2,
+        "canvas": canvas(192, 108),
+        "sources": [
+            { "id": "screen", "path": "screen.mp4", "kind": "video" },
+            { "id": "camera", "path": "camera.mp4", "kind": "video" },
+        ],
+        "clips": [
+            { "source": "screen", "start": 0, "end": 1, "fit": "fill" },
+            {
+                "source": "camera",
+                "start": 0,
+                "end": 1,
+                "fit": "fill",
+                "rect": { "x": 100, "y": 50, "width": 64, "height": 36 },
+            },
+        ],
+    });
+    let timeline = Plan::parse(&plan).and_then(Plan::resolve).unwrap();
+    let time = linear::FrameTime {
+        frame: 0,
+        seconds: 0.0,
+    };
+    let color = super::ColorSpace::Rec709;
+    for (depth, subsampling) in [
+        (10, Subsampling::Yuv420),
+        (10, Subsampling::Yuv422),
+        (12, Subsampling::Yuv444),
+    ] {
+        let surface = Surface::Wide(depth, subsampling);
+        let background =
+            Frame::Eight(super::solid(192, 108, timeline.background)).into_wide(depth, subsampling);
+        let ahead = |index: usize| super::Ahead {
+            layer: &timeline.layers[index],
+            canvas: (192, 108),
+            surface,
+            base: (index == 0).then(|| std::sync::Arc::new(background.clone())),
+            threads: 2,
+            reduces: true,
+        };
+        for (seed, x) in [(13, 100.0), (29, 20.0), (31, 101.5)] {
+            let screen = Frame::Eight(noisy(192, 108, seed));
+            let camera = Frame::Eight(noisy(160, 90, seed + 4));
+            let ready = [
+                ahead(0).ready(0, screen.clone()).unwrap(),
+                ahead(1).ready(0, camera.clone()).unwrap(),
+            ];
+            assert!(matches!(ready[0].picture, Frame::Wide(_)));
+            let through = Some(linear::Affine::placing(x, 50.0, 64.0, 36.0, (160, 90)));
+            let blend = |base: &Frame, inset: &Frame, reductions| {
+                let mut layers = [painted(base, (0, 0), 1.0), painted(inset, (0, 0), 1.0)];
+                layers[1].through = through;
+                layers[1].reductions = reductions;
+                super::blend_region(&background, &layers, 1, &[], time, color).unwrap()
+            };
+            let ours = blend(
+                &ready[0].picture,
+                &ready[1].picture,
+                std::sync::Arc::clone(&ready[1].reductions),
+            );
+            let theirs = std::thread::scope(|scope| {
+                scope
+                    .spawn(|| blend(&screen, &camera, std::sync::Arc::default()))
+                    .join()
+                    .unwrap()
+            });
+            assert!(
+                (ours.y, ours.u, ours.v) == (theirs.y, theirs.u, theirs.v),
+                "{surface:?} with the inset at {x}"
+            );
+        }
+    }
+}
+
+#[test]
+fn handed_over_frames_survive_slow_and_ending_clips() {
+    let dir = tempfile::tempdir().unwrap();
+    let clip = dir.path().join("clip.mp4");
+    super::super::h264_fixture(&clip);
+    let render = |fade: bool, speed: f64| {
+        let mut screen = json!({
+            "source": "screen", "start": 0, "end": 24, "speed": speed, "fit": "fill",
+        });
+        if fade {
+            screen["fade_out"] = json!(1);
+        }
+        let plan = json!({
+            "version": 2,
+            "canvas": canvas(192, 108),
+            "sources": [
+                { "id": "screen", "path": clip, "kind": "video" },
+                { "id": "camera", "path": clip, "kind": "video" },
+            ],
+            "clips": [
+                screen,
+                {
+                    "source": "camera", "start": 3, "end": 30, "fit": "fill",
+                    "rect": { "x": 110, "y": 60, "width": 64, "height": 36 },
+                },
+            ],
+        });
+        let timeline = Plan::parse(&plan).and_then(Plan::resolve).unwrap();
+        let media = super::Media::open(&timeline, None).unwrap();
+        let frames: Vec<u64> = (0..30).collect();
+        let hdr = [false, false];
+        assert_eq!(
+            super::always_covered(&timeline, &media, &frames, &hdr),
+            !fade
+        );
+        let mut made = Vec::new();
+        let shape = (10, Subsampling::Yuv422);
+        super::render_wide(&timeline, &media, &frames, shape, &mut |frame, picture| {
+            made.push((frame, picture.y, picture.u, picture.v));
+            Ok(())
+        })
+        .unwrap();
+        made
+    };
+    for speed in [0.4, 1.0, 1.7] {
+        let (handed, copied) = (render(false, speed), render(true, speed));
+        assert_eq!(handed.len(), 30);
+        for (ours, theirs) in handed.iter().zip(&copied).filter(|(ours, _)| ours.0 != 23) {
+            assert!(ours == theirs, "frame {} at speed {speed}", ours.0);
         }
     }
 }

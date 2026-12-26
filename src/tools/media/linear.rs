@@ -1151,6 +1151,7 @@ impl LinearCanvas {
                     let start = hidden.x.clamp(columns.start, columns.end);
                     start..(hidden.x + hidden.width).clamp(start, columns.end)
                 });
+            row[skipped.clone()].fill([0.0; 4]);
             for x in (columns.start..skipped.start).chain(skipped.end..columns.end) {
                 let [r, g, b] = ycbcr_at(picture, x, y).map(|value| curve.at(value));
                 row[x] = [r, g, b, 1.0];

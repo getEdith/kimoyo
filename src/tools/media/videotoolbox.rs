@@ -20,12 +20,14 @@ use objc2_core_media::{
     kCMVideoCodecType_AppleProRes4444, kCMVideoCodecType_H264, kCMVideoCodecType_HEVC,
 };
 use objc2_core_video::{
-    CVAttachmentMode, CVColorPrimariesGetStringForIntegerCodePoint, CVPixelBufferCreate,
+    CVAttachmentMode, CVColorPrimariesGetStringForIntegerCodePoint,
     CVPixelBufferGetBaseAddressOfPlane, CVPixelBufferGetBytesPerRowOfPlane,
-    CVPixelBufferLockBaseAddress, CVPixelBufferLockFlags, CVPixelBufferUnlockBaseAddress,
-    CVTransferFunctionGetStringForIntegerCodePoint, CVYCbCrMatrixGetStringForIntegerCodePoint,
-    kCVImageBufferColorPrimariesKey, kCVImageBufferTransferFunctionKey,
-    kCVImageBufferYCbCrMatrixKey, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+    CVPixelBufferLockBaseAddress, CVPixelBufferLockFlags, CVPixelBufferPool,
+    CVPixelBufferUnlockBaseAddress, CVTransferFunctionGetStringForIntegerCodePoint,
+    CVYCbCrMatrixGetStringForIntegerCodePoint, kCVImageBufferColorPrimariesKey,
+    kCVImageBufferTransferFunctionKey, kCVImageBufferYCbCrMatrixKey, kCVPixelBufferHeightKey,
+    kCVPixelBufferIOSurfacePropertiesKey, kCVPixelBufferPixelFormatTypeKey, kCVPixelBufferWidthKey,
+    kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
     kCVPixelFormatType_420YpCbCr10BiPlanarFullRange,
     kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange,
     kCVPixelFormatType_422YpCbCr10BiPlanarFullRange,
@@ -51,8 +53,23 @@ use objc2_video_toolbox::{
 use super::h264::{Pacing, Picture, Segment, Settings, Signal, encoded_size};
 use super::out_codec::{Codec, ProRes};
 use super::picture_format::HdrMetadata;
+use super::spare;
 use super::wide_ops::Planar as _;
 use super::wide_picture::{Subsampling, WidePicture};
+
+const PRORES_IN_FLIGHT: i64 = 3;
+
+#[cfg(test)]
+thread_local! {
+    static MOST_IN_FLIGHT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
+pub(super) fn most_in_flight(work: impl FnOnce()) -> usize {
+    MOST_IN_FLIGHT.set(0);
+    work();
+    MOST_IN_FLIGHT.get()
+}
 
 struct Sink {
     codec: Codec,
@@ -61,6 +78,8 @@ struct Sink {
     sps: Vec<u8>,
     pps: Vec<u8>,
     failure: Option<String>,
+    #[cfg(test)]
+    delivered: usize,
 }
 
 impl Sink {
@@ -72,6 +91,8 @@ impl Sink {
             sps: Vec::new(),
             pps: Vec::new(),
             failure: None,
+            #[cfg(test)]
+            delivered: 0,
         }
     }
 }
@@ -147,11 +168,36 @@ fn pixel_format(settings: &Settings) -> Result<u32> {
     }
 }
 
+fn source_attributes(
+    (width, height): (usize, usize),
+    format: u32,
+) -> Result<CFRetained<CFDictionary<CFString, CFType>>> {
+    let format = CFNumber::new_i64(i64::from(format));
+    let width = CFNumber::new_i64(i64::try_from(width)?);
+    let height = CFNumber::new_i64(i64::try_from(height)?);
+    let surface = CFDictionary::<CFString, CFType>::from_slices(&[], &[]);
+    Ok(CFDictionary::from_slices(
+        &[
+            unsafe { kCVPixelBufferPixelFormatTypeKey },
+            unsafe { kCVPixelBufferWidthKey },
+            unsafe { kCVPixelBufferHeightKey },
+            unsafe { kCVPixelBufferIOSurfacePropertiesKey },
+        ],
+        &[&format, &width, &height, &surface],
+    ))
+}
+
 trait Raster {
+    fn retire(self);
+
     unsafe fn fill(&self, size: (usize, usize), luma: (*mut u8, usize), chroma: (*mut u8, usize));
 }
 
 impl Raster for Picture {
+    fn retire(self) {
+        spare::retire([self.y, self.u, self.v]);
+    }
+
     unsafe fn fill(
         &self,
         (width, height): (usize, usize),
@@ -182,6 +228,10 @@ impl Raster for Picture {
 }
 
 impl Raster for WidePicture {
+    fn retire(self) {
+        spare::retire([self.y, self.u, self.v]);
+    }
+
     unsafe fn fill(
         &self,
         (width, height): (usize, usize),
@@ -220,7 +270,7 @@ struct Session {
     sink: Box<Mutex<Sink>>,
     width: usize,
     height: usize,
-    format: u32,
+    bounded: bool,
     tags: Vec<Tag>,
     timescale: i32,
     ticks: f64,
@@ -298,6 +348,10 @@ unsafe extern "C-unwind" fn delivered(
     let Ok(mut sink) = sink.lock() else {
         return;
     };
+    #[cfg(test)]
+    {
+        sink.delivered += 1;
+    }
     if status != 0 {
         sink.failure
             .get_or_insert_with(|| format!("the hardware encoder failed with status {status}"));
@@ -410,6 +464,7 @@ impl Session {
                 &[require],
             )
         });
+        let source = source_attributes((width, height), format)?;
         let mut raw: *mut VTCompressionSession = ptr::null_mut();
         let status = unsafe {
             VTCompressionSession::create(
@@ -418,7 +473,7 @@ impl Session {
                 i32::try_from(height)?,
                 codec_type(codec),
                 specification.as_deref().map(CFDictionary::as_opaque),
-                None,
+                Some(source.as_opaque()),
                 None,
                 Some(delivered),
                 ptr::from_ref::<Mutex<Sink>>(&sink).cast_mut().cast(),
@@ -435,7 +490,7 @@ impl Session {
             sink,
             width,
             height,
-            format,
+            bounded: codec.is_prores(),
             tags: tags(settings.signal),
             timescale: 90_000,
             ticks: 90_000.0 / fps,
@@ -519,17 +574,11 @@ impl Session {
     }
 
     fn push(&mut self, picture: &impl Raster) -> Result<()> {
+        let pool = unsafe { self.compressor.pixel_buffer_pool() }
+            .ok_or_else(|| anyhow!("the hardware encoder has no frame buffers"))?;
         let mut raw = ptr::null_mut();
-        let status = unsafe {
-            CVPixelBufferCreate(
-                None,
-                self.width,
-                self.height,
-                self.format,
-                None,
-                NonNull::from(&mut raw),
-            )
-        };
+        let status =
+            unsafe { CVPixelBufferPool::create_pixel_buffer(None, &pool, NonNull::from(&mut raw)) };
         check(status, "allocate a frame")?;
         let buffer = NonNull::new(raw)
             .map(|raw| unsafe { CFRetained::from_raw(raw) })
@@ -560,12 +609,7 @@ impl Session {
         for (_, key, value) in &self.tags {
             unsafe { buffer.set_attachment(key, value, CVAttachmentMode::ShouldPropagate) };
         }
-        let time = unsafe {
-            CMTime::new(
-                (self.frame as f64 * self.ticks).round() as i64,
-                self.timescale,
-            )
-        };
+        let time = self.time_of(self.frame);
         let position = ptr::without_provenance_mut(usize::try_from(self.frame)?);
         self.frame += 1;
         let status = unsafe {
@@ -578,7 +622,26 @@ impl Session {
                 ptr::null_mut(),
             )
         };
-        check(status, "encode a frame")
+        check(status, "encode a frame")?;
+        if self.bounded && self.frame > PRORES_IN_FLIGHT {
+            check(
+                unsafe {
+                    self.compressor
+                        .complete_frames(self.time_of(self.frame - PRORES_IN_FLIGHT - 1))
+                },
+                "keep up",
+            )?;
+        }
+        #[cfg(test)]
+        {
+            let waiting = usize::try_from(self.frame)? - self.sink()?.delivered;
+            MOST_IN_FLIGHT.set(MOST_IN_FLIGHT.get().max(waiting));
+        }
+        Ok(())
+    }
+
+    fn time_of(&self, frame: i64) -> CMTime {
+        unsafe { CMTime::new((frame as f64 * self.ticks).round() as i64, self.timescale) }
     }
 
     fn complete(&self) -> Result<()> {
@@ -721,6 +784,7 @@ fn encode<P: Raster>(
         let picture = prepare(picture, (width, height))?;
         inputs.push(index);
         session.push(&picture)?;
+        picture.retire();
         write_frames(session.take()?, &inputs, &mut segment, &mut out)?;
     }
     session.complete()?;

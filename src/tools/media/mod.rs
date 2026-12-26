@@ -161,6 +161,7 @@ mod source_colors;
 mod source_colors_tests;
 #[cfg(test)]
 mod source_matrix_parity_tests;
+mod spare;
 mod speed_audio;
 #[cfg(test)]
 mod speed_audio_parity_tests;
