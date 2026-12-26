@@ -1,6 +1,6 @@
 # Files and archives
 
-20 tools.
+21 tools.
 
 - [`batch-rename`](#batch-rename): Rename many files with a pattern, find and replace, numbering and case changes; previews unless apply is set
 - [`compress-file`](#compress-file): Compress single files with gzip, xz, bzip2 or zstd, streaming with bounded memory
