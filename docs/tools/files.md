@@ -12,6 +12,7 @@
 - [`file-compare`](#file-compare): Compare two files byte for byte and report the first difference
 - [`file-hash`](#file-hash): Compute MD5, SHA-1, SHA-2, SHA-3, BLAKE3, CRC32 or xxHash checksums of files in parallel, and verify them against an expected digest
 - [`file-inspector`](#file-inspector): Show a file's size, real type from its content, MIME, timestamps, permissions and hashes
+- [`file-thumbnail`](#file-thumbnail): Make a thumbnail that fits a box from any image, SVG, PDF, video, audio, Word (.docx) or PowerPoint (.pptx) file: a picture's first frame, a document page, a video's poster frame or an audio waveform
 - [`file-type-detector`](#file-type-detector): Detect file types from magic bytes rather than the extension, and flag mismatched extensions
 - [`folder-compare`](#folder-compare): Compare two folders byte by byte and list what is only in one, changed or identical
 - [`folder-inspector`](#folder-inspector): Walk a folder and report totals by type and extension, the largest files and the deepest paths
@@ -442,6 +443,73 @@ Over MCP (`run_tool`):
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `file-info`, `file-metadata-viewer`.
+
+## file-thumbnail
+
+Make a thumbnail that fits a box from any image, SVG, PDF, video, audio, Word (.docx) or PowerPoint (.pptx) file: a picture's first frame, a document page, a video's poster frame or an audio waveform
+
+One size for a mixed set of files:
+
+```bash
+kimoyo file-thumbnail photo.jpg icon.svg report.pdf clip.mp4 voice.wav letter.docx --max-width 256 --max-height 256 -o out/thumbs
+```
+
+Second page of a PDF as JPEG:
+
+```bash
+kimoyo file-thumbnail report.pdf --max-width 400 --max-height 400 --page 2 -o out/page.jpg
+```
+
+Raw pixels of a video frame at 1 second:
+
+```bash
+kimoyo file-thumbnail clip.mp4 --max-width 96 --max-height 96 --time 1 -o out/poster.qoi
+```
+
+Enlarge an icon to fill the box:
+
+```bash
+kimoyo file-thumbnail icon.svg --max-width 600 --max-height 600 --upscale -o out/icon.png
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "file-thumbnail",
+  "arguments": {
+    "input": [
+      "photo.jpg",
+      "icon.svg",
+      "report.pdf",
+      "clip.mp4",
+      "voice.wav",
+      "letter.docx"
+    ],
+    "max_width": 256,
+    "max_height": 256,
+    "output": "out/thumbs"
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `input` | 1 to 1000 paths to existing files | yes |  | Files to make thumbnails of; one that cannot be read is reported in the result and does not stop the others |
+| `max_width` | integer, 16 to 8192 | no | `512` | Largest thumbnail width in pixels |
+| `max_height` | integer, 16 to 8192 | no | `512` | Largest thumbnail height in pixels |
+| `upscale` | boolean | no | `false` | Enlarge a source that is smaller than the box; without it an SVG is drawn at most at its own size and a page at most at 72 dpi |
+| `page` | integer, 1 to 100000 | no | `1` | Page of a PDF, .docx or .pptx file to draw |
+| `password` | text, 1 to 256 characters | no |  | Password of an encrypted PDF |
+| `time` | number, 0 to 86400 | no |  | Time of a video's poster frame in seconds, or as m:ss; past the end is the last frame (default: 10 percent into the video) |
+| `format` | one of: png, jpeg, webp, qoi, pnm, farbfeld | no |  | Image format (default: from the output name, else png); WebP is lossless; qoi, pnm (binary P6) and farbfeld are simple pixel formats that need no image decoder; jpeg and pnm fill transparent areas with white |
+| `quality` | integer, 1 to 100 | no | `90` | JPEG quality |
+| `output` | output path | no |  | Output image, or a folder when several inputs are given |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
+
+Writes files.
+
+Aliases: `thumbnail-generator`, `quick-look`.
 
 ## file-type-detector
 

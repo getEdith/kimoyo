@@ -5278,6 +5278,20 @@
       ]
     },
     {
+      "name": "file-thumbnail",
+      "category": "files",
+      "summary": "Make a thumbnail that fits a box from any image, SVG, PDF, video, audio, Word (.docx) or PowerPoint (.pptx) file: a picture's first frame, a document page, a video's poster frame or an audio waveform",
+      "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
+      "macosOnly": false,
+      "aliases": [
+        "thumbnail-generator",
+        "quick-look"
+      ]
+    },
+    {
       "name": "file-type-detector",
       "category": "files",
       "summary": "Detect file types from magic bytes rather than the extension, and flag mismatched extensions",

@@ -200,6 +200,21 @@ The lossless tools copy MKV and WebM tracks into MP4 when MP4 can hold them: H.2
 
 Not supported: copying MPEG-1 or MPEG-2 video into MP4 or MOV without re-encoding, progressive, lossless or 12-bit Motion JPEG, interlaced Motion JPEG that stores two fields per frame, DVCPRO HD in MXF, the sound inside 720-line DVCPRO HD DIF frames, DV sound other than 48 kHz 16-bit, writing HEVC or ProRes anywhere but macOS, writing 10-bit H.264 or AV1, reading or writing dynamic HDR metadata (HDR10+, Dolby Vision), writing VVC, VP8, VP9 or MPEG video, and writing AVI. In WebM and MKV output, Opus (WebM) or AAC, Opus and MP3 (MKV) sound is copied as it is; any other sound is re-encoded to Opus or AAC. Files with no `moov` index (a recording that was cut off) are refused as unsupported input.
 
+## Thumbnails
+
+[`file-thumbnail`](tools/files.md#file-thumbnail) turns any mix of the files below into pictures that fit a `--max-width` by `--max-height` box, in one run. It writes PNG, JPEG, lossless WebP, QOI, PNM (binary P6) or farbfeld, keeps the aspect ratio and enlarges a small source only with `--upscale`.
+
+| Source | What is drawn |
+| --- | --- |
+| Every readable image format above | The first frame, turned upright by its EXIF orientation |
+| SVG | The drawing, at most at its own size |
+| PDF | Page 1, or `--page`, at most at 72 dpi; `--password` opens an encrypted file |
+| `.docx`, `.pptx` | A page of what `docx-to-pdf` or `pptx-to-pdf` makes, so not the exact Office layout |
+| Video in every decodable codec and container | The frame at `--time`, or 10 percent into the video |
+| Audio in every decodable codec and container | A waveform that fills the box |
+
+A file that cannot be read gets an `error` in its own entry of `results`, `failed` counts them, and the other files are still written. The run still exits with code 0 then, so check `failed`.
+
 ## Data
 
 | From | To | Tool |

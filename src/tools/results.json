@@ -3024,6 +3024,23 @@
       "object"
     ]
   },
+  "file-thumbnail": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "failed": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "format": [
+      "string"
+    ],
+    "results": [
+      "array"
+    ]
+  },
   "file-type-detector": {
     "elapsed_ms": [
       "number"

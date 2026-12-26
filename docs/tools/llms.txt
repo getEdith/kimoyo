@@ -1,6 +1,6 @@
 # Kimoyo
 
-> 474 local tools (plus 1091 aliases) for images, PDFs, audio, video containers, data, text, encoding, hashing, keys, colors, QR codes and calculators in one native binary, with a built-in MCP server.
+> 474 local tools (plus 1089 aliases) for images, PDFs, audio, video containers, data, text, encoding, hashing, keys, colors, QR codes and calculators in one native binary, with a built-in MCP server.
 
 Install with `npm i -g kimoyo` or `curl -fsSL https://kimoyo.pulkit.page/install.sh | sh`. Run `kimoyo <tool> --help`, `kimoyo describe <tool> --json` for the JSON Schema, and `kimoyo mcp install` to connect Claude Code, Codex, Cursor, VS Code, Windsurf and Gemini CLI. Over MCP the default tools are search_tools, describe_tool and run_tool; `kimoyo mcp --tools all` exposes every tool directly.
 
@@ -104,7 +104,6 @@ Install with `npm i -g kimoyo` or `curl -fsSL https://kimoyo.pulkit.page/install
 - `pdf-watermark`: Stamp a text or image watermark on pages, centered, tiled, top or bottom
 - `pdf-word-count`: Count words and characters in a PDF, per page and in total
 - `pptx-to-pdf`: Convert a PowerPoint .pptx to PDF, one page per slide with its text and tables
-- `spreadsheet-to-pdf`: Print a spreadsheet (.xlsx, .xlsm, .xlsb, .xls, .ods, .csv, .tsv) to PDF as ruled tables, turning wide sheets to landscape and splitting their columns over pages
 - `text-to-pdf`: Typeset plain text as a PDF with wrapping and pagination
 
 ## Audio and video
@@ -394,6 +393,7 @@ Install with `npm i -g kimoyo` or `curl -fsSL https://kimoyo.pulkit.page/install
 - `file-compare`: Compare two files byte for byte and report the first difference
 - `file-hash`: Compute MD5, SHA-1, SHA-2, SHA-3, BLAKE3, CRC32 or xxHash checksums of files in parallel, and verify them against an expected digest
 - `file-inspector`: Show a file's size, real type from its content, MIME, timestamps, permissions and hashes
+- `file-thumbnail`: Make a thumbnail that fits a box from any image, SVG, PDF, video, audio, Word (.docx) or PowerPoint (.pptx) file: a picture's first frame, a document page, a video's poster frame or an audio waveform
 - `file-type-detector`: Detect file types from magic bytes rather than the extension, and flag mismatched extensions
 - `folder-inspector`: Walk a folder and report totals by type and extension, the largest files and the deepest paths
 - `hex-viewer`: Hex dump part of a file with offsets and an ASCII column, and search for text or bytes
