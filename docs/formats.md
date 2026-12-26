@@ -92,6 +92,7 @@ Into PDF:
 | --- | --- | --- |
 | Word `.docx` | [`docx-to-pdf`](tools/pdf.md#docx-to-pdf) | Headings, paragraphs, lists, tables, bold and italic; not Word's exact layout |
 | PowerPoint `.pptx` | [`pptx-to-pdf`](tools/pdf.md#pptx-to-pdf) | One page per slide with its text and tables; no pictures, charts or slide design |
+| Spreadsheet `.xlsx`, `.xlsm`, `.xlsb`, `.xls`, `.ods`, `.csv`, `.tsv` | [`spreadsheet-to-pdf`](tools/pdf.md#spreadsheet-to-pdf) | Every sheet with cells as a ruled table; no cell styles, number formats, merged cells or charts |
 | Markdown | [`markdown-to-pdf`](tools/pdf.md#markdown-to-pdf) | Headings, lists, tables, code, quotes and links |
 | HTML | [`html-to-pdf`](tools/pdf.md#html-to-pdf) | Headings, paragraphs, lists, tables, code and links; no CSS or scripts |
 | Plain text | [`text-to-pdf`](tools/pdf.md#text-to-pdf) | Wrapped and paginated, sans or mono |
@@ -229,6 +230,7 @@ Spreadsheets are read only:
 | Input | Output | Tool |
 | --- | --- | --- |
 | `.xlsx`, `.xlsm`, `.xlsb`, `.xls`, `.ods` | CSV, TSV or JSON, one file per sheet | [`xlsx-to-csv`](tools/data.md#xlsx-to-csv) |
+| `.xlsx`, `.xlsm`, `.xlsb`, `.xls`, `.ods`, `.csv`, `.tsv` | PDF | [`spreadsheet-to-pdf`](tools/pdf.md#spreadsheet-to-pdf) |
 
 Not supported: writing XLSX or ODS, JSON to XML, and Parquet, Avro or other binary data formats.
 

@@ -17,7 +17,7 @@ mod mock;
 mod patch;
 mod query;
 mod schema;
-mod sheet;
+pub mod sheet;
 mod sink;
 mod sql;
 mod stats;

@@ -35,6 +35,10 @@ const FORMATS: &[(&str, &[&str])] = &[
     ("pptx", &["pptx"]),
     ("xlsx", &["xlsx", "xls", "ods"]),
     ("excel", &["xlsx", "xls", "ods"]),
+    (
+        "spreadsheet",
+        &["xlsx", "xlsm", "xlsb", "xls", "ods", "csv", "tsv"],
+    ),
     ("csv", &["csv"]),
     ("tsv", &["tsv"]),
     ("json", &["json"]),
@@ -557,6 +561,7 @@ mod tests {
     fn accepted_formats_follow_the_tool() {
         assert_eq!(accepts(tool("pdf-merge")), vec!["pdf"]);
         assert_eq!(accepts(tool("docx-to-pdf")), vec!["docx"]);
+        assert!(accepts(tool("spreadsheet-to-pdf")).contains(&"csv"));
         assert!(accepts(tool("image-resize")).contains(&"heic"));
         assert!(accepts(tool("video-trim")).contains(&"webm"));
         assert!(accepts(tool("audio-trimmer")).contains(&"flac"));

@@ -8299,6 +8299,17 @@
       "array"
     ]
   },
+  "spreadsheet-to-pdf": {
+    "elapsed_ms": [
+      "number"
+    ],
+    "files": [
+      "array"
+    ],
+    "pages": [
+      "number"
+    ]
+  },
   "sprite-sheet-generator": {
     "count": [
       "number"
