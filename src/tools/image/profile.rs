@@ -1,12 +1,16 @@
 use std::cell::RefCell;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use image::{DynamicImage, ImageDecoder, ImageResult, RgbaImage};
+use image::{DynamicImage, ImageDecoder, ImageResult, RgbImage, RgbaImage};
 use moxcms::{
     CicpColorPrimaries, CicpProfile, CmsError, ColorProfile, DataColorSpace, Layout,
     MatrixCoefficients, RenderingIntent, ToneReprCurve, TransferCharacteristics, TransformExecutor,
     TransformOptions,
 };
+
+use zune_core::bytestream::ZCursor;
+use zune_core::colorspace::ColorSpace;
+use zune_core::options::DecoderOptions;
 
 use crate::tools::media::video_gamma_to_linear;
 
@@ -186,6 +190,42 @@ pub fn convert(image: &mut DynamicImage, icc: Option<&[u8]>, space: Space) {
         DynamicImage::ImageRgb32F(pixels) => apply_float(pixels, row, || sixteen(Layout::Rgb)),
         DynamicImage::ImageRgba32F(pixels) => apply_float(pixels, row, || sixteen(Layout::Rgba)),
         _ => {}
+    }
+}
+
+pub struct Inks(ColorProfile);
+
+impl Inks {
+    pub fn new(icc: &[u8]) -> Option<Self> {
+        let profile = ColorProfile::new_from_slice(icc).ok()?;
+        (profile.color_space == DataColorSpace::Cmyk).then_some(Self(profile))
+    }
+
+    pub fn jpeg(&self, bytes: &[u8]) -> Option<RgbImage> {
+        let options = DecoderOptions::default().jpeg_set_out_colorspace(ColorSpace::CMYK);
+        let mut decoder = zune_jpeg::JpegDecoder::new_with_options(ZCursor::new(bytes), options);
+        decoder.decode_headers().ok()?;
+        if decoder.input_colorspace()? != ColorSpace::CMYK {
+            return None;
+        }
+        let (width, height) = decoder.dimensions()?;
+        let mut inks = decoder.decode().ok()?;
+        for ink in &mut inks {
+            *ink = 255 - *ink;
+        }
+        let srgb = ColorProfile::new_srgb();
+        let transform = self
+            .0
+            .create_transform_8bit(Layout::Rgba, &srgb, Layout::Rgb, self::options())
+            .ok()?;
+        let mut pixels = vec![0; width * height * 3];
+        for (from, to) in inks
+            .chunks_exact(width * 4)
+            .zip(pixels.chunks_exact_mut(width * 3))
+        {
+            transform.transform(from, to).ok()?;
+        }
+        RgbImage::from_raw(width as u32, height as u32, pixels)
     }
 }
 

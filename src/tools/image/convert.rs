@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 use super::animation;
 use super::common::{
-    Encoding, Format, OUT_HELP, color_arg, detect, encode, invalid, load, parallel,
+    Encoding, Format, OUT_HELP, color_arg, detect, encode, flatten_rgb, invalid, load, parallel,
     requested_format, resize_to_fit, single_target,
 };
 use super::meta::strip_gif;
@@ -34,10 +34,11 @@ pub fn tools() -> Vec<Tool> {
                 files("input", "Images to convert").pos(),
                 choice("format", "Target format", FORMATS),
                 int("quality", "Quality for JPEG and JPEG 2000 (default 90), HEIC and AVIF (default 80)", 1, 100).optional(),
-                short("background", "Color behind transparent areas when the target has no alpha (JPEG)").len(1, 32).default("white"),
+                short("background", "Color behind transparent areas in JPEG outputs (default white); BMP outputs keep their transparency unless you choose a color").len(1, 32).optional(),
                 int("max_width", "Shrink wider images to this width, keeping the aspect ratio", 1, 20_000).optional(),
                 int("max_height", "Shrink taller images to this height, keeping the aspect ratio", 1, 20_000).optional(),
                 super::KEEP_METADATA,
+                int("dpi", "Print resolution to store in PNG, JPEG and TIFF outputs, in dots per inch; the pixels stay the same", 1, 10_000).optional(),
                 flag("still", "Write only the first frame of an animation"),
                 flag("every_size", "Write every ICNS size from 16 to 1024 pixels, enlarging a source that is smaller"),
                 out(OUT_HELP),
@@ -189,6 +190,7 @@ fn image_convert(args: &Args) -> Result<Output> {
         .collect();
     let keep = args.bool("keep_metadata") && super::carry::holds_metadata(format);
     let still = args.bool("still");
+    let dpi = args.opt_int("dpi").map(|dpi| dpi as u16);
     let per_frame = |image: DynamicImage| Ok(shrink(image, args));
     let results = parallel(&jobs, |(input, target, detected)| {
         if !still {
@@ -206,16 +208,28 @@ fn image_convert(args: &Args) -> Result<Output> {
         if format == Format::Ico {
             image = resize_to_fit(&image, 256, 256);
         }
-        let mut bytes = encode(&image, format, options)?;
-        if keep {
-            let carried = super::carry::read(input, *detected);
-            bytes = super::carry::apply(
-                bytes,
+        if format == Format::Bmp && args.has("background") {
+            image = DynamicImage::ImageRgb8(flatten_rgb(&image, options.background)?);
+        }
+        let carried = if keep {
+            super::carry::read(input, *detected)
+        } else {
+            super::carry::Carried::default()
+        };
+        let mut bytes = if format == Format::Tiff && dpi.is_some() {
+            super::carry::tiff(&image, &carried, dpi)?
+        } else {
+            let quality = options.quality.unwrap_or(90);
+            super::carry::apply(
+                encode(&image, format, options)?,
                 &image,
                 format,
-                options.quality.unwrap_or(90),
+                quality,
                 &carried,
-            )?;
+            )?
+        };
+        if let Some(dpi) = dpi {
+            bytes = super::density::write(bytes, format, dpi)?;
         }
         output::write(target, &bytes)?;
         Ok(((image.width(), image.height(), format), warning))

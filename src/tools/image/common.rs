@@ -441,9 +441,25 @@ fn load_with(
     ensure_complete(path, format)?;
     crate::tools::guard_decoder(&mut decoder, &path.display().to_string())?;
     let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
-    let mut image = read(decoder).map_err(|error| undecodable(path, &error))?;
+    let printed = if format == Format::Jpeg {
+        printed_jpeg(path, decoder.icc_profile().ok().flatten().as_deref())?
+    } else {
+        None
+    };
+    let mut image = match printed {
+        Some(image) => image,
+        None => read(decoder).map_err(|error| undecodable(path, &error))?,
+    };
     image.apply_orientation(orientation);
     Ok(image)
+}
+
+fn printed_jpeg(path: &Path, icc: Option<&[u8]>) -> Result<Option<DynamicImage>> {
+    let Some(inks) = icc.and_then(profile::Inks::new) else {
+        return Ok(None);
+    };
+    let bytes = fs::read(path).with_context(|| format!("failed to read {}", path.display()))?;
+    Ok(inks.jpeg(&bytes).map(DynamicImage::ImageRgb8))
 }
 
 pub fn load_rgba(path: &Path) -> Result<RgbaImage> {
@@ -745,7 +761,7 @@ pub fn encode(image: &DynamicImage, format: Format, options: Encoding) -> Result
         }
         Format::Tiff => {
             bytes = if options.lzw {
-                carry::tiff(image, &carry::Carried::default())?
+                carry::tiff(image, &carry::Carried::default(), None)?
             } else {
                 write_tiff(&compact(image, false, true), None)?
             };

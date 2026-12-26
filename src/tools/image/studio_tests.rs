@@ -487,7 +487,7 @@ fn deep_tiff_keeps_every_bit_with_and_without_camera_data() {
     let solid = DynamicImage::ImageRgb16(clear.to_rgb16());
     for image in [&clear, &solid] {
         for carried in [&super::carry::Carried::default(), &camera] {
-            let bytes = super::carry::tiff(image, carried).unwrap();
+            let bytes = super::carry::tiff(image, carried, None).unwrap();
             assert_eq!(tag(&bytes, exif::Tag::Compression), Some(5));
             assert_eq!(tag(&bytes, exif::Tag::BitsPerSample), Some(16));
             let back = super::common::decode_bytes(&bytes, Format::Tiff).unwrap();
@@ -556,6 +556,115 @@ fn rewriting_tools_take_quality_and_keep_metadata() {
         let plain = write(90, false);
         assert!(super::meta::read_exif(&plain).is_none(), "{name}");
         assert!(write(20, false).len() < plain.len(), "{name}");
+    }
+}
+
+fn loop_block(path: &std::path::Path) -> Option<u16> {
+    let bytes = std::fs::read(path).unwrap();
+    let at = bytes
+        .windows(11)
+        .position(|window| window == b"NETSCAPE2.0")?;
+    Some(u16::from_le_bytes([bytes[at + 13], bytes[at + 14]]))
+}
+
+#[test]
+fn gifs_play_as_often_as_asked() {
+    let dir = tempfile::tempdir().unwrap();
+    let frame = dir.path().join("frame.png");
+    RgbaImage::from_pixel(20, 10, Rgba([10, 200, 30, 255]))
+        .save(&frame)
+        .unwrap();
+    let frame = frame.display().to_string();
+    for (loops, block) in [(0, Some(0)), (1, None), (3, Some(2))] {
+        let gif = dir.path().join(format!("{loops}.gif"));
+        run(
+            "gif-maker",
+            json!({ "input": [frame, frame], "loops": loops, "output": gif.display().to_string() }),
+        )
+        .unwrap();
+        assert_eq!(loop_block(&gif), block, "{loops}");
+        let animated = dir.path().join(format!("{loops}.png"));
+        run(
+            "image-convert",
+            json!({ "input": [gif.display().to_string()], "format": "png", "output": animated.display().to_string() }),
+        )
+        .unwrap();
+        let reader = png::Decoder::new(std::io::BufReader::new(
+            std::fs::File::open(&animated).unwrap(),
+        ))
+        .read_info()
+        .unwrap();
+        assert_eq!(
+            reader.info().animation_control().unwrap().num_plays,
+            loops,
+            "{loops}"
+        );
+    }
+}
+
+#[test]
+fn print_resolution_is_written_and_read_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = super::tests::exif_jpeg(dir.path(), 1);
+    for format in ["png", "jpeg", "tiff"] {
+        for keep in [true, false] {
+            let output = dir.path().join(format!("{keep}.{format}"));
+            run(
+                "image-convert",
+                json!({
+                    "input": [source.display().to_string()], "format": format, "dpi": 300,
+                    "keep_metadata": keep, "output": output.display().to_string(),
+                }),
+            )
+            .unwrap();
+            let read = run(
+                "image-metadata",
+                json!({ "input": output.display().to_string() }),
+            )
+            .unwrap();
+            assert_eq!(read.data["dpi"], 300.0, "{format} {keep}");
+        }
+    }
+}
+
+#[test]
+fn bitmaps_are_solid_when_a_background_is_chosen() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("clear.png");
+    RgbaImage::from_pixel(8, 8, Rgba([0, 0, 0, 0]))
+        .save(&source)
+        .unwrap();
+    for (background, expected) in [(Some("#ff0000"), [255, 0, 0, 255]), (None, [0, 0, 0, 0])] {
+        let output = dir.path().join(format!("{}.bmp", background.is_some()));
+        let mut args = json!({ "input": [source.display().to_string()], "format": "bmp", "output": output.display().to_string() });
+        if let Some(background) = background {
+            args["background"] = json!(background);
+        }
+        run("image-convert", args).unwrap();
+        assert_eq!(
+            super::common::load_rgba(&output).unwrap().get_pixel(3, 3).0,
+            expected
+        );
+    }
+}
+
+#[test]
+fn a_photo_that_was_cut_off_is_refused_when_removing_metadata() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = super::tests::exif_jpeg(dir.path(), 1);
+    let bytes = std::fs::read(source).unwrap();
+    let cut = dir.path().join("cut.jpg");
+    std::fs::write(&cut, &bytes[..bytes.len() * 9 / 10]).unwrap();
+    for location_only in [true, false] {
+        let error = run(
+            "remove-metadata",
+            json!({ "input": [cut.display().to_string()], "location_only": location_only }),
+        )
+        .unwrap_err();
+        assert!(
+            error.to_string().contains("cut.jpg is incomplete"),
+            "{error}"
+        );
     }
 }
 

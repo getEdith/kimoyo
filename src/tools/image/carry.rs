@@ -253,7 +253,7 @@ fn lzw(image: DynamicImage) -> Result<Vec<u8>> {
         .context("failed to compress the TIFF")
 }
 
-pub fn tiff(image: &DynamicImage, carried: &Carried) -> Result<Vec<u8>> {
+pub fn tiff(image: &DynamicImage, carried: &Carried, dpi: Option<u16>) -> Result<Vec<u8>> {
     let image = compact(image, false, true).into_owned();
     let alpha = image.color().has_alpha();
     let (width, height) = (image.width(), image.height());
@@ -305,8 +305,25 @@ pub fn tiff(image: &DynamicImage, carried: &Carried) -> Result<Vec<u8>> {
     if alpha {
         fields.push(baseline(EXTRA_SAMPLES, Value::Short(vec![2])));
     }
+    if let Some(dpi) = dpi {
+        let resolution = exif::Rational {
+            num: u32::from(dpi),
+            denom: 1,
+        };
+        fields.push(baseline(
+            Tag::XResolution,
+            Value::Rational(vec![resolution]),
+        ));
+        fields.push(baseline(
+            Tag::YResolution,
+            Value::Rational(vec![resolution]),
+        ));
+        fields.push(baseline(Tag::ResolutionUnit, Value::Short(vec![2])));
+    }
+    let density = [Tag::XResolution, Tag::YResolution, Tag::ResolutionUnit];
     fields.extend(source.into_iter().filter(|field| {
         field.ifd_num == In::PRIMARY
+            && !(dpi.is_some() && density.contains(&field.tag))
             && !structural.contains(&field.tag)
             && field.tag != EXTRA_SAMPLES
             && field.tag.number() != TAG_XMP
@@ -347,7 +364,7 @@ pub fn apply(
         Format::Png => png(bytes, carried),
         Format::Webp => webp(bytes, carried),
         Format::Heic | Format::Avif => heif(bytes, carried),
-        Format::Tiff => tiff(image, carried),
+        Format::Tiff => tiff(image, carried, None),
         Format::Psd | Format::Jpeg2000 => {
             super::formats::system_encode(image, format, quality, Some(&holder(carried)?))
         }

@@ -779,10 +779,11 @@ Over MCP (`run_tool`):
 | `input` | 1 to 1000 paths to existing files | yes |  | Images to convert |
 | `format` | one of: png, jpeg, webp, heic, avif, gif, bmp, tiff, ico, icns, qoi, tga, pnm, hdr, farbfeld, jp2, psd | yes |  | Target format |
 | `quality` | integer, 1 to 100 | no |  | Quality for JPEG and JPEG 2000 (default 90), HEIC and AVIF (default 80) |
-| `background` | text, 1 to 32 characters | no | `white` | Color behind transparent areas when the target has no alpha (JPEG) |
+| `background` | text, 1 to 32 characters | no |  | Color behind transparent areas in JPEG outputs (default white); BMP outputs keep their transparency unless you choose a color |
 | `max_width` | integer, 1 to 20000 | no |  | Shrink wider images to this width, keeping the aspect ratio |
 | `max_height` | integer, 1 to 20000 | no |  | Shrink taller images to this height, keeping the aspect ratio |
 | `keep_metadata` | boolean | no | `false` | Copy EXIF (orientation reset because the pixels are already upright) and XMP into JPEG, PNG, WebP, HEIC, AVIF and TIFF outputs; JPEG 2000 and PSD outputs keep what ImageIO can store |
+| `dpi` | integer, 1 to 10000 | no |  | Print resolution to store in PNG, JPEG and TIFF outputs, in dots per inch; the pixels stay the same |
 | `still` | boolean | no | `false` | Write only the first frame of an animation |
 | `every_size` | boolean | no | `false` | Write every ICNS size from 16 to 1024 pixels, enlarging a source that is smaller |
 | `output` | output path | no |  | Output file, or a folder when several inputs are given |

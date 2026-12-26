@@ -17,6 +17,7 @@ mod collage;
 mod common;
 mod compose;
 mod convert;
+mod density;
 mod edit;
 mod filters;
 mod formats;
