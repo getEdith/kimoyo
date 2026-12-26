@@ -805,3 +805,79 @@ AiEAzq7qmYFPUavZ17MzeD8qbliZGlktx9zpcJOe2NPuEkU=
     assert_eq!(run.code, 3);
     assert!(run.stderr.contains("private keys are not inspected"));
 }
+
+#[test]
+fn folder_compare_reports_every_difference() {
+    let dir = tempfile::tempdir().unwrap();
+    let (left, right) = (dir.path().join("left"), dir.path().join("right"));
+    for (root, body) in [(&left, "before"), (&right, "after!")] {
+        fs::create_dir_all(root.join("docs")).unwrap();
+        fs::create_dir_all(root.join("node_modules")).unwrap();
+        fs::write(root.join("docs/guide.md"), body).unwrap();
+        fs::write(root.join("node_modules/lib.js"), body).unwrap();
+        fs::write(root.join("same.txt"), "same").unwrap();
+    }
+    fs::write(left.join("old.txt"), "old").unwrap();
+    fs::write(right.join("new.txt"), "new").unwrap();
+    let (left, right) = (text(&left), text(&right));
+    let data = json(&["folder-compare", &left, "--right", &right]);
+    assert_eq!(data["left"], left);
+    assert_eq!(data["right"], right);
+    assert_eq!(
+        data["exclusions"],
+        serde_json::json!([".git", ".DS_Store", "node_modules", ".build"])
+    );
+    assert_eq!(
+        data["items"],
+        serde_json::json!([
+            { "path": "docs", "status": "changed", "left": "directory", "right": "directory" },
+            { "path": "docs/guide.md", "status": "changed", "left": "file", "right": "file" },
+            { "path": "new.txt", "status": "onlyInRight", "left": null, "right": "file" },
+            { "path": "old.txt", "status": "onlyInLeft", "left": "file", "right": null },
+            { "path": "same.txt", "status": "identical", "left": "file", "right": "file" },
+        ])
+    );
+    assert_eq!(
+        data["counts"],
+        serde_json::json!({ "onlyInLeft": 1, "onlyInRight": 1, "changed": 2, "identical": 1 })
+    );
+    let data = json(&[
+        "folder-compare",
+        &left,
+        "--right",
+        &right,
+        "--exclude",
+        "docs/*",
+        "n*",
+        "old.*",
+    ]);
+    assert_eq!(data["counts"]["identical"], 2);
+    assert_eq!(data["items"].as_array().unwrap().len(), 2);
+    let plain = kimoyo(&["folder-compare", &left, "--right", &right]);
+    assert!(
+        plain.stdout.contains("only in left   old.txt"),
+        "{}",
+        plain.stdout
+    );
+}
+
+#[test]
+fn folder_compare_rejects_bad_input() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = text(dir.path());
+    let file = dir.path().join("file.txt");
+    fs::write(&file, "not a folder").unwrap();
+    let long = "a".repeat(1025);
+    let wide = "é".repeat(513);
+    let many = vec!["a"; 101];
+    assert_eq!(
+        kimoyo(&["folder-compare", &root, "--right", &text(&file)]).code,
+        2
+    );
+    assert_eq!(kimoyo(&["folder-compare", &root]).code, 2);
+    for patterns in [vec![long.as_str()], vec![wide.as_str()], many] {
+        let mut args = vec!["folder-compare", &root, "--right", &root, "--exclude"];
+        args.extend(patterns);
+        assert_eq!(kimoyo(&args).code, 2);
+    }
+}

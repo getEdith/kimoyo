@@ -699,7 +699,7 @@ pub fn confine(enabled: bool) {
     CONFINED.store(enabled, std::sync::atomic::Ordering::Relaxed);
 }
 
-fn lexical(path: &Path) -> PathBuf {
+pub fn lexical(path: &Path) -> PathBuf {
     let mut clean = PathBuf::new();
     for part in path.components() {
         match part {

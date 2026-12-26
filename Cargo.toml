@@ -278,7 +278,7 @@ wavicle = { version = "0.2", default-features = false, features = ["decode", "en
 rav1e = { version = "0.8", default-features = false, features = ["asm", "threading"] }
 
 [target.'cfg(unix)'.dependencies]
-rustix = { version = "1", features = ["process", "time"] }
+rustix = { version = "1", features = ["fs", "process", "time"] }
 signal-hook = { version = "0.3", default-features = false }
 
 [target.'cfg(target_os = "macos")'.dependencies]

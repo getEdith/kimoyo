@@ -1,6 +1,6 @@
 # Files and archives
 
-19 tools.
+20 tools.
 
 - [`batch-rename`](#batch-rename): Rename many files with a pattern, find and replace, numbering and case changes; previews unless apply is set
 - [`compress-file`](#compress-file): Compress single files with gzip, xz, bzip2 or zstd, streaming with bounded memory
@@ -13,6 +13,7 @@
 - [`file-hash`](#file-hash): Compute MD5, SHA-1, SHA-2, SHA-3, BLAKE3, CRC32 or xxHash checksums of files in parallel, and verify them against an expected digest
 - [`file-inspector`](#file-inspector): Show a file's size, real type from its content, MIME, timestamps, permissions and hashes
 - [`file-type-detector`](#file-type-detector): Detect file types from magic bytes rather than the extension, and flag mismatched extensions
+- [`folder-compare`](#folder-compare): Compare two folders byte by byte and list what is only in one, changed or identical
 - [`folder-inspector`](#folder-inspector): Walk a folder and report totals by type and extension, the largest files and the deepest paths
 - [`hex-viewer`](#hex-viewer): Hex dump part of a file with offsets and an ASCII column, and search for text or bytes
 - [`tar-create`](#tar-create): Create a .tar, .tar.gz, .tar.xz, .tar.bz2 or .tar.zst archive from files and folders
@@ -475,6 +476,44 @@ Over MCP (`run_tool`):
 | `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
 
 Aliases: `mime-type-detector`, `file-signature-checker`.
+
+## folder-compare
+
+Compare two folders byte by byte and list what is only in one, changed or identical
+
+Compare two folders:
+
+```bash
+kimoyo folder-compare project --right project
+```
+
+Leave out pictures and one subfolder:
+
+```bash
+kimoyo folder-compare project --right project --exclude '*.png' src/nested
+```
+
+Over MCP (`run_tool`):
+
+```json
+{
+  "name": "folder-compare",
+  "arguments": {
+    "left": "project",
+    "right": "project"
+  }
+}
+```
+
+| Argument | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `left` | path to an existing folder | yes |  | First folder |
+| `right` | path to an existing folder | yes |  | Second folder, compared with the first |
+| `exclude` | list of 0 to 100 strings | no | `[".git",".DS_Store","node_modules",".build"]` | Glob patterns to skip on both sides, each up to 1024 bytes; a pattern with a slash matches the path inside the folder, any other matches the name at every level; an empty string skips nothing |
+| `output` | output path | no |  | Save the result to this file instead of returning it inline; a .json name saves the structured result |
+| `overwrite` | boolean | no | `false` | Replace `output` when it already exists, including when it is the input file |
+
+Aliases: `folder-diff`, `compare-folders`.
 
 ## folder-inspector
 

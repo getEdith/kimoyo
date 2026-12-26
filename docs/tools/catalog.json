@@ -5276,6 +5276,20 @@
       ]
     },
     {
+      "name": "folder-compare",
+      "category": "files",
+      "summary": "Compare two folders byte by byte and list what is only in one, changed or identical",
+      "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
+      "macosOnly": false,
+      "aliases": [
+        "folder-diff",
+        "compare-folders"
+      ]
+    },
+    {
       "name": "folder-inspector",
       "category": "files",
       "summary": "Walk a folder and report totals by type and extension, the largest files and the deepest paths",

@@ -3046,6 +3046,26 @@
       "string"
     ]
   },
+  "folder-compare": {
+    "counts": [
+      "object"
+    ],
+    "elapsed_ms": [
+      "number"
+    ],
+    "exclusions": [
+      "array"
+    ],
+    "items": [
+      "array"
+    ],
+    "left": [
+      "string"
+    ],
+    "right": [
+      "string"
+    ]
+  },
   "folder-inspector": {
     "by_extension": [
       "array"

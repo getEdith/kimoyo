@@ -1,6 +1,6 @@
 # Kimoyo
 
-> 477 local tools (plus 1095 aliases) for images, PDFs, audio, video containers, data, text, encoding, hashing, keys, colors, QR codes and calculators in one native binary, with a built-in MCP server.
+> 474 local tools (plus 1089 aliases) for images, PDFs, audio, video containers, data, text, encoding, hashing, keys, colors, QR codes and calculators in one native binary, with a built-in MCP server.
 
 Install with `npm i -g kimoyo` or `curl -fsSL https://kimoyo.pulkit.page/install.sh | sh`. Run `kimoyo <tool> --help`, `kimoyo describe <tool> --json` for the JSON Schema, and `kimoyo mcp install` to connect Claude Code, Codex, Cursor, VS Code, Windsurf and Gemini CLI. Over MCP the default tools are search_tools, describe_tool and run_tool; `kimoyo mcp --tools all` exposes every tool directly.
 
@@ -50,7 +50,7 @@ Install with `npm i -g kimoyo` or `curl -fsSL https://kimoyo.pulkit.page/install
 - `html-to-pdf`: Typeset an HTML page as a PDF: headings, paragraphs, lists, tables, code and links (no CSS or scripts)
 - `images-to-pdf`: Combine images into a PDF, one per page; JPEGs are embedded without re-encoding
 - `markdown-to-pdf`: Typeset Markdown as a PDF: headings, lists, tables, code, quotes and links
-- `pdf-annotate`: Add real, editable PDF annotations (highlight, underline, strikeout, squiggly, sticky notes, text boxes, ink, rectangles, ellipses, lines, arrows), or list them with their geometry and remove them
+- `pdf-annotate`: Add real, editable PDF annotations (highlight, underline, strikeout, squiggly, sticky notes, text boxes, ink, rectangles, ellipses), or list and remove them
 - `pdf-attachments`: List files embedded in a PDF and optionally save them
 - `pdf-bates`: Add Bates numbers (prefix, zero-padded counter, suffix) to pages
 - `pdf-booklet`: Impose pages for saddle-stitch booklet printing (two pages per side, in fold order)
@@ -67,8 +67,7 @@ Install with `npm i -g kimoyo` or `curl -fsSL https://kimoyo.pulkit.page/install
 - `pdf-extract`: Keep only the chosen pages, in the order given
 - `pdf-flatten`: Burn form fields and annotations into the page content so they can no longer be edited
 - `pdf-fonts`: List the fonts in a PDF with type, embedding, subsetting, encoding and pages
-- `pdf-forms`: List the fields of a PDF form with where they sit, fill text fields, checkboxes, radio buttons and dropdowns, or add new fields by hand or by finding blanks
-- `pdf-grayscale`: Turn every color in a PDF into shades of gray for cheaper printing; text and drawings stay sharp. Gradients and spot colors keep their colors
+- `pdf-forms`: List the fields of a PDF form, or fill text fields, checkboxes, radio buttons and dropdowns
 - `pdf-header-footer`: Add a header and/or footer; {page}, {total}, {date} and {file} are replaced
 - `pdf-images`: Extract embedded images; JPEGs are saved byte for byte, others as PNG
 - `pdf-info`: Inspect a PDF: version, pages, page size, encryption, permissions and document properties
@@ -87,7 +86,6 @@ Install with `npm i -g kimoyo` or `curl -fsSL https://kimoyo.pulkit.page/install
 - `pdf-redact`: Truly redact a PDF: find words, patterns or areas, burn black boxes into a raster of each affected page so nothing underneath survives, strip metadata, attachments and matching form fields, and check all text in the finished file separately before writing it; pages with pictures or drawn shapes, which can't be searched, are listed in review_pages; the file is only done when `verified` is true, so scripts must check that and not the exit code
 - `pdf-remove-metadata`: Strip the document information dictionary and every XMP metadata stream
 - `pdf-reorder`: Put every page in a new order; each page must appear exactly once
-- `pdf-repair`: Rebuild a damaged PDF; when its structure is beyond rebuilding, keep every page that still draws as a picture with searchable text
 - `pdf-resize`: Change the paper size (A3, A4, A5, Letter, Legal, Tabloid), scaling content to fit
 - `pdf-reverse`: Reverse the page order
 - `pdf-rotate`: Rotate pages by 90, 180 or 270 degrees
@@ -97,15 +95,13 @@ Install with `npm i -g kimoyo` or `curl -fsSL https://kimoyo.pulkit.page/install
 - `pdf-size-analyzer`: Break down what takes up space in a PDF: images, fonts, page content, metadata
 - `pdf-split`: Split a PDF into several files by page ranges, every page or every N pages
 - `pdf-structure`: Show the internal structure: object types, streams and filters, page tree, xref and revisions
-- `pdf-text-layout`: Every line, word and character on each page with its box, font size, font name, bold and italic, in points from the top-left corner of the page as displayed
 - `pdf-to-html`: Convert a PDF's text to a clean HTML page with headings and paragraphs
 - `pdf-to-image`: Render pages to PNG, JPG, WebP, QOI, PNM or farbfeld images at a chosen DPI
 - `pdf-to-markdown`: Convert a PDF's text to Markdown, turning large lines into headings and bullets into lists
-- `pdf-to-pdfa`: Write an archival copy to PDF/A-2b rules, with its fonts, an sRGB profile and archive metadata embedded, keeping text and drawings or turning pages into pictures
 - `pdf-to-text`: Extract the text of a PDF, page by page
 - `pdf-unlock`: Remove the password and restrictions from a PDF you can open
 - `pdf-view`: Show PDF pages in the terminal at the full window width
-- `pdf-watermark`: Stamp a text or image watermark on pages, tiled or at one of nine spots
+- `pdf-watermark`: Stamp a text or image watermark on pages, centered, tiled, top or bottom
 - `pdf-word-count`: Count words and characters in a PDF, per page and in total
 - `pptx-to-pdf`: Convert a PowerPoint .pptx to PDF, one page per slide with its text and tables
 - `text-to-pdf`: Typeset plain text as a PDF with wrapping and pagination
@@ -398,6 +394,7 @@ Install with `npm i -g kimoyo` or `curl -fsSL https://kimoyo.pulkit.page/install
 - `file-hash`: Compute MD5, SHA-1, SHA-2, SHA-3, BLAKE3, CRC32 or xxHash checksums of files in parallel, and verify them against an expected digest
 - `file-inspector`: Show a file's size, real type from its content, MIME, timestamps, permissions and hashes
 - `file-type-detector`: Detect file types from magic bytes rather than the extension, and flag mismatched extensions
+- `folder-compare`: Compare two folders byte by byte and list what is only in one, changed or identical
 - `folder-inspector`: Walk a folder and report totals by type and extension, the largest files and the deepest paths
 - `hex-viewer`: Hex dump part of a file with offsets and an ASCII column, and search for text or bytes
 - `tar-create`: Create a .tar, .tar.gz, .tar.xz, .tar.bz2 or .tar.zst archive from files and folders

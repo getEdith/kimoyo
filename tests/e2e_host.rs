@@ -208,3 +208,18 @@ fn catalog_describes_record_and_row_fields() {
     assert_eq!(quantity["decimals"], true);
     assert_eq!(quantity["main"], true);
 }
+
+#[test]
+fn folder_compare_streams_progress() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("a.txt"), "same").unwrap();
+    let (code, events) = run(
+        "folder-compare",
+        &json!({ "left": dir.path(), "right": dir.path() }),
+    );
+    assert_eq!(code, 0, "{events:?}");
+    assert!(
+        events.iter().any(|event| event["event"] == "progress"),
+        "{events:?}"
+    );
+}

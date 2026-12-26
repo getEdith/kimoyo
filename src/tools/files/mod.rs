@@ -9,6 +9,7 @@ use jiff::tz::TimeZone;
 
 use crate::registry::Tool;
 
+mod compare;
 mod compress;
 mod crypt;
 mod digest;
@@ -24,6 +25,7 @@ pub fn tools() -> Vec<Tool> {
     let mut tools = Vec::new();
     tools.extend(inspect::tools());
     tools.extend(folder::tools());
+    tools.extend(compare::tools());
     tools.extend(digest::tools());
     tools.extend(rename::tools());
     tools.extend(zips::tools());
