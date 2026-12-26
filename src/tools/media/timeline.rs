@@ -2,7 +2,6 @@ use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, sync_channel};
@@ -33,6 +32,7 @@ use super::mp4::{self, Layout, Node, OutTrack, Sample};
 use super::out_codec::{Codec as VideoCodec, PRORES_PROFILE, ProRes};
 use super::reencode::{SPEED, qp_of};
 use super::soundtrack::planes;
+use super::spare;
 use super::timeline_gif;
 use super::timeline_sound::{self, Track};
 use super::tonemap::{ToSdr, is_hdr};
@@ -1080,7 +1080,7 @@ pub(super) struct Painted<'a> {
     pub alpha: f32,
     pub effects: Option<(&'a Effects, Place, State)>,
     pub through: Option<Affine>,
-    pub reductions: Rc<Reductions>,
+    pub reductions: Arc<Reductions>,
     pub display_p3: bool,
 }
 
@@ -1217,15 +1217,33 @@ fn display_p3_report(timeline: &Timeline, _surface: Surface, output: &mut Output
     }
 }
 
-trait Sheet: linear::Planes + Clone {
+trait Sheet: linear::Planes + Sized {
+    fn copied(&self) -> Self;
+
     fn lay(&mut self, painted: &Painted<'_>);
+
+    fn covering<'a>(&self, painted: &Painted<'a>) -> Option<&'a Self>;
 
     fn keep(&mut self, canvas: &LinearCanvas, region: Region);
 }
 
 impl Sheet for Picture {
+    fn copied(&self) -> Self {
+        let [y, u, v] = [&self.y, &self.u, &self.v].map(|plane| spare::copied(plane));
+        Self { y, u, v, ..*self }
+    }
+
     fn lay(&mut self, painted: &Painted<'_>) {
         paint_opaque(self, painted);
+    }
+
+    fn covering<'a>(&self, painted: &Painted<'a>) -> Option<&'a Self> {
+        match painted.picture {
+            Frame::Eight(picture) if painted.at == (0, 0) && painted.alpha >= 1.0 => {
+                ((picture.width, picture.height) == (self.width, self.height)).then_some(picture)
+            }
+            _ => None,
+        }
     }
 
     fn keep(&mut self, canvas: &LinearCanvas, region: Region) {
@@ -1234,8 +1252,23 @@ impl Sheet for Picture {
 }
 
 impl Sheet for WidePicture {
+    fn copied(&self) -> Self {
+        let [y, u, v] = [&self.y, &self.u, &self.v].map(|plane| spare::copied(plane));
+        Self { y, u, v, ..*self }
+    }
+
     fn lay(&mut self, painted: &Painted<'_>) {
         self.cover(painted.picture, painted.at, linear::default_threads());
+    }
+
+    fn covering<'a>(&self, painted: &Painted<'a>) -> Option<&'a Self> {
+        match painted.picture {
+            Frame::Wide(picture) if painted.at == (0, 0) => ((picture.width, picture.height)
+                == (self.width, self.height)
+                && (picture.depth, picture.subsampling) == (self.depth, self.subsampling))
+                .then_some(picture),
+            _ => None,
+        }
     }
 
     fn keep(&mut self, canvas: &LinearCanvas, region: Region) {
@@ -1279,6 +1312,10 @@ impl Painted<'_> {
     }
 }
 
+thread_local! {
+    static SCRATCH: std::cell::Cell<Option<LinearCanvas>> = const { std::cell::Cell::new(None) };
+}
+
 fn blend_region<S: Sheet>(
     background: &S,
     layers: &[Painted<'_>],
@@ -1287,8 +1324,14 @@ fn blend_region<S: Sheet>(
     time: FrameTime,
     color: ColorSpace,
 ) -> Result<S> {
-    let mut canvas = background.clone();
-    for painted in &layers[..first] {
+    let covered = layers[..first]
+        .iter()
+        .enumerate()
+        .rev()
+        .find_map(|(index, painted)| Some((index + 1, background.covering(painted)?)));
+    let (laid, sheet) = covered.unwrap_or((0, background));
+    let mut canvas = sheet.copied();
+    for painted in &layers[laid..first] {
         canvas.lay(painted);
     }
     let size = canvas.size();
@@ -1308,7 +1351,13 @@ fn blend_region<S: Sheet>(
     let Some(region) = region else {
         return Ok(canvas);
     };
-    let mut linear = LinearCanvas::blank(size.0, size.1, Space::Rec709);
+    let mut linear = SCRATCH
+        .take()
+        .filter(|scratch| overlays.is_empty() && (scratch.width, scratch.height) == size)
+        .map_or_else(
+            || LinearCanvas::blank(size.0, size.1, Space::Rec709),
+            |scratch| scratch.with_threads(linear::default_threads()),
+        );
     let hidden = layers
         .get(first)
         .filter(|_| !everything)
@@ -1319,6 +1368,9 @@ fn blend_region<S: Sheet>(
         clip_effects::to_display_p3(&mut linear);
     }
     canvas.keep(&linear, region);
+    if overlays.is_empty() {
+        SCRATCH.set(Some(linear));
+    }
     Ok(canvas)
 }
 
@@ -1401,7 +1453,7 @@ struct Ready {
     at: (i64, i64),
     display_p3: bool,
     drawn: Drawn,
-    reductions: Rc<Reductions>,
+    reductions: Arc<Reductions>,
 }
 
 fn prepared(
@@ -1442,6 +1494,22 @@ fn prepared(
     Ok((shaped_decoded(picture, placement)?, placement.at, drawn))
 }
 
+fn shrink_of(layer: &Layer, size: (usize, usize), canvas: (usize, usize)) -> f64 {
+    if let Some(effects) = &layer.effects {
+        let place = Place {
+            rect: layer.rect,
+            fit: layer.fit,
+            time: 0.0,
+            opacity: 1.0,
+        };
+        return clip_effects::scale(effects, place, size, canvas);
+    }
+    zoom::Framing::new(size, zoom::bounds(layer.rect), layer.fit)
+        .through(State::IDENTITY)
+        .inverse()
+        .map_or(1.0, Affine::scale)
+}
+
 fn framed_view(
     layer: &Layer,
     lens: &Lens,
@@ -1457,9 +1525,67 @@ fn framed_view(
     Some(framing.through(state))
 }
 
+fn retire(picture: Frame) {
+    match picture {
+        Frame::Eight(Picture { y, u, v, .. }) => spare::retire([y, u, v]),
+        Frame::Wide(WidePicture { y, u, v, .. }) => spare::retire([y, u, v]),
+    }
+}
+
+struct Decoded {
+    index: usize,
+    picture: Frame,
+    reductions: Arc<Reductions>,
+}
+
+struct Ahead<'a> {
+    layer: &'a Layer,
+    canvas: (usize, usize),
+    surface: Surface,
+    base: Option<Arc<WidePicture>>,
+    threads: usize,
+    reduces: bool,
+}
+
+impl Ahead<'_> {
+    fn ready(&self, index: usize, picture: Frame) -> Result<Decoded> {
+        let reductions = Arc::<Reductions>::default();
+        if let Some(base) = &self.base {
+            let (picture, at, drawn) = prepared(picture, self.layer, false, false, self.surface)?;
+            if matches!(drawn, Drawn::Placed) && at == (0, 0) && picture.size() == self.canvas {
+                let mut sheet = base.copied();
+                sheet.cover(&picture, at, self.threads);
+                retire(picture);
+                return Ok(Decoded {
+                    index,
+                    picture: Frame::Wide(sheet),
+                    reductions,
+                });
+            }
+            return Ok(Decoded {
+                index,
+                picture,
+                reductions,
+            });
+        }
+        if self.reduces {
+            let scale = shrink_of(self.layer, picture.size(), self.canvas);
+            let canvas = LinearCanvas::blank(1, 1, Space::Rec709).with_threads(self.threads);
+            match &picture {
+                Frame::Eight(picture) => drop(reductions.drawn_at(scale, &canvas, picture)),
+                Frame::Wide(picture) => drop(reductions.drawn_at(scale, &canvas, picture)),
+            }
+        }
+        Ok(Decoded {
+            index,
+            picture,
+            reductions,
+        })
+    }
+}
+
 struct Reel {
-    rx: Receiver<Result<(usize, Frame)>>,
-    current: Option<(usize, Frame)>,
+    rx: Receiver<Result<Decoded>>,
 }
 
 impl Reel {
@@ -1468,28 +1594,26 @@ impl Reel {
         clip: &'scope Clip,
         space: Space,
         wanted: &[usize],
-        surface: Surface,
+        ahead: Ahead<'scope>,
     ) -> Result<Self> {
         let jobs = clip.sparse_jobs(wanted)?;
-        let threads = linear::default_threads();
-        let (tx, rx) = sync_channel(2);
+        let (threads, surface) = (ahead.threads, ahead.surface);
+        let (tx, rx) = sync_channel(1);
         scope.spawn(move || {
+            let send = |index: usize, picture: Frame| {
+                Ok(tx.send(Ok(ahead.ready(index, picture)?)).is_ok())
+            };
             let outcome = if is_hdr(clip.signal.transfer) {
-                sdr_frames(clip, &jobs, &tx)
+                sdr_frames(clip, &jobs, &send)
             } else if surface.deep()
                 && (clip.source_colors.is_some() || clip.bit_depth() > 8 || clip.color.full())
             {
-                deep_frames(clip, threads, &jobs, &tx)
+                deep_frames(clip, threads, &jobs, &send)
             } else {
                 clip.run(&jobs, 1, &|_, frames: &mut Frames<'_>| {
                     while let Some((index, picture)) = frames.next()? {
-                        if tx
-                            .send(Ok((
-                                index,
-                                Frame::Eight(clip.in_space(space, threads, picture)),
-                            )))
-                            .is_err()
-                        {
+                        let picture = clip.in_space(space, threads, picture);
+                        if !send(index, Frame::Eight(picture))? {
                             break;
                         }
                     }
@@ -1501,30 +1625,24 @@ impl Reel {
                 drop(tx.send(Err(error)));
             }
         });
-        Ok(Self { rx, current: None })
+        Ok(Self { rx })
     }
 
-    fn picture(&mut self, wanted: usize) -> Result<&Frame> {
-        while self
-            .current
-            .as_ref()
-            .is_none_or(|(index, _)| *index != wanted)
-        {
+    fn picture(&mut self, wanted: usize) -> Result<Decoded> {
+        loop {
             let next = self.rx.recv().map_err(|_| {
                 anyhow!("the video decoder stopped before the frame the timeline needs")
             })??;
-            self.current = Some(next);
+            if next.index == wanted {
+                return Ok(next);
+            }
         }
-        self.current
-            .as_ref()
-            .map(|(_, picture)| picture)
-            .context("a decoded frame went missing")
     }
 }
 
-type PictureSender = std::sync::mpsc::SyncSender<Result<(usize, Frame)>>;
+type PictureSender<'a> = dyn Fn(usize, Frame) -> Result<bool> + Sync + 'a;
 
-fn sdr_frames(clip: &Clip, jobs: &[h264::Job], tx: &PictureSender) -> Result<()> {
+fn sdr_frames(clip: &Clip, jobs: &[h264::Job], send: &PictureSender<'_>) -> Result<()> {
     let portable = ToSdr::new(clip.signal.transfer);
     clip.run_full_depth(jobs, 1, &|_, frames: &mut Frames<'_, Frame>| {
         #[cfg(target_os = "macos")]
@@ -1535,14 +1653,14 @@ fn sdr_frames(clip: &Clip, jobs: &[h264::Job], tx: &PictureSender) -> Result<()>
             if let Some(studio) = &studio
                 && let Some(mapped) = studio.convert(&wide)?
             {
-                if tx.send(Ok((index, Frame::Wide(mapped)))).is_err() {
+                if !send(index, Frame::Wide(mapped))? {
                     break;
                 }
                 continue;
             }
             let mut picture = wide.to_8bit().limited(clip.color);
             portable.apply(&mut picture);
-            if tx.send(Ok((index, Frame::Eight(picture)))).is_err() {
+            if !send(index, Frame::Eight(picture))? {
                 break;
             }
         }
@@ -1551,7 +1669,12 @@ fn sdr_frames(clip: &Clip, jobs: &[h264::Job], tx: &PictureSender) -> Result<()>
     .map(drop)
 }
 
-fn deep_frames(clip: &Clip, threads: usize, jobs: &[h264::Job], tx: &PictureSender) -> Result<()> {
+fn deep_frames(
+    clip: &Clip,
+    threads: usize,
+    jobs: &[h264::Job],
+    send: &PictureSender<'_>,
+) -> Result<()> {
     clip.run_full_depth(jobs, 1, &|_, frames: &mut Frames<'_, Frame>| {
         while let Some((index, image)) = frames.next()? {
             let picture = match (clip.source_colors, deepened(image)) {
@@ -1560,7 +1683,7 @@ fn deep_frames(clip: &Clip, threads: usize, jobs: &[h264::Job], tx: &PictureSend
                 }
                 (_, picture) => picture.limited(clip.color),
             };
-            if tx.send(Ok((index, picture))).is_err() {
+            if !send(index, picture)? {
                 break;
             }
         }
@@ -2019,6 +2142,29 @@ pub(super) fn render_snapped(
     )
 }
 
+fn always_covered(timeline: &Timeline, media: &Media, frames: &[u64], hdr: &[bool]) -> bool {
+    let Some(layer) = timeline.layers.first() else {
+        return false;
+    };
+    let (num, den) = timeline.rate;
+    timeline.color == ColorSpace::Rec709
+        && timeline.zooms.is_empty()
+        && media.backdrop.is_none()
+        && layer.effects.is_none()
+        && !hdr.first().copied().unwrap_or(true)
+        && frames.iter().all(|&frame| {
+            let time = FrameTime {
+                frame,
+                seconds: frame as f64 * f64::from(den) / f64::from(num),
+            };
+            let viewed = media
+                .overlays
+                .iter()
+                .any(|overlay| overlay.active(time) && overlay.view(time).is_some());
+            !viewed && (!layer.covers(frame) || layer.alpha(frame) >= 1.0)
+        })
+}
+
 pub(super) fn composite(
     timeline: &Timeline,
     media: &Media,
@@ -2041,12 +2187,16 @@ pub(super) fn composite(
         .collect();
     let background = solid(timeline.width, timeline.height, timeline.background);
     let wide_background = match surface {
-        Surface::Wide(depth, subsampling) => {
-            Some(Frame::Eight(background.clone()).into_wide(depth, subsampling))
-        }
+        Surface::Wide(depth, subsampling) => Some(Arc::new(
+            Frame::Eight(background.clone()).into_wide(depth, subsampling),
+        )),
         Surface::Eight | Surface::Rgb => None,
     };
     let count = timeline.layers.len();
+    let base = wide_background
+        .as_ref()
+        .filter(|_| always_covered(timeline, media, frames, &hdr))
+        .map(Arc::clone);
     std::thread::scope(|scope| -> Result<()> {
         let mut reels: Vec<Option<Reel>> = (0..count).map(|_| None).collect();
         let mut ready: Vec<Option<Ready>> = (0..count).map(|_| None).collect();
@@ -2074,7 +2224,21 @@ pub(super) fn composite(
                                 .into_iter()
                                 .map(fetch)
                                 .collect::<Result<Vec<_>>>()?;
-                            let reel = Reel::start(scope, clip, space, &list, surface)?;
+                            let reel = Reel::start(
+                                scope,
+                                clip,
+                                space,
+                                &list,
+                                Ahead {
+                                    layer,
+                                    canvas: (timeline.width, timeline.height),
+                                    surface,
+                                    base: base.clone().filter(|_| index == 0),
+                                    threads: linear::default_threads(),
+                                    reduces: timeline.color == ColorSpace::Rec709
+                                        && surface != Surface::Rgb,
+                                },
+                            )?;
                             reels[index] = Some(reel);
                         }
                         fetch(sample_of(layer, clip, frame, timeline.rate))?
@@ -2085,42 +2249,52 @@ pub(super) fn composite(
                     .as_ref()
                     .is_none_or(|shown| shown.sample != key)
                 {
-                    let (picture, display_p3) = match (&clips[index], reels[index].as_mut()) {
-                        (Some(clip), Some(reel)) => match reel.picture(key)?.clone() {
-                            Frame::Eight(picture)
-                                if timeline.color == ColorSpace::DisplayP3 && !hdr[index] =>
-                            {
-                                if clip.source_colors.is_some() {
-                                    (Frame::Eight(picture), true)
-                                } else if surface.deep() {
-                                    (Frame::Eight(picture), false)
-                                } else {
-                                    let (picture, converted) = in_display_p3(picture)?;
-                                    (Frame::Eight(picture), converted)
-                                }
+                    let (picture, display_p3, reductions) =
+                        match (&clips[index], reels[index].as_mut()) {
+                            (Some(clip), Some(reel)) => {
+                                let decoded = reel.picture(key)?;
+                                let (picture, display_p3) = match decoded.picture {
+                                    Frame::Eight(picture)
+                                        if timeline.color == ColorSpace::DisplayP3
+                                            && !hdr[index] =>
+                                    {
+                                        if clip.source_colors.is_some() {
+                                            (Frame::Eight(picture), true)
+                                        } else if surface.deep() {
+                                            (Frame::Eight(picture), false)
+                                        } else {
+                                            let (picture, converted) = in_display_p3(picture)?;
+                                            (Frame::Eight(picture), converted)
+                                        }
+                                    }
+                                    picture => (picture, false),
+                                };
+                                (picture, display_p3, decoded.reductions)
                             }
-                            picture => (picture, false),
-                        },
-                        _ => (
-                            still(
-                                &timeline.sources[layer.source].path,
-                                timeline.color,
-                                surface,
-                            )?,
-                            timeline.color == ColorSpace::DisplayP3,
-                        ),
-                    };
+                            _ => (
+                                still(
+                                    &timeline.sources[layer.source].path,
+                                    timeline.color,
+                                    surface,
+                                )?,
+                                timeline.color == ColorSpace::DisplayP3,
+                                Arc::default(),
+                            ),
+                        };
                     let zoomed = !timeline.zooms.is_empty();
                     let (picture, at, drawn) =
                         prepared(picture, layer, zoomed, hdr[index], surface)?;
-                    ready[index] = Some(Ready {
+                    let shown = ready[index].replace(Ready {
                         sample: key,
                         picture,
                         at,
                         display_p3,
                         drawn,
-                        reductions: Rc::default(),
+                        reductions,
                     });
+                    if let Some(shown) = shown {
+                        retire(shown.picture);
+                    }
                 }
                 let alpha = layer.alpha(frame);
                 if alpha > 0.0 && ready[index].is_some() {
@@ -2166,7 +2340,7 @@ pub(super) fn composite(
                             )
                         }),
                         through,
-                        reductions: Rc::clone(&shown.reductions),
+                        reductions: Arc::clone(&shown.reductions),
                     })
                 })
                 .collect();
@@ -2212,9 +2386,9 @@ pub(super) fn composite(
             } else {
                 let color = timeline.color;
                 Composite::Picture(match &wide_background {
-                    Some(sheet) => {
-                        Frame::Wide(blend_region(sheet, &layers, first, &overlays, time, color)?)
-                    }
+                    Some(sheet) => Frame::Wide(blend_region(
+                        &**sheet, &layers, first, &overlays, time, color,
+                    )?),
                     None => Frame::Eight(blend_region(
                         &background,
                         &layers,
@@ -2453,6 +2627,7 @@ fn encode_parallel(
     );
     let tracker = &tracker;
     let budget = (crate::cpu::threads() / workers).max(1);
+    let _reusing = spare::reuse();
     let stop = AtomicBool::new(false);
     let stop = &stop;
     let encode = |index: usize, piece: &[u64]| -> Result<Segment> {
@@ -2461,7 +2636,7 @@ fn encode_parallel(
             frames: Some(piece.len()),
             ..*settings
         };
-        let (tx, rx) = sync_channel::<Result<(usize, Frame)>>(2);
+        let (tx, rx) = sync_channel::<Result<(usize, Frame)>>(1);
         std::thread::scope(|inner| {
             inner.spawn(move || {
                 let outcome = linear::with_thread_budget(budget, || {

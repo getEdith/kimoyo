@@ -53,6 +53,7 @@ use objc2_video_toolbox::{
 use super::h264::{Pacing, Picture, Segment, Settings, Signal, encoded_size};
 use super::out_codec::{Codec, ProRes};
 use super::picture_format::HdrMetadata;
+use super::spare;
 use super::wide_ops::Planar as _;
 use super::wide_picture::{Subsampling, WidePicture};
 
@@ -187,10 +188,16 @@ fn source_attributes(
 }
 
 trait Raster {
+    fn retire(self);
+
     unsafe fn fill(&self, size: (usize, usize), luma: (*mut u8, usize), chroma: (*mut u8, usize));
 }
 
 impl Raster for Picture {
+    fn retire(self) {
+        spare::retire([self.y, self.u, self.v]);
+    }
+
     unsafe fn fill(
         &self,
         (width, height): (usize, usize),
@@ -221,6 +228,10 @@ impl Raster for Picture {
 }
 
 impl Raster for WidePicture {
+    fn retire(self) {
+        spare::retire([self.y, self.u, self.v]);
+    }
+
     unsafe fn fill(
         &self,
         (width, height): (usize, usize),
@@ -773,6 +784,7 @@ fn encode<P: Raster>(
         let picture = prepare(picture, (width, height))?;
         inputs.push(index);
         session.push(&picture)?;
+        picture.retire();
         write_frames(session.take()?, &inputs, &mut segment, &mut out)?;
     }
     session.complete()?;

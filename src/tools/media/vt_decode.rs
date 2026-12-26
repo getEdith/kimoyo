@@ -33,6 +33,7 @@ use objc2_video_toolbox::{
 };
 
 use super::h264::Picture;
+use super::spare;
 use super::wide_picture::{Depth, Image, Images, Subsampling, WidePicture};
 
 #[cfg(test)]
@@ -492,12 +493,12 @@ fn read(image: &CVImageBuffer, limit: (usize, usize), depth: Depth) -> Option<Im
     let luma = plane(image, 0, height, width * sample)?;
     let chroma = plane(image, 1, chroma_height, chroma_width * 2 * sample)?;
     if sample == 1 {
-        let mut y = Vec::with_capacity(width * height);
+        let mut y = spare::plane(width * height);
         for row in rows(luma, luma_stride, height, width) {
             y.extend_from_slice(row);
         }
-        let mut u = Vec::with_capacity(chroma_width * chroma_height);
-        let mut v = Vec::with_capacity(chroma_width * chroma_height);
+        let mut u = spare::plane(chroma_width * chroma_height);
+        let mut v = spare::plane(chroma_width * chroma_height);
         for row in rows(chroma, chroma_stride, chroma_height, chroma_width * 2) {
             for pair in row.as_chunks::<2>().0 {
                 u.push(pair[0]);
@@ -515,12 +516,12 @@ fn read(image: &CVImageBuffer, limit: (usize, usize), depth: Depth) -> Option<Im
     let value = |pair: &[u8; 2]| u16::from_le_bytes(*pair) >> 6;
     if depth == Depth::Eight {
         let narrow = |pair: &[u8; 2]| ((value(pair) + 2) >> 2).min(255) as u8;
-        let mut y = Vec::with_capacity(width * height);
+        let mut y = spare::plane(width * height);
         for row in rows(luma, luma_stride, height, width * 2) {
             y.extend(row.as_chunks::<2>().0.iter().map(narrow));
         }
-        let mut u = Vec::with_capacity(chroma_width * chroma_height);
-        let mut v = Vec::with_capacity(chroma_width * chroma_height);
+        let mut u = spare::plane(chroma_width * chroma_height);
+        let mut v = spare::plane(chroma_width * chroma_height);
         for row in rows(chroma, chroma_stride, chroma_height, chroma_width * 4) {
             for quad in row.as_chunks::<4>().0 {
                 u.push(narrow(&[quad[0], quad[1]]));
@@ -535,12 +536,12 @@ fn read(image: &CVImageBuffer, limit: (usize, usize), depth: Depth) -> Option<Im
             v,
         }));
     }
-    let mut y = Vec::with_capacity(width * height);
+    let mut y = spare::plane(width * height);
     for row in rows(luma, luma_stride, height, width * 2) {
         y.extend(row.as_chunks::<2>().0.iter().map(value));
     }
-    let mut u = Vec::with_capacity(chroma_width * chroma_height);
-    let mut v = Vec::with_capacity(chroma_width * chroma_height);
+    let mut u = spare::plane(chroma_width * chroma_height);
+    let mut v = spare::plane(chroma_width * chroma_height);
     for row in rows(chroma, chroma_stride, chroma_height, chroma_width * 4) {
         for quad in row.as_chunks::<4>().0 {
             u.push(value(&[quad[0], quad[1]]));

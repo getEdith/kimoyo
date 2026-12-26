@@ -561,6 +561,18 @@ pub(super) fn zoomed_placement(
     (forward, source)
 }
 
+pub(super) fn scale(
+    effects: &Effects,
+    place: Place,
+    (width, height): (usize, usize),
+    canvas: (usize, usize),
+) -> f64 {
+    let size = (width as f64, height as f64);
+    zoomed_placement(size, effects, place, canvas, State::IDENTITY)
+        .0
+        .scale()
+}
+
 pub(super) fn reach(
     effects: &Effects,
     place: Place,
