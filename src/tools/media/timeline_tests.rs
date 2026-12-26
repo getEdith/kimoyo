@@ -1214,6 +1214,59 @@ fn frames_prepared_by_the_decoder_paint_the_same_pixels() {
 }
 
 #[test]
+fn handed_over_frames_survive_slow_and_ending_clips() {
+    let dir = tempfile::tempdir().unwrap();
+    let clip = dir.path().join("clip.mp4");
+    super::super::h264_fixture(&clip);
+    let render = |fade: bool, speed: f64| {
+        let mut screen = json!({
+            "source": "screen", "start": 0, "end": 24, "speed": speed, "fit": "fill",
+        });
+        if fade {
+            screen["fade_out"] = json!(1);
+        }
+        let plan = json!({
+            "version": 2,
+            "canvas": canvas(192, 108),
+            "sources": [
+                { "id": "screen", "path": clip, "kind": "video" },
+                { "id": "camera", "path": clip, "kind": "video" },
+            ],
+            "clips": [
+                screen,
+                {
+                    "source": "camera", "start": 3, "end": 30, "fit": "fill",
+                    "rect": { "x": 110, "y": 60, "width": 64, "height": 36 },
+                },
+            ],
+        });
+        let timeline = Plan::parse(&plan).and_then(Plan::resolve).unwrap();
+        let media = super::Media::open(&timeline, None).unwrap();
+        let frames: Vec<u64> = (0..30).collect();
+        let hdr = [false, false];
+        assert_eq!(
+            super::always_covered(&timeline, &media, &frames, &hdr),
+            !fade
+        );
+        let mut made = Vec::new();
+        let shape = (10, Subsampling::Yuv422);
+        super::render_wide(&timeline, &media, &frames, shape, &mut |frame, picture| {
+            made.push((frame, picture.y, picture.u, picture.v));
+            Ok(())
+        })
+        .unwrap();
+        made
+    };
+    for speed in [0.4, 1.0, 1.7] {
+        let (handed, copied) = (render(false, speed), render(true, speed));
+        assert_eq!(handed.len(), 30);
+        for (ours, theirs) in handed.iter().zip(&copied).filter(|(ours, _)| ours.0 != 23) {
+            assert!(ours == theirs, "frame {} at speed {speed}", ours.0);
+        }
+    }
+}
+
+#[test]
 fn a_shrunk_inset_in_its_rectangle_matches_the_whole_canvas() {
     let textured = |width: usize, height: usize| {
         let chroma = width.div_ceil(2) * height.div_ceil(2);

@@ -55,7 +55,6 @@ const SPEED_MIN: f64 = 0.0625;
 const SPEED_MAX: f64 = 16.0;
 const DIGITS: &[u8; 16] = b"0123456789abcdef";
 const DURATION_MAX: f64 = 172_800.0;
-const PRORES_SESSIONS: usize = 2;
 const DEFAULT_QUALITY: &str = "high";
 const AVERAGE_LOWEST_QP: u8 = 1;
 const SHAPE_SLACK: f64 = 2.0;
@@ -1330,8 +1329,25 @@ fn blend_region<S: Sheet>(
         .rev()
         .find_map(|(index, painted)| Some((index + 1, background.covering(painted)?)));
     let (laid, sheet) = covered.unwrap_or((0, background));
-    let mut canvas = sheet.copied();
-    for painted in &layers[laid..first] {
+    blend_onto(
+        sheet.copied(),
+        &layers[laid..],
+        first - laid,
+        overlays,
+        time,
+        color,
+    )
+}
+
+fn blend_onto<S: Sheet>(
+    mut canvas: S,
+    layers: &[Painted<'_>],
+    first: usize,
+    overlays: &[&dyn Overlay],
+    time: FrameTime,
+    color: ColorSpace,
+) -> Result<S> {
+    for painted in &layers[..first] {
         canvas.lay(painted);
     }
     let size = canvas.size();
@@ -1456,6 +1472,16 @@ struct Ready {
     reductions: Arc<Reductions>,
 }
 
+impl Ready {
+    fn covers(&self, background: &WidePicture) -> bool {
+        matches!((&self.drawn, &self.picture), (Drawn::Placed, Frame::Wide(picture))
+            if self.at == (0, 0)
+                && (picture.width, picture.height) == (background.width, background.height)
+                && (picture.depth, picture.subsampling)
+                    == (background.depth, background.subsampling))
+    }
+}
+
 fn prepared(
     picture: Frame,
     layer: &Layer,
@@ -1532,6 +1558,11 @@ fn retire(picture: Frame) {
     }
 }
 
+fn unpainted(like: &WidePicture) -> WidePicture {
+    let [y, u, v] = [&like.y, &like.u, &like.v].map(|plane| spare::unpainted(plane.len()));
+    WidePicture { y, u, v, ..*like }
+}
+
 struct Decoded {
     index: usize,
     picture: Frame,
@@ -1553,7 +1584,7 @@ impl Ahead<'_> {
         if let Some(base) = &self.base {
             let (picture, at, drawn) = prepared(picture, self.layer, false, false, self.surface)?;
             if matches!(drawn, Drawn::Placed) && at == (0, 0) && picture.size() == self.canvas {
-                let mut sheet = base.copied();
+                let mut sheet = unpainted(base);
                 sheet.cover(&picture, at, self.threads);
                 retire(picture);
                 return Ok(Decoded {
@@ -2195,12 +2226,12 @@ pub(super) fn composite(
     let count = timeline.layers.len();
     let base = wide_background
         .as_ref()
-        .filter(|_| always_covered(timeline, media, frames, &hdr))
+        .filter(|_| !snap && always_covered(timeline, media, frames, &hdr))
         .map(Arc::clone);
     std::thread::scope(|scope| -> Result<()> {
         let mut reels: Vec<Option<Reel>> = (0..count).map(|_| None).collect();
         let mut ready: Vec<Option<Ready>> = (0..count).map(|_| None).collect();
-        for &frame in frames {
+        for (at, &frame) in frames.iter().enumerate() {
             let mut painted: Vec<(usize, f32)> = Vec::new();
             for (index, layer) in timeline.layers.iter().enumerate() {
                 if !layer.covers(frame) {
@@ -2301,6 +2332,30 @@ pub(super) fn composite(
                     painted.push((index, alpha));
                 }
             }
+            let finished = base.is_some()
+                && painted.first().is_some_and(|&(index, _)| index == 0)
+                && clips[0].as_ref().is_some_and(|clip| {
+                    let layer = &timeline.layers[0];
+                    frames.get(at + 1).is_none_or(|&next| {
+                        !layer.covers(next)
+                            || sample_of(layer, clip, next, timeline.rate)
+                                != sample_of(layer, clip, frame, timeline.rate)
+                    })
+                });
+            let sheet = ready
+                .first_mut()
+                .filter(|_| finished)
+                .and_then(|shown| {
+                    shown.take_if(|shown| {
+                        wide_background
+                            .as_deref()
+                            .is_some_and(|background| shown.covers(background))
+                    })
+                })
+                .map(|shown| shown.picture);
+            if sheet.is_some() {
+                painted.remove(0);
+            }
             let layers: Vec<Painted<'_>> = painted
                 .iter()
                 .filter_map(|&(index, alpha)| {
@@ -2385,11 +2440,14 @@ pub(super) fn composite(
                 )?)
             } else {
                 let color = timeline.color;
-                Composite::Picture(match &wide_background {
-                    Some(sheet) => Frame::Wide(blend_region(
+                Composite::Picture(match (sheet, &wide_background) {
+                    (Some(Frame::Wide(sheet)), _) => {
+                        Frame::Wide(blend_onto(sheet, &layers, first, &overlays, time, color)?)
+                    }
+                    (_, Some(sheet)) => Frame::Wide(blend_region(
                         &**sheet, &layers, first, &overlays, time, color,
                     )?),
-                    None => Frame::Eight(blend_region(
+                    (_, None) => Frame::Eight(blend_region(
                         &background,
                         &layers,
                         first,
@@ -2586,9 +2644,7 @@ pub(super) fn overlap(layers: &[&Layer]) -> usize {
 }
 
 fn encoder_sessions(settings: &Settings) -> usize {
-    if settings.codec.is_prores() {
-        PRORES_SESSIONS
-    } else if settings.hardware || settings.codec != VideoCodec::H264 {
+    if settings.hardware || settings.codec != VideoCodec::H264 {
         1
     } else {
         usize::MAX

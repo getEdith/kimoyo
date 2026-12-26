@@ -1,6 +1,6 @@
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-const MOST_KEPT: usize = 16;
+const MOST_KEPT: usize = 6;
 
 #[derive(Debug)]
 pub struct Shelf<T> {
@@ -17,7 +17,7 @@ impl<T> Shelf<T> {
     }
 }
 
-pub trait Sample: Copy + 'static {
+pub trait Sample: Copy + Default + 'static {
     fn shelf() -> &'static Mutex<Shelf<Self>>;
 }
 
@@ -64,6 +64,18 @@ impl Drop for Reusing {
 }
 
 pub fn plane<T: Sample>(samples: usize) -> Vec<T> {
+    let mut plane = shelved(samples);
+    plane.clear();
+    plane
+}
+
+pub fn unpainted<T: Sample>(samples: usize) -> Vec<T> {
+    let mut plane = shelved(samples);
+    plane.resize(samples, T::default());
+    plane
+}
+
+fn shelved<T: Sample>(samples: usize) -> Vec<T> {
     let mut shelf = locked::<T>();
     let fits = |plane: &Vec<T>| (samples..=samples * 2).contains(&plane.capacity());
     let found = shelf
@@ -86,9 +98,8 @@ pub fn retire<T: Sample>(planes: [Vec<T>; 3]) {
     if shelf.users == 0 {
         return;
     }
-    for mut plane in planes {
+    for plane in planes {
         if shelf.planes.len() < MOST_KEPT {
-            plane.clear();
             shelf.planes.push(plane);
         }
     }
