@@ -1088,10 +1088,35 @@ fn a_shrunk_inset_blends_only_its_own_rectangle() {
             let blended = blended_by(&inset(width, height), surface);
             let own = (width * height) as usize;
             assert!(blended >= own, "{surface:?} blended {blended} of {own}");
+            let half_size_copy = 640 * 360;
             assert!(
-                blended <= own * 7 / 2,
+                blended <= half_size_copy + own * 5 / 2,
                 "{surface:?} blended {blended} pixels for an inset of {own}"
             );
+        }
+    }
+}
+
+#[test]
+fn a_clip_shrunk_to_the_whole_canvas_skips_the_background_it_hides() {
+    let dir = tempfile::tempdir().unwrap();
+    let screen = picture(&dir.path().join("screen.png"), 1920, 1080, [60, 90, 140]);
+    let tall = picture(&dir.path().join("tall.png"), 1920, 1200, [60, 90, 140]);
+    for source in [screen, tall] {
+        let half_size_copy = if source.ends_with("tall.png") {
+            960 * 600
+        } else {
+            960 * 540
+        };
+        let plan = json!({
+            "version": 2,
+            "canvas": canvas(640, 360),
+            "sources": [{ "id": "screen", "path": source, "kind": "image" }],
+            "clips": [{ "source": "screen", "start": 0, "end": 1, "fit": "fill" }],
+        });
+        for surface in [Surface::Eight, Surface::Wide(10, Subsampling::Yuv422)] {
+            let blended = blended_by(&plan, surface);
+            assert_eq!(blended, half_size_copy + 2 * 640 * 360, "{surface:?}");
         }
     }
 }
@@ -1116,13 +1141,17 @@ fn a_shrunk_inset_in_its_rectangle_matches_the_whole_canvas() {
         frame: 0,
         seconds: 0.0,
     };
-    for (scale, x, y) in [
-        (0.4, 90.3, 40.7),
-        (0.3, -7.5, 95.2),
-        (0.2, 170.0, -4.0),
-        (0.7, 31.4, 12.6),
+    for (alpha, scale, x, y) in [
+        (0.8, 0.4, 90.3, 40.7),
+        (0.8, 0.3, -7.5, 95.2),
+        (0.8, 0.2, 170.0, -4.0),
+        (0.8, 0.7, 31.4, 12.6),
+        (1.0, 0.4, 90.3, 40.7),
+        (1.0, 0.4, -7.5, 70.2),
+        (1.0, 0.7, 31.4, 12.6),
+        (1.0, 1.2, 0.0, 0.0),
     ] {
-        let mut layer = painted(&inset, (0, 0), 0.8);
+        let mut layer = painted(&inset, (0, 0), alpha);
         layer.through = Some(linear::Affine::placing(
             x,
             y,
@@ -1138,7 +1167,7 @@ fn a_shrunk_inset_in_its_rectangle_matches_the_whole_canvas() {
         super::compose(&mut whole, &layers, &[], time).unwrap();
         let whole = whole.to_picture();
         let reach = layers[0].reach((192, 108)).unwrap();
-        assert!(reach.area() < 192 * 108);
+        assert_eq!(layers[0].hides((192, 108)).is_some(), alpha >= 1.0);
         for (at, &made) in ours.y.iter().enumerate() {
             let inside = (reach.x..reach.x + reach.width).contains(&(at % 192))
                 && (reach.y..reach.y + reach.height).contains(&(at / 192));

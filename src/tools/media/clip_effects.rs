@@ -580,6 +580,22 @@ pub(super) fn reach(
     Region::drawn(forward, (source.2 as f32, source.3 as f32), edge, canvas)
 }
 
+pub(super) fn hidden(
+    effects: &Effects,
+    place: Place,
+    (width, height): (usize, usize),
+    canvas: (usize, usize),
+    zoom: State,
+) -> Option<Region> {
+    if place.opacity < 1.0 || effects.background.is_some() || effects.frame.is_some() {
+        return None;
+    }
+    let size = (width as f64, height as f64);
+    let (forward, source) = zoomed_placement(size, effects, place, canvas, zoom);
+    let edge = reduced_step(forward.scale());
+    Region::hidden(forward, (source.2 as f32, source.3 as f32), edge, canvas)
+}
+
 pub(super) fn paint_clip(
     canvas: &mut LinearCanvas,
     (picture, reductions): (&impl Planes, &Reductions),
