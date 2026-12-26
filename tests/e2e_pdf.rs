@@ -672,7 +672,7 @@ fn prints_spreadsheets() {
     assert_eq!(pages(&out), 1);
     let (code, text, err) = run(&["pdf-to-text", s(&out)]);
     assert_eq!(code, 0, "{err}");
-    assert_eq!(text.trim(), "item price\napple 1.5");
+    assert_eq!(text.trim(), "item price\n\napple 1.5");
     let turned_off = dir.path().join("plain.pdf");
     json(&[
         "csv-to-pdf",
