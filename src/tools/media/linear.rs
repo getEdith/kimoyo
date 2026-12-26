@@ -58,6 +58,7 @@ impl Output {
 }
 
 const CURVE_STEPS: usize = 65_536;
+const CURVE_TOP: f32 = 1.25;
 
 struct Curve {
     table: Vec<f32>,
@@ -68,7 +69,7 @@ struct Curve {
 impl Curve {
     fn build(curve: fn(f32) -> f32) -> Self {
         Self {
-            table: (0..=CURVE_STEPS)
+            table: (0..=(CURVE_STEPS as f32 * CURVE_TOP) as usize)
                 .map(|step| curve(step as f32 / CURVE_STEPS as f32))
                 .collect(),
             root: false,
@@ -90,15 +91,14 @@ impl Curve {
     }
 
     fn at(&self, value: f32) -> f32 {
-        if let Some(exact) = self.exact {
-            if !(0.0..=1.0).contains(&value) {
-                return exact(value);
-            }
-        }
-        let value = value.clamp(0.0, 1.0);
+        let value = match self.exact {
+            Some(exact) if !(0.0..=CURVE_TOP).contains(&value) => return exact(value),
+            Some(_) => value,
+            None => value.clamp(0.0, 1.0),
+        };
         let value = if self.root { value.sqrt() } else { value };
         let position = value * CURVE_STEPS as f32;
-        let index = (position as usize).min(CURVE_STEPS - 1);
+        let index = (position as usize).min(self.table.len() - 2);
         let fraction = position - index as f32;
         let low = self.table[index];
         low + (self.table[index + 1] - low) * fraction
@@ -341,6 +341,41 @@ impl Region {
             return None;
         }
         Self::covering(left, top, right - left, bottom - top, canvas)
+    }
+
+    pub fn hidden(
+        to_canvas: Affine,
+        (width, height): (f32, f32),
+        edge: f32,
+        canvas: (usize, usize),
+    ) -> Option<Self> {
+        if to_canvas.b != 0.0 || to_canvas.c != 0.0 || to_canvas.a <= 0.0 || to_canvas.d <= 0.0 {
+            return None;
+        }
+        let (left, top) = to_canvas.apply(0.0, 0.0);
+        let (right, bottom) = to_canvas.apply(width, height);
+        let (across, down) = (canvas.0 as f32, canvas.1 as f32);
+        if left <= EDGE_SLACK
+            && top <= EDGE_SLACK
+            && right >= across - EDGE_SLACK
+            && bottom >= down - EDGE_SLACK
+        {
+            return Some(Self::whole(canvas.0, canvas.1));
+        }
+        let inner = |low: f32, high: f32, scale: f32, limit: f32| {
+            let rim = edge * scale + 1.0;
+            let start = (low + rim).ceil().clamp(0.0, limit) as usize;
+            let end = (high - rim).floor().clamp(0.0, limit) as usize;
+            (end > start).then_some((start, end - start))
+        };
+        let (x, width) = inner(left, right, to_canvas.a, across)?;
+        let (y, height) = inner(top, bottom, to_canvas.d, down)?;
+        Some(Self {
+            x,
+            y,
+            width,
+            height,
+        })
     }
 
     #[must_use]
@@ -587,6 +622,25 @@ impl Texture {
         Self::from_texels(self.width, self.height, texels, self.encoding)
     }
 
+    fn mixed(&self, across: Tap, down: Tap) -> [f32; 3] {
+        let (fx, fy) = (across.fraction, down.fraction);
+        let (top, bottom) = (down.near * self.width, down.far * self.width);
+        let corners = [
+            (top + across.near, (1.0 - fx) * (1.0 - fy)),
+            (top + across.far, fx * (1.0 - fy)),
+            (bottom + across.near, (1.0 - fx) * fy),
+            (bottom + across.far, fx * fy),
+        ];
+        let mut out = [0.0f32; 3];
+        for (at, weight) in corners {
+            let texel = self.texels[at];
+            for channel in 0..3 {
+                out[channel] += texel[channel] * weight;
+            }
+        }
+        out
+    }
+
     pub fn sample(&self, u: f32, v: f32) -> [f32; 4] {
         let (x0, y0) = (u.floor(), v.floor());
         let (fx, fy) = (u - x0, v - y0);
@@ -605,6 +659,14 @@ impl Texture {
         }
         out
     }
+}
+
+#[derive(Clone, Copy)]
+struct Tap {
+    near: usize,
+    far: usize,
+    fraction: f32,
+    weight: f32,
 }
 
 #[derive(Debug)]
@@ -630,13 +692,25 @@ impl Reduced {
         self.texture.sample(u as f32, v as f32)
     }
 
+    fn within(&self, position: f32, side: usize) -> f64 {
+        f64::from(position).clamp(self.step / 2.0, (side as f64 - 0.5) * self.step)
+    }
+
+    fn tap(&self, position: f32, side: usize, weight: f32) -> Tap {
+        let texel = (self.within(position, side) / self.step - 0.5) as f32;
+        let near = texel.floor();
+        Tap {
+            near: near as usize,
+            far: (near as usize + 1).min(side - 1),
+            fraction: texel - near,
+            weight,
+        }
+    }
+
     fn inside(&self, u: f32, v: f32) -> [f32; 3] {
-        let within = |position: f32, side: usize| {
-            f64::from(position).clamp(self.step / 2.0, (side as f64 - 0.5) * self.step)
-        };
         let [red, green, blue, _] = self.at(
-            within(u, self.texture.width),
-            within(v, self.texture.height),
+            self.within(u, self.texture.width),
+            self.within(v, self.texture.height),
         );
         [red, green, blue]
     }
@@ -1059,7 +1133,11 @@ impl LinearCanvas {
     }
 
     pub fn load(&mut self, picture: &impl Planes, region: Region) {
-        blending(region.area());
+        self.load_around(picture, region, None);
+    }
+
+    pub fn load_around(&mut self, picture: &impl Planes, region: Region, hidden: Option<Region>) {
+        blending(region.area() - hidden.map_or(0, Region::area).min(region.area()));
         let curve = &self.output.curves().to_linear;
         let (width, height) = picture.size();
         let columns = region.x..(region.x + region.width).min(width).min(self.width);
@@ -1067,7 +1145,13 @@ impl LinearCanvas {
             if y >= height {
                 return;
             }
-            for x in columns.clone() {
+            let skipped = hidden
+                .filter(|hidden| (hidden.y..hidden.y + hidden.height).contains(&y))
+                .map_or(columns.end..columns.end, |hidden| {
+                    let start = hidden.x.clamp(columns.start, columns.end);
+                    start..(hidden.x + hidden.width).clamp(start, columns.end)
+                });
+            for x in (columns.start..skipped.start).chain(skipped.end..columns.end) {
                 let [r, g, b] = ycbcr_at(picture, x, y).map(|value| curve.at(value));
                 row[x] = [r, g, b, 1.0];
             }
@@ -1315,6 +1399,7 @@ impl LinearCanvas {
         let decode = self.decode();
         let (width, height) = picture.size();
         let (width, height) = (width.div_ceil(2), height.div_ceil(2));
+        blending(width * height);
         let shared_chroma = picture.chroma_steps() == (2.0, 2.0);
         let mut texels = vec![[0.0f32; 4]; width * height];
         split_rows(&mut texels, width, self.threads, |first, chunk| {
@@ -1358,6 +1443,35 @@ impl LinearCanvas {
         let Some(reach) = Region::drawn(to_canvas, drawn, step, canvas) else {
             return;
         };
+        if canvas_to_picture.b == 0.0 && canvas_to_picture.c == 0.0 {
+            let columns: Vec<Tap> = (0..reach.width)
+                .map(|x| {
+                    let (u, _) = canvas_to_picture.apply((reach.x + x) as f32 + 0.5, 0.0);
+                    let weight = coverage(u / step, width, across);
+                    reduced.tap(u, reduced.texture.width, weight)
+                })
+                .collect();
+            let lines: Vec<Tap> = (0..reach.height)
+                .map(|y| {
+                    let (_, v) = canvas_to_picture.apply(0.0, (reach.y + y) as f32 + 0.5);
+                    let weight = coverage(v / step, height, down);
+                    reduced.tap(v, reduced.texture.height, weight)
+                })
+                .collect();
+            self.paint_inside(reach, |x, y, pixel| {
+                let (column, line) = (columns[x - reach.x], lines[y - reach.y]);
+                let weight = column.weight * line.weight * opacity;
+                if weight <= 0.0 {
+                    return;
+                }
+                let [red, green, blue] = reduced
+                    .texture
+                    .mixed(column, line)
+                    .map(|value| value * weight);
+                blend(pixel, [red, green, blue, weight]);
+            });
+            return;
+        }
         self.paint_inside(reach, |x, y, pixel| {
             let (u, v) = canvas_to_picture.apply(x as f32 + 0.5, y as f32 + 0.5);
             let weight =

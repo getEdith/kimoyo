@@ -1264,6 +1264,21 @@ impl Painted<'_> {
     }
 }
 
+impl Painted<'_> {
+    fn hides(&self, canvas: (usize, usize)) -> Option<Region> {
+        let (width, height) = self.picture.size();
+        if let Some((effects, place, zoom)) = self.effects {
+            return clip_effects::hidden(effects, place, (width, height), canvas, zoom);
+        }
+        let to_canvas = self
+            .through
+            .filter(|_| self.alpha >= 1.0)
+            .and_then(Affine::inverse)?;
+        let edge = linear::reduced_step(to_canvas.scale());
+        Region::hidden(to_canvas, (width as f32, height as f32), edge, canvas)
+    }
+}
+
 fn blend_region<S: Sheet>(
     background: &S,
     layers: &[Painted<'_>],
@@ -1294,7 +1309,11 @@ fn blend_region<S: Sheet>(
         return Ok(canvas);
     };
     let mut linear = LinearCanvas::blank(size.0, size.1, Space::Rec709);
-    linear.load(&canvas, region);
+    let hidden = layers
+        .get(first)
+        .filter(|_| !everything)
+        .and_then(|painted| painted.hides(size));
+    linear.load_around(&canvas, region, hidden);
     compose(&mut linear, &layers[first..], overlays, time)?;
     if color == ColorSpace::DisplayP3 {
         clip_effects::to_display_p3(&mut linear);

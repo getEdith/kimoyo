@@ -389,3 +389,32 @@ fn halving_a_picture_reads_the_same_samples_as_the_filter() {
         }
     }
 }
+
+#[test]
+fn an_upright_shrink_paints_the_same_pixels_as_the_general_path() {
+    let picture = Picture {
+        width: 80,
+        height: 46,
+        y: (0..80 * 46).map(|at| (at * 37 % 251) as u8).collect(),
+        u: (0..40 * 23).map(|at| (at * 53 % 249) as u8).collect(),
+        v: (0..40 * 23).map(|at| (at * 71 % 247) as u8).collect(),
+    };
+    for (level, scale, x, y) in [
+        (1, 0.4, 7.3, 5.1),
+        (1, 0.31, -6.2, 40.9),
+        (2, 0.2, 80.4, 3.3),
+    ] {
+        let upright = Affine::placing(x, y, 80.0 * scale, 46.0 * scale, (80, 46));
+        let general = Affine {
+            b: f32::MIN_POSITIVE,
+            ..upright
+        };
+        let [quick, slow] = [upright, general].map(|to_picture| {
+            let mut canvas = LinearCanvas::filled(96, 64, Output::Rec709, [0.3; 3]);
+            let reduced = canvas.reduce(&picture, level);
+            canvas.paint_reduced_through(&reduced, to_picture, 0.9);
+            canvas
+        });
+        assert!(quick.pixels == slow.pixels, "{level} at {x}, {y}");
+    }
+}
