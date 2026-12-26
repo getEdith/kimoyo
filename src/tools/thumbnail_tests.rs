@@ -213,7 +213,7 @@ fn a_page_of_a_pdf_can_be_chosen() {
     assert_made(entry(&second, 0), "pdf", 25, 50);
     assert!(near(thumbnail(&second).get_pixel(12, 25), [20, 200, 40]));
     let missing = page(3);
-    assert!(missing.files.is_empty());
+    assert_eq!(missing.data["failed"], json!(1));
     assert_eq!(
         entry(&missing, 0)["error"],
         json!("page 3 is out of range; the document has 2 pages")

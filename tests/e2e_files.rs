@@ -881,3 +881,35 @@ fn folder_compare_rejects_bad_input() {
         assert_eq!(kimoyo(&args).code, 2);
     }
 }
+
+#[test]
+fn file_thumbnail_reports_each_file_of_a_batch() {
+    let dir = tempfile::tempdir().unwrap();
+    let icon = dir.path().join("icon.svg");
+    fs::write(
+        &icon,
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="300" height="100"><rect width="300" height="100" fill="red"/></svg>"#,
+    )
+    .unwrap();
+    let notes = dir.path().join("notes.txt");
+    fs::write(&notes, "just words").unwrap();
+    let out = dir.path().join("thumbs");
+    let data = json(&[
+        "file-thumbnail",
+        &text(&notes),
+        &text(&icon),
+        "--max-width",
+        "90",
+        "--max-height",
+        "90",
+        "-o",
+        &text(&out),
+    ]);
+    assert_eq!(data["failed"], 1);
+    assert!(data["results"][0]["error"].is_string());
+    let made = &data["results"][1];
+    assert_eq!(made["kind"], "svg");
+    assert_eq!((&made["width"], &made["height"]), (&90.into(), &30.into()));
+    let picture = image::open(out.join("icon-thumbnail.png")).unwrap();
+    assert_eq!((picture.width(), picture.height()), (90, 30));
+}
