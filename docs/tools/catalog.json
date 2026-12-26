@@ -583,7 +583,7 @@
     {
       "name": "pdf-annotate",
       "category": "pdf",
-      "summary": "Add real, editable PDF annotations (highlight, underline, strikeout, squiggly, sticky notes, text boxes, ink, rectangles, ellipses), or list and remove them",
+      "summary": "Add real, editable PDF annotations (highlight, underline, strikeout, squiggly, sticky notes, text boxes, ink, rectangles, ellipses, lines, arrows), or list them with their geometry and remove them",
       "writesFiles": true,
       "terminal": false,
       "device": false,
@@ -818,7 +818,7 @@
     {
       "name": "pdf-forms",
       "category": "pdf",
-      "summary": "List the fields of a PDF form, or fill text fields, checkboxes, radio buttons and dropdowns",
+      "summary": "List the fields of a PDF form with where they sit, fill text fields, checkboxes, radio buttons and dropdowns, or add new fields by hand or by finding blanks",
       "writesFiles": true,
       "terminal": false,
       "device": false,
@@ -828,6 +828,20 @@
         "pdf-form-fill",
         "pdf-form-fields",
         "fill-pdf"
+      ]
+    },
+    {
+      "name": "pdf-grayscale",
+      "category": "pdf",
+      "summary": "Turn every color in a PDF into shades of gray for cheaper printing; text and drawings stay sharp. Gradients and spot colors keep their colors",
+      "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
+      "macosOnly": false,
+      "aliases": [
+        "pdf-to-grayscale",
+        "pdf-black-and-white"
       ]
     },
     {
@@ -1076,6 +1090,20 @@
       "aliases": []
     },
     {
+      "name": "pdf-repair",
+      "category": "pdf",
+      "summary": "Rebuild a damaged PDF; when its structure is beyond rebuilding, keep every page that still draws as a picture with searchable text",
+      "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
+      "macosOnly": false,
+      "aliases": [
+        "repair-pdf",
+        "pdf-fix"
+      ]
+    },
+    {
       "name": "pdf-resize",
       "category": "pdf",
       "summary": "Change the paper size (A3, A4, A5, Letter, Legal, Tabloid), scaling content to fit",
@@ -1192,6 +1220,20 @@
       "aliases": []
     },
     {
+      "name": "pdf-text-layout",
+      "category": "pdf",
+      "summary": "Every line, word and character on each page with its box, font size, font name, bold and italic, in points from the top-left corner of the page as displayed",
+      "writesFiles": false,
+      "terminal": false,
+      "device": false,
+      "network": false,
+      "macosOnly": false,
+      "aliases": [
+        "pdf-word-boxes",
+        "pdf-char-boxes"
+      ]
+    },
+    {
       "name": "pdf-to-html",
       "category": "pdf",
       "summary": "Convert a PDF's text to a clean HTML page with headings and paragraphs",
@@ -1230,6 +1272,20 @@
       "macosOnly": false,
       "aliases": [
         "pdf-to-md"
+      ]
+    },
+    {
+      "name": "pdf-to-pdfa",
+      "category": "pdf",
+      "summary": "Write an archival copy to PDF/A-2b rules, with its fonts, an sRGB profile and archive metadata embedded, keeping text and drawings or turning pages into pictures",
+      "writesFiles": true,
+      "terminal": false,
+      "device": false,
+      "network": false,
+      "macosOnly": false,
+      "aliases": [
+        "pdfa",
+        "pdf-archive"
       ]
     },
     {
@@ -1276,7 +1332,7 @@
     {
       "name": "pdf-watermark",
       "category": "pdf",
-      "summary": "Stamp a text or image watermark on pages, centered, tiled, top or bottom",
+      "summary": "Stamp a text or image watermark on pages, tiled or at one of nine spots",
       "writesFiles": true,
       "terminal": false,
       "device": false,

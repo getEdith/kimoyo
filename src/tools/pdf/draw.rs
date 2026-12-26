@@ -162,7 +162,7 @@ pub fn inherited(doc: &Document, page: ObjectId, key: &[u8]) -> Option<Object> {
     None
 }
 
-fn rect_of(doc: &Document, object: &Object) -> Option<[f64; 4]> {
+pub fn rect_of(doc: &Document, object: &Object) -> Option<[f64; 4]> {
     let Object::Array(array) = super::common::resolve(doc, object) else {
         return None;
     };
@@ -266,6 +266,26 @@ impl Geometry {
             ys.fold(f64::NEG_INFINITY, f64::max),
         ]
     }
+}
+
+pub fn annotation_pages(doc: &Document) -> std::collections::HashMap<ObjectId, (u32, ObjectId)> {
+    let mut found = std::collections::HashMap::new();
+    for (number, page) in doc.get_pages() {
+        let Some(Object::Array(items)) = doc
+            .get_dictionary(page)
+            .ok()
+            .and_then(|dict| dict.get(b"Annots").ok())
+            .map(|object| super::common::resolve(doc, object))
+        else {
+            continue;
+        };
+        for item in items {
+            if let Ok(id) = item.as_reference() {
+                found.insert(id, (number, page));
+            }
+        }
+    }
+    found
 }
 
 pub fn multiply(a: [f64; 6], b: [f64; 6]) -> [f64; 6] {
@@ -420,9 +440,29 @@ pub fn transform_page(
     width: f64,
     height: f64,
 ) -> Result<()> {
+    transform_page_within(doc, page, matrix, width, height, None)
+}
+
+pub fn transform_page_within(
+    doc: &mut Document,
+    page: ObjectId,
+    matrix: [f64; 6],
+    width: f64,
+    height: f64,
+    clip: Option<[f64; 4]>,
+) -> Result<()> {
     let resources = page_resources(doc, page);
     let mut canvas = Canvas::default();
     canvas.save();
+    if let Some([x, y, w, h]) = clip {
+        canvas.raw(&format!(
+            "{} {} {} {} re W n",
+            fmt(x),
+            fmt(y),
+            fmt(w),
+            fmt(h)
+        ));
+    }
     canvas.transform(matrix);
     wrap_content(doc, page, canvas.into_bytes(), b"\nQ\n".to_vec(), false)?;
     let annotations = doc
@@ -443,6 +483,7 @@ pub fn transform_page(
             .ok()
             .and_then(|dict| dict.get(b"Rect").ok())
             .and_then(|object| rect_of(doc, object));
+        move_annotation(doc, id, matrix);
         if let (Some(rect), Ok(dict)) = (rect, doc.get_dictionary_mut(id)) {
             let corners = [
                 apply(matrix, rect[0], rect[1]),
@@ -467,12 +508,111 @@ pub fn transform_page(
         .get_dictionary_mut(page)
         .context("page object is not a dictionary")?;
     dict.set("Resources", Object::Dictionary(resources));
-    dict.set("MediaBox", rect_object([0.0, 0.0, width, height]));
-    for key in [&b"CropBox"[..], b"TrimBox", b"BleedBox", b"ArtBox"] {
-        drop(dict.remove(key));
-    }
-    dict.set("Rotate", Object::Integer(0));
+    set_upright_page(dict, width, height);
     Ok(())
+}
+
+fn moved_points(doc: &Document, object: &Object, matrix: [f64; 6]) -> Option<Object> {
+    let Object::Array(items) = super::common::resolve(doc, object) else {
+        return None;
+    };
+    let values: Option<Vec<f64>> = items.iter().map(|item| number(doc, item)).collect();
+    Some(match values {
+        Some(values) => Object::Array(
+            values
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|[x, y]| apply(matrix, *x, *y))
+                .flat_map(|(x, y)| [x, y])
+                .map(super::common::real)
+                .collect(),
+        ),
+        None => Object::Array(
+            items
+                .iter()
+                .filter_map(|item| moved_points(doc, item, matrix))
+                .collect(),
+        ),
+    })
+}
+
+fn turned_look(doc: &mut Document, look: &Object, turn: [f64; 6], depth: usize) -> Object {
+    match super::common::resolve(doc, look).clone() {
+        Object::Stream(mut stream) => {
+            let own: Vec<f64> = match stream.dict.get(b"Matrix") {
+                Ok(Object::Array(items)) => {
+                    items.iter().filter_map(|item| number(doc, item)).collect()
+                }
+                _ => Vec::new(),
+            };
+            let own = own.try_into().unwrap_or([1.0, 0.0, 0.0, 1.0, 0.0, 0.0]);
+            stream.dict.set(
+                "Matrix",
+                multiply(own, turn).map(super::common::real).to_vec(),
+            );
+            Object::Reference(doc.add_object(stream))
+        }
+        Object::Dictionary(looks) if depth > 0 => {
+            let mut turned = Dictionary::new();
+            for (state, look) in &looks {
+                turned.set(state.clone(), turned_look(doc, look, turn, depth - 1));
+            }
+            Object::Dictionary(turned)
+        }
+        _ => look.clone(),
+    }
+}
+
+fn move_annotation(doc: &mut Document, id: ObjectId, matrix: [f64; 6]) {
+    let Ok(annotation) = doc.get_dictionary(id).cloned() else {
+        return;
+    };
+    let mut changes = Vec::new();
+    for key in [&b"QuadPoints"[..], b"L", b"Vertices", b"CL", b"InkList"] {
+        let points = annotation.get(key).ok();
+        if let Some(moved) = points.and_then(|points| moved_points(doc, points, matrix)) {
+            changes.push((key, moved));
+        }
+    }
+    let turn = matrix[1].atan2(matrix[0]).to_degrees().round() as i64;
+    if turn != 0 {
+        let (sin, cos) = (turn as f64).to_radians().sin_cos();
+        if let Ok(look) = annotation.get(b"AP") {
+            let look = turned_look(doc, look, [cos, sin, -sin, cos, 0.0, 0.0], 2);
+            changes.push((b"AP", look));
+        }
+        let widget = annotation
+            .get(b"Subtype")
+            .and_then(Object::as_name)
+            .is_ok_and(|name| name == b"Widget");
+        if widget {
+            let mut style = annotation
+                .get(b"MK")
+                .ok()
+                .and_then(|style| get_dict(doc, style))
+                .cloned()
+                .unwrap_or_default();
+            let own = style.get(b"R").and_then(Object::as_i64).unwrap_or(0);
+            style.set("R", (own + turn).rem_euclid(360));
+            changes.push((b"MK", Object::Dictionary(style)));
+        }
+    }
+    if let Ok(annotation) = doc.get_dictionary_mut(id) {
+        for (key, value) in changes {
+            annotation.set(key.to_vec(), value);
+        }
+    }
+}
+
+pub fn set_upright_page(page: &mut Dictionary, width: f64, height: f64) {
+    for key in ["MediaBox", "CropBox"] {
+        page.set(key, rect_object([0.0, 0.0, width, height]));
+    }
+    for key in [&b"TrimBox"[..], b"BleedBox", b"ArtBox"] {
+        drop(page.remove(key));
+    }
+    page.set("Rotate", Object::Integer(0));
 }
 
 pub fn set_inherited_basics(doc: &mut Document, page: ObjectId) -> Result<()> {

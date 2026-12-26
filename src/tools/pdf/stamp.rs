@@ -109,6 +109,12 @@ pub fn watermark(args: &Args) -> Result<Output> {
     let layout = args.str("layout")?;
     let behind = args.bool("behind");
     let fixed = args.opt_int("font_size").map(|s| s as f32);
+    let relative = args.opt_f64("size").map(|percent| percent / 100.0);
+    let face = if args.str("weight")? == "regular" {
+        Face3::Regular
+    } else {
+        Face3::Bold
+    };
     let gs = opacity_state(&mut doc, opacity);
     let mut resources = vec![("ExtGState", "KmGs", Object::Reference(gs))];
     let image = match &image_path {
@@ -122,7 +128,7 @@ pub fn watermark(args: &Args) -> Result<Output> {
         None => None,
     };
     let scale = args.f64("scale")? / 100.0;
-    let stamped = stamp_pages(&mut doc, &mask, Face3::Bold, behind, &resources, |spot| {
+    let stamped = stamp_pages(&mut doc, &mask, face, behind, &resources, |spot| {
         let gs_name = spot.names.first().cloned().unwrap_or_default();
         spot.canvas.gs(&gs_name);
         let g = spot.geometry;
@@ -144,7 +150,8 @@ pub fn watermark(args: &Args) -> Result<Output> {
         let text = text.unwrap_or_default();
         let unit = f64::from(spot.font.width(text, 1.0)).max(0.01);
         let (sin, cos) = angle.to_radians().sin_cos();
-        let size = fixed.unwrap_or_else(|| {
+        let by_width = relative.map(|share| (g.width * share) as f32);
+        let size = fixed.or(by_width).unwrap_or_else(|| {
             let span = if layout == "tiled" {
                 g.width.min(g.height) * 0.35
             } else {
@@ -178,29 +185,45 @@ pub fn watermark(args: &Args) -> Result<Output> {
 }
 
 fn placements(layout: &str, g: &Geometry, w: f64, h: f64) -> Vec<(f64, f64)> {
-    match layout {
-        "tiled" => {
-            let step_x = (w * 1.4).max(40.0);
-            let step_y = (h * 1.8).max(40.0);
-            let mut points = Vec::new();
-            let mut row = 0;
-            let mut y = step_y / 2.0;
-            while y < g.height + step_y / 2.0 && points.len() < 400 {
-                let offset = if row % 2 == 0 { 0.0 } else { step_x / 2.0 };
-                let mut x = step_x / 2.0 - offset;
-                while x < g.width + step_x / 2.0 && points.len() < 400 {
-                    points.push((x, y));
-                    x += step_x;
-                }
-                y += step_y;
-                row += 1;
+    if layout == "tiled" {
+        let step_x = (w * 1.4).max(40.0);
+        let step_y = (h * 1.8).max(40.0);
+        let mut points = Vec::new();
+        let mut row = 0;
+        let mut y = step_y / 2.0;
+        while y < g.height + step_y / 2.0 && points.len() < 400 {
+            let offset = if row % 2 == 0 { 0.0 } else { step_x / 2.0 };
+            let mut x = step_x / 2.0 - offset;
+            while x < g.width + step_x / 2.0 && points.len() < 400 {
+                points.push((x, y));
+                x += step_x;
             }
-            points
+            y += step_y;
+            row += 1;
         }
-        "top" => vec![(g.width / 2.0, g.height - h / 2.0 - 36.0)],
-        "bottom" => vec![(g.width / 2.0, h / 2.0 + 36.0)],
-        _ => vec![(g.width / 2.0, g.height / 2.0)],
+        return points;
     }
+    let (margin_x, margin_y) = (g.width * 0.04, g.height * 0.04);
+    let left = margin_x + w / 2.0;
+    let right = g.width - margin_x - w / 2.0;
+    let bottom = margin_y + h / 2.0;
+    let top = g.height - margin_y - h / 2.0;
+    let (middle_x, middle_y) = (g.width / 2.0, g.height / 2.0);
+    let x = if layout.ends_with("left") {
+        left
+    } else if layout.ends_with("right") {
+        right
+    } else {
+        middle_x
+    };
+    let y = if layout.starts_with("top") {
+        top
+    } else if layout.starts_with("bottom") {
+        bottom
+    } else {
+        middle_y
+    };
+    vec![(x, y)]
 }
 
 fn fill(template: &str, page: usize, total: usize, date: &str, file: &str) -> String {

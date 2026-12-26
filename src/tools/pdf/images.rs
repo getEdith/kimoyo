@@ -12,10 +12,12 @@ use lopdf::{Dictionary, Document, Object, ObjectId, Stream, dictionary};
 use serde_json::json;
 
 use super::common::{
-    file_size, folder_target, get_dict, load, name_of, number, paper_size, pdf_target, resolve,
-    round2, unique, unsupported,
+    file_size, folder_target, get_dict, load, name_of, number, page_ids, paper_size, pdf_target,
+    resolve, round2, to_bytes, unique, unsupported,
 };
 use super::draw::{Canvas, multiply};
+use super::raster::{Look, own_text, rasterize};
+use super::render::open_pdf_bytes;
 use crate::output::{self, Output, human_bytes};
 use crate::spec::Args;
 use crate::tools::image::profile::{differs_from_srgb, to_srgb};
@@ -1111,9 +1113,35 @@ pub fn compress(args: &Args) -> Result<Output> {
     let mut doc = load(args, &input)?;
     let before = file_size(&input);
     let level = args.str("level")?;
+    let gray = args.bool("grayscale");
+    let mut rasterized = 0;
+    if level == "extreme" {
+        let pdf = open_pdf_bytes(
+            to_bytes(&mut doc.clone())?,
+            None,
+            &input.display().to_string(),
+        )?;
+        let mask = vec![true; page_ids(&doc).len()];
+        let look = Look {
+            dpi: 110.0,
+            quality: 50,
+            gray,
+        };
+        let tracker = crate::progress::Tracker::new(mask.len() as u64, "pages");
+        rasterized = rasterize(
+            &mut doc,
+            &pdf,
+            &mask,
+            look,
+            &mut |_, page| Ok(own_text(page)),
+            &mut || tracker.advance(1),
+        )?;
+    } else if gray {
+        super::gray::grayscale(&mut doc)?;
+    }
     let mut duplicates = dedupe(&mut doc);
     let images = match level {
-        "lossless" => 0,
+        "lossless" | "extreme" => 0,
         "strong" => recompress_images(
             &mut doc,
             Plan {
@@ -1155,7 +1183,7 @@ pub fn compress(args: &Args) -> Result<Output> {
     doc.save_modern(&mut bytes)
         .context("failed to write the compressed PDF")?;
     let path = pdf_target(args, &input, "compressed");
-    let kept_original = bytes.len() as u64 >= before;
+    let kept_original = !gray && bytes.len() as u64 >= before;
     if kept_original {
         let original =
             std::fs::read(&input).with_context(|| format!("failed to read {}", input.display()))?;
@@ -1176,6 +1204,8 @@ pub fn compress(args: &Args) -> Result<Output> {
             "duplicate_streams_merged": duplicates,
             "streams_recompressed": restreamed,
             "level": level,
+            "grayscale": gray,
+            "pages_rasterized": rasterized,
         }),
     );
     out.text.push_str(&if kept_original {

@@ -154,6 +154,7 @@ fn base() -> Command {
         .subcommand(host::catalog_command())
         .subcommand(mcp::command())
         .subcommand(serve::command())
+        .subcommand(crate::session::command())
         .subcommand(preview_command())
         .subcommand(
             Command::new("completions")
@@ -228,9 +229,19 @@ fn root() -> Command {
     command
 }
 
-const BUILTINS: [&str; 11] = [
-    "list", "search", "describe", "run", "catalog", "mcp", "serve", "update", "docs", CHILD,
+const BUILTINS: [&str; 12] = [
+    "list",
+    "search",
+    "describe",
+    "run",
+    "catalog",
+    "mcp",
+    "serve",
+    "update",
+    "docs",
+    CHILD,
     PREVIEW,
+    crate::session::NAME,
 ];
 
 const PREVIEW: &str = "timeline-preview";
@@ -705,6 +716,7 @@ fn dispatch(matches: &ArgMatches) -> Result<()> {
         "catalog" => print(&serde_json::to_string(&host::catalog())?),
         "mcp" => mcp::run(sub, json),
         "serve" => serve::run(sub, json),
+        crate::session::NAME => crate::session::run(),
         PREVIEW => preview_run(sub),
         "completions" => {
             let shell = sub

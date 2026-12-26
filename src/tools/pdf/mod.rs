@@ -5,6 +5,7 @@ use crate::spec::{
 use crate::{aliases, examples, params};
 
 mod annotate;
+mod archive;
 mod artwork;
 mod assemble;
 mod business;
@@ -16,6 +17,7 @@ mod extract;
 mod flow;
 mod font;
 mod forms;
+mod gray;
 mod images;
 mod ink;
 mod inspect;
@@ -23,6 +25,9 @@ mod layout;
 mod locate;
 mod navigate;
 mod ops;
+#[cfg(target_os = "macos")]
+mod quartz;
+mod raster;
 mod readings;
 mod redact;
 mod redact_check;
@@ -77,6 +82,7 @@ pub fn tools() -> Vec<Tool> {
             "Combine several PDFs into one, in the order given",
             params![
                 files("input", "PDF files to merge, in order").len(2, 500).pos(),
+                flag("bookmarks", "Add a bookmark at the start of each file, with that file's own bookmarks under it"),
                 PASSWORD,
                 out("Output PDF file"),
             ],
@@ -84,6 +90,7 @@ pub fn tools() -> Vec<Tool> {
         )
         .examples(examples![
             example("Merge two PDFs", r##"{"input":["{pdf}","{pdf2}"],"output":"{out}/merged.pdf"}"##).expect("pages: 5"),
+            example("One bookmark per file", r##"{"input":["{pdf}","{pdf2}"],"bookmarks":true,"output":"{out}/bookmarked.pdf"}"##).expect("bookmarks: 2"),
             example("Sandwich a report between cover pages", r##"{"input":["{pdf2}","{pdf}","{pdf2}"],"output":"{out}/bundle.pdf"}"##).expect("files_merged: 3"),
         ])
         .writes()
@@ -399,7 +406,7 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "pdf-watermark",
             Category::Pdf,
-            "Stamp a text or image watermark on pages, centered, tiled, top or bottom",
+            "Stamp a text or image watermark on pages, tiled or at one of nine spots",
             params![
                 INPUT,
                 short("text", "Watermark text").len(1, 200).optional(),
@@ -407,9 +414,11 @@ pub fn tools() -> Vec<Tool> {
                 float("opacity", "Opacity from 0.02 to 1", 0.02, 1.0).default("0.2"),
                 float("angle", "Text rotation in degrees", -90.0, 90.0).default("45"),
                 COLOR.default("#888888"),
-                int("font_size", "Font size; fits the page when omitted", 6, 300).optional(),
+                int("font_size", "Font size in points; fits the page when neither this nor `size` is given", 6, 300).optional(),
+                float("size", "Font size as a percent of the page width, so every page size gets the same look", 1.0, 50.0).optional(),
+                choice("weight", "Text weight", &["bold", "regular"]).default("bold"),
                 float("scale", "Image width as a percent of the page width", 5.0, 100.0).default("50"),
-                choice("layout", "Placement", &["center", "tiled", "top", "bottom"]).default("center"),
+                choice("layout", "Placement: tiled, or one of nine spots with a margin of 4% of the page", &["center", "tiled", "top", "bottom", "left", "right", "top-left", "top-right", "bottom-left", "bottom-right"]).default("center"),
                 flag("behind", "Put the watermark under the page content"),
                 PAGES_ALL,
                 PASSWORD,
@@ -421,6 +430,7 @@ pub fn tools() -> Vec<Tool> {
             example("Stamp DRAFT across every page", r##"{"input":"{pdf}","text":"DRAFT","output":"{out}/draft.pdf"}"##).expect("pages_stamped: 4"),
             example("Tile a faint text watermark", r##"{"input":"{pdf}","text":"CONFIDENTIAL","layout":"tiled","opacity":0.1,"output":"{out}/tiled.pdf"}"##).expect("pages_stamped: 4"),
             example("Put a logo at the bottom of page 1", r##"{"input":"{pdf}","image":"{image}","scale":30,"layout":"bottom","pages":"1","output":"{out}/logo.pdf"}"##).expect("pages_stamped: 1"),
+            example("Small regular corner mark sized to the page", r##"{"input":"{pdf}","text":"Internal","layout":"bottom-right","angle":0,"size":4,"weight":"regular","output":"{out}/corner.pdf"}"##).expect("pages_stamped: 4"),
         ])
         .writes()
         .aliases(aliases![alias("watermark-pdf", "Add a watermark to a PDF")]),
@@ -540,11 +550,11 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "pdf-annotate",
             Category::Pdf,
-            "Add real, editable PDF annotations (highlight, underline, strikeout, squiggly, sticky notes, text boxes, ink, rectangles, ellipses), or list and remove them",
+            "Add real, editable PDF annotations (highlight, underline, strikeout, squiggly, sticky notes, text boxes, ink, rectangles, ellipses, lines, arrows), or list them with their geometry and remove them",
             params![
                 INPUT,
                 choice("action", "add annotations, list them, or remove them", &["add", "list", "remove"]).default("add"),
-                json_value("annotations", "For add: JSON array of objects with `type` (highlight, underline, strikeout, squiggly, note, freetext, ink, rectangle, ellipse) and `page`. Markup types take `text` to search for (with regex, match_case, whole_word, first_only) or `rects` of [x, y, width, height]; note takes x, y, text, icon, open; freetext takes x, y, text, width, height, font_size, color, background, border, border_width, align; ink takes `paths` of [x, y] point lists and width; rectangle and ellipse take x, y, width, height, fill, border_width. All take color (hex) and opacity; markup, ink and shapes take a `comment`. Coordinates are points from the top-left corner of the page as displayed").optional(),
+                json_value("annotations", "For add: JSON array of objects with `type` (highlight, underline, strikeout, squiggly, note, freetext, ink, rectangle, ellipse, line, arrow) and `page`. Markup types take `text` to search for (with regex, match_case, whole_word, first_only) or `rects` of [x, y, width, height]; note takes x, y, text, icon, open; freetext takes x, y, text, width, height, font_size, color, background, border, border_width, align; ink takes `paths` of [x, y] point lists and width; rectangle and ellipse take x, y, width, height, fill, border_width; line and arrow take `from` and `to` [x, y] points and width. All take color (hex) and opacity; markup, ink and shapes take a `comment`. Coordinates are points from the top-left corner of the page as displayed").optional(),
                 short("author", "Author name stored on added annotations").len(1, 200).optional(),
                 short("pages", "For list or remove: pages to look at, like 1-3,5 or odd").len(1, 2000).optional(),
                 list("kinds", "For list or remove: annotation types to match, like highlight, note, ink, link (remove skips links unless named)").len(1, 20).item_len(40).optional(),
@@ -610,6 +620,7 @@ pub fn tools() -> Vec<Tool> {
                 int("dpi", "Resolution for the rasterized redacted pages", 72, 600).default("200"),
                 short("color", "Box color as hex, like #000000").len(3, 7).default("#000000"),
                 float("padding", "Extra margin around each match in points", 0.0, 20.0).default("1"),
+                flag("searchable", "Keep the words outside the black boxes searchable and selectable by laying an invisible copy of them over each redacted page"),
                 flag("dry_run", "Only report what would be redacted; write nothing"),
                 flag("allow_unverified", "Write the file even if the final check finds a leftover or cannot read part of it; it is reported with verified: false"),
                 PASSWORD,
@@ -702,6 +713,7 @@ pub fn tools() -> Vec<Tool> {
                 choice("size", "Target paper size", common::PAPERS).default("a4"),
                 choice("orientation", "Page orientation; auto follows each page", &["auto", "portrait", "landscape"]).default("auto"),
                 float("margin", "White margin around the content in points", 0.0, 144.0).default("0"),
+                choice("fit", "fit scales each page to fit inside the paper; fill covers the paper and crops what spills over", &["fit", "fill"]).default("fit"),
                 PAGES_ALL,
                 PASSWORD,
                 OUT_PDF,
@@ -710,6 +722,7 @@ pub fn tools() -> Vec<Tool> {
         )
         .examples(examples![
             example("Convert A4 to US Letter", r##"{"input":"{pdf}","size":"letter","output":"{out}/letter.pdf"}"##).expect("size: letter"),
+            example("Fill A5 sheets edge to edge", r##"{"input":"{pdf}","size":"a5","fit":"fill","output":"{out}/a5.pdf"}"##).expect("size: a5"),
             example("A5 landscape with a margin", r##"{"input":"{pdf}","size":"a5","orientation":"landscape","margin":18,"output":"{out}/a5.pdf"}"##).expect("size: a5"),
         ])
         .writes()
@@ -918,12 +931,65 @@ pub fn tools() -> Vec<Tool> {
         .writes()
         .aliases(aliases![alias("pdf-extract-images", "Save the images inside a PDF")]),
         Tool::new(
+            "pdf-to-pdfa",
+            Category::Pdf,
+            "Write an archival copy to PDF/A-2b rules, with its fonts, an sRGB profile and archive metadata embedded, keeping text and drawings or turning pages into pictures",
+            params![
+                INPUT,
+                choice("mode", "`vector` keeps text and drawings, and turns a page into a picture with searchable text only when its fonts cannot be embedded without losing text; `flatten` turns every page into such a picture", &["vector", "flatten"]).default("vector"),
+                short("title", "Document title for the archive metadata (default: the PDF's title, else the file name)").len(1, 300).optional(),
+                PASSWORD,
+                OUT_PDF,
+            ],
+            archive::to_pdfa,
+        )
+        .examples(examples![
+            example("Archive a PDF", r##"{"input":"{pdf}","output":"{out}/archive.pdf"}"##).expect("written_to: PDF/A-2b rules"),
+            example("Turn every page into a searchable picture", r##"{"input":"{pdf}","mode":"flatten","output":"{out}/flat-archive.pdf"}"##).expect("pages_flattened: 4"),
+        ])
+        .writes()
+        .aliases(aliases![
+            alias("pdfa", "Convert a PDF to PDF/A"),
+            alias("pdf-archive", "Make an archival PDF/A copy"),
+        ]),
+        Tool::new(
+            "pdf-repair",
+            Category::Pdf,
+            "Rebuild a damaged PDF; when its structure is beyond rebuilding, keep every page that still draws as a picture with searchable text",
+            params![INPUT, PASSWORD, OUT_PDF],
+            raster::repair,
+        )
+        .examples(examples![
+            example("Rebuild a PDF", r##"{"input":"{pdf}","output":"{out}/repaired.pdf"}"##).expect("method: rebuilt"),
+        ])
+        .writes()
+        .aliases(aliases![
+            alias("repair-pdf", "Fix a damaged PDF"),
+            alias("pdf-fix", "Recover a broken PDF"),
+        ]),
+        Tool::new(
+            "pdf-grayscale",
+            Category::Pdf,
+            "Turn every color in a PDF into shades of gray for cheaper printing; text and drawings stay sharp. Gradients and spot colors keep their colors",
+            params![INPUT, PASSWORD, OUT_PDF],
+            gray::tool,
+        )
+        .examples(examples![
+            example("Gray copy for printing", r##"{"input":"{pdf}","output":"{out}/gray.pdf"}"##).expect("streams_converted"),
+        ])
+        .writes()
+        .aliases(aliases![
+            alias("pdf-to-grayscale", "Convert a PDF to grayscale"),
+            alias("pdf-black-and-white", "Convert a PDF to shades of gray"),
+        ]),
+        Tool::new(
             "pdf-compress",
             Category::Pdf,
             "Shrink a PDF: compress streams, merge duplicates, drop unused objects and optionally downsample images",
             params![
                 INPUT,
-                choice("level", "`lossless` keeps images untouched; `balanced` and `strong` downsample and recompress photos", &["lossless", "balanced", "strong"]).default("balanced"),
+                choice("level", "`lossless` keeps images untouched; `balanced` and `strong` downsample and recompress photos; `extreme` turns every page into a compressed picture with an invisible copy of its text, so it stays searchable", &["lossless", "balanced", "strong", "extreme"]).default("balanced"),
+                flag("grayscale", "Also turn colors and images into shades of gray"),
                 flag("strip_metadata", "Also remove document metadata"),
                 PASSWORD,
                 OUT_PDF,
@@ -932,6 +998,7 @@ pub fn tools() -> Vec<Tool> {
         )
         .examples(examples![
             example("Compress a scanned PDF", r##"{"input":"{scan_pdf}","output":"{out}/small.pdf"}"##).expect("level: balanced"),
+            example("Smallest file, pages as gray pictures", r##"{"input":"{pdf}","level":"extreme","grayscale":true,"output":"{out}/tiny.pdf"}"##).expect("pages_rasterized: 4"),
             example("Strong compression for email", r##"{"input":"{scan_pdf}","level":"strong","output":"{out}/smallest.pdf"}"##).expect("level: strong"),
             example("Lossless with metadata removed", r##"{"input":"{pdf}","level":"lossless","strip_metadata":true,"output":"{out}/lossless.pdf"}"##).expect("images_recompressed: 0"),
         ])
@@ -1133,6 +1200,28 @@ pub fn tools() -> Vec<Tool> {
             alias("search-pdf", "Search a PDF for words"),
         ]),
         Tool::new(
+            "pdf-text-layout",
+            Category::Pdf,
+            "Every line, word and character on each page with its box, font size, font name, bold and italic, in points from the top-left corner of the page as displayed",
+            params![
+                INPUT,
+                PAGES_ALL,
+                flag("chars", "Also give a box for every character of each word"),
+                flag("annotations", "Include text drawn by annotations and form fields"),
+                PASSWORD,
+                out("Save the layout to this .json file"),
+            ],
+            navigate::text_layout,
+        )
+        .examples(examples![
+            example("Words and their boxes", r##"{"input":"{pdf}","pages":"1"}"##).expect("words on 1 page"),
+            example("Character boxes for selection", r##"{"input":"{pdf2}","pages":"1","chars":true}"##).expect("\"chars\""),
+        ])
+        .aliases(aliases![
+            alias("pdf-word-boxes", "Words on each page with their boxes"),
+            alias("pdf-char-boxes", "Characters on each page with their boxes").preset(&[("chars", "true")]),
+        ]),
+        Tool::new(
             "pdf-links",
             Category::Pdf,
             "List the links in a PDF: web addresses, jumps to other pages and file links",
@@ -1173,10 +1262,12 @@ pub fn tools() -> Vec<Tool> {
         Tool::new(
             "pdf-forms",
             Category::Pdf,
-            "List the fields of a PDF form, or fill text fields, checkboxes, radio buttons and dropdowns",
+            "List the fields of a PDF form with where they sit, fill text fields, checkboxes, radio buttons and dropdowns, or add new fields by hand or by finding blanks",
             params![
                 INPUT,
                 json_value("values", "Values to fill, like {\"name\": \"Ada\", \"agree\": true}; omit to list the fields. Checkboxes take true or false, or any string, where off, false, no and an empty string uncheck and anything else checks; radio buttons take one of their listed states").optional(),
+                json_value("fields", "Fields to add: a list of objects with `type` (text, multiline, checkbox, dropdown), `page`, x, y, width, height in points from the top-left corner of the page as displayed, and optional `name` and `options` (needed for dropdown: a list, or text separated by commas)").optional(),
+                flag("detect", "Add a text field over every run of 4 or more underscores and a checkbox over every [ ], [] or box character"),
                 PASSWORD,
                 OUT_PDF,
             ],
@@ -1186,6 +1277,7 @@ pub fn tools() -> Vec<Tool> {
         .examples(examples![
             example("List the form fields", r##"{"input":"{form_pdf}"}"##).expect("4 fields"),
             example("Fill in the form", r##"{"input":"{form_pdf}","values":{"name":"Ada Lovelace","email":"ada@example.com","agree":true,"plan":"Pro"},"output":"{out}/filled.pdf"}"##).expect("fields_filled: 4"),
+            example("Add a text field and a dropdown", r##"{"input":"{pdf}","fields":[{"type":"text","page":1,"x":72,"y":600,"width":200,"height":20,"name":"signer"},{"type":"dropdown","page":1,"x":300,"y":600,"width":120,"height":20,"options":["Yes","No"]}],"output":"{out}/new-form.pdf"}"##).expect("created: 2"),
         ])
         .aliases(aliases![
             alias("pdf-form-fill", "Fill in a PDF form"),
@@ -1289,3 +1381,5 @@ pub fn tools() -> Vec<Tool> {
 
 #[cfg(test)]
 pub(crate) mod tests;
+#[cfg(test)]
+mod turned_tests;
