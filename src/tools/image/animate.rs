@@ -176,7 +176,7 @@ fn gif_maker(args: &Args) -> Result<Output> {
             .set_repeat(if loops == 0 {
                 Repeat::Infinite
             } else {
-                Repeat::Finite(loops as u16)
+                Repeat::Finite(loops as u16 - 1)
             })
             .context("failed to set GIF looping")?;
         for (frame, ms) in sized.iter().zip(&delays) {
