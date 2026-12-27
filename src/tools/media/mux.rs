@@ -79,30 +79,6 @@ fn encoded(node: &Node) -> Vec<u8> {
     out
 }
 
-fn aac_roll(track: &mut OutTrack) {
-    let samples = track.samples.len() as u32;
-    let Some(stbl) = track.node.find_mut(&[b"mdia", b"minf", b"stbl"]) else {
-        return;
-    };
-    let is_aac = stbl
-        .child(*b"stsd")
-        .and_then(|stsd| stsd.payload.get(12..16))
-        == Some(b"mp4a".as_slice());
-    if !is_aac || stbl.child(*b"sbgp").is_some() || stbl.child(*b"sgpd").is_some() {
-        return;
-    }
-    let mut sgpd = vec![1, 0, 0, 0];
-    sgpd.extend_from_slice(b"roll");
-    sgpd.extend_from_slice(&[0, 0, 0, 2, 0, 0, 0, 1, 0xff, 0xff]);
-    let mut sbgp = vec![0, 0, 0, 0];
-    sbgp.extend_from_slice(b"roll");
-    sbgp.extend_from_slice(&1u32.to_be_bytes());
-    sbgp.extend_from_slice(&samples.to_be_bytes());
-    sbgp.extend_from_slice(&1u32.to_be_bytes());
-    stbl.children.push(Node::leaf(*b"sgpd", sgpd));
-    stbl.children.push(Node::leaf(*b"sbgp", sbgp));
-}
-
 fn video_mux(args: &Args) -> Result<Output> {
     let input = args.path("input")?;
     let audio = args.path("audio")?;
@@ -136,7 +112,6 @@ fn video_mux(args: &Args) -> Result<Output> {
         let duration = mp4::scale(valid, sound.timescale, timescale);
         tracks[1].edits = vec![(duration, delay)];
     }
-    aac_roll(&mut tracks[1]);
     let layout = Layout {
         ftyp: if mov {
             mp4::ftyp_box(*b"qt  ", &[b"qt  "])
