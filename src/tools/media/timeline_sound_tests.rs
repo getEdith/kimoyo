@@ -497,3 +497,65 @@ fn picture_times_stay_exact_whatever_the_sound_rate() {
         }
     }
 }
+
+#[test]
+fn aac_sound_carries_the_roll_group_apple_decoders_need() {
+    let root = tempfile::tempdir().unwrap();
+    let tone = root.path().join("tone.wav");
+    wave(&tone, 48_000, 3.0, &[(440.0, 0.5)], 0x4);
+    let output = root.path().join("out.mp4");
+    let plan = json!({
+        "version": 1,
+        "canvas": { "width": 64, "height": 64, "fps": { "num": 60, "den": 1 }, "frames": 63, "background": "#000000" },
+        "sources": [{ "id": "tone", "path": tone, "kind": "audio" }],
+        "clips": [],
+        "audio": [{ "source": "tone", "start": 0, "duration": 1.05 }],
+    });
+    let args = json!({ "plan": plan.to_string(), "output": output });
+    run(args.as_object().cloned().unwrap()).unwrap();
+    let movie = mp4::read(&output).unwrap();
+    let track = movie.tracks.iter().find(|track| track.is_audio()).unwrap();
+    let table = track.node.find(&[b"mdia", b"minf", b"stbl"]).unwrap();
+    let description = table.child(*b"sgpd").expect("a roll description");
+    assert_eq!(&description.payload[4..8], b"roll");
+    assert_eq!(description.payload[16..18], (-1i16).to_be_bytes());
+    let groups = table.child(*b"sbgp").expect("a roll group");
+    assert_eq!(
+        u32::from_be_bytes(groups.payload[12..16].try_into().unwrap()) as usize,
+        track.samples.len()
+    );
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn apples_decoder_keeps_every_sample_and_the_start_of_aac_sound() {
+    let root = tempfile::tempdir().unwrap();
+    let tone = root.path().join("tone.wav");
+    wave(&tone, 48_000, 3.0, &[(440.0, 0.5)], 0x4);
+    let output = root.path().join("out.mp4");
+    let plan = json!({
+        "version": 1,
+        "canvas": { "width": 64, "height": 64, "fps": { "num": 60, "den": 1 }, "frames": 63, "background": "#000000" },
+        "sources": [{ "id": "tone", "path": tone, "kind": "audio" }],
+        "clips": [],
+        "audio": [{ "source": "tone", "start": 0, "duration": 1.05 }],
+    });
+    let args = json!({ "plan": plan.to_string(), "output": output });
+    run(args.as_object().cloned().unwrap()).unwrap();
+    let decoded = root.path().join("apple.wav");
+    let status = std::process::Command::new("/usr/bin/afconvert")
+        .args(["-f", "WAVE", "-d", "LEI16"])
+        .args([&output, &decoded])
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let reader = hound::WavReader::open(&decoded).unwrap();
+    let channels = usize::from(reader.spec().channels);
+    let samples: Vec<i16> = reader.into_samples().map(Result::unwrap).collect();
+    assert_eq!(samples.len() / channels, 50_400);
+    let start = samples
+        .chunks(channels)
+        .position(|frame| frame[0].unsigned_abs() > 4_000)
+        .unwrap();
+    assert!(start.abs_diff(24_000) < 100, "the tone starts at {start}");
+}

@@ -1278,7 +1278,12 @@ fn build_stbl(
         if wide { *b"co64" } else { *b"stco" },
         version_box(0, &table),
     ));
-    children.extend(sample_groups(old, track.samples.len()));
+    let groups = sample_groups(old, track.samples.len());
+    if groups.is_empty() && holds_aac(old) {
+        children.extend(aac_roll(track.samples.len() as u32));
+    } else {
+        children.extend(groups);
+    }
     Node::parent(*b"stbl", children)
 }
 
@@ -1300,6 +1305,42 @@ fn sample_groups(old: &Node, samples: usize) -> Vec<Node> {
         .filter(|child| &child.kind == b"sgpd" || &child.kind == b"sbgp")
         .cloned()
         .collect()
+}
+
+fn holds_aac(stbl: &Node) -> bool {
+    let Some(stsd) = stbl.child(*b"stsd") else {
+        return false;
+    };
+    if stsd.payload.get(12..16) != Some(b"mp4a".as_slice()) {
+        return false;
+    }
+    let Some(at) = stsd.payload.windows(4).position(|kind| kind == b"esds") else {
+        return false;
+    };
+    let entry = SoundEntry {
+        version: 0,
+        head: Vec::new(),
+        channels: 0,
+        rate: 0,
+        children: vec![Node::leaf(*b"esds", stsd.payload[at + 4..].to_vec())],
+    };
+    matches!(entry.object_type(), Some(0x40 | 0x66 | 0x67 | 0x68))
+}
+
+fn aac_roll(samples: u32) -> [Node; 2] {
+    let mut description = b"roll".to_vec();
+    for value in [2, 1] {
+        description.extend_from_slice(&u32::to_be_bytes(value));
+    }
+    description.extend_from_slice(&(-1i16).to_be_bytes());
+    let mut group = b"roll".to_vec();
+    for value in [1, samples, 1] {
+        group.extend_from_slice(&u32::to_be_bytes(value));
+    }
+    [
+        Node::leaf(*b"sgpd", version_box(1, &description)),
+        Node::leaf(*b"sbgp", version_box(0, &group)),
+    ]
 }
 
 fn grouped_samples(sbgp: &Node) -> Option<u64> {
