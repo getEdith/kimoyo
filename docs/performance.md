@@ -14,7 +14,7 @@ The release profile in `Cargo.toml` trades build time for a fast, compact binary
 | --- | --- |
 | `lto = "fat"` | Optimizes across every crate as one program |
 | `codegen-units = 1` | Lets the optimizer see each crate whole |
-| `opt-level = "s"` | Optimizes for size, which keeps 445 tools at 20 to 26 MB |
+| `opt-level = "s"` | Optimizes for size, which keeps the binary small |
 | `panic = "abort"` | Drops the unwinding machinery |
 | `strip = "symbols"` | Ships no debug symbols |
 
