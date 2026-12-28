@@ -1,6 +1,6 @@
 # kimoyo
 
-445 file, image, PDF, audio, video, data and developer tools in one ~20 MB
+Hundreds of file, image, PDF, audio, video, data and developer tools in one
 native binary, with a built-in MCP server for AI agents. Everything runs
 locally: no ffmpeg, ImageMagick, Ghostscript, Python or Node at runtime, and
 nothing is uploaded. [kimoyo.pulkit.page](https://kimoyo.pulkit.page)
