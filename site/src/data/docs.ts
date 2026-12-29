@@ -13,7 +13,7 @@ export const docGroups: DocGroup[] = [
   {
     title: "Start here",
     pages: [
-      { slug: "", title: "Overview", description: "Kimoyo documentation: install the single-binary CLI, run 383 local tools, and connect AI agents over MCP." },
+      { slug: "", title: "Overview", description: "Kimoyo documentation: install the single-binary CLI, run hundreds of local tools, and connect AI agents over MCP." },
       { slug: "getting-started", title: "Getting started", description: "Install Kimoyo, run your first tools on images, PDFs and text, and connect an AI agent in a few minutes." },
       { slug: "installation", title: "Installation", description: "Install Kimoyo with npm, bun, pnpm, yarn, curl, cargo or a prebuilt binary on macOS, Linux and Windows; update and uninstall." },
     ],

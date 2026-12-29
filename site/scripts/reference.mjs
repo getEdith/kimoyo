@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { rounded } from "../src/lib/rounded.mjs";
 
 const site = fileURLToPath(new URL("..", import.meta.url));
 const repo = resolve(site, "..");
@@ -76,4 +77,15 @@ for (const name of ["catalog.json", "llms.txt"]) {
 }
 for (const name of ["install.sh", "install.ps1"]) {
   copyFileSync(resolve(repo, name), resolve(publicDir, name));
+}
+
+const guide = resolve(publicDir, "llms.txt");
+if (existsSync(guide)) {
+  const text = readFileSync(guide, "utf8");
+  writeFileSync(
+    guide,
+    text.replace(/(\d+) local tools \(plus (\d+) aliases\)/, (_, tools, aliases) =>
+      `${rounded(Number(tools))} local tools (plus ${rounded(Number(aliases))} aliases)`,
+    ),
+  );
 }

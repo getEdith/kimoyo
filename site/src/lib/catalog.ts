@@ -1,5 +1,6 @@
 import catalog from "../generated/reference/catalog.json";
 import { categories } from "../data/categories";
+import { rounded } from "./rounded.mjs";
 
 export interface CatalogTool {
   name: string;
@@ -11,8 +12,8 @@ export interface CatalogTool {
 
 export const tools: CatalogTool[] = catalog.tools;
 export const version: string = catalog.version;
-export const toolCount = tools.length;
-export const aliasCount = tools.reduce((sum, tool) => sum + tool.aliases.length, 0);
+export const toolCount = rounded(tools.length);
+export const aliasCount = rounded(tools.reduce((sum, tool) => sum + tool.aliases.length, 0));
 
 export const categoryCounts = categories.map((category) => ({
   ...category,
